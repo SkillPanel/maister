@@ -8,7 +8,7 @@ argument-hint: "[bug description]"
 
 Lightweight TDD-driven bug fix workflow with planning mode. Analyze the bug, present a fix plan for approval, then reproduce with a failing test, fix, and verify. No orchestrator state, no task directory, no subagents.
 
-For complex bugs that grow beyond a quick fix, suggests escalating to the full development workflow (`/maister:development`).
+For complex bugs that grow beyond a quick fix, offers to switch to a full development run, which it starts with the analysis so far.
 
 ## Usage
 
@@ -40,17 +40,17 @@ For complex bugs that grow beyond a quick fix, suggests escalating to the full d
 
 - If provided as argument, use it directly
 - If not provided, scan the recent conversation for bug context (error messages, reproduction steps, discussed symptoms). If found, use that as the bug description.
-- Only if no argument AND no bug context in session, use AskUserQuestion:
+- Only if no argument AND no bug context in session, ask in plain text and wait for the answer — with nothing to pick from it is not a question-tool call, which takes two options or more on Claude Code:
   ```
   "Describe the bug — what's the expected behavior vs actual behavior?"
   ```
 
 ### Step 2: Discover Standards
 
-Discover the project's standards as part of analysis and planning (Steps 3–4), relevant to the bug area — not as a bulk upfront read.
+Discover the project's standards as part of analysis and planning (Steps 3–4), relevant to the bug area — not as a bulk upfront read. The Standards Compliance Checklist reference says where the standards come from, how the plan's checklist is written and how it is verified. Before Step 4, print it from the project root with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference` and one `--at="skills/orchestrator-framework/references/standards-compliance-checklist.md § <section>"` for each of its sections — *Where the standards come from*, *Writing the checklist*, *When there are no standards* and *Verifying the checklist* — in one call (the plugin root two levels above this skill's base directory, as an absolute path), never with the read tool, since the plugin sits outside the project and a host may stop the run to ask before that read.
 
-- Read `.maister/docs/INDEX.md` to find which standards exist.
-- **Then read the specific standard files it points to that match the bug area** (e.g. API bug → api + error-handling standards; form bug → validation + frontend standards; query bug → database + backend standards). Reading INDEX.md alone is NOT sufficient — this is mandatory.
+- Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows which standards exist.
+- **Then read the specific standard files it points to that match the bug area** (e.g. API bug → api + error-handling standards; form bug → validation + frontend standards; query bug → data standards). Reading INDEX.md alone is NOT sufficient — this is mandatory.
 - Apply the matched standards in the fix plan (Step 4) and during implementation (Step 6).
 
 If `.maister/docs/INDEX.md` does not exist, note it and suggest `/maister:init` in the completion summary.
@@ -73,11 +73,9 @@ Assess whether this bug exceeds quick-fix scope. If **2 or more** of these signa
 
 **If escalation triggered:**
 
-Use AskUserQuestion:
-- Question: "This bug appears more complex than a quick fix — [describe why]. How would you like to proceed?"
-- Options:
-  1. "Continue with quick fix" — proceed, accepting the complexity
-  2. "Switch to full development workflow" — stop here and suggest running `/maister:development` with the bug description and analysis context
+Use AskUserQuestion — "This bug looks bigger than a quick fix: \<the signals, in a few words\>. How should it go on?":
+  1. "Switch to a full development run (Recommended): \<the strongest signal\>" — invoke `maister:development` with the Skill tool now, its argument the bug description followed by the analysis so far (root-cause hypothesis, affected files, covering tests), so the run starts from it; this quick fix ends here
+  2. "Continue with the quick fix" — proceed, accepting the complexity
 
 **If no escalation needed or user chooses to continue:** proceed to Step 4.
 
@@ -122,7 +120,7 @@ If no standards exist: "No Maister standards found. Consider running `/maister:i
 2. **"## Proposed Fix"** — what changes and why
 3. **"## Test Strategy"** — what the TDD red test will assert
 4. **"## Applicable Standards"** — standards read and key guidelines
-5. **"## Standards Compliance Checklist"** — checkboxes for applicable guidelines
+5. **"## Standards Compliance Checklist"** — checkboxes for applicable guidelines, written as the reference's *Writing the checklist* says
 
 If any section is missing, add it before calling ExitPlanMode.
 
@@ -142,7 +140,10 @@ If any section is missing, add it before calling ExitPlanMode.
 **If the test passes:**
 - The bug may not be what we think, or it's already fixed
 - Investigate further — re-read the bug description, check if conditions are correct
-- Use AskUserQuestion: "The reproduction test passes — the expected behavior already works under these conditions. Is the bug description accurate, or are there additional conditions?"
+- Use AskUserQuestion — "The reproduction test passes: \<the conditions it tested\> already behave as expected. What now?":
+  - "The bug's description is accurate: look for other conditions" — investigate further and write a new reproduction
+  - one to three generated conditions the bug might need, from the analysis ("Only with an empty cart", "Only after a session timeout"), each rerunning the test under it
+  - the user's own condition is the Other answer
 
 ### Step 6: Fix & Verify (TDD Green)
 
@@ -153,15 +154,17 @@ If any section is missing, add it before calling ExitPlanMode.
 3. Run the failing test — it MUST now pass
 4. Run the full test file and related test files to check for regressions
 
+**Change only what the task needs.** No renames, reformatting, refactors or improvements to neighbouring code, and no tests, docs or files the task did not call for. When something nearby looks wrong, name it in the Step 7 summary instead of changing it.
+
 **If tests fail after fix:**
 - Analyze the failure
 - Adjust the fix
+- **Fix the code, not the test.** When a test or check fails, fix the code under test: weakening an assertion, skipping or deleting a test, silencing a check or special-casing the test's inputs is not a fix. If the test itself is wrong, say why and change it as its own named step.
 - Re-run tests
 - Maximum 3 fix-and-verify iterations
 
 **If still failing after 3 attempts:**
-- Stop and present findings to the user
-- Suggest escalating to `/maister:development` for a more thorough approach
+- Stop and report the findings, then ask as the escalation check does: "Switch to a full development run (Recommended): three fixes did not pass" starts `maister:development` with the findings; "Stop here" leaves the change as it is
 
 ### Step 7: Summary
 
@@ -169,12 +172,15 @@ If any section is missing, add it before calling ExitPlanMode.
 
 - **Root cause**: What caused the bug
 - **Fix**: What was changed and why
-- **Files modified**: List of changed files
+- **Files modified**: List of changed files, documents under `.maister/docs/` named as such
 - **Standards applied**: Which standards from INDEX.md were followed
+- **Docs index**: the check's result (below)
 - **Tests**: Which tests were run and their results (including the TDD red→green transition)
-- **Commit suggestion**: Propose a commit message
+- **Commit suggestion**: Propose a commit message, with no attribution trailer (no `Co-Authored-By`, no "Generated with" line) unless the project's own instructions ask for one
 
-**Post-implementation standards check (mandatory):** after the test is green, go through the `## Standards Compliance Checklist` from the plan file and verify each item — mark pass/fail and report it in the summary. Address any failure before marking the task complete.
+**Post-implementation standards check (mandatory):** after the test is green, go through the `## Standards Compliance Checklist` from the plan file and verify each item as the reference's *Verifying the checklist* says — mark pass/fail and report it in the summary. Address any failure before marking the task complete.
+
+**Docs index (mandatory):** the fix never edits `.maister/docs/INDEX.md` or anything under `.maister/docs/standards/`; name every document it changed under `.maister/docs/` in the summary. A convention worth keeping is suggested in one line for `/maister:standards-update`, never written into a standards file here.
 
 ---
 

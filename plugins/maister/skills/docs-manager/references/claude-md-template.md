@@ -1,6 +1,6 @@
 # CLAUDE.md Documentation Section Template
 
-Add this section to the project's `CLAUDE.md` file. Place it prominently near the top. Verify the INDEX.md path is correct and the file exists before adding.
+Add this section to the project's `CLAUDE.md` file. Place it prominently near the top. Verify the INDEX.md path is correct and the file exists before adding, reading the path from the folder the instructions file sits in.
 
 ```markdown
 ## Project Documentation & Standards
@@ -10,16 +10,11 @@ Before writing or changing any code — even for quick, direct requests that don
 1. Read @.maister/docs/INDEX.md to see what's documented. It is the map to everything the team maintains — coding standards by domain, project vision/tech-stack/architecture, and any other project knowledge (business domain, glossaries, decisions, etc.).
 2. Then open and read the specific files it points to that are relevant to your task — standards AND any project/domain docs. The index alone is not enough.
 3. Follow the standards as you work (they represent team decisions; if one conflicts with the task, ask the user) and use the project docs as context.
+4. Never edit INDEX.md: it is maintained by maister. Change the source document instead, and say which documents you changed.
 
 ### Standards Evolution
 
-When you notice recurring patterns, fixes, or conventions during implementation that aren't yet captured in standards — suggest adding them. Examples:
-- A bug fix reveals a pattern that should be standardized (e.g., "always validate X before Y")
-- PR review feedback identifies a convention the team wants enforced
-- The same type of fix is needed across multiple files
-- A new library/pattern is adopted that should be documented
-
-When this happens, briefly suggest the standard to the user. If approved, invoke `/maister:standards-update` with the identified pattern.
+When the work shows something the next change should know — a convention, a pitfall met, an important fact about the code — that no standard or project document holds yet, suggest it in one line: the rule, why it matters, where it applies. Prefer nothing over restating an existing standard or something true only for this change; a decision or a fact about the system belongs in a project document under `.maister/docs/project/`. When the user agrees, run `/maister:standards-update` with it — it asks where to put it, so do not ask again first.
 
 ## Maister Workflows
 

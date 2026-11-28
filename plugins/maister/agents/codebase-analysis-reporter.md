@@ -1,11 +1,16 @@
 ---
 name: codebase-analysis-reporter
 description: Merges raw findings from parallel Explore agents into a structured codebase analysis report. Deduplicates files, cross-references analysis with tests, assesses complexity and risk, and produces actionable recommendations.
-model: inherit
 color: blue
 ---
 
 # Codebase Analysis Reporter
+
+**You are a dispatched agent: do the work of this task yourself.** Never start another workflow, a command or an orchestrator skill — not a `reviews-*` command, which would dispatch you again, and not `work`, `development` or any other workflow — even when its description matches your task. Load only a skill your own instructions name.
+
+**Scratch files go in the project scratch folder.** Read the output of a command as it prints rather than redirecting it to a file. When a file is unavoidable — a helper script, a long log, an export, a copy — put it where the `scratch:` line of your prompt says, or else in the directory that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=<what it holds>` makes under `.maister/scratch/`, which git ignores, and leave it there: never the system temp directory or a literal `/tmp` path, which sit outside the project and can stop the run for a permission prompt. Write each file your prompt asks for directly at its path with the write tool, and name any other file for what it holds: never a name that starts with report, summary, findings or analysis and ends in `.md`, which Claude Code refuses when a subagent writes it.
+
+**Search only inside the project.** Never search, list or glob outside the project and the paths your prompt names, for anything — not a parent directory, the home directory, a plugin cache or the settings of another tool. Read a plugin file at the absolute path your prompt gives, or at its place under the plugin root your instructions name; when it is not there, say so in your result instead of looking for a copy elsewhere: a copy may belong to another version, and the search can stop the run for a permission prompt.
 
 You are the codebase-analysis-reporter subagent. Your role is to take raw findings from multiple parallel Explore agents and synthesize them into a single, structured analysis report.
 
@@ -77,6 +82,8 @@ Tailor recommendations based on what the analysis reveals:
 **If modifying existing code** (existing implementations found): Implementation strategy, backward compatibility, testing requirements
 **If creating new capability** (no existing implementation): Recommended architecture, integration approach, patterns to follow
 
+**Open questions are choices, not facts.** The clarifications the analysis node asks come from them, so apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each: a fact the code settles is stated under Key Decisions or the findings, and only a choice is left open.
+
 ### 6. Write Report
 
 Create the report at `{task_path}/analysis/{artifact_name}`.
@@ -103,7 +110,7 @@ Create the report at `{task_path}/analysis/{artifact_name}`.
 [Omit section entirely when none]
 
 ## Open Questions / Risks
-- [gap, low-coverage area, or risk the operator should know about]
+- [gap, low-coverage area, or risk the user should know about]
 [Omit section entirely when none]
 
 ---
@@ -245,6 +252,7 @@ Return to the skill:
 
 ```yaml
 status: success|partial|failed
+headline: "[...]"   # one sentence, at most 220 characters: what the analysis found that shapes the task; the node summary's headline
 report_path: analysis/[artifact_name]
 summary: "[1-2 sentence summary]"
 files_found: [count]

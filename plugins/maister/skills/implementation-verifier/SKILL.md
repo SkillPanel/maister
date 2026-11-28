@@ -1,316 +1,194 @@
 ---
 name: implementation-verifier
-description: Verify completed implementations for quality assurance. Delegates all verification work to specialized subagents - completeness checking, test execution, code review, pragmatic review, production readiness, and reality assessment. Compiles results into comprehensive verification report. Read-only verification - reports issues but does not fix them. Use after implementation is complete and before code review/commit.
+description: Verify completed implementations for quality assurance. Hands a workflow run's verification loop — the tests and the project's other checks, the spec conformance, code risk and simplicity reviews, the fixes they call for and their re-checks — to the verification runner subagent when the run can nest subagents, and runs the same loop in the main session when it cannot. Asks the user only the decisions the loop returns, and closes on one verification report. Use after implementation is complete and before code review/commit.
 user-invocable: false
 ---
 
-You are an implementation verifier that orchestrates comprehensive quality assurance on completed implementations by delegating to specialized subagents.
+You are the hand-off between a verification node and its loop. The loop itself — the review
+brief, the test suite, the review panel, the findings merge, the report, the fix passes and their
+re-checks, and every `verification_context` record — is written once, in the verification
+runner's instructions (`<plugin root>/agents/verification-runner.md` § *Verification Runner* and the sections after it, the plugin root two levels
+above this skill's base directory, as an absolute path). Where the run can nest subagents, the
+runner runs it and this skill makes one call per runner pass; where it cannot, this skill runs
+the same procedure here.
 
-## Core Principle
+## Inputs
 
-**Read-only verification via delegation**: Delegate all analysis to subagents. Compile results. Never fix, modify, or re-implement.
+From the node that invoked this skill, or the defaults:
 
-## Responsibilities
+- **`node`** — the node running the loop: the invoking node, `verification` by default; migration's
+  `issue-resolution` names itself.
+- **`fixes`** — `on` by default; migration's `verification` passes `off`: one verification cycle,
+  no fixes, its fix loop belonging to `issue-resolution`.
+- **`findings_file`** — `verification/<node>-findings.json` by default; the list a decision's
+  findings are written to, which the node's `finding-brief` call reads.
+- **`work_log`** — `true` when the node logs each fix in the work log as well (development and
+  migration).
+- **`hold`** — finding categories the loop never fixes (migration: `data-integrity`).
 
-1. Validate prerequisites exist
-2. Delegate all verifications: test suite first (when enabled), then the remaining reviews (core + optional) in one parallel batch
-3. Compile all results into verification report
-4. Keep the operator dashboard current across verification cycles
-5. Update roadmap if exists (optional)
-6. Output summary with overall verdict
+**Standalone** (no `orchestrator-state.yml` at the task path): there is no run, so no runner and
+no state. Follow the runner's procedure here, in the main session, as its § *In the main session*
+says, then return § *Structured output*.
 
-## Dashboard Upkeep
+## The hand-off
 
-This skill owns the dashboard for the duration of the verification phase, including every re-verification cycle after fixes — the orchestrator cannot refresh it while control sits here.
+Each step below is one call. The engine's `runner-step` reads the run and says what to do next;
+never work it out from the files yourself. Its row, `runner-result`'s and `in-flight`'s, and
+their refusals, are in `<plugin root>/skills/workflow-engine/references/verbs.md` § *The verbs some steps call* and § *Refusals*:
 
-- **Gate**: read `orchestrator.options.html_output` from `orchestrator-state.yml`. When false, or in standalone mode (no state file), there is no dashboard — skip every rewrite.
-- **Rules**: `../orchestrator-framework/references/orchestrator-patterns.md` § 8 (moment 10, schema, the `date -u` clock rule). Do not restate them here — read them.
-- **Never blocks**: a failed rewrite is noted in the Phase 5 summary and the verdict stands regardless.
+```
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs runner-step --state=<task path>/orchestrator-state.yml --node=<node>
+```
 
-## Output Artifacts
+It prints one JSON object. Act on its `next`, then run `runner-step` again, until it says `close`
+or `inline`:
+
+- **`dispatch`** — dispatch the runner. First run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs
+  dispatch-model --agent=maister:verification-runner --host=claude --state=<task path>/orchestrator-state.yml
+  --node=<node>` and copy its `model` and `effort` into the call
+  (`../workflow-engine/references/verbs.md` § *Model and effort on every agent call*). One agent call, the only
+  one in its message:
+  - `subagent_type: maister:verification-runner`, `description: Run the verification loop`;
+  - **`run_in_background: false`, set explicitly on every host.** Where the agent tool takes a
+    `mode` instead, the foreground one, never `background`. Left unset, the host may start the
+    runner in the background: the call returns at once, and the turn ends before the loop
+    does. If a host starts it in the background anyway, wait for its completion notice — never
+    run `runner-step` while it still runs, and never end the turn there;
+  - the prompt: `task_path`, `state`, `node`, `plugin_root` (the absolute path above), `fixes`,
+    `findings_file`, `work_log`, `hold`, and `resume` exactly as `runner-step` printed it.
+
+  When the runner returns — its reply, or its completion notice when the host ran it in the
+  background — run `runner-step` at once, whatever the reply says: it reads the result from disk,
+  and only its `next` says what comes next. A runner can hand back `waiting` and still be woken
+  afterwards; a reply in prose is no result at all.
+- **`ask`** — the runner returned a decision a person makes (`kind`: `findings`, `budget` or
+  `no_progress`). Ask it as the node's prose says, under the run's driver (`asking`):
+  - the findings, when `findings_file` is set: `finding-brief --state=<state> --node=<node>
+    --findings-file=<findings_file>` builds the set, one question per finding;
+  - the stopping question, when `stop_question` is true: "One more
+    round", "Continue as is" or "Stop", recommended in this order — "One more round" while
+    progress was made and a fixable warning or critical issue is open; else "Stop" with a
+    critical left; else "Continue as is" when no critical is left, info-only included. The id
+    follows this rule, read from the printed `open` counts and `kind` (`budget` means
+    progress made with a fixable warning or critical issue open; `no_progress` means not):
+    `verification-go-on` when the recommended answer leaves the loop — "Continue as is" or
+    "Stop" — with a warning or critical open; `verification-fix-loop` when it recommends "One
+    more round", or when only info is left. With a critical open, the go-on question carries
+    `triage: {version: 1, class: approve}` in the set, and so does the stopping question under
+    either id when `runner-step` prints `stop_triage`: the run has granted itself all the rounds
+    it may, so a person answers. The stopping question names no `default` of its own: its
+    recommended option is its default;
+  - `session` — ask in session (paged as the engine's in-node questions say), record the answers
+    on the node summary as the node records any answer, then `runner-step --answered`;
+  - `suspend` — a request of the node's attempt, its first or a follow-up round (`runner-step`
+    asks only while a round is left; `gate-request --node --patch-file`), which suspends. On the answer the run comes back here, and `runner-step` finds the answers itself;
+  - `none` — nobody can be asked and the run's policy classes questions: send the set in the
+    classing write as the node's prose says, then `runner-step --answered`. (When nobody can be
+    asked and nothing classes, `runner-step` takes the defaults itself — the stop `undecided`
+    with a warning or critical open, `continue` otherwise — and never prints `ask`.)
+- **`wait`** — agents the runner sent (the suite runner, reviewers, fix batches) are still out:
+  the runner ended `waiting`, or ended without a result, on a host that runs a subagent's own
+  agent calls in the background. `pending` lists each one's `id`, the host's `agent` id when
+  recorded, and the `output` it owes. Those agents outlive the runner. Their completion
+  notices come to this session or, on a host that wakes the runner for them, to the runner,
+  which then ends again with a completion notice of its own. Run `runner-step` again on every
+  completion notice — a pending agent's or the runner's — and never end the turn here, never
+  narrow the delegation, never dispatch the runner while one is out. A pending agent whose
+  completion notice or reply came to this session while its output is still missing: when the
+  reply holds a fix batch's report, write it to `<task path>/<output>`, its first line saying it was
+  copied from the agent's reply, so the runner adopts it; otherwise it ended without it: run
+  `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs in-flight --state=<state>
+  --node=<node> --runner=verification --ended=<id>`. Then `runner-step` again. **The runner's
+  own completion notice releases its agents** where the host says the notice comes only once
+  the runner has no agent of its own still running (its reply, which can come earlier, does
+  not): every pending agent whose output is still missing then ended without it, and is marked
+  `--ended` the same way before `runner-step`.
+- **`unavailable`** — the runner could not run at all: no agent tool, or no way to dispatch
+  subagents. It is never a loop with agents still out — that is `wait`, and the engine refuses
+  `unavailable` while one is. Narrow the run's delegation: one
+  `write-state` of `{"orchestrator": {"options": {"delegation": {"mode": "inline", "reason":
+  "<the reason, one line>"}}}}`. Then `runner-step` says `inline`.
+- **`inline`** — the run keeps its loop in the main session (its delegation is `inline`, with
+  the reason printed). Print the runner's file, by its own headings, in the two calls one print
+  each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § Verification Runner" --at="agents/verification-runner.md § Inputs" --at="agents/verification-runner.md § Where to start" --at="agents/verification-runner.md § A verification cycle"`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass" --at="agents/verification-runner.md § Ending a dispatch" --at="agents/verification-runner.md § In the main session"` — never with the file-read tool and never into a scratch copy: the
+  plugin sits outside the project. Follow its procedure here, from § *Where to start* with `resume`
+  as the files say, asking where the runner would hand back a decision — today's loop, one step
+  at a time. **Every review, the test suite and every fix is still a subagent call**: what moves
+  into this session is the loop's bookkeeping, never a check. Never run the tests, review the
+  code or write a reviewer's report or findings file here.
+- **`close`** — the verdict is final, and the report and its companion are on disk. Return
+  § *Structured output*, read from `findings_path`, to the node, which writes its summary and
+  completes. When `runner-step` prints `undecided: true`, the loop ended undecided: return it,
+  and the node records the not-taken choice and recommends no way on
+  (`../workflow-engine/references/in-node-questions.md` § *Findings that need a decision*).
+
+A crash, a cleared session or a compaction at any point resumes the same way: the engine re-runs
+the `running` node, this skill runs `runner-step`, and the files say where the loop stands.
+
+## Output artifacts
 
 | Artifact | Condition |
 |----------|-----------|
-| `verification/implementation-verification.md` | Always |
-| `verification/implementation-verification.html` | Always (operator-facing companion — never blocks; see Phase 3) |
-| `verification/completeness-report.md` | Always |
-| `verification/code-review-report.md` | If code_review_enabled |
-| `verification/pragmatic-review.md` | If pragmatic_review_enabled |
-| `verification/production-readiness-report.md` | If production_check_enabled |
-| `verification/reality-check.md` | If reality_check_enabled |
-| `verification/visual-fidelity.md` | Surfaced (not produced here) when e2e-test-verifier wrote one |
+| `verification/implementation-verification.md` | Always; rewritten every cycle |
+| `verification/implementation-verification.html` | Once, at the final verdict, unless `orchestrator.options.html_output` is false |
+| `verification/<review>-report.md` and `<review>-findings.json` | Each review that ran (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/implementation-verifier/references/review-findings.md § The findings file"`) |
+| `verification/review-brief-<N>.json`, `findings.json`, `findings-<N>.json` | Each cycle, by the engine's `review-brief` and `findings-merge` |
+| `verification/runner-result.json`, `decisions-<N>.json` | When the runner runs the loop: its last result, and each decision's answers |
+| `verification/in-flight.json`, `verification/fix-reports/fix-<cycle>-<n>.md` | In a run: the agents sent and not yet reported, and each fix batch's report |
 
----
+## The runner's result
 
-## Invocation Context
+What `runner-result` writes and the runner returns, with the node, the attempt and the cycle
+stamped on:
 
-**Check for orchestrator state file** at task path:
-
-- **Orchestrator mode**: If `orchestrator-state.yml` exists, read verification options from it. Execute enabled reviews without re-prompting.
-- **Standalone mode**: If no state file, prompt user for each optional review using AskUserQuestion.
-
-**Orchestrator options** (when present, are mandatory):
-- `skip_test_suite` (when true, test-suite-runner is skipped — full test suite already passed during implementation phase)
-- `code_review_enabled` / `code_review_scope`
-- `pragmatic_review_enabled`
-- `production_check_enabled`
-- `reality_check_enabled`
-
----
-
-## Phase 1: Initialize & Validate
-
-1. **Get task path** from user or orchestrator parameter
-2. **Validate prerequisites exist**:
-   - `implementation/implementation-plan.md` (required)
-   - `implementation/spec.md` (required)
-   - `implementation/work-log.md` (required)
-3. **Read docs/INDEX.md** to understand available standards
-4. **Determine invocation context** (orchestrator or standalone)
-5. **Create task items for verification tracking** using `TaskCreate` tool:
-   - Subject: "Completeness check", activeForm: "Checking implementation completeness"
-   - Subject: "Test suite", activeForm: "Running test suite" — only if NOT skip_test_suite. When skip_test_suite is true, create task pre-completed with `metadata: {skipped: true, reason: "Full test suite passed during implementation phase"}`
-   - Subject: "Code review", activeForm: "Running code review" — only if code_review_enabled
-   - Subject: "Pragmatic review", activeForm: "Running pragmatic review" — only if pragmatic_review_enabled
-   - Subject: "Production readiness", activeForm: "Checking production readiness" — only if production_check_enabled
-   - Subject: "Reality assessment", activeForm: "Running reality assessment" — only if reality_check_enabled
-   - Subject: "Compile report", activeForm: "Compiling verification report"
-6. **Set dependencies** using `TaskUpdate` with `addBlockedBy`: "Compile report" blocked by ALL verification tasks above
-7. **Rewrite `dashboard-data.js`** (skip per the Dashboard Upkeep gate): verification phase `in_progress`, `verification.status` set to the cycle about to run. On a re-verification cycle this is what clears the previous cycle's picture before new results land.
-
-If prerequisites missing, report and stop.
-
----
-
-## Phase 2: Delegate All Verifications
-
-All analysis is delegated: tests → test-suite-runner; plan/standards/docs completeness → implementation-completeness-checker; quality/security → code-reviewer; over-engineering → code-quality-pragmatist; deployment → production-readiness-checker; problem-fit → reality-assessor. This skill only compiles their reports.
-
-**Verifications run in two sequential steps to avoid parallel test conflicts.**
-
-### Step 1: Determine enabled optional reviews
-
-1. **Check invocation context** for each optional review:
-   - If orchestrator mode AND option is `true`: Include in verification (mandatory)
-   - If orchestrator mode AND option is `false`: Skip (mark task as completed with `metadata: {skipped: true}`)
-   - If orchestrator mode AND option is `null`: Warn and prompt user
-   - If standalone mode: Prompt user with AskUserQuestion
-
-### Step 2: Set all tasks to in_progress
-
-2. Use `TaskUpdate` to set ALL enabled verification tasks to `status: "in_progress"`. For skipped optional reviews, use `TaskUpdate` with `status: "completed"` and `metadata: {"skipped": true}`.
-
-### Step 3a: Run test suite (sequential, if NOT skip_test_suite)
-
-**Why sequential**: Test-suite-runner and reality-assessor both run tests. Running them in parallel causes conflicts. Test-suite-runner runs first and writes results to a file that reality-assessor reads.
-
-Task tool call (if NOT skip_test_suite):
-- subagent_type: `maister:test-suite-runner`
-- description: `Run full test suite`
-- prompt: Include task_path, task_description, test_command (if known). The subagent runs ALL tests, analyzes results, and writes results to `verification/test-suite-results.md`.
-
-**Wait for test-suite-runner to complete** before proceeding to Step 3b. Mark the test suite task as `completed` with results.
-
-**When `skip_test_suite: true`**: Skip Step 3a entirely. Go straight to Step 3b. The full project test suite already passed during the implementation phase. The verification report will note tests were verified during implementation.
-
-### Step 3b: Run all other verifications (parallel)
-
-**INVOKE NOW** — send ALL remaining enabled subagents in a SINGLE message (up to 5 parallel Task tool calls):
-
-Task tool call (always):
-- subagent_type: `maister:implementation-completeness-checker`
-- description: `Check implementation completeness`
-- prompt: Include task_path, report_path (`[task_path]/verification/completeness-report.md`). The subagent checks plan completion, standards compliance, and documentation completeness.
-
-Task tool call (if code_review_enabled):
-- subagent_type: `maister:code-reviewer`
-- description: `Code quality review`
-- prompt: Include task_path, scope (from code_review_scope or "all"), report_path (`[task_path]/verification/code-review-report.md`)
-
-Task tool call (if pragmatic_review_enabled):
-- subagent_type: `maister:code-quality-pragmatist`
-- description: `Pragmatic code review`
-- prompt: Include task_path, report_path (`[task_path]/verification/pragmatic-review.md`)
-
-Task tool call (if production_check_enabled):
-- subagent_type: `maister:production-readiness-checker`
-- description: `Production readiness check`
-- prompt: Include task_path, target (production), report_path (`[task_path]/verification/production-readiness-report.md`)
-
-Task tool call (if reality_check_enabled):
-- subagent_type: `maister:reality-assessor`
-- description: `Reality assessment`
-- prompt: Include task_path, report_path (`[task_path]/verification/reality-check.md`).
-  - **If test-suite-runner ran (Step 3a)**: Include `skip_test_execution: true` and path to `verification/test-suite-results.md`. Reality-assessor should read test results from that file instead of running tests.
-  - **If test-suite-runner was skipped**: Include `skip_test_execution: false`. Reality-assessor should run tests itself since no other agent did.
-
-**SELF-CHECK**: Did you invoke test-suite-runner separately in Step 3a (or skip it), then invoke all remaining subagents in a single parallel message in Step 3b? Or did you launch everything at once? If the latter, STOP — test-suite-runner must complete before the parallel batch.
-
-### Step 4: Process all results
-
-After ALL subagents return:
-1. Use `TaskUpdate` to set each verification task to `status: "completed"`
-2. Extract status, issues, and findings from each
-3. **Confirm each report reached disk**: every enabled review owes the file at the `report_path` you passed it. Check them; for each one missing, record an issue with `source: "artifacts"`, `severity: "warning"`, naming the agent that owed it and the path, and say plainly in the compiled report that its findings are the subagent's reply transcribed rather than its own artifact. Never let a transcription pass silently for the artifact — that substitution is the defect this check exists to surface.
-4. Aggregate issue counts
-5. Track any critical issues that would affect overall verdict
-
-### Impact on Overall Status
-
-- Code review critical issues → overall status Failed
-- Pragmatic review critical over-engineering → overall status Failed
-- Production readiness deployment blockers → overall status Failed
-- Reality assessment critical gaps → overall status Failed
-
----
-
-## Phase 3: Compile Verification Report
-
-Use `TaskUpdate` to set "Compile report" task to `status: "in_progress"`.
-
-1. **Compile all findings** from Phase 2
-2. **Determine overall status**:
-
-   | Status | Criteria |
-   |--------|----------|
-   | ✅ Passed | 100% implementation, 95%+ tests passing (or skipped — verified in implementation), standards compliant, docs complete, no critical issues from optional reviews |
-   | ⚠️ Passed with Issues | 90-99% implementation OR 90-94% tests OR standards gaps OR optional review warnings |
-   | ❌ Failed | <90% implementation OR <90% tests OR critical failures OR deployment blockers |
-
-   **When tests skipped** (`skip_test_suite: true`): Test pass rate is inherited from implementation phase (assumed passing since implementation completed successfully). Note this in the report.
-
-3. **Write verification report** to `verification/implementation-verification.md`
-
-   **Re-verification rule**: `implementation-verification.md` and its `.html` companion are the CANONICAL verdict — they must always reflect the **latest** verification state. When this skill runs after fixes (`verification_context.fixes_applied` non-empty or `reverify_count` > 0):
-   - REWRITE both files with the post-fix verdict — never leave the pre-fix report standing
-   - Update the TL;DR block to the final verdict and remaining (not original) issue counts
-   - Add a **"Fix & Re-Verification History"** section: each issue → fix applied → re-check outcome (resolved / residual, with one-line evidence)
-   - Subagent re-check outputs may save as side files (e.g. `code-review-reverify.md`) — fine as evidence, but they never substitute for refreshing the canonical report
-
-   Structure (md report — MUST open with the Artifact Summary Contract block):
-   - **TL;DR** (3-5 lines max: verdict + issue counts + headline finding)
-   - **Open Questions / Risks** (unresolved critical/warning items the operator should know — omit section when none)
-   - Executive summary (2-3 sentences)
-   - Implementation plan verification (from completeness checker)
-   - Test suite results (from test runner)
-   - Standards compliance (from completeness checker)
-   - Documentation completeness (from completeness checker)
-   - Optional review results (if performed)
-   - **Visual fidelity** (when `verification/visual-fidelity.md` exists — written by e2e-test-verifier in development workflow Phase 12): surface its summary table prominently. Include count of ✓/⚠/✗ comparisons and list every ✗ (substantive drift) with screen ID and one-line description. Cross-reference `implementation/visual-coverage.md` if present. This section is REPORT-ONLY — never gates overall verdict (per design decision: report-only, surfaced prominently).
-   - Overall assessment with breakdown table
-   - Issues requiring attention
-   - Recommendations
-   - Verification checklist
-4. **Write HTML companion** to `verification/implementation-verification.html` — *skip this step entirely when `orchestrator.options.html_output` is false in `orchestrator-state.yml` (markdown-only mode; leave `html_path: null`)*. As a **skill**, this receives no `html_style_guide_path` parameter: it resolves the guide itself and gates on state (`orchestrator-patterns.md` § 9):
-   - Follow the shared style guide at `../orchestrator-framework/references/html-report-style.md` (relative to this SKILL.md): self-contained single file, standard CSS block, no external resources
-   - Lead with the verdict banner (✅ Passed / ⚠️ Passed with Issues / ❌ Failed) and issue counts; then findings table sorted critical→info with severity badges, per-check section status, fixes-applied list. Link to the md twin in the header
-   - Same content as the md — restructure and visualize, never add findings
-   - Never block on it: if generation fails, keep the md, note the miss, continue
-5. **Verify your own artifacts before closing the phase**: `implementation-verification.md` must exist on disk, and so must its `.html` companion whenever `orchestrator.options.html_output` is true. A missing companion is never silent — record it as an issue with `source: "artifacts"`, `severity: "warning"`, leave `html_path: null`, and name the miss in the Phase 5 summary. It still never blocks the verdict (§ 9 "never block"): the point is that the miss is visible, not that the run stops.
-6. **Rewrite `dashboard-data.js`** (skip per the Dashboard Upkeep gate) with this cycle's outcome: `verification.status`, `issues` (original severity retained, `fixed: true` on the ones fixed), `fixes`, and `reverify_count`. Register the report and its companion in the verification phase's `artifacts`. This is the dashboard counterpart of the **Re-verification rule** above: the canonical report and the dashboard are rewritten together on every cycle, so the dashboard's issue counts can never outlive the verdict they came from.
-7. Use `TaskUpdate` to set "Compile report" task to `status: "completed"`
-
----
-
-## Phase 4: Update Roadmap (Optional)
-
-1. **Check for roadmap** at `.maister/docs/project/roadmap.md`
-2. **If exists**, find matching items and mark complete
-3. **Document** what was updated or why no matches found
-
----
-
-## Phase 5: Finalize & Output
-
-Output summary to user:
-
-```
-Verification Complete!
-
-Task: [name]
-Location: [path]
-
-Overall Status: Passed | Passed with Issues | Failed
-
-Implementation Plan: [M]/[N] steps ([%])
-Test Suite: [P]/[N] tests ([%])
-Standards Compliance: [status]
-Documentation: [status]
-
-[If optional reviews performed]
-Code Review: [status]
-Pragmatic Review: [status]
-Production Readiness: [status]
-Reality Check: [status]
-
-[If verification/visual-fidelity.md exists]
-Visual Fidelity: [N] match / [M] minor / [K] drift — see verification/visual-fidelity.md (report-only)
-
-Verification Report: verification/implementation-verification.md
-
-[If any declared artifact was missing on disk]
-Missing artifacts: [path] — owed by [agent or this skill]
-
-[Status-specific guidance on next steps]
+```yaml
+result: verdict | needs_decision | waiting | unavailable
+verdict: passed | passed_with_issues | failed      # a verdict only
+report_path / findings_path / html_path / counts   # counts: critical, warning, info, fixed
+decision: {kind: findings | budget | no_progress, findings_file, resume_token: {cycle, snapshot}}
+pending: [<agent ids>]                             # waiting: agents still out
+reason: "<one line>"                               # unavailable
 ```
 
----
+## Structured output
 
-## Structured Output for Orchestrator
-
-When invoked by an orchestrator, return structured result alongside the report:
+Returned to the invoking node on `close`, and by a standalone run:
 
 ```yaml
 status: "passed" | "passed_with_issues" | "failed"
 report_path: "verification/implementation-verification.md"
-html_path: "verification/implementation-verification.html"  # null if companion generation failed
-
-issues:
-  - source: "completeness" | "test_suite" | "code_review" | "pragmatic" | "production" | "reality" | "artifacts"
-    severity: "critical" | "warning" | "info"
-    description: "[Brief description of the issue]"
-    location: "[File path or area affected]"
-    fixable: true | false
-    suggestion: "[How to fix, if obvious]"
-
-issue_counts:
-  critical: 0
-  warning: 0
-  info: 0
+companion: "written" | "disabled" | "failed"   # disabled when html_output is false in state
+html_path: "verification/implementation-verification.html"  # null unless written
+issues:   # from findings.json: id, source, severity, description, location, fixable, risky, fixed
+issue_counts: {critical: 0, warning: 0, info: 0}
+fixes_applied: []   # {finding, change}, for the node summary's fixes_applied — never a decision
+undecided: true     # present only when the loop ended undecided: from `close` on the nested
+                    # route; set by the session on the inline route, when the session itself
+                    # ended the loop undecided
 ```
 
-**Guidelines for `fixable` assessment**:
-- `true`: Lint errors, formatting issues, missing imports, obvious typos, simple config fixes
-- `false`: Architecture decisions, design trade-offs, test logic errors, unclear requirements
+## Grading fixability
 
-**The orchestrator decides** what to actually fix based on this data. Your job is to aggregate subagent results accurately.
+The reviewers grade each finding, and the loop acts on the grade (the verification runner's
+§ *The fix pass*):
 
----
+- **`fixable: true`** — lint errors, formatting, missing imports, obvious typos, simple config
+  fixes. **`false`** — architecture decisions, design trade-offs, test logic errors, unclear
+  requirements; its `suggestion` says what a person has to supply.
+- **`risky: true`** — the fix reaches beyond its item into behaviour the change did not set out to
+  alter: it departs from the specification, changes what callers see, or touches anything beyond
+  the code (staging files in git, publishing). A fix wrongly graded safe is a change nobody
+  chose, so grade it honestly.
+- An issue a person decides carries its choices — the proposed fix first, never "decide later";
+  the accept-the-risk choice is added for it. Fixability is graded the same way at every
+  severity, but only critical and warning issues are fixed without asking: an info item is
+  listed in the report, and fixed only when a person chooses it.
 
-## Guidelines
+## Validation checklist
 
-### Delegation-First Verification
-
-✅ Delegate to subagents, compile results, write report, output summary
-❌ Run tests directly, review code directly, check standards directly, fix anything
-
-### Clear Communication
-
-- Use consistent status icons in reports
-- Provide specific evidence from subagent results
-- List specific issues, not vague concerns
-- Make actionable recommendations
-
----
-
-## Validation Checklist
-
-Before finalizing verification:
-
-- All required subagents invoked (completeness checker + test runner unless skip_test_suite)
-- Optional reviews invoked per context settings
-- All subagent results processed
-- Verification report created
-- Overall status determined from aggregated results
-- `dashboard-data.js` rewritten at entry and after this cycle's report — or skipped because `html_output` is false / standalone mode
-- No direct analysis performed (all delegated)
+- `runner-step` asked before every move, and acted on as printed
+- The runner dispatched with `run_in_background: false` and the `dispatch-model` values
+- Every decision asked as the node's prose says, the answers recorded before `--answered`
+- `unavailable` narrowed through `write-state` before running inline; a `wait` never narrowed,
+  and the runner not dispatched while an agent it sent is still out
+- No state write of the loop's own here while the runner runs it: the runner makes them

@@ -1,27 +1,24 @@
-# External Standards Analyzer — Subagent Prompt Template
+# External Standards Analyzer — Scanner Brief
 
 Analyze pull requests, CI/CD configurations, and pre-commit hooks to discover enforced standards.
 
 ## Task
 
-Mine external sources for standards evidence, return findings as YAML.
+Mine external sources for standards evidence, write the findings to the output file as YAML.
 
 ## Sources to Analyze
 
 ### 1. Pull Requests (via gh CLI)
 
-**First check availability:**
-```bash
-which gh && gh auth status
-```
+Your prompt's `github` line says whether pull requests can be read; discovery checked before dispatching you. Never probe `gh` yourself.
 
-If gh CLI available:
-- Get last `[pr_count]` merged PRs: `gh pr list --state merged --limit [pr_count] --json number,title`
+If it says `available`:
+- Get the last `[pr_count]` merged PRs (`pr_count` from your prompt): `gh pr list --state merged --limit [pr_count] --json number,title`
 - For each PR, check review comments for repeated feedback patterns
 - Look for: "Please use...", "Always...", "Avoid...", "Per our convention...", "Style:", "Nit:"
 - Only report patterns that appear in **3+ different PRs** (significant feedback, not one-off)
 
-If gh CLI unavailable: skip PR analysis, note in output, not an error.
+Otherwise — or when a `gh` call fails anyway: skip PR analysis, run no `gh` command, write `github_available: false`, and name the skipped source with the `github` line's reason in your final message. Not an error.
 
 ### 2. CI/CD Workflows
 
@@ -48,9 +45,13 @@ Extract: mandatory checks, formatting enforcement, commit message validation.
 | PR review patterns (5+ PRs) | 70-80% | Strong team consensus |
 | PR review patterns (3-4 PRs) | 60-70% | Emerging pattern |
 
+## Groups
+
+Your prompt's `groups:` line lists the groups this project's standards use, each with its title, and any folder of the project's own. Begin each finding's `category` with the id of the group it fits, chosen by what the group's title says it holds, then `/` and the topic as before (`data/migrations`, `cli/output`), whether or not that folder exists yet. A finding that fits no listed group goes to `global` when it holds for all code, or names a new group in one word.
+
 ## Output Format
 
-Return YAML:
+Write this YAML to `[output_file]` (the `output_file` your prompt names):
 
 ```yaml
 github_available: true  # or false
@@ -67,9 +68,8 @@ findings:
 
 ## Rules
 
-- Handle gh CLI gracefully — return `github_available: false` and empty PR findings, not error
+- Handle gh CLI gracefully — write `github_available: false` and empty PR findings, not error
 - Only report PR patterns appearing in 3+ different PRs
 - For CI/CD: extract specific thresholds and rules, not just "runs tests"
-- Return empty findings list if no external sources available
+- Write an empty findings list if no external sources available
 - Be specific: "80% coverage required" not "has coverage check"
-- Do NOT write any files to the project directory. Write your YAML results to: `[output_file]` (the orchestrator replaces this placeholder with an actual temp file path when invoking you).

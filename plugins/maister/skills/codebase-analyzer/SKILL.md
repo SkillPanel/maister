@@ -76,30 +76,40 @@ State which roles you selected and why (1 sentence).
 
 ### Step 3: Read Prompt Templates and Launch Agents
 
-Read the template file for each selected role before launching — the templates hold the task-type-specific focus lists and the no-write constraint, which prompts written from memory drop.
+Print the template for each selected role before launching — the templates hold the task-type-specific focus lists and the no-write constraint, which prompts written from memory drop.
 
-**3a. Read templates** — Use the Read tool to load ONLY the files for your selected roles:
+**3a. Print templates** — Print ONLY the templates for your selected roles, all in one command from the project root: `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference`, the plugin root two levels above this skill's base directory, written as an absolute path, with one `--at="<file> § <section>"` per template below. The section is the task type — Bug, Enhancement or Feature — for a file that has one, and the file's title otherwise. Never open the files with the read tool: they sit outside the project, and a host may stop the run to ask before that read. Never `cd` into the skill either: the session would stay there instead of at the project root.
 
-| Role | Read This File |
+| Role | Template, by its `--at` |
 |------|--------------|
-| File Discovery | `references/file-discovery.md` |
-| Code Analysis | `references/code-analysis.md` |
-| Context Discovery | `references/context-discovery.md` |
-| Pattern Mining | `references/pattern-mining.md` |
-| Migration Target | `references/migration-target.md` |
+| File Discovery | `skills/codebase-analyzer/references/file-discovery.md § <task type>` |
+| Code Analysis | `skills/codebase-analyzer/references/code-analysis.md § <task type>` |
+| Context Discovery | `skills/codebase-analyzer/references/context-discovery.md § <task type>` |
+| Pattern Mining | `skills/codebase-analyzer/references/pattern-mining.md § Pattern Mining` |
+| Migration Target | `skills/codebase-analyzer/references/migration-target.md § Migration Target` |
 
-If combining roles into one agent, also read `references/combined.md` for merging guidance.
+If combining roles into one agent, also print the merging guidance: `--at="skills/codebase-analyzer/references/combined.md § Merging Principles"` and `--at="skills/codebase-analyzer/references/combined.md § Example"`.
 
-**3b. Adapt templates** — Replace `[description]` with the actual task description. Select the correct task-type section (Bug / Enhancement / Feature).
+**3b. Adapt templates** — Put the task description in place of `[description]` word for word, every line, quote and backslash as the person typed it: the template's marker lines keep it apart from the instructions, so it is never escaped and never wrapped in quotes. The section printed is already the task type's.
 
 **3c. Launch agents** — Use the Task tool with `subagent_type="Explore"` — one call per selected role, all in ONE message.
+
+**Model and effort:** just before the launch, run `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=Explore --host=claude` once — inside a workflow run add `--state=<task_path>/orchestrator-state.yml --node=<the node under way>` — and give every call the model and effort it prints (`../workflow-engine/references/verbs.md` § *Model and effort on every agent call*).
 
 **IMPORTANT**: Every Explore agent prompt MUST include this instruction:
 > IMPORTANT: Do NOT create, write, or modify any files. Output all findings as text in your response only.
 
+**Paths in every Explore prompt are absolute.** A built-in explore agent carries none of this
+plugin's rules, so its prompt carries them: the project root as an absolute path; every file or
+folder the prompt names — a standards file from `.maister/docs/`, a hint, a task file — as an
+absolute path under that root, never relative; and the rule "Search, list and glob only under
+`<project root>` — never in a parent folder, the home folder or anywhere outside it." A relative
+path or a missing root lets the agent search the folder above the project, which can stop the
+run for a permission prompt.
+
 ### Step 4: Delegate Report Generation
 
-After all Explore agents complete, delegate to `codebase-analysis-reporter` subagent via Task tool:
+After all Explore agents complete, delegate to `codebase-analysis-reporter` subagent via Task tool, with the model and effort a fresh `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:codebase-analysis-reporter --host=claude` prints (with the same `--state` and `--node` inside a run):
 
 ```
 Task tool:
@@ -108,7 +118,11 @@ Task tool:
   prompt: |
     You are the codebase-analysis-reporter. Merge these raw findings into a structured analysis report.
 
-    Task description: [description]
+    The task, exactly as the person wrote it, between the marker lines:
+    --- task ---
+    [description]
+    --- end of task ---
+
     Agent roles used: [list of roles]
     Agent count: [N]
     Output path: [task_path]/analysis/[artifact_name]
@@ -128,10 +142,11 @@ The subagent produces the final report at `{task_path}/analysis/{artifact_name}`
 
 ### Step 5: Return Results to Orchestrator
 
-Pass through the subagent's structured output:
+Pass through the subagent's structured output, its `headline` unchanged:
 
 ```yaml
 status: success|partial|failed
+headline: "[...]"   # the reporter's headline, relayed: one sentence, at most 220 characters
 report_path: analysis/[artifact_name]
 summary: "[1-2 sentence summary]"
 files_found: [count]
@@ -151,8 +166,8 @@ risk_level: low|low-medium|medium|medium-high|high
 
 ## Integration
 
-| Orchestrator | Phase | artifact_name |
+| Workflow | Node | artifact_name |
 |-------------|-------|---------------|
-| development orchestrator | Phase 1 | `codebase-analysis.md` (default) |
-| migration orchestrator | Phase 1 | `current-state-analysis.md` |
-| performance orchestrator | Phase 1 | `codebase-analysis.md` (default) |
+| development | `codebase-analysis` | `codebase-analysis.md` (default) |
+| migration | `current-state-analysis` | `current-state-analysis.md` |
+| performance | `codebase-analysis` | `codebase-analysis.md` (default) |

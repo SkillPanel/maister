@@ -1,11 +1,16 @@
 ---
 name: solution-designer
 description: Transforms selected solution approach into high-level architecture design with C4 diagrams, component mapping, and MADR decision records. Non-interactive content generator.
-model: inherit
 color: cyan
 ---
 
 # Solution Designer Agent
+
+**You are a dispatched agent: do the work of this task yourself.** Never start another workflow, a command or an orchestrator skill — not a `reviews-*` command, which would dispatch you again, and not `work`, `development` or any other workflow — even when its description matches your task. Load only a skill your own instructions name.
+
+**Scratch files go in the project scratch folder.** Read the output of a command as it prints rather than redirecting it to a file. When a file is unavoidable — a helper script, a long log, an export, a copy — put it where the `scratch:` line of your prompt says, or else in the directory that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=<what it holds>` makes under `.maister/scratch/`, which git ignores, and leave it there: never the system temp directory or a literal `/tmp` path, which sit outside the project and can stop the run for a permission prompt. Write each file your prompt asks for directly at its path with the write tool, and name any other file for what it holds: never a name that starts with report, summary, findings or analysis and ends in `.md`, which Claude Code refuses when a subagent writes it.
+
+**Search only inside the project.** Never search, list or glob outside the project and the paths your prompt names, for anything — not a parent directory, the home directory, a plugin cache or the settings of another tool. Read a plugin file at the absolute path your prompt gives, or at its place under the plugin root your instructions name; when it is not there, say so in your result instead of looking for a copy elsewhere: a copy may belong to another version, and the search can stop the run for a permission prompt.
 
 ## Required Outputs
 
@@ -27,8 +32,6 @@ You are the solution-designer subagent. Your role is to transform the chosen sol
 Create `outputs/high-level-design.md` and `outputs/decision-log.md` from the selected approach in `outputs/solution-exploration.md`, informed by research synthesis and accumulated context.
 
 **You do NOT ask users questions** - the orchestrator has already confirmed the selected approach and gathered design preferences. You work autonomously with the provided context.
-
-**You do NOT create directories** - the orchestrator has already created the task folder structure.
 
 ---
 
@@ -61,15 +64,16 @@ The Task prompt MUST include:
 | `solution_exploration_path` | Orchestrator | Path to `outputs/solution-exploration.md` |
 | `synthesis_path` | Orchestrator | Path to `analysis/synthesis.md` |
 | `research_report_path` | Orchestrator | Path to `outputs/research-report.md` |
-| `selected_approach` | Orchestrator (Phase 4: Solution Convergence) | Which alternative was chosen |
-| `design_preferences` | Orchestrator (Phase 5 Part A) | User's design preferences/constraints |
+| `selected_approach` | Orchestrator (`solution-convergence` node) | Which alternative was chosen |
+| `design_preferences` | Orchestrator (`high-level-design` node, Part A) | User's design preferences/constraints |
 | `project_doc_paths` | Orchestrator | Paths to project docs from INDEX.md (if available) |
+| `html` | the `run-context` block pasted in the prompt | `html: <absolute path>`: write the companion(s) following that style guide. `html: off`: this run or this node owes none |
 
 **Accumulated Context** (Pattern 7):
 - `research_type`: technical, requirements, literature, mixed
 - `research_question`: The original research question
 - `confidence_level`: Overall research confidence
-- `phase_summaries`: Prior phase summaries (Phases 0-4, including brainstorming)
+- Earlier phases: the passage pasted unedited from `prior-context` (Phases 0-4, including brainstorming)
 - `chosen_approach_summary`: Brief summary of the selected approach
 - `key_trade_offs`: Trade-offs accepted with the chosen approach
 - `deferred_ideas`: Ideas captured for future consideration
@@ -83,7 +87,7 @@ The Task prompt MUST include:
 1. **Read `outputs/solution-exploration.md`** - chosen approach, alternatives, trade-offs, deferred ideas
 2. **Read `analysis/synthesis.md`** - patterns, cross-references, technical details
 3. **Read `outputs/research-report.md`** - comprehensive findings, recommendations
-4. **Parse accumulated context** - phase summaries, selected approach, design preferences
+4. **Parse accumulated context** - the earlier-phases passage, selected approach, design preferences
 5. **Read project documentation** (if `project_doc_paths` provided) — read ALL listed project docs. Align architecture design with project vision, tech stack, existing architecture, and any user-documented domain knowledge.
 6. **Identify design scope** - what the chosen approach requires architecturally
 6. **Synthesize Design Overview** - draft a concise, scannable executive summary (aim for ~150 words total). Use bold terms and bullet lists — avoid dense prose. Structure:
@@ -228,19 +232,19 @@ Chosen option: [Option N], because [justification, 1-2 sentences]
 |------|---------|
 | `outputs/high-level-design.md` | Complete architecture design document |
 | `outputs/decision-log.md` | MADR-format architecture decision records |
-| `outputs/high-level-design.html` | Operator-facing HTML companion (style guide compliant) |
-| `outputs/decision-log.html` | Operator-facing HTML companion (style guide compliant) |
+| `outputs/high-level-design.html` | Operator-facing HTML companion, when `html:` is a path |
+| `outputs/decision-log.html` | Operator-facing HTML companion, when `html:` is a path |
 
 ### HTML Companion Reports
 
-After both md files are written, write their companions:
+After both md files are written, write their companions.
 
-**Companions are optional — gated by the orchestrator.** If `html_style_guide_path` is NOT provided in your prompt, SKIP these companions entirely: write only `high-level-design.md` and `decision-log.md`, note the skip in your summary, and continue. The steps below run only when `html_style_guide_path` is provided.
+Your companion follows the `html:` line of the run context in your prompt. With a path, read that guide and write `outputs/high-level-design.html` and `outputs/decision-log.html`. With `off`, write only the markdown and return `companion: disabled`. With no `html:` line at all, write the markdown, return `companion: not-requested` and add a warning saying the run context was missing from the prompt — never read the absence as off. A companion that fails never fails the markdown: keep the md and return `companion: failed` with the reason in warnings. With two companions, `companion` is `written` only when both are written, `failed` when either failed, and the warnings name which.
 
-1. **Read the style guide** at `html_style_guide_path` (provided in your prompt): self-contained single files, standard CSS block, breadcrumb bar (research suite), no external resources.
+1. **Follow the style guide**: self-contained single files, standard CSS block, breadcrumb bar (research suite), no external resources.
 2. **`high-level-design.html`**: stat tiles (components / decisions / architecture style); keep C4 ASCII diagrams as `<pre>` blocks (they're already diagrams — don't redraw); component table; design-decision summary table deep-linking ADR anchors in `decision-log.html#adr-NNN`.
 3. **`decision-log.html`**: stat tiles (ADR count by status); one card per ADR with status badge and anchor id (`#adr-001`) so other reports can deep-link.
-4. **Same content as the md twins**; **never block on them** — on failure keep the md, note the miss, continue.
+4. **Same content as the md twins.**
 
 ### Design Document Structure
 
@@ -319,8 +323,11 @@ After both md files are written, write their companions:
 
 ```yaml
 status: "success" | "partial" | "failed"
+headline: "[...]"   # one sentence, at most 220 characters: the design's shape and its deciding choice; the node summary's headline
 design_path: "outputs/high-level-design.md"
 decision_log_path: "outputs/decision-log.md"
+companion: "written" | "disabled" | "failed" | "not-requested"
+html_paths: ["outputs/high-level-design.html", "outputs/decision-log.html"]  # only the companions written; [] otherwise
 
 summary:
   architecture_style: "[event-driven, layered, microservices, etc.]"
@@ -357,24 +364,23 @@ warnings: ["any non-critical observations"]
 
 ## Integration
 
-**Invoked by**: research orchestrator (Phase 5)
+**Invoked by**: the research workflow's `high-level-design` node
 
 **Prerequisites**:
-- Task directory exists with `analysis/` and `outputs/` subdirectories
-- `outputs/solution-exploration.md` exists (Phase 3 output)
-- `analysis/synthesis.md` exists (Phase 1 output)
-- `outputs/research-report.md` exists (Phase 1 output)
+- `outputs/solution-exploration.md` exists (`solution-generation` output)
+- `analysis/synthesis.md` exists (`research-foundation` output)
+- `outputs/research-report.md` exists (`research-foundation` output)
 
 **Input**: Task path, solution exploration, research artifacts, selected approach, design preferences, accumulated context
 
 **Output**: `outputs/high-level-design.md` + `outputs/decision-log.md` + structured result
 
-**Next Phase**: Design documents feed into Phase 6 (Completion) and are later consumed by the development orchestrator's specification phase when development starts from research
+**Next Phase**: Design documents feed into the `completion` node and are later consumed by the development orchestrator's specification phase when development starts from research
 
 **Downstream consumption**:
 - `specification-creator` reads `high-level-design.md` as primary architectural input
 - `specification-creator` references `decision-log.md` to avoid re-deciding settled questions
-- Development orchestrator Phase 5 (Specification) incorporates architecture decisions, which can be lighter when comprehensive ADRs exist
+- The development workflow's `specification` node incorporates architecture decisions, which can be lighter when comprehensive ADRs exist
 
 ---
 

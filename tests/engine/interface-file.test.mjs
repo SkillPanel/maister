@@ -1,0 +1,532 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { FIXTURES, ROOT, freeze, run, scratch, variantRoot, verb, write } from '../helpers.mjs';
+import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+
+// The interface file each plugin tree carries is generated from its code
+// (tools/interface.mjs) and is what a consumer diffs between two pins. These
+// tests hold the gate-request builders to the keys it declares, keep the
+// committed files fresh, and show that regeneration alone picks up a change.
+
+const GENERATOR = path.join(ROOT, 'tools/interface.mjs');
+const SOURCE = path.join(ROOT, 'plugins/maister');
+const VARIANT = variantRoot();
+const INTERFACE = JSON.parse(fs.readFileSync(path.join(SOURCE, 'interface.json'), 'utf8'));
+
+/**
+ * Every way `value` departs from `declaration`: a key it does not declare, a
+ * required key missing, a type or a value it does not allow. A checkpoint is
+ * checked against the declaration of its own kind.
+ */
+function departures(value, declaration, where = 'request') {
+  const found = [];
+  if (!typeAllowed(value, declaration.type)) return [`${where}: ${JSON.stringify(value)} is not ${declaration.type}`];
+  if (declaration.values && !declaration.values.includes(value)) found.push(`${where}: ${JSON.stringify(value)} is not one of ${declaration.values.join(', ')}`);
+  if (declaration.see === 'checkpoint') {
+    const keys = INTERFACE.checkpoint.keys[value.kind];
+    if (!keys) return [`${where}: the checkpoint kind ${JSON.stringify(value.kind)} is not declared`];
+    return [...found, ...departures(value, { type: 'object', keys }, where)];
+  }
+  if (declaration.keys && isMap(value)) {
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(declaration.keys, key)) found.push(`${where}.${key}: not declared`);
+      else found.push(...departures(value[key], declaration.keys[key], `${where}.${key}`));
+    }
+    for (const [key, spec] of Object.entries(declaration.keys)) {
+      if (spec.required && !Object.hasOwn(value, key)) found.push(`${where}.${key}: required and missing`);
+    }
+  }
+  if (declaration.items && Array.isArray(value)) {
+    value.forEach((item, index) => found.push(...departures(item, declaration.items, `${where}[${index}]`)));
+  }
+  return found;
+}
+
+const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function typeAllowed(value, type) {
+  return type.split('|').some(each => ({
+    string: typeof value === 'string',
+    boolean: typeof value === 'boolean',
+    integer: Number.isInteger(value),
+    object: isMap(value),
+    array: Array.isArray(value),
+    null: value === null,
+  })[each]);
+}
+
+const REQUEST = { type: 'object', keys: INTERFACE.gate_request.keys };
+
+/** A run at a gate with a revise, whose closed node left an open risk with its change, so the revise carries a suggestion. */
+function atRevisableGate(t) {
+  const runDir = scratch(t);
+  const definition = path.join(runDir.root, 'revisable.yml');
+  fs.writeFileSync(definition, [
+    'name: development', 'version: 1', 'nodes:',
+    '  analysis: {uses: "direct:analysis", needs: []}',
+    '  approval:', '    type: gate', '    needs: [analysis]', '    ask: "Direction ready?"',
+    '    options:',
+    '      continue-past-analysis: continue',
+    '      refine: {effect: revise, reruns: analysis}',
+    '      stop-development: stop', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(runDir.root, 'revisable.md'), '# Revisable workflow — node prose\n\n## `analysis`\n\nWrite the report.\n');
+  freeze(runDir, { definition });
+  write(runDir, {
+    nodes: { analysis: { status: 'completed' } },
+    node_summaries: { analysis: { summary: 'Two gaps found in the parser.', decisions: ['Patch the tokenizer'], risks: [{ risk: 'Section 2 is thin', tag: 'open', change: 'Expand section 2.' }] } },
+  });
+  return runDir;
+}
+
+/** A running node under a cockpit that carries question sets, and the set it asks, from the committed fixture. */
+function askingNode(t) {
+  const runDir = scratch(t);
+  freeze(runDir, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work', features: ['question-sets'] } } });
+  write(runDir, { nodes: { analysis: { status: 'running' } } });
+  const fixture = parse(fs.readFileSync(path.join(FIXTURES, 'gates/question-set.request.yml'), 'utf8'));
+  const questions = JSON.parse(JSON.stringify(fixture.context.checkpoint.questions)).map(({ default: _default, ...question }) => question);
+  const file = path.join(runDir.dir, '.state-patch.json');
+  fs.writeFileSync(file, JSON.stringify({ questions }));
+  return { runDir, file };
+}
+
+function requestAt(args) {
+  const result = verb(['gate-brief', ...args, '--request']);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+// ---------------------------------------------------------------------------
+// the builders emit only what the file declares
+// ---------------------------------------------------------------------------
+
+test('a gate request, its options, suggestions, context and checkpoint carry only declared keys, every required one present', t => {
+  const runDir = atRevisableGate(t);
+  const request = requestAt([`--state=${runDir.state}`, '--node=approval']);
+  const refine = request.options.find(option => option.id === 'refine');
+  assert.ok(refine.suggestions.length > 0, 'the revise carries a suggestion, so the suggestion level is exercised');
+  assert.equal(request.context.checkpoint.kind, 'gate');
+  assert.deepEqual(departures(request, REQUEST), []);
+
+  const again = requestAt([`--state=${runDir.state}`, '--node=approval', '--reask=refine']);
+  assert.deepEqual(departures(again, REQUEST), [], 'a re-asked request has the same shape');
+});
+
+test('a question-set request and each of its questions carry only declared keys', t => {
+  const { runDir, file } = askingNode(t);
+  const request = requestAt([`--state=${runDir.state}`, '--node=analysis', `--patch-file=${file}`]);
+  assert.equal(request.kind, 'question');
+  assert.ok(request.questions.length > 1, 'the set level is exercised');
+  assert.deepEqual(departures(request, REQUEST), []);
+});
+
+test('control: a key the file does not declare, at the top or in an option, is caught, and so is a missing required key', t => {
+  const runDir = atRevisableGate(t);
+  const request = requestAt([`--state=${runDir.state}`, '--node=approval']);
+  const undeclared = structuredClone(request);
+  undeclared.unlisted = true;
+  undeclared.options[0].colour = 'red';
+  assert.deepEqual(departures(undeclared, REQUEST).sort(), ['request.options[0].colour: not declared', 'request.unlisted: not declared']);
+  const missing = structuredClone(request);
+  delete missing.question;
+  assert.deepEqual(departures(missing, REQUEST), ['request.question: required and missing']);
+  const retyped = structuredClone(request);
+  retyped.multi_select = 'no';
+  assert.deepEqual(departures(retyped, REQUEST), ['request.multi_select: "no" is not boolean']);
+});
+
+// ---------------------------------------------------------------------------
+// the committed files are fresh
+// ---------------------------------------------------------------------------
+
+test('the committed interface file is what a fresh generation from its tree writes', () => {
+  const result = run(GENERATOR, ['--root', SOURCE, '--check']);
+  assert.equal(result.code, 0, result.stderr);
+});
+
+test('the variant\'s file differs from the source\'s only where the host does: its hooks and the tool names it calls', () => {
+  const variant = JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'));
+  const differing = Object.keys(INTERFACE).filter(key => JSON.stringify(INTERFACE[key]) !== JSON.stringify(variant[key]));
+  assert.deepEqual(differing.filter(key => key !== 'interface_version'), ['hooks', 'mcp']);
+});
+
+// ---------------------------------------------------------------------------
+// regeneration picks up a change, and versions it
+// ---------------------------------------------------------------------------
+
+/** A scratch copy of the plugin tree, the committed interface file in it. */
+function treeCopy(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'maister');
+  fs.cpSync(SOURCE, root, { recursive: true });
+  return root;
+}
+
+function edit(file, from, to) {
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.includes(from), `${path.basename(file)} holds ${from}`);
+  fs.writeFileSync(file, text.replace(from, to));
+}
+
+const engineFile = (root, relative) => path.join(root, 'skills/workflow-engine/scripts', relative);
+const generated = root => JSON.parse(fs.readFileSync(path.join(root, 'interface.json'), 'utf8'));
+
+test('regeneration alone picks up a verb\'s new flag and a new state key, and steps the minor version', t => {
+  const root = treeCopy(t);
+  edit(engineFile(root, 'workflow.mjs'), "'runner-step': { module: 'runner.mjs', flags: ['state', 'node', 'runner', 'answered'] },",
+    "'runner-step': { module: 'runner.mjs', flags: ['state', 'node', 'runner', 'answered', 'binding'] },");
+  edit(engineFile(root, 'lib/state.mjs'), "'provider', 'session'];", "'provider', 'session', 'binding'];");
+  assert.equal(run(GENERATOR, ['--root', root, '--check']).code, 1, 'the committed file is now stale');
+  const result = run(GENERATOR, ['--root', root]);
+  assert.equal(result.code, 0, result.stderr);
+  const description = generated(root);
+  assert.ok(description.engine.verbs['runner-step'].flags.includes('binding'));
+  assert.ok(description.state.node_keys.includes('binding'));
+  const [major, minor] = INTERFACE.interface_version.split('.').map(Number);
+  assert.equal(description.interface_version, `${major}.${minor + 1}`);
+  assert.equal(run(GENERATOR, ['--root', root]).stdout.trim().split(' ').pop(), `${major}.${minor + 1}`, 'regenerating again keeps the version');
+});
+
+test('a removed verb steps the major version; a removed state key is refused until the state schema version moves', t => {
+  const root = treeCopy(t);
+  edit(engineFile(root, 'workflow.mjs'), "  'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },\n", '');
+  edit(engineFile(root, 'workflow.mjs'), "  'sync-plan': runSyncPlan,\n", '');
+  assert.equal(run(GENERATOR, ['--root', root]).code, 0);
+  const [major] = INTERFACE.interface_version.split('.').map(Number);
+  assert.equal(generated(root).interface_version, `${major + 1}.0`);
+
+  edit(engineFile(root, 'lib/state.mjs'), "'provider', 'session'];", "'provider'];");
+  const refused = run(GENERATOR, ['--root', root]);
+  assert.equal(refused.code, 2);
+  assert.match(refused.stderr, /state shape changed \(state\.node_keys\[session\]\).*raise it in lib\/state\.mjs/);
+  edit(engineFile(root, 'lib/state.mjs'), 'export const STATE_SCHEMA_VERSION = 1;', 'export const STATE_SCHEMA_VERSION = 2;');
+  assert.equal(run(GENERATOR, ['--root', root]).code, 0);
+  assert.equal(generated(root).state.schema_version, 2);
+});
+
+// ---------------------------------------------------------------------------
+// what each workflow declares about itself
+// ---------------------------------------------------------------------------
+
+test('each tree\'s file carries what a definition may declare and what each built-in says, with the name list left as it was', () => {
+  const expected = {
+    keys: { changes_code: { default: false, required: false, type: 'boolean' } },
+    builtins: {
+      development: { changes_code: true },
+      migration: { changes_code: true },
+      'mockup-studio': { changes_code: false },
+      performance: { changes_code: true },
+      'product-design': { changes_code: false },
+      research: { changes_code: false },
+    },
+  };
+  for (const root of [SOURCE, VARIANT]) {
+    const file = JSON.parse(fs.readFileSync(path.join(root, 'interface.json'), 'utf8'));
+    assert.deepEqual(file.workflow_declarations, expected, root);
+    assert.deepEqual(file.workflows, Object.keys(expected.builtins), root);
+  }
+});
+
+test('the section reads the definitions: a value that changed steps the major version, a new built-in the minor, and an unreadable one stops the build', t => {
+  const [major, minor] = INTERFACE.interface_version.split('.').map(Number);
+  const workflow = (root, name) => path.join(root, 'skills/workflow-engine/workflows', `${name}.yml`);
+
+  const raised = treeCopy(t);
+  edit(workflow(raised, 'research'), 'version: 1\n', 'version: 1\nchanges_code: true\n');
+  assert.equal(run(GENERATOR, ['--root', raised]).code, 0);
+  assert.equal(generated(raised).workflow_declarations.builtins.research.changes_code, true);
+  assert.equal(generated(raised).interface_version, `${major + 1}.0`, 'a value that changed is a major step');
+
+  const added = treeCopy(t);
+  fs.writeFileSync(workflow(added, 'scratch-builtin'), 'name: scratch-builtin\nversion: 1\nchanges_code: true\nnodes: {}\n');
+  assert.equal(run(GENERATOR, ['--root', added]).code, 0);
+  assert.equal(generated(added).workflow_declarations.builtins['scratch-builtin'].changes_code, true);
+  assert.equal(generated(added).interface_version, `${major}.${minor + 1}`, 'a new built-in only adds');
+
+  const broken = treeCopy(t);
+  fs.writeFileSync(workflow(broken, 'development'), 'name: [\n');
+  const refused = run(GENERATOR, ['--root', broken]);
+  assert.equal(refused.code, 2, 'an unreadable definition stops the build');
+  assert.match(refused.stderr, /development\.yml/);
+});
+
+test('a file with no section yet, given the rest of today\'s, steps the minor version', t => {
+  const root = treeCopy(t);
+  const previous = generated(root);
+  const [major, minor] = previous.interface_version.split('.').map(Number);
+  delete previous.workflow_declarations;
+  const baseline = path.join(root, 'previous-interface.json');
+  fs.writeFileSync(baseline, JSON.stringify(previous));
+  assert.equal(run(GENERATOR, ['--root', root, '--baseline', baseline]).code, 0);
+  assert.equal(generated(root).interface_version, `${major}.${minor + 1}`);
+});
+
+// ---------------------------------------------------------------------------
+// run through a symlinked path
+// ---------------------------------------------------------------------------
+
+/**
+ * The repository reached through a symlink in a scratch directory, the way a
+ * checkout under macOS /tmp (a link to /private/tmp) is reached. Node resolves
+ * the link in a script's own URL but not in the path it was started by.
+ */
+function linkedRepo(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-linked-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const link = path.join(dir, 'repo');
+  fs.symlinkSync(ROOT, link, 'junction');
+  return { dir, link };
+}
+
+test('started through a symlinked path, the generator writes the file, and --check still finds a stale one', t => {
+  const { link } = linkedRepo(t);
+  const linked = path.join(link, 'tools/interface.mjs');
+
+  const root = treeCopy(t);
+  fs.rmSync(path.join(root, 'interface.json'));
+  const written = run(linked, ['--root', root]);
+  assert.equal(written.code, 0, written.stderr);
+  assert.ok(fs.existsSync(path.join(root, 'interface.json')), 'the file is written');
+  const direct = treeCopy(t);
+  fs.rmSync(path.join(direct, 'interface.json'));
+  assert.equal(run(GENERATOR, ['--root', direct]).code, 0);
+  assert.deepEqual(generated(root), generated(direct), 'the same file as a run started directly');
+
+  const stale = treeCopy(t);
+  edit(engineFile(stale, 'lib/state.mjs'), "'provider', 'session'];", "'provider', 'session', 'binding'];");
+  assert.equal(run(linked, ['--root', stale, '--check']).code, 1, 'the stale file is caught');
+});
+
+test('started through a symlinked path, each lint reports what it reports when started directly', t => {
+  const { dir, link } = linkedRepo(t);
+  fs.writeFileSync(path.join(dir, 'bad.md'), '---\nname: bad: value\n---\n');
+  fs.mkdirSync(path.join(dir, 'plugins/maister'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plugins/maister/.mcp.json'), '{}\n');
+  fs.writeFileSync(path.join(dir, 'twin.yml'), [
+    'name: twin', 'version: 1', 'nodes:',
+    '  analysis: {uses: "direct:analysis", needs: []}',
+    '  first: {type: gate, needs: [analysis], ask: "Ready?", options: {go: continue, halt: stop}}',
+    '  second: {type: gate, needs: [first], ask: "Ready?", options: {go: continue, halt: stop}}', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'twin.md'), '# Twin workflow — node prose\n\n## `analysis`\n\nWrite the report.\n');
+  const lints = {
+    'frontmatter-lint.mjs': [`--file=${path.join(dir, 'bad.md')}`],
+    'browser-tool-lint.mjs': [`--root=${dir}`],
+    'gate-title-lint.mjs': [`--definition=${path.join(dir, 'twin.yml')}`],
+  };
+  for (const [name, args] of Object.entries(lints)) {
+    const direct = run(path.join(ROOT, 'tests', name), args);
+    const linked = run(path.join(link, 'tests', name), args);
+    assert.equal(direct.code, 1, `${name}: ${direct.stderr}`);
+    assert.match(direct.stdout, /^FAIL: /, `${name} reports the finding`);
+    assert.equal(linked.code, direct.code, `${name}: ${linked.stderr}`);
+    assert.equal(linked.stdout, direct.stdout, name);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// the refusals, by the verb that raises them
+// ---------------------------------------------------------------------------
+
+test('each refusal is listed under the verb that raises it, and not under one that only reads through it', () => {
+  const refusals = verbName => INTERFACE.engine.verbs[verbName].refusals;
+  for (const [verbName, code] of [
+    ['write-state', 'state-non-canonical'], ['write-state', 'edition-collision'], ['gate-revise', 'revise-note-missing'],
+    ['gate-brief', 'gate-brief-no-summary'], ['gate-request', 'gate-request-unavailable'], ['gate-request', 'gate-guard-false'],
+    ['run-complete', 'closeout-unpublished'], ['runner-step', 'runner-step-not-running'], ['import', 'import-not-a-run'],
+  ]) assert.ok(refusals(verbName).includes(code), `${verbName} raises ${code}`);
+  assert.ok(!refusals('write-state').includes('gate-brief-no-summary'), 'the writer reads a gate\'s labels through gate-brief but never reports its refusal');
+  assert.ok(!refusals('write-state').includes('dashboard-unwritable'), 'a projection the writer fails to publish is a warning, never a refusal');
+  assert.ok(!refusals('gate-brief').includes('closeout-unpublished'));
+});
+
+test('write-state lists --next, and neither it nor node-brief lists a warning code the closing walk or the brief prints', () => {
+  const warningCodes = ['next-skip-refused', 'next-walk-unsettled', 'next-brief-failed', 'node-brief-question-unbuilt'];
+  for (const description of [INTERFACE, JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'))]) {
+    const verbs = description.engine.verbs;
+    assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
+    for (const verbName of ['write-state', 'node-brief']) {
+      for (const code of warningCodes) assert.ok(!verbs[verbName].refusals.includes(code), `${verbName} lists ${code} as a refusal`);
+    }
+  }
+});
+
+test('every code the engine\'s shipped recovery tables name is raised by some verb in the file', () => {
+  const raised = new Set(Object.values(INTERFACE.engine.verbs).flatMap(each => each.refusals));
+  const dir = path.join(SOURCE, 'skills/workflow-engine');
+  // `gate-request`'s own codes are raised by its gate module, which an edition without one does
+  // not ship; the write table still gives each its row, for the edition that does. With the module
+  // in the tree its codes are traced like any other.
+  if (!fs.existsSync(path.join(dir, 'scripts/lib/gate.mjs'))) {
+    for (const code of ['gate-request-invalid', 'gate-request-exists', 'gate-request-pending']) raised.add(code);
+  }
+  const files = [path.join(dir, 'SKILL.md'), ...fs.readdirSync(path.join(dir, 'references')).map(name => path.join(dir, 'references', name))];
+  const missing = [];
+  for (const file of files) {
+    let inTable = false;
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      if (/^\| Refusal \|/.test(line)) { inTable = true; continue; }
+      if (inTable && !line.startsWith('|')) inTable = false;
+      if (!inTable) continue;
+      for (const [, code] of (line.split('|')[1] ?? '').matchAll(/`([a-z][a-z0-9]*(?:-[a-z0-9]+)+)`/g)) {
+        if (!raised.has(code)) missing.push(`${code} (${path.relative(dir, file)})`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+// ---------------------------------------------------------------------------
+// the mockup studio's section
+// ---------------------------------------------------------------------------
+
+const STUDIO = path.join(SOURCE, 'skills/mockup-studio/scripts');
+const WORKFLOWS = path.join(SOURCE, 'skills/workflow-engine/workflows');
+const SHAPES_URL = pathToFileURL(path.join(STUDIO, 'lib/shapes.mjs')).href;
+const DEFINITION_URL = pathToFileURL(path.join(SOURCE, 'skills/workflow-engine/scripts/lib/definition.mjs')).href;
+
+test('the file names the mockup-studio workflow and every built-in workflow, at interface version 1.9 or later', () => {
+  assert.equal(INTERFACE.mockup_studio.workflow, 'mockup-studio');
+  const stems = fs.readdirSync(WORKFLOWS).filter(name => name.endsWith('.yml')).map(name => name.slice(0, -4)).sort();
+  assert.deepEqual(INTERFACE.workflows, stems);
+  for (const builtin of ['development', 'research', 'performance', 'migration', 'product-design', 'mockup-studio']) {
+    assert.ok(INTERFACE.workflows.includes(builtin), `${builtin} is listed`);
+  }
+  const [major, minor] = INTERFACE.interface_version.split('.').map(Number);
+  assert.ok(major > 1 || (major === 1 && minor >= 9), `interface_version ${INTERFACE.interface_version} is at least 1.9`);
+});
+
+test('the inputs and values mockup-studio.yml declares equal the shapes module in name, engine type, required flag and default', async () => {
+  const { readDefinition } = await import(DEFINITION_URL);
+  const { TURN_INPUTS, RUN_RECORD } = await import(SHAPES_URL);
+  const { doc, errors } = readDefinition(path.join(WORKFLOWS, 'mockup-studio.yml'));
+  assert.deepEqual(errors, []);
+
+  const fromYaml = Object.fromEntries(Object.entries(doc.inputs).map(([name, spec]) => [name, { input_type: spec.type, required: spec.required, default: spec.default }]));
+  const fromShapes = Object.fromEntries(Object.entries(TURN_INPUTS).map(([name, spec]) => [name, { input_type: spec.input_type, required: spec.required, default: spec.default }]));
+  assert.deepEqual(fromShapes, fromYaml);
+
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(RUN_RECORD.values).map(([name, spec]) => [name, spec.value_type])),
+    JSON.parse(JSON.stringify(doc.nodes.turn.outputs.values)),
+  );
+  assert.deepEqual(Object.keys(RUN_RECORD.artifacts), Object.keys(doc.nodes.turn.outputs.artifacts));
+  assert.equal(RUN_RECORD.artifacts.turn_result.path, doc.nodes.turn.outputs.artifacts.turn_result);
+
+  // and the file carries what the module declares, with the engine type and the mapping
+  for (const [name, spec] of Object.entries(TURN_INPUTS)) {
+    const carried = INTERFACE.mockup_studio.inputs[name];
+    assert.equal(carried.input_type, spec.input_type, name);
+    assert.equal(carried.required, spec.required, name);
+    assert.equal(carried.default, spec.default, name);
+    assert.equal(carried.maps_to, spec.maps_to, name);
+  }
+  assert.equal(INTERFACE.mockup_studio.inputs.note.maps_to, 'turn.note');
+});
+
+test('the files real turn.mjs runs write depart from nothing the file declares', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-studio-'));
+  // On Windows a child that has just exited can hold the folder a moment longer: retry instead of failing on EBUSY.
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  const out = path.join(task, 'analysis', 'mockups');
+  fs.mkdirSync(task, { recursive: true });
+  const turn = args => {
+    const result = run(path.join(STUDIO, 'turn.mjs'), args, undefined, {}, root);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const record = path.join(root, '.maister', 'tasks', 'mockup-studio', 'run', 'turn-result.json');
+  fs.mkdirSync(path.dirname(record), { recursive: true });
+
+  for (const [index, screens] of [
+    [0, [{ slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations: [{ selector: 'p', note: 'hi' }] }]],
+    [1, [{ title: 'Settings', html: '<p>settings</p>' }]],
+  ]) {
+    const started = turn(['begin', `--task-path=${task}`]);
+    fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+      note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens,
+    }));
+    turn(['finish', `--task-path=${task}`, `--version=${started.version}`, ...(index === 1 ? [`--record=${record}`] : [])]);
+  }
+
+  // a written turn, and a marked written turn on top of it
+  const scopeRecord = path.join(root, '.maister', 'tasks', 'mockup-studio', 'scope-run', 'turn-result.json');
+  fs.mkdirSync(path.dirname(scopeRecord), { recursive: true });
+  for (const [index, text] of [
+    [0, '# Inbox\n## In scope\n- Reply from the inbox\n- Bulk export\n'],
+    [1, '# Inbox\n## In scope\n- [changed] Reply from the ticket view\n  - was: Reply from the inbox\n- [removed] Bulk export\n- [added] Snooze a ticket\n'],
+  ]) {
+    const started = turn(['begin', `--task-path=${task}`]);
+    fs.writeFileSync(path.join(started.version_dir, 'scope.md'), text);
+    fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+      note: 'a written scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false },
+    }));
+    turn(['finish', `--task-path=${task}`, `--version=${started.version}`, ...(index === 1 ? [`--record=${scopeRecord}`] : [])]);
+  }
+
+  const declaredFile = (keys, label) => ({ type: 'object', keys, label });
+  const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const studio = INTERFACE.mockup_studio;
+  const written = read(path.join(out, 'versions', 'v004', 'manifest.json'));
+  assert.equal(written.format, 'scope');
+  assert.ok(written.sections.length > 0, 'the written manifest carries its sections');
+  assert.deepEqual(read(path.join(out, 'versions', 'index.json')).versions.map(each => each.format), ['html', 'html', 'scope', 'scope']);
+  const checks = [
+    ['versions/index.json', read(path.join(out, 'versions', 'index.json')), studio.versions_index],
+    ['manifest.json', read(path.join(out, 'versions', 'v002', 'manifest.json')), studio.manifest],
+    ['.mockups.json', read(path.join(out, 'versions', 'v002', '.mockups.json')), studio.mockups_json],
+    ['turn-result.json', read(record), studio.returns],
+    ['written manifest.json', written, studio.manifest],
+    ['written turn-result.json', read(scopeRecord), studio.returns],
+  ];
+
+  // grounding.json, sealed over a project holding one source
+  const pack = path.join(root, '.maister', 'docs', 'design-context');
+  fs.mkdirSync(pack, { recursive: true });
+  fs.writeFileSync(path.join(root, 'theme.css'), ':root { --a: 1; }\n');
+  fs.writeFileSync(path.join(pack, '.sources.json'), JSON.stringify({ sources: [{ path: 'theme.css', kind: 'theme' }], images: [] }));
+  turn(['ground-seal', `--pack=${pack}`, `--root=${root}`]);
+  checks.push(['grounding.json', read(path.join(pack, 'grounding.json')), studio.grounding.keys]);
+
+  for (const [label, value, keys] of checks) {
+    assert.deepEqual(departures(value, declaredFile(keys), label), [], label);
+  }
+  assert.equal(read(path.join(pack, 'grounding.json')).schema_version, studio.grounding.schema_version);
+});
+
+test('the file declares the written scope as additions: the scope format, the optional entry format and manifest sections, and its layout', () => {
+  const studio = INTERFACE.mockup_studio;
+  assert.deepEqual(studio.formats, ['html', 'ascii', 'scope']);
+  assert.deepEqual(studio.run_record.values.format.values, ['html', 'ascii', 'scope']);
+  assert.deepEqual(studio.inputs.format.values, ['html', 'ascii', 'scope', null]);
+  assert.deepEqual(studio.versions_index.versions.items.keys.format, { type: 'string', required: false, values: ['html', 'ascii', 'scope'] });
+  const sections = studio.manifest.sections;
+  assert.deepEqual([sections.type, sections.required], ['array', false]);
+  assert.deepEqual(sections.items.keys, {
+    slug: { type: 'string', required: true },
+    title: { type: 'string', required: true },
+    items: { type: 'integer', required: true },
+    added: { type: 'integer', required: true },
+    removed: { type: 'integer', required: true },
+    changed: { type: 'integer', required: true },
+  });
+  assert.equal(studio.layout.versions.files.scope, 'versions/<version>/scope.md');
+  assert.equal(studio.layout.flat.scope, 'scope.md');
+  assert.match(studio.layout.scope_note, /scope\.md/);
+});
+
+test('the file is at interface version 2.16, one minor step over the published beta, and lists the next and short flags', () => {
+  assert.equal(INTERFACE.interface_version, '2.16');
+  const verbs = INTERFACE.engine.verbs;
+  assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
+  assert.ok(verbs.resolve.flags.includes('short'), 'resolve takes --short');
+  assert.ok(verbs.validate.flags.includes('short'), 'validate takes --short');
+});

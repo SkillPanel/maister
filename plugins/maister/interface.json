@@ -1,0 +1,2438 @@
+{
+  "agents": [
+    "ascii-mockup-generator",
+    "bottleneck-analyzer",
+    "code-risk-review",
+    "codebase-analysis-reporter",
+    "docs-operator",
+    "e2e-test-verifier",
+    "explainer-writer",
+    "gap-analyzer",
+    "grounding-pack-builder",
+    "html-companion-writer",
+    "implementation-planner",
+    "implementation-runner",
+    "information-gatherer",
+    "project-analyzer",
+    "question-reader",
+    "research-planner",
+    "research-synthesizer",
+    "simplicity-review",
+    "solution-brainstormer",
+    "solution-designer",
+    "spec-auditor",
+    "spec-conformance-review",
+    "specification-creator",
+    "standards-scanner",
+    "task-classifier",
+    "task-group-implementer",
+    "test-suite-runner",
+    "user-docs-generator",
+    "verification-runner"
+  ],
+  "checkpoint": {
+    "keys": {
+      "gate": {
+        "approves": {
+          "required": true,
+          "type": "array"
+        },
+        "ask": {
+          "required": true,
+          "type": "string"
+        },
+        "closed": {
+          "required": true,
+          "type": "array"
+        },
+        "decisions": {
+          "required": true,
+          "type": "object"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
+        "fixes": {
+          "required": true,
+          "type": "array"
+        },
+        "grants": {
+          "required": true,
+          "type": "object"
+        },
+        "header": {
+          "required": true,
+          "type": "string"
+        },
+        "headline": {
+          "required": true,
+          "type": "string|null"
+        },
+        "held": {
+          "required": false,
+          "type": "array"
+        },
+        "kind": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "gate",
+            "question"
+          ]
+        },
+        "next": {
+          "required": true,
+          "type": "object|null"
+        },
+        "node": {
+          "required": true,
+          "type": "string"
+        },
+        "options": {
+          "required": true,
+          "type": "array"
+        },
+        "progress": {
+          "required": true,
+          "type": "object"
+        },
+        "recommended": {
+          "required": true,
+          "type": "object"
+        },
+        "review": {
+          "required": true,
+          "type": "array"
+        },
+        "risks": {
+          "required": true,
+          "type": "object"
+        },
+        "run": {
+          "required": true,
+          "type": "object"
+        },
+        "subject": {
+          "keys": {
+            "kind": {
+              "required": true,
+              "type": "string"
+            },
+            "path": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "required": false,
+          "type": "object"
+        },
+        "truncated": {
+          "required": true,
+          "type": "boolean"
+        },
+        "version": {
+          "required": true,
+          "type": "integer"
+        }
+      },
+      "question": {
+        "ask": {
+          "required": true,
+          "type": "string"
+        },
+        "header": {
+          "required": true,
+          "type": "string"
+        },
+        "headline": {
+          "required": true,
+          "type": "string|null"
+        },
+        "kind": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "gate",
+            "question"
+          ]
+        },
+        "node": {
+          "required": true,
+          "type": "string"
+        },
+        "progress": {
+          "required": true,
+          "type": "object"
+        },
+        "questions": {
+          "required": true,
+          "type": "array"
+        },
+        "run": {
+          "required": true,
+          "type": "object"
+        },
+        "truncated": {
+          "required": true,
+          "type": "boolean"
+        },
+        "version": {
+          "required": true,
+          "type": "integer"
+        }
+      }
+    },
+    "kinds": [
+      "gate",
+      "question"
+    ],
+    "subject_kinds": [
+      "delivery-scope",
+      "brief",
+      "specification",
+      "plan",
+      "mockups"
+    ],
+    "version": 1
+  },
+  "commands": [
+    "reviews-code-risk",
+    "reviews-simplicity",
+    "reviews-spec",
+    "reviews-spec-audit",
+    "work"
+  ],
+  "engine": {
+    "verbs": {
+      "area-brief": {
+        "flags": [
+          "area",
+          "ask",
+          "check",
+          "details",
+          "json",
+          "node",
+          "patch-file",
+          "picker",
+          "state"
+        ],
+        "refusals": [
+          "area-brief-not-running",
+          "area-brief-state-unreadable",
+          "area-brief-unknown-area",
+          "area-brief-unknown-node"
+        ]
+      },
+      "diagram": {
+        "flags": [
+          "definition",
+          "out",
+          "overlay",
+          "profile"
+        ],
+        "refusals": []
+      },
+      "dispatch-model": {
+        "flags": [
+          "agent",
+          "host",
+          "node",
+          "state",
+          "tier"
+        ],
+        "refusals": [
+          "dispatch-model-not-a-run",
+          "dispatch-model-state-unreadable",
+          "dispatch-model-unknown-node"
+        ]
+      },
+      "finding-brief": {
+        "flags": [
+          "findings-file",
+          "node",
+          "patch-file",
+          "state"
+        ],
+        "refusals": [
+          "finding-brief-list-invalid",
+          "finding-brief-not-running",
+          "finding-brief-state-unreadable",
+          "finding-brief-undeclared",
+          "finding-brief-unknown-node"
+        ]
+      },
+      "findings-merge": {
+        "flags": [
+          "cycle",
+          "state",
+          "task-path"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "findings-merge-no-cycle",
+          "findings-merge-state-unreadable",
+          "findings-merge-task-unreadable",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-no-base",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe"
+        ]
+      },
+      "gate-brief": {
+        "flags": [
+          "ask",
+          "checkpoint",
+          "details",
+          "json",
+          "node",
+          "note",
+          "oneline",
+          "patch-file",
+          "picker",
+          "reask",
+          "request",
+          "state"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "gate-brief-already-answered",
+          "gate-brief-no-graph",
+          "gate-brief-no-summary",
+          "gate-brief-not-a-gate",
+          "gate-brief-not-askable",
+          "gate-brief-note-not-revise",
+          "gate-brief-nothing-held",
+          "gate-brief-nothing-to-ask",
+          "gate-brief-questions-invalid",
+          "gate-brief-questions-unsupported",
+          "gate-brief-reask-not-revise",
+          "gate-brief-rounds-spent",
+          "gate-brief-unknown-node",
+          "gate-brief-value-missing",
+          "gate-guard-false",
+          "state-unreadable"
+        ]
+      },
+      "gate-request": {
+        "flags": [
+          "node",
+          "patch-file",
+          "reask",
+          "state"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "gate-brief-already-answered",
+          "gate-brief-no-graph",
+          "gate-brief-no-summary",
+          "gate-brief-not-a-gate",
+          "gate-brief-not-askable",
+          "gate-brief-nothing-held",
+          "gate-brief-nothing-to-ask",
+          "gate-brief-questions-invalid",
+          "gate-brief-questions-unsupported",
+          "gate-brief-reask-not-revise",
+          "gate-brief-rounds-spent",
+          "gate-brief-unknown-node",
+          "gate-brief-value-missing",
+          "gate-guard-false",
+          "gate-request-unavailable",
+          "state-unreadable"
+        ]
+      },
+      "gate-revise": {
+        "flags": [
+          "node",
+          "option",
+          "patch-file",
+          "state"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "edition-collision",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-no-base",
+          "revise-budget-exhausted",
+          "revise-gate-not-current",
+          "revise-not-a-gate",
+          "revise-note-missing",
+          "revise-option-unknown",
+          "revise-stretch-has-subrun",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe"
+        ]
+      },
+      "group-done": {
+        "flags": [
+          "entry-file",
+          "groups",
+          "plan"
+        ],
+        "refusals": [
+          "companion-unreadable",
+          "companion-unwritable",
+          "delivery-scope-invalid",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "group-done-duplicate-group",
+          "group-done-entry-invalid",
+          "group-done-log-unreadable",
+          "group-done-log-unwritable",
+          "group-done-no-wave",
+          "group-done-plan-unreadable",
+          "group-done-plan-unwritable",
+          "group-done-unknown-group",
+          "move-base-no-base",
+          "plan-duplicate-group",
+          "plan-unreadable",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe"
+        ]
+      },
+      "import": {
+        "flags": [
+          "as",
+          "from",
+          "state",
+          "to"
+        ],
+        "refusals": [
+          "import-destination-outside",
+          "import-destination-reserved",
+          "import-not-a-run",
+          "import-state-unreadable"
+        ]
+      },
+      "in-flight": {
+        "flags": [
+          "agents",
+          "ended",
+          "node",
+          "record",
+          "runner",
+          "state"
+        ],
+        "refusals": [
+          "in-flight-invalid",
+          "in-flight-not-running",
+          "in-flight-state-unreadable",
+          "in-flight-unknown-node"
+        ]
+      },
+      "locate": {
+        "flags": [
+          "name",
+          "overlay",
+          "profile"
+        ],
+        "refusals": []
+      },
+      "move-base": {
+        "flags": [
+          "reason",
+          "state",
+          "to"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "edition-collision",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-bad-ref",
+          "move-base-merge-in-progress",
+          "move-base-no-base",
+          "move-base-no-repository",
+          "move-base-not-ancestor",
+          "move-base-not-in-head",
+          "move-base-state-unreadable",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe"
+        ]
+      },
+      "node-brief": {
+        "flags": [
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "display-temp-exists",
+          "display-unwritable",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-no-base",
+          "node-brief-not-a-run",
+          "node-brief-state-unreadable",
+          "node-brief-unknown-node",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe"
+        ]
+      },
+      "prior-context": {
+        "flags": [
+          "background",
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "prior-context-absent",
+          "run-context-not-a-run",
+          "run-context-state-unreadable",
+          "run-context-unknown-node",
+          "state-patch-invalid",
+          "state-unreadable"
+        ]
+      },
+      "project-profile": {
+        "flags": [
+          "fill",
+          "patch-file"
+        ],
+        "refusals": [
+          "project-profile-bad-input"
+        ]
+      },
+      "reference": {
+        "flags": [
+          "at"
+        ],
+        "refusals": [
+          "reference-missing",
+          "reference-outside-plugin",
+          "reference-too-long",
+          "reference-unknown-section"
+        ]
+      },
+      "resolve": {
+        "flags": [
+          "definition",
+          "overlay",
+          "profile",
+          "short"
+        ],
+        "refusals": []
+      },
+      "resume-check": {
+        "flags": [
+          "no-open",
+          "state"
+        ],
+        "refusals": [
+          "run-set-aside",
+          "state-patch-invalid",
+          "state-unreadable",
+          "written-by-2x"
+        ]
+      },
+      "review-brief": {
+        "flags": [
+          "base",
+          "cycle",
+          "fixed-issues",
+          "recheck",
+          "refresh",
+          "state",
+          "task-path"
+        ],
+        "refusals": [
+          "review-brief-bad-base",
+          "review-brief-no-base",
+          "review-brief-no-brief",
+          "review-brief-no-previous",
+          "review-brief-not-a-repository",
+          "review-brief-state-unreadable",
+          "review-brief-task-unreadable"
+        ]
+      },
+      "run-complete": {
+        "flags": [
+          "dispatch-id",
+          "outbox",
+          "state"
+        ],
+        "refusals": [
+          "closeout-unpublished",
+          "gate-brief-value-missing",
+          "outbox-message-invalid",
+          "outbox-unreadable",
+          "run-failed",
+          "run-held-unapproved",
+          "run-needs-unmet",
+          "run-nodes-unfinished",
+          "run-not-ended",
+          "state-missing",
+          "state-unreadable"
+        ]
+      },
+      "run-context": {
+        "flags": [
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "run-context-not-a-run",
+          "run-context-state-unreadable",
+          "run-context-unknown-node"
+        ]
+      },
+      "runner-result": {
+        "flags": [
+          "node",
+          "patch-file",
+          "runner",
+          "state"
+        ],
+        "refusals": [
+          "runner-result-invalid",
+          "runner-result-not-running",
+          "runner-result-state-unreadable",
+          "runner-result-unknown-node"
+        ]
+      },
+      "runner-step": {
+        "flags": [
+          "answered",
+          "node",
+          "runner",
+          "state"
+        ],
+        "refusals": [
+          "runner-step-not-running",
+          "runner-step-state-unreadable",
+          "runner-step-unknown-node"
+        ]
+      },
+      "scratch-dir": {
+        "flags": [
+          "for",
+          "state"
+        ],
+        "refusals": [
+          "scratch-dir-bad-label",
+          "scratch-dir-no-run",
+          "scratch-dir-unwritable"
+        ]
+      },
+      "subrun-handoff": {
+        "flags": [
+          "at",
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "edition-collision",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-no-base",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "subrun-child-foreign",
+          "subrun-graph-drifted",
+          "subrun-input-missing",
+          "subrun-input-unknown",
+          "subrun-on-dir-node",
+          "subrun-output-unmatched",
+          "subrun-path-definition-unread",
+          "subrun-path-not-a-run",
+          "subrun-path-not-a-subrun",
+          "subrun-path-state-unreadable",
+          "subrun-path-unknown-node",
+          "subrun-recursion",
+          "subrun-state-missing",
+          "subrun-target-unresolved",
+          "value-not-flow-safe"
+        ]
+      },
+      "subrun-path": {
+        "flags": [
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "subrun-child-foreign",
+          "subrun-on-dir-node",
+          "subrun-path-definition-unread",
+          "subrun-path-not-a-run",
+          "subrun-path-not-a-subrun",
+          "subrun-path-state-unreadable",
+          "subrun-path-unknown-node",
+          "subrun-recursion",
+          "subrun-target-unresolved"
+        ]
+      },
+      "sync-plan": {
+        "flags": [
+          "plan"
+        ],
+        "refusals": [
+          "companion-unreadable",
+          "companion-unwritable",
+          "plan-duplicate-group",
+          "plan-unreadable"
+        ]
+      },
+      "update-branch-result": {
+        "flags": [
+          "checks",
+          "patch-file",
+          "result",
+          "state"
+        ],
+        "refusals": [
+          "update-branch-result-bad-commit",
+          "update-branch-result-base-not-moved",
+          "update-branch-result-checks-unreadable",
+          "update-branch-result-invalid",
+          "update-branch-result-no-repository",
+          "update-branch-result-not-merged",
+          "update-branch-result-state-unreadable"
+        ]
+      },
+      "validate": {
+        "flags": [
+          "definition",
+          "overlay",
+          "profile",
+          "short"
+        ],
+        "refusals": []
+      },
+      "wave-start": {
+        "flags": [
+          "groups",
+          "plan",
+          "wave"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-no-base",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe",
+          "wave-start-duplicate-group",
+          "wave-start-group-done",
+          "wave-start-log-unreadable",
+          "wave-start-log-unwritable",
+          "wave-start-plan-unreadable",
+          "wave-start-unknown-group"
+        ]
+      },
+      "write-state": {
+        "flags": [
+          "host",
+          "next",
+          "no-open",
+          "patch-file",
+          "state"
+        ],
+        "refusals": [
+          "delivery-scope-invalid",
+          "edition-collision",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-no-base",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-unproven",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-run-folder-misplaced",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe"
+        ]
+      }
+    }
+  },
+  "gate_request": {
+    "keys": {
+      "cites": {
+        "items": {
+          "keys": {
+            "lines": {
+              "keys": {
+                "end": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "start": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "required": false,
+              "type": "object"
+            },
+            "path": {
+              "required": true,
+              "type": "string"
+            },
+            "section": {
+              "required": false,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "context": {
+        "keys": {
+          "artifacts": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "checkpoint": {
+            "required": true,
+            "see": "checkpoint",
+            "type": "object"
+          },
+          "summary": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "required": true,
+        "type": "object"
+      },
+      "evidence": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "kind": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "gate",
+          "question"
+        ]
+      },
+      "multi_select": {
+        "required": true,
+        "type": "boolean"
+      },
+      "node": {
+        "required": true,
+        "type": "string"
+      },
+      "options": {
+        "items": {
+          "keys": {
+            "description": {
+              "required": false,
+              "type": "string"
+            },
+            "effect": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "continue",
+                "revise",
+                "stop"
+              ]
+            },
+            "id": {
+              "required": true,
+              "type": "string"
+            },
+            "label": {
+              "required": true,
+              "type": "string"
+            },
+            "note": {
+              "required": false,
+              "type": "boolean"
+            },
+            "recommended": {
+              "required": false,
+              "type": "boolean"
+            },
+            "suggestions": {
+              "items": {
+                "keys": {
+                  "label": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "note": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "recommended": {
+                    "required": false,
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "question": {
+        "required": true,
+        "type": "string"
+      },
+      "questions": {
+        "items": {
+          "keys": {
+            "cites": {
+              "items": {
+                "keys": {
+                  "lines": {
+                    "keys": {
+                      "end": {
+                        "required": true,
+                        "type": "integer"
+                      },
+                      "start": {
+                        "required": true,
+                        "type": "integer"
+                      }
+                    },
+                    "required": false,
+                    "type": "object"
+                  },
+                  "path": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "section": {
+                    "required": false,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "evidence": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "id": {
+              "required": true,
+              "type": "string"
+            },
+            "multi_select": {
+              "required": true,
+              "type": "boolean"
+            },
+            "options": {
+              "items": {
+                "keys": {
+                  "description": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "effect": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "continue",
+                      "revise",
+                      "stop"
+                    ]
+                  },
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "label": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "note": {
+                    "required": false,
+                    "type": "boolean"
+                  },
+                  "recommended": {
+                    "required": false,
+                    "type": "boolean"
+                  },
+                  "suggestions": {
+                    "items": {
+                      "keys": {
+                        "label": {
+                          "required": true,
+                          "type": "string"
+                        },
+                        "note": {
+                          "required": true,
+                          "type": "string"
+                        },
+                        "recommended": {
+                          "required": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "required": false,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "question": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "round": {
+        "required": false,
+        "type": "integer"
+      },
+      "triage": {
+        "required": false,
+        "type": "object"
+      }
+    }
+  },
+  "generated": "Generated by make build from this plugin's code; never edited by hand. interface_version is MAJOR.MINOR: a minor step only adds (a key, a verb, a refusal, a name, a value); a major step removes something, or changes a type, a required flag or a value.",
+  "grammar": {
+    "guard_operators": [
+      "||",
+      "&&"
+    ]
+  },
+  "hooks": {
+    "events": {
+      "PreToolUse": [
+        "Bash"
+      ],
+      "SessionStart": [
+        "*",
+        "compact"
+      ]
+    },
+    "modules": [
+      "display.mjs"
+    ]
+  },
+  "interface_version": "2.16",
+  "mcp": {
+    "servers": [],
+    "tools": [
+      "mcp__claude-in-chrome__*",
+      "mcp__github",
+      "mcp__jira"
+    ]
+  },
+  "mockup_studio": {
+    "degraded_reasons": [
+      "no-node",
+      "render-touches-dom",
+      "render-failed",
+      "grounding-unavailable",
+      "incomplete"
+    ],
+    "fidelities": [
+      "sketch",
+      "prototype"
+    ],
+    "formats": [
+      "html",
+      "ascii",
+      "scope"
+    ],
+    "grounding": {
+      "keys": {
+        "built": {
+          "required": true,
+          "type": "string"
+        },
+        "digest": {
+          "required": true,
+          "type": "string"
+        },
+        "images": {
+          "items": {
+            "keys": {
+              "hash": {
+                "required": true,
+                "type": "string"
+              },
+              "path": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "schema_version": {
+          "required": true,
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "keys": {
+              "hash": {
+                "required": true,
+                "type": "string"
+              },
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "theme",
+                  "tokens",
+                  "lockfile",
+                  "shell",
+                  "i18n"
+                ]
+              },
+              "package": {
+                "required": false,
+                "type": "string"
+              },
+              "path": {
+                "required": true,
+                "type": "string"
+              },
+              "version": {
+                "required": false,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        }
+      },
+      "location": ".maister/docs/design-context/grounding.json",
+      "schema_version": 1
+    },
+    "inputs": {
+      "against": {
+        "input_type": "string",
+        "maps_to": "turn.against",
+        "required": false,
+        "type": "string|null"
+      },
+      "brief": {
+        "input_type": "string",
+        "maps_to": "brief",
+        "required": false,
+        "type": "string|null"
+      },
+      "fidelity": {
+        "default": "sketch",
+        "input_type": "string",
+        "maps_to": "fidelity",
+        "required": false,
+        "type": "string",
+        "values": [
+          "sketch",
+          "prototype"
+        ]
+      },
+      "format": {
+        "input_type": "string",
+        "maps_to": "format",
+        "required": false,
+        "type": "string|null",
+        "values": [
+          "html",
+          "ascii",
+          "scope",
+          null
+        ]
+      },
+      "grounding": {
+        "default": ".maister/docs/design-context",
+        "input_type": "path",
+        "maps_to": "grounding",
+        "required": false,
+        "type": "string"
+      },
+      "note": {
+        "input_type": "string",
+        "maps_to": "turn.note",
+        "required": true,
+        "type": "string"
+      },
+      "output_subdir": {
+        "default": "analysis/mockups",
+        "input_type": "string",
+        "maps_to": "output_subdir",
+        "required": false,
+        "type": "string"
+      },
+      "scope": {
+        "input_type": "string",
+        "maps_to": "turn.scope",
+        "required": false,
+        "type": "string|null"
+      },
+      "task_path": {
+        "input_type": "path",
+        "maps_to": "task_path",
+        "required": false,
+        "type": "string|null"
+      }
+    },
+    "layout": {
+      "flat": {
+        "ascii": "ascii-mockups.md",
+        "mockups_json": ".mockups.json",
+        "pages": "<slug>.html",
+        "scope": "scope.md"
+      },
+      "index_rows": "<task_path>/analysis/design-context/INDEX.md",
+      "note": "No per-turn design-context/design-resources.md is written: the manifest's grounding_digest and grounding_stale record what a turn grounded on, and the grounding pack holds the resolved values.",
+      "root": "<task_path>/<output_subdir>",
+      "scope_note": "A written version (format scope) holds scope.md and its rendered index.html, with screens empty and no pages or .mockups.json; one written without Node holds scope.md alone.",
+      "slug": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "version_id": "^v\\d{3,}$",
+      "versions": {
+        "dir": "versions/<version>",
+        "files": {
+          "ascii": "versions/<version>/ascii-mockups.md",
+          "gallery": "versions/<version>/index.html",
+          "manifest": "versions/<version>/manifest.json",
+          "mockups_json": "versions/<version>/.mockups.json",
+          "pages": "versions/<version>/<slug>.html",
+          "prototype": "versions/<version>/prototype.html",
+          "scope": "versions/<version>/scope.md"
+        },
+        "index": "versions/index.json",
+        "lock": "versions/.lock",
+        "transient": [
+          "versions/<version>/.turn.json",
+          "versions/<version>/.frames.json"
+        ]
+      }
+    },
+    "manifest": {
+      "created": {
+        "required": true,
+        "type": "string"
+      },
+      "degraded": {
+        "items": {
+          "type": "string",
+          "values": [
+            "no-node",
+            "render-touches-dom",
+            "render-failed",
+            "grounding-unavailable",
+            "incomplete"
+          ]
+        },
+        "required": false,
+        "type": "array"
+      },
+      "fidelity": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "sketch",
+          "prototype"
+        ]
+      },
+      "format": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "html",
+          "ascii",
+          "scope"
+        ]
+      },
+      "grounding_digest": {
+        "required": true,
+        "type": "string|null"
+      },
+      "grounding_stale": {
+        "required": true,
+        "type": "boolean"
+      },
+      "note": {
+        "required": true,
+        "type": "string"
+      },
+      "parent": {
+        "required": true,
+        "type": "string|null"
+      },
+      "prototype": {
+        "required": false,
+        "type": "string"
+      },
+      "screens": {
+        "items": {
+          "keys": {
+            "behaviour": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "changed": {
+              "required": true,
+              "type": "boolean"
+            },
+            "live": {
+              "required": false,
+              "type": "string"
+            },
+            "slug": {
+              "required": true,
+              "type": "string"
+            },
+            "title": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "sections": {
+        "items": {
+          "keys": {
+            "added": {
+              "required": true,
+              "type": "integer"
+            },
+            "changed": {
+              "required": true,
+              "type": "integer"
+            },
+            "items": {
+              "required": true,
+              "type": "integer"
+            },
+            "removed": {
+              "required": true,
+              "type": "integer"
+            },
+            "slug": {
+              "required": true,
+              "type": "string"
+            },
+            "title": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "version": {
+        "required": true,
+        "type": "string"
+      }
+    },
+    "mockups_json": {
+      "latestId": {
+        "required": true,
+        "type": "string"
+      },
+      "mockups": {
+        "items": {
+          "keys": {
+            "annotations": {
+              "required": true,
+              "type": "array"
+            },
+            "css": {
+              "required": true,
+              "type": "string"
+            },
+            "html": {
+              "required": true,
+              "type": "string"
+            },
+            "id": {
+              "required": true,
+              "type": "string"
+            },
+            "title": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      }
+    },
+    "next_turn": {
+      "binds": [
+        "values.version",
+        "values.against"
+      ],
+      "fresh_run": true,
+      "inputs": {
+        "against": "the previous run's values.version, or latest in versions/index.json",
+        "note": "the new note",
+        "output_subdir": "the same as the previous turn",
+        "task_path": "the same as the previous turn"
+      },
+      "workflow": "mockup-studio"
+    },
+    "node": "turn",
+    "returns": {
+      "against": {
+        "required": true,
+        "type": "string|null"
+      },
+      "changed": {
+        "items": {
+          "type": "string"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "degraded": {
+        "items": {
+          "type": "string",
+          "values": [
+            "no-node",
+            "render-touches-dom",
+            "render-failed",
+            "grounding-unavailable",
+            "incomplete"
+          ]
+        },
+        "required": false,
+        "type": "array"
+      },
+      "fidelity": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "sketch",
+          "prototype"
+        ]
+      },
+      "format": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "html",
+          "ascii",
+          "scope"
+        ]
+      },
+      "gallery": {
+        "required": true,
+        "type": "string|null"
+      },
+      "notes": {
+        "items": {
+          "type": "string"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "output_subdir": {
+        "required": true,
+        "type": "string"
+      },
+      "screens": {
+        "items": {
+          "type": "string"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "task_path": {
+        "required": true,
+        "type": "string"
+      },
+      "version": {
+        "required": true,
+        "type": "string"
+      }
+    },
+    "run_record": {
+      "artifacts": {
+        "turn_result": {
+          "path": "turn-result.json",
+          "required": true,
+          "see": "turn_result",
+          "type": "string"
+        }
+      },
+      "values": {
+        "against": {
+          "required": true,
+          "type": "string|null",
+          "value_type": "id"
+        },
+        "changed": {
+          "required": true,
+          "type": "string",
+          "value_type": "id"
+        },
+        "degraded": {
+          "required": true,
+          "type": "boolean",
+          "value_type": "bool"
+        },
+        "fidelity": {
+          "required": true,
+          "type": "string",
+          "value_type": {
+            "enum": [
+              "sketch",
+              "prototype"
+            ]
+          },
+          "values": [
+            "sketch",
+            "prototype"
+          ]
+        },
+        "format": {
+          "required": true,
+          "type": "string",
+          "value_type": {
+            "enum": [
+              "html",
+              "ascii",
+              "scope"
+            ]
+          },
+          "values": [
+            "html",
+            "ascii",
+            "scope"
+          ]
+        },
+        "notes_count": {
+          "required": true,
+          "type": "string",
+          "value_type": "id"
+        },
+        "screens": {
+          "required": true,
+          "type": "string",
+          "value_type": "id"
+        },
+        "version": {
+          "required": true,
+          "type": "string",
+          "value_type": "id"
+        }
+      }
+    },
+    "versions_index": {
+      "bookmarked": {
+        "required": false,
+        "type": "string"
+      },
+      "latest": {
+        "required": true,
+        "type": "string|null"
+      },
+      "versions": {
+        "items": {
+          "keys": {
+            "changed": {
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "created": {
+              "required": true,
+              "type": "string"
+            },
+            "format": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "html",
+                "ascii",
+                "scope"
+              ]
+            },
+            "note": {
+              "required": true,
+              "type": "string"
+            },
+            "parent": {
+              "required": true,
+              "type": "string|null"
+            },
+            "version": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      }
+    },
+    "workflow": "mockup-studio"
+  },
+  "skills": [
+    "codebase-analyzer",
+    "development",
+    "docs-manager",
+    "implementation-plan-executor",
+    "implementation-verifier",
+    "init",
+    "migration",
+    "mockup-studio",
+    "orchestrator-framework",
+    "performance",
+    "product-design",
+    "quick-bugfix",
+    "quick-design",
+    "quick-dev",
+    "quick-plan",
+    "research",
+    "run",
+    "standards-discover",
+    "standards-update",
+    "update-branch",
+    "workflow-author",
+    "workflow-engine"
+  ],
+  "state": {
+    "clock_fields": [
+      "started",
+      "completed"
+    ],
+    "context_blocks": [
+      "task_context",
+      "research_context",
+      "design_context",
+      "performance_context",
+      "migration_context"
+    ],
+    "node_keys": [
+      "kind",
+      "status",
+      "attempt",
+      "started",
+      "completed",
+      "needs",
+      "reruns",
+      "sets",
+      "on",
+      "values",
+      "answered_in",
+      "dir",
+      "provider",
+      "session"
+    ],
+    "node_statuses": [
+      "pending",
+      "running",
+      "waiting",
+      "suspended",
+      "completed",
+      "skipped",
+      "failed",
+      "stopped"
+    ],
+    "parent_keys": [
+      "run",
+      "node"
+    ],
+    "patch_keys": [
+      "orchestrator",
+      "task",
+      "workflow",
+      "nodes",
+      "context",
+      "phase_summaries",
+      "node_summaries",
+      "project_context",
+      "related_tasks",
+      "verification_context",
+      "external_research"
+    ],
+    "pending_gate_keys": [
+      "node",
+      "request",
+      "since"
+    ],
+    "pending_gate_optional_keys": [
+      "asked_by_session"
+    ],
+    "question_triage": {
+      "keys": {
+        "advice": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "not_obtained"
+          ]
+        },
+        "band": {
+          "required": false,
+          "type": "string"
+        },
+        "class": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "decide-alone",
+            "record",
+            "consult",
+            "approve"
+          ]
+        },
+        "family": {
+          "required": false,
+          "type": "string"
+        },
+        "floor": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
+        "held": {
+          "required": false,
+          "type": "boolean"
+        },
+        "proposed": {
+          "required": false,
+          "type": "string"
+        },
+        "raised_by": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "floor",
+            "band",
+            "wording",
+            "reader"
+          ]
+        },
+        "reader": {
+          "keys": {
+            "reason": {
+              "required": true,
+              "type": "string"
+            },
+            "verdict": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "agree",
+                "raise"
+              ]
+            }
+          },
+          "required": false,
+          "type": "object"
+        },
+        "version": {
+          "required": true,
+          "type": "integer"
+        }
+      }
+    },
+    "schema_version": 1,
+    "summary_writer_keys": {
+      "asked_triage": {
+        "required": false,
+        "see": "question_triage",
+        "type": "object"
+      },
+      "asking": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      }
+    },
+    "top_level_blocks": [
+      "project_context",
+      "related_tasks",
+      "verification_context",
+      "external_research"
+    ],
+    "workflow_keys": [
+      "source",
+      "overlays",
+      "profile",
+      "graph_hash",
+      "grammar_version",
+      "name"
+    ],
+    "writer_fields": [
+      "attempt",
+      "reruns",
+      "sets",
+      "answered_in"
+    ]
+  },
+  "update_branch": {
+    "result": {
+      "base_statuses": [
+        "moved",
+        "unchanged",
+        "refused",
+        "left-alone",
+        "none"
+      ],
+      "deciders": [
+        "person",
+        "skill"
+      ],
+      "file": "update-branch.json",
+      "keys": {
+        "adopted": {
+          "required": true,
+          "type": "boolean"
+        },
+        "branch": {
+          "required": true,
+          "type": "string|null"
+        },
+        "checks": {
+          "keys": {
+            "checks": {
+              "items": {
+                "keys": {
+                  "command": {
+                    "required": true,
+                    "type": "string|null"
+                  },
+                  "fails_on_base": {
+                    "required": false,
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "status": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "passed",
+                      "failed"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "reason": {
+              "required": true,
+              "type": "string|null"
+            },
+            "status": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "ran",
+                "not-run"
+              ]
+            },
+            "tests": {
+              "keys": {
+                "command": {
+                  "required": true,
+                  "type": "string|null"
+                },
+                "errors": {
+                  "required": true,
+                  "type": "integer|null"
+                },
+                "failed": {
+                  "required": true,
+                  "type": "integer|null"
+                },
+                "failed_on_base": {
+                  "required": false,
+                  "type": "integer"
+                },
+                "passed": {
+                  "required": true,
+                  "type": "integer|null"
+                },
+                "skipped": {
+                  "required": true,
+                  "type": "integer|null"
+                },
+                "status": {
+                  "required": true,
+                  "type": "string|null"
+                }
+              },
+              "required": true,
+              "type": "object|null"
+            }
+          },
+          "required": true,
+          "type": "object"
+        },
+        "conflicts": {
+          "items": {
+            "keys": {
+              "kept": {
+                "required": true,
+                "type": "string"
+              },
+              "path": {
+                "required": true,
+                "type": "string"
+              },
+              "resolved": {
+                "required": true,
+                "type": "boolean"
+              },
+              "why": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "driver": {
+          "required": true,
+          "type": "string"
+        },
+        "merge_commit": {
+          "required": true,
+          "type": "string|null"
+        },
+        "merged_ref": {
+          "required": true,
+          "type": "string|null"
+        },
+        "merged_tip": {
+          "required": true,
+          "type": "string|null"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "outcome": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "merged",
+            "merged-with-conflicts-resolved",
+            "up-to-date",
+            "refused",
+            "stopped"
+          ]
+        },
+        "pushed": {
+          "required": true,
+          "type": "boolean"
+        },
+        "reason": {
+          "required": true,
+          "type": "string|null"
+        },
+        "resolutions": {
+          "keys": {
+            "decided_by": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "person",
+                "skill"
+              ]
+            },
+            "reason": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "required": true,
+          "type": "object|null"
+        },
+        "run": {
+          "keys": {
+            "base_status": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "moved",
+                "unchanged",
+                "refused",
+                "left-alone",
+                "none"
+              ]
+            },
+            "refusal": {
+              "required": true,
+              "type": "string|null"
+            },
+            "start_commit": {
+              "keys": {
+                "from": {
+                  "required": true,
+                  "type": "string"
+                },
+                "to": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "required": true,
+              "type": "object|null"
+            },
+            "task_path": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "required": true,
+          "type": "object|null"
+        },
+        "skipped_runs": {
+          "items": {
+            "keys": {
+              "reason": {
+                "required": true,
+                "type": "string"
+              },
+              "task_path": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "version": {
+          "required": true,
+          "type": "integer"
+        },
+        "written_at": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "outcomes": [
+        "merged",
+        "merged-with-conflicts-resolved",
+        "up-to-date",
+        "refused",
+        "stopped"
+      ],
+      "version": 1
+    }
+  },
+  "workflow_declarations": {
+    "builtins": {
+      "development": {
+        "changes_code": true
+      },
+      "migration": {
+        "changes_code": true
+      },
+      "mockup-studio": {
+        "changes_code": false
+      },
+      "performance": {
+        "changes_code": true
+      },
+      "product-design": {
+        "changes_code": false
+      },
+      "research": {
+        "changes_code": false
+      }
+    },
+    "keys": {
+      "changes_code": {
+        "default": false,
+        "required": false,
+        "type": "boolean"
+      }
+    }
+  },
+  "workflows": [
+    "development",
+    "migration",
+    "mockup-studio",
+    "performance",
+    "product-design",
+    "research"
+  ]
+}

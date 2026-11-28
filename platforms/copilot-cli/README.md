@@ -4,56 +4,70 @@ Structured, standards-aware SDLC workflows as Copilot CLI skills, agents and com
 This directory is the GitHub Copilot CLI variant; everything in it is generated from the
 Claude Code plugin, so the two stay one codebase with two vocabularies.
 
+**The user guide is `docs/copilot.md` in the source repository at `SkillPanel/maister`:**
+<https://github.com/SkillPanel/maister/blob/master/docs/copilot.md>. It covers installing,
+the first run, running and resuming workflows, answering questions, permissions, models and
+cost, the differences from Claude Code, extending, and troubleshooting.
+
 ## Install
 
-From a registered marketplace:
+On the stable channel:
 
 ```bash
 copilot plugin marketplace add SkillPanel/maister
-copilot plugin install maister-copilot@maister-plugins
+copilot plugin install maister@maister-plugins
 ```
 
-Straight from the repository, without a marketplace, using the CLI's
-`<owner>/<repo>:<subdirectory>` form -- the repository is `SkillPanel/maister` and the
-subdirectory is `plugins/maister-copilot`:
+Or on the beta channel:
 
 ```bash
-copilot plugin install <owner>/<repo>:<subdirectory>
+copilot plugin marketplace add 'SkillPanel/maister#beta'
+copilot plugin install maister@maister-plugins-beta
 ```
 
-Or run a local checkout with `copilot --plugin-dir /path/to/maister/plugins/maister-copilot`.
-Add `--add-dir` for the same path when the checkout sits outside your working directory --
-that grants file access to it. `--add-dir` on its own does not load a plugin.
+Install one channel only: uninstall the other first, for example
+`copilot plugin uninstall maister@maister-plugins`.
+`copilot plugin update maister@<marketplace>` fetches the latest version.
 
-## Export the plugin root
-
-Copilot CLI exports no plugin-directory variable of its own. The mockup studio tells an agent
-to start its preview server from the plugin's own directory, spelled `${MAISTER_PLUGIN_ROOT}`.
-With the variable unset the instruction does not resolve, and the agent has to guess the path.
-
-Point it at the directory holding `.claude-plugin/plugin.json`. Which directory that is
-depends on how you installed:
-
-```bash
-# from a marketplace
-export MAISTER_PLUGIN_ROOT=~/.copilot/installed-plugins/<marketplace>/maister-copilot
-
-# straight from a repository
-export MAISTER_PLUGIN_ROOT=~/.copilot/installed-plugins/_direct/<source>
-
-# a local checkout -- the path you passed to --plugin-dir
-export MAISTER_PLUGIN_ROOT=/path/to/maister/plugins/maister-copilot
-```
-
-`copilot plugin list` names what is installed. Put the export in your shell profile: it is read
-at spawn time and there is no flag for it.
+To run a local checkout, build it with `make build`, then pass both `--plugin-dir` and `--add-dir`
+for `/path/to/maister/dist/copilot`: the first loads the plugin, the second grants file
+access to it.
 
 ## Requirements
 
-- GitHub Copilot CLI
-- Node.js 20 or newer, for HTML mockups (without it, mockups fall back to ASCII)
+- GitHub Copilot CLI 1.0.100 or newer
+- Node.js 20 or newer: every workflow runs on the workflow engine, which needs it, and the
+  plugin's hooks run on it too
+
+## Run a workflow
+
+Every command is typed `/maister:<name>`, as on Claude Code:
+
+```
+/maister:init
+/maister:work Add a multiply(a, b) function
+/maister:reviews-code-risk
+```
+
+A bare `/development` is reported as an unknown command.
+
+`MAISTER_PLUGIN_ROOT` need not be set: Copilot hands every skill its base directory and the
+scripts find the plugin from their own location. Export it, pointing at the directory holding
+`.claude-plugin/plugin.json` (`copilot plugin list` shows where that is), only when a model
+keeps guessing the plugin's folder wrong.
+
+## Staying on 2.x
+
+The 2.x maintenance line has a Copilot variant too:
+
+```bash
+copilot plugin marketplace add SkillPanel/maister#release/2.x
+copilot plugin install maister-copilot@maister-plugins-2x
+```
+
+Uninstall any other channel first.
 
 ## Where the documentation lives
 
-The workflow reference and the command reference ship with the source repository at
-`SkillPanel/maister`.
+The Copilot guide, the workflow reference, the command reference and the extension guide ship
+with the source repository at `SkillPanel/maister`, under `docs/`.

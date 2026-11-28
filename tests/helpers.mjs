@@ -1,0 +1,555 @@
+/**
+ * Shared scaffolding for the engine verb tests.
+ *
+ * Every verb runs the way a driver runs it — `node workflow.mjs <verb>` in a
+ * child process, the patch or request on stdin — so what is asserted is the
+ * verb's contract (exit code, stdout, stderr, the files it leaves), never a
+ * module's internals. Each test works in its own scratch copy under the OS
+ * temp directory; the committed fixtures are never written to.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { after, before } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { parse } from '../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+import { isContextBlock } from '../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
+import { unmetNeeds } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+
+/**
+ * No child of the suite opens a browser: the freeze and a resume check open the
+ * run's dashboard, and a published html mockup turn its gallery, unless this is
+ * set. Set on the suite's own environment, so a test that spawns a child without
+ * `isolated` inherits it too; a test of the opener lays its own environment over
+ * it, with `MAISTER_OPENER` naming a fake opener.
+ */
+process.env.MAISTER_NO_OPEN = '1';
+
+/**
+ * No child of the suite starts npx: a mockup turn's `begin` probes for
+ * `npx playwright cli` unless this is set. A test of the probe lays '' over it.
+ */
+process.env.MAISTER_NO_NPX_PROBE = '1';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const ENGINE_DIR = path.join(ROOT, 'plugins/maister/skills/workflow-engine');
+export const ENGINE = path.join(ENGINE_DIR, 'scripts/workflow.mjs');
+export const FIXTURES = path.join(ROOT, 'tests/fixtures');
+export const SAMPLE = path.join(FIXTURES, 'definitions/sample.yml');
+export const DECLARED = path.join(FIXTURES, 'definitions/declared-outputs.yml');
+
+/**
+ * An empty Claude Code config directory every child process sees, so the
+ * engine's edition check reads fixture settings or none — never the operator's
+ * own `~/.claude`. Removed when the test process exits.
+ */
+const EMPTY_CONFIG = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-config-'));
+process.on('exit', () => fs.rmSync(EMPTY_CONFIG, { recursive: true, force: true }));
+
+/**
+ * The person every child process answers as. The writer stamps an answer that
+ * names nobody with `git config user.name`, falling back to the login name, so
+ * each child reads an empty git config and this login name — never the
+ * operator's own.
+ */
+export const OPERATOR = 'tester';
+const GIT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-git-'));
+process.on('exit', () => fs.rmSync(GIT_HOME, { recursive: true, force: true }));
+const EMPTY_GIT_CONFIG = path.join(GIT_HOME, 'gitconfig');
+fs.writeFileSync(EMPTY_GIT_CONFIG, '');
+
+/**
+ * The bash that runs a shell script: `MAISTER_BASH` when set, then Git's own
+ * `bash.exe` on Windows, where `bash` on PATH may be WSL's launcher, then
+ * `bash` on PATH.
+ */
+export function bashPath() {
+  if (process.env.MAISTER_BASH) return process.env.MAISTER_BASH;
+  if (process.platform === 'win32') {
+    const gitBash = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
+    if (fs.existsSync(gitBash)) return gitBash;
+  }
+  return 'bash';
+}
+
+/** The Copilot CLI build `variantRoot` returns, once made or found. */
+let variant = null;
+
+/**
+ * The root of a Copilot CLI build of the plugin, for a test that checks what
+ * the build ships. `MAISTER_TEST_VARIANT` names one made already (`make test`
+ * builds once for every test file); without it, the build runs once per test
+ * process into a fresh folder under the OS temp directory, removed on exit.
+ * The path comes back resolved: on macOS the temp directory is a symlink, and
+ * the hooks and the engine report their own location resolved, so a path
+ * built from an unresolved root would fail every comparison with what they
+ * print. A function rather than a constant, so a test file that never asks
+ * for the build never makes one.
+ */
+export function variantRoot() {
+  if (variant !== null) return variant;
+  const given = process.env.MAISTER_TEST_VARIANT;
+  if (given) {
+    if (!fs.existsSync(path.join(given, '.claude-plugin/plugin.json'))) {
+      throw new Error(`MAISTER_TEST_VARIANT=${given} holds no .claude-plugin/plugin.json; it names no Copilot CLI build`);
+    }
+    variant = fs.realpathSync(given);
+    return variant;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-variant-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const slash = file => file.split(path.sep).join('/');
+  const out = path.join(dir, 'copilot');
+  const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/copilot-cli/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`the Copilot CLI build exited ${result.status}: ${result.stderr}`);
+  variant = fs.realpathSync(out);
+  return variant;
+}
+
+/**
+ * Run one engine verb. `stdin` is sent as JSON unless it is already a string;
+ * `env` is laid over the isolated environment, for a test that supplies its own
+ * settings.
+ */
+export function verb(args, stdin, env = {}) {
+  return run(ENGINE, args, stdin, env);
+}
+
+/**
+ * Publish one message to a dispatch's outbox the way the outbox writer names it:
+ * `<outbox>/<dispatch_id>/<seq>-<type>.yml`, the next sequence after what is
+ * there. The engine reads an outbox by the file names only (`lib/outbox-files.mjs`),
+ * so the body is a plain record of the fields.
+ */
+export function publishOutbox(outbox, dispatchId, type, fields = {}) {
+  const dir = path.join(outbox, dispatchId);
+  fs.mkdirSync(dir, { recursive: true });
+  const seq = fs.readdirSync(dir).filter(name => /^\d+-[a-z]+\.yml$/.test(name)).length + 1;
+  const body = [`type: ${type}`, `dispatch_id: ${dispatchId}`, ...Object.entries(fields).map(([key, value]) => `${key}: ${JSON.stringify(value)}`)].join('\n');
+  const file = path.join(dir, `${String(seq).padStart(4, '0')}-${type}.yml`);
+  fs.writeFileSync(file, `${body}\n`);
+  return file;
+}
+
+const CHILD_TIMEOUT_MS = 60_000;
+
+/** Run a Node script as a child with the isolated environment: the hooks' tests use it too. */
+export function run(script, args, stdin, env = {}, cwd = undefined) {
+  const input = stdin === undefined ? '' : typeof stdin === 'string' ? stdin : JSON.stringify(stdin);
+  // A child that never exits fails its test instead of holding the whole suite:
+  // no verb takes anywhere near this long.
+  const result = spawnSync(process.execPath, [script, ...args], { input, encoding: 'utf8', env: isolated(env), cwd, timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  if (result.error?.code === 'ETIMEDOUT') {
+    throw new Error(`${path.basename(script)} ${args.join(' ')} did not exit within ${CHILD_TIMEOUT_MS} ms and was killed`);
+  }
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/**
+ * Run a Node script as a child whose stdin is a pipe this process holds open:
+ * `chunks` are written and the pipe is never ended, the writer that once left a
+ * verb blocked on stdin for hours. Resolves with the exit code, the signal and
+ * the stderr; a child still alive after `deadline` is killed, so the caller
+ * sees `signal: 'SIGKILL'` in seconds rather than waiting on it.
+ */
+export function heldOpen(script, args, chunks = [], env = {}, deadline = 5000) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [script, ...args], { env: isolated(env), stdio: ['pipe', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.stdout.resume();
+    for (const chunk of chunks) child.stdin.write(chunk);
+    const timer = setTimeout(() => child.kill('SIGKILL'), deadline);
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      child.stdin.destroy();
+      resolve({ code, signal, stderr });
+    });
+  });
+}
+
+/** The environment every child sees: isolated from the operator's own, with `env` laid over it. */
+function isolated(env) {
+  const childEnv = {
+    ...process.env,
+    CLAUDE_CONFIG_DIR: EMPTY_CONFIG,
+    GIT_CONFIG_GLOBAL: EMPTY_GIT_CONFIG,
+    GIT_CONFIG_NOSYSTEM: '1',
+    USER: OPERATOR,
+  };
+  delete childEnv.CLAUDE_PROJECT_DIR;
+  // A suite run from inside a session would otherwise write that session's run
+  // pointer into every scratch project; a test that wants one names its own.
+  delete childEnv.CLAUDE_CODE_SESSION_ID;
+  // The in-flight record stamps the host's process; a test that wants one names its own.
+  delete childEnv.CLAUDE_PID;
+  // The freeze reads the subagent depth from it; a test that wants one names its own.
+  delete childEnv.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH;
+  return Object.assign(childEnv, env);
+}
+
+/**
+ * A scratch project holding one run directory, laid out where a real run lives
+ * (`<root>/.maister/tasks/<type>/<dated-name>/`) because the projection derives
+ * the project root from that depth. `fixture` names a directory under
+ * `fixtures/runs/` copied into the run directory; removed when the test ends.
+ */
+export function scratch(t, { fixture = null, type = 'development', name = '2026-01-05-sample' } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-engine-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const run = sibling({ root }, { type, name });
+  if (fixture) fs.cpSync(path.join(FIXTURES, 'runs', fixture), run.dir, { recursive: true });
+  return run;
+}
+
+/** A scratch project root holding `files` (path → content); removed when the test ends. */
+export function scratchTree(t, files = {}) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister-standards-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), content);
+  }
+  return root;
+}
+
+/** Every file under `dir`, `/`-separated and relative, with its bytes. */
+export function snapshot(dir) {
+  const found = {};
+  const walk = rel => {
+    for (const dirent of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+      const child = rel === '' ? dirent.name : `${rel}/${dirent.name}`;
+      if (dirent.isDirectory()) walk(child);
+      else found[child] = fs.readFileSync(path.join(dir, child)).toString('base64');
+    }
+  };
+  walk('');
+  return found;
+}
+
+/**
+ * A scratch copy of the whole plugin tree, for a test that needs a file the
+ * engine reads from its own folder — the autonomy policy at
+ * `skills/workflow-engine/policy/autonomy-policy.json`, which the loader
+ * resolves from the module's location. `policy`, when given, is written there:
+ * an object as JSON, a string as it is (a malformed file is a string). Returns
+ * the copy's `workflow.mjs`, for `run`; removed when the test ends.
+ */
+export function scratchPlugin(t, { policy } = {}) {
+  const { root, engine } = copyPlugin(policy);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return engine;
+}
+
+/** The scratch copies `sharedPlugin` made in this file, by policy key. */
+const sharedPlugins = new Map();
+
+/**
+ * The scratch plugin of `scratchPlugin`, shared by every test of one file: a
+ * suite that runs many cases against one policy copies the plugin tree once.
+ * Call it at the top level of a test file; the copy is made in a top-level
+ * `before` and removed in a top-level `after`. A second call with the same
+ * policy returns the same handle. The handle's `engine` is the copy's
+ * `workflow.mjs`, for `run`, readable once the file's tests have started.
+ */
+export function sharedPlugin({ policy } = {}) {
+  const key = policy === undefined ? 'none' : typeof policy === 'string' ? `text:${policy}` : `json:${JSON.stringify(policy)}`;
+  if (sharedPlugins.has(key)) return sharedPlugins.get(key);
+  let copy = null;
+  const handle = {
+    get engine() {
+      if (copy === null) throw new Error('sharedPlugin: the copy is made in a top-level before; read engine inside a test');
+      return copy.engine;
+    },
+  };
+  sharedPlugins.set(key, handle);
+  before(() => {
+    copy = copyPlugin(policy);
+  });
+  after(() => {
+    if (copy !== null) fs.rmSync(copy.root, { recursive: true, force: true });
+  });
+  return handle;
+}
+
+/** Copy the plugin tree under a fresh temp root, `policy` written as `scratchPlugin` describes. */
+function copyPlugin(policy) {
+  // Real-pathed, so a path built from it matches what the copied engine resolves from its own location.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister-plugin-')));
+  const plugin = path.join(root, 'maister');
+  fs.cpSync(path.join(ROOT, 'plugins/maister'), plugin, { recursive: true });
+  const engineDir = path.join(plugin, 'skills/workflow-engine');
+  if (policy !== undefined) {
+    const file = path.join(engineDir, 'policy/autonomy-policy.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof policy === 'string' ? policy : `${JSON.stringify(policy, null, 2)}\n`);
+  }
+  return { root, engine: path.join(engineDir, 'scripts/workflow.mjs') };
+}
+
+/**
+ * A second run directory in the same scratch project — a sub-run's child sits
+ * beside its parent. `path` is the repository-root-relative task path a parent
+ * records for it.
+ */
+export function sibling(run, { type, name }) {
+  const relative = `.maister/tasks/${type}/${name}`;
+  const dir = path.join(run.root, relative);
+  fs.mkdirSync(dir, { recursive: true });
+  return { root: run.root, dir, path: relative, name, state: path.join(dir, 'orchestrator-state.yml') };
+}
+
+/**
+ * Run git in a scratch project with the isolated configuration the engine's
+ * children see, a fixed author and no signing; fail loudly on a non-zero exit.
+ * Returns stdout.
+ */
+export function git(root, args) {
+  const result = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    env: isolated({
+      GIT_AUTHOR_NAME: OPERATOR, GIT_AUTHOR_EMAIL: 'tester@example.com',
+      GIT_COMMITTER_NAME: OPERATOR, GIT_COMMITTER_EMAIL: 'tester@example.com',
+    }),
+  });
+  if (result.status !== 0) throw new Error(`git ${args.join(' ')} exited ${result.status}: ${result.stderr}`);
+  return result.stdout;
+}
+
+/**
+ * A scratch project that is a git repository: `files` (path to content)
+ * written and committed as its first commit, then the run directory beside
+ * them, as `scratch` lays it out. The run is not frozen.
+ */
+export function gitScratch(t, files = {}, options = {}) {
+  const run = scratch(t, options);
+  git(run.root, ['-c', 'init.defaultBranch=main', 'init', '-q']);
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(run.root, file)), { recursive: true });
+    fs.writeFileSync(path.join(run.root, file), text);
+  }
+  // The written files by name: an exclude pathspec for `.maister` makes `git
+  // add` exit 1 when the project's .gitignore already ignores it.
+  if (Object.keys(files).length > 0) git(run.root, ['add', '--', ...Object.keys(files)]);
+  git(run.root, ['commit', '-q', '--allow-empty', '-m', 'initial']);
+  return run;
+}
+
+/**
+ * The delegates the built-in workflows declare, by node id: a step whose
+ * `brief:` names them completes only once its summary lists them under
+ * `delegated` (`delegates.test.mjs`).
+ */
+export const DECLARED_DELEGATES = {
+  specification: ['specification-creator'],
+  'research-foundation': ['research-planner', 'information-gatherer', 'research-synthesizer'],
+  'high-level-design': ['solution-designer'],
+};
+
+/**
+ * The delegates of a node id several built-ins share and only one declares, by
+ * the frozen workflow name and then the node id: `intake` exists in four
+ * built-ins, and only product design's dispatches.
+ */
+const WORKFLOW_DELEGATES = {
+  'product-design': { intake: ['Explore'] },
+};
+
+/**
+ * `patch` with `delegated` added to the summary of each node it completes that
+ * declares delegates, as a session that dispatched them would send it. For a
+ * test that walks a built-in workflow past such a step and is about something
+ * else. `run`, when given, adds the delegates its frozen workflow declares on a
+ * node id `DECLARED_DELEGATES` does not name.
+ */
+export function delegating(patch, run = null) {
+  const nodes = patch && typeof patch.nodes === 'object' ? patch.nodes : {};
+  const summaries = { ...(patch.node_summaries ?? {}) };
+  const own = run === null ? {} : WORKFLOW_DELEGATES[readState(run).workflow?.name] ?? {};
+  let added = false;
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (entry?.status !== 'completed') continue;
+    const declared = Object.hasOwn(own, id) ? own[id] : Object.hasOwn(DECLARED_DELEGATES, id) ? DECLARED_DELEGATES[id] : null;
+    if (declared === null) continue;
+    summaries[id] = { ...(summaries[id] ?? {}), delegated: declared };
+    added = true;
+  }
+  return added ? { ...patch, node_summaries: summaries } : patch;
+}
+
+/** Write a patch through `write-state` and fail loudly if it was refused. */
+export function write(run, patch) {
+  const result = verb(['write-state', `--state=${run.state}`], patch);
+  if (result.code !== 0) throw new Error(`write-state exited ${result.code}: ${result.stderr}`);
+  return result;
+}
+
+/**
+ * The nodes a write completing `ids` has to find ended first: every node still
+ * on the run's path that one of `ids` needs, directly or behind another unended
+ * need, in frozen order — the engine's own judgement (`unmetNeeds`), read from
+ * the state as it stands. A need off the path is not listed: the writer records
+ * it skipped itself when the completion lands.
+ */
+export function prerequisites(run, ids) {
+  const doc = parse(fs.readFileSync(run.state, 'utf8'));
+  return unmetNeeds({ doc, runDir: run.dir, ids }).toRun;
+}
+
+/**
+ * Walk the run up to `ids`, for a test about those nodes and not the steps
+ * ahead of them: the nodes `prerequisites` names, less `except`, are written
+ * completed in one write (their declared delegates listed, as `delegating`
+ * adds them). The writer refuses a node completed past a need that never
+ * ended, so a test that completes a node out of order walks its path first.
+ * Returns the nodes written, [] when there were none and nothing was written.
+ */
+export function walkTo(run, ids, { except = [] } = {}) {
+  const ahead = prerequisites(run, ids).filter(id => !except.includes(id));
+  if (ahead.length) write(run, delegating({ nodes: Object.fromEntries(ahead.map(id => [id, { status: 'completed' }])) }, run));
+  return ahead;
+}
+
+/**
+ * Write `patch` the way a run reaches it: `walkTo` the nodes the patch
+ * completes, less those the patch records itself, then the patch.
+ */
+export function reach(run, patch) {
+  const nodes = patch && typeof patch.nodes === 'object' && patch.nodes !== null ? patch.nodes : {};
+  const completing = Object.keys(nodes).filter(id => nodes[id]?.status === 'completed');
+  if (completing.length) walkTo(run, completing, { except: Object.keys(nodes) });
+  return write(run, patch);
+}
+
+/**
+ * Freeze a definition into a run: `resolve`, then the one `write-state` that
+ * installs the task, the `workflow:` block with every node pending, and the
+ * run's inputs — the engine's Step 4. `overlays` and `profile` are passed to
+ * `resolve` and recorded as the freeze records them. Returns the resolved graph.
+ */
+export function freeze(run, options = {}) {
+  const { patch, graph } = freezePatch(options);
+  write(run, patch);
+  return graph;
+}
+
+/**
+ * The freeze patch `freeze` sends, and the graph it was built from, without
+ * sending it: a test that needs one field of a proven freeze altered, or a
+ * block beside it, builds it here and sends it itself.
+ */
+export function freezePatch({ definition = SAMPLE, overlays = [], profile = null, task = {}, orchestrator = {}, inputs = null } = {}) {
+  const args = ['resolve', `--definition=${definition}`, ...overlays.map(overlay => `--overlay=${overlay}`)];
+  if (profile !== null) args.push(`--profile=${profile}`);
+  const resolved = verb(args);
+  if (resolved.code !== 0) throw new Error(`resolve exited ${resolved.code}: ${resolved.stdout}${resolved.stderr}`);
+  const graph = JSON.parse(resolved.stdout);
+  const nodes = {};
+  for (const node of graph.nodes) nodes[node.id] = { kind: kindOf(node) };
+  const patch = {
+    task: { title: 'Sample run', status: 'in_progress', ...task },
+    workflow: {
+      source: definition,
+      overlays: graph.overlays,
+      profile: graph.profile,
+      graph_hash: graph.graph_hash,
+      grammar_version: 1,
+      name: graph.name,
+      nodes,
+    },
+    // The inputs join any options the caller sent, so a run frozen with both
+    // keeps its `html_output` beside them.
+    orchestrator: { ...orchestrator, ...(inputs ? { options: { ...orchestrator.options, inputs } } : {}) },
+  };
+  return { patch, graph };
+}
+
+/** A node's recorded kind: `gate` for a gate, else the scheme its `uses` names. */
+function kindOf(node) {
+  return node.type === 'gate' ? 'gate' : node.uses.slice(0, node.uses.indexOf(':'));
+}
+
+/**
+ * The run's state as the engine's shared reader sees it, as plain objects: the
+ * reader builds null-prototype maps, which `deepEqual` tells apart from a literal.
+ */
+export function readState(run) {
+  return JSON.parse(JSON.stringify(parse(fs.readFileSync(run.state, 'utf8'))));
+}
+
+/**
+ * Take the delegation record out of a frozen run's state by hand, writing
+ * nothing else: every freeze records one, so a test that reads a run without
+ * one builds it here.
+ */
+export function withoutDelegation(run) {
+  const text = fs.readFileSync(run.state, 'utf8');
+  fs.writeFileSync(run.state, text.replace(/(, )?delegation: \{[^}]*\}(, )?/, (_match, before, after) => (before && after ? ', ' : '')));
+}
+
+/**
+ * Give the run the phase-summary mirror a run from 3.0.0-beta.28 or earlier
+ * carries: `  phase_summaries:` and `lines`, each written as it is, directly
+ * under the run's context-block header. The writer no longer writes the
+ * mirror, so a test that proves it is ignored or preserved makes it by hand,
+ * after a `context` write has installed the block. Returns the inserted text.
+ */
+export function legacyMirror(run, lines) {
+  const text = fs.readFileSync(run.state, 'utf8');
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const rows = text.split(/\r?\n/);
+  const header = rows.findIndex(row => {
+    const match = row.match(/^([a-z][a-z0-9_]*):\s*$/);
+    return match !== null && isContextBlock(match[1]);
+  });
+  if (header === -1) throw new Error(`legacyMirror: ${run.state} has no context block; write context first`);
+  const mirror = ['  phase_summaries:', ...lines];
+  rows.splice(header + 1, 0, ...mirror);
+  fs.writeFileSync(run.state, rows.join(eol));
+  return mirror.join(eol);
+}
+
+/** The dashboard projection beside the state, parsed; null when there is none. */
+export function readDashboard(run) {
+  const file = path.join(run.dir, 'dashboard-data.js');
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, 'utf8');
+  const prefix = 'window.MAISTER_DATA = ';
+  if (!text.startsWith(prefix) || !text.endsWith(';\n')) throw new Error(`unexpected dashboard-data.js framing: ${text.slice(0, 40)}`);
+  return JSON.parse(text.slice(prefix.length, -2));
+}
+
+/**
+ * Text with a scratch root replaced by `mark` in every spelling a verb prints
+ * it in: as a `file://` URL, escaped inside a JSON string, and as it is. On
+ * POSIX the last two are one spelling; on Windows a JSON string doubles each
+ * `\`, and a URL turns them into `/`.
+ */
+export function maskRoot(text, root, mark = '<root>') {
+  return text
+    .replaceAll(pathToFileURL(root).href, `file://${mark}`)
+    .replaceAll(JSON.stringify(root).slice(1, -1), mark)
+    .replaceAll(root, mark);
+}
+
+/** The last non-empty line of a verb's stdout — where a closing marker must sit. */
+export function lastLine(text) {
+  const lines = text.split('\n').filter(line => line !== '');
+  return lines[lines.length - 1];
+}
+
+/**
+ * A brief's stdout without its `rules:` pointer: the verbs that print one end
+ * on a blank line and `rules: <file> § <heading>`, appended after the
+ * renderer returns, so a check on the brief itself — its bytes or its budget —
+ * reads what the renderer wrote. A stdout without the pointer is returned as is.
+ */
+export function briefOf(stdout) {
+  const match = stdout.match(/\n\nrules: [^\n]*\n$/);
+  return match ? stdout.slice(0, match.index + 1) : stdout;
+}

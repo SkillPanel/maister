@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "maister-plugins",
-  "version": "2.2.6",
+  "version": "3.0.0-beta.126",
   "description": "Structured, standards-aware development workflows for Claude Code",
   "owner": {
     "name": "Skillpanel",
@@ -12,13 +12,11 @@
       "name": "maister",
       "description": "Structured, standards-aware development workflows for Claude Code",
       "source": "./plugins/maister",
-      "category": "development"
-    },
-    {
-      "name": "maister-copilot",
-      "description": "Structured, standards-aware development workflows for GitHub Copilot CLI",
-      "source": "./plugins/maister-copilot",
-      "category": "development"
+      "category": "development",
+      "license": "MIT",
+      "repository": "https://github.com/SkillPanel/maister",
+      "homepage": "https://github.com/SkillPanel/maister",
+      "keywords": ["sdlc", "workflows", "specification", "tdd", "code-review", "standards"]
     }
   ]
 }

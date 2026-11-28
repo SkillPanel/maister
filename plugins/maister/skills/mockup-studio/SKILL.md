@@ -1,152 +1,325 @@
 ---
 name: maister:mockup-studio
-description: Generates UI mockups (rendered HTML/CSS via a browser visual companion, or terminal ASCII). Discovers and binds to the project's frontend/UI/UX resources (standards, design system, available design skills). Invoked standalone by users, or by the development and product-design orchestrators as their mockup-generation step.
+description: Draws one new version of a set of UI mockups per call — a turn — under a folder it is given, as HTML pages with a gallery, as terminal ASCII or as a written scope, bound to the project's design language through its grounding pack. Never asks a question, under any driver; run it again with the same folder for the next version, and every earlier version stays. Reachable as the `mockup-studio` workflow, from a workflow node (development's and product-design's mockup steps) or another skill (quick-design's sketches), and from the terminal with `--turn` and `--ground`.
 user-invocable: true
 ---
 
 # Mockup Studio
 
-The single, reusable engine for generating UI mockups in the maister plugin. It runs in the **main agent context** (not a subagent), so it can start a local visual-companion server (Bash), open a browser (Playwright MCP), and run interactive `AskUserQuestion` refinement gates.
+One call is one **turn**: it takes a note and a version to build on, writes exactly one new
+`versions/vNNN/` under `<task_path>/<output_subdir>/`, refreshes the flat latest view beside it,
+and returns. It asks nothing — not which format, not whether the screens are right. Whoever wants
+another round runs another turn; a caller's own gate is where a person approves or revises.
 
-Two ways it runs:
+The bookkeeping is code. The model writes one input file per turn, `vNNN/.turn.json` (and, for a
+prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
+gallery, write every manifest and index, and refresh the flat view. Every shape a script writes is
+in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
-- **Invoked by an orchestrator** (development Phase 4, product-design Phase 7) via the Skill tool, with explicit parameters (see Input Parameters). The orchestrator owns its own phase gate; mockup-studio does the generation.
-- **Invoked standalone by a user** (`/maister:mockup-studio "<screen or feature>"`). It creates its own task directory and runs the full interactive flow.
-
-Whatever the caller, the work is the same: discover the project's design language → render mockups in the chosen format → persist them → (optionally) index them for downstream binding.
-
----
-
-## Core Principles
-
-1. **One engine, two formats** — `html` (visual companion server + browser) is the default; `ascii` (delegated to the `ascii-mockup-generator` subagent) is the no-Node/no-browser path. HTML auto-falls back to ASCII when Node.js is unavailable.
-2. **Bind to the real design language** — before generating, run design-resource discovery (`references/design-resource-discovery.md`). Discovered standards, tokens, and components are **binding inputs**, not suggestions.
-3. **Consistency over creativity** — mockups should look like the existing application (reuse real components, tokens, icons), not a generic theme.
-4. **Graceful degradation** — every step has a fallback; when nothing is discovered, generation proceeds exactly as it would without discovery.
+The skill runs in the main agent: it dispatches the ASCII agent, and its look pass drives whatever
+browser tool the session has. So does `finish`, which opens the gallery (step 6): no subagent runs
+it, and the ASCII agent only writes its document.
 
 ---
 
-## Input Parameters
+## Which entry a call is
 
-When an orchestrator invokes this skill, it passes these. Standalone invocation derives them from the user's prompt + config (see Standalone Mode).
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `task_path` | Yes | Caller's task directory. Mockups, the discovery artifact, and (when requested) INDEX rows are written under it. |
-| `output_subdir` | No | Where rendered mockups land, relative to `task_path`. Default `analysis/mockups` (product-design). Development passes `analysis/design-context/mockups`. |
-| `format` | No | `html` (default) or `ascii`. Orchestrators pass `orchestrator.options.mockup_format`. Auto-falls back to `ascii` when Node.js is unavailable. |
-| `iteration` | No | `single` (generate once, return — caller's phase gate handles approve/revise) or `full` (multi-round interactive refinement loop). Default `full`. |
-| `emit_index_rows` | No | When `true`, append stable-ID rows to `<task_path>/analysis/design-context/INDEX.md` so downstream phases can attach `Visual References`. Default `false`. Development passes `true`. |
-| `context` | No | Grounding summary (spec/gap-analysis/design-decisions excerpts, screen list, `design_reference` path) so generated screens are specific and feature-relevant — not generic placeholders. |
-
-**Returns** (report back to the caller):
-```yaml
-mockup_files: []        # paths of written mockups (.html files, or the ascii-mockups.md)
-index_rows: []          # stable-ID rows appended to design-context/INDEX.md (empty if emit_index_rows false)
-format_used: html|ascii # the format actually used (may differ from requested if Node was unavailable)
-notes: ""               # fallback notes, e.g. "html requested, fell back to ascii (Node unavailable)"
-```
-
----
-
-## Execution Workflow
-
-### Step 1 — Resolve inputs & set up
-
-- If invoked standalone with no `task_path`, run **Standalone Mode** setup first (below).
-- Ensure `<task_path>/<output_subdir>/` exists.
-- Capture the clock once with `date -u +"%Y-%m-%dT%H:%M:%SZ"` (Bash) for any timestamps written this turn.
-
-### Step 2 — Design-resource discovery (binding)
-
-**Read `references/design-resource-discovery.md` NOW** and run the 3-tier routine. Write `<task_path>/analysis/design-context/design-resources.md` (with a `## TL;DR`) and record the `design_resources` block (the routine specifies the schema). When nothing is found, write the one-line "none detected" artifact and continue unchanged.
-
-The discovered standards (read them), design-system tokens/components (reuse by exact name), and skill hints (best-effort consult) are **binding** for whichever generator runs next.
-
-### Step 3 — Format routing
-
-Determine the effective format:
-```
-node_ok = `node --version` succeeds
-if format == "html" AND node_ok   → HTML path (Step 4a)
-else                              → ASCII path (Step 4b)
-if format == "html" AND NOT node_ok → record in notes: "html requested, fell back to ascii (Node unavailable)"
-```
-
-### Step 4a — HTML path (visual companion)
-
-Read `references/visual-companion.md` for the full protocol. Then:
-
-1. **Stale-server check**: `curl -s http://localhost:3847/status` (try 3847–3850). If it responds with a different `taskPath`, `POST /shutdown` it. If it matches the current task, reuse it.
-2. **Start the server** (Bash):
-   `node ${CLAUDE_PLUGIN_ROOT}/skills/mockup-studio/server/index.mjs --task-path=${task_path} --output-subdir=${output_subdir} &`
-   The plugin root is this plugin's own directory — the one holding `.claude-plugin/plugin.json` — and the variable naming it is set in the session environment. Use it as written rather than substituting a path of your own.
-   Wait ~1s, verify `curl -s http://localhost:${port}/status` returns ok (try 3847–3850).
-3. **Open browser** (best-effort, non-blocking): Playwright MCP `browser_navigate` to `http://localhost:${port}` → fallback `open`/`xdg-open` → fallback log the URL.
-4. **Generate user-facing wireframes** — one screen per relevant view implied by `context`. Title each screen specifically (e.g. "Add New Allergy Form", not "Dashboard"). Bind to discovered tokens/components/CSS variables by their real names. Add `data-screen="slug"` to clickable elements for click-through navigation, and `annotations` for component-reuse / integration / interaction hints (NOT requirements). Generate USER-FACING UI only — never architecture/data-flow/ER diagrams.
-   When discovery found no design resources, choose a plain visual direction that fits the product. Do not use a cream or off-white background, italic accent words in headings, numbered "01/02/03" section labels, monospace labels, or pill-shaped buttons unless the context asks for them.
-5. **POST each screen**: `POST http://localhost:${port}/update` with `{type, title, html, css, annotations}`. Each POST auto-saves `<output_subdir>/{slug}.html`.
-
-### Step 4b — ASCII path
-
-**INVOKE** the `maister:ascii-mockup-generator` subagent (Task tool). Pass: `task_path`, `output_subdir` target, the `context` grounding, the feature type, AND the discovered design resources (resolved standard file paths, design-system inventory, skill hints) so the agent binds to them. The agent writes ASCII to `analysis/design-context/ascii/ui-mockups.md` (or `<output_subdir>/ascii-mockups.md` for standalone/product-design) and can append INDEX rows itself.
-
-### Step 5 — Refinement loop
-
-- `iteration: single` — generate once and return. The calling orchestrator's phase gate offers approve/revise; on revise it re-invokes this skill.
-- `iteration: full` — enter an interactive loop:
-  `AskUserQuestion` with options like: "Approve all screens and continue", "Change the layout of [screen]", "Change the content of [screen]", "Change the interactions", "Add another screen", "Let me explain my thinking". On revision, regenerate the specific screen (re-POST updates it in place on disk and in the gallery for HTML; re-run the agent for ASCII). Track iterations and apply a soft cap (~5) — past it, recommend converging.
-
-### Step 6 — Persist & index
-
-- HTML mockups are saved on each POST. ASCII is saved by the subagent.
-- When `emit_index_rows` is true, append one row per screen/component to `<task_path>/analysis/design-context/INDEX.md` (create if missing), using the stable-ID format below. Source points at the per-screen `.html` (HTML) or the ASCII file anchor:
-
-```markdown
-| ID | Type | Source | Description |
-|----|------|--------|-------------|
-| screen:add-allergy-form | screen | analysis/design-context/mockups/add-allergy-form.html | Add New Allergy form modal |
-| component:severity-badge | component | analysis/design-context/mockups/add-allergy-form.html | Allergy severity pill (reuses Badge) |
-```
-
-### Step 7 — Teardown & return
-
-- **Do NOT shut the server down when `iteration: single` (orchestrator mode).** In that mode the caller's *review gate fires after this skill returns* — the operator reviews the gallery at that gate, so the companion MUST stay running until the caller leaves the design stage. Shutting down here strands the reviewer with a dead `localhost` (the gallery survives on disk, but the live browsable gallery — the whole point — is gone). Leave it running and tell the caller the gallery URL; the orchestrator tears it down when it advances past the design/mockup phase (or on a "revise" it re-invokes this skill, which reuses the still-running server).
-- Only shut the server down when this skill genuinely owns the *entire* lifecycle end-to-end: **standalone `iteration: full`** after the user has approved and the interactive loop is complete. Then `curl -s -X POST http://localhost:${port}/shutdown`.
-- On restart the server auto-restores previously-saved screens from the on-disk manifest (`<output_subdir>/.mockups.json`), so a companion that was stopped can be brought back with the full gallery intact by re-running the same start command — no re-POST needed.
-- Return the result block (Step "Returns" above) to the caller, including the live gallery URL so the caller can surface it at its review gate.
-
----
-
-## Standalone Mode
-
-When a user runs `/maister:mockup-studio "<screen or feature>"` (no `task_path` from an orchestrator):
-
-1. Capture the clock; create `.maister/tasks/mockups/YYYY-MM-DD-<short-name>/` with an `analysis/` subdir.
-2. Defaults: `output_subdir = analysis/mockups`, `iteration = full`, `emit_index_rows = false`, `format` from `.maister/config.yml` `mockup_format` (default `html`).
-3. Build `context` from the user's prompt (and any referenced files/standards).
-4. Run Steps 1–7. At the end, report the gallery URL and saved file paths.
-
-This gives users an ad-hoc mockup session without running a full development or product-design workflow.
-
----
-
-## Graceful Degradation
-
-| Scenario | Detection | Fallback |
+| The call carries | Entry | What happens |
 |---|---|---|
-| Node.js unavailable | `node --version` fails | ASCII via `ascii-mockup-generator`; note it in `notes` |
-| All ports 3847–3850 in use | server start fails on every port | ASCII fallback |
-| Browser won't open | Playwright + `open` both fail | Log the URL; continue (server still saves to disk) |
-| No design resources found | discovery `found_any: false` | Generate from codebase patterns only — unchanged behavior |
+| A node's `with:` values together with the `run-context` output | **Node mode** | One turn. It never hands off to the workflow engine and never reads flags, whatever the values hold. With no `task_path`, the turn writes under the task directory `run-context` names |
+| The same named values from another skill, or from a running workflow node's own prose, with `task_path` set | **Inline call** (quick-design, product-design's convergence) | Handled as node mode with no `run-context` and no `record`, so no run record is written. It never hands off. `task_path` is required: without it, say so and write nothing |
+| Flags or bare text, typed by a person | **Terminal entry** | *Terminal entries* below |
 
-Never block the caller because a mockup enhancement failed. The mockup files on disk are the deliverable; live preview is additive.
+Only a call made of flags or bare text is a terminal entry.
 
 ---
 
-## Local References
+## Turn inputs
 
-| File | When to Read | Purpose |
-|------|-------------|---------|
-| `references/design-resource-discovery.md` | Step 2 (before generating) | The 3-tier discovery routine, `design_resources` schema, binding rules |
-| `references/visual-companion.md` | Step 4a (HTML path) | Server protocol, lifecycle, communication, graceful degradation |
+Node mode takes these from the node's `with:` values and `run-context`; an inline call passes them
+by name; a terminal entry builds them from its flags.
+
+| Input | Meaning |
+|---|---|
+| `task_path` | The target root. Absent: the task directory `run-context` names. Required when there is no `run-context` |
+| `output_subdir` | Relative to `task_path`. Default `analysis/mockups` |
+| `note` | The person's words for this turn. On a caller's re-run, the revise note from `prior-context` |
+| `against` | The `vNNN` to build on. Absent: the latest, or none on a first turn |
+| `scope` | Comma-separated slugs to change or add; the rest carry over. Absent: decided from the note. Ignored for a written turn, which has no screens |
+| `fidelity` | `sketch` (default) or `prototype` |
+| `format` | `html`, `ascii` or `scope` (a written scope); *Format and fidelity* below |
+| `brief` | Context for the screens — never pasted ticket text |
+| `grounding` | The pack directory, relative to the project root. Default `.maister/docs/design-context` |
+| `emit_index_rows` | Default `false`. When true, `finish` writes the screen and component rows to `<task_path>/analysis/design-context/INDEX.md` |
+| `record` | The path of a `turn-result.json` to write. Only the `mockup-studio` workflow's node passes it |
+
+Any other key a caller passes — `gap`, `scope_clarifications`, `design_index`, `feature_spec`,
+`design_context`, `work_context` — is read as context for the screens: what they must show and what
+they settle. A key naming a folder that does not exist is skipped, and a folder of source material
+is read, images and PDFs included, and never changed.
+**`iteration` is retired.** A caller still passing it gets the note "`iteration` is retired and was
+ignored: each call is one turn", and nothing else changes.
+
+### Format and fidelity
+
+The format is the first of: the `format` input (or `--format`); `mockup_format` in
+`.maister/config.yml`; `html`. The config read is guarded: `mockup_format` takes html or ascii, so
+any other value counts as `html`, with the note "`mockup_format` takes html or ascii; `<value>` was
+read as html". A written scope is asked for per turn, never by the config.
+
+A written scope is the format of a turn that settles what is in and out of scope in words, with no
+screens: it is always a sketch, takes no grounding pack and runs no look pass. `fidelity: prototype`
+with `scope` runs as `sketch`, and the notes say so.
+
+A prototype is HTML: `fidelity: prototype` with the `ascii` format runs as `sketch`, and the notes
+say so. A prototype also needs Node, which the export runs on.
+
+**No browser tool is not degradation.** HTML is still written. The notes then carry the no-browser
+line that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § When there is none"` prints, with the step named as "the mockup look pass", and the hint that the turn opens
+`versions/vNNN/index.html` in the default browser for a person at the terminal, and otherwise to
+open it by hand or to run again with `--format ascii`.
+
+---
+
+## The turn
+
+The steps say what each one does; the references say how.
+
+1. **Resolve** the target root `<task_path>/<output_subdir>`, the format and the fidelity, and
+   capture the clock once (`date -u +"%Y-%m-%dT%H:%M:%SZ"`). Check that Node 20 or newer runs; when
+   it does not, the turn takes *The no-Node path* below instead of steps 2–6. A written turn goes
+   on to step 3.
+2. **Ground.** Run
+   `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/<grounding> --root=<project root>`,
+   `<grounding>` the input above; the verb takes no other flag here.
+   - `missing`: build the pack, as `references/grounding-pack.md` says, and use it. The note is
+     "Built the grounding pack at `<path>`; commit it so later turns and machines reuse it."
+     Every entry builds it — node mode, an inline call, a terminal turn — whatever the project
+     or the turn looks like: a project with little or no UI yet, a sketch, a small scope or a
+     throwaway comparison is no reason to skip the build. The pack then holds what the codebase
+     offers, however little.
+   - `stale`: use it as it is, record it stale, and add the note "The grounding pack is stale
+     (<reasons>); run /maister:mockup-studio --ground to refresh it." A turn never rebuilds an
+     existing pack.
+   - `fresh` (also with `schema-newer` alone): use it.
+   - Building was tried and failed, or `grounding-malformed`: draw from the codebase alone, with
+     the degraded code `grounding-unavailable` and a null digest; for a malformed pack, the note
+     says to run `--ground`. A turn that did not try to build a missing pack never records
+     `grounding-unavailable`.
+
+   Then read the pack and the standards by *The per-turn read* in `references/grounding-pack.md`,
+   and add one note line naming what the screens were bound to.
+
+   A written turn skips this step and the per-turn read: it records a null digest, not stale, with
+   no degraded code, and adds one note line saying the written scope used no grounding pack.
+3. **Begin.** `turn.mjs begin --task-path=<task_path> --subdir=<output_subdir>`, with
+   `--against=<against>` when one was given. It prints the new `version`, its `version_dir`, the
+   `against` it resolved, that version's `screens`, `against_scope` (the absolute `scope.md` of
+   `against` when that is a written version, else null, whatever this turn's format), and `shell_browser`: the shell browser tool on
+   this machine, found by the probes of `browser-tools.md`, or null. A refusal from `begin` is not degradation:
+   no version is written, and the turn ends with the refusal's message — in node mode the node
+   fails with it.
+4. **Draw the screens** into the version folder — or, for a written turn, the scope.
+   - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
+     must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
+     screens that change or are new. Remove a screen only by listing its slug in `drop`.
+   - A changed screen keeps its slug from `against`; a new one may leave its slug out and gets one
+     from its title. Slugs are lowercase words joined by single hyphens; `index` and `prototype`
+     are reserved.
+   - **sketch:** write `vNNN/.turn.json` with the file tool: the note, format and fidelity,
+     `against` exactly as `begin` printed it, `scope`, the grounding digest and staleness, the
+     screens, `drop`, any degraded codes and the notes. Its keys are in `references/turn-contract.md` § *The input file*.
+   - **scope:** write `vNNN/scope.md` by the grammar in `references/turn-contract.md` (*The written
+     scope*): the first round has no marks, and a round on a written version starts from the
+     earlier scope, `against_scope`, with its marks removed, and marks each difference. Then write
+     `vNNN/.turn.json` with no screens: the note, `format: scope`, `fidelity: sketch`, `against`
+     exactly as `begin` printed it, `grounding: {digest: null, stale: false}`, the notes and
+     `degraded`. The notes say that a requested prototype ran as sketch, and that a `scope` slug
+     input was ignored, when either happened.
+   - **prototype:** write `vNNN/prototype.html` by `references/prototype-page.md`, then run
+     `frames.mjs export --version-dir=<version_dir>`. On success, `.turn.json` carries no screens.
+     On a refusal, map it (`render-touches-dom` to the degraded code of that name, every other code
+     to `render-failed`), write sketch screens drawn from the same scenes into `.turn.json`, set
+     `fidelity: sketch`, delete any `.frames.json` left in the folder, and keep `prototype.html`.
+   - **ascii:** dispatch the `maister:ascii-mockup-generator` agent with the Task tool, with the
+     model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:ascii-mockup-generator --host=claude`
+     prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
+     --node=<the node under way>`). Its `Output Target` is the absolute
+     `<version_dir>/ascii-mockups.md`; pass `against`'s `ascii-mockups.md` when `against` is an
+     ASCII version, or `against_scope` when `against` is written, the note, the scope, the context and what the pack bound. Write `.turn.json`
+     from what it returns: each screen marked changed, with its slug, title and description, and
+     every slug it left out in `drop`.
+   - Screens are **user-facing**: one per view the note and context imply, each titled for what it
+     shows ("Add allergy form", never "Dashboard"), clickable elements carrying
+     `data-screen="<slug>"`, annotations for component reuse and interaction hints — never
+     requirements, and never architecture, data-flow or entity diagrams. The pack's tokens are
+     used by their real names, and each screen's html carries the pack's shell around its content:
+     the renderer adds only the viewer's own title bar, screen tabs and container, never the
+     app's header or page width. With no pack, pick a plain visual
+     direction that fits the product: no cream or off-white background, italic accent words in
+     headings, numbered "01/02/03" labels, monospace labels or pill buttons unless the context asks.
+   - A screen the note asked for that could not be drawn adds the degraded code `incomplete`, and
+     the notes name it.
+5. **Look and fix** — one pass, HTML only (never for a written turn), and only when the session has a browser tool. A
+   `shell_browser` that `begin` printed is one, used through the shell, whatever the session's
+   tool list shows; when it is null, the session's own browser tools decide. Without Node, run the
+   two probes of `browser-tools.md` by hand first:
+   - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`;
+   - look at `versions/vNNN/index.html` and each changed `versions/vNNN/<slug>.html`, opened by
+     path under the per-turn viewer (`references/visual-companion.md`) when the tool is
+     `shell_browser`, which refuses `file://`, so start the viewer before its first call; another
+     tool opens them by `file://` when it allows it, and otherwise under the viewer too. Never the
+     viewer's `/`, which still leads to the previous latest while this version is only a preview;
+   - fix what looks wrong in `.turn.json`, then preview once more at most. A fix keeps the app's
+     frame (its header, navigation and page width); a frame a screen drew twice loses only its
+     inner copy;
+   - keep the browser tool's own output, and any screenshot taken to look at, in the scratch
+     directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` names for the tool in use, never the system temp
+     directory.
+
+   The notes record what was looked at and what was fixed, or "no browser tool: pages not looked
+   at" — only when `shell_browser` is null and the session has no browser tool of its own.
+6. **Finish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
+   with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true and
+   `--record=<record>` when `record` is set. It publishes the version, refreshes the flat view,
+   writes the rows and the record, and prints the turn result with a `values` block. A refusal is
+   recovered by its row in `references/turn-contract.md` § *Refusals*, printed with
+   `--at="skills/mockup-studio/references/turn-contract.md § Refusals § <code>"`, and `finish` run again — except a
+   `folder-unwritable` that says the version is already published, which is never finished twice.
+
+   Publishing an `html` or a written version also opens its page once, as a file in the person's default
+   browser, when a person is at the terminal: no run at all, or a run with no driver or a terminal
+   one. Never under a cockpit or dispatch driver. The script reads that and does this, so no step
+   here or in a caller opens it again (`references/turn-contract.md` § *Layout*). Opening is best effort: a
+   failed open changes nothing and is not degradation, and the close still names the path.
+7. **Stop the viewer** if step 5 started one, and return.
+
+### What a turn returns
+
+The object `finish` prints, minus `ok` and `values`: `version`, `against`, `screens` and `changed`
+(slug lists; for a written version `screens` is empty and `changed` holds the slugs of the sections that carry a mark), `notes`, `degraded` when there is any, `format`, `fidelity`, `gallery` (the version's
+`index.html` relative to `task_path`, null for ASCII), `task_path` and `output_subdir`. A caller
+puts these facts in its own summary. In node mode with `record` set, the `values` block goes to the
+node unchanged for its completing write.
+
+### Degradation
+
+A turn that cannot do everything records why on the version and still finishes it; it never
+waits. The codes are a closed set:
+
+| Code | When | What the version holds |
+|---|---|---|
+| `no-node` | Node is unavailable, which happens only outside an engine run | `ascii-mockups.md`, or `scope.md` for a written turn, with a hand-written manifest and index entry |
+| `render-touches-dom` | `frames.mjs` refused a DOM access | sketch pages from the same scenes; `prototype.html` kept; `fidelity: sketch` |
+| `render-failed` | any other `frames.mjs` refusal | as above |
+| `grounding-unavailable` | no usable pack, and building one was tried and failed | pages drawn from the codebase alone; a null grounding digest |
+| `incomplete` | not every screen the note asked for could be drawn | the screens that were drawn |
+
+### The no-Node path
+
+Reachable only from a terminal inline turn or an inline call: an engine run always has Node. The
+turn writes by hand, in the shapes `references/turn-contract.md` § *The files a turn writes* spells: a written turn writes
+`scope.md`, and any other format writes ASCII. A written turn never falls back to ASCII.
+
+- the version is one above the highest number among the `versions/` folders and the
+  `versions/index.json` entries; create its folder;
+- dispatch the ASCII agent to `versions/vNNN/ascii-mockups.md`, as in step 4; for a written turn,
+  write `versions/vNNN/scope.md` yourself, by the grammar;
+- write `vNNN/manifest.json` and append the `index.json` entry, setting `latest`; every hand-written
+  entry carries `format`: `ascii` for the ASCII fallback, `scope` for a written version, whose
+  `changed` lists the sections holding a mark;
+- copy `ascii-mockups.md` to the flat `<output_subdir>/ascii-mockups.md` and remove a flat
+  `scope.md` a written latest version left; for a written version copy
+  `scope.md` flat and remove the flat `.mockups.json` and `ascii-mockups.md`. No `index.html` is
+  rendered: the viewer opens such a version at its `scope.md`;
+- add the degraded code `no-node` and the note "Node is unavailable: the version's bookkeeping was
+  written by hand and no script checked it".
+
+---
+
+## Terminal entries
+
+| Typed | What runs |
+|---|---|
+| `/maister:mockup-studio --turn "<note>"`, no target | Hands off to the workflow engine: invoke the `maister:workflow-engine` skill with the Skill tool, naming the workflow `builtin:mockup-studio`, with `note` and the flags below as its inputs (`--subdir` is `output_subdir`). The run gets its own task folder under `.maister/tasks/mockup-studio/`, and its node runs this skill in node mode. Relay the engine's start banner |
+| `--turn "<note>" --task=<dir>`, `<dir>` a `mockup-studio` record folder (under `.maister/tasks/mockup-studio/`) | **A recorded turn N+1**: hands off to the workflow engine as the first row does, with `task_path` set to `<dir>`, `output_subdir` to `--subdir` or `analysis/mockups`, the new `note`, and `against` set to `--against` when given, else to `latest` in `<dir>/<output_subdir>/versions/index.json` (left out when there is no index yet). The run writes its own record folder, state values and `turn-result.json`, exactly as a driver's turn N+1 (*Turn N+1, and the record folder*) |
+| `--turn "<note>" --task=<dir>`, `<dir>` any other workflow's task directory (development, product-design, quick-design's `design/`) | An inline turn on `<dir>/<--subdir, or analysis/mockups>/`, whether or not a version exists there (none means `v001`). No run state, no dashboard, no `turn-result.json`, no INDEX rows: the turn belongs to that workflow's own record |
+| `--turn "<note>"` from inside a task directory whose `<subdir>/versions/index.json` exists | The same as `--task=<that directory>`: a recorded turn N+1 for a `mockup-studio` record folder, an inline turn for any other |
+| `/maister:mockup-studio "<text>"` | Read as `--turn "<text>"` |
+| `/maister:mockup-studio --ground` | Rebuilds the grounding pack from scratch, whatever its status: it clears the pack's generated files, harvests every value again from the sources and writes each file new, never by editing the old pack's files (`references/grounding-pack.md` § *Building afresh*), and touches no task folder. The build runs in a fresh agent: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints, and a prompt that carries only the absolute pack path (`<project root>/<grounding>`), the project root and the plugin root — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself. From the agent's result it closes with the digest, what was recorded, and the commit note; when the agent reports a failure, the close says the pack may be left cleared or partly built, and is restored from version control or by running `--ground` again. A workflow step that runs it (development's finalization) takes that close as its result and handles the commit itself |
+
+The flags are `--format` (`html`, `ascii` or `scope`), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`. Any other
+flag is named as not taken, in one line, and the turn runs without it. A call with no note and no
+`--ground` draws nothing: say a note is needed and show the command.
+
+**The closing message** of a terminal turn names the version, the changed screens (the changed sections, for a written scope), the notes and
+the path to `versions/vNNN/index.html` (for ASCII, `ascii-mockups.md`; for a written scope made
+without Node, `scope.md`). It ends with the exact next
+command, `/maister:mockup-studio --turn "<note>" --task=<folder>`, with `<folder>` the task folder
+relative to the project root and `--subdir=<output_subdir>` added when it is not
+`analysis/mockups` — because a bare second `--turn` from the project root starts a new run at
+`v001`. When `<folder>` is a `mockup-studio` record folder, that command records the next turn
+as a run of its own. A workflow run ends the same way, from its node's prose.
+
+A close names the grounding pack as uncommitted only when `git status --porcelain -- <grounding>`,
+run from the project root in this turn, lists a path under it. An earlier turn's note to commit the
+pack is never repeated without that check: the person may have committed it since.
+
+### Folder rules
+
+- A first terminal turn's folder is the engine's `.maister/tasks/mockup-studio/<YYYY-MM-DD-slug>/`,
+  the slug from the note.
+- The legacy `.maister/tasks/mockups/` is a folder run readers skip. Nothing new is written there.
+- The skill writes nothing outside the target folder, the INDEX file (`emit_index_rows`), the
+  grounding pack (when a turn builds it, or `--ground`) and, in node mode with `record` set,
+  `turn-result.json` in the run folder. A browser tool's snapshots, logs and look-only
+  screenshots from the look pass go to the scratch directory `scratch-dir` makes, which git
+  ignores, never elsewhere in the project.
+
+### Turn N+1, and the record folder
+
+- A `mockup-studio` run's record folder is `.maister/tasks/mockup-studio/<YYYY-MM-DD-slug>/`. It
+  always holds `orchestrator-state.yml` and `turn-result.json`.
+- With `task_path` given, the turn writes under `<task_path>/<output_subdir>/` only, which is not
+  the record folder. With `task_path` absent, the target is `<record folder>/<output_subdir>/`.
+- **Turn N+1** is a fresh `mockup-studio` run with the same `task_path` and `output_subdir`, the new
+  `note`, and `against` set to the previous run's `values.version`, or to `latest` in
+  `versions/index.json`. There is no reopen verb.
+- **One record folder per turn.** Turn N+1's run gets a record folder of its own, holding its
+  `orchestrator-state.yml` and `turn-result.json` and no versions; its `task_path` names the
+  folder the versions live in — turn 1's record folder, when turn 1 had no `task_path`. Its
+  closing command names that same folder, so every later turn stays on one version list.
+- One folder therefore holds one version list however many runs wrote it, and each run's
+  `values.version` and `values.against` bind that run to its version without reading the index.
+  A reader lists every turn on a folder from the record folders under
+  `.maister/tasks/mockup-studio/`: those whose recorded `task_path` input is that folder, plus the
+  folder itself when it is a record folder with no `task_path`, ordered by `values.version`.
+
+---
+
+## Running the scripts
+
+The scripts are `<plugin root>/skills/mockup-studio/scripts/turn.mjs` (`begin`, `finish`,
+`ground-status`, `ground-clear`, `ground-seal`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
+and `<plugin root>/skills/mockup-studio/server/index.mjs` (`start`, `stop`). The plugin root is
+this plugin's own directory — the one holding `.claude-plugin/plugin.json`, two levels above the
+base directory the loader shows for this skill. Run each script by that absolute path, never
+through an environment variable a host may leave unset; a path holding a space goes in single
+quotes.
+
+Each prints one JSON object. Exit 0 is success; exit 1 is a refusal, `{ok: false, code, message}`,
+whose message says what happened, what landed and what to do; exit 2 is a usage error. The scripts
+return codes only: every sentence a person reads in the notes is written by this skill.
+
+---
+
+## Local references
+
+Print a section of these with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/mockup-studio/references/<file> § <section>"` from the project root, one `--at` per section, several in one call; never open them with the read tool, since they sit outside the project and a host may stop the run to ask before that read. Only the no-Node path, which has no such command, reads them by path.
+
+| File | When to print | The sections | Purpose |
+|---|---|---|---|
+| `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
+| `grounding-pack.md` | Step 2 | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing* | What the pack holds, how it is built and sealed, the per-turn read |
+| `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |
+| `visual-companion.md` | Step 5, when `file://` is not available | *Starting and stopping*; *A viewer left behind* on a refusal | The per-turn read-only viewer: start, stop, reuse |

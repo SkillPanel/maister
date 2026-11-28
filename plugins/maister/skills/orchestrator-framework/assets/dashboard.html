@@ -82,7 +82,7 @@
   .badge.st-completed   { background: var(--ok-soft); color: var(--ok); }
   .badge.st-failed      { background: var(--crit-soft); color: var(--crit); }
   .badge.st-blocked     { background: var(--warn-soft); color: var(--warn); }
-  .desc { color: var(--text-dim); margin: 8px 0 0; max-width: 920px; }
+  .desc { color: var(--text-dim); margin: 8px 0 0; max-width: 920px; white-space: pre-line; }
   .desc.clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
   .now {
     display: inline-flex; align-items: center; gap: 8px; margin-top: 12px;
@@ -175,6 +175,7 @@
   .mini.risks { background: var(--warn-soft); color: var(--warn); }
   .mini.time { background: none; color: var(--text-faint); padding-right: 0; }
   .mini.prog { background: var(--ok-soft); color: var(--ok); font-variant-numeric: tabular-nums; }
+  .mini.fixes { background: var(--ok-soft); color: var(--ok); }
   .ph-caret { color: var(--text-faint); flex: none; transition: transform .15s; font-size: 11px; }
   .phase.open .ph-caret { transform: rotate(90deg); }
   .ph-body { display: none; padding: 2px 18px 14px 56px; }
@@ -217,6 +218,19 @@
   .dec-item, .risk-item { padding: 6px 0; border-bottom: 1px solid var(--border); }
   .dec-item:last-child, .risk-item:last-child { border-bottom: none; }
   .risk-item.resolved { color: var(--text-faint); text-decoration: line-through; }
+  .src, .tag { display: inline-block; font-size: 10.5px; font-weight: 650; padding: 1px 7px; border-radius: 99px; margin-left: 6px; vertical-align: 1px; background: var(--surface-2); color: var(--text-dim); }
+  .src.operator { background: var(--accent-soft); color: var(--accent); }
+  .src.host { background: var(--warn-soft); color: var(--warn); }
+  .src.audit { background: var(--info-soft); color: var(--info); }
+  .src.approved { background: var(--ok-soft); color: var(--ok); }
+  .src.held { background: var(--warn-soft); color: var(--warn); }
+  .src.config { background: var(--info-soft); color: var(--info); }
+  .src.cls { font-weight: 500; }
+  .tag { margin: 0 6px 0 0; text-transform: uppercase; letter-spacing: .03em; }
+  .tag.open { background: var(--warn-soft); color: var(--warn); }
+  .tag.stop { background: var(--crit-soft); color: var(--crit); }
+  .tag.resolved { background: var(--ok-soft); color: var(--ok); }
+  .ph-headline { margin: 0 0 6px; font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
   .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--surface-2); color: var(--text-dim); }
   .chip.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
@@ -249,11 +263,14 @@
 /* ===== hero artifact importance map, per workflow type ===== */
 const HERO_MAP = {
   development: [
+    { match: "verification/change-explainer.html", label: "Explainer" },
     { match: "implementation/spec.md", label: "Specification" },
+    { match: "implementation/spec-explainer.html", label: "Spec Explainer" },
     { match: "implementation/implementation-plan.md", label: "Implementation Plan" },
     { match: "verification/implementation-verification.md", label: "Verification", verdictFallback: true }
   ],
   performance: [
+    { match: "verification/performance-explainer.html", label: "Explainer" },
     { match: "implementation/spec.md", label: "Specification" },
     { match: "implementation/implementation-plan.md", label: "Implementation Plan" },
     { match: "verification/implementation-verification.md", label: "Verification", verdictFallback: true }
@@ -264,12 +281,14 @@ const HERO_MAP = {
     { match: "verification/implementation-verification.md", label: "Verification", verdictFallback: true }
   ],
   research: [
+    { match: "outputs/research-explainer.html", label: "Explainer" },
     { match: "outputs/research-report.md", label: "Research Report" },
     { match: "outputs/solution-exploration.md", label: "Solution Exploration" },
     { match: "outputs/high-level-design.md", label: "High-Level Design" },
     { match: "outputs/decision-log.md", label: "Decision Log" }
   ],
   "product-design": [
+    { match: "outputs/product-explainer.html", label: "Explainer" },
     { match: "outputs/product-brief.md", label: "Product Brief" },
     { match: "analysis/feature-spec.md", label: "Feature Spec" },
     { match: "analysis/design-decisions.md", label: "Design Decisions" }
@@ -301,7 +320,58 @@ function esc(s) {
 
 function fileName(p) { const seg = String(p).split("/"); return seg[seg.length - 1]; }
 
-function isResolvedRisk(r) { return /^resolved:/i.test(String(r).trim()) || /\(resolved\b/i.test(String(r)); }
+/* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
+   file projected before they were is still read, as plain strings. */
+function riskOf(r) {
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null };
+  const text = String(r);
+  return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
+}
+function isResolvedRisk(r) { return riskOf(r).tag === "resolved"; }
+const TAG_ORDER = ["stop", "open", "tradeoff", "followup", "resolved"];
+const TAG_LABEL = { stop: "stop", open: "open", tradeoff: "trade-off", followup: "follow-up", resolved: "resolved" };
+const SOURCE_LABEL = { run: "Analysis", audit: "Audit", default: "Default", operator: "You", config: "Project config" };
+/* A question a host answered while nobody was there: the host's own name, by its actor id. */
+const HOST_LABEL = { copilot: "Copilot" };
+/* A triage class as a reader names it, by the policy's class id; an unknown id reads as itself. */
+const CLASS_WORDS = { "decide-alone": "the run decides it alone", record: "recorded for you", consult: "needs advice", approve: "needs your approval" };
+function byTag(risks) {
+  return risks.map(riskOf).sort((a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag));
+}
+function riskHtml(r) {
+  return '<span class="tag ' + esc(r.tag) + '">' + esc(TAG_LABEL[r.tag] || r.tag) + '</span>' + esc(r.risk) +
+    (r.change ? ' <span class="rationale">→ ' + esc(r.change) + '</span>' : "");
+}
+/* A fix the run applied without asking, {finding, change} or a string: what was wrong → what changed. */
+function fixHtml(f) {
+  if (typeof f === "string") return esc(f);
+  const finding = f.finding || f.issue || f.description || "";
+  const change = f.change || f.fix || "";
+  if (finding && change) return esc(finding) + ' <span class="rationale">→ ' + esc(change) + '</span>';
+  return esc(finding || change || JSON.stringify(f));
+}
+/* A relayed answer names the person it came from: "lee (via dana)", the machine's operator after "via". */
+function onBehalf(name, via) {
+  return typeof name === "string" && name.trim() ? name.trim() + " (via " + (via || "operator") + ")" : null;
+}
+function sourceChip(x) {
+  if (!x || typeof x !== "object" || !SOURCE_LABEL[x.by]) return "";
+  if (x.by === "run" && x.actor && x.actor.kind === "host") return '<span class="src host">' + esc(HOST_LABEL[x.actor.id] || x.actor.id || "Host") + '</span>';
+  const named = x.answered_by && x.answered_by !== "operator" ? x.answered_by : null;
+  const who = x.by === "operator" ? (onBehalf(x.on_behalf_of, named) || named || SOURCE_LABEL[x.by]) : SOURCE_LABEL[x.by];
+  return '<span class="src ' + esc(x.by) + '">' + esc(who) + '</span>';
+}
+/* A choice the run held for approval: "Approved by …" once a checkpoint approved it, else "Held", or
+   "Held — no choice yet" for a question no choice was taken for; then its class. */
+function triageMarks(x) {
+  if (!x || typeof x !== "object") return "";
+  const t = x.triage && typeof x.triage === "object" ? x.triage : {};
+  let html = "";
+  if (x.approved && typeof x.approved === "object") html += '<span class="src approved">Approved by ' + esc(onBehalf(x.approved.on_behalf_of, x.approved.by) || (x.approved.by && x.approved.by !== "operator" ? x.approved.by : "you")) + '</span>';
+  else if (t.held === true) html += '<span class="src held">' + (x.no_choice === true ? "Held — no choice yet" : "Held") + '</span>';
+  if (typeof t.class === "string" && t.class) html += '<span class="src cls">' + esc(Object.prototype.hasOwnProperty.call(CLASS_WORDS, t.class) ? CLASS_WORDS[t.class] : t.class) + '</span>';
+  return html;
+}
 
 function fmtAgo(ts) {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -399,7 +469,7 @@ function renderHeader(d, done, total, pct) {
   // stats: decisions, open risks, issues by severity
   let decN = 0, riskOpen = 0, riskResolved = 0;
   for (const ph of phases) {
-    decN += (ph.decisions || []).length;
+    decN += (ph.decisions || []).filter(x => !x.earlier).length;
     for (const r of (ph.risks || [])) isResolvedRisk(r) ? riskResolved++ : riskOpen++;
   }
   const sev = { critical: 0, warning: 0, info: 0 };
@@ -439,10 +509,29 @@ function findArtifact(phases, suffix) {
   return null;
 }
 
+function findAbsence(phases, suffix) {
+  for (const ph of phases) {
+    for (const x of (ph.absent || [])) {
+      if (x && x.path && String(x.path).endsWith(suffix)) return x;
+    }
+  }
+  return null;
+}
+
 function renderHeroes(d, phases) {
-  const map = HERO_MAP[d.task.type] || HERO_MAP.development;
+  // A type with no hero map draws no hero row: its artifacts are its own, and
+  // another workflow's cards would sit "not produced yet" forever. An own-key
+  // lookup, because a workflow may be named "constructor".
+  const type = d.task && d.task.type;
+  const map = Object.prototype.hasOwnProperty.call(HERO_MAP, type) ? HERO_MAP[type] : null;
+  if (!map) return "";
+  // A key document whose HTML page the project's config turned off is not
+  // meant for review here: its card is dropped, the document stays under its phase.
+  const off = Array.isArray(d.companions_off) ? d.companions_off : [];
+  const shown = map.filter(h => !off.some(p => String(p).endsWith(h.match)));
+  if (!shown.length) return "";
   const v = d.verification || {};
-  const cards = map.map(h => {
+  const cards = shown.map(h => {
     const hit = findArtifact(phases, h.match);
     if (!hit) {
       // verification hero lights up from verification.status even before the report artifact is registered
@@ -451,14 +540,17 @@ function renderHeroes(d, phases) {
           '<div class="h-verdict v-status ' + esc(v.status) + '" style="margin:0">' + esc(String(v.status).replace(/_/g, " ")) + '</div>' +
           '<div class="h-sub">report pending — see Verification panel</div></div>';
       }
+      // a node that completed without it on purpose says why, instead of "yet"
+      const gone = findAbsence(phases, h.match);
       return '<div class="hero pending"><div class="h-label">' + esc(h.label) + '</div>' +
-        '<div class="h-links">—</div><div class="h-sub">not produced yet</div></div>';
+        '<div class="h-links">—</div><div class="h-sub">' +
+        (gone ? 'not produced: ' + esc(gone.reason) : 'not produced yet') + '</div></div>';
     }
     const a = hit.art, ph = hit.phase;
     const links = [];
     if (a.html) links.push(aLink(a.html, "Open report", "primary"));
     links.push(aLink(a.path, a.html ? "markdown" : "open", a.html ? null : "primary"));
-    const sub = ph.summary ? esc(ph.summary) : ("from " + esc(ph.name || ph.id));
+    const sub = ph.headline ? esc(ph.headline) : ph.summary ? esc(ph.summary) : ("from " + esc(ph.name || ph.id));
     return '<div class="hero"><div class="h-label">' + esc(h.label) + '</div>' +
       '<div class="h-links">' + links.join(" ") + '</div>' +
       '<div class="h-sub" title="' + esc(ph.summary || "") + '">' + sub + '</div></div>';
@@ -478,11 +570,14 @@ function renderTimeline(phases) {
     const id = esc(ph.id || ph.name);
     const st = ph.status || "pending";
     const decs = (ph.decisions || []).length;
+    const decsNow = (ph.decisions || []).filter(x => !x.earlier).length;
     const risks = (ph.risks || []).length;
+    const fixes = (ph.fixes || []).length;
     const arts = (ph.artifacts || []).length;
+    const absent = ph.absent || [];
     const prog = progressLine(ph);
     const notes = progressNotes(ph);
-    const hasBody = ph.summary || decs || risks || arts || ph.gate || notes.length;
+    const hasBody = ph.summary || fixes || decs || risks || arts || absent.length || ph.gate || notes.length;
     const open = openPhases.has(id) ? " open" : (st === "in_progress" ? " open" : "");
     if (open && !openPhases.has(id) && st === "in_progress") openPhases.add(id);
     const time = phaseTime(ph);
@@ -490,18 +585,24 @@ function renderTimeline(phases) {
     let body = "";
     if (hasBody) {
       body = '<div class="ph-body">' +
+        (ph.headline ? '<p class="ph-headline">' + esc(ph.headline) + '</p>' : "") +
         (ph.summary ? '<p class="ph-summary">' + esc(ph.summary) + '</p>' : "") +
+        (fixes ? '<div class="ph-section"><div class="sec-label">Fixed by the run</div><ul>' +
+          ph.fixes.map(f => '<li>' + fixHtml(f) + '</li>').join("") + '</ul></div>' : "") +
         (decs ? '<div class="ph-section"><div class="sec-label">Key decisions</div><ul>' +
-          ph.decisions.map(x => '<li>' + esc(x.decision || x) + (x.rationale ? ' <span class="rationale">— ' + esc(x.rationale) + '</span>' : '') + '</li>').join("") +
+          ph.decisions.map(x => '<li>' + esc(x.decision || x) + (x.rationale ? ' <span class="rationale">— ' + esc(x.rationale) + '</span>' : '') + (x.note ? ' <span class="rationale">— ' + esc(x.note) + '</span>' : '') + sourceChip(x) + triageMarks(x) + earlierNote(x) + '</li>').join("") +
           '</ul></div>' : "") +
         (risks ? '<div class="ph-section"><div class="sec-label">Open questions / risks</div><ul>' +
-          ph.risks.map(x => '<li' + (isResolvedRisk(x) ? ' class="risk-item resolved" style="border:none;padding:0"' : '') + '>' + esc(x) + '</li>').join("") + '</ul></div>' : "") +
+          byTag(ph.risks).map(r => '<li' + (r.tag === "resolved" ? ' class="risk-item resolved" style="border:none;padding:0"' : '') + '>' + riskHtml(r) + '</li>').join("") + '</ul></div>' : "") +
         (arts ? '<div class="ph-section"><div class="sec-label">Artifacts</div><div class="art-links">' +
           ph.artifacts.map(a =>
             '<div class="art-row">' + artifactLinks(a) +
               '<span class="path">' + esc(a.path) + '</span>' +
             '</div>').join("") +
           '</div></div>' : "") +
+        (absent.length ? '<div class="ph-section"><div class="sec-label">Not produced</div><ul>' +
+          absent.map(x => '<li>' + esc(x.path || x.artifact) + ' <span class="rationale">— not produced: ' + esc(x.reason) + '</span></li>').join("") +
+          '</ul></div>' : "") +
         (notes.length ? '<div class="ph-section"><div class="sec-label">Skipped / reverted groups</div><ul>' +
           notes.map(n => '<li><b>' + esc(n.kind) + '</b> — ' + esc(n.text) + '</li>').join("") + '</ul></div>' : "") +
         (ph.gate ? '<div class="gate-line">Gate: ' + esc(ph.gate.question || "") + ' → <b>' + esc(ph.gate.answer || "") + '</b></div>' : "") +
@@ -516,7 +617,10 @@ function renderTimeline(phases) {
         '</div>' +
         '<div class="ph-tags">' +
           (prog ? '<span class="mini prog">' + esc(prog) + '</span>' : "") +
-          (decs ? '<span class="mini decisions">' + decs + ' decision' + (decs > 1 ? "s" : "") + '</span>' : "") +
+          (ph.attempt > 1 ? '<span class="mini">attempt ' + esc(ph.attempt) + '</span>' : "") +
+          (ph.delegation ? '<span class="mini">' + esc(ph.delegation) + '</span>' : "") +
+          (fixes ? '<span class="mini fixes">' + fixes + ' fixed</span>' : "") +
+          (decsNow ? '<span class="mini decisions">' + decsNow + ' decision' + (decsNow > 1 ? "s" : "") + '</span>' : "") +
           (risks ? '<span class="mini risks">' + risks + ' risk' + (risks > 1 ? "s" : "") + '</span>' : "") +
           (arts ? '<span class="mini">' + arts + ' artifact' + (arts > 1 ? "s" : "") + '</span>' : "") +
           (time ? '<span class="mini time">' + esc(time) + '</span>' : "") +
@@ -543,10 +647,22 @@ function renderDrawer(phases) {
     '<div class="body">' + rows + '</div></details></div>';
 }
 
+/* Whether the cycle's full test suite ran: verification.suite_run, null when the run never recorded it. */
+const SUITE_RUN_TEXT = {
+  passed: "Test suite: ran and passed",
+  failed: "Test suite: ran, with failures",
+  skipped: "Test suite: not run again; it passed during implementation",
+  not_run: "Test suite: not run"
+};
+function suiteRunLine(v) {
+  const text = SUITE_RUN_TEXT[v.suite_run] || "Test suite: whether it ran is not recorded";
+  return '<div class="cat">' + esc(text) + '</div>';
+}
+
 function renderVerification(v) {
-  if (!v || (!v.status && !(v.issues || []).length)) return "";
+  if (!v || (!v.status && !v.suite_run && !(v.issues || []).length)) return "";
   const issues = v.issues || [];
-  const fixedSet = new Set((v.fixes || []).map(f => typeof f === "string" ? f : (f.issue || f.description || "")));
+  const fixedSet = new Set((v.fixes || []).map(f => typeof f === "string" ? f : (f.finding || f.issue || f.description || "")));
   const isFixed = i => i.fixed === true || i.severity === "resolved" || fixedSet.has(i.description);
   const sevOrder = { critical: 0, high: 0, warning: 1, medium: 1, info: 2, low: 2 };
   const sorted = issues.slice().sort((a, b) =>
@@ -554,6 +670,7 @@ function renderVerification(v) {
   return '<div class="card"><h2>Verification</h2><div class="body">' +
     (v.status ? '<div class="v-status ' + esc(v.status) + '">' + esc(String(v.status).replace(/_/g, " ")) +
       (v.reverify_count ? ' <span style="font-weight:400;color:var(--text-faint)">(' + v.reverify_count + ' re-run' + (v.reverify_count > 1 ? "s" : "") + ')</span>' : "") + '</div>' : "") +
+    suiteRunLine(v) +
     (sorted.length ? sorted.map(i =>
       '<div class="issue' + (isFixed(i) ? ' fixed' : '') + '"><span class="sev ' + esc(i.severity || "info") + '">' + esc(i.severity || "info") + '</span>' +
       esc(i.description || "") +
@@ -561,8 +678,13 @@ function renderVerification(v) {
       (i.category ? '<div class="cat">' + esc(i.category) + (i.fixable != null ? (i.fixable ? " · auto-fixable" : " · manual") : "") + '</div>' : "") +
       '</div>').join("") : '<div class="empty">No issues reported.</div>') +
     ((v.fixes || []).length ? '<div class="ph-section"><div class="sec-label">Fixes applied</div><ul>' +
-      v.fixes.map(f => '<li>' + esc(typeof f === "string" ? f : (f.fix || f.description || JSON.stringify(f))) + '</li>').join("") + '</ul></div>' : "") +
+      v.fixes.map(f => '<li>' + fixHtml(f) + '</li>').join("") + '</ul></div>' : "") +
   '</div></div>';
+}
+
+/* An answer an earlier attempt gave to a question asked again: shown as history, never counted. */
+function earlierNote(x) {
+  return x && x.earlier ? ' <span class="mini">earlier answer' + (x.attempt ? ' · attempt ' + esc(x.attempt) : '') + '</span>' : '';
 }
 
 /* sidebar lists grouped by phase — full text, never truncated */
@@ -571,10 +693,10 @@ function renderDecisions(phases) {
   for (const ph of phases) {
     const decs = ph.decisions || [];
     if (!decs.length) continue;
-    total += decs.length;
+    total += decs.filter(dx => !dx.earlier).length;
     html += '<div class="grp-label">' + esc(ph.name || ph.id) + '</div>' +
       decs.map(dx => '<div class="dec-item">' + esc(dx.decision || dx) +
-        (dx.rationale ? ' <span class="rationale">— ' + esc(dx.rationale) + '</span>' : "") + '</div>').join("");
+        (dx.rationale ? ' <span class="rationale">— ' + esc(dx.rationale) + '</span>' : "") + sourceChip(dx) + triageMarks(dx) + earlierNote(dx) + '</div>').join("");
   }
   const body = total ? html : '<div class="empty">No decisions recorded yet.</div>';
   return '<div class="card"><h2>Decisions</h2><div class="body">' + body + '</div></div>';
@@ -587,7 +709,7 @@ function renderRisks(phases) {
     if (!risks.length) continue;
     total += risks.length;
     html += '<div class="grp-label">' + esc(ph.name || ph.id) + '</div>' +
-      risks.map(r => '<div class="risk-item' + (isResolvedRisk(r) ? ' resolved' : '') + '">' + esc(r) + '</div>').join("");
+      byTag(risks).map(r => '<div class="risk-item' + (r.tag === "resolved" ? ' resolved' : '') + '">' + riskHtml(r) + '</div>').join("");
   }
   if (!total) return "";
   return '<div class="card"><h2>Open questions / risks</h2><div class="body">' + html + '</div></div>';

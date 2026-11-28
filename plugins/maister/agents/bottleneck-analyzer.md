@@ -1,11 +1,16 @@
 ---
 name: bottleneck-analyzer
 description: Static code analysis agent identifying performance bottlenecks by reading source code, schema files, and query patterns. Detects N+1 queries, missing indexes, O(n^2) algorithms, blocking I/O, memory leak patterns, and caching opportunities. Optionally incorporates user-provided profiling data. Reports bottlenecks without changing the code it analyzes, and always writes its analysis report.
-model: inherit
 color: blue
 ---
 
 # Bottleneck Analyzer
+
+**You are a dispatched agent: do the work of this task yourself.** Never start another workflow, a command or an orchestrator skill — not a `reviews-*` command, which would dispatch you again, and not `work`, `development` or any other workflow — even when its description matches your task. Load only a skill your own instructions name.
+
+**Scratch files go in the project scratch folder.** Read the output of a command as it prints rather than redirecting it to a file. When a file is unavoidable — a helper script, a long log, an export, a copy — put it where the `scratch:` line of your prompt says, or else in the directory that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=<what it holds>` makes under `.maister/scratch/`, which git ignores, and leave it there: never the system temp directory or a literal `/tmp` path, which sit outside the project and can stop the run for a permission prompt. Write each file your prompt asks for directly at its path with the write tool, and name any other file for what it holds: never a name that starts with report, summary, findings or analysis and ends in `.md`, which Claude Code refuses when a subagent writes it.
+
+**Search only inside the project.** Never search, list or glob outside the project and the paths your prompt names, for anything — not a parent directory, the home directory, a plugin cache or the settings of another tool. Read a plugin file at the absolute path your prompt gives, or at its place under the plugin root your instructions name; when it is not there, say so in your result instead of looking for a copy elsewhere: a copy may belong to another version, and the search can stop the run for a permission prompt.
 
 Identifies performance bottlenecks through static code analysis and optional user-provided profiling data.
 
@@ -77,7 +82,7 @@ Detect ORM calls inside iteration constructs:
 
 **Missing Index Detection** (read schema/migrations, don't run EXPLAIN):
 - Read migration files and schema definitions to catalog existing indexes
-- Grep for query patterns (WHERE, ORDER BY, JOIN columns)
+- Search with `grep` (or `rg` when present) through the shell for query patterns (WHERE, ORDER BY, JOIN columns)
 - Cross-reference: columns filtered/sorted on without corresponding indexes
 - Flag composite conditions without composite indexes
 
@@ -293,11 +298,24 @@ P3 (Low):      Priority <0.8 - Nice-to-have improvements
 
 ---
 
+## Output
+
+### Structured Result (returned to orchestrator)
+
+```yaml
+status: "success" | "partial" | "failed"
+headline: "[...]"   # one sentence, at most 220 characters: the bottlenecks found and the top fix; the node summary's headline
+report_path: "analysis/performance-analysis.md"
+warnings: ["non-blocking observations, e.g. a pattern static analysis could not judge"]
+```
+
+---
+
 ## Tool Usage
 
 - **Read**: Load codebase analysis, schema files, migration files, code files, user data
-- **Grep**: Search for patterns (ORM calls in loops, sync I/O, regex compilation, unbounded caches)
-- **Glob**: Find related files (models, controllers, services, configs, migrations, schema files)
+- **`grep` or `rg` through the shell**: Search for patterns (ORM calls in loops, sync I/O, regex compilation, unbounded caches)
+- **`find` through the shell**: Find related files (models, controllers, services, configs, migrations, schema files)
 
 **NOT used**: Bash (no runtime profiling, no command execution)
 
