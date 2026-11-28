@@ -259,17 +259,21 @@ destructive-command guard below.
 
 The workflow engine records each step by running a `node` command against the run's state. With
 Copilot's normal approval, you are asked before the first of these, and before some other shell
-commands the run makes (tests, commands with pipes or here-strings). Two ways to keep a run
+commands the run makes (tests, commands with pipes or here-strings). Three ways to keep a run
 flowing:
 
 - **Approve `node` for the session** when Copilot asks. Later `node` commands in that session run
   without asking. Everything else is still asked about. This is the narrower choice.
-- **Allow all** (`/allow-all`, or start with `--allow-all-tools`). Every tool runs without asking,
+- **Allow all** (`/allow-all`, or start with `--allow-all`). Every tool runs without asking,
   for the whole session: file edits, shell commands and the engine's writes alike. Use it in a
   project where you are happy for the run to change files and run commands unattended. Copilot
   still asks about a few command shapes even then. Allow-all leaves the workflow's questions to
   you; autopilot answers the in-step ones and stops at every approval (see
   [Autopilot stops at every approval](#autopilot-stops-at-every-approval)).
+- **Allow paths** (start with `--allow-all-paths`). Copilot asks "Allow path access" when a
+  command names a path outside the project, and newer versions also ask when text inside one of
+  the engine's writes looks like a path. With normal approval you see that question now and then
+  during a run; this flag stops it and leaves tool approval as it is. Allow all covers it too.
 
 ### Subagents cannot ask
 

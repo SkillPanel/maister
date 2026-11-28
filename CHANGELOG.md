@@ -62,6 +62,13 @@ before you install over a project with work in flight.
   Questions inside a step say what they are about in their own text. In research and product
   design, each design decision is asked one area at a time, with every alternative, its pros and
   cons and a recommendation.
+- **Every specification audited before you approve it.** In development and performance, an
+  independent agent audits each specification against the codebase before the specification
+  checkpoint. It fixes what has one obvious fix and asks you each finding that needs a decision.
+  The checkpoint then shows what the audit fixed and what is still open, so the audit has no
+  checkpoint of its own. In development and migration the specification step asks only the choices
+  still open, such as an approach or an assumption the analysis could not settle; everything else
+  is written into the specification as drafted or assumed, for you to review at the checkpoint.
 - **Three reviews, sized to your project.** Verification runs your full test suite, your lint,
   type and build checks, and three reviews, each by its own agent: spec conformance, code risk
   and simplicity. They judge against a project profile, the `project` block `/maister:init` writes
@@ -77,6 +84,13 @@ before you install over a project with work in flight.
   report. It is rewritten as you decide the solution and the design, and each section links to the
   report section that holds its evidence. Every figure on it is one the sources state. Each research
   checkpoint lists it first.
+- **Explainers beyond research.** With HTML pages on, four more pages each answer one question
+  from several documents, with every figure one a source states and every section linked to its
+  evidence. Development writes `implementation/spec-explainer.html` once the audit is done, before
+  you approve the specification, and `verification/change-explainer.html` at the end: what was
+  built, whether it is safe to merge and what is left. Performance writes
+  `verification/performance-explainer.html`: what was slow, what changed and how much faster it
+  is. Product design writes `outputs/product-explainer.html` beside the brief, for stakeholders.
 - **A live dashboard.** Each run's `dashboard.html` follows the run as it goes: its steps, the
   decisions made and who made them, and the risks still open.
 - **Context packs.** `/maister:development`, `/maister:research` and `/maister:product-design`
@@ -91,6 +105,38 @@ before you install over a project with work in flight.
 - **Quick design.** `/maister:quick-design` settles one small design question: the options, a
   recommendation, your decision and a one-page record, with a sketch per option when sketches
   help.
+- **Built-in standards in nine groups.** The standards Maister ships are grouped as `global`,
+  `testing`, `frontend`, `backend`, `data`, `cli`, `mobile`, `jobs` and `infra`. `/maister:init`
+  recommends the groups that fit the code it finds, each with its reason, and you take them or
+  choose group by group; `global` and `testing` are always recommended. For a project set up on an
+  earlier version, `/maister:standards-update --built-in` reviews the built-in rules that changed
+  since: rules nobody edited in one question, each rule your team edited on its own, and your own
+  rules never. See
+  [Standards](https://github.com/SkillPanel/maister/blob/master/docs/standards.md).
+- **Lessons kept across runs.** A development, performance or migration run ends by filing what
+  the next change should know as standard candidates in `.maister/standard-candidates/`, at most
+  five new ones per run. A lesson an earlier run already filed counts as one more sighting, not a
+  second candidate. `/maister:standards-update` offers them and recommends one only when two runs
+  or more have met it, or when it guards against a named security or data-loss failure. You choose
+  which to add and can dismiss the rest with a reason; neither is offered again. A candidate no
+  second run meets within 30 days expires. A run never writes a standard itself. Commit the folder
+  with your standards, so candidates and dismissals reach your whole team.
+- **Update a branch in one command.** `/maister:update-branch` merges the default branch into the
+  current one without committing, resolves conflicts from the branch's own intent, runs the
+  project's checks and commits the merge. It never pushes, stashes or resets. When the branch
+  carries an unfinished run, the run's review afterwards counts only the run's own work, not what
+  the merge brought in. `--onto <ref>` merges another branch instead. See the
+  [Command Reference](https://github.com/SkillPanel/maister/blob/master/docs/commands.md).
+- **Fewer pages and approvals, per workflow.** A `workflows` block in `.maister/config.yml` changes
+  a workflow, built-in or your own, without a custom workflow or an overlay. `html_companions`
+  says which of a step's documents get an HTML page; an empty list means none. `explainers` turns
+  a step's explainer page off. `auto_continue` lists approvals the run takes without asking: it
+  takes the continue option, records the decision as the project config's and shows one line in
+  place of the question. Only an approval with a single continue option that grants nothing can be
+  listed, so one that also allows a push and a pull request is always asked. A listed approval is
+  still asked when the step before it recommends revising or stopping. A run reads the block when
+  it starts, so an edit applies to the next run. See
+  [Configuration](https://github.com/SkillPanel/maister/blob/master/docs/configuration.md).
 - **GitHub Copilot CLI.** The `maister` plugin runs the same six workflows on the same engine,
   and its commands are typed as on Claude Code: `/maister:<name>`, not a bare `/development`.
   The plugin now ships hooks there too: a reminder at session start and the guard that stops
@@ -112,7 +158,8 @@ before you install over a project with work in flight.
   way your project is deployed. `/maister:reviews-spec-audit` is unchanged.
 - **Flags.** `--type` on development: the analysis finds out whether the task fixes a reproducible
   defect, and writes a failing test first if so. `--code-review` on development: the three reviews
-  always run. `--no-visual` on product design: set `mockup_format: ascii` in `.maister/config.yml`
+  always run. `--audit` and `--no-audit` on development: every specification is audited before you
+  approve it. `--no-visual` on product design: set `mockup_format: ascii` in `.maister/config.yml`
   for mockups drawn as text. `--scope` on `reviews-code` and `--target` on
   `reviews-production-readiness` went with their commands.
 - **The bundled browser server.** The plugin no longer starts a Playwright MCP server. Browser
@@ -182,4 +229,4 @@ copilot plugin marketplace add SkillPanel/maister#release/2.x
 copilot plugin install maister-copilot@maister-plugins-2x
 ```
 
-The 2.x line receives fixes only, with no new features, for six months, until <!-- RELEASE: fill in the 2.x end date (six months after the 3.0.0 release date) --> **[2.x end date]**.
+The 2.x line receives fixes only, with no new features, for six months, until **28 May 2027**.
