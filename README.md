@@ -12,6 +12,9 @@
 
 Maister gives a coding agent a working method. You describe a task. A workflow reads your codebase, writes a specification and a plan, builds the change test-first, and checks the result with your test suite and three independent reviews. It stops at checkpoints for your decision, and it follows the coding standards it found in your own project.
 
+> [!IMPORTANT]
+> **Upgrading from 2.x?** Version 3 needs Node.js 20, does not resume tasks started on 2.x, and on GitHub Copilot CLI replaces the `maister-copilot` plugin with `maister`. Read [Upgrading from 2.x](docs/upgrading-from-2x.md) before you update.
+
 <p align="center">
   <img src="docs/images/dashboard.png" alt="The dashboard of a development run: its phases, the decisions made so far and the risks still open" width="860">
 </p>
