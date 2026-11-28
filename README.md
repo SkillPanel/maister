@@ -16,7 +16,7 @@ Maister gives a coding agent a working method. You describe a task. A workflow r
 > **Upgrading from 2.x?** Version 3 needs Node.js 20, does not resume tasks started on 2.x, and on GitHub Copilot CLI replaces the `maister-copilot` plugin with `maister`. Read [Upgrading from 2.x](docs/upgrading-from-2x.md) before you update.
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="The dashboard of a development run: its phases, the decisions made so far and the risks still open" width="860">
+  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: its phases, explainer pages, verification result and the decisions made" width="860">
 </p>
 
 ## Quick start
