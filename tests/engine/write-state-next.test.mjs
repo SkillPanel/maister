@@ -110,7 +110,10 @@ const REVISE = path.join(FIXTURES, 'definitions', 'revise.yml');
 const CLOSING_LINE = 'next: none — write the closing patch with task.status, then run run-complete';
 
 /** The line a due gate asked in session prints first in place of its `ask it:` line, its question below. */
-const QUESTION_LINE = 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt';
+const QUESTION_LINES = {
+  source: 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+  variant: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+};
 const STOP_LINE = 'next: none — review-approval was answered with a stop: write the closing patch with task.status stopped'
   + ' and every node not yet run stopped, then run run-complete';
 
@@ -597,7 +600,7 @@ for (const [name, treeOf] of TREES) {
     assert.equal(withNext.code, 0, withNext.stderr);
     const brief = rooted(briefOf(tree, plain, 'approve'), plain);
     assert.equal(withNext.stdout, `${withoutNext(without.stdout, 'next: approve (Approve) — run node-brief for it')}\nnext: approve (Approve) — its brief follows\n\n${brief}`);
-    assert.ok(withNext.stdout.includes(`say: The project's config would continue, but work recommends revising; the gate is asked as usual.\n${QUESTION_LINE}\n`), withNext.stdout);
+    assert.ok(withNext.stdout.includes(`say: The project's config would continue, but work recommends revising; the gate is asked as usual.\n${QUESTION_LINES[name]}\n`), withNext.stdout);
     assert.doesNotMatch(withNext.stdout, /^decided:/m);
     assert.equal(withNext.stderr, '');
     assert.equal(statusOf(walked, 'approve'), 'pending');
@@ -635,7 +638,7 @@ for (const [name, treeOf] of TREES) {
       ['warning: node-brief-config-continue-refused: state-unwritable; the gate is asked as usual']);
     assert.deepEqual(result.lines, []);
     assert.deepEqual(result.next, { id: 'approve', title: 'Approve' });
-    assert.ok(result.brief.split('\n').includes(QUESTION_LINE), result.brief);
+    assert.ok(result.brief.split('\n').includes(QUESTION_LINES[name]), result.brief);
     assert.doesNotMatch(result.brief, /^decided:/m);
     assert.equal(statusOf(runAt, 'approve'), 'pending');
     assert.equal(readState(runAt).node_summaries.approve, undefined);
@@ -712,8 +715,8 @@ for (const [name, treeOf] of TREES) {
     const target = `--state=${rooted(terminal.walked.state, terminal.walked)} --node=approve`;
     const lines = terminal.withNext.stdout.split('\n');
     assert.ok(!lines.some(line => line.startsWith('ask it: ')), terminal.withNext.stdout);
-    const at = lines.indexOf(QUESTION_LINE);
-    assert.deepEqual(lines.slice(at, at + 4), [QUESTION_LINE, `ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} --details`, '']);
+    const at = lines.indexOf(QUESTION_LINES[name]);
+    assert.deepEqual(lines.slice(at, at + 4), [QUESTION_LINES[name], `ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} --details`, '']);
     const question = JSON.parse(terminal.withNext.stdout.slice(terminal.withNext.stdout.lastIndexOf('\n\n') + 2));
     assert.ok(name === 'variant' ? question.requestedSchema : question.options, 'the last block is the question the host\'s tool takes');
     if (name === 'variant') {

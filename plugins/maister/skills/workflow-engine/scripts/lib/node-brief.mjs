@@ -601,6 +601,16 @@ export const FOLDED_QUESTION = { claude: true, copilot: true };
 const GATE_BRIEF_RULES = `${GATES_FILE} § Before every gate — the gate brief`;
 
 /**
+ * The `question:` line each host's brief prints above its question. Copilot's
+ * names the schema keys a session left out of its first call, and its hook is
+ * only the safety net.
+ */
+export const QUESTION_LINE = {
+  claude: 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+};
+
+/**
  * The lines a gate's call takes, and the question printed last: `{lines,
  * block}`. Pure: `question` is the question's text as `foldedQuestion` built
  * it, or null when none was built, and `folded` is the per-host switch. Where
@@ -614,7 +624,7 @@ export function foldedAsk({ host, state, node, askIt, question, folded = FOLDED_
   const target = `--state=${quoted(path.resolve(state))} --node=${node}`;
   return {
     lines: [
-      'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+      QUESTION_LINE[host] ?? QUESTION_LINE.claude,
       `ask again: gate-brief ${target} ${host === 'copilot' ? '--ask' : '--json --picker=rich'}`,
       `details: gate-brief ${target} --details`,
     ],

@@ -392,7 +392,8 @@ questions.
 <!-- copilot
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
    call, below its `question:`, `ask again:` and `details:` lines: pass it to the question tool
-   as printed, never rebuilt. After a brief that printed a question, make no other call that
+   whole, as printed — its `requestedSchema` with `type` and `required` included — never
+   rebuilt. After a brief that printed a question, make no other call that
    prints one — another brief, `gate-brief --ask` or `--json` — before asking it: such a call
    overwrites `.ask.json` and retires the answer note. Run the question call by hand only after
    the details print, after a revise's note (`--ask --note`), and when the brief printed an

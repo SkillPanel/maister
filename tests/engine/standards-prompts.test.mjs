@@ -163,7 +163,10 @@ test('standards prompts: init\'s summary names each recommended group that was n
   assert.ok(summary.includes('one line each with the command that adds it later, `/maister:standards-discover --scope=<group>`'), 'each line carries the discover command');
   assert.ok(summary.includes('a group Phase 4 never recommended is not named'), 'a group never recommended is not named');
   assert.ok(summary.includes('the line is left out when `not_copied` is empty, as it is when every recommended group was copied'), 'the line is left out when every recommended group was copied');
-  assert.ok(summary.includes('run the resolver again with Phase 4\'s flags plus `--chosen="<the selection Phase 5 copied>"`; its `not_copied` lists each group Phase 4 recommended that was not copied'), 'the names come from the resolver');
+  assert.ok(summary.includes('run the resolver again with Phase 4\'s flags plus `--chosen="<the selection Phase 5 copied>"` and read `not_copied` from its JSON output as printed, whole'), 'the names come from the resolver');
+  assert.ok(summary.includes('never through grep, `Select-String` or another filter'), 'the list is read whole, never through a shell filter');
+  assert.ok(slice(init, '## PHASE 4', '## PHASE 5', 'init').includes('Read its JSON output as printed, whole — never through grep, `Select-String` or another filter'), 'Phase 4 reads the resolver whole too');
+  assert.ok(summary.includes('It lists each group Phase 4 recommended that was not copied'), 'the list holds the recommended groups not copied');
   assert.ok(summary.includes('Name exactly those') && summary.includes('nor any group the list does not hold'), 'no other group is named');
 });
 
