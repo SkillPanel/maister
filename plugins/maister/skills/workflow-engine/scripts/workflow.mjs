@@ -45,7 +45,9 @@
  *                  --request builds it                        the files written
  *                  (the request file, the gate index and the pending marker);
  *                  a gate its guard skips is refused `gate-guard-false`, as
- *                  `gate-brief` refuses it, before anything is written
+ *                  `gate-brief` refuses it, before anything is written; each
+ *                  option's effect is set from the frozen definition, so a
+ *                  request sent as a document need not state it
  *   gate-revise    --state, --node, --option, --patch-file (or the note as
  *                  JSON on stdin)                             changed paths
  *                  (the stretch from the option's rerun node to the gate reset
@@ -1268,6 +1270,9 @@ async function runGateRequest(flags) {
     for (const reason of skipped.errors) process.stderr.write(`${reason.message}\n`);
     return EXIT.REJECTED;
   }
+  // Every option says what choosing it does, from the frozen definition: a
+  // request built here carries that already, one sent as a document need not.
+  input.document = entryOf(briefing, 'withOptionEffects', VERBS['gate-brief'].module)({ state: flags.state, request: input.document });
   // An edition without the gate module cannot suspend a run at all. That is
   // answered by name rather than as the internal failure a missing import
   // otherwise is, because a driven run reaching it has one right response and

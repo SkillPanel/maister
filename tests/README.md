@@ -20,6 +20,8 @@ control characters through `write-state`, and reads them back with the engine's 
   a directory artifact, a three-option gate and the artifacts of a sub-run.
   `finding-review.yml` has a `review` node whose prose declares `review-findings`, read by
   `finding-decisions.test.mjs`, and a gate whose two continues each set two values.
+  `head-gate.yml` opens on a gate that needs no step, the checkpoint a driven session composes its
+  request for; `gate-request-effect.test.mjs` sends that request and reads each option's effect.
 - `fixtures/custom-workflow/` — a workflow no built-in is named after, as a user authors it into their
   project's `.maister/workflows/`: `release-audit.yml` (a fan-out, a guard, a gate of its own, a sub-run,
   a file and a directory artifact, an `on: failure` node), its child `audit-child.yml`, and

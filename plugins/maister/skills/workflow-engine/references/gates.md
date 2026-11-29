@@ -223,7 +223,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   and the missing summary never appear in anything the person reads. The run keeps it instead:
   before asking, and driven before `gate-request`, send the patch the message names through
   `write-state` — one `followup` risk on the gate's own summary, in the operator's words. This is
-  the one gate a driven session composes its request for, from those two fields alone.
+  the one gate a driven session composes its request for, from those two fields alone: each option
+  is its `id` and a `label`, and `gate-request` adds what choosing it does.
 - **A `gate-brief-graph-drift` warning** means the definition changed since the freeze. Relay
   the warning as it is. The brief still renders, *Next* says the next node is unknown, and the
   gate is still asked. A `gate-brief-needs-unknown` warning beside it says the summary is the
@@ -488,7 +489,11 @@ link (W3) both complete **before** the write that projects the dashboard and bef
 **The `gate-request` verb** derives everything from `--state` — the run directory, the `gates/`
 directory and the frozen graph the node id is checked against. A document sent in place of
 `--node` is `{node, kind, question, context?, options[], the multi-choice flag, run_id?}`; the
-verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. `since` is the
+verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. It also
+sets each option's `effect` — `continue`, `revise` or `stop` — from the frozen definition, for a
+gate, the closing checkpoint and a node's question set alike, so that a reader of the request finds
+what every option does without the definition: a document need not state it, and one that states
+another is corrected. An option the definition does not give the gate is left as sent. `since` is the
 request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
 session that suspended on the gate, in that session's own word, taken from the host's
 `CLAUDE_CODE_SESSION_ID`. It is optional — written only on a `cockpit` or `dispatch` run whose host
