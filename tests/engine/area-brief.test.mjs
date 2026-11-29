@@ -15,6 +15,7 @@ import { areaBrief } from '../../plugins/maister/skills/workflow-engine/scripts/
 import { QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 import { PREVIEW_BUDGET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { HEADER_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { TECHNICAL_NOTE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 
 // The decision areas a brainstorm writes beside its markdown, and the questions
 // the engine renders from them. The contract pinned here: a file is judged
@@ -139,6 +140,28 @@ test('area-brief: a non-bool visual is refused wrong-type at areas.<n>.visual', 
     doc.areas[1].visual = visual;
     fs.writeFileSync(file, JSON.stringify(doc, null, 2));
     assert.deepEqual(loadAreas({ file, taskDir: dir }), { warning: 'decision-areas-invalid:decision-areas.json:wrong-type at areas.1.visual' }, String(visual));
+  }
+});
+
+test('area-brief: an area may be marked for the technical person and nothing else, and says so wherever one person answers', () => {
+  const dir = scratchTask();
+  const file = path.join(dir, 'decision-areas.json');
+  const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+  doc.areas[0].addressee = 'technical';
+  fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+  const { areas: marked } = loadAreas({ file, taskDir: dir });
+  assert.ok(marked, 'addressee: technical loads');
+  assert.equal(areaEntry(marked[0], marked).addressee, 'technical', 'the set entry carries the mark as written');
+  assert.equal(Object.hasOwn(areaEntry(marked[1], marked), 'addressee'), false, 'an unmarked area carries none');
+  for (const profile of ['rich', 'plain']) {
+    const lines = areaPicker(marked[0], marked, profile).question.split('\n');
+    assert.equal(lines[2], TECHNICAL_NOTE, `${profile}: the sentence follows why it matters`);
+    assert.ok(!areaPicker(marked[1], marked, profile).question.includes(TECHNICAL_NOTE), `${profile}: an unmarked area says nothing of it`);
+  }
+  for (const addressee of ['product', true, null, '']) {
+    doc.areas[1].addressee = addressee;
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    assert.deepEqual(loadAreas({ file, taskDir: dir }), { warning: 'decision-areas-invalid:decision-areas.json:wrong-type at areas.1.addressee' }, String(addressee));
   }
 });
 
@@ -831,6 +854,34 @@ test('area-brief --patch-file feeds gate-brief --request: details and triage on 
   setOf(plain);
   const unclassed = JSON.parse(passed(ENGINE, ['gate-brief', `--state=${plain.state}`, `--node=${plain.node}`, '--request', `--patch-file=${plain.patch}`]).stdout);
   assert.ok(unclassed.context.checkpoint.questions.every(question => question.details && !Object.hasOwn(question, 'triage')));
+});
+
+test('area-brief --patch-file carries an area\'s addressee, and the request keeps it only once the reader\'s verdict is on its entry', t => {
+  const run = drivenRun(t);
+  markAreas(run, [], doc => { doc.areas[0].addressee = 'technical'; });
+  assert.equal(setOf(run).stderr, '');
+  const [first, second] = written(run).questions;
+  assert.equal(first.addressee, 'technical');
+  assert.equal(Object.hasOwn(second, 'addressee'), false);
+  const ask = () => runScript(run.engine, ['gate-brief', `--state=${run.state}`, `--node=${run.node}`, '--request', `--patch-file=${run.patch}`]);
+
+  // No verdict yet: the area is asked of the step's person, and a warning says why.
+  const unread = ask();
+  assert.equal(unread.code, 0, unread.stderr);
+  assert.match(unread.stderr, new RegExp(`^warning: question-addressee-dropped:${first.id}:technical:it carries no reader verdict`));
+  assert.ok(JSON.parse(unread.stdout).questions.every(question => !Object.hasOwn(question, 'addressee')));
+
+  // The session adds the reader's verdict to that entry and changes nothing else.
+  const set = written(run);
+  set.questions[0].reader = { verdict: 'agree', reason: 'Every alternative stores the same calendars.' };
+  fs.writeFileSync(run.patch, JSON.stringify(set));
+  const agreed = ask();
+  assert.equal(agreed.code, 0, agreed.stderr);
+  assert.equal(agreed.stderr, '');
+  const request = JSON.parse(agreed.stdout);
+  assert.deepEqual(request.questions.map(question => question.addressee), ['technical', undefined, undefined]);
+  assert.equal(request.context.checkpoint.questions[0].addressee, 'technical');
+  assert.equal(Object.hasOwn(request.context.checkpoint.questions[0], 'reader'), false);
 });
 
 test('area-brief --patch-file classes nothing under a policy swapped in after the freeze, and relays a refused one', t => {

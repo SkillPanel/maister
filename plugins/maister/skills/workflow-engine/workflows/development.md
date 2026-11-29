@@ -140,6 +140,7 @@ will decide. When more than four things are open, ask the four that change the
 most and name the rest in the file as unsettled, the analysis's own answer
 standing.
 Before treating an answer as settled, apply the fact-or-choice test (engine `references/in-node-questions.md`, *A fact is what no answer would change*).
+What the test settles is recorded with what settles it, never asked.
 
 **With question sets** (clarification, `clarifications`): in this node's first request.
 
@@ -190,7 +191,9 @@ the recommendations `verification-options` and `verification` make.
 **Asks.** The scope decisions. When the analyzer flagged critical or important
 decisions, ask each as its own question, its recommended option first: a
 critical one in a call of its own, important ones up to four to a call. When
-both lists are empty, record that no scope decision was needed.
+both lists are empty, record that no scope decision was needed. A decision the
+analyzer marked `addressee: technical` keeps the mark on its question (engine
+`references/in-node-questions.md` § *A technical choice*).
 
 **With question sets** (`scope-decisions`): in this node's first request, each
 decision its own question, critical ones included.
@@ -304,7 +307,11 @@ Skip it entirely for a simple, low-risk task with one obvious approach.
 
 - **Technical questions.** When the task admits several viable approaches, ask
   what the analysis and the scope decisions left open as **one page of at most
-  four tabs**, shaped like the `codebase-analysis` clarifications.
+  four tabs**, shaped like the `codebase-analysis` clarifications. Sort them
+  first by the fact-or-choice test: what the code, a project standard or an
+  earlier answer decides is settled and recorded, and a question that only
+  shapes how the thing is built is marked `addressee: technical` (engine
+  `references/in-node-questions.md` § *A technical choice*).
 - **The architecture choice.** When several architectural approaches are
   genuinely open, each open choice is a decision area by engine
   `references/in-node-questions.md` § *Decision areas from the brainstorm*, asked **one area per call**, each option an

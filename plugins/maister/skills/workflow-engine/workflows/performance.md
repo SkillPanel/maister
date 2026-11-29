@@ -128,7 +128,11 @@ task's size, with the performance task type, the `with:` values and the
 `prior-context --node=specification` output, on the model and effort the
 brief's `delegates:` line prints; the closing write lists it under `delegated`.
 
-**Asks.** Part A is **one page of three tabs**:
+**Asks.** Before asking, apply the fact-or-choice test (engine
+`references/in-node-questions.md`, *A fact is what no answer would change*): a
+priority, a constraint or a target the analysis or an earlier answer already
+settles is recorded with what settles it, never asked. Part A is **one page of
+three tabs**:
 
 - **Priorities** — the question lists every critical (P0) and high (P1)
   bottleneck in its own text, one line each, named by what it is with its

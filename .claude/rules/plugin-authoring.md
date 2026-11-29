@@ -72,3 +72,4 @@ Skill tool for skills, Task tool for agents — never a skill via Task (`subagen
 - ✓ Tool/framework agnostic where possible
 - ✓ Every option a question offers opens with what sets it apart from the others (`plugins/maister/skills/workflow-engine/references/in-node-questions.md`, *Each option opens with what sets it apart*)
 - ✓ No question text, why or option label says how to answer, names a file that is not itself what is decided, or uses a workflow word (same reference, *A question says what is decided*)
+- ✓ A step that asks sorts its questions first: a fact is settled and recorded, a product choice asked, a choice only in how the thing is built marked `addressee: technical` (same reference, *A fact is what no answer would change*)

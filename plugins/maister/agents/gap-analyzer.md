@@ -264,7 +264,7 @@ When `missing_touchpoints` is non-empty:
 
 The orchestrator asks the user about ALL items in `decisions_needed.critical` and `decisions_needed.important`, so write each with the context the question needs — what was found, the options and the recommended one with its reason — and with no file path, command or way to answer in an issue or an option unless the file is itself what is decided (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A question says what is decided*). If an issue matters, put it in one of those arrays.
 
-Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each item before it goes in: a fact the analysis found is stated in the report, not asked, and a choice is never written up as a fact.
+Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each item before it goes in: a fact the analysis found is stated in the report with what settles it, not asked, and a choice is never written up as a fact. An item whose every option builds the same product, none changing what it does or who may do it, is a technical choice: give it `addressee: technical` beside its `id`, for the orchestrator to copy onto its question, and in doubt leave the key off.
 
 **If completeness_score < 100%, there MUST be items in decisions_needed.**
 

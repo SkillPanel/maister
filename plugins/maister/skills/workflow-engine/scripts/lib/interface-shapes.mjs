@@ -79,6 +79,13 @@ export const REQUEST_SKETCH = {
   section: optionalText,
 };
 
+/**
+ * Who a question is for, when it is not the step's own person: `technical` is
+ * a choice that only shapes how the thing is built, for the step's technical
+ * person. A question that carries no addressee goes to the step's person.
+ */
+export const QUESTION_ADDRESSEES = ['technical'];
+
 /** One question of a `kind: question` request's set. */
 export const REQUEST_QUESTION = {
   id: text,
@@ -89,6 +96,7 @@ export const REQUEST_QUESTION = {
   cites,
   sketches: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_SKETCH } },
   gallery: optionalText,
+  addressee: { type: 'string', required: false, values: QUESTION_ADDRESSEES },
 };
 
 /** The request's `context`: the one-line summary, the files to review, and the checkpoint whole. */

@@ -63,7 +63,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { DETAILS_CUT, MORE_DETAILS_ID, PREVIEW_BUDGET, RECOMMENDED_MARK, clip, detailsPreview, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
-import { QUESTION_ID, clipHeader } from './question-set.mjs';
+import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
+import { QUESTION_ID, TECHNICAL_NOTE, clipHeader } from './question-set.mjs';
 
 /** The id every area's answer is recorded under, before the area's own id. */
 export const QUESTION_PREFIX = 'convergence-decisions-';
@@ -148,6 +149,7 @@ export const FIXED_LABELS = [
   MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, PREVIEW_PROS, PREVIEW_CONS,
   WHY_RECOMMENDED, PROS_LABEL, CONS_LABEL, DETAILS_CUT, AREA_SEPARATOR, DASH, DOT,
   SKETCH_LABEL, SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
+  TECHNICAL_NOTE,
 ];
 
 /** The most alternatives the `rich` profile offers; the rest are named in the question's last line. */
@@ -162,7 +164,7 @@ const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 const ROOT_KEYS = { required: ['version', 'source', 'areas'], optional: [] };
 const SOURCE_KEYS = { required: ['path', 'sha256'], optional: [] };
-const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual'] };
+const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'addressee'] };
 const ALTERNATIVE_KEYS = { required: ['id', 'title', 'description', 'pros', 'cons', 'key_pro', 'key_con'], optional: [] };
 const RECOMMENDATION_KEYS = { required: ['alternative', 'reason'], optional: [] };
 
@@ -282,6 +284,8 @@ function checkArea(area, at, ids) {
     });
   }
   if (has(area, 'visual') && typeof area.visual !== 'boolean') throw new Fault(FAULT.wrongType, `${at}.visual`);
+  // Who the area is for when that is not the step's person: one of the question addressees, or left out.
+  if (has(area, 'addressee') && !QUESTION_ADDRESSEES.includes(area.addressee)) throw new Fault(FAULT.wrongType, `${at}.addressee`);
   list(area.alternatives, `${at}.alternatives`);
   if (area.alternatives.length < 2) throw new Fault(FAULT.tooFew, `${at}.alternatives`);
   const alternatives = new Set();
@@ -447,6 +451,8 @@ function sketchKeys(added) {
 /** The question every form opens with: the ask, why it matters, what it depends on, each alternative. */
 function questionLines(area, areas) {
   const lines = [`${area.area}${AREA_SEPARATOR}${area.question}`, `${WHY_LABEL} ${area.why}`];
+  // Asked in session one person answers every area, so a technical one says what it is.
+  if (area.addressee === 'technical') lines.push(TECHNICAL_NOTE);
   const depends = dependsLine(area, areas);
   if (depends) lines.push(depends);
   for (const alternative of area.alternatives) lines.push(`${alternative.title}${DASH}${proCon(alternative)}`);
@@ -595,7 +601,8 @@ export function areaDetails(area, areas, added = null) {
  * `added`, the options end with "Investigate first", `sketches` and `gallery`
  * carry what was found, and `allow_other` is written out, since what to check,
  * or an approach not listed, comes back as the operator's own words. `why` is
- * the area's own either way.
+ * the area's own either way. An area's `addressee` is carried as written: the
+ * request keeps it only with the second reader's agreement (`addressed`).
  */
 export function areaEntry(area, areas, added = null) {
   const recommended = recommendedOf(area);
@@ -607,6 +614,7 @@ export function areaEntry(area, areas, added = null) {
     question: `${area.area}${AREA_SEPARATOR}${area.question}`,
     why,
     ...(added ? { allow_other: true } : {}),
+    ...(has(area, 'addressee') ? { addressee: area.addressee } : {}),
     options: [
       ...ordered(area).map(alternative => (alternative === recommended
         ? { id: alternative.id, label: alternative.title, description: area.recommendation.reason, recommended: true }

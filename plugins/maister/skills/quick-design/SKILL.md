@@ -11,6 +11,10 @@ once, and write `decision.md`. No engine run, no state file, no phases.
 
 ## Rules
 
+- **Ask only choices.** A decision area is a choice by the fact-or-choice test (the workflow
+  engine's `references/in-node-questions.md`, *A fact is what no answer would change*): a point
+  the code, the docs or a decision already taken settles goes under what is known, with its
+  source, and never into the question set.
 - **Never block on a gap.** A point you cannot settle from the question, the code or the docs
   becomes an "unknown, to check" line in the decision. Do not stop to ask about it.
 - **Say when it's too small.** When the question needs research first (evidence you cannot read

@@ -1216,6 +1216,13 @@
       "questions": {
         "items": {
           "keys": {
+            "addressee": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "technical"
+              ]
+            },
             "cites": {
               "items": {
                 "keys": {

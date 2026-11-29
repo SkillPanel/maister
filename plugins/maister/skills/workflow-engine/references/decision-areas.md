@@ -42,6 +42,7 @@ alternatives in the same order and the same recommendations, so the two never di
 | `areas[].why` | Why the decision matters, text |
 | `areas[].depends_on` | Optional. Area ids, each listed **earlier** in `areas`, no duplicates, never the area's own id |
 | `areas[].visual` | Optional bool: the area's alternatives differ in what a person sees; a product-design convergence names their sketches |
+| `areas[].addressee` | Optional, `technical` and nothing else: every alternative is a way to build the same product, so the area is for the step's technical person (`references/in-node-questions.md` § *A technical choice*). Left out, the area is for the step's own person |
 | `areas[].alternatives` | At least 2, in the brainstormer's rank order, strongest first |
 | `alternatives[].id` | A slug, unique in its area; `other`, `more-details` and `investigate-first` are reserved |
 | `alternatives[].title` | One line |
@@ -149,6 +150,8 @@ These labels and separators are the only text the verb adds. Everything else com
 
 - the first line: the area name, the separator `: `, then the question;
 - `Why it matters:` followed by `why`;
+- for an area whose `addressee` is `technical`, the line
+  "A technical choice: it shapes how this is built, not what the product does or who may do it.";
 - `Depends on:` followed by the names of the areas in `depends_on`, ending with a stop — only
   when the area depends on another;
 - one line per alternative in rank order: `<title>`, the separator ` — `, then

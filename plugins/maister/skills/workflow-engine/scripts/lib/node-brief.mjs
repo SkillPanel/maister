@@ -1044,7 +1044,7 @@ function askLines(origin, resolved, { doc, state, runDir }, node) {
   if (!ids.length) return [];
   const clarifications = declaredClarificationIds(origin, sectionNameOf(resolved));
   const families = [...familyLines(doc, ids, node), ...readerLines(doc, ids, clarifications, node)];
-  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families];
+  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, technicalLine(node, doc)];
   if (!canAsk(doc)) return [`asks (nobody can be asked): ${ids.join(', ')} — the Without line of each applies${asksTail('When nobody can be asked')}`, ...families];
   const lines = [`asks (in session): ${ids.join(', ')}${asksTail('In-node questions')}`, ...families];
   if (runHost(doc) === 'copilot') lines.push(askWithLine(state, runDir, node));
@@ -1114,6 +1114,18 @@ function readerLines(doc, ids, clarifications, node) {
     return [`reader (${id}): a clarification is settled as a fact only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
       + 'dispatch it for each question of the set the run may settle, copy its verdict on as reader, and send none you could not get: the question is then asked'];
   });
+}
+
+/**
+ * The `technical:` line, printed where a question's addressee routes it — a
+ * driver that carries question sets: the mark is kept only with the second
+ * reader's agreement, so the line names the reader's call as the `families`
+ * line does, and where the rule is written.
+ */
+function technicalLine(node, doc) {
+  return `technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
+    + 'dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step\'s person '
+    + '(print reference --at="references/in-node-questions.md § A technical choice")';
 }
 
 /** The agent whose verdict a proposal below a row's first family needs. */

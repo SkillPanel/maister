@@ -136,6 +136,15 @@ test('a question-set request and each of its questions carry only declared keys'
   assert.equal(drawn.questions[0].sketches.length, 2, 'the sketch level is exercised');
   assert.ok(drawn.questions[0].gallery);
   assert.deepEqual(departures(drawn, REQUEST), []);
+
+  // A question for the step's technical person, the reader agreeing: its addressee is declared, with its one value.
+  first.addressee = 'technical';
+  first.reader = { verdict: 'agree', reason: 'No option changes what the product does.' };
+  fs.writeFileSync(file, JSON.stringify(set));
+  const marked = requestAt([`--state=${runDir.state}`, '--node=analysis', `--patch-file=${file}`]);
+  assert.equal(marked.questions[0].addressee, 'technical', 'the addressee is exercised');
+  assert.deepEqual(departures(marked, REQUEST), []);
+  assert.deepEqual(INTERFACE.gate_request.keys.questions.items.keys.addressee, { type: 'string', required: false, values: ['technical'] });
 });
 
 test('control: a key the file does not declare, at the top or in an option, is caught, and so is a missing required key', t => {

@@ -169,6 +169,15 @@ test('path 4: the reader\'s raise with no lowering proposed lifts a fact-first r
   settledByRun(agreed, 'review-wanted');
   assert.match(agreed.result.stderr, /^note: node_summaries\.scoping: the reader's agreement on review-wanted changed nothing: /m);
   assert.deepEqual(agreed.item.triage.reader, AGREE);
+  // On a question marked for the technical person the agreement keeps the mark, so no such note; its class is the policy's as before.
+  const marked = classOne(t, GUARD.engine, question('review-wanted', FACT, { reader: AGREE, addressee: 'technical' }), { ceiling: 'advice' });
+  settledByRun(marked, 'review-wanted');
+  assert.doesNotMatch(marked.result.stderr, /changed nothing/);
+  assert.deepEqual(marked.item.triage, agreed.item.triage, 'the mark is no class: the triage is the unmarked one');
+  // And a raise on a marked question lifts its class as on any other.
+  const raised = classOne(t, GUARD.engine, question('review-wanted', FACT, { reader: RAISE, addressee: 'technical' }), { ceiling: 'advice' });
+  reachesPerson(raised, 'review-wanted');
+  assert.equal(raised.summary.asked_triage['review-wanted'].raised_by, 'reader');
 });
 
 test('path 5: a fact-first row with no reader dispatched: a choice-worded question is lifted to consult', t => {
@@ -451,6 +460,17 @@ test('the brief tells the node to dispatch the reader for each clarification the
   assert.doesNotMatch(brief(markedRun(t, { ceiling: 'approve' })).stdout, /^reader \(/m);
   // Unmarked prose prints none either.
   assert.doesNotMatch(brief(started(t, GUARD.engine)).stdout, /^reader \(/m);
+});
+
+test('the brief names the reader\'s call for a technical mark only where the mark routes: under a driver that carries question sets', t => {
+  const brief = run => runScript(GUARD.engine, ['node-brief', `--state=${run.state}`, '--node=scoping']);
+  const line = /^technical: a question marked addressee: technical goes to the step's technical person only with the verdict of maister:question-reader, model haiku, effort high \(source: shipped agents\.question-reader, tier light\) — dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step's person \(print reference --at="references\/in-node-questions\.md § A technical choice"\)$/m;
+  const driven = brief(started(t, GUARD.engine, { driver: COCKPIT }));
+  assert.equal(driven.code, 0, driven.stderr);
+  assert.match(driven.stdout, line);
+  // In session one person answers everything, and under a driver that asks nobody nothing is routed.
+  assert.doesNotMatch(brief(started(t, GUARD.engine)).stdout, /^technical: /m);
+  assert.doesNotMatch(brief(started(t, GUARD.engine, { driver: DISPATCH })).stdout, /^technical: /m);
 });
 
 test('a carried floor id merged onto a computed triage raises its class to approve, as a floor does elsewhere', t => {
