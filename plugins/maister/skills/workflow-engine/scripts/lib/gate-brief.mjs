@@ -138,7 +138,7 @@ import { checkCites, checkEvidence, citesKey, evidenceKey } from './evidence.mjs
 import { subjectKey, subjectOf } from './gate-subject.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION } from './interface-shapes.mjs';
+import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS } from './interface-shapes.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
@@ -1478,6 +1478,82 @@ export function requestGuardRefusal({ state, node }) {
   const runDir = path.dirname(path.resolve(state));
   const current = reread(doc, workflow, runDir);
   return answeredRefusal({ doc, recorded, node, runDir, titles: current.display.titles }) ?? guardFalse({ doc, recorded, node, current });
+}
+
+/**
+ * `request` with each option's `effect` — `continue`, `revise` or `stop` — set
+ * from the run's frozen definition, so a reader of a driven request finds what
+ * every option does in the request itself. A request the engine builds carries
+ * its effects already and comes back as it went in; a request a session
+ * composed and sent as a document, as it does for a checkpoint asked before
+ * any step, carries only the ids it knows.
+ *
+ * An option the definition gives an effect takes that one — filled where the
+ * request says none, replaced where it says another: an answer is folded by
+ * its option id, so what choosing it does is the definition's to say. An
+ * option it gives none is left as sent, for the request writer to judge. The
+ * filled key follows `label`, as the built request orders it; a key already
+ * there keeps its place. Never throws: a state or a request it cannot read is
+ * returned as sent.
+ */
+export function withOptionEffects({ state, request }) {
+  if (!isPlainObject(request) || typeof request.node !== 'string' || !Array.isArray(request.options)) return request;
+  let known;
+  try {
+    known = knownEffects(parse(fs.readFileSync(state, 'utf8')), state, request);
+  } catch {
+    return request;
+  }
+  if (known === null) return request;
+  const filled = options => (Array.isArray(options) ? options.map(option => withEffect(option, known)) : options);
+  return {
+    ...request,
+    options: filled(request.options),
+    ...(Array.isArray(request.questions)
+      ? { questions: request.questions.map(question => (isPlainObject(question) ? { ...question, options: filled(question.options) } : question)) }
+      : {}),
+  };
+}
+
+/**
+ * What says each option's effect for the node `request` names, as a function
+ * from an option id to its effect or null; null when nothing does. The closing
+ * checkpoint's options are derived from the run; a gate's are its
+ * definition's, then what the freeze recorded of them — a revise's target, a
+ * continue's values — where the definition no longer reads, then the revises
+ * it offers for held choices; every option of a node's question set continues
+ * the run.
+ */
+function knownEffects(doc, state, request) {
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  const from = effects => id => (Object.hasOwn(effects, id) && OPTION_EFFECTS.includes(effects[id]) ? effects[id] : null);
+  if (request.node === HELD_APPROVAL) {
+    const { options, revises } = heldApprovalOptions(doc);
+    return from(Object.fromEntries([...revises, ...options].map(option => [option.id, option.effect])));
+  }
+  if (!Object.hasOwn(recorded, request.node)) return null;
+  const entry = entryOf(recorded, request.node);
+  if (entry.kind !== 'gate') return request.kind === CHECKPOINT_KIND.question ? () => 'continue' : null;
+  const node = reread(doc, workflow, path.dirname(path.resolve(state))).graph?.nodes.find(each => each.id === request.node);
+  const own = node?.type === 'gate' && isPlainObject(node.options) ? node.options : {};
+  const frozen = (key, effect) => (isPlainObject(entry[key]) ? Object.keys(entry[key]).map(id => [id, effect]) : []);
+  return from(Object.fromEntries([
+    ...gateHeldRevises(doc, request.node, { offered: Object.keys(own) }).map(each => [each.id, 'revise']),
+    ...frozen('sets', 'continue'),
+    ...frozen('reruns', 'revise'),
+    ...Object.entries(own).map(([id, option]) => [id, isPlainObject(option) ? option.effect : option]),
+  ]));
+}
+
+/** `option` carrying the effect `known` gives its id; as sent when it gives none or the option already says it. */
+function withEffect(option, known) {
+  if (!isPlainObject(option) || typeof option.id !== 'string') return option;
+  const effect = known(option.id);
+  if (effect === null || option.effect === effect) return option;
+  if (Object.hasOwn(option, 'effect')) return { ...option, effect };
+  const { id, label, ...rest } = option;
+  return { id, ...(Object.hasOwn(option, 'label') ? { label } : {}), effect, ...rest };
 }
 
 /**
