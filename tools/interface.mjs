@@ -25,7 +25,10 @@
  * - `update_branch.result`: the result file `update-branch` leaves
  *   (`lib/interface-shapes.mjs`);
  * - `workflow_declarations`: what a definition may declare about itself
- *   (`lib/interface-shapes.mjs`), and what each built-in's definition says.
+ *   (`lib/interface-shapes.mjs`), and what each built-in's definition says;
+ * - `subagents.handed_in`: the variable a session's starter hands a ladder in
+ *   by, what the ladder holds and the record the freeze keeps of it
+ *   (`lib/interface-shapes.mjs`).
  *
  * The version. `interface_version` is `MAJOR.MINOR`, worked out against the
  * file it replaces (`--baseline`, by default the file on disk): nothing changed
@@ -177,6 +180,14 @@ export async function describe(root) {
         base_statuses: shapes.UPDATE_BRANCH_BASE_STATUSES,
         deciders: shapes.UPDATE_BRANCH_DECIDERS,
         keys: declared(shapes.UPDATE_BRANCH_RESULT),
+      },
+    },
+    subagents: {
+      handed_in: {
+        variable: shapes.HANDED_IN_VARIABLE,
+        state_key: shapes.HANDED_IN_STATE_KEY,
+        keys: declared(shapes.HANDED_IN_LADDER),
+        record: declared(shapes.HANDED_IN_RECORD),
       },
     },
     workflows: builtins,
