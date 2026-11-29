@@ -3796,6 +3796,65 @@ function clampCeiling(doc, orchestrator, policyNow, notes) {
   return Object.keys(kept).length ? { ...rest, options: kept } : rest;
 }
 
+/** Whether `value` says where a reference's source is: one path, or a list of them. */
+function namesPath(value) {
+  const text = item => typeof item === 'string' && item.trim() !== '';
+  return text(value) || (Array.isArray(value) && value.length > 0 && value.every(text));
+}
+
+/** A reference: a mapping that names its source under `path`. */
+const isReference = value => isPlainObject(value) && namesPath(value.path);
+
+/**
+ * The keys of a built-in workflow's context block that have one shape in every
+ * state file, each with the test a sent value passes and the shape a refusal
+ * names. The block's other keys are free-form.
+ */
+const CONTEXT_SHAPES = {
+  research_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the research task under `path` — {path, research_question}, with research_type, confidence_level and '
+      + 'local_copy beside them where the step records those',
+  },
+  work_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the context pack under `path`, as it was given — {path}',
+  },
+  architecture_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the architecture\'s source under `path` — {path, local_copy, has_decision_log}',
+  },
+  design_reference: {
+    holds: isPlainObject,
+    shape: 'a mapping — {source, product_design_path or quick_design_path, mockup_count, has_brief, has_decision, index_path}',
+  },
+  architecture_decision: {
+    holds: value => typeof value === 'string',
+    shape: 'one string, the chosen approach in a sentence or two; its rationale goes on the step\'s summary as a decision',
+  },
+};
+
+/**
+ * The shapes a built-in workflow's context block is held to (`CONTEXT_SHAPES`).
+ * A step's prose records these keys, and every reader of the state file takes
+ * them in one shape, so a value sent in another one — a reference as a bare
+ * path, the decision as a mapping — is refused, naming the shape. Null clears
+ * a key.
+ *
+ * Only what the write sends is judged: a value the file already holds is never
+ * read back, so a run an earlier build started goes on as it is. A project
+ * workflow's own block is its own and is not held.
+ */
+function assertContextShapes(contextKey, context) {
+  if (!CONTEXT_BLOCKS.includes(contextKey)) return;
+  for (const [key, { holds, shape }] of Object.entries(CONTEXT_SHAPES)) {
+    if (!Object.hasOwn(context, key) || context[key] === null || holds(context[key])) continue;
+    throw new Refusal('state-patch-invalid',
+      `${contextKey}.${key} is ${JSON.stringify(context[key])}, which is not ${shape}. `
+      + 'Nothing was written. Correct that value and send the write again');
+  }
+}
+
 /**
  * Free-form keys under the run's context block, each one replacing.
  *
@@ -3807,6 +3866,7 @@ function clampCeiling(doc, orchestrator, policyNow, notes) {
  */
 function applyContext(doc, contextKey, context, changed) {
   if (!isPlainObject(context)) throw new Refusal('state-patch-invalid', 'the context patch must be an object');
+  assertContextShapes(contextKey, context);
   for (const [key, value] of Object.entries(context)) {
     if (key === 'phase_summaries') continue;
     doc.set([contextKey, key], block(key, value, 2));

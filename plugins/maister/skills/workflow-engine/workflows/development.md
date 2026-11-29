@@ -20,8 +20,9 @@ run reads from.
 3. **Detect research context** — when the invocation named a completed research
    task, as the sole argument or through the research input, bring its report and
    artifacts under `analysis/research-context/` with `import` (its row: the engine's `references/verbs.md` § *The verbs some steps call* § `import`). Record
-   `task_context.research_reference`: the source path, the copied path, the
-   research question, the research type and the confidence level. Research
+   `task_context.research_reference` as a mapping with these keys: `path`, the
+   research task as it was named; `research_question`; `research_type`;
+   `confidence_level`; and `local_copy`, the folder it was copied to. Research
    **informs** every later node and skips none of them, so a source the verb
    skips becomes an `open` risk naming each skipped file and the source path
    the later nodes read it at, and the node goes on.
@@ -91,8 +92,9 @@ run reads from.
    `outputs/high-level-design.md` is that document. Import it into
    `analysis/architecture-context/` as `high-level-design.md`, and
    `decision-log.md` from the same directory beside it when it exists. Record
-   `task_context.architecture_reference`: the source path, the copied path and
-   whether a decision log came with it. The architecture **constrains** the
+   `task_context.architecture_reference` as a mapping with these keys: `path`,
+   the source as it was named; `local_copy`, the folder it was copied to; and
+   `has_decision_log`, true or false. The architecture **constrains** the
    specification and the plan and skips no node. When the input resolves to no
    file, say so in one line in the node summary and continue without it; when
    the verb skips a file that exists, record an `open` risk naming it and its
@@ -104,10 +106,13 @@ run reads from.
    is no index when no page was imported and no link recorded: a decision or a
    brief alone has no screens to index.
    Downstream nodes reference screens by those ids and by nothing else.
-7. **Record `task_context.design_reference`** whenever a design ingest happened
-   — which of the four sources supplied it, the product-design or quick-design
-   task path when that was the source, how many pages were copied, whether a
-   brief or a decision came with them, and the index path when there is an
+7. **Record `task_context.design_reference`** whenever a design ingest happened,
+   as a mapping with these keys: `source`, which of the four sources supplied it
+   (`product-design`, `quick-design`, `inline-prompt` or `legacy-migration`);
+   `product_design_path` or `quick_design_path`, the product-design or
+   quick-design task path when that was the source; `mockup_count`, how many
+   pages were copied; `has_brief` and `has_decision`, whether a brief or a
+   decision came with them; and `index_path`, the index path when there is an
    index. It stays unset when no source existed.
 8. **Ingest a context pack** when the context input names one — a file or a
    directory handed over by whatever started the run. Import it under
@@ -290,8 +295,9 @@ requirements or the specification cannot follow it is raised as an `open` risk,
 never resolved silently either way; a conflict the creator finds is listed in
 the specification as an open risk.
 
-**Write the chosen approach to `task_context.architecture_decision`**, where
-later nodes read it.
+**Write the chosen approach to `task_context.architecture_decision`** as one
+string, a sentence or two, where later nodes read it. Its rationale goes on the
+node summary as a decision, never into this key.
 
 **Asks.** *Part A, technical and architecture clarification — conditional.*
 Skip it entirely for a simple, low-risk task with one obvious approach.
