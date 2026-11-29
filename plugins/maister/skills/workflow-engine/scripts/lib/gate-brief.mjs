@@ -2613,9 +2613,13 @@ function evaluateReference(operand, when, { byId, recorded, status, inputs, defa
 
   // A gate's values are never written by hand: the writer records them from
   // the answer, so the fix is the answer recorded again, not a values patch.
+  // `unanswered` names the gate when it is recorded completed: the answer was
+  // given and its values were not recorded, which a brief says in so many
+  // words; a gate not yet answered is simply not decidable yet.
   if (entryOf(recorded, owner).kind === 'gate' || byId.get(owner)?.type === 'gate') {
     return {
       ok: false,
+      ...(status.get(owner) === 'completed' ? { unanswered: owner } : {}),
       errors: [{
         code: 'gate-brief-value-missing',
         message: `gate-brief-value-missing: the guard ${when} reads ${owner}.values.${key}, which the gate ${owner} never recorded; `

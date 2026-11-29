@@ -437,9 +437,9 @@ test('checkpoint: a step is named without an article, whatever its title\'s shap
   walkTo(t, run, DEVELOPMENT, 'implementation-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
     },
-    node_summaries: { implementation: { status: 'completed', summary: 'Every group is done.' } },
+    node_summaries: { 'specification-approval': { decisions: [{ option: 'continue-to-planning' }] }, implementation: { status: 'completed', summary: 'Every group is done.' } },
   });
   // "Choosing the checks" opens with a gerund: an article in front read "the choosing the checks".
   const rich = pickerOf(run, 'implementation-approval', 'rich');
@@ -477,11 +477,11 @@ function atVerificationGateRecommending(t, option, reason) {
       'tdd-red-approval': { status: 'skipped' },
       'ui-mockups': { status: 'skipped' },
       'mockup-approval': { status: 'skipped' },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
       'tdd-green': { status: 'skipped' },
       'verification-options': { status: 'completed', values: { user_docs_enabled: true } },
     },
-    node_summaries: { verification: { status: 'completed', summary: 'Verified: every check passes.', recommends: { option, reason } } },
+    node_summaries: { 'specification-approval': { decisions: [{ option: 'continue-to-planning' }] }, verification: { status: 'completed', summary: 'Verified: every check passes.', recommends: { option, reason } } },
   });
   // The full suite ran, so nothing holds the recommendation back.
   write(run, { verification_context: { node: 'verification', attempt: 1, suite_run: 'passed' } });
@@ -835,11 +835,12 @@ test('glance: each decision the run made names the step that settled it, never "
   walkTo(t, run, DEVELOPMENT, 'verification-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
       'tdd-green': { status: 'skipped' },
       'verification-options': { status: 'completed', values: { user_docs_enabled: false } },
     },
     node_summaries: {
+      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
       'verification-options': {
         status: 'completed', summary: 'Completeness, tests and all four reviews.',
         decisions: [{ decision: 'Browser checks are off: the change has no screen', by: 'run' }],
@@ -868,9 +869,10 @@ test('glance: a plan decision names the planning step on every surface, never th
   walkTo(t, run, DEVELOPMENT, 'planning-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
     },
     node_summaries: {
+      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
       planning: {
         status: 'completed', headline: 'Three task groups, run one after another.', summary: 'Planned.',
         decisions: [{ decision: 'No parallel waves: every group edits the store module', by: 'run' }],
@@ -1170,11 +1172,12 @@ function atVerificationGate(t, verification) {
   walkTo(t, run, DEVELOPMENT, 'verification-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
       'tdd-green': { status: 'skipped' },
       'verification-options': { status: 'completed', values: { user_docs_enabled: false } },
     },
     node_summaries: {
+      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
       verification: {
         status: 'completed', headline: 'Verification passes after two fixes.', summary: 'Verified: two issues found, both fixed.',
         ...verification,

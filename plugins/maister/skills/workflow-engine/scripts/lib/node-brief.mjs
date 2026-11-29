@@ -185,7 +185,7 @@ import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './drive
 import { CHOICE_WORDS, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, oneLine } from './items.mjs';
+import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, gateAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { recordAsk } from './ask-record.mjs';
 import { runRoot } from './resume-check.mjs';
@@ -951,10 +951,23 @@ function placeholderOf(type) {
   return `"<${typeof type === 'string' ? type : 'value'}>"`;
 }
 
-/** `when: <guard> — now <true | false | not yet decidable>`, by `gate-brief`'s rule. */
-function whenLine(when, { byId, recorded, status, inputs, defaults }) {
+/**
+ * `when: <guard> — now <true | false | not yet decidable>`, by `gate-brief`'s
+ * rule. A guard that cannot be read because a gate recorded `completed` holds
+ * no value for it, with no answer in the gate's summary, is not waiting on
+ * anything: the answer was recorded where nothing reads it, or not at all. The
+ * line then names the gate and the write that records its answer, which is
+ * what settles the guard.
+ */
+function whenLine(when, { byId, recorded, status, inputs, defaults, doc }) {
   const read = evaluate(when, { byId, recorded, status, inputs, defaults });
-  return `when: ${when} — now ${read.ok ? String(read.value) : 'not yet decidable'}`;
+  if (read.ok) return `when: ${when} — now ${String(read.value)}`;
+  const gate = read.unanswered;
+  const summaries = isPlainObject(doc?.node_summaries) ? doc.node_summaries : {};
+  const summary = typeof gate === 'string' && Object.hasOwn(summaries, gate) && isPlainObject(summaries[gate]) ? summaries[gate] : {};
+  if (typeof gate !== 'string' || gateAnswer(summary.decisions) !== null) return `when: ${when} — now not yet decidable`;
+  return `when: ${when} — now not yet decidable: ${gate} is recorded completed with no answer, so it holds no value. `
+    + `Record its answer through write-state — ${answerPatch(gate)} — and brief this node again`;
 }
 
 /**

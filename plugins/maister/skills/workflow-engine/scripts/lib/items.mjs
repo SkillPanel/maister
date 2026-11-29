@@ -272,6 +272,20 @@ export function gateAnswer(decisions) {
 }
 
 /**
+ * The one patch that records a checkpoint's answer, as a refusal, a warning or
+ * a brief spells it: the gate `completed` and the chosen option's id as one
+ * item of `node_summaries.<gate>.decisions`. `option` is the id when the
+ * caller knows it, else the placeholder a session fills in. One spelling, so
+ * every place that sends a session back to record an answer names the same
+ * write.
+ */
+export function answerPatch(gate, option = null) {
+  const node = JSON.stringify(gate);
+  const chosen = typeof option === 'string' && option.trim() !== '' ? JSON.stringify(option) : '"<chosen id>"';
+  return `{"nodes": {${node}: {"status": "completed"}}, "node_summaries": {${node}: {"decisions": [{"option": ${chosen}}]}}}`;
+}
+
+/**
  * Whether a decision is an earlier answer to a question the node asked again:
  * `list` — the node's decisions — holds another answer to the same
  * `question_id` that either comes from a later attempt (the decision carrying

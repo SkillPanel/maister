@@ -164,7 +164,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   through `write-state`, then run the verb again. The value-missing patch carries the node's
   whole `values` map, because a node's values are replaced whole on patch. A missing gate value
   names no patch: record that gate's answer again — the gate `completed`, the chosen option
-  under its `decisions` — and the writer records the values the option sets.
+  under `node_summaries.<gate>.decisions` — and the writer records the values the option sets.
 - **`gate-guard-false`**: the gate's guard reads false and nothing asks it anyway — neither the
   skip-guard rule (`references/grammar.md` § 7) nor a held choice, which asks only a gate whose
   guard reads a step's value. Nothing is written; `gate-request` refuses the same gate and keeps
@@ -403,9 +403,13 @@ questions.
 -->
    When `options` is empty — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.
-2. **Records the answer** as one item of the gate's `decisions`, `{option: <the chosen id>}`,
-   and marks the node `completed`, in one write. That is the one shape of a gate answer: never a
-   flat `answer:` on the summary, which the writer folds into this item anyway. The writer adds
+2. **Records the answer** as one item of `node_summaries.<gate>.decisions`, `{option: <the chosen id>}`,
+   and marks the node `completed`, in one write:
+   `{"nodes": {"<gate>": {"status": "completed"}}, "node_summaries": {"<gate>": {"decisions": [{"option": "<the chosen id>"}]}}}`.
+   That is the one shape and the one place of a gate answer: never a
+   flat `answer:` on the summary, which the writer folds into this item anyway, and never on the gate's entry under `nodes`,
+   where no reader looks — the writer refuses an answer sent there (`state-summary-item-invalid`), since the gate would
+   complete with no answer and the values its answer sets would not be recorded. The writer adds
    the option's label as the gate showed it as `decision` (a bare "Continue" completed with
    where it leads, a stop under a parent scoped to it), `by: operator`, and the person's name as `answered_by`
    with `via` `dispatch` in a dispatched run, `cockpit` under a cockpit driving its run directly, `terminal` otherwise. When the chosen continue sets gate values, the writer records them on

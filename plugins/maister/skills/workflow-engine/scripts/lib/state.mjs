@@ -101,7 +101,7 @@ import { companionsOf, explainerOf, explainerOff, owedCompanions } from './compa
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, attemptNumber, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
 import { checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -1535,6 +1535,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
+  if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
   approveHeld(doc, fresh, graphOf, changed, runDir);
@@ -2521,6 +2522,7 @@ function applyNodes(doc, nodes, now, changed, ignored, graphOf, undeclared, regr
         + `entry and record the answer as any gate answer is recorded — the gate completed, the chosen option under `
         + `node_summaries.${id} — and the writer records the values beside it`);
     }
+    if (existing[id]?.kind === 'gate') assertAnswerPlaced(id, patchEntry);
     if (Object.hasOwn(patchEntry, 'values')) {
       const node = resolvedNode(graphOf(), id);
       if (node) assertValues(id, patchEntry.values, node, undeclared);
@@ -2589,6 +2591,35 @@ function assertSubrunSettled(doc, id, patchEntry, before) {
     + 'and once its child has run no revise can re-run that step. Nothing was written. Settle the question first: ask the '
     + `checkpoint the run has reached whose revise re-runs ${owners.length === 1 ? 'that step' : 'those steps'}, or --node=${HELD_APPROVAL} when none does, `
     + 'and revise with the choice in the note; start the sub-run once nothing it follows holds a question with no choice');
+}
+
+/**
+ * The keys a session has sent a checkpoint's answer under on the gate's own
+ * node entry, where no reader looks for it.
+ */
+const MISPLACED_ANSWER_KEYS = ['decisions', 'answer', 'option'];
+
+/**
+ * A checkpoint's answer has one place, `node_summaries.<gate>.decisions`, and
+ * a write that sends it on the gate's node entry instead is refused. The
+ * writer keeps a key it does not know on a node line, so such a write used to
+ * land: the gate completed with an answer nothing reads, the values its
+ * continue sets were never recorded, and every guard after it could not be
+ * read. Refused on every host and whatever the summary beside it carries, as
+ * an item out of shape (`answerItemMissing` is the same fault with no item at
+ * all), with the write in shape spelled — the option copied into it when the
+ * misplaced value names one.
+ */
+function assertAnswerPlaced(id, patchEntry) {
+  const key = MISPLACED_ANSWER_KEYS.find(each => Object.hasOwn(patchEntry, each));
+  if (key === undefined) return;
+  const sent = patchEntry[key];
+  const named = key === 'decisions' ? gateAnswer(sent)?.option : isPlainObject(sent) ? sent.option : sent;
+  throw new Refusal('state-summary-item-invalid',
+    `this write sends the answer on the node entry of ${id}, as ${key}, where nothing reads it: the checkpoint would be recorded completed `
+    + `with no answer, and the values its answer sets would not be recorded. Nothing was written. A checkpoint's answer is one decisions item `
+    + `holding the chosen option's id under node_summaries.${id}, sent with the completion: ${answerPatch(id, named)} — `
+    + 'never a key on the node. Send the write again in that shape; the person\'s answer still stands');
 }
 
 /** The statuses the reserved closing checkpoint may be recorded with: a gate's. */
@@ -4768,11 +4799,10 @@ function skipBeforeAnswer(id, answered) {
  * person behind it, which would tell the session to stop the run.
  */
 function answerItemMissing(id) {
-  const node = JSON.stringify(id);
   return new Refusal('state-summary-item-invalid',
     `this write records ${id} completed with no answer among node_summaries.${id}.decisions, so the person's answer is not in it. `
     + `Nothing was written. A checkpoint's answer is one decisions item holding the chosen option's id, sent with the completion: `
-    + `{"nodes": {${node}: {"status": "completed"}}, "node_summaries": {${node}: {"decisions": [{"option": "<chosen id>"}]}}} — `
+    + `${answerPatch(id)} — `
     + 'never an answer key on the node. Send the write again in that shape; the person\'s answer still stands');
 }
 
@@ -5880,6 +5910,30 @@ function stampGateValues(doc, typed, patch, changed) {
     wrote = true;
   }
   return wrote;
+}
+
+/**
+ * `gate-answer-missing:<gate>` for each gate this write moves to `completed`
+ * whose continue options set values while the run holds no answer for it:
+ * `stampGateValues` then had nothing to record, and every guard that reads one
+ * of those values cannot be read. A warning and never a refusal — the status
+ * is written as sent, and the answer recorded afterwards settles it, since the
+ * values of a completed gate are judged on every write. It names the write
+ * that records the answer. A gate that sets nothing leaves no guard
+ * unreadable and is not judged, nor is one the write does not move.
+ */
+function warnAnswerMissing(typed, nodes, before, writeWarnings) {
+  const recorded = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  for (const [id, sent] of Object.entries(nodes)) {
+    if (!isPlainObject(sent) || sent.status !== 'completed' || before[id] === 'completed') continue;
+    const entry = Object.hasOwn(recorded, id) && isPlainObject(recorded[id]) ? recorded[id] : null;
+    if (entry === null || entry.kind !== 'gate' || !isPlainObject(entry.sets) || latestOption(typed, id) !== null) continue;
+    const code = `gate-answer-missing:${id}`;
+    if (writeWarnings.some(each => each.startsWith(`${code} `))) continue;
+    writeWarnings.push(`${code} — it is recorded completed with no answer among node_summaries.${id}.decisions, so the values its answer sets `
+      + 'were not recorded and no guard that reads them can be read; the status was written as sent: record its answer through write-state — '
+      + answerPatch(id));
+  }
 }
 
 /**

@@ -88,9 +88,11 @@ function atPlanGate(t, gate, inputs) {
   write(run, {
     nodes: {
       'gap-analysis': { values: { has_reproducible_defect: false, mockups_needed: false, risk_level: 'low' } },
-      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
     },
-    node_summaries: { planning: { status: 'completed', headline: 'Two task groups.', summary: 'Planned.' } },
+    node_summaries: {
+      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
+      planning: { status: 'completed', headline: 'Two task groups.', summary: 'Planned.' },
+    },
   });
   return run;
 }

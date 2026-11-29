@@ -197,7 +197,7 @@ test('a run that asks no story and no assumption passes every completeness check
   putSpecification(run);
   closeSpecification(run);
 
-  write(run, { nodes: { 'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] } } });
+  write(run, { nodes: { 'specification-approval': { status: 'completed' } }, node_summaries: { 'specification-approval': { decisions: [{ option: 'continue-to-planning' }] } } });
   const graph = readState(run).workflow.nodes;
   const last = Object.keys(graph).at(-1);
   walkTo(run, [last], { except: [last] });
