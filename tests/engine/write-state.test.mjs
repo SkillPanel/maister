@@ -1218,7 +1218,6 @@ for (const [label, entry, at] of [
   ['a risk object with no tag', { summary: 'S.', risks: [{ risk: 'x' }] }, /risks\[0\]\.tag is null/],
   ['an empty headline', { summary: 'S.', headline: '  ' }, /headline is "  ", which is not one non-empty sentence on one line, at most 220 characters/],
   ['a headline that is not text', { summary: 'S.', headline: 42 }, /headline is 42, which is not one non-empty sentence/],
-  ['an unknown artifact role', { summary: 'S.', artifacts: [{ path: 'a.md', role: 'draft' }] }, /artifacts\[0\]\.role is "draft", which is not one of primary, review, evidence, log/],
   ['a metric with no value', { summary: 'S.', metrics: [{ label: 'Tests' }] }, /metrics\[0\] is/],
   ['an as_recommended that is not a boolean', { summary: 'S.', decisions: [{ decision: 'x', by: 'operator', as_recommended: 'yes' }] }, /as_recommended is "yes"/],
   ['fixes that are not a list', { summary: 'S.', fixes_applied: 'released the lock' }, /fixes_applied is "released the lock", which is not a list of \{finding, change\}/],
@@ -1258,6 +1257,21 @@ test('write-state: a headline with no sentence end that fits is cut at a word; o
   const folded = write(run, { node_summaries: { analysis: { headline: 'Two gaps found;\nthe patch closes both.' } } });
   assert.match(folded.stderr, /^note: fitted the supplied node_summaries\.analysis\.headline/m);
   assert.equal(readState(run).node_summaries.analysis.headline, 'Two gaps found; the patch closes both.');
+});
+
+test('write-state: an artifact role no reader knows is dropped with a note, the artifact kept; a known role stays', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { summary: 'S.', artifacts: [
+    { path: 'analysis/report.md', label: 'Report', role: 'primary' },
+    { path: 'analysis/notes.md', label: 'Notes', role: 'support' },
+  ] } } });
+  assert.match(result.stderr, /^note: dropped the role "support" of node_summaries\.analysis\.artifacts\[1\], which is not one of primary, review, evidence, log; the artifact is listed with no role$/m);
+  const [kept, dropped] = readState(run).node_summaries.analysis.artifacts;
+  assert.equal(kept.role, 'primary');
+  assert.equal(dropped.path, 'analysis/notes.md');
+  assert.equal(dropped.label, 'Notes');
+  assert.ok(!Object.hasOwn(dropped, 'role'), JSON.stringify(dropped));
 });
 
 test('write-state: a headline that already fits is kept as sent, with no note', t => {
