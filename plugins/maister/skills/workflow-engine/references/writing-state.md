@@ -51,6 +51,11 @@ able to write:
   named `project` or `verification` would derive one of the shared blocks below, so its context
   writes are refused with `state-context-block-unknown`. `node_summaries` is its own top-level
   block, keyed by node id.
+  A built-in workflow's block holds a few keys that every reader takes in one shape:
+  `research_reference`, `work_reference` and `architecture_reference` are each a mapping naming
+  its source under `path`, `design_reference` is a mapping, and `architecture_decision` is one
+  string. Null clears one; the block's other keys are free-form, and a project workflow's own
+  block is not held.
   A step's summary goes on `node_summaries` alone. `phase_summaries`, the retired phase-summary
   mirror, is dropped with one `note:` line, sent top-level or nested under `context`, whose
   other keys each replace whole; an older run's copy is never read, and `resume-check` and
@@ -456,7 +461,7 @@ Exit `2` is not a refusal at all, and is never a reason to record the state chan
 editor tool instead (engine *Before anything else*, **Every state change goes through `write-state`**).
 
 `state-patch-invalid` is the broadest of the caller-defect codes; it also refuses a block-path
-map key that is not a plain identifier. Three of its causes are corrected in the patch rather than
+map key that is not a plain identifier. Four of its causes are corrected in the patch rather than
 ending the run, because the message names the fault and nothing was written:
 - **A classing write it cannot class** — the node is a gate or is not `running`, the set fails the
   checks `gate-brief` makes, `reasons` arrive without a set, name an id the set does not hold or
@@ -466,6 +471,9 @@ ending the run, because the message names the fault and nothing was written:
   `pending`, `suspended` or `completed`. Send that status alone.
 - **A `verification_context.suite_run` outside its values.** Send one of `passed`, `failed`,
   `skipped` and `not_run`, or null.
+- **A context key outside its shape** — a reference sent as a bare path or without `path`, a
+  design reference that is not a mapping, an architecture decision that is not one string. The
+  message names the key and the shape; send the value again in that shape.
 
 **Never re-send the same patch, or reach for an editor tool because the script said no**: a
 refusal is a correct answer, not an obstacle.

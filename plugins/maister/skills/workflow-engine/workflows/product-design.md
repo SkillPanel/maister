@@ -50,7 +50,8 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    solution exploration, where they exist, brought under
    `context/research-context/` in one `import` call (its row: the engine's
    `references/verbs.md` § *The verbs some steps call* § `import`), never a shell copy. Record `design_context.research_reference`
-   with the source path. Research is supporting context: a source the verb
+   as `{path, research_question}`: the research task as it was named, and the
+   question it answered. Research is supporting context: a source the verb
    skips becomes `{risk: "research not imported: <each skipped file and its reason>", tag: open, change: "read it at <source path>"}`,
    and the design goes on, citing the research at its source path. Never ask
    anybody to copy it in.
