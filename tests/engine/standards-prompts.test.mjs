@@ -155,6 +155,15 @@ test('standards prompts: the built-in edits for docs-operator are composed in th
   assert.ok(step.includes('Never build them with a shell heredoc or an inline interpreter'), 'never a heredoc or an inline interpreter');
 });
 
+test('standards prompts: the first setup copies the standards with the script\'s copy verb, never a shell copy', () => {
+  const setup = slice(read('skills/docs-manager/SKILL.md'), '### 1. Initialize Documentation in Project', '### 2.', 'docs-manager');
+  assert.ok(setup.includes('`node <scripts folder>/standards.mjs copy --chosen="<the selected folders, comma-separated>"`'), 'the step names the verb');
+  assert.ok(setup.includes('with `--from=<standards_source_path>` when one is given'), 'another project\'s standards go through the verb too');
+  assert.ok(setup.includes('Never copy with a shell command: a shell copy keeps the source\'s file modes'), 'a shell copy is ruled out, with its reason');
+  const prompt = slice(read(INIT), '## PHASE 5', '## PHASE 6', 'init');
+  assert.ok(prompt.includes('with the copy verb of standards.mjs beside the check, never a shell copy'), 'init\'s prompt names the verb');
+});
+
 test('standards prompts: init\'s summary names each recommended group that was not copied with its discover command', () => {
   const init = read(INIT);
   assert.ok(init.includes('Store the selection for Phase 5, and the groups the resolver recommended for Phase 7\'s summary.'), 'Phase 4 keeps the recommended set');
