@@ -189,6 +189,9 @@ function isolated(env) {
   delete childEnv.CLAUDE_PID;
   // The freeze reads the subagent depth from it; a test that wants one names its own.
   delete childEnv.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH;
+  // A suite run from a session that was handed a ladder would freeze it into
+  // every scratch run; a test that wants one names its own.
+  delete childEnv.MAISTER_SUBAGENTS;
   return Object.assign(childEnv, env);
 }
 

@@ -277,6 +277,36 @@ anything.
 If your host refuses a model or an effort, for example an older release, the call is sent again
 without that field and the run notes it once.
 
+### Models handed in when a session starts
+
+Whatever starts a session — a script, a CI job, a launcher — can say what the tiers mean for the
+sessions it starts, whichever project they open. It sets the environment variable
+`MAISTER_SUBAGENTS` before it starts Claude Code or Copilot CLI:
+
+```sh
+export MAISTER_SUBAGENTS='{
+  "tiers":  { "standard": { "claude": "sonnet", "copilot": "claude-sonnet-5.5" } },
+  "agents": { "Explore": { "tier": "light" } }
+}'
+```
+
+The value is a JSON object with `tiers` and `agents`, written as in the block above, or the path
+of a file that holds one. A relative path is read from the project's root.
+
+- **It wins over the project.** Its `agents` entries beat the project's, an overlay's and a
+  profile's. A tier it names uses its models, on Maister's own effort for that tier unless it
+  sets one, and ignores the project's remap of that tier. A tier it leaves out stays as the
+  project has it.
+- **A run keeps the one it started with.** The run copies it into its state with where it came
+  from and a fingerprint, the SHA-256 of the text or file that was read. A run resumed in a
+  session with a different one, or with none, keeps its own and says so.
+- **One with a mistake is set aside whole.** An unknown tier, a model the host cannot take or
+  text that is not JSON gives a warning, the project's settings apply and the run still starts;
+  its state records that the handed-in one was not applied. An agent nobody provides only warns.
+  `/maister:run <workflow> --check` shows the warnings without starting anything.
+
+With the variable unset, nothing changes.
+
 ## Implementation and verification in one subagent
 
 Implementation runs in waves. Each wave starts the task groups that can run side by side, one

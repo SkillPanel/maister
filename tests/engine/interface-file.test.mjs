@@ -523,8 +523,9 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.16, one minor step over the published beta, and lists the next and short flags', () => {
-  assert.equal(INTERFACE.interface_version, '2.16');
+test('the file is at interface version 2.17, two minor steps over the published beta, and lists the next and short flags and the handed-in ladder', () => {
+  assert.equal(INTERFACE.interface_version, '2.17');
+  assert.equal(INTERFACE.subagents.handed_in.variable, 'MAISTER_SUBAGENTS');
   const verbs = INTERFACE.engine.verbs;
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
   assert.ok(verbs.resolve.flags.includes('short'), 'resolve takes --short');

@@ -3314,11 +3314,13 @@ function applyMoveBase(doc, moveBase, now, changed) {
 /**
  * `orchestrator.options.subagents`, the models and effort the run's subagents
  * are dispatched with, read at the freeze from the project's `config.yml`, the
- * overlays the run froze and its profile (`subagents.mjs`). Written only when
- * one of them carries a block the judgement keeps, so a project with none
+ * overlays the run froze, its profile and the ladder the session was handed
+ * (`subagents.mjs`). Written only when one of them carries a block the
+ * judgement keeps, so a project with none, in a session handed nothing,
  * freezes exactly the keys it always did; a refused block writes nothing and
- * warns, and the shipped defaults apply. A run that cannot read its overlays
- * reads the project's block alone.
+ * warns, and the shipped defaults apply — but a handed-in ladder is recorded
+ * either way, applied or refused, so whoever handed it in can read which. A
+ * run that cannot read its overlays reads the project's block alone.
  */
 function seedSubagents(orchestrator, workflow, runDir, writeWarnings) {
   if (runDir === null || !isPlainObject(workflow)) return orchestrator;

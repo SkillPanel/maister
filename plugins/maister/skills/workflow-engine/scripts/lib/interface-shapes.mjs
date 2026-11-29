@@ -193,6 +193,40 @@ export const WORKFLOW_DECLARATIONS = {
   changes_code: { type: 'boolean', required: false, default: false },
 };
 
+/**
+ * The variable a session's starter — a script, a CI job, a launcher — hands
+ * the engine a ladder in: a JSON object, or the path of a file holding one.
+ */
+export const HANDED_IN_VARIABLE = 'MAISTER_SUBAGENTS';
+
+/** Where the state records a handed-in ladder, written by the freeze alone. */
+export const HANDED_IN_STATE_KEY = 'orchestrator.options.subagents.handed_in';
+
+/** How a ladder was handed in: as the variable's own value, or in the file it names. */
+export const HANDED_IN_SOURCES = ['env', 'file'];
+
+/**
+ * What a handed-in ladder holds, in the shape of the same keys of a project's
+ * `subagents` block: the rungs it remaps, and an entry per agent.
+ */
+export const HANDED_IN_LADDER = {
+  tiers: { type: 'object', required: false },
+  agents: { type: 'object', required: false },
+};
+
+/**
+ * The record the freeze keeps of a handed-in ladder. `fingerprint` is
+ * `sha256:` over the bytes read, absent when the named file could not be
+ * read; `applied` is false for a ladder the engine refused, which then
+ * carries neither `tiers` nor `agents`.
+ */
+export const HANDED_IN_RECORD = {
+  source: { type: 'string', required: true, values: HANDED_IN_SOURCES },
+  fingerprint: optionalText,
+  applied: flag,
+  ...HANDED_IN_LADDER,
+};
+
 /** The names of a shape's keys, in declared order. */
 export function keysOf(shape) {
   return Object.keys(shape);

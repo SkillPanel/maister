@@ -1362,7 +1362,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.16",
+  "interface_version": "2.17",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2133,6 +2133,48 @@
       "sets",
       "answered_in"
     ]
+  },
+  "subagents": {
+    "handed_in": {
+      "keys": {
+        "agents": {
+          "required": false,
+          "type": "object"
+        },
+        "tiers": {
+          "required": false,
+          "type": "object"
+        }
+      },
+      "record": {
+        "agents": {
+          "required": false,
+          "type": "object"
+        },
+        "applied": {
+          "required": true,
+          "type": "boolean"
+        },
+        "fingerprint": {
+          "required": false,
+          "type": "string"
+        },
+        "source": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "env",
+            "file"
+          ]
+        },
+        "tiers": {
+          "required": false,
+          "type": "object"
+        }
+      },
+      "state_key": "orchestrator.options.subagents.handed_in",
+      "variable": "MAISTER_SUBAGENTS"
+    }
   },
   "update_branch": {
     "result": {
