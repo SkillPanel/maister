@@ -164,6 +164,12 @@ test('standards prompts: the first setup copies the standards with the script\'s
   assert.ok(prompt.includes('with the copy verb of standards.mjs beside the check, never a shell copy'), 'init\'s prompt names the verb');
 });
 
+test('standards prompts: the analyzer leaves the group resolver to its caller, and reads a script\'s JSON whole', () => {
+  const signals = slice(read('agents/project-analyzer.md'), '#### Group signals', '| Signal |', 'project-analyzer');
+  assert.ok(signals.includes('the caller runs the standards group resolver with them, so the analysis needs no run of it'), 'the resolver is the caller\'s to run');
+  assert.ok(signals.includes('read its JSON output as printed, whole — never through `head`, grep, `Select-String` or another filter, which differ by shell'), 'a script\'s JSON is read whole, never through a shell filter');
+});
+
 test('standards prompts: init\'s summary names each recommended group that was not copied with its discover command', () => {
   const init = read(INIT);
   assert.ok(init.includes('Store the selection for Phase 5, and the groups the resolver recommended for Phase 7\'s summary.'), 'Phase 4 keeps the recommended set');
