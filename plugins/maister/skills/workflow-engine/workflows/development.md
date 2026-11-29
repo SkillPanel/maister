@@ -708,7 +708,9 @@ Pass the command it brings screenshots into the run with, as `import_command`:
 the engine's `import` verb with this run's `--state` and
 `--to=verification/screenshots`, written out whole with the plugin root as an
 absolute path, so the delegate adds one `--from` per screenshot and never
-copies through the shell. Pass the browser tools reference as `browser_tools`,
+copies through the shell. That folder is a declared output of this step: every
+capture the report cites is in it when the step ends, the mockup captures in
+`mockups/` inside it. Pass the browser tools reference as `browser_tools`,
 its absolute path under the plugin root; the delegate picks the session's
 browser tool from it.
 
@@ -732,6 +734,7 @@ test account, as a `followup`. A session with no browser tool is the same kind
 of reason: the delegate returns `status: failed` with the no-browser warning,
 and the node completes with that warning as one `followup` risk, the headline
 saying the browser checks did not run and why — never a defect of the change.
+Its `absent` then names `e2e` and `screenshots`, neither of which was written.
 
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.
