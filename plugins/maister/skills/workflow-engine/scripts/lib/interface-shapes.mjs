@@ -72,6 +72,13 @@ export const REQUEST_CITE = {
 
 const cites = { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CITE } };
 
+/** One drawing of an option: the option's id, a repository-relative file, and its anchor in that file without the `#`. */
+export const REQUEST_SKETCH = {
+  option: text,
+  path: text,
+  section: optionalText,
+};
+
 /** One question of a `kind: question` request's set. */
 export const REQUEST_QUESTION = {
   id: text,
@@ -80,6 +87,8 @@ export const REQUEST_QUESTION = {
   multi_select: flag,
   evidence: paths(false),
   cites,
+  sketches: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_SKETCH } },
+  gallery: optionalText,
 };
 
 /** The request's `context`: the one-line summary, the files to review, and the checkpoint whole. */

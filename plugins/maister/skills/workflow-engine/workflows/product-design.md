@@ -317,21 +317,25 @@ specification, and nothing in it is changed. Each decision is recorded as what a
 with nothing on screen, as behaviour, a rule or a message's words — never as a field,
 an endpoint or a status code. Ask one area per call through `area-brief`, as engine
 `references/in-node-questions.md` § *Decision areas from the brainstorm* says. With
-this node's `with: sketches`, each question carries the sketch lines (each option's
-page and the gallery, for a visual area) and the "Investigate first" line; how each
-picker carries them, and the warnings to relay in the summary, are in that section.
+this node's `with: sketches`, each area offers "Investigate first" as a choice and a
+visual area carries its sketches (each option's page, and the gallery) as data, never
+in the question's text; how each picker carries them, and the warnings to relay in the
+summary, are in that section.
 
 Read each answer one of three ways, in session and under a driver:
 
 - **An alternative's id or title** is the choice.
-- **Own words starting with "Check"** are an investigation, recorded under the
-  area's question id as given. Check it from the code, the docs or the context pack, add one line to
+- **"Investigate first", or own words asking for something to be looked at,** is an
+  investigation, recorded under the area's question id as given. It is told by what
+  it asks, never by its first word. Check what the words name, or, when none are
+  given, what the area leaves least certain, from the code, the docs or the context
+  pack, and say what you checked. Add one line to
   the area's record in `analysis/design-decisions.md`, then ask the same area again
   **under the same question id, in a follow-up round**. In session, the write sends
   both answers, the re-asked one with the next `round` (2, then 3), as a follow-up's
   fold would stamp it. Under a driver the follow-up request carries the round and is
-  worded the same, so the fold replaces the Check answer and the line in the area's
-  record is what stays. The later round's answer is the one in effect.
+  worded the same, so the fold replaces the investigation's answer and the line in the
+  area's record is what stays. The later round's answer is the one in effect.
 - **Own words naming an approach not in the list** are an option asked for midway.
   In session, confirm it in one line before anything is drawn, which also catches an
   answer that meant a check. Under a driver the node spends no follow-up round on a
@@ -348,15 +352,15 @@ Read each answer one of three ways, in session and under a driver:
     binding.
 
 <!-- rich-picker -->
-An investigation and an option asked for midway both come through the question
-tool's own free-text answer, which takes no option slot.
+An option asked for midway comes through the question tool's own free-text answer,
+which takes no option slot; so does an investigation on an area whose alternatives
+fill the slots.
 <!-- /rich-picker -->
 <!-- plain-picker
-The answer `investigate-first`, or an alternative with `check` text beside it, is an
-investigation too, so that alternative is not yet the choice; `investigate-first` with
-no `check` text is asked once what to check. An option asked for midway comes through
-the list's Other (type your answer). `check` text naming an approach, not something to
-look at, is read as one too, confirmed in one line as above.
+An alternative with `check` text beside it is an investigation too, so that
+alternative is not yet the choice. An option asked for midway comes through the list's
+Other (type your answer). `check` text naming an approach, not something to look at, is
+read as one too, confirmed in one line as above.
 -->
 
 On a `decision-areas-*` warning, compose every area from
@@ -385,7 +389,7 @@ whose `change` names the switch that resolves it. The areas a check was asked fo
 are asked again in one follow-up round, under the same question ids (`area-brief
 --patch-file` with `--area` repeated), and the later round's answer supersedes the
 investigation. Once the rounds are spent, the area stays open for
-`direction-approval` with the finding in its risk: its last Check answer stays
+`direction-approval` with the finding in its risk: its last investigation answer stays
 recorded as given and is counted, and the area's `open` risk, with `decision_areas`
 holding its `chosen_approach` unset, is what says it is undecided.
 

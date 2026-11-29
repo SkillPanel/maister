@@ -26,20 +26,20 @@
 import { flowLine, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION } from './interface-shapes.mjs';
 import { HEADER_MAX } from './display.mjs';
-import { citesKey, evidenceKey } from './evidence.mjs';
+import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
 
 /**
  * The keys a question may carry; any other is a typo the operator would never
- * see answered. `evidence` and `cites` are carried as written and never
- * refused here: the brief checks them against the disk (`evidence.mjs`), and a
- * path or cite it drops costs the question nothing. `family` is the policy family the node proposes for
+ * see answered. `evidence`, `cites`, `sketches` and `gallery` are carried as
+ * written and never refused here: the brief checks them against the disk
+ * (`evidence.mjs`), and a path, cite or sketch it drops costs the question nothing. `family` is the policy family the node proposes for
  * the question, read only by the classing write (`question-triage.mjs`).
  * `reader` is the verdict a second reader gave on that proposal: an object with
  * exactly `verdict` and `reason`, checked here and read only by the same write.
  */
-const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'details', 'evidence', 'cites'];
+const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'details', 'evidence', 'cites', 'sketches', 'gallery'];
 
 /**
  * The question id rule: a lower-case letter first, then lower-case letters,
@@ -188,6 +188,8 @@ export function checkSet(input) {
       ...(isText(question.details) ? { details: question.details } : {}),
       ...(Object.hasOwn(question, 'evidence') ? { evidence: question.evidence } : {}),
       ...(Object.hasOwn(question, 'cites') ? { cites: question.cites } : {}),
+      ...(Object.hasOwn(question, 'sketches') ? { sketches: question.sketches } : {}),
+      ...(Object.hasOwn(question, 'gallery') ? { gallery: question.gallery } : {}),
     };
   });
   if (errors.length) return { ok: false, errors };
@@ -408,7 +410,8 @@ function requestOptions(question) {
  * and options repeat the first question, so a reader that knows one question
  * per request still answers it; `questions` carries the whole set, each entry
  * the four keys a request question has and, when it names any, the evidence
- * its recommendation rests on and the places it cites; and `context.checkpoint` carries the
+ * its recommendation rests on, the places it cites and the sketches of its
+ * options with their gallery; and `context.checkpoint` carries the
  * set with its context — header, why, default — for a reader that renders it.
  * Each question the request carries is one flow-safe line (`flowLine`); the
  * checkpoint keeps the node's own text.
@@ -431,6 +434,7 @@ export function questionRequest(checkpoint, round = 1) {
       multi_select: question.multi_select,
       ...evidenceKey(question.evidence),
       ...citesKey(question.cites),
+      ...sketchKeys(question),
     })),
     round,
   };

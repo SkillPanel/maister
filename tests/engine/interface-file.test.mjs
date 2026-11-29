@@ -124,6 +124,18 @@ test('a question-set request and each of its questions carry only declared keys'
   assert.equal(request.kind, 'question');
   assert.ok(request.questions.length > 1, 'the set level is exercised');
   assert.deepEqual(departures(request, REQUEST), []);
+
+  // A question that carries sketches of its options and their gallery: both are declared.
+  const set = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const [first] = set.questions;
+  for (const name of ['sketch.html', 'gallery.html']) fs.writeFileSync(path.join(runDir.dir, name), '<!doctype html>\n');
+  first.sketches = [{ option: first.options[0].id, path: 'sketch.html' }, { option: first.options[1].id, path: 'sketch.html', section: 'second' }];
+  first.gallery = 'gallery.html';
+  fs.writeFileSync(file, JSON.stringify(set));
+  const drawn = requestAt([`--state=${runDir.state}`, '--node=analysis', `--patch-file=${file}`]);
+  assert.equal(drawn.questions[0].sketches.length, 2, 'the sketch level is exercised');
+  assert.ok(drawn.questions[0].gallery);
+  assert.deepEqual(departures(drawn, REQUEST), []);
 });
 
 test('control: a key the file does not declare, at the top or in an option, is caught, and so is a missing required key', t => {

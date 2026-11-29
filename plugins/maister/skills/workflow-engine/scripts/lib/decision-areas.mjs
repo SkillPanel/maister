@@ -43,10 +43,16 @@
  * verb adds* in the reference, which a test holds the list against. Each area
  * is asked and recorded as `convergence-decisions-<area id>`.
  *
- * The opt-in lines. Every renderer takes one more argument, `added`: the lines
- * `addedLines` builds for an area when the asking node's `with:` names a mockup
- * folder. The caller finds what is on disk and hands them over, so nothing here
- * reads a page; with no lines passed, each renderer returns what it always did.
+ * The opt-in. Every renderer takes one more argument, `added`: what the caller
+ * found for an area when the asking node's `with:` names a mockup folder,
+ * `{pages, gallery}` — `pages` the `{option, title, path, section?}` of each
+ * sketch found, in picker order, `gallery` the gallery's path or null. Nothing
+ * here reads a page; with nothing passed, each renderer returns what it always
+ * did. With it, each form offers "Investigate first" as a choice of its own and
+ * carries the sketches as data (`sketches`, `gallery`), an option's preview and
+ * the write-up's closing block. No path and no instruction for answering ever
+ * joins the question, its why or a label: those are read by a person who may
+ * not be at a terminal.
  *
  * Pure apart from the reads in `loadAreas`: no stdio, no writes, and warnings
  * are returned, never printed. `node:` builtins and engine libs only, Node >= 20.
@@ -116,17 +122,18 @@ const DASH = ' — ';
 const DOT = ' · ';
 const MORE_DETAILS_LABEL = 'More details';
 const MORE_DETAILS_DESCRIPTION = 'Shows every alternative in full, then asks this again. Nothing is recorded.';
-const ALSO_CONSIDERED = 'Also considered — type one to choose it:';
+const NOT_LISTED = 'Also offered, not listed:';
+const NOT_LISTED_END = '; name one to choose it.';
 const PREVIEW_PROS = '**Pros**';
 const PREVIEW_CONS = '**Cons**';
 const WHY_RECOMMENDED = '**Why recommended**:';
 const PROS_LABEL = 'Pros:';
 const CONS_LABEL = 'Cons:';
+const SKETCH_LABEL = 'Sketch:';
 const SKETCHES_LABEL = 'Sketches:';
 const GALLERY_LABEL = 'Gallery:';
-const INVESTIGATE_LINE_LABEL = 'Investigate first:';
-const INVESTIGATE_LINE = 'answer in your own words starting with “Check” and what to look at; it is checked from the code or the docs, then this is asked again.';
 const INVESTIGATE_FIRST_LABEL = 'Investigate first';
+const INVESTIGATE_DESCRIPTION = 'Checks what you name, or what is least certain here, in the code and the docs, then asks this again.';
 
 /** The title of the optional form property an investigation's text comes back in. */
 export const CHECK_TITLE = 'What to check';
@@ -138,17 +145,17 @@ export const CHECK_TITLE = 'What to check';
  */
 export const FIXED_LABELS = [
   WHY_LABEL, DEPENDS_LABEL, PRO_LABEL, CON_LABEL, RECOMMENDED_LABEL, RECOMMENDED_MARK.trim(),
-  MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, ALSO_CONSIDERED, PREVIEW_PROS, PREVIEW_CONS,
+  MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, PREVIEW_PROS, PREVIEW_CONS,
   WHY_RECOMMENDED, PROS_LABEL, CONS_LABEL, DETAILS_CUT, AREA_SEPARATOR, DASH, DOT,
-  SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_LINE_LABEL, INVESTIGATE_LINE, INVESTIGATE_FIRST_LABEL, CHECK_TITLE,
+  SKETCH_LABEL, SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
 ];
 
-/** The most alternatives the `rich` profile offers; the rest are named in the question. */
+/** The most alternatives the `rich` profile offers; the rest are named in the question's last line. */
 const RICH_CAP = 3;
 
 const SLUG = /^[a-z][a-z0-9-]*$/;
 const DIGEST = /^[0-9a-f]{64}$/;
-/** The id a plain picker adds for "investigate first"; an alternative may not take it. */
+/** The id of the choice "Investigate first", which the opt-in adds; an alternative may not take it. */
 export const INVESTIGATE_FIRST_ID = 'investigate-first';
 const RESERVED = new Set(['other', MORE_DETAILS_ID, INVESTIGATE_FIRST_ID]);
 const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
@@ -407,17 +414,34 @@ function proCon(alternative) {
   return `${PRO_LABEL} ${alternative.key_pro}${DOT}${CON_LABEL} ${alternative.key_con}`;
 }
 
+/** A sketch as a person opens it: its page, or its anchor in the flat ASCII document. */
+function shownSketch(page) {
+  return page.section ? `${page.path}#${page.section}` : page.path;
+}
+
 /**
- * The lines the opt-in adds to an area's forms: `pages` the `{title, path}` of
- * each sketch found, in picker order, `gallery` the gallery's path or null. Every
- * area has the "Investigate first" line; the other two follow what was found.
+ * The block the opt-in closes a write-up with: `Sketches:` and each sketch
+ * found, then `Gallery:`. Null when the area has neither, so the write-up ends
+ * as it does without the opt-in. A write-up is material a person opens on
+ * demand, which is where a path belongs; the question never carries one.
  */
-export function addedLines({ pages = [], gallery = null } = {}) {
+function sketchBlock(added) {
   const lines = [];
-  if (pages.length) lines.push(`${SKETCHES_LABEL} ${pages.map(page => `${page.title}${DASH}${page.path}`).join(DOT)}`);
-  if (gallery !== null) lines.push(`${GALLERY_LABEL} ${gallery}`);
-  lines.push(`${INVESTIGATE_LINE_LABEL} ${INVESTIGATE_LINE}`);
-  return lines;
+  const pages = added?.pages ?? [];
+  if (pages.length) lines.push(`${SKETCHES_LABEL} ${pages.map(page => `${page.title}${DASH}${shownSketch(page)}`).join(DOT)}`);
+  if (added?.gallery) lines.push(`${GALLERY_LABEL} ${added.gallery}`);
+  return lines.length ? lines.join('\n') : null;
+}
+
+/** The sketches as data, for a form's reader: `sketches` and `gallery`, each only when there is one. */
+function sketchKeys(added) {
+  const pages = added?.pages ?? [];
+  return {
+    ...(pages.length
+      ? { sketches: pages.map(page => ({ option: page.option, path: page.path, ...(page.section ? { section: page.section } : {}) })) }
+      : {}),
+    ...(added?.gallery ? { gallery: added.gallery } : {}),
+  };
 }
 
 /** The question every form opens with: the ask, why it matters, what it depends on, each alternative. */
@@ -429,8 +453,12 @@ function questionLines(area, areas) {
   return lines;
 }
 
-/** An alternative's `rich` preview: title, description, pros, cons and, when recommended, why. */
-function preview(alternative, reason) {
+/**
+ * An alternative's `rich` preview: title, description, pros, cons and, when
+ * recommended, why. With a `sketch`, its last line names it, and the text
+ * above is clipped to leave it room.
+ */
+function preview(alternative, reason, sketch = null) {
   const blocks = [
     `**${alternative.title}**`,
     alternative.description,
@@ -438,7 +466,10 @@ function preview(alternative, reason) {
     [PREVIEW_CONS, ...alternative.cons.map(item => `- ${item}`)].join('\n'),
   ];
   if (reason !== null) blocks.push(`${WHY_RECOMMENDED} ${reason}`);
-  return clip(blocks.join('\n\n'), PREVIEW_BUDGET);
+  const body = blocks.join('\n\n');
+  if (!sketch) return clip(body, PREVIEW_BUDGET);
+  const line = `${SKETCH_LABEL} ${shownSketch(sketch)}`;
+  return `${clip(body, PREVIEW_BUDGET - line.length - 2)}\n\n${line}`;
 }
 
 /**
@@ -446,10 +477,12 @@ function preview(alternative, reason) {
  * picker showing previews) or the plain one (labels only). Same field shape as
  * `gate-brief --json`: `{ok, picker, question, header, options, details,
  * more_details, question_id, errors, warnings}`. `more_details` is the
- * write-up, unclipped and with its markdown, in both profiles. `added`, the
- * opt-in's lines, joins the question: last in the `rich` profile, where an
- * investigation takes the tool's own free-text answer and no slot, and before
- * the recommendation in the plain one, which also offers it as an option.
+ * write-up, unclipped and with its markdown, in both profiles. With `added`,
+ * the opt-in, the picker offers "Investigate first": in the plain profile as
+ * an option with its own line in the question, and in the `rich` one as an
+ * option when a slot is free, else named in the question's last line beside
+ * the alternatives that did not fit. The sketches come as `sketches` and
+ * `gallery`, and in the `rich` profile as the last line of an option's preview.
  */
 export function areaPicker(area, areas, profile = 'rich', added = null) {
   const recommended = recommendedOf(area);
@@ -461,7 +494,7 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
   let header;
   let options;
   if (profile === 'plain') {
-    if (added) lines.push(...added);
+    if (added) lines.push(`${INVESTIGATE_FIRST_LABEL}${DASH}${INVESTIGATE_DESCRIPTION}`);
     if (recommended) lines.push(`${RECOMMENDED_LABEL} ${recommended.title}${DASH}${closed(area.recommendation.reason)}`);
     question = unmarked(lines.join('\n'));
     header = unmarked(area.area);
@@ -474,11 +507,16 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     options.push({ id: MORE_DETAILS_ID, label: MORE_DETAILS_LABEL, recommended: false, details: true });
   } else {
     const shown = all.slice(0, RICH_CAP);
-    const left = all.slice(RICH_CAP);
-    if (left.length) lines.push(`${ALSO_CONSIDERED} ${closed(left.map(alternative => alternative.title).join(', '))}`);
-    if (added) lines.push(...added);
+    const left = all.slice(RICH_CAP).map(alternative => alternative.title);
+    // The tool lists four options and More details takes one: "Investigate
+    // first" is an option while the alternatives leave a slot, and a named
+    // choice once they do not.
+    const slot = Boolean(added) && all.length < RICH_CAP;
+    if (added && !slot) left.push(INVESTIGATE_FIRST_LABEL);
+    if (left.length) lines.push(`${NOT_LISTED} ${left.join(', ')}${NOT_LISTED_END}`);
     question = lines.join('\n');
     header = clipHeader(area.area);
+    const sketchOf = alternative => (added?.pages ?? []).find(page => page.option === alternative.id) ?? null;
     options = shown.map(alternative => {
       const reason = isRecommended(alternative) ? area.recommendation.reason : null;
       return {
@@ -486,9 +524,18 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
         label: markedLabel(alternative.title, reason !== null),
         description: reason ?? proCon(alternative),
         recommended: reason !== null,
-        preview: preview(alternative, reason),
+        preview: preview(alternative, reason, sketchOf(alternative)),
       };
     });
+    if (slot) {
+      options.push({
+        id: INVESTIGATE_FIRST_ID,
+        label: INVESTIGATE_FIRST_LABEL,
+        description: INVESTIGATE_DESCRIPTION,
+        recommended: false,
+        preview: INVESTIGATE_DESCRIPTION,
+      });
+    }
     options.push({
       id: MORE_DETAILS_ID,
       label: MORE_DETAILS_LABEL,
@@ -507,6 +554,7 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     details: 'option',
     more_details,
     question_id: `${QUESTION_PREFIX}${area.id}`,
+    ...sketchKeys(added),
     errors: [],
     warnings: [],
   };
@@ -517,7 +565,8 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
  * question carries as `details`. Markdown, blocks apart by a blank line, never
  * clipped: the area, its question, why and dependencies; each alternative in
  * rank order with its description, pros and cons; then the recommendation, and
- * last the opt-in's lines as a block of their own when `added` holds them.
+ * last the area's sketches and gallery as a block of their own when `added`
+ * holds any.
  */
 export function areaDetails(area, areas, added = null) {
   const recommended = recommendedOf(area);
@@ -533,7 +582,8 @@ export function areaDetails(area, areas, added = null) {
     ].join('\n\n'));
   }
   if (recommended) blocks.push(`${RECOMMENDED_LABEL} ${recommended.title}${DASH}${area.recommendation.reason}`);
-  if (added) blocks.push(added.join('\n'));
+  const sketches = sketchBlock(added);
+  if (sketches) blocks.push(sketches);
   return blocks.join('\n\n');
 }
 
@@ -542,8 +592,10 @@ export function areaDetails(area, areas, added = null) {
  * no More details), the recommended first and marked, with the descriptions
  * the `rich` profile shows. No `default` — the set check fills it from the
  * recommendation — and no `triage`, which the verb adds from the policy. With
- * `added`, the opt-in's lines end `why` and the write-up, and `allow_other` is
- * written out, since an investigation comes back as the operator's own words.
+ * `added`, the options end with "Investigate first", `sketches` and `gallery`
+ * carry what was found, and `allow_other` is written out, since what to check,
+ * or an approach not listed, comes back as the operator's own words. `why` is
+ * the area's own either way.
  */
 export function areaEntry(area, areas, added = null) {
   const recommended = recommendedOf(area);
@@ -553,11 +605,15 @@ export function areaEntry(area, areas, added = null) {
     id: `${QUESTION_PREFIX}${area.id}`,
     header: clipHeader(area.area),
     question: `${area.area}${AREA_SEPARATOR}${area.question}`,
-    why: added ? [why, ...added].join('\n') : why,
+    why,
     ...(added ? { allow_other: true } : {}),
-    options: ordered(area).map(alternative => (alternative === recommended
-      ? { id: alternative.id, label: alternative.title, description: area.recommendation.reason, recommended: true }
-      : { id: alternative.id, label: alternative.title, description: proCon(alternative) })),
+    options: [
+      ...ordered(area).map(alternative => (alternative === recommended
+        ? { id: alternative.id, label: alternative.title, description: area.recommendation.reason, recommended: true }
+        : { id: alternative.id, label: alternative.title, description: proCon(alternative) })),
+      ...(added ? [{ id: INVESTIGATE_FIRST_ID, label: INVESTIGATE_FIRST_LABEL, description: INVESTIGATE_DESCRIPTION }] : []),
+    ],
+    ...sketchKeys(added),
     details: areaDetails(area, areas, added),
   };
 }

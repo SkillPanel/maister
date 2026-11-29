@@ -1254,6 +1254,10 @@
               "required": false,
               "type": "array"
             },
+            "gallery": {
+              "required": false,
+              "type": "string"
+            },
             "id": {
               "required": true,
               "type": "string"
@@ -1324,6 +1328,27 @@
             "question": {
               "required": true,
               "type": "string"
+            },
+            "sketches": {
+              "items": {
+                "keys": {
+                  "option": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "path": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "section": {
+                    "required": false,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
             }
           },
           "type": "object"

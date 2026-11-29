@@ -231,3 +231,83 @@ test('cites: gate-brief drops a cite that is not the shape or names nothing, wit
   assert.equal(Object.hasOwn(JSON.parse(none.stdout).questions[0], 'cites'), false, 'a list left empty is no key');
   assert.equal(checkSet({ questions: [{ ...question('storage'), cites: 'anything' }] }).ok, true, 'the set carries cites as written; the brief judges them');
 });
+
+// A question may carry sketches of its options and the gallery that shows
+// them together: the data a picture travels as, so that no path sits in the
+// question's text. Checked against the disk like a cite, and each sketch
+// against its question's options.
+
+test('sketches: gate-brief keeps a sketch of an option that is on disk and the gallery, on the request and its checkpoint', t => {
+  const run = running(t);
+  onDisk(run.dir, 'analysis/mockups/storage-a.html');
+  onDisk(run.dir, 'analysis/mockups/ascii-mockups.md');
+  onDisk(run.dir, 'analysis/mockups/versions/v001/index.html');
+  const result = requested(run, { questions: [{
+    ...question('storage', undefined),
+    sketches: [
+      { option: 'a', path: 'analysis/mockups/storage-a.html' },
+      { option: 'b', path: `${TASK}/analysis/mockups/ascii-mockups.md`, section: 'storage-b' },
+      { option: 'a', path: 'analysis/mockups/storage-a.html' },
+    ],
+    gallery: 'analysis/mockups/versions/v001/index.html',
+  }, question('access', undefined)] });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  const request = JSON.parse(result.stdout);
+  const sketches = [
+    { option: 'a', path: `${TASK}/analysis/mockups/storage-a.html` },
+    { option: 'b', path: `${TASK}/analysis/mockups/ascii-mockups.md`, section: 'storage-b' },
+  ];
+  for (const [first, second] of [request.questions, request.context.checkpoint.questions]) {
+    assert.deepEqual(first.sketches, sketches, 'repository-relative, each once, in the order given');
+    assert.equal(first.gallery, `${TASK}/analysis/mockups/versions/v001/index.html`);
+    assert.equal(Object.hasOwn(second, 'sketches'), false, 'a question that names none carries no key');
+    assert.equal(Object.hasOwn(second, 'gallery'), false);
+  }
+  assert.equal(Object.hasOwn(request, 'sketches'), false, 'the top level repeats the first question without its sketches');
+});
+
+test('sketches: gate-brief drops a sketch that is not the shape, names no option or names nothing on disk, with a warning, and asks the question', t => {
+  const run = running(t);
+  onDisk(run.dir, 'analysis/mockups/storage-a.html');
+  const outside = path.join(path.dirname(run.root), 'secret.html');
+  const result = requested(run, { questions: [{
+    ...question('storage', undefined),
+    sketches: [
+      { option: 'a', path: 'analysis/mockups/storage-a.html' },
+      { option: 'c', path: 'analysis/mockups/storage-a.html' },
+      { option: 'b', path: 'analysis/mockups/storage-b.html' },
+      { option: 'b', path: 'analysis/mockups/storage-a.html', section: '#b' },
+      { option: 'b', path: 'analysis/mockups/storage-a.html', title: 'B' },
+      { path: 'analysis/mockups/storage-a.html' },
+      'analysis/mockups/storage-a.html',
+      { option: 'b', path: outside },
+    ],
+    gallery: 'analysis/mockups/versions/v001/index.html',
+  }] });
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.stderr.trimEnd().split('\n'), [
+    'warning: question-sketch-dropped:storage:analysis/mockups/storage-a.html:unknown-option',
+    'warning: question-sketch-dropped:storage:analysis/mockups/storage-b.html:missing',
+    'warning: question-sketch-dropped:storage:analysis/mockups/storage-a.html:not-a-sketch',
+    'warning: question-sketch-dropped:storage:analysis/mockups/storage-a.html:not-a-sketch',
+    'warning: question-sketch-dropped:storage:analysis/mockups/storage-a.html:not-a-sketch',
+    'warning: question-sketch-dropped:storage:"analysis/mockups/storage-a.html":not-a-sketch',
+    `warning: question-sketch-dropped:storage:${outside}:absolute`,
+    'warning: question-sketch-dropped:storage:analysis/mockups/versions/v001/index.html:missing',
+  ]);
+  const [asked] = JSON.parse(result.stdout).questions;
+  assert.deepEqual(asked.sketches, [{ option: 'a', path: `${TASK}/analysis/mockups/storage-a.html` }]);
+  assert.equal(Object.hasOwn(asked, 'gallery'), false);
+
+  const none = requested(run, { questions: [{ ...question('storage', undefined), sketches: 'anything', gallery: ['a'] }] });
+  assert.equal(none.code, 0, none.stderr);
+  assert.deepEqual(none.stderr.trimEnd().split('\n'), [
+    'warning: question-sketch-dropped:storage:"anything":not-a-sketch',
+    'warning: question-sketch-dropped:storage:["a"]:not-a-path',
+  ]);
+  const [bare] = JSON.parse(none.stdout).questions;
+  assert.equal(Object.hasOwn(bare, 'sketches'), false, 'a list left empty is no key');
+  assert.equal(Object.hasOwn(bare, 'gallery'), false);
+  assert.equal(checkSet({ questions: [{ ...question('storage'), sketches: 'anything', gallery: 3 }] }).ok, true, 'the set carries them as written; the brief judges them');
+});

@@ -97,6 +97,7 @@ validate:
 	    why = ""; \
 	    if (v ~ /[*`]/) why = "markdown, which a plain picker shows as typed"; \
 	    else if (v ~ /[?:.]$$/) why = "trailing punctuation, which a form title doubles"; \
+	    else if (v ~ /\//) why = "a slash, which reads as a path or a command; say it in words"; \
 	    else if (v ~ /(^|[[:space:]])Spec([[:space:]]|$$)/ && sec != "headers") why = "an abbreviation; spell it out"; \
 	    else { n = split(v, w, /[[:space:]]+/); for (i = 2; i <= n; i++) if (w[i] ~ /^[A-Z][a-z]/) why = "title case at \"" w[i] "\"; write sentence case"; } \
 	    if (why != "") { print "FAIL: " FILENAME ": " sec ": \"" v "\" has " why; bad = 1 } \
