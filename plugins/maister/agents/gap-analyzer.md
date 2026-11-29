@@ -262,7 +262,7 @@ When `missing_touchpoints` is non-empty:
 
 **DO NOT just "document" high-value touchpoints. Add whether to include them to `decisions_needed`.**
 
-The orchestrator asks the user about ALL items in `decisions_needed.critical` and `decisions_needed.important`, so write each with the context the question needs — what was found, the options and the recommended one with its reason. If an issue matters, put it in one of those arrays.
+The orchestrator asks the user about ALL items in `decisions_needed.critical` and `decisions_needed.important`, so write each with the context the question needs — what was found, the options and the recommended one with its reason — and with no file path, command or way to answer in an issue or an option unless the file is itself what is decided (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A question says what is decided*). If an issue matters, put it in one of those arrays.
 
 Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each item before it goes in: a fact the analysis found is stated in the report, not asked, and a choice is never written up as a fact.
 

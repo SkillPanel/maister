@@ -565,8 +565,8 @@ verification plan in a few lines: what always runs, and exactly when the test
 suite runs: it already passed during implementation, so the first verification
 pass runs only the other checks, and the suite runs again on every pass after a
 fix changes code — "Test suite: passed in implementation (40 of 40); runs again
-after any fix". One line says the browser checks are decided at the verification
-gate. The recommended option is the seed `gap-analysis` wrote to
+after any fix". One line says the browser checks are decided when verification
+is approved. The recommended option is the seed `gap-analysis` wrote to
 `orchestrator.options.user_docs_enabled` — on when it is true, off when it is
 false or absent — and carries `recommended: true`, its description giving the
 reason ("The change adds public API, so a usage guide helps"). Its answer is this node's
