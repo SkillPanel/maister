@@ -421,14 +421,18 @@ test('findings-merge: a tests-only re-check whose only failures fail on the base
   assert.deepEqual(report.failures, { introduced: { checks: [], tests: 0 }, on_base: { checks: [], tests: 1 } });
 });
 
-test('findings-merge: a severity outside the scale is mapped with a warning, a bad file is skipped, the finding-brief list is never read', t => {
+test('findings-merge: a severity outside the scale is mapped with a warning, a bad file is skipped, the finding-brief lists are never read', t => {
   const run = project(t);
   put(run, 'review-brief-1.json', { cycle: 1, mode: 'full' });
   put(run, 'reality-findings.json', full('reality', 1, [finding('ra-1', 'High', 'delivery', null, 'Story retry is not reachable')]));
   put(run, 'completeness-findings.json', '{ not json');
-  put(run, 'verification-findings.json', { findings: [{ id: 'x', severity: 'critical', title: 'a decision list', evidence: '', options: [], recommended: null, reason: '' }] });
+  const list = { findings: [{ id: 'x', severity: 'critical', title: 'a decision list', evidence: '', options: [], recommended: null, reason: '' }] };
+  put(run, 'verification-findings.json', list);
+  put(run, 'spec-audit-findings.json', list);
+  put(run, 'issue-resolution-findings.json', list);
   const { code, stderr, report } = merge(run);
   assert.equal(code, 0);
+  assert.doesNotMatch(stderr, /spec-audit-findings|issue-resolution-findings/);
   assert.match(stderr, /^warning: findings-merge-severity: reality's "Story retry is not reachable" says "High"; read as warning$/m);
   assert.match(stderr, /^warning: findings-merge-file-invalid: verification\/completeness-findings\.json /m);
   assert.doesNotMatch(stderr, /verification-findings/);

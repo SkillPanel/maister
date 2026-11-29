@@ -3920,6 +3920,17 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           + 'cut at a sentence; a headline is one sentence');
       }
     }
+    // An artifact's role only decides whether the file is offered for review,
+    // so a role no reader knows is dropped with a note rather than refusing
+    // the write: the artifact stays listed, read as having no role.
+    if (Array.isArray(entry.artifacts)) {
+      entry.artifacts.forEach((artifact, index) => {
+        if (!isPlainObject(artifact) || !Object.hasOwn(artifact, 'role') || artifact.role === null || ARTIFACT_ROLES.includes(artifact.role)) return;
+        classing?.notes.push(`dropped the role ${JSON.stringify(artifact.role)} of node_summaries.${key}.artifacts[${index}], `
+          + `which is not one of ${ARTIFACT_ROLES.join(', ')}; the artifact is listed with no role`);
+        delete artifact.role;
+      });
+    }
     assertItems(`node_summaries.${key}`, entry);
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
       recorded ??= recordedNodes(doc);
@@ -4137,13 +4148,6 @@ function assertItems(at, entry) {
     areas.forEach((area, index) => {
       if (!isPlainObject(area) || typeof area.area !== 'string' || area.area.trim() === '') {
         refuse(`decision_areas[${index}]`, area, 'an {area, alternatives_count, chosen_approach} map naming its area');
-      }
-    });
-  }
-  if (Array.isArray(entry.artifacts)) {
-    entry.artifacts.forEach((artifact, index) => {
-      if (isPlainObject(artifact) && Object.hasOwn(artifact, 'role') && artifact.role !== null && !ARTIFACT_ROLES.includes(artifact.role)) {
-        refuse(`artifacts[${index}].role`, artifact.role, `one of ${ARTIFACT_ROLES.join(', ')}`);
       }
     });
   }

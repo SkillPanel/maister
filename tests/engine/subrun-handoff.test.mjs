@@ -476,3 +476,47 @@ test('after a revise, a skip the hand-off writes drops the node\'s earlier summa
   assert.equal(state.workflow.nodes.remedy.status, 'skipped');
   assert.equal(Object.hasOwn(state.node_summaries, 'remedy'), false);
 });
+
+test('a built-in child as shipped prints none of its author warnings at its start; a project child keeps its own', t => {
+  // The built-in research declares a free-text value, which validation warns
+  // about for an author; a run that only starts it has no author to tell.
+  const run = scratch(t, { type: 'research-parent', name: '2026-01-05-research-parent' });
+  const home = path.join(run.root, '.maister', 'workflows');
+  fs.mkdirSync(home, { recursive: true });
+  const file = path.join(home, 'research-parent.yml');
+  fs.writeFileSync(file, [
+    'name: research-parent',
+    'version: 1',
+    'description: "Takes a topic in and researches it through the built-in research workflow."',
+    'inputs:',
+    '  topic: {type: string, required: true}',
+    'nodes:',
+    '  intake:',
+    '    uses: direct:intake',
+    '    needs: []',
+    '  study:',
+    '    uses: workflow:research',
+    '    needs: [intake]',
+    '    with:',
+    '      question: "${inputs.topic}"',
+    '      findings_only: true',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(home, 'research-parent.md'), '# Research parent — node prose\n\n## `intake`\n\nRead the topic in.\n');
+  freeze(run, { definition: file, task: { title: 'Research parent', description: 'Where is the store kept?' }, inputs: { topic: 'Where is the store kept?' } });
+  write(run, { nodes: { intake: { status: 'completed' } }, node_summaries: { intake: { summary: 'Took the topic in.' } } });
+  const builtin = handoff(run, 'study');
+  assert.equal(builtin.code, 0, builtin.stdout + builtin.stderr);
+  assert.match(closing(builtin), /^started: study run=/);
+  assert.doesNotMatch(builtin.stdout + builtin.stderr, /child definition research:|undecidable-value-type/);
+
+  const authored = parent(t);
+  const child = path.join(authored.root, '.maister', 'workflows', 'handoff-child.yml');
+  const text = fs.readFileSync(child, 'utf8');
+  const edited = text.replace('        blocking: bool\n', '        blocking: bool\n        gist: string\n');
+  assert.notEqual(edited, text);
+  fs.writeFileSync(child, edited);
+  const project = handoff(authored, 'first');
+  assert.equal(project.code, 0, project.stdout + project.stderr);
+  assert.match(project.stdout + project.stderr, /child definition handoff-child: undecidable-value-type:nodes\.probe\.outputs\.values\.gist/);
+});
