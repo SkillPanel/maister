@@ -299,9 +299,18 @@ test('autopilot (variant): a checkpoint a person answered but the write carries 
   assert.equal(flat.code, 1, flat.stdout + flat.stderr);
   assert.match(flat.stderr, /^state-summary-item-invalid: /m);
   assert.doesNotMatch(flat.stderr, /state-answer-needs-person|Stop here/);
-  assert.ok(flat.stderr.includes('{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "<chosen id>"}]}}}'), flat.stderr);
+  // The refusal spells the write in shape, with the option the flat answer named.
+  assert.ok(flat.stderr.includes('{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "publish-draft"}]}}}'), flat.stderr);
   assert.equal(fs.readFileSync(runDir.state, 'utf8'), before, 'nothing is written');
   assert.equal(fs.existsSync(path.join(runDir.dir, NOTE)), true, 'the person\'s note stays for the write in shape');
+
+  // The answer left out altogether is the same fault, and names no option.
+  const bare = writeVia(variantEngine(), runDir, { nodes: { 'review-approval': { status: 'completed' } } });
+  assert.equal(bare.code, 1, bare.stdout + bare.stderr);
+  assert.match(bare.stderr, /^state-summary-item-invalid: this write records review-approval completed with no answer/m);
+  assert.doesNotMatch(bare.stderr, /state-answer-needs-person|Stop here/);
+  assert.ok(bare.stderr.includes('{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "<chosen id>"}]}}}'), bare.stderr);
+  assert.equal(fs.readFileSync(runDir.state, 'utf8'), before, 'nothing is written');
 
   // Sent again in shape, the answer is the person's.
   wrote(variantEngine(), runDir, CONTINUE);
