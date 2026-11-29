@@ -6,12 +6,13 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 import {
-  ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, maskRoot, delegating, prerequisites, reach, readState, run as runScript, scratch, scratchPlugin, verb, write,
+  ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, maskRoot, delegating, prerequisites, reach, readState, run as runScript, scratch, scratchPlugin, variantRoot, verb, write,
 } from '../helpers.mjs';
 import {
   FIXED_LABELS, areaDetails, areaEntry, areaPicker, loadAreas,
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { areaBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/area-brief.mjs';
+import { QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 import { PREVIEW_BUDGET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { HEADER_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 
@@ -704,6 +705,14 @@ test('area-brief --ask: the call alone, built from the plain picker — every al
   const details = brief(run, ['--area=storage', '--ask', '--details']);
   assert.equal(details.stdout.trimEnd(), plain.more_details.trimEnd());
   assert.equal(fs.readFileSync(record, 'utf8'), asked.stdout);
+  // The Copilot build prints the call below the question line a gate's brief
+  // carries; the record and the write-up hold no line.
+  const viaVariant = flags => runScript(path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), ['area-brief', `--state=${run.state}`, `--node=${run.node}`, ...flags]);
+  const variant = viaVariant(['--area=storage', '--ask']);
+  assert.equal(variant.code, 0, variant.stderr);
+  assert.equal(variant.stdout, `${QUESTION_LINE.copilot}\n\n${asked.stdout}`);
+  assert.equal(fs.readFileSync(record, 'utf8'), asked.stdout);
+  assert.equal(viaVariant(['--area=storage', '--ask', '--details']).stdout, details.stdout);
   // Control: --ask takes no --json, and --details needs --ask.
   assert.equal(brief(run, ['--area=storage', '--ask', '--json']).code, 2);
   assert.equal(brief(run, ['--area=storage', '--details']).code, 2);

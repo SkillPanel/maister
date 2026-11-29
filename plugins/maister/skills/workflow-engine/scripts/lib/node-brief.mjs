@@ -187,7 +187,7 @@ import { CLASSES, ceilingOf, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
-import { recordAsk } from './ask-record.mjs';
+import { QUESTION_LINE, recordAsk } from './ask-record.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -600,15 +600,8 @@ export const FOLDED_QUESTION = { claude: true, copilot: true };
 /** The `rules:` pointer the `gate-brief --json` result carries, as the entry script spells it. */
 const GATE_BRIEF_RULES = `${GATES_FILE} § Before every gate — the gate brief`;
 
-/**
- * The `question:` line each host's brief prints above its question. Copilot's
- * names the schema keys a session left out of its first call, and its hook is
- * only the safety net.
- */
-export const QUESTION_LINE = {
-  claude: 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
-  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
-};
+/** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
+export { QUESTION_LINE };
 
 /**
  * The lines a gate's call takes, and the question printed last: `{lines,
@@ -1119,7 +1112,7 @@ const QUESTION_READER = 'question-reader';
  */
 function askWithLine(state, runDir, node) {
   const patch = quoted(path.join(runDir, '.state-patch.json'));
-  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass its output to the question tool unchanged — never compose the form yourself`;
+  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }
 
 /**

@@ -297,7 +297,8 @@ question, multi_select, options}`, its `options` empty when there are fewer than
 suggestions, its question then asking for the note typed.
 
 `--ask` prints the `plain` profile's `form` alone, as JSON — the arguments of a message-and-form
-question tool's call and nothing else, so the whole output is the call. With `--note=<revise
+question tool's call and nothing else, so the JSON is the whole call; the Copilot build prints
+it below the brief's `question:` line and a blank line. With `--note=<revise
 option>` it prints that revise's note question the same way, one property `note`: an array of
 the suggestions, each its note as value and title, or text when there are fewer than two.
 `--details` stands alone: it prints `more_details` as plain text, writes no `.ask.json` and
@@ -354,12 +355,13 @@ questions.
    > before it one line at most? If not, STOP and fix the call. Then ask.
 <!-- /rich-picker -->
 <!-- plain-picker
-   The question tool takes a message and a form, and `gate-brief --ask` prints its call and
-   nothing else: the whole output is the call's arguments — the question whole as the
-   `message`, and one property, `decision`, whose choices are the options in order, each
-   option's id as the value and its label as the title, the recommended one first, reading
-   `(Recommended)`, and the default, More details last. **Pass the output as the arguments,
-   unchanged.** There is nothing else to build it from: never run `gate-brief --json` for a gate
+   The question tool takes a message and a form, and `gate-brief --ask` prints its call as
+   JSON, below a `question:` line: the JSON is the call's arguments, whole — the question
+   whole as the `message`, and one property, `decision`, whose choices are the options in
+   order, each option's id as the value and its label as the title, the recommended one first,
+   reading `(Recommended)`, and the default, More details last. **Pass the JSON as the
+   arguments, unchanged, its `requestedSchema` with `type` and `required` included.** There is
+   nothing else to build it from: never run `gate-brief --json` for a gate
    asked in session, never turn the choices into a bare list of ids, never drop More details,
    and never reword, shorten or move the message. Read the whole output, never through `head`,
    `tail` or a script that picks fields out of it. A revise's note is asked after the revise is
@@ -370,9 +372,9 @@ questions.
    a reason to send less — a question asked again without a new `--ask` is shown as you wrote it.
 
    > **SELF-CHECK before the `AskUserQuestion` call** (the gate SELF-CHECK): are the arguments
-   > exactly the `--ask` output — every choice with its title, `(Recommended)` on one, More
+   > exactly the JSON `--ask` printed — every choice with its title, `(Recommended)` on one, More
    > details last? Is what you wrote before it one line at most? If you rebuilt, shortened,
-   > reworded or added to it, STOP and pass the output as given. Then ask.
+   > reworded or added to it, STOP and pass the JSON as given. Then ask.
 -->
 
    Where the picker has no header or no description, leave them out; the labels still carry the
@@ -768,8 +770,8 @@ then any text typed through Other. When `note_question.options` is empty, ask it
 text, verbatim, and the reply is the note — a reply of "yes" sends the one suggestion's `note`.
 <!-- /rich-picker -->
 <!-- plain-picker
-`gate-brief --ask --note=<the revise option>` prints that question's call: pass its whole output
-as the arguments, unchanged, as at the gate. Its one property, `note`, offers the suggestions,
+`gate-brief --ask --note=<the revise option>` prints that question's call: pass the JSON it prints
+as the arguments, whole and unchanged, as at the gate. Its one property, `note`, offers the suggestions,
 any of them, none recommended; the note is the chosen values joined by `; `, then any text typed
 through Other. With fewer than two suggestions the property is text, and the reply is the note —
 a reply of "yes" sends the one suggestion the question names.
