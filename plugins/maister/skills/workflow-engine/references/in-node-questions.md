@@ -157,8 +157,9 @@ The question tool takes a message and a form, and the engine builds the call: ne
 form by hand, except a free-text property a node's own section names beside a set. Write the questions as a question set — `{ask?, headline?, questions: [...]}`,
 each question with the fields *When a question suspends* lists, every option with its `id`,
 its `label` and its `description` — to `<run>/.state-patch.json`, then run `gate-brief
---state=<state> --node=<the asking node> --ask --patch-file=<run>/.state-patch.json`. Its whole
-output is the call's arguments: pass it unchanged. It holds every question of the set as one
+--state=<state> --node=<the asking node> --ask --patch-file=<run>/.state-patch.json`. It prints
+the call's arguments as JSON, below a `question:` line: pass the JSON whole and unchanged, its
+`requestedSchema` with `type` and `required` included. It holds every question of the set as one
 form, a property per question keyed by the question's id, and it carries what the tool would
 otherwise hide: each option's description, the question's `why` and the recommendation ride in
 the property's description, and the recommended option's title reads `(Recommended)`. The
@@ -234,7 +235,8 @@ under the printed `question_id`, `convergence-decisions-<area id>`. On More deta
 node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<run>/orchestrator-state.yml --node=<the convergence node> --area=<area id> --ask
 ```
 
-Its whole output is the question tool's arguments: pass it unchanged, never rebuilt, and
+It prints the question tool's arguments as JSON, below a `question:` line: pass the JSON whole
+and unchanged, its `requestedSchema` with `type` and `required` included, never rebuilt, and
 record the answer under `convergence-decisions-<area id>`. On More details, run the same
 command with `--details` added, print its output as given, then ask the same area again with
 the same arguments; nothing is recorded.

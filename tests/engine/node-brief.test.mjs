@@ -686,7 +686,7 @@ test('node-brief: asked in session on Copilot, a step that asks names the questi
   const patch = path.join(dev.dir, '.state-patch.json');
   const askWith = node => 'ask with: write each question set to ' + patch + ' as the in-node questions reference shapes it, then run node '
     + copilotEngine + ' gate-brief --state=' + path.resolve(dev.state) + ' --node=' + node + ' --ask --patch-file=' + patch
-    + ' and pass its output to the question tool unchanged — never compose the form yourself';
+    + ' and pass the question it prints to the question tool whole, its requestedSchema\'s type and required included — never compose the form yourself';
 
   for (const node of ['gap-analysis', 'verification-options']) {
     const lines = nodeBrief(dev.state, node, copilotEngine).stdout.split('\n');
@@ -1194,7 +1194,10 @@ function verbQuestion(engine, state, node, host) {
   if (host === 'copilot') {
     const asked = run(engine, ['gate-brief', `--state=${state}`, `--node=${node}`, '--ask']);
     assert.equal(asked.code, 0, asked.stderr);
-    return asked.stdout;
+    // The verb prints the brief's own question line above its call; the block is the call.
+    const opening = `${QUESTION_LINES.copilot}\n\n`;
+    assert.ok(asked.stdout.startsWith(opening), asked.stdout);
+    return asked.stdout.slice(opening.length);
   }
   const json = run(engine, ['gate-brief', `--state=${state}`, `--node=${node}`, '--json', '--picker=rich']);
   assert.equal(json.code, 0, json.stderr);

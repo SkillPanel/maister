@@ -103,8 +103,9 @@
  *                  opened by a line asking for the note when --reask names
  *                  the revise answered without one; --oneline the
  *                  one-line fallback a request's summary carries; --ask the
- *                  labels-only question tool's call arguments as JSON and
- *                  nothing else — the gate's, a revise's note question's
+ *                  labels-only question tool's call arguments as JSON, on
+ *                  Copilot below the brief's `question:` line, and nothing
+ *                  else — the gate's, a revise's note question's
  *                  under --note, a question set's under --patch-file (the
  *                  file then deleted) — or the full brief under --details — reads
  *                  the run, and writes only its display/next.json, the panel
@@ -266,7 +267,7 @@ import { isNewerVersion, readDefinition } from './lib/definition.mjs';
 // Shared with the session-start hook, which warns on the same detection, so it
 // sits at the plugin root beside `canonical.mjs` rather than in this skill.
 import { findEditionCollision } from '../../../lib/editions.mjs';
-import { recordAsk } from './lib/ask-record.mjs';
+import { printedAsk, recordAsk } from './lib/ask-record.mjs';
 // Shared with the umbrella runtime's `--input-file`: one rule for a document
 // read from a fixed file instead of stdin.
 import { anchoredFile, consume as consumeFile, readFileText } from '../../../lib/input-file.mjs';
@@ -1622,8 +1623,9 @@ const GATE_BRIEF_FORMS = ['oneline', 'json', 'checkpoint', 'request', 'ask'];
 /**
  * `gate-brief --ask`: the question tool's call arguments as JSON — the gate's
  * form, the form of a chosen revise's note question under `--note`, or a
- * question set's form under `--patch-file` — and nothing else on stdout, so
- * the whole output is the call. Every time a session was handed the call
+ * question set's form under `--patch-file` — and nothing else on stdout but
+ * the `question:` line Copilot's build prints above it (`printedAsk`), so the
+ * JSON is the whole call. Every time a session was handed the call
  * beside the parts it is built from, it rebuilt the call from the parts and
  * dropped the labels, the recommendation and More details on the way. Under
  * `--details` the full brief, as text, which the session writes out when More
@@ -1652,10 +1654,13 @@ function printAsk(flags, result, noteForm) {
 /**
  * The question tool's call, as `--ask` prints it, and its record beside the
  * run's state (`lib/ask-record.mjs` writes it and retires the previous note).
+ * On Copilot the call is printed below the `question:` line a gate's brief
+ * carries: a session handed the JSON alone left `type` and `required` out of
+ * its first call. The record holds the call alone.
  */
 function printCall(flags, call) {
   const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call });
-  process.stdout.write(text);
+  process.stdout.write(printedAsk(text));
   return EXIT.OK;
 }
 
