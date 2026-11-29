@@ -95,6 +95,17 @@ inputs:
   # and opens one pull request from it when it finishes. Off unless asked for.
   publish: {type: bool, required: false, default: false}
 
+# What a run exposes by name to whoever reads its outputs. Every entry names an
+# output some node already declares, so a key that stops resolving fails
+# validation rather than a run. The last two belong to the browser checks, which
+# a guard may skip: such an entry is simply absent. `screenshots` is a folder.
+outputs:
+  artifacts:
+    work_log: implementation.artifacts.work_log
+    verification_report: verification.artifacts.report
+    e2e_report: e2e-verification.artifacts.e2e
+    screenshots: e2e-verification.artifacts.screenshots
+
 # What the dashboard draws beside each node. Definition data rather than graph
 # data: the block sits outside `nodes:` and outside the hashed envelope, so
 # adding or correcting a hint moves no `graph_hash` and drifts no frozen chain.
@@ -259,7 +270,9 @@ brief:
         "no": continue-past-verification
   e2e-verification:
     absent:
+      e2e: "No browser tool in the session, so the checks did not run."
       fidelity: "No design index, so no mockups to compare against."
+      screenshots: "No browser tool in the session, so the checks did not run."
   finalization:
     absent:
       explainer: "HTML output is off for this run, the project's config turns this explainer off, or the explainer writer failed twice; the step's summary says which."
@@ -526,6 +539,9 @@ nodes:
       artifacts:
         e2e: verification/e2e-verification-report.md
         fidelity: verification/visual-fidelity.md
+        # The folder every capture lands in; the mockup captures the fidelity
+        # comparison takes sit in `mockups/` inside it.
+        screenshots: verification/screenshots
 
   e2e-approval:
     type: gate

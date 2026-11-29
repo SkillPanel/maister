@@ -139,9 +139,20 @@ Artifact paths are relative to the run's task directory.
 | `tdd-green` | `green_gate`: `implementation/tdd-green-gate.md` |  |
 | `verification-options` |  | `user_docs_enabled` (bool) |
 | `verification` | `report`: `verification/implementation-verification.md` |  |
-| `e2e-verification` | `e2e`: `verification/e2e-verification-report.md`<br>`fidelity`: `verification/visual-fidelity.md` |  |
+| `e2e-verification` | `e2e`: `verification/e2e-verification-report.md`<br>`fidelity`: `verification/visual-fidelity.md`<br>`screenshots`: `verification/screenshots` |  |
 | `user-docs` | `guide`: `documentation/user-guide.md` |  |
 | `finalization` | `explainer`: `verification/change-explainer.html` |  |
+
+### What a run hands back
+
+What a parent run, or a workflow that starts this one, can read once it ends.
+
+| Output | Kind | From |
+|---|---|---|
+| `work_log` | artifact | `implementation.artifacts.work_log` |
+| `verification_report` | artifact | `verification.artifacts.report` |
+| `e2e_report` | artifact | `e2e-verification.artifacts.e2e` |
+| `screenshots` | artifact | `e2e-verification.artifacts.screenshots` |
 
 ## research
 
@@ -309,6 +320,15 @@ Artifact paths are relative to the run's task directory.
 | `verification` | `report`: `verification/implementation-verification.md` |  |
 | `finalization` | `explainer`: `verification/performance-explainer.html` |  |
 
+### What a run hands back
+
+What a parent run, or a workflow that starts this one, can read once it ends.
+
+| Output | Kind | From |
+|---|---|---|
+| `work_log` | artifact | `implementation.artifacts.work_log` |
+| `verification_report` | artifact | `verification.artifacts.report` |
+
 ## migration
 
 Moves code from one technology, platform or architecture pattern to another: it analyses the current state, plans an incremental migration with a rollback path, implements it and verifies compatibility. Use it for a framework or library upgrade, a platform change, a data or schema migration, or a move to a new architectural pattern.
@@ -393,6 +413,15 @@ Artifact paths are relative to the run's task directory.
 | `execution` | `work_log`: `implementation/work-log.md` |  |
 | `verification` | `compatibility`: `verification/compatibility-test-results.md`<br>`report`: `verification/implementation-verification.md` | `issues_to_resolve` (bool) |
 | `documentation` | `guide`: `documentation/migration-guide.md` |  |
+
+### What a run hands back
+
+What a parent run, or a workflow that starts this one, can read once it ends.
+
+| Output | Kind | From |
+|---|---|---|
+| `work_log` | artifact | `execution.artifacts.work_log` |
+| `verification_report` | artifact | `verification.artifacts.report` |
 
 ## product-design
 
