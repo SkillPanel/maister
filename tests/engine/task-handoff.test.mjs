@@ -16,10 +16,9 @@ const WORKFLOWS = ['development', 'research', 'performance', 'migration', 'produ
 const HANDOFF = 'The description goes last, word for word as the person typed it, on the lines after a `task:` line: every line break, quote and backslash kept, never joined onto one line, reworded or put in quotes.';
 const FREEZE = "`task.title` and `task.description`, the description copied whole from the person's own words, each line break a `\\n` in the JSON;";
 const WORD_FOR_WORD = 'word for word';
-// The freeze is refused when a required input has no value, and the hand-off
-// passes the description only once, after its `task:` line: the engine's
-// freeze step says that same text is the definition's description input.
-const DESCRIPTION_INPUT = "The description a hand-off passes after `task:` also fills the definition's required description input — `task_description`, or research's `question` — with the same words as `task.description`;";
+// The freeze is refused when a required input has no value, so each hand-off
+// says the description it passes is also the definition's description input.
+const descriptionInput = name => `The description is also the definition's required \`${name === 'research' ? 'question' : 'task_description'}\` input, sent under the run's inputs in the same words.`;
 
 const flat = text => text.replace(/\s+/g, ' ');
 const read = (root, file) => flat(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -39,17 +38,17 @@ for (const [tree, root] of [['source', () => PLUGIN], ['Copilot build', variantR
     for (const name of WORKFLOWS) {
       const text = read(root(), `skills/${name}/SKILL.md`);
       assert.equal(text.split(HANDOFF).length - 1, 1, `${name}'s hand-off carries the word-for-word sentence once`);
+      assert.ok(text.includes(descriptionInput(name)), `${name}'s hand-off names the description as the definition's input`);
     }
   });
 
   test(`freeze (${tree}): the engine copies the description from the person's own words, each line break a \\n`, () => {
     const step = flat(section(fs.readFileSync(path.join(root(), 'skills/workflow-engine/SKILL.md'), 'utf8'), '### Step 4: Freeze the graph before executing anything'));
     assert.ok(step.includes(FREEZE), 'Step 4 names the description\'s source and how its line breaks go');
-    assert.ok(step.includes(DESCRIPTION_INPUT), 'Step 4 sends the description as the definition\'s description input too');
   });
 }
 
-test('freeze: each workflow a skill hands over requires the description input Step 4 names', () => {
+test('freeze: each workflow a skill hands over requires the description input its hand-off names', () => {
   for (const name of WORKFLOWS) {
     const definition = fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/workflows', `${name}.yml`), 'utf8');
     const input = name === 'research' ? 'question' : 'task_description';
