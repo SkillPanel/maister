@@ -1173,13 +1173,17 @@ for (const [name, treeOf] of CONTINUE_TREES) {
 
 const FOLD_TREES = [['source', 'claude', () => path.join(ROOT, 'plugins', 'maister')], ['variant', 'copilot', () => variantRoot()]];
 const engineOf = tree => path.join(tree, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs');
-const QUESTION_LINE = 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt';
+// Each host's line; Copilot's names the schema keys a session must keep.
+const QUESTION_LINES = {
+  claude: 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+};
 const UNBUILT = 'warning: node-brief-question-unbuilt: gate-brief-value-missing: the question could not be built; ask it with the ask it line';
 
 /** The three lines a folded gate prints in place of its `ask it:` line. */
 function foldedLines(state, node, host) {
   const target = `--state=${state} --node=${node}`;
-  return [QUESTION_LINE, `ask again: gate-brief ${target} ${host === 'copilot' ? '--ask' : '--json --picker=rich'}`, `details: gate-brief ${target} --details`];
+  return [QUESTION_LINES[host], `ask again: gate-brief ${target} ${host === 'copilot' ? '--ask' : '--json --picker=rich'}`, `details: gate-brief ${target} --details`];
 }
 
 /** The brief's last block: everything after its last blank line. */
@@ -1264,7 +1268,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const second = nodeBrief(due.state, 'review-approval', engine);
     assert.equal(second.code, 0, second.stderr);
     assert.equal(fromHeader(second.stdout).join('\n'), fromHeader(first.stdout).join('\n'));
-    assert.ok(second.stdout.split('\n').includes(QUESTION_LINE));
+    assert.ok(second.stdout.split('\n').includes(QUESTION_LINES[host]));
     if (host === 'copilot') {
       assert.equal(fs.readFileSync(record, 'utf8'), lastBlock(second.stdout), 'a fresh record');
       assert.equal(fs.existsSync(path.join(due.dir, '.ask.result.json')), false, 'the note is retired again');
@@ -1322,7 +1326,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     assert.equal(brief.code, 0, brief.stderr);
     assert.equal(brief.stderr, `${UNBUILT}\n`);
     assert.ok(brief.stdout.endsWith(`\n\nask it: gate-brief --state=${unread.state} --node=findings-approval ${host === 'copilot' ? '--ask' : '--json --picker=rich'}\n`), brief.stdout);
-    assert.ok(!brief.stdout.split('\n').includes(QUESTION_LINE));
+    assert.ok(!brief.stdout.split('\n').includes(QUESTION_LINES[host]));
     assert.equal(fs.existsSync(path.join(unread.dir, '.ask.json')), false);
     assert.equal(fs.existsSync(path.join(unread.dir, 'display', 'next.json')), false);
   });
@@ -1330,6 +1334,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
   test(`node-brief (${name}): one constant switches each host back — the exported foldedAsk gives the ask it line word for word where the host's entry is false`, async t => {
     const lib = await import(pathToFileURL(path.join(treeOf(), 'skills', 'workflow-engine', 'scripts', 'lib', 'node-brief.mjs')).href);
     assert.deepEqual(lib.FOLDED_QUESTION, { claude: true, copilot: true });
+    assert.deepEqual(lib.QUESTION_LINE, QUESTION_LINES, 'the Claude Code line is unchanged, and Copilot\'s names type and required');
     const early = skipGuardRun(t, false);
     // Today's line, as a gate that is not yet due prints it.
     const askIt = nodeBrief(early.state, 'findings-approval', engineOf(treeOf())).stdout.split('\n').find(line => line.startsWith('ask it: '));
@@ -1350,7 +1355,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const lines = brief.stdout.split('\n');
     const call = host === 'copilot' ? '--ask' : '--json --picker=rich';
     assert.ok(lines.includes(`ask it: gate-brief --state=${ended.state} --node=review-approval ${call}`), brief.stdout);
-    assert.ok(!lines.includes(QUESTION_LINE));
+    assert.ok(!lines.includes(QUESTION_LINES[host]));
     assert.equal(fs.existsSync(path.join(ended.dir, '.ask.json')), false, 'no question record');
     assert.equal(fs.existsSync(path.join(ended.dir, 'display', 'next.json')), false, 'no panel');
   });
