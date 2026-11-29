@@ -87,13 +87,13 @@ The brief, the screens and the delivery scope are reviewed once, together, with 
 
 ## Investigate First
 
-A person who cannot choose an area yet need not guess. Every decision area in `convergence` offers this: they say what to look at, the node checks it from the code or the docs, adds one line to the area's record and asks the same area again. It answers from what is already there, so it is a check and not a research phase, and the rounds of one attempt bound it.
+A person who cannot choose an area yet need not guess. Every decision area in `convergence` offers "Investigate first" as a choice of its own: the node checks what they name, or what the area leaves least certain when they name nothing, from the code or the docs, adds one line to the area's record and asks the same area again. It answers from what is already there, so it is a check and not a research phase, and the rounds of one attempt bound it. The question never says how to ask for it: the choice is there to take, and own words asking for something to be looked at are read the same way.
 
 <!-- rich-picker -->
-They type it in the question tool's free-text answer, starting with "Check", so it costs no option slot.
+It is an option when the area's alternatives leave a slot; otherwise the question's last line names it and it is taken by name.
 <!-- /rich-picker -->
 <!-- plain-picker
-They take the option "Investigate first" and fill in its "What to check", or answer in their own words starting with "Check".
+They take the option "Investigate first", and may fill in its "What to check".
 -->
 
 The workflow engine's `references/in-node-questions.md`, *Decision areas from the brainstorm*, states how the answer is read and recorded.
@@ -135,7 +135,7 @@ Structure: topical choices + escape hatches
 
 ### Universal Rules
 
-**Always leave an open-ended escape hatch**: the question tool's free-text answer covers cases where none of the structured options match the user's intent, so it costs no option slot; say in the question that the user can type their own answer when it matters. Without it, users feel trapped in a multiple-choice quiz.
+**Always leave an open-ended escape hatch**: the question tool's free-text answer covers cases where none of the structured options match the user's intent, so it costs no option slot. Without it, users feel trapped in a multiple-choice quiz. The question itself never says how to answer (the workflow engine's `references/in-node-questions.md`, *A question says what is decided*).
 
 **Never recommend a narrower task**: the recommended answer keeps every acceptance criterion and requirement the description states, and where an earlier checkpoint flagged a criterion as open to two readings, it is the reading that keeps the criterion whole. A narrower option may be offered, naming what it gives up, but is never marked recommended. The workflow engine's `references/in-node-questions.md` § *In-node questions* states the rule.
 

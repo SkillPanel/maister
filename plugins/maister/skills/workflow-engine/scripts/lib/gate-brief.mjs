@@ -134,7 +134,7 @@ import { ROUNDS_MAX, checkSet, questionCheckpoint, questionRequest, roundsAsked,
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
-import { checkCites, checkEvidence, citesKey, evidenceKey } from './evidence.mjs';
+import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectKey, subjectOf } from './gate-subject.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
@@ -633,17 +633,19 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   // Options of one question that open alike are asked as written, with a
   // warning: wording is guidance, never a refusal.
   const warnings = sharedOpenings(set.questions).map(message => ({ code: 'option-openings-shared', message }));
-  // Each question's evidence and cites checked against the disk: a path or a
-  // cite that cannot be kept is dropped with a warning, and never keeps the
-  // question from being asked.
+  // Each question's evidence, cites and sketches checked against the disk: a
+  // path, a cite or a sketch that cannot be kept is dropped with a warning,
+  // and never keeps the question from being asked.
   set = {
     ...set,
-    questions: set.questions.map(({ evidence: raw, cites: rawCites, ...question }) => {
+    questions: set.questions.map(({ evidence: raw, cites: rawCites, sketches: rawSketches, gallery: rawGallery, ...question }) => {
       const checked = checkEvidence(raw, { runDir, where: question.id });
       warnings.push(...checked.warnings.map(message => ({ code: 'question-evidence-dropped', message })));
       const cited = checkCites(rawCites, { runDir, where: question.id });
       warnings.push(...cited.warnings.map(message => ({ code: 'question-cite-dropped', message })));
-      return { ...question, ...evidenceKey(checked.paths), ...citesKey(cited.cites) };
+      const drawn = checkSketches(rawSketches, rawGallery, { runDir, where: question.id, options: question.options.map(option => option.id) });
+      warnings.push(...drawn.warnings.map(message => ({ code: 'question-sketch-dropped', message })));
+      return { ...question, ...evidenceKey(checked.paths), ...citesKey(cited.cites), ...sketchKeys(drawn) };
     }),
   };
   const { display } = current;

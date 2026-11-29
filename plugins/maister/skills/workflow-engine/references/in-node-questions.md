@@ -47,6 +47,23 @@ description says what choosing it does or costs; where the tool shows no option 
 that goes in the question, a line per option. Text printed before the picker may never reach
 the screen, so nothing the user needs may depend on it.
 
+**A question says what is decided, never how to answer or where a file is.** Whoever reads a
+question may not be at a terminal and has never seen the task folder. So the question, its
+header, its `why`, and every option's label and description leave three things out:
+
+- **No instruction for answering**: what to type, which word to start with. A way to answer is
+  an option of its own, named for what it does ("Investigate first"), and what you do when it is
+  taken belongs to the step's instructions, never to the label.
+- **No file path, link or command**, unless the file is itself what is decided: an issue's file
+  and line, a file to resolve, a document to add to. Where to look travels as data or as material:
+  `evidence`, `cites`, a decision area's `sketches`, a preview, More details.
+- **No workflow word**, by engine § *Speaking to the user*: a phase by its title, never an id, a
+  code or a state key.
+
+Two lines are the exception, and only in a terminal picker whose slots are full: the typed
+"details" (*More details*, below) and the line that names the options left out. Neither is ever
+part of a set that suspends.
+
 **Each option opens with what sets it apart.** An option's label, and its description when it
 has one, starts with the words that tell it from the question's other options, before any
 wording it shares with them: "Keep their own sessions, and look again later" against "Run them
@@ -256,39 +273,46 @@ file and prints its path. Then suspend with `gate-request --node=<node>
 `details` included (*When a question suspends*). A `policy-hash-mismatch` warning
 means no area carries `triage`; the request still goes.
 
-**When the node's `with:` names `sketches`**, a mockup folder relative to the task directory, the
-verb adds to each area the lines `references/decision-areas.md` lists under *The sketch lines*: a
-`visual` area's sketch pages and the gallery, and on every area "Investigate first". Without the
-key nothing changes.
+**When the node's `with:` names `sketches`**, a mockup folder relative to the task directory, every
+area offers one more choice, "Investigate first", and a `visual` area carries its sketches, the
+page of each alternative found in the folder and the gallery, as `references/decision-areas.md`
+lists under *Sketches and Investigate first*. The sketches are data and material, never question
+text: `sketches` (each `{option, path, section?}`) and `gallery` on the picker's output and on each
+entry of the set, and the write-up closes with them. Without the key nothing changes.
 <!-- rich-picker -->
-The lines end `question`, and the options stay as they are: an investigation is typed in the tool's
-own free-text answer.
+An option that has a sketch ends its preview with it. "Investigate first" is an option when the
+area has two alternatives; with three or more the question's last line names it beside any
+alternative that did not fit, and it is taken by name in the tool's own free-text answer.
 <!-- /rich-picker -->
 <!-- plain-picker
-The lines come before the message's recommendation, the form offers `investigate-first` before More
-details, and its optional `check` property, "What to check", takes what to look at.
+The message says what "Investigate first" does in a line of its own, the form offers
+`investigate-first` before More details, and its optional `check` property, "What to check", takes
+what to look at. The sketches are in the write-up that More details prints.
 -->
-The write-up closes with the same lines. With `--patch-file` each entry's `why` ends with them and
-`allow_other` is written true, so an investigation comes back as `{other: "Check …"}`.
+With `--patch-file` each entry's options end with `investigate-first`, `allow_other` is written
+true, and `why` stays the area's own.
 
 Read each answer this way:
 
 - **An alternative's id or title** is the choice.
-- **Own words starting with "Check"** are an investigation. Record them under the area's question
-  id as given, check it from the code or the docs, add one line to the area's record, then ask the
-  same area again under the same question id, in a follow-up round. In session the write sends
-  both answers, the re-asked one with the next `round` (2, then 3). Under a driver the areas a
-  check was asked for go in one follow-up request, `--area` repeated. The later round's answer is
-  the one in effect (*When a question suspends*). Once the rounds are spent the area stays open for
-  the next gate, with the finding in its risk.
+- **"Investigate first", or own words asking for something to be looked at,** is an investigation:
+  the option's id, its name given as the answer, or the person's own words (`{other: …}` under a
+  driver). It is told by what it asks, never by its first word. Check what the words name; when
+  none are given, check what the area leaves least certain (the recommended alternative's main
+  drawback, then any pro or con no file backs) and say what you checked. Record the answer under
+  the area's question id as given, check it from the code or the docs, add one line to the area's
+  record, then ask the same area again under the same question id, in a follow-up round. In
+  session the write sends both answers, the re-asked one with the next `round` (2, then 3). Under
+  a driver the areas a check was asked for go in one follow-up request, `--area` repeated. The
+  later round's answer is the one in effect (*When a question suspends*). Once the rounds are
+  spent the area stays open for the next gate, with the finding in its risk.
 - **Own words naming an approach not in the list** are an option asked for midway: confirm it in
   one line, and the node's prose says what follows.
 <!-- plain-picker
-The answer `investigate-first`, or an alternative with `check` text beside it, is an investigation
-too, so that alternative is not yet the choice; `investigate-first` with no `check` text is asked
-once what to check. An option asked for midway comes through the list's Other (type your answer).
-`check` text naming an approach, not something to look at, is read as one too, confirmed in one
-line as above.
+An alternative with `check` text beside it is an investigation too, so that alternative is not yet
+the choice. An option asked for midway comes through the list's Other (type your answer). `check`
+text naming an approach, not something to look at, is read as one too, confirmed in one line as
+above.
 -->
 
 Two warnings go with `sketches`. Neither is a fallback: the question is still printed, so pass it on
@@ -296,8 +320,8 @@ unchanged, and relay the warning in the node's summary.
 
 | Warning | What it means |
 |---|---|
-| `area-sketches-missing:<folder>:<area id>` | A `visual` area has no sketch for any alternative, or the folder is absent. The area shows no sketch line; this is expected when the run drew nothing |
-| `area-sketches-invalid:<value>` | `sketches` is not a literal, task-relative path: no `${`, not absolute, no `..`, `/`-separated. No area shows a sketch line; "Investigate first" still shows |
+| `area-sketches-missing:<folder>:<area id>` | A `visual` area has no sketch for any alternative, or the folder is absent. The area names no sketch; this is expected when the run drew nothing |
+| `area-sketches-invalid:<value>` | `sketches` is not a literal, task-relative path: no `${`, not absolute, no `..`, `/`-separated. No area names a sketch; "Investigate first" is still offered |
 
 **When the file cannot be used**, the verb prints one warning on stderr, exits `0` and gives
 nothing to ask from — under `--json`, `{ok: true, fallback: true}`; under `--ask`, no output;
@@ -557,6 +581,13 @@ taking their defaults. These rules hold:
   cite that is not that shape, or whose file is absolute, outside the repository or not on disk,
   is dropped with a `question-cite-dropped` warning, never refused; with none left the key is left
   out. `finding-brief` fills it from each finding's own.
+- **A question may carry sketches of its options.** `sketches` lists them, each `{option, path,
+  section?}`: an option's id, a file found as an evidence path is and, for a drawing inside a
+  longer document, its anchor without the `#`. `gallery` is the one page that shows them
+  together. This is where a question's pictures go, so that no path sits in its text. A sketch
+  that is not that shape, names no option of its question or is not on disk, and a gallery that
+  is not on disk, is dropped with a `question-sketch-dropped` warning, never refused. `area-brief`
+  fills both from the folder its node's `with: sketches` names.
 
 How it runs: the node writes `{ask?, headline?, questions: [...]}` to the patch file and runs
 `gate-request --node=<itself> --patch-file=<the patch file>`, which suspends exactly as a gate

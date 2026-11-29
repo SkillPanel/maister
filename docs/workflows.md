@@ -286,9 +286,9 @@ a "Not sure yet" that does not block. From then on it asks one question per deci
 three checkpoints.
 
 Options differ in what a person sees and does, never in schema or API. An area whose options look
-different is sketched first, one small page per option. Answer an area with an option, or in your own
-words: start with "Check" and what to look at, and the run checks it from the code or the docs and
-asks that area again; name an approach that is not listed, and it becomes the choice.
+different is sketched first, one small page per option. Answer an area with an option, or choose
+"Investigate first": the run checks what you name, or what is least certain, from the code or the
+docs and asks that area again. Name an approach that is not listed, and it becomes the choice.
 
 For a single bounded design question, `/maister:quick-design` is lighter: it runs in the session,
 asks one question set and writes a one-page `decision.md` under `.maister/tasks/design/` (see
