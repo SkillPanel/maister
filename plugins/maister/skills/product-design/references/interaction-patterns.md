@@ -137,6 +137,8 @@ Structure: topical choices + escape hatches
 
 **Always leave an open-ended escape hatch**: the question tool's free-text answer covers cases where none of the structured options match the user's intent, so it costs no option slot. Without it, users feel trapped in a multiple-choice quiz. The question itself never says how to answer (the workflow engine's `references/in-node-questions.md`, *A question says what is decided*).
 
+**Ask only choices**: before the first question, sort what you would ask by the fact-or-choice test (the workflow engine's `references/in-node-questions.md`, *A fact is what no answer would change*). A fact the explore, the code or an earlier answer settles is stated with its source and never asked; a choice that only shapes how the thing is built is marked as a technical one.
+
 **Never recommend a narrower task**: the recommended answer keeps every acceptance criterion and requirement the description states, and where an earlier checkpoint flagged a criterion as open to two readings, it is the reading that keeps the criterion whole. A narrower option may be offered, naming what it gives up, but is never marked recommended. The workflow engine's `references/in-node-questions.md` § *In-node questions* states the rule.
 
 **Never present all decision areas in a single batch**: One area at a time with full context. Batch decisions produce shallow answers because users optimize for completion speed rather than quality.

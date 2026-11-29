@@ -124,7 +124,11 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    specification. Every later step reads this scope, so the decisions are written
    that way here.
 
-**Asks.** Each answer is recorded under its id with the topic after it.
+**Asks.** Each answer is recorded under its id with the topic after it. A gap
+is asked only when it is a choice by the fact-or-choice test (engine
+`references/in-node-questions.md`, *A fact is what no answer would change*);
+what the explore or a context pack answers is recorded with its source, never
+asked.
 
 **With question sets** (clarification, `scope-questions`): every gap question in this node's
 first request. A follow-up round only for a question an answer raised, at most
