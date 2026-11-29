@@ -13,7 +13,6 @@ import { ROOT, run, scratchTree, snapshot, variantRoot } from '../helpers.mjs';
 
 const DOCS_MANAGER = path.join(ROOT, 'plugins/maister/skills/docs-manager');
 const SCRIPT = path.join(DOCS_MANAGER, 'scripts/standards.mjs');
-const BUNDLED = path.join(DOCS_MANAGER, 'docs/standards');
 const POSIX = process.platform !== 'win32';
 
 /** Run `copy` with `args` from `root`; the report parsed when stdout holds one. */
@@ -165,8 +164,12 @@ test('copy: a second run replaces an earlier read-only copy, keeps the project\'
 });
 
 test('copy: with no --from the bundled standards are copied, by the source build and the Copilot build alike', t => {
-  const expected = snapshot(path.join(BUNDLED, 'global'));
-  for (const script of [SCRIPT, path.join(variantRoot(), 'skills/docs-manager/scripts/standards.mjs')]) {
+  // Each build is held to its own bundled folder: a checkout may give the
+  // source's Markdown other line endings than the build writes.
+  for (const docsManager of [DOCS_MANAGER, path.join(variantRoot(), 'skills/docs-manager')]) {
+    const script = path.join(docsManager, 'scripts/standards.mjs');
+    const expected = snapshot(path.join(docsManager, 'docs/standards/global'));
+    assert.ok(Object.keys(expected).length > 0, `${docsManager} bundles no global standards`);
     const root = scratchTree(t);
     const report = copied(root, ['--chosen=global,testing'], script);
     assert.deepEqual(report.copied.map(each => each.folder), ['global', 'testing']);
