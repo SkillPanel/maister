@@ -130,6 +130,26 @@ change what the product does, or who may do it? When it would, the question is a
 fact. A question worded "should" is never a fact. A choice is asked, or classed as a choice
 (*When the policy classes a question* gives the raise-only triage), never settled as a fact.
 
+**That test sorts every question a step would ask, three ways,** before the first is asked:
+
+- **Settled**, when the answer is no: the code or the project's documents answer it, an earlier
+  answer or decision of the run already covers it, or it is housekeeping that leaves the product
+  as it is whichever way it goes. The step takes the answer, asks nothing, and records one
+  decision on its own summary, `{decision, by: run, rationale, question_id}`: the answer, what
+  settles it (the file, the document, the earlier answer) and the id it would have been asked
+  under. Nothing is settled without that record. The next checkpoint lists it under "Decided by
+  the run"; a person who disagrees sends the step back with a note naming it, and the step, run
+  again, asks it.
+- **A product choice**, when the answer is yes: asked of the step's person, as this reference
+  says.
+- **A technical choice**, when it is a choice only in how the thing is built: real alternatives
+  that differ in cost or risk, none of which changes what the product does or who may do it, and
+  that no project standard or existing code already decides — a library, a data structure, where
+  code lives, the order of a migration. It is asked, marked for the step's technical person (*A
+  technical choice*). In doubt between these two it is a product choice.
+
+Sorting never lowers a class, and never turns a choice into a fact to shorten the list.
+
 **A recommendation never drops or narrows what was asked for.** The task states what done means
 — its description, its acceptance criteria or "done when" lines, the research question — and the
 recommended option keeps every one of them. An option that narrows one may still be offered, its
@@ -225,6 +245,37 @@ takes it, it records an act that nobody performed.
 
 A node that records its own `by: run` decisions, in a run whose policy classes no questions,
 holds itself to the same rule. The writer sees no options there, so nothing checks it.
+
+## A technical choice
+
+A choice that only shapes how the thing is built is for the step's technical person, not for
+whoever owns the product. *A fact is what no answer would change* says which questions those
+are; this section says what the mark does.
+
+- **Mark it.** The question carries `addressee: technical` in the question set, and a decision
+  area carries the same key in the areas file (`references/decision-areas.md`). A question for
+  the step's own person carries no `addressee`. The mark changes who is asked and nothing else:
+  the question, its options, its recommendation and its default are written as for any other.
+- **Where it routes, it needs the reader's agreement.** Under a driver that carries question
+  sets the request names the addressee on the question, for the driver to send it there. A step's
+  own word would move a question away from its person, so the mark is kept only with the verdict
+  of the agent `maister:question-reader`: dispatch it for each marked question, as the brief's
+  `technical:` line says, its prompt the question text and each option's label and description
+  and nothing else, and copy its verdict onto the question as `reader: {verdict, reason}`. On
+  `agree` the mark stays. On a `raise`, or with no verdict, the request drops it with a
+  `question-addressee-dropped` warning and the question is asked of the step's person. When the
+  session cannot dispatch the reader, or it returns no well-formed verdict, send no `reader`: the
+  step never writes or edits a verdict itself. For a decision area, add the verdict to that
+  area's entry in the set `area-brief --patch-file` wrote, and change nothing else in it.
+- **In session, it says what it is.** One person answers every question there, so no reader is
+  dispatched and nothing is routed. The question carries one sentence on a line of its own,
+  after why it matters: "A technical choice: it shapes how this is built, not what the product
+  does or who may do it." `gate-brief --ask` and `area-brief` add it themselves.
+- **The answer is recorded like any other.** One a driver relays keeps `addressee: technical` on
+  its decision.
+- **The mark is no class.** It settles nothing and lowers nothing, and a policy that classes the
+  question reads it as it would unmarked. A reader's `raise` still lifts the class (*When the
+  policy classes a question*).
 
 ## Decision areas from the brainstorm
 
@@ -565,7 +616,8 @@ taking their defaults. These rules hold:
   on demand beside it; `area-brief` writes it for each decision area. The multi-choice flag and `allow_other` (the operator's own words, on
   unless said) are per question. `default` is what a non-answer would take, the recommendation when
   absent. `triage` is carried as written; for a decision area the engine writes it when a
-  matching policy classes the area.
+  matching policy classes the area. `addressee`, optional, is `technical` on a question for the
+  step's technical person (*A technical choice*), and is left out on every other.
 - **A recommendation names its evidence.** A question with a recommended option whose reason
   rests on an artifact lists it in `evidence`: paths relative to the task directory, or to the
   repository when no such file is in the task directory — `["analysis/gap-analysis.md",
@@ -684,9 +736,8 @@ per declared id with a choice to make, each family beside its description; a per
 as the declared id it extends, so that id's line applies. No line for an id, nothing to propose:
 leave `family` out, and the question is classed as the policy reads it.
 
-Propose a stricter family when a question is a choice. The test: would a different answer change
-what the product does, or who may do it? Then it is not a fact, and a question worded "should" is
-never a fact. The writer takes a listed proposal at least as strict as the first family listed;
+Propose a stricter family when a question is a choice by the fact-or-choice test (*A fact is what
+no answer would change*). The writer takes a listed proposal at least as strict as the first family listed;
 otherwise it classes the question under that first family and says so in a note. A carried
 triage, a floor id and a band still raise on top of it.
 
@@ -736,7 +787,7 @@ it on the node's summary under `asked_triage`, by question id, beside `asking`, 
 person's answer when that is recorded — so the run's record shows what was proposed, what the
 reader said and which family applied, as it does for a settled question. A question
 that carries a triage, a decision-area question among them, is never lowered: send no lower
-family and dispatch no reader for it. A carried triage only raises the class and adds to the
+family, and dispatch the reader for it only when it is marked technical (*A technical choice*). A carried triage only raises the class and adds to the
 floor; it never brings a family or band of its own.
 
 **The four outcomes.** A question the policy does not class is left to ask, with no triage; a

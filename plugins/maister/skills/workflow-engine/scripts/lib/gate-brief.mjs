@@ -130,7 +130,7 @@ import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fix
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer } from './decision-areas.mjs';
-import { ROUNDS_MAX, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { ROUNDS_MAX, addressed, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
@@ -633,6 +633,12 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   // Options of one question that open alike are asked as written, with a
   // warning: wording is guidance, never a refusal.
   const warnings = sharedOpenings(set.questions).map(message => ({ code: 'option-openings-shared', message }));
+  // A question marked for the technical person keeps the mark only where it
+  // may: a set a driver carries routes by it, so there it needs the reader's
+  // agreement; asked in session it only says what kind of choice this is.
+  const marked = addressed(set.questions, { routes: form !== 'ask' });
+  warnings.push(...marked.warnings.map(message => ({ code: 'question-addressee-dropped', message })));
+  set = { ...set, questions: marked.questions };
   // Each question's evidence, cites and sketches checked against the disk: a
   // path, a cite or a sketch that cannot be kept is dropped with a warning,
   // and never keeps the question from being asked.

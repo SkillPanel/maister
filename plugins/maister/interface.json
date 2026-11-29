@@ -1216,6 +1216,13 @@
       "questions": {
         "items": {
           "keys": {
+            "addressee": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "technical"
+              ]
+            },
             "cites": {
               "items": {
                 "keys": {
@@ -1387,7 +1394,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.17",
+  "interface_version": "2.18",
   "mcp": {
     "servers": [],
     "tools": [
