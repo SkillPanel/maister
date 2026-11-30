@@ -302,6 +302,7 @@ function assertDeliveryScope(scope) {
   assert.equal(new Set([...inScope, ...outOfScope]).size, inScope.length + outOfScope.length);
   for (const member of scope.members) {
     assert.equal(typeof member.statement, 'string');
+    if (Object.hasOwn(member, 'title')) assert.equal(typeof member.title, 'string');
     assert.ok(Array.isArray(member.depends_on));
     for (const needed of member.depends_on) {
       assert.ok(inScope.includes(needed) && needed !== member.name, `${member.name} depends on ${needed}`);
