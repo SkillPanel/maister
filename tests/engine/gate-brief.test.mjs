@@ -1884,7 +1884,7 @@ test('picker: the driven form offers no More details', t => {
 // grants: what answering an option authorises, on every surface
 // ---------------------------------------------------------------------------
 
-const GRANTED = 'also pushes the branch and opens the pull request where one is owed';
+const GRANTED = 'also pushes the branch and opens a pull request when the run is set to open one';
 
 /** A run paused at a gate whose continue option grants the push and the pull request. */
 function atGrantingGate(t, grants = '[pr-create, push]') {
@@ -1949,8 +1949,8 @@ test('grants: the one-line summary follows the grants — the push alone promise
   assert.match(pushOnly.stdout, / · continue-past-analysis also pushes the branch · Recommended: /);
   assert.doesNotMatch(pushOnly.stdout, /pull request/);
   const both = gateForm(atGrantingGate(t), 'approval', '--request');
-  assert.match(both.context.summary, /continue-past-analysis also pushes the branch and opens the pull request where one is owed · /);
-  assert.doesNotMatch(both.context.summary, /opens the pull request ·/, 'never a pull request promised outright');
+  assert.match(both.context.summary, /continue-past-analysis also pushes the branch and opens a pull request when the run is set to open one · /);
+  assert.doesNotMatch(both.context.summary, /opens (?:a|the) pull request ·/, 'never a pull request promised outright');
 });
 
 test('grants: the driven request carries them in its checkpoint only', t => {
