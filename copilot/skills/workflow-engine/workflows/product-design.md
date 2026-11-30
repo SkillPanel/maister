@@ -544,10 +544,10 @@ adopted once `direction-approval` continued.
      fields, endpoints, verbs, status codes or response nesting;
    - **Mockup references**, only when the state records `screens` completed: links to
      the flat pages under `analysis/mockups/` and the gallery, or the ASCII inline;
-   - **Delivery scope**, always: each member in scope as one plain sentence — the
-     member, what changes there, and what it waits for — in order, then each member
-     left out with its reason, then each agreed exclusion. Approving the brief approves
-     the scope;
+   - **Delivery scope**, always: each member in scope under its title, as one plain
+     sentence — the member, what changes there, and what it waits for — in order, then
+     each member left out with its reason, then each agreed exclusion. Approving the
+     brief approves the scope;
    - **References**: every analysis document the run produced, and the
      `analysis/work-context/` folder when a context pack was imported.
 2. **List the agreed points** before writing the scope. An agreed point is anything
@@ -562,6 +562,9 @@ adopted once `direction-approval` continued.
    `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/product-design/references/delivery-scope.md § The shape"` prints it. A member is
    in scope when the design changes something it owns. Draw every statement from the
    agreed points and the documents on disk, never from a guess about code nobody read.
+   Give each member both keys: `title` names the change in plain words, in about 60
+   characters, with no word on how it is done and no file, table or column name;
+   `statement` carries the whole of the work, and loses no point to the title.
    In a workspace, take the member names from the manifest but not its shape: the
    manifest's `members:` is a map keyed by name, while `members` and `out_of_scope`
    here are lists of entries, each with its `name`. The closing write checks the file

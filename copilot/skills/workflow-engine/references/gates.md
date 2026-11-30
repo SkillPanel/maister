@@ -84,8 +84,10 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     builds on an earlier answer says so in `summary`; a node that settles an earlier risk
     retags it `resolved` on the node that raised it.
   - **Only `open` and `stop` risks become a revise's suggested notes**, so give each its
-    `change`: `{risk: "list(null) now throws", tag: open, change: "keep list(null) returning
-    every note"}`.
+    `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
+    all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
+    given: list(null) returns all"}`. How a risk and its change read is
+    `references/node-summaries.md` § *In the reader's words*.
   - **`artifacts`** name each `path` and `html` relative to the task directory, the way the
     dashboard beside them links it: `outputs/research-report.md`. The `writes:` line prints a declared
     path repository-relative, for the delegate; drop the task path before listing it. Each may
