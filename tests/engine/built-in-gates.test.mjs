@@ -112,6 +112,7 @@ test('development: without the publish input the run asks the plain plan gate, w
   const run = atPlanGate(t, 'planning-approval', {});
   const checkpoint = gateForm(run, 'planning-approval', '--checkpoint');
   assert.deepEqual(checkpoint.grants, {});
+  assert.equal(checkpoint.ask, 'Approve implementation plan?');
   const picker = gateForm(run, 'planning-approval', '--json', '--picker=rich');
   assert.ok(picker.options.every(option => !/pushes the branch/.test(option.label)), JSON.stringify(picker.options));
   const continuing = checkpoint.options.find(option => option.id === 'continue-to-implementation');
@@ -128,15 +129,17 @@ test('development: with publish on the run skips the plain plan gate and asks th
 test('development: the publishing plan gate grants the push and the pull request on its continue only', t => {
   const gate = resolved('development').nodes.find(node => node.id === 'planning-approval-publish');
   assert.equal(gate.when, '${inputs.publish}');
-  assert.match(gate.ask, /Continue to implementation, then push the branch and open a pull request\?$/);
+  assert.equal(gate.ask, 'Plan ready. Build it and push the branch?');
+  assert.doesNotMatch(gate.ask, /pull request/i, 'the pull request is named on the option, never in the question');
   assert.deepEqual(gate.options['continue-to-implementation'], { effect: 'continue', grants: ['push', 'pr-create'] });
 
   const run = atPlanGate(t, 'planning-approval-publish', { publish: true });
   const checkpoint = gateForm(run, 'planning-approval-publish', '--checkpoint');
   assert.deepEqual(checkpoint.grants, { 'continue-to-implementation': ['push', 'pr-create'] });
+  assert.equal(checkpoint.ask, gate.ask, 'asked as written, in place of the gate\'s title');
   for (const profile of ['rich', 'plain']) {
     const options = gateForm(run, 'planning-approval-publish', '--json', `--picker=${profile}`).options;
-    const granting = options.filter(option => /pushes the branch and opens the pull request where one is owed/.test(option.label));
+    const granting = options.filter(option => /pushes the branch and opens a pull request when the run is set to open one/.test(option.label));
     assert.deepEqual(granting.map(option => option.id), ['continue-to-implementation'], profile);
   }
   const request = gateForm(run, 'planning-approval-publish', '--request');

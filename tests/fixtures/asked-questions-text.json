@@ -669,7 +669,7 @@
       "planning-approval-publish": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve implementation plan and publish?",
+          "ask": "Plan ready. Build it and push the branch?",
           "closed": [
             {
               "headline": "Done.",
@@ -787,7 +787,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve implementation plan and publish?"
+        "question": "Plan ready. Build it and push the branch?"
       },
       "specification-approval": {
         "checkpoint": {
@@ -1840,7 +1840,7 @@
       "planning-approval-publish": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve implementation plan and publish?",
+          "ask": "Plan ready. Build it and push the branch?",
           "closed": [
             {
               "headline": "Done.",
@@ -1958,7 +1958,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve implementation plan and publish?"
+        "question": "Plan ready. Build it and push the branch?"
       },
       "specification-approval": {
         "checkpoint": {
@@ -2490,7 +2490,7 @@
           {
             "description": "Runs implementation next.",
             "id": "continue-to-implementation",
-            "label": "Continue to the implementation — also pushes the branch and opens the pull request where one is owed (Recommended)"
+            "label": "Continue to the implementation — also pushes the branch and opens a pull request when the run is set to open one (Recommended)"
           },
           {
             "description": "Re-runs Implementation planning with your note, then asks this again.",
@@ -2508,7 +2508,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve implementation plan and publish?"
+        "question": "Plan ready. Build it and push the branch?"
       },
       "specification-approval": {
         "header": "Spec",

@@ -1,6 +1,6 @@
 %% generated from the workflow definition — regenerate, do not edit
 %% workflow: development
-%% graph_hash: sha256:11069f58b967ef65fae99de18ea958dd7598e93d4560bde065bb97f868c921ab
+%% graph_hash: sha256:95a98e75f37164158c6698d8bcc18af2d0119f2cf74e800323a329c040bededf
 
 flowchart TD
   n_intake["Intake<br/>intake<br/>direct:intake"]
@@ -16,7 +16,7 @@ flowchart TD
   n_specification_approval{{"Approve specification<br/>specification-approval<br/>gate<br/>Specification written and audited. Continue to implementation planning?<br/>continue-to-planning: continue, revise-specification: revise → specification, stop-development: stop"}}
   n_planning["Implementation planning<br/>planning<br/>agent:implementation-planner"]
   n_planning_approval{{"Approve implementation plan<br/>planning-approval<br/>gate<br/>Implementation plan complete. Continue to implementation?<br/>continue-to-implementation: continue, revise-plan: revise → planning, stop-development: stop<br/>when: !${inputs.publish}"}}
-  n_planning_approval_publish{{"Approve implementation plan and publish<br/>planning-approval-publish<br/>gate<br/>Implementation plan complete. Continue to implementation, then push the branch and open a pull request?<br/>continue-to-implementation: continue, revise-plan: revise → planning, stop-development: stop<br/>when: ${inputs.publish}"}}
+  n_planning_approval_publish{{"Approve implementation plan and publish<br/>planning-approval-publish<br/>gate<br/>Plan ready. Build it and push the branch?<br/>continue-to-implementation: continue, revise-plan: revise → planning, stop-development: stop<br/>when: ${inputs.publish}"}}
   n_implementation["Implementation<br/>implementation<br/>skill:implementation-plan-executor"]
   n_implementation_approval{{"Approve implementation<br/>implementation-approval<br/>gate<br/>Implementation complete. Continue?<br/>continue-past-implementation: continue, stop-development: stop"}}
   n_tdd_green{"Passing test<br/>tdd-green<br/>direct:tdd-green<br/>when: ${gap-analysis.values.has_reproducible_defect}"}

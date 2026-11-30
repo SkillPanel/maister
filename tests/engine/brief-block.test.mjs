@@ -233,7 +233,7 @@ const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 // performance's and migration's when each declared what a run hands back; the
 // brief block itself moves none of them.
 const BASELINE_HASHES = {
-  development: 'sha256:11069f58b967ef65fae99de18ea958dd7598e93d4560bde065bb97f868c921ab',
+  development: 'sha256:95a98e75f37164158c6698d8bcc18af2d0119f2cf74e800323a329c040bededf',
   research: 'sha256:6d352a1b4abd26a4b844c31bfdfb744c9f3bc7ecdd3510d545e7a34480fa9bc6',
   performance: 'sha256:eaf4ba3248b39c1908d866dfe705642464e6e4397e106ab9502beb9f44056bea',
   migration: 'sha256:089952cd4362d4beedfcc8ba01d4766ec9316b79f3545aed9ce11af4b4b2b9d1',
