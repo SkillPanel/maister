@@ -111,7 +111,7 @@ import { baseAtFreeze } from './git-tree.mjs';
 import { SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { HELD_APPROVAL, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 import { FORM_PROPERTY, NOTE_PROPERTY, lowered } from './checkpoint.mjs';
-import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
+import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
@@ -1520,7 +1520,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) registerCompleted(doc, patch.node_summaries, out.before, runDir, changed);
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
-  if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf);
+  if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
   let typed = null;
@@ -5623,8 +5623,12 @@ function assertDelegates(doc, before, runDir, graphOf) {
  * that cannot be read holds nobody, and neither does a `workflow:` node or a
  * missing file whose absence the brief or the closing summary sanctions
  * (`heldScopePath`); a file on disk is always held to its shape.
+ *
+ * A scope that holds its shape may still earn a note — a member's title that
+ * runs long (`scopeNotes`). The write lands; the note names the file and the
+ * member, so the step can shorten the title before the scope is approved.
  */
-function assertDeliveryScope(doc, before, runDir, graphOf) {
+function assertDeliveryScope(doc, before, runDir, graphOf, notes) {
   if (graphOf === null) return;
   const typed = typedOf(doc);
   const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
@@ -5638,7 +5642,10 @@ function assertDeliveryScope(doc, before, runDir, graphOf) {
     const relative = heldScopePath({ graphNode: resolvedNode(graphOf(), id), briefEntry: brief?.[id] ?? null, absences: absences(id), runDir });
     if (relative === null) continue;
     const problems = scopeProblems({ file: path.join(runDir, relative), projectRoot: projectRootOf(runDir) });
-    if (!problems.length) continue;
+    if (!problems.length) {
+      notes.push(...scopeNotes({ file: path.join(runDir, relative) }).map(note => `${relative}: ${note}`));
+      continue;
+    }
     throw new Refusal('delivery-scope-invalid', scopeRefusalText([...problems,
       `${id} cannot complete while ${relative} breaks the delivery scope's shape. Nothing was written: rewrite the file as each line above says, then send the same closing write again`]));
   }

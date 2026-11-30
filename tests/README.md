@@ -45,7 +45,8 @@ control characters through `write-state`, and reads them back with the engine's 
   drawn — which `product-design.test.mjs` replays onto the shipped `product-design.yml` beside partial
   runs it walks to each of that workflow's gates. It carries no phase-summary mirror: each step's values sit
   on its `node_summaries` entry. Its `outputs/delivery-scope.yml` is kept whole: it is the
-  single-repository scope, read beside `fixtures/delivery-scope/workspace.yml`, a workspace's.
+  single-repository scope, written without a member title, read beside
+  `fixtures/delivery-scope/workspace.yml`, a workspace's, whose members carry one.
   `delivery-scope.test.mjs` checks both against the engine's scope check, with
   `fixtures/delivery-scope/umbrella.yml` as the workspace manifest and `map-form.yml` as the
   lists-written-as-maps shape the check refuses.
