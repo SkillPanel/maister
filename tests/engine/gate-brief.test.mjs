@@ -1550,11 +1550,85 @@ test('Review line: a step that registered only its folder is named by it, so the
   ]);
 });
 
-test('Review line: a step that registered nothing is named by its declared folder', t => {
+test('Review line: a declared folder holding one file is named as that file', t => {
   const run = mockupsRun(t, 1, 'nothing');
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/mockups/screen-1.html')}`);
   const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']).stdout);
-  assert.deepEqual(checkpoint.review.map(each => [each.path, each.label]),
-    [['analysis/spec.md', 'Specification'], ['analysis/mockups/', '1 file']]);
+  assert.deepEqual(checkpoint.review, [
+    { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
+    { path: 'analysis/mockups/screen-1.html', label: null, html: null, role: null },
+  ]);
+  assert.equal(picker(run, 'approval').code, 0);
+  const panel = JSON.parse(fs.readFileSync(path.join(run.dir, 'display/next.json'), 'utf8'));
+  assert.deepEqual(panel.parts.find(each => each.key === 'review').files.map(file => file.label), ['spec.md', 'screen-1.html']);
+});
+
+/**
+ * A run at a gate closing a specification and a step whose summary registers the folder
+ * `analysis/work-context` as `artifact` says, holding the files `held` names.
+ */
+function contextRun(t, held, artifact = {}) {
+  const run = mockupsRun(t, 0, 'nothing');
+  for (const file of held) onDisk(run, `analysis/work-context/${file}`);
+  write(run, { node_summaries: { mockups: { artifacts: [{ path: 'analysis/work-context', ...artifact }] } } });
+  return run;
+}
+
+const reviewOf = run => JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']).stdout).review;
+
+test('Review line: a registered folder holding one file is that file, with its page, its registered label and its role', t => {
+  const run = contextRun(t, ['context.md'], { label: 'Context pack', role: 'review' });
+  // Bookkeeping beside the document is not a second file.
+  onDisk(run, 'analysis/work-context/.manifest.json', '{}\n');
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/context.md', label: 'Context pack', html: null, role: 'review' });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context/context.md')}`);
+});
+
+test('Review line: the one file a folder holds is named where it lies, a level deeper too', t => {
+  const run = contextRun(t, ['pack/context.md']);
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/pack/context.md', label: null, html: null, role: null });
+});
+
+test('Review line: a folder and its sub-folder holding the same one file name it once', t => {
+  const run = contextRun(t, ['pack/context.md']);
+  write(run, { node_summaries: { mockups: { artifacts: [
+    { path: 'analysis/work-context', label: 'Context pack' }, { path: 'analysis/work-context/pack', label: 'Pack' },
+  ] } } });
+  assert.deepEqual(reviewOf(run), [
+    { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
+    { path: 'analysis/work-context/pack/context.md', label: 'Context pack', html: null, role: null },
+  ]);
+});
+
+test('Review line: a document and its page alone in a folder are that document, with its page', t => {
+  const run = contextRun(t, ['context.md', 'context.html'], { role: 'review' });
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/context.md', label: null, html: 'analysis/work-context/context.html', role: 'review' });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context/context.md')} (HTML: context.html)`);
+});
+
+test('Review line: a document beside another document\'s page is two files, named by the folder', t => {
+  const run = contextRun(t, ['context.md', 'notes.html']);
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/', label: '2 files', html: null, role: null });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context')}/`);
+});
+
+test('Review line: a one-file folder registered with a page elsewhere names the file with that page', t => {
+  const run = contextRun(t, ['context.md'], { html: 'outputs/context.html', role: 'review' });
+  onDisk(run, 'outputs/context.html', '<p>page</p>\n');
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/context.md', label: null, html: 'outputs/context.html', role: 'review' });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context/context.md')} (HTML: ${fromRoot(run, 'outputs/context.html')})`);
+});
+
+test('Review line: a one-file folder registered as evidence or a log is not named', t => {
+  for (const role of ['evidence', 'log']) {
+    const run = contextRun(t, ['context.md'], { role });
+    assert.deepEqual(reviewOf(run).map(each => each.path), ['analysis/spec.md'], role);
+  }
 });
 
 /**
@@ -1616,6 +1690,7 @@ test('Review line: an empty folder is not named', t => {
   fs.mkdirSync(path.join(run.dir, 'analysis/mockups'), { recursive: true });
   onDisk(run, 'analysis/mockups/.mockups.json', '{}\n');
   assert.equal(lastLine(brief(run, 'approval').stdout), `Review: ${fromRoot(run, 'analysis/spec.md')}`);
+  assert.deepEqual(reviewOf(run).map(each => each.path), ['analysis/spec.md']);
 });
 
 test('Review line: a folder holding a file the list names is not named beside it', t => {
@@ -1627,6 +1702,24 @@ test('Review line: a folder holding a file the list names is not named beside it
   assert.equal(lastLine(brief(run, 'approval').stdout), `Review: ${[
     'analysis/spec.md', 'analysis/mockups/screen-1.html',
   ].map(file => fromRoot(run, file)).join(', ')}`);
+});
+
+test('Review line: the one file of a folder, also registered on its own, is named once and as it was registered', t => {
+  const own = { path: 'analysis/mockups/screen-1.html', label: 'Screen 1', role: 'review' };
+  const folder = { path: 'analysis/mockups', label: 'Screens', role: 'primary' };
+  for (const artifacts of [[own, folder], [folder, own]]) {
+    const run = mockupsRun(t, 1, 'nothing');
+    write(run, { node_summaries: { mockups: { artifacts } } });
+    assert.deepEqual(reviewOf(run), [
+      { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
+      { path: 'analysis/mockups/screen-1.html', label: 'Screen 1', html: null, role: 'review' },
+    ]);
+  }
+});
+
+test('Review line: a registered folder holding two files stays one folder entry', t => {
+  const run = mockupsRun(t, 2, 'folder');
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/mockups/', label: '2 files', html: null, role: 'review' });
 });
 
 test('checkpoint: a step the definition gives no title reads in sentence case, a known acronym in capitals', t => {
