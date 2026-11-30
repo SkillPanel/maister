@@ -156,3 +156,27 @@ test('the stub holds only its title, the gate rule and the summary contract', ()
   const titles = stubText().split('\n').filter(line => /^# /.test(line));
   assert.deepEqual(titles, ['# Orchestrator Patterns']);
 });
+
+// How a risk reads — the consequence first, the technical detail after — is
+// written once, where a node's summary is described. The summary contract and
+// the gate reference point at that section; neither restates it, so a change
+// to the rule is one edit.
+test('how a risk reads is one rule in the node summaries reference, and the contract points at it', () => {
+  const summaries = fs.readFileSync(path.join(ENGINE, 'references/node-summaries.md'), 'utf8').replace(/\r\n?/g, '\n');
+  const section = summaries.slice(summaries.indexOf("\n## In the reader's words\n"));
+  assert.match(section, /\*\*A risk opens with what could go wrong, and for whom\.\*\*/);
+  assert.match(section, /names no table, column,\s+function, file or id/);
+  assert.match(section, /The technical\s+detail comes second/);
+  assert.match(section, /A `followup` reads\s+the same way/);
+  assert.match(section, /so does a `change`/);
+
+  const pointer = "`references/node-summaries.md` § *In the reader's words*";
+  const contract = stubText().slice(stubText().indexOf('\n## 7. Artifact Summary Contract\n'));
+  assert.ok(contract.includes(pointer), 'the summary contract names the section');
+  assert.match(contract, /- \[what could go wrong and for whom, in one plain sentence; the technical detail after it\] → /);
+  const gates = fs.readFileSync(path.join(ENGINE, 'references/gates.md'), 'utf8').replace(/\r\n?/g, '\n');
+  assert.ok(gates.replace(/\s+/g, ' ').includes(pointer), 'the gate reference names the section');
+  for (const [name, text] of [['the summary contract', contract], ['the gate reference', gates]]) {
+    assert.doesNotMatch(text, /names no table, column/, `${name} points at the rule and does not restate it`);
+  }
+});

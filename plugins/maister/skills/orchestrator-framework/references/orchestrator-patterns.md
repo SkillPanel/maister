@@ -41,13 +41,14 @@ Workflow artifacts accumulate deep detail for subagent context — but the human
 - [decision] — [one-line rationale]
 
 ## Open Questions / Risks
-- [question or risk the user should know about] → [what would change, when there is a fix to offer]
+- [what could go wrong and for whom, in one plain sentence; the technical detail after it] → [what would change, when there is a fix to offer]
 ```
 
 **Rules**:
 - TL;DR is hard-capped at 5 lines. It states conclusions, not process ("Auth via middleware on 3 routes; no schema changes" — not "This document analyzes..."), in the user's words rather than state keys or internal flags.
 - List Key Decisions and Open Questions / Risks most important first, each led by a short sentence that stands on its own: a gate question shows only the first three of each, by that sentence alone.
 - These lines reach the user at a gate, so they follow the workflow engine's *Speaking to the user*.
+- A risk's lead sentence says what could go wrong and for whom, and its technical detail comes after: the workflow engine's `references/node-summaries.md` § *In the reader's words* holds the rule.
 - A risk or open question that waits on a choice is written to the person reading the gate — "you have not yet chosen between…", "confirm at this checkpoint" — and never names a role (owner, lead, operator, reviewer) as the one who decides: who is asked is decided outside the run, so a named role can send the reader to someone else.
 - Write a risk the user could act on as `<risk> → <what would change>`: it is lifted as an `open` risk whose `change` is the part after the arrow, and a revise at the gate offers that change. A trade-off already accepted or a follow-up outside this run says so in its text, so it is lifted with that tag instead.
 - Omit `Key Decisions` / `Open Questions / Risks` sections entirely when empty — never write "None".

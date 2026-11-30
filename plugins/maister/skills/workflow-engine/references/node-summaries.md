@@ -74,3 +74,14 @@ false, mockups off"). List decisions and risks most important first, and lead ea
 sentence that stands on its own: a gate question shows the first three of each by that sentence
 alone, and the dashboard shows the whole item. A risk that waits on a choice speaks to whoever
 reads the gate and names no role as the one who decides (engine § *Speaking to the user*).
+
+**A risk opens with what could go wrong, and for whom.** Its first sentence is the consequence in
+plain words, for the people who use what is being built or for whoever reads the gate: "A
+customer could be charged twice when a payment is retried." That sentence names no table, column,
+function, file or id, and reads whole to someone who has never seen the code. The technical
+detail comes second, in sentences of its own: where the cause sits, and what the run did or did
+not change ("The retry does not check `payment_id` before it submits again."). A `followup` reads
+the same way — what is left undone and what that costs, then where — and so does a `change`: what
+the reader would get first, the instruction for the re-run after it. A surface short of room
+shows the first sentence and folds the rest, so a first sentence that only names a place in the
+code leaves the reader with nothing to weigh.
