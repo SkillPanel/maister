@@ -47,6 +47,23 @@ description says what choosing it does or costs; where the tool shows no option 
 that goes in the question, a line per option. Text printed before the picker may never reach
 the screen, so nothing the user needs may depend on it.
 
+**A question says what is decided, never how to answer or where a file is.** Whoever reads a
+question may not be at a terminal and has never seen the task folder. So the question, its
+header, its `why`, and every option's label and description leave three things out:
+
+- **No instruction for answering**: what to type, which word to start with. A way to answer is
+  an option of its own, named for what it does ("Investigate first"), and what you do when it is
+  taken belongs to the step's instructions, never to the label.
+- **No file path, link or command**, unless the file is itself what is decided: an issue's file
+  and line, a file to resolve, a document to add to. Where to look travels as data or as material:
+  `evidence`, `cites`, a decision area's `sketches`, a preview, More details.
+- **No workflow word**, by engine § *Speaking to the user*: a phase by its title, never an id, a
+  code or a state key.
+
+Two lines are the exception, and only in a terminal picker whose slots are full: the typed
+"details" (*More details*, below) and the line that names the options left out. Neither is ever
+part of a set that suspends.
+
 **Each option opens with what sets it apart.** An option's label, and its description when it
 has one, starts with the words that tell it from the question's other options, before any
 wording it shares with them: "Keep their own sessions, and look again later" against "Run them
@@ -102,6 +119,26 @@ change what the product does, or who may do it? When it would, the question is a
 fact. A question worded "should" is never a fact. A choice is asked, or classed as a choice
 (*When the policy classes a question* gives the raise-only triage), never settled as a fact.
 
+**That test sorts every question a step would ask, three ways,** before the first is asked:
+
+- **Settled**, when the answer is no: the code or the project's documents answer it, an earlier
+  answer or decision of the run already covers it, or it is housekeeping that leaves the product
+  as it is whichever way it goes. The step takes the answer, asks nothing, and records one
+  decision on its own summary, `{decision, by: run, rationale, question_id}`: the answer, what
+  settles it (the file, the document, the earlier answer) and the id it would have been asked
+  under. Nothing is settled without that record. The next checkpoint lists it under "Decided by
+  the run"; a person who disagrees sends the step back with a note naming it, and the step, run
+  again, asks it.
+- **A product choice**, when the answer is yes: asked of the step's person, as this reference
+  says.
+- **A technical choice**, when it is a choice only in how the thing is built: real alternatives
+  that differ in cost or risk, none of which changes what the product does or who may do it, and
+  that no project standard or existing code already decides — a library, a data structure, where
+  code lives, the order of a migration. It is asked, marked for the step's technical person (*A
+  technical choice*). In doubt between these two it is a product choice.
+
+Sorting never lowers a class, and never turns a choice into a fact to shorten the list.
+
 **A recommendation never drops or narrows what was asked for.** The task states what done means
 — its description, its acceptance criteria or "done when" lines, the research question — and the
 recommended option keeps every one of them. An option that narrows one may still be offered, its
@@ -138,8 +175,9 @@ The question tool takes a message and a form, and the engine builds the call: ne
 form by hand, except a free-text property a node's own section names beside a set. Write the questions as a question set — `{ask?, headline?, questions: [...]}`,
 each question with the fields *When a question suspends* lists, every option with its `id`,
 its `label` and its `description` — to `<run>/.state-patch.json`, then run `gate-brief
---state=<state> --node=<the asking node> --ask --patch-file=<run>/.state-patch.json`. Its whole
-output is the call's arguments: pass it unchanged. It holds every question of the set as one
+--state=<state> --node=<the asking node> --ask --patch-file=<run>/.state-patch.json`. It prints
+the call's arguments as JSON, below a `question:` line: pass the JSON whole and unchanged, its
+`requestedSchema` with `type` and `required` included. It holds every question of the set as one
 form, a property per question keyed by the question's id, and it carries what the tool would
 otherwise hide: each option's description, the question's `why` and the recommendation ride in
 the property's description, and the recommended option's title reads `(Recommended)`. The
@@ -187,6 +225,37 @@ takes it, it records an act that nobody performed.
 A node that records its own `by: run` decisions, in a run whose policy classes no questions,
 holds itself to the same rule. The writer sees no options there, so nothing checks it.
 
+## A technical choice
+
+A choice that only shapes how the thing is built is for the step's technical person, not for
+whoever owns the product. *A fact is what no answer would change* says which questions those
+are; this section says what the mark does.
+
+- **Mark it.** The question carries `addressee: technical` in the question set, and a decision
+  area carries the same key in the areas file (`references/decision-areas.md`). A question for
+  the step's own person carries no `addressee`. The mark changes who is asked and nothing else:
+  the question, its options, its recommendation and its default are written as for any other.
+- **Where it routes, it needs the reader's agreement.** Under a driver that carries question
+  sets the request names the addressee on the question, for the driver to send it there. A step's
+  own word would move a question away from its person, so the mark is kept only with the verdict
+  of the agent `maister:question-reader`: dispatch it for each marked question, as the brief's
+  `technical:` line says, its prompt the question text and each option's label and description
+  and nothing else, and copy its verdict onto the question as `reader: {verdict, reason}`. On
+  `agree` the mark stays. On a `raise`, or with no verdict, the request drops it with a
+  `question-addressee-dropped` warning and the question is asked of the step's person. When the
+  session cannot dispatch the reader, or it returns no well-formed verdict, send no `reader`: the
+  step never writes or edits a verdict itself. For a decision area, add the verdict to that
+  area's entry in the set `area-brief --patch-file` wrote, and change nothing else in it.
+- **In session, it says what it is.** One person answers every question there, so no reader is
+  dispatched and nothing is routed. The question carries one sentence on a line of its own,
+  after why it matters: "A technical choice: it shapes how this is built, not what the product
+  does or who may do it." `gate-brief --ask` and `area-brief` add it themselves.
+- **The answer is recorded like any other.** One a driver relays keeps `addressee: technical` on
+  its decision.
+- **The mark is no class.** It settles nothing and lowers nothing, and a policy that classes the
+  question reads it as it would unmarked. A reader's `raise` still lifts the class (*When the
+  policy classes a question*).
+
 ## Decision areas from the brainstorm
 
 A convergence node asks its decision areas from `area-brief`, which finds the file the brainstorm
@@ -202,7 +271,8 @@ skill's `SKILL.md` says why):
 node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<run>/orchestrator-state.yml --node=<the convergence node> --area=<area id> --ask
 ```
 
-Its whole output is the question tool's arguments: pass it unchanged, never rebuilt, and
+It prints the question tool's arguments as JSON, below a `question:` line: pass the JSON whole
+and unchanged, its `requestedSchema` with `type` and `required` included, never rebuilt, and
 record the answer under `convergence-decisions-<area id>`. On More details, run the same
 command with `--details` added, print its output as given, then ask the same area again with
 the same arguments; nothing is recorded.
@@ -217,40 +287,46 @@ file and prints its path. Then suspend with `gate-request --node=<node>
 `details` included (*When a question suspends*). A `policy-hash-mismatch` warning
 means no area carries `triage`; the request still goes.
 
-**When the node's `with:` names `sketches`**, a mockup folder relative to the task directory, the
-verb adds to each area the lines `references/decision-areas.md` lists under *The sketch lines*: a
-`visual` area's sketch pages and the gallery, and on every area "Investigate first". Without the
-key nothing changes.
-The lines come before the message's recommendation, the form offers `investigate-first` before More
-details, and its optional `check` property, "What to check", takes what to look at.
-The write-up closes with the same lines. With `--patch-file` each entry's `why` ends with them and
-`allow_other` is written true, so an investigation comes back as `{other: "Check …"}`.
+**When the node's `with:` names `sketches`**, a mockup folder relative to the task directory, every
+area offers one more choice, "Investigate first", and a `visual` area carries its sketches, the
+page of each alternative found in the folder and the gallery, as `references/decision-areas.md`
+lists under *Sketches and Investigate first*. The sketches are data and material, never question
+text: `sketches` (each `{option, path, section?}`) and `gallery` on the picker's output and on each
+entry of the set, and the write-up closes with them. Without the key nothing changes.
+The message says what "Investigate first" does in a line of its own, the form offers
+`investigate-first` before More details, and its optional `check` property, "What to check", takes
+what to look at. The sketches are in the write-up that More details prints.
+With `--patch-file` each entry's options end with `investigate-first`, `allow_other` is written
+true, and `why` stays the area's own.
 
 Read each answer this way:
 
 - **An alternative's id or title** is the choice.
-- **Own words starting with "Check"** are an investigation. Record them under the area's question
-  id as given, check it from the code or the docs, add one line to the area's record, then ask the
-  same area again under the same question id, in a follow-up round. In session the write sends
-  both answers, the re-asked one with the next `round` (2, then 3). Under a driver the areas a
-  check was asked for go in one follow-up request, `--area` repeated. The later round's answer is
-  the one in effect (*When a question suspends*). Once the rounds are spent the area stays open for
-  the next gate, with the finding in its risk.
+- **"Investigate first", or own words asking for something to be looked at,** is an investigation:
+  the option's id, its name given as the answer, or the person's own words (`{other: …}` under a
+  driver). It is told by what it asks, never by its first word. Check what the words name; when
+  none are given, check what the area leaves least certain (the recommended alternative's main
+  drawback, then any pro or con no file backs) and say what you checked. Record the answer under
+  the area's question id as given, check it from the code or the docs, add one line to the area's
+  record, then ask the same area again under the same question id, in a follow-up round. In
+  session the write sends both answers, the re-asked one with the next `round` (2, then 3). Under
+  a driver the areas a check was asked for go in one follow-up request, `--area` repeated. The
+  later round's answer is the one in effect (*When a question suspends*). Once the rounds are
+  spent the area stays open for the next gate, with the finding in its risk.
 - **Own words naming an approach not in the list** are an option asked for midway: confirm it in
   one line, and the node's prose says what follows.
-The answer `investigate-first`, or an alternative with `check` text beside it, is an investigation
-too, so that alternative is not yet the choice; `investigate-first` with no `check` text is asked
-once what to check. An option asked for midway comes through the list's Other (type your answer).
-`check` text naming an approach, not something to look at, is read as one too, confirmed in one
-line as above.
+An alternative with `check` text beside it is an investigation too, so that alternative is not yet
+the choice. An option asked for midway comes through the list's Other (type your answer). `check`
+text naming an approach, not something to look at, is read as one too, confirmed in one line as
+above.
 
 Two warnings go with `sketches`. Neither is a fallback: the question is still printed, so pass it on
 unchanged, and relay the warning in the node's summary.
 
 | Warning | What it means |
 |---|---|
-| `area-sketches-missing:<folder>:<area id>` | A `visual` area has no sketch for any alternative, or the folder is absent. The area shows no sketch line; this is expected when the run drew nothing |
-| `area-sketches-invalid:<value>` | `sketches` is not a literal, task-relative path: no `${`, not absolute, no `..`, `/`-separated. No area shows a sketch line; "Investigate first" still shows |
+| `area-sketches-missing:<folder>:<area id>` | A `visual` area has no sketch for any alternative, or the folder is absent. The area names no sketch; this is expected when the run drew nothing |
+| `area-sketches-invalid:<value>` | `sketches` is not a literal, task-relative path: no `${`, not absolute, no `..`, `/`-separated. No area names a sketch; "Investigate first" is still offered |
 
 **When the file cannot be used**, the verb prints one warning on stderr, exits `0` and gives
 nothing to ask from — under `--json`, `{ok: true, fallback: true}`; under `--ask`, no output;
@@ -494,7 +570,8 @@ taking their defaults. These rules hold:
   on demand beside it; `area-brief` writes it for each decision area. The multi-choice flag and `allow_other` (the operator's own words, on
   unless said) are per question. `default` is what a non-answer would take, the recommendation when
   absent. `triage` is carried as written; for a decision area the engine writes it when a
-  matching policy classes the area.
+  matching policy classes the area. `addressee`, optional, is `technical` on a question for the
+  step's technical person (*A technical choice*), and is left out on every other.
 - **A recommendation names its evidence.** A question with a recommended option whose reason
   rests on an artifact lists it in `evidence`: paths relative to the task directory, or to the
   repository when no such file is in the task directory — `["analysis/gap-analysis.md",
@@ -510,6 +587,13 @@ taking their defaults. These rules hold:
   cite that is not that shape, or whose file is absolute, outside the repository or not on disk,
   is dropped with a `question-cite-dropped` warning, never refused; with none left the key is left
   out. `finding-brief` fills it from each finding's own.
+- **A question may carry sketches of its options.** `sketches` lists them, each `{option, path,
+  section?}`: an option's id, a file found as an evidence path is and, for a drawing inside a
+  longer document, its anchor without the `#`. `gallery` is the one page that shows them
+  together. This is where a question's pictures go, so that no path sits in its text. A sketch
+  that is not that shape, names no option of its question or is not on disk, and a gallery that
+  is not on disk, is dropped with a `question-sketch-dropped` warning, never refused. `area-brief`
+  fills both from the folder its node's `with: sketches` names.
 
 How it runs: the node writes `{ask?, headline?, questions: [...]}` to the patch file and runs
 `gate-request --node=<itself> --patch-file=<the patch file>`, which suspends exactly as a gate
@@ -606,9 +690,8 @@ per declared id with a choice to make, each family beside its description; a per
 as the declared id it extends, so that id's line applies. No line for an id, nothing to propose:
 leave `family` out, and the question is classed as the policy reads it.
 
-Propose a stricter family when a question is a choice. The test: would a different answer change
-what the product does, or who may do it? Then it is not a fact, and a question worded "should" is
-never a fact. The writer takes a listed proposal at least as strict as the first family listed;
+Propose a stricter family when a question is a choice by the fact-or-choice test (*A fact is what
+no answer would change*). The writer takes a listed proposal at least as strict as the first family listed;
 otherwise it classes the question under that first family and says so in a note. A carried
 triage, a floor id and a band still raise on top of it.
 
@@ -658,7 +741,7 @@ it on the node's summary under `asked_triage`, by question id, beside `asking`, 
 person's answer when that is recorded — so the run's record shows what was proposed, what the
 reader said and which family applied, as it does for a settled question. A question
 that carries a triage, a decision-area question among them, is never lowered: send no lower
-family and dispatch no reader for it. A carried triage only raises the class and adds to the
+family, and dispatch the reader for it only when it is marked technical (*A technical choice*). A carried triage only raises the class and adds to the
 floor; it never brings a family or band of its own.
 
 **The four outcomes.** A question the policy does not class is left to ask, with no triage; a

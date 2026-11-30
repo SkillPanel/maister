@@ -50,7 +50,8 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    solution exploration, where they exist, brought under
    `context/research-context/` in one `import` call (its row: the engine's
    `references/verbs.md` § *The verbs some steps call* § `import`), never a shell copy. Record `design_context.research_reference`
-   with the source path. Research is supporting context: a source the verb
+   as `{path, research_question}`: the research task as it was named, and the
+   question it answered. Research is supporting context: a source the verb
    skips becomes `{risk: "research not imported: <each skipped file and its reason>", tag: open, change: "read it at <source path>"}`,
    and the design goes on, citing the research at its source path. Never ask
    anybody to copy it in.
@@ -124,7 +125,11 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    specification. Every later step reads this scope, so the decisions are written
    that way here.
 
-**Asks.** Each answer is recorded under its id with the topic after it.
+**Asks.** Each answer is recorded under its id with the topic after it. A gap
+is asked only when it is a choice by the fact-or-choice test (engine
+`references/in-node-questions.md`, *A fact is what no answer would change*);
+what the explore or a context pack answers is recorded with its source, never
+asked.
 
 **With question sets** (clarification, `scope-questions`): every gap question in this node's
 first request. A follow-up round only for a question an answer raised, at most
@@ -316,21 +321,25 @@ specification, and nothing in it is changed. Each decision is recorded as what a
 with nothing on screen, as behaviour, a rule or a message's words — never as a field,
 an endpoint or a status code. Ask one area per call through `area-brief`, as engine
 `references/in-node-questions.md` § *Decision areas from the brainstorm* says. With
-this node's `with: sketches`, each question carries the sketch lines (each option's
-page and the gallery, for a visual area) and the "Investigate first" line; how each
-picker carries them, and the warnings to relay in the summary, are in that section.
+this node's `with: sketches`, each area offers "Investigate first" as a choice and a
+visual area carries its sketches (each option's page, and the gallery) as data, never
+in the question's text; how each picker carries them, and the warnings to relay in the
+summary, are in that section.
 
 Read each answer one of three ways, in session and under a driver:
 
 - **An alternative's id or title** is the choice.
-- **Own words starting with "Check"** are an investigation, recorded under the
-  area's question id as given. Check it from the code, the docs or the context pack, add one line to
+- **"Investigate first", or own words asking for something to be looked at,** is an
+  investigation, recorded under the area's question id as given. It is told by what
+  it asks, never by its first word. Check what the words name, or, when none are
+  given, what the area leaves least certain, from the code, the docs or the context
+  pack, and say what you checked. Add one line to
   the area's record in `analysis/design-decisions.md`, then ask the same area again
   **under the same question id, in a follow-up round**. In session, the write sends
   both answers, the re-asked one with the next `round` (2, then 3), as a follow-up's
   fold would stamp it. Under a driver the follow-up request carries the round and is
-  worded the same, so the fold replaces the Check answer and the line in the area's
-  record is what stays. The later round's answer is the one in effect.
+  worded the same, so the fold replaces the investigation's answer and the line in the
+  area's record is what stays. The later round's answer is the one in effect.
 - **Own words naming an approach not in the list** are an option asked for midway.
   In session, confirm it in one line before anything is drawn, which also catches an
   answer that meant a check. Under a driver the node spends no follow-up round on a
@@ -346,11 +355,10 @@ Read each answer one of three ways, in session and under a driver:
     would drop the page from the flat view, and development imports that view as
     binding.
 
-The answer `investigate-first`, or an alternative with `check` text beside it, is an
-investigation too, so that alternative is not yet the choice; `investigate-first` with
-no `check` text is asked once what to check. An option asked for midway comes through
-the list's Other (type your answer). `check` text naming an approach, not something to
-look at, is read as one too, confirmed in one line as above.
+An alternative with `check` text beside it is an investigation too, so that
+alternative is not yet the choice. An option asked for midway comes through the list's
+Other (type your answer). `check` text naming an approach, not something to look at, is
+read as one too, confirmed in one line as above.
 
 On a `decision-areas-*` warning, compose every area from
 `analysis/alternatives.md`, recording each answer as
@@ -378,7 +386,7 @@ whose `change` names the switch that resolves it. The areas a check was asked fo
 are asked again in one follow-up round, under the same question ids (`area-brief
 --patch-file` with `--area` repeated), and the later round's answer supersedes the
 investigation. Once the rounds are spent, the area stays open for
-`direction-approval` with the finding in its risk: its last Check answer stays
+`direction-approval` with the finding in its risk: its last investigation answer stays
 recorded as given and is counted, and the area's `open` risk, with `decision_areas`
 holding its `chosen_approach` unset, is what says it is undecided.
 

@@ -238,7 +238,12 @@ function start(run, node, doc, { begun }) {
   const degraded = isNewerVersion(definition.doc?.version) ? ['newer-format'] : [];
   if (!degraded.length) {
     const judged = validate({ definition, overlays, profile: null, mode: 'resolved', project: root });
-    run.warnings.push(...judged.warnings.map(warning => `child definition ${name}: ${typeof warning === 'string' ? warning : warning.message ?? JSON.stringify(warning)}`));
+    // Validation's warnings are for a definition's author, who reads them
+    // from --check. A built-in run as shipped has no author in this run, so its
+    // warnings would print on every start and ask nobody for anything; an
+    // eject, an overlay or a project workflow keeps its own.
+    const authored = found.from !== 'builtin' || overlays.length > 0;
+    if (authored) run.warnings.push(...judged.warnings.map(warning => `child definition ${name}: ${typeof warning === 'string' ? warning : warning.message ?? JSON.stringify(warning)}`));
     if (!judged.ok) return refused('state-freeze-unproven', `the child definition ${name} does not validate: ${judged.errors[0]?.message ?? 'no graph'}.`, run);
   }
   const graph = resolveGraph({ definition, overlays, profile: null, degraded, project: root });

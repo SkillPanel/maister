@@ -27,9 +27,28 @@ export const ASK_RECORD = '.ask.json';
 export const ASK_RESULT = '.ask.result.json';
 export const ASK_RESULT_USED = '.ask.result.used.json';
 
-/** The bytes of a call as printed and as recorded: the same text. */
+/**
+ * The `question:` line each host's brief prints above its question. Copilot's
+ * names the schema keys a session left out of its first call, and its hook is
+ * only the safety net.
+ */
+export const QUESTION_LINE = {
+  claude: 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+};
+
+/** The bytes of a call as recorded, and as printed below any line a host adds: the same text. */
 export function askText(call) {
   return `${JSON.stringify(call, null, 2)}\n`;
+}
+
+/**
+ * What a verb prints for a call whose text is `text`: on Copilot its
+ * `question:` line, a blank line and the call, as a gate's brief prints them;
+ * on Claude Code the call alone. The record never holds the line.
+ */
+export function printedAsk(text, host = SHIPPED_HOST) {
+  return host === 'copilot' ? `${QUESTION_LINE.copilot}\n\n${text}` : text;
 }
 
 /**

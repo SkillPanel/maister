@@ -42,6 +42,7 @@ alternatives in the same order and the same recommendations, so the two never di
 | `areas[].why` | Why the decision matters, text |
 | `areas[].depends_on` | Optional. Area ids, each listed **earlier** in `areas`, no duplicates, never the area's own id |
 | `areas[].visual` | Optional bool: the area's alternatives differ in what a person sees; a product-design convergence names their sketches |
+| `areas[].addressee` | Optional, `technical` and nothing else: every alternative is a way to build the same product, so the area is for the step's technical person (`references/in-node-questions.md` § *A technical choice*). Left out, the area is for the step's own person |
 | `areas[].alternatives` | At least 2, in the brainstormer's rank order, strongest first |
 | `alternatives[].id` | A slug, unique in its area; `other`, `more-details` and `investigate-first` are reserved |
 | `alternatives[].title` | One line |
@@ -59,7 +60,9 @@ from "forgot". An area left open is asked with no option marked and no default.
 **Plain text.** Every string in the file is plain text. Inline code in backticks is allowed — the
 `rich` profile keeps it, the plain profile drops the backticks — but no bold and no list markers:
 the verb adds its own emphasis and its own lists, and a string that carries either renders twice
-over. This is guidance, not checked.
+over. No string names a file, a command or a way to answer either: each one is read as a
+question, its why or an option (`references/in-node-questions.md`, *A question says what is
+decided*). This is guidance, not checked.
 
 ## Who writes it
 
@@ -147,6 +150,8 @@ These labels and separators are the only text the verb adds. Everything else com
 
 - the first line: the area name, the separator `: `, then the question;
 - `Why it matters:` followed by `why`;
+- for an area whose `addressee` is `technical`, the line
+  "A technical choice: it shapes how this is built, not what the product does or who may do it.";
 - `Depends on:` followed by the names of the areas in `depends_on`, ending with a stop — only
   when the area depends on another;
 - one line per alternative in rank order: `<title>`, the separator ` — `, then
@@ -158,8 +163,7 @@ These labels and separators are the only text the verb adds. Everything else com
 - In the `rich` profile its description is the recommendation's reason; every other alternative's
   description is `Pro: <key_pro> · Con: <key_con>`. At most three alternatives are offered, the
   recommended one and then the rank order. When more exist, the question ends with
-  `Also considered — type one to choose it:` and the titles left out, comma-separated and ending
-  with a stop.
+  `Also offered, not listed:`, the titles left out, comma-separated, and `; name one to choose it.`
 - In the plain profile every alternative is offered, labels only, and the question ends with
   `Recommended:` followed by `<title> — <reason>`, closed by a stop only when the reason has none.
 - The last option is `More details`, with the description
@@ -178,24 +182,37 @@ recommended one, its description, then `Pros:` and `Cons:` as lists. It ends wit
 followed by `<title> — <reason>` when the area has a recommendation. The write-up is never
 clipped, and it is the same text in the terminal and in a cockpit request.
 
-**The sketch lines** — only when the convergence node's `with:` names `sketches`, a mockup folder
-relative to the task directory. Every path is printed relative to the repository, so it opens as
-shown:
+**Sketches and Investigate first** — only when the convergence node's `with:` names `sketches`, a
+mockup folder relative to the task directory. Nothing here joins the question's own lines above,
+its `why` or an alternative's label: a path is data and material, never question text
+(`references/in-node-questions.md`, *A question says what is decided*).
 
-- `Sketches:` on a `visual` area, followed by each alternative that has a sketch, in picker order,
-  as `<title> — <path>`, the separator ` · ` between them. The path is
-  `<folder>/<area id>-<alternative id>.html`, or `<folder>/ascii-mockups.md#<area id>-<alternative id>`
-  when that document holds the anchor `<a id="<area id>-<alternative id>"></a>`;
-- `Gallery:` on an area with that line, followed by `<folder>/versions/<latest>/index.html`, with
-  `latest` from `versions/index.json`, when that page exists;
-- `Investigate first:` on every area, followed by this fixed text:
-  answer in your own words starting with “Check” and what to look at; it is checked from the code or the docs, then this is asked again.
+The choice `Investigate first` (id `investigate-first`) is offered on every area, with this
+description:
+Checks what you name, or what is least certain here, in the code and the docs, then asks this again.
 
-In the `rich` profile the lines end the question and no option changes. In the plain profile they
-come before `Recommended:`, the option `Investigate first` (id `investigate-first`) goes before
-More details, and the form the `--ask` call carries gains an optional text property titled
-`What to check`. The write-up closes with them as a block of its own. Each entry of a cockpit's
-question set ends its `why` with them and writes `allow_other` true; its options do not change.
+- In the plain profile it is an option before More details, the question says what it does in
+  the line `Investigate first — <description>` before `Recommended:`, and the form the `--ask`
+  call carries gains an optional text property titled `What to check`.
+- In the `rich` profile it is an option before More details, its description also its preview,
+  when the area has two alternatives. With three or more it is the last name on the
+  `Also offered, not listed:` line.
+- In a cockpit's question set it is each entry's last option, and `allow_other` is written true.
+  The entry's `why` is the area's own.
+
+A `visual` area's sketches are each alternative that has one, in picker order. A sketch is
+`<folder>/<area id>-<alternative id>.html`, or `<folder>/ascii-mockups.md` when that document
+holds the anchor `<a id="<area id>-<alternative id>"></a>`. Every path is relative to the
+repository, so it opens as written. They are carried three ways:
+
+- as data, on the picker's output and on each entry of a cockpit's set: `sketches`, a list of
+  `{option, path, section?}` (the alternative's id, the file, and the anchor for a sketch in the
+  ASCII document), and `gallery`, `<folder>/versions/<latest>/index.html` with `latest` from
+  `versions/index.json`, when that page exists and the area has a sketch;
+- in the `rich` profile, as the last line of an option's preview: `Sketch:` followed by its
+  path, `<path>#<anchor>` in the ASCII document;
+- in the write-up, as a closing block of their own: `Sketches:` followed by each as
+  `<title> — <path>`, the separator ` · ` between them, then `Gallery:` and its path.
 
 **Question ids.** Each area is asked and recorded as `convergence-decisions-<area id>`, in every
 mode, so a re-ask after a revise lands on the same id.

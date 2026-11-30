@@ -381,8 +381,9 @@ export function classSet({ questions, reasons, policy, workflow, declaredIds, cl
       if (reason !== null) {
         notes.push(`classed ${question.id} under ${computed.family}, not the proposed ${proposed}: ${notTakenBecause(reason, reader)}`);
       }
-      // A clarification's agreement is what lets it settle, so it changes something.
-      if (reader?.verdict === VERDICT.agree && !lowering && !clarification) {
+      // A clarification's agreement is what lets it settle, and a marked
+      // question's is what keeps its addressee, so each changes something.
+      if (reader?.verdict === VERDICT.agree && !lowering && !clarification && !Object.hasOwn(question, 'addressee')) {
         notes.push(`the reader's agreement on ${question.id} changed nothing: it counts only with a proposed family below the first `
           + 'the policy lists for the question');
       }

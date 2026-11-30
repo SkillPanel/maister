@@ -226,7 +226,10 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
 
 **Hand back a decision** when one of these holds — an issue that needs a person (`fixable: false`),
 a risky fix, the budget spent with a fixable warning or critical issue open, or no progress. First finish every fix
-and re-check you can make without asking. Then write `findings_file` in the shape
+and re-check you can make without asking. What goes back is a choice by the fact-or-choice test
+(`<plugin_root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no
+answer would change*): a point the specification, a project standard or the person's earlier
+answer already settles is applied as settled and named in the report, never asked again. Then write `findings_file` in the shape
 `finding-brief` takes (`<plugin_root>/skills/workflow-engine/references/in-node-questions.md`
 § *Findings that need a decision*): one finding per issue still needing a person, `id` its
 kebab-case `name`, most severe first, the proposed fix as its first option; issues with one root

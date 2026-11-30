@@ -1216,6 +1216,13 @@
       "questions": {
         "items": {
           "keys": {
+            "addressee": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "technical"
+              ]
+            },
             "cites": {
               "items": {
                 "keys": {
@@ -1253,6 +1260,10 @@
               },
               "required": false,
               "type": "array"
+            },
+            "gallery": {
+              "required": false,
+              "type": "string"
             },
             "id": {
               "required": true,
@@ -1324,6 +1335,27 @@
             "question": {
               "required": true,
               "type": "string"
+            },
+            "sketches": {
+              "items": {
+                "keys": {
+                  "option": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "path": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "section": {
+                    "required": false,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
             }
           },
           "type": "object"
@@ -1366,7 +1398,7 @@
     },
     "modules": []
   },
-  "interface_version": "2.16",
+  "interface_version": "2.17",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2138,6 +2170,48 @@
       "sets",
       "answered_in"
     ]
+  },
+  "subagents": {
+    "handed_in": {
+      "keys": {
+        "agents": {
+          "required": false,
+          "type": "object"
+        },
+        "tiers": {
+          "required": false,
+          "type": "object"
+        }
+      },
+      "record": {
+        "agents": {
+          "required": false,
+          "type": "object"
+        },
+        "applied": {
+          "required": true,
+          "type": "boolean"
+        },
+        "fingerprint": {
+          "required": false,
+          "type": "string"
+        },
+        "source": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "env",
+            "file"
+          ]
+        },
+        "tiers": {
+          "required": false,
+          "type": "object"
+        }
+      },
+      "state_key": "orchestrator.options.subagents.handed_in",
+      "variable": "MAISTER_SUBAGENTS"
+    }
   },
   "update_branch": {
     "result": {

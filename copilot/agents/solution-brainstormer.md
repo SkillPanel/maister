@@ -118,7 +118,7 @@ For product design, the evidence is the scope, the explore briefs, the problem s
 
 Always group by decision area. For each area:
 
-1. **Name the area and its question** - a short name, and the one-line question the user answers, in the task's own words. An area is a choice: apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*), and state a fact the research settles in the exploration instead of making it an area
+1. **Name the area and its question** - a short name, and the one-line question the user answers, in the task's own words. An area is a choice: apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*), and state a fact the research settles in the exploration, with what settles it, instead of making it an area. An area whose every alternative builds the same product, none changing what it does or who may do it, is a technical choice: mark it `addressee: technical` in the areas file, and in doubt leave the mark off
 2. **Say why it matters** - what the choice fixes or rules out downstream
 3. **Note dependencies** - when this area's answer only makes sense after another area is decided, list that area first and record the dependency
 4. **Generate 3-5 genuine alternatives** - each should be a defensible approach to this area's question
@@ -201,8 +201,9 @@ Only after the markdown is final:
    - one entry per decision area, in the markdown's order, each with a slug id of at most 19 characters, its name, its question, why it matters, any dependencies on earlier areas, its alternatives in rank order (at least two), and its recommendation — the alternative's id and a one-line reason, or `null` for an area left open
    - each alternative carries a slug id unique in its area (never `other`, `more-details` or `investigate-first`), its title, description, pros, cons, key pro and key con, as the markdown states them; names, questions, titles, key pros, key cons and reasons are one line each
    - `visual: true` only as Phase 2 says, when `visual_marks` was passed; without it no area carries the key
+   - `addressee: technical` only on an area Phase 2 found to be a technical choice; every other area carries no `addressee`
    - "Best when", evidence links and anything else the reference does not list stay in the markdown only: the file carries exactly the keys the reference names, and one extra key makes the whole file unusable
-3. **Plain text only** — every string is plain text. Inline code in backticks is fine; no bold and no list markers, because the engine adds its own emphasis and lists when it renders an area.
+3. **Plain text only** — every string is plain text. Inline code in backticks is fine; no bold and no list markers, because the engine adds its own emphasis and lists when it renders an area. No string names a file, a command or a way to answer: each is read as a question, its why or an option (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A question says what is decided*).
 4. **Check it against the markdown** — the same areas, the same alternatives in the same order, the same recommendations. A difference here means one of the two is wrong; fix it before returning.
 5. **Rewrite on revision** — whenever the markdown is revised in place (by you, or when a caller re-delegates a revision or a correction), rewrite the file whole from the revised markdown, by the reference's shape, and hash the markdown again after its last edit. Never patch the old file's text: a string edit to JSON breaks it as easily as it fixes it. A revision prompt that names no `areas_output_path` still rewrites the file at its default place beside the markdown. A file whose hash no longer matches its markdown is stale, and one that does not parse is invalid; neither is ever asked from.
 

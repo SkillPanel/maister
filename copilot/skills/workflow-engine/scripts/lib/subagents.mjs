@@ -18,22 +18,26 @@
  *   overlay   each overlay's top-level `subagents:`, folded in the order the
  *             overlays apply, a later entry replacing an earlier one
  *   profile   the selected profile's `subagents:`
+ *   handed-in the ladder whoever started the session handed it, in the
+ *             `MAISTER_SUBAGENTS` variable: a JSON object holding `tiers` and
+ *             `agents`, or the path of a file holding one (*The handed-in
+ *             ladder* below)
  *
  * The freeze writes `orchestrator.options.subagents` as the project block with
- * the two others under `overlay:` and `profile:`, kept apart so the order below
- * still holds when the copy is read back. A run with none of the three records
- * no key. There is no hash: the state is its own record, and a later edit of
- * `config.yml` reaches the next run, never this one.
+ * the others under `overlay:`, `profile:` and `handed_in:`, kept apart so the
+ * order below still holds when the copy is read back. A run with none of the
+ * four records no key. The files carry no hash: the state is its own record,
+ * and a later edit of `config.yml` reaches the next run, never this one.
  *
  * Precedence, first hit wins:
  *
  *   1. the plan tier a caller passes, when the agent's entry is
  *      `choose: by-plan-tier`, clamped to that entry's `allowed` and
  *      `ceiling` — for any other agent the tier is not read;
- *   2. an entry naming the agent, from the most specific layer: the profile,
- *      the overlay, the project, then the shipped table — each layer read as
- *      `workflows.<w>.nodes.<n>.agents`, then `workflows.<w>.agents`, then
- *      `agents`;
+ *   2. an entry naming the agent, from the most specific layer: the handed-in
+ *      ladder, the profile, the overlay, the project, then the shipped table —
+ *      each layer read as `workflows.<w>.nodes.<n>.agents`, then
+ *      `workflows.<w>.agents`, then `agents`;
  *   3. a `default`, in the same layer order — so a default covers only the
  *      agents no layer names, and never moves one the shipped table assigns;
  *      An entry whose `tier` is given per host and does not name the host is
@@ -64,15 +68,32 @@
  * saying so. Nothing here ever stops a run: a refused block costs the choice,
  * never the run.
  *
+ * The handed-in ladder. A session's starter — a script, a CI job, a launcher —
+ * sets `MAISTER_SUBAGENTS` to say what the rungs mean in the sessions it
+ * starts, whatever project they open. A value that opens with `{` is the JSON
+ * itself; any other is the path of a JSON file, a relative one read from the
+ * project root. It is judged on its own, by the rules of a project block, so
+ * an error in one never costs the other: with an error it is refused whole,
+ * the warning says so, and the project's settings apply. A rung it names is
+ * the shipped cell with its own laid over, the project's remap of that rung
+ * unread; a rung it leaves out stays the project's. The freeze records it as
+ * `handed_in: {source, fingerprint, applied, tiers, agents}` — `source` is
+ * `env` or `file`, `fingerprint` the SHA-256 of the bytes read (absent when a
+ * path could not be read), and a refused one keeps the first three with
+ * `applied: false` — and a run reads that copy from then on, never the
+ * variable. Unset or blank, nothing is read and nothing is recorded.
+ *
  * Pure apart from the file reads: no stdio, and every finding is returned as
  * data.
  */
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { parseDefinition } from './definition.mjs';
 import { BUILT_IN_AGENTS, HOSTS, locateTarget, pluginRoot } from './graph.mjs';
+import { HANDED_IN_LADDER, HANDED_IN_VARIABLE, keysOf } from './interface-shapes.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 /** The ladder, cheapest first. A project remaps a rung's cells; it adds none. */
@@ -174,6 +195,7 @@ const BLOCK_KEYS = ['tiers', 'presets', 'default', 'agents', 'workflows'];
 const LAYER_KEYS = ['presets', 'default', 'agents', 'workflows'];
 const CELL_KEYS = ['claude', 'copilot', 'effort', 'premium'];
 const ENTRY_KEYS = ['tier', 'preset', 'model', 'effort', 'choose', 'allowed', 'unassessed', 'ceiling', 'budget'];
+const HANDED_IN_KEYS = keysOf(HANDED_IN_LADDER);
 const WORKFLOW_KEYS = ['agents', 'nodes'];
 const NODE_KEYS = ['agents'];
 
@@ -188,6 +210,15 @@ const MODEL = /^[A-Za-z0-9._:/@[\]-]+$/;
 
 /** Where a project's config lives, relative to its root. */
 const CONFIG = path.join('.maister', 'config.yml');
+
+/**
+ * The variable a session's starter hands a ladder in by. Its name is also what
+ * a finding about the ladder shows in place of a file.
+ */
+export const HANDED_IN_ENV = HANDED_IN_VARIABLE;
+
+/** The layer kind, and the source label, of the handed-in ladder. */
+const HANDED_IN = 'handed-in';
 
 // ---------------------------------------------------------------------------
 // reading
@@ -222,6 +253,28 @@ export function readConfigBlock(root) {
   return { file, block: block === null || block === undefined ? null : block, errors: [] };
 }
 
+/**
+ * What the session was handed, unjudged: null when `MAISTER_SUBAGENTS` is
+ * unset or blank, else `{source, fingerprint, text, fault}`. `source` is `env`
+ * for a value that opens with `{` and `file` for a path; `fingerprint` is
+ * `sha256:` over the bytes read and `text` those bytes, both null with `fault`
+ * set when the path cannot be read.
+ */
+export function readHandedIn({ project, env = process.env }) {
+  const value = typeof env?.[HANDED_IN_ENV] === 'string' ? env[HANDED_IN_ENV] : '';
+  if (value.trim() === '') return null;
+  const digest = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+  if (value.trimStart().startsWith('{')) {
+    return { source: 'env', fingerprint: digest(Buffer.from(value, 'utf8')), text: value, fault: null };
+  }
+  try {
+    const bytes = fs.readFileSync(path.resolve(project, value.trim()));
+    return { source: 'file', fingerprint: digest(bytes), text: bytes.toString('utf8'), fault: null };
+  } catch (err) {
+    return { source: 'file', fingerprint: null, text: null, fault: `the file it names cannot be read (${err.code ?? err.message})` };
+  }
+}
+
 /** An overlay document's own block, and each of its profiles' blocks, as `{file, prefix, block}`. */
 function overlayLayers(overlay) {
   const doc = isMap(overlay?.doc) ? overlay.doc : {};
@@ -250,6 +303,8 @@ function judge(layers, { project }) {
   const warnings = [];
   const presets = new Set();
   for (const layer of layers) {
+    // The handed-in ladder carries no presets, so an entry of it naming one is an error.
+    if (layer.kind === HANDED_IN) continue;
     if (isMap(layer.block) && isMap(layer.block.presets)) for (const name of Object.keys(layer.block.presets)) presets.add(name);
   }
   const clean = layers.map(layer => judgeLayer(layer, { presets, project, errors, warnings }));
@@ -260,17 +315,18 @@ function judgeLayer(layer, context) {
   const at = { file: layer.file, path: layer.prefix };
   const fault = (where, message) => context.errors.push({ file: layer.file, path: where, message });
   if (!isMap(layer.block)) {
-    fault(at.path, 'the subagents block is a mapping');
+    fault(at.path, layer.kind === HANDED_IN ? `a handed-in ladder is a JSON object holding ${HANDED_IN_KEYS.join(' and ')}` : 'the subagents block is a mapping');
     return null;
   }
-  const keys = layer.kind === 'project' ? BLOCK_KEYS : LAYER_KEYS;
-  if (layer.kind !== 'project' && Object.hasOwn(layer.block, 'tiers')) {
+  const keys = layer.kind === 'project' ? BLOCK_KEYS : layer.kind === HANDED_IN ? HANDED_IN_KEYS : LAYER_KEYS;
+  const remaps = keys.includes('tiers');
+  if (!remaps && Object.hasOwn(layer.block, 'tiers')) {
     fault(`${at.path}.tiers`, `an ${layer.kind} carries no tiers: only the project's config.yml remaps the ladder`);
   }
   const out = {};
   for (const [key, value] of Object.entries(layer.block)) {
-    const where = `${at.path}.${key}`;
-    if (key === 'tiers' && layer.kind !== 'project') continue;
+    const where = at.path === '' ? key : `${at.path}.${key}`;
+    if (key === 'tiers' && !remaps) continue;
     if (!keys.includes(key)) {
       unknownKey(context, layer.file, where, keys);
       continue;
@@ -495,11 +551,16 @@ function unknownKey(context, file, where, accepted) {
 
 /** One error as the warning both the freeze and `validate` return. */
 function refusal(error, context) {
-  return `subagents-error:${shownFile(error.file, context)}:${error.path} — ${error.message}; the whole subagents block is refused and the shipped defaults apply`;
+  const where = error.path === '' ? '' : `:${error.path}`;
+  const outcome = error.file === HANDED_IN_ENV
+    ? "the handed-in ladder is refused whole and the project's settings apply"
+    : 'the whole subagents block is refused and the shipped defaults apply';
+  return `subagents-error:${shownFile(error.file, context)}${where} — ${error.message}; ${outcome}`;
 }
 
-/** A file as a finding names it: relative to the project root when it lies inside it. */
+/** A file as a finding names it: relative to the project root when it lies inside it; the variable by its name. */
 function shownFile(file, context) {
+  if (file === HANDED_IN_ENV) return file;
   const relative = path.relative(context.project, path.resolve(file));
   const inside = relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
   return (inside ? relative : String(file)).split(path.sep).join('/');
@@ -514,9 +575,9 @@ function shownFile(file, context) {
  * `validate`: the project's `config.yml`, each overlay, and every profile the
  * overlays declare, each profile judged with the layers beneath it. All of them
  * are warnings — a refused block falls back to the shipped defaults, so none
- * stops a run.
+ * stops a run. The ladder handed to the session is judged with them.
  */
-export function subagentsWarnings({ project, overlays = [] }) {
+export function subagentsWarnings({ project, overlays = [], env = process.env }) {
   const context = { project };
   const config = readConfigBlock(project);
   const base = [];
@@ -534,16 +595,55 @@ export function subagentsWarnings({ project, overlays = [] }) {
     for (const error of judged.errors) found.add(refusal(error, context));
     for (const warning of judged.warnings) found.add(warning);
   }
+  for (const warning of handedIn({ project, env }).warnings) found.add(warning);
   return [...found];
+}
+
+/**
+ * The ladder the session was handed, judged: `{record, warnings}`. `record`
+ * is null when none was handed in, `{source, fingerprint, applied: true}` with
+ * the `tiers` and `agents` the judgement kept when it applies, and the same
+ * three keys with `applied: false` when it is refused — `fingerprint` left out
+ * where no bytes were read.
+ */
+export function handedIn({ project, env = process.env }) {
+  const read = readHandedIn({ project, env });
+  if (read === null) return { record: null, warnings: [] };
+  const context = { project };
+  const base = { source: read.source, ...(read.fingerprint === null ? {} : { fingerprint: read.fingerprint }) };
+  const refused = (errors, warnings = []) => ({
+    record: { ...base, applied: false },
+    warnings: [...errors.map(error => refusal({ file: HANDED_IN_ENV, ...error }, context)), ...warnings],
+  });
+  if (read.fault !== null) return refused([{ path: '', message: read.fault }]);
+  let block;
+  try {
+    block = JSON.parse(read.text);
+  } catch (err) {
+    return refused([{ path: '', message: `it is not JSON (${err.message})` }]);
+  }
+  const judged = judge([{ file: HANDED_IN_ENV, prefix: '', block, kind: HANDED_IN }], { project });
+  if (judged.errors.length) return refused(judged.errors, judged.warnings);
+  return { record: { ...base, applied: true, ...judged.clean[0] }, warnings: judged.warnings };
 }
 
 /**
  * The block a freeze records, and the warnings it owes: `{block, warnings}`,
  * `block` null when no layer carries one or when the whole was refused.
  * `overlays` are the overlays the run froze, as the reader returns them, and
- * `profile` the selected profile's name.
+ * `profile` the selected profile's name. The ladder the session was handed is
+ * recorded under `handed_in`, applied or refused, beside whatever the files
+ * gave — so with one handed in there is always a block.
  */
-export function frozenSubagents({ project, overlays = [], profile = null }) {
+export function frozenSubagents({ project, overlays = [], profile = null, env = process.env }) {
+  const files = frozenFiles({ project, overlays, profile });
+  const handed = handedIn({ project, env });
+  if (handed.record === null) return files;
+  return { block: { ...(files.block ?? {}), handed_in: handed.record }, warnings: [...files.warnings, ...handed.warnings] };
+}
+
+/** The part of the frozen block the project's files give: its config, the overlays and the profile. */
+function frozenFiles({ project, overlays, profile }) {
   const context = { project };
   const config = readConfigBlock(project);
   const layers = [];
@@ -592,7 +692,7 @@ function foldLayer(under, over) {
 /** The project part of a frozen block: the copy `config.yml` is compared with. */
 export function projectPart(block) {
   if (!isMap(block)) return null;
-  const { overlay: _overlay, profile: _profile, ...own } = block;
+  const { overlay: _overlay, profile: _profile, handed_in: _handed, ...own } = block;
   return Object.keys(own).length ? own : null;
 }
 
@@ -654,7 +754,10 @@ export function modelShown(model) {
 function resolveOwn(agent, { block = null, workflow = null, node = null, tier = null, host, used = null }) {
   const name = bareAgent(agent);
   const frozen = isMap(block) ? block : {};
+  // A handed-in ladder the freeze refused is a record only: it answers nothing.
+  const handed = isMap(frozen.handed_in) && frozen.handed_in.applied === true ? frozen.handed_in : null;
   const layers = [
+    [HANDED_IN, handed],
     ['profile', frozen.profile],
     ['overlay', frozen.overlay],
     ['project', projectPart(frozen)],
@@ -685,7 +788,7 @@ function resolveOwn(agent, { block = null, workflow = null, node = null, tier = 
   // it for a tier given per host that does not name this one.
   const usable = hits.filter(hit => !(host === 'copilot' && isPin(hit.entry)) && tierOf(hit.entry, host) !== null);
   const hit = usable[0] ?? null;
-  const ladder = ladderOf(frozen);
+  const ladder = ladderOf(frozen, handed);
   const planned = hit !== null && hit.entry.choose === BY_PLAN_TIER;
 
   // A plan tier is read only by an agent the plan chooses for: any other
@@ -761,10 +864,16 @@ function isPin(entry) {
   return typeof entry.model === 'string' && entry.model !== INHERIT;
 }
 
-/** The ladder in effect: the shipped cells with the project's laid over them, cell by cell. */
-function ladderOf(frozen) {
+/**
+ * The ladder in effect: the shipped cells with the project's laid over them,
+ * cell by cell — and, for a rung the handed-in ladder names, with its cells
+ * laid over the shipped ones instead, the project's remap of that rung unread.
+ */
+function ladderOf(frozen, handed) {
   const own = isMap(frozen.tiers) ? frozen.tiers : {};
-  return Object.fromEntries(LADDER.map(rung => [rung, { ...SHIPPED.tiers[rung], ...(isMap(own[rung]) ? own[rung] : {}) }]));
+  const given = handed !== null && isMap(handed.tiers) ? handed.tiers : {};
+  const over = rung => (isMap(given[rung]) ? given[rung] : isMap(own[rung]) ? own[rung] : {});
+  return Object.fromEntries(LADDER.map(rung => [rung, { ...SHIPPED.tiers[rung], ...over(rung) }]));
 }
 
 function fromRung(ladder, rung, host, effort) {

@@ -24,22 +24,31 @@
  */
 
 import { flowLine, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION } from './interface-shapes.mjs';
+import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES } from './interface-shapes.mjs';
 import { HEADER_MAX } from './display.mjs';
-import { citesKey, evidenceKey } from './evidence.mjs';
+import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
 
 /**
  * The keys a question may carry; any other is a typo the operator would never
- * see answered. `evidence` and `cites` are carried as written and never
- * refused here: the brief checks them against the disk (`evidence.mjs`), and a
- * path or cite it drops costs the question nothing. `family` is the policy family the node proposes for
+ * see answered. `evidence`, `cites`, `sketches` and `gallery` are carried as
+ * written and never refused here: the brief checks them against the disk
+ * (`evidence.mjs`), and a path, cite or sketch it drops costs the question nothing. `family` is the policy family the node proposes for
  * the question, read only by the classing write (`question-triage.mjs`).
  * `reader` is the verdict a second reader gave on that proposal: an object with
  * exactly `verdict` and `reason`, checked here and read only by the same write.
+ * `addressee` says who the question is for when that is not the step's own
+ * person (`QUESTION_ADDRESSEES`); `addressed` decides whether it is kept.
  */
-const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'details', 'evidence', 'cites'];
+const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'addressee', 'details', 'evidence', 'cites', 'sketches', 'gallery'];
+
+/**
+ * The sentence a question for the technical person carries where one person
+ * answers everything: in a session nothing routes it, so the question says
+ * what kind of choice it is. The in-node questions reference quotes it.
+ */
+export const TECHNICAL_NOTE = 'A technical choice: it shapes how this is built, not what the product does or who may do it.';
 
 /**
  * The question id rule: a lower-case letter first, then lower-case letters,
@@ -150,6 +159,9 @@ export function checkSet(input) {
         if (!isLine(reader.reason)) errors.push(`${where}: "reader" "reason" must be one non-empty line`);
       }
     }
+    if (Object.hasOwn(question, 'addressee') && !QUESTION_ADDRESSEES.includes(question.addressee)) {
+      errors.push(`${where}: "addressee" must be ${QUESTION_ADDRESSEES.map(each => `"${each}"`).join(' or ')}; a question for the step's own person carries none`);
+    }
     const multi = question.multi_select === true;
     const options = adoptMarks(checkOptions(question.options, where, errors));
     for (const option of options.filter(each => each.recommended && each.person_act)) {
@@ -185,9 +197,12 @@ export function checkSet(input) {
       ...(Object.hasOwn(question, 'triage') ? { triage: question.triage } : {}),
       ...(Object.hasOwn(question, 'family') ? { family: question.family } : {}),
       ...(Object.hasOwn(question, 'reader') ? { reader: question.reader } : {}),
+      ...(Object.hasOwn(question, 'addressee') ? { addressee: question.addressee } : {}),
       ...(isText(question.details) ? { details: question.details } : {}),
       ...(Object.hasOwn(question, 'evidence') ? { evidence: question.evidence } : {}),
       ...(Object.hasOwn(question, 'cites') ? { cites: question.cites } : {}),
+      ...(Object.hasOwn(question, 'sketches') ? { sketches: question.sketches } : {}),
+      ...(Object.hasOwn(question, 'gallery') ? { gallery: question.gallery } : {}),
     };
   });
   if (errors.length) return { ok: false, errors };
@@ -311,6 +326,33 @@ export function sharedOpenings(questions) {
   return warnings;
 }
 
+/**
+ * The questions with each `addressee` the set may keep, and one message per
+ * mark it may not. A step that marks a question for the technical person moves
+ * it away from the step's own person, so its own word is not enough where the
+ * mark routes: there (`routes`, a set a driver carries) it is kept only with
+ * the second reader's `agree`. Asked in session the mark routes nothing, one
+ * person answering either way, so it is kept without a verdict. A `raise` drops
+ * it everywhere: the reader found an option that changes what the product does
+ * or who may do it. A question that loses its mark is asked as written, of the
+ * step's person; nothing is refused. Takes questions `checkSet` accepted.
+ */
+export function addressed(questions, { routes }) {
+  const warnings = [];
+  const kept = questions.map(question => {
+    if (!Object.hasOwn(question, 'addressee')) return question;
+    const verdict = isMap(question.reader) ? question.reader.verdict : undefined;
+    const cause = verdict === 'raise' ? `the reader raised it: ${oneLine(question.reader.reason)}`
+      : routes && verdict !== 'agree' ? 'it carries no reader verdict, and a question is sent to the technical person only with the reader\'s agreement'
+        : null;
+    if (cause === null) return question;
+    warnings.push(`question-addressee-dropped:${question.id}:${question.addressee}:${cause}; it is asked of the step's person`);
+    const { addressee: _addressee, ...rest } = question;
+    return rest;
+  });
+  return { questions: kept, warnings };
+}
+
 /** An id as a header in plain sentence case: `tag-case` reads "Tag case". */
 function sentenceOf(id) {
   const words = id.replace(/[-_]+/g, ' ').trim();
@@ -341,7 +383,8 @@ export function questionCheckpoint({ set, node, title, header, progress, run }) 
     progress,
     // `person_act`, a proposed `family` and a reader's `reader` have done their
     // work once the set is checked and classed: the checkpoint a reader renders
-    // carries the questions and their options as it always has.
+    // carries the questions and their options as it always has, and an
+    // `addressee` the set kept (`addressed`).
     questions: set.questions.map(({ family: _family, reader: _reader, ...question }) => ({
       ...question,
       options: question.options.map(({ person_act: _act, ...option }) => option),
@@ -374,6 +417,7 @@ export function setForm(checkpoint) {
     }));
     const lines = [unmarked(question.question)];
     if (question.why) lines.push(unmarked(question.why));
+    if (question.addressee === 'technical') lines.push(TECHNICAL_NOTE);
     for (const option of question.options.filter(each => each.description)) lines.push(unmarked(`${option.label}: ${option.description}`));
     const recommended = question.options.filter(option => option.recommended).map(option => option.label);
     if (recommended.length) lines.push(unmarked(`Recommended: ${recommended.join(LABEL_JOIN)}.`));
@@ -408,8 +452,11 @@ function requestOptions(question) {
  * and options repeat the first question, so a reader that knows one question
  * per request still answers it; `questions` carries the whole set, each entry
  * the four keys a request question has and, when it names any, the evidence
- * its recommendation rests on and the places it cites; and `context.checkpoint` carries the
+ * its recommendation rests on, the places it cites and the sketches of its
+ * options with their gallery; and `context.checkpoint` carries the
  * set with its context — header, why, default — for a reader that renders it.
+ * A question for somebody other than the step's person says so in `addressee`,
+ * on the request's entry and the checkpoint's alike, for a driver to route by.
  * Each question the request carries is one flow-safe line (`flowLine`); the
  * checkpoint keeps the node's own text.
  */
@@ -431,6 +478,8 @@ export function questionRequest(checkpoint, round = 1) {
       multi_select: question.multi_select,
       ...evidenceKey(question.evidence),
       ...citesKey(question.cites),
+      ...sketchKeys(question),
+      ...(question.addressee ? { addressee: question.addressee } : {}),
     })),
     round,
   };
@@ -481,7 +530,7 @@ export function requestQuestions(request) {
  * An answer block — `{option, answers, answered_by, at, via}`, as the answer
  * file holds it — as one operator decision per question: what was chosen in
  * the operator's words, the question it answered, what was recommended and
- * whether it was taken, with the block's provenance (`PROVENANCE_KEYS`) on each. The first question falls back to `option` when
+ * whether it was taken, with the block's provenance (`PROVENANCE_KEYS`) on each, and the question's `addressee` when it had one. The first question falls back to `option` when
  * `answers` does not name it. Returns `{ok: true, decisions}` or
  * `{ok: false, errors}`.
  */
@@ -545,6 +594,7 @@ export function foldAnswer(questions, answer) {
       answer: text,
       recommended: recommended.length ? recommended.map(option => option.label).join(LABEL_JOIN) : null,
       as_recommended: asRecommended,
+      ...(typeof question.addressee === 'string' ? { addressee: question.addressee } : {}),
       ...who,
     };
   });

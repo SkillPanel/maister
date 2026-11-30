@@ -185,9 +185,9 @@ import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './drive
 import { CHOICE_WORDS, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, oneLine } from './items.mjs';
+import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, gateAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
-import { recordAsk } from './ask-record.mjs';
+import { QUESTION_LINE, recordAsk } from './ask-record.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -600,6 +600,9 @@ export const FOLDED_QUESTION = { claude: true, copilot: true };
 /** The `rules:` pointer the `gate-brief --json` result carries, as the entry script spells it. */
 const GATE_BRIEF_RULES = `${GATES_FILE} § Before every gate — the gate brief`;
 
+/** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
+export { QUESTION_LINE };
+
 /**
  * The lines a gate's call takes, and the question printed last: `{lines,
  * block}`. Pure: `question` is the question's text as `foldedQuestion` built
@@ -614,7 +617,7 @@ export function foldedAsk({ host, state, node, askIt, question, folded = FOLDED_
   const target = `--state=${quoted(path.resolve(state))} --node=${node}`;
   return {
     lines: [
-      'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+      QUESTION_LINE[host] ?? QUESTION_LINE.claude,
       `ask again: gate-brief ${target} ${host === 'copilot' ? '--ask' : '--json --picker=rich'}`,
       `details: gate-brief ${target} --details`,
     ],
@@ -941,10 +944,23 @@ function placeholderOf(type) {
   return `"<${typeof type === 'string' ? type : 'value'}>"`;
 }
 
-/** `when: <guard> — now <true | false | not yet decidable>`, by `gate-brief`'s rule. */
-function whenLine(when, { byId, recorded, status, inputs, defaults }) {
+/**
+ * `when: <guard> — now <true | false | not yet decidable>`, by `gate-brief`'s
+ * rule. A guard that cannot be read because a gate recorded `completed` holds
+ * no value for it, with no answer in the gate's summary, is not waiting on
+ * anything: the answer was recorded where nothing reads it, or not at all. The
+ * line then names the gate and the write that records its answer, which is
+ * what settles the guard.
+ */
+function whenLine(when, { byId, recorded, status, inputs, defaults, doc }) {
   const read = evaluate(when, { byId, recorded, status, inputs, defaults });
-  return `when: ${when} — now ${read.ok ? String(read.value) : 'not yet decidable'}`;
+  if (read.ok) return `when: ${when} — now ${String(read.value)}`;
+  const gate = read.unanswered;
+  const summaries = isPlainObject(doc?.node_summaries) ? doc.node_summaries : {};
+  const summary = typeof gate === 'string' && Object.hasOwn(summaries, gate) && isPlainObject(summaries[gate]) ? summaries[gate] : {};
+  if (typeof gate !== 'string' || gateAnswer(summary.decisions) !== null) return `when: ${when} — now not yet decidable`;
+  return `when: ${when} — now not yet decidable: ${gate} is recorded completed with no answer, so it holds no value. `
+    + `Record its answer through write-state — ${answerPatch(gate)} — and brief this node again`;
 }
 
 /**
@@ -1028,7 +1044,7 @@ function askLines(origin, resolved, { doc, state, runDir }, node) {
   if (!ids.length) return [];
   const clarifications = declaredClarificationIds(origin, sectionNameOf(resolved));
   const families = [...familyLines(doc, ids, node), ...readerLines(doc, ids, clarifications, node)];
-  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families];
+  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, technicalLine(node, doc)];
   if (!canAsk(doc)) return [`asks (nobody can be asked): ${ids.join(', ')} — the Without line of each applies${asksTail('When nobody can be asked')}`, ...families];
   const lines = [`asks (in session): ${ids.join(', ')}${asksTail('In-node questions')}`, ...families];
   if (runHost(doc) === 'copilot') lines.push(askWithLine(state, runDir, node));
@@ -1100,6 +1116,18 @@ function readerLines(doc, ids, clarifications, node) {
   });
 }
 
+/**
+ * The `technical:` line, printed where a question's addressee routes it — a
+ * driver that carries question sets: the mark is kept only with the second
+ * reader's agreement, so the line names the reader's call as the `families`
+ * line does, and where the rule is written.
+ */
+function technicalLine(node, doc) {
+  return `technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
+    + 'dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step\'s person '
+    + '(print reference --at="references/in-node-questions.md § A technical choice")';
+}
+
 /** The agent whose verdict a proposal below a row's first family needs. */
 const QUESTION_READER = 'question-reader';
 
@@ -1109,7 +1137,7 @@ const QUESTION_READER = 'question-reader';
  */
 function askWithLine(state, runDir, node) {
   const patch = quoted(path.join(runDir, '.state-patch.json'));
-  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass its output to the question tool unchanged — never compose the form yourself`;
+  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }
 
 /**

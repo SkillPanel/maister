@@ -2,13 +2,16 @@
  * The standards groups resolver answers two questions. Which groups of
  * standards suit this project, and which of them does its standards folder
  * already hold (`groups`)? And which built-in rules changed since the
- * project's copy was made (`built-in candidates`)?
+ * project's copy was made (`built-in candidates`)? It also makes the
+ * project's copy of the groups chosen (`copy`).
  *
  *   node <path to this file> groups [--kind=<kind>] [--ui=<ui>] [--deploy=<deploy>]
  *       [--data="<store>,<store>"] [--signals="<signal>,<signal>"] [--monorepo]
  *       [--root=<dir>] [--standards-dir=<dir>] [--chosen="<group>,<group>"]
  *   node <path to this file> built-in candidates [the same flags]
  *       [--add-groups="<group>,<group>"]
+ *   node <path to this file> copy --chosen="<folder>,<folder>" [--from=<dir>]
+ *       [--root=<dir>]
  *
  * Run from the project root. Exec form, no shebang, zero dependencies, `node:`
  * builtins only, Node >= 20. The groups, their files, the conditions that
@@ -31,10 +34,12 @@
  *   --standards-dir          the standards folder whose groups count as present,
  *                            default `<root>/.maister/docs/standards`; a default
  *                            folder that does not exist holds nothing
- *   --chosen                 groups only: the group folders a person chose to
- *                            copy, a comma list, global and testing included
+ *   --chosen                 groups and copy: the group folders a person chose
+ *                            to copy, a comma list, global and testing included
  *                            when they were kept; an empty value (`--chosen=""`)
- *                            is none. It fills `not_copied`
+ *                            is none. It fills `not_copied`, and copy needs it
+ *   --from                   copy only: the standards folder to copy from,
+ *                            default the bundled tree
  *   --add-groups             built-in candidates only: the groups being added, a
  *                            comma list of the table's group ids; an empty value
  *                            (`--add-groups=""`) is none, and leaving the flag
@@ -135,6 +140,25 @@
  * file_title, preceding}), empties (the files its removals leave with nothing
  * but headings) and reason (one plain sentence).
  *
+ * Copy. Each folder `--chosen` names is copied whole, files and sub-folders,
+ * from the source into `<root>/.maister/docs/standards`; a name the source
+ * does not hold is made as an empty folder, the project's own group. A name is
+ * one folder name, never a path. The copy does not keep the source's modes: a
+ * read-only plugin folder would otherwise leave the project files that later
+ * steps write read-only. Every folder it makes or copies into is set to 0755
+ * and every file to 0644, a file already there made writable before it is
+ * replaced. Only files and folders are copied; a link or anything else is
+ * skipped with a warning.
+ *
+ * Output of copy, keys in this order —
+ *   ok        true
+ *   from, to  absolute paths
+ *   copied    [{folder, files}]: each chosen folder the source holds, in the
+ *             order chosen, with the number of files copied
+ *   empty     the chosen folders the source does not hold, made empty; one
+ *             already in the project is left as it is
+ *   warnings  strings
+ *
  * Exit codes. 0 with the report. 1 when the input is refused — on purpose, unlike
  * docs-check.mjs, whose usage error exits 2: a refusal here is an answer the
  * caller acts on, correcting the input it names and running again. stdout then
@@ -146,8 +170,10 @@
  * cannot be read or parsed, the map names a rule the bundled tree lacks, or an
  * unexpected error — with the message on stderr only.
  *
- * Read-only: it reads the table, the map, the bundled tree, the config and the
- * standards folder, and never writes, creates or deletes a file.
+ * `groups` and `built-in candidates` are read-only: they read the table, the
+ * map, the bundled tree, the config and the standards folder, and never write,
+ * create or delete a file. `copy` writes only under the project's standards
+ * folder, and deletes nothing.
  */
 
 import fs from 'node:fs';
@@ -165,7 +191,11 @@ const BUNDLED = path.join(DOCS, 'standards');
 const DEFAULT_STANDARDS = path.join('.maister', 'docs', 'standards');
 const GROUPS = 'groups';
 const CANDIDATES = 'built-in candidates';
-const THE_VERBS = `the verbs are ${GROUPS} and ${CANDIDATES}`;
+const COPY = 'copy';
+const THE_VERBS = `the verbs are ${GROUPS}, ${CANDIDATES} and ${COPY}`;
+/** The modes a copied folder and file get, whatever the source's are. */
+const FOLDER_MODE = 0o755;
+const FILE_MODE = 0o644;
 const MOBILE = 'mobile';
 
 /** The profile fields the conditions read, in the profile's own order. */
@@ -175,7 +205,7 @@ const LIST_FLAGS = ['data', 'signals', 'add-groups', 'chosen'];
 const PATH_FLAGS = ['root', 'standards-dir'];
 const GROUPS_FLAGS = [...ENUM_FIELDS, 'data', 'signals', 'monorepo', ...PATH_FLAGS];
 /** Each verb's flags, in the order its unknown-flag message lists them. */
-const VERB_FLAGS = { [GROUPS]: [...GROUPS_FLAGS, 'chosen'], [CANDIDATES]: [...GROUPS_FLAGS, 'add-groups'] };
+const VERB_FLAGS = { [GROUPS]: [...GROUPS_FLAGS, 'chosen'], [CANDIDATES]: [...GROUPS_FLAGS, 'add-groups'], [COPY]: ['chosen', 'from', 'root'] };
 
 /** A refused input: the caller corrects it and runs again. */
 class Refusal extends Error {
@@ -229,6 +259,9 @@ function parseArgs(argv, table) {
   } else if (first === 'built-in' && second === 'candidates') {
     verb = CANDIDATES;
     rest = argv.slice(2);
+  } else if (first === COPY) {
+    verb = COPY;
+    rest = argv.slice(1);
   } else {
     const words = first === 'built-in' && second !== undefined && !second.startsWith('--') ? [first, second] : [first];
     refuse('standards-unknown-verb', `unknown verb "${words.join(' ')}"; ${THE_VERBS}`);
@@ -275,8 +308,25 @@ function parseArgs(argv, table) {
   if (typeof flags['standards-dir'] === 'string' && flags['standards-dir'] !== '' && !isDirectory(path.resolve(flags['standards-dir']))) {
     refuse('standards-bad-root', `--standards-dir=${flags['standards-dir']} is not a directory; it takes a standards folder that exists`);
   }
+  if (typeof flags.from === 'string' && flags.from !== '' && !isDirectory(path.resolve(flags.from))) {
+    refuse('standards-bad-root', `--from=${flags.from} is not a directory; it takes a standards folder that exists`);
+  }
+  if (verb === COPY) {
+    if (typeof flags.chosen !== 'string') {
+      refuse('standards-flag-needs-value', `copy needs --chosen: ${takes('chosen', table)}`);
+    } else {
+      for (const name of list(flags.chosen).filter(each => !isFolderName(each))) {
+        refuse('standards-bad-value', `--chosen names "${name}", which is not a folder name; copy takes the names of folders of the source, never a path`);
+      }
+    }
+  }
   if (errors.length) throw new Refusal(errors);
   return { verb, flags };
+}
+
+/** Whether `name` is one folder name: no separator, and not the folder itself or its parent. */
+function isFolderName(name) {
+  return name !== '.' && name !== '..' && !/[\\/]/.test(name);
 }
 
 /** A comma list, its items trimmed and the empty ones dropped. */
@@ -450,6 +500,64 @@ function notCopied(recommended, held, chosen) {
   if (typeof chosen !== 'string') return null;
   const picked = new Set(list(chosen));
   return recommended.filter(({ id }) => !picked.has(id) || !held.has(id)).map(({ id, title }) => ({ id, title }));
+}
+
+/* ---- copy --------------------------------------------------------------- */
+
+/** Make `dir` and set its mode, so one an earlier copy left read-only takes files again. */
+function makeFolder(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.chmodSync(dir, FOLDER_MODE);
+}
+
+/**
+ * Copy the folder `from` into `to`, files and sub-folders, with the copy's own
+ * modes, and return the number of files copied. `rel` is the folder's path
+ * from the source, for the warning a skipped entry leaves.
+ */
+function copyFolder(from, to, rel, warnings) {
+  makeFolder(to);
+  let files = 0;
+  const entries = fs.readdirSync(from, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) {
+    const source = path.join(from, entry.name);
+    const target = path.join(to, entry.name);
+    if (entry.isDirectory()) {
+      files += copyFolder(source, target, `${rel}/${entry.name}`, warnings);
+    } else if (entry.isFile()) {
+      // A file an earlier copy left read-only is made writable before it is replaced.
+      if (isFile(target)) fs.chmodSync(target, FILE_MODE);
+      fs.copyFileSync(source, target);
+      fs.chmodSync(target, FILE_MODE);
+      files += 1;
+    } else {
+      warnings.push(`${rel}/${entry.name} is neither a file nor a folder and was not copied`);
+    }
+  }
+  return files;
+}
+
+function copyGroups(flags) {
+  const root = path.resolve(flags.root ?? '.');
+  const from = path.resolve(flags.from ?? BUNDLED);
+  const to = path.join(root, DEFAULT_STANDARDS);
+  if (!isDirectory(from)) throw new Error(`the standards folder ${from} cannot be read`);
+  if (fs.realpathSync(from) === (isDirectory(to) ? fs.realpathSync(to) : to)) {
+    throw new Refusal([{ code: 'standards-bad-root', message: `--from=${from} is the project's own standards folder; it takes the folder to copy from, another project's or the bundled one` }]);
+  }
+  const warnings = [];
+  const copied = [];
+  const empty = [];
+  makeFolder(to);
+  for (const folder of [...new Set(list(flags.chosen))]) {
+    const source = path.join(from, folder);
+    if (isDirectory(source)) copied.push({ folder, files: copyFolder(source, path.join(to, folder), folder, warnings) });
+    else {
+      makeFolder(path.join(to, folder));
+      empty.push(folder);
+    }
+  }
+  return { ok: true, from, to, copied, empty, warnings };
 }
 
 /* ---- built-in candidates ---------------------------------------------- */
@@ -910,7 +1018,8 @@ function main() {
   try {
     const table = readTable();
     const { verb, flags } = parseArgs(process.argv.slice(2), table);
-    report = verb === CANDIDATES ? builtInCandidates(table, flags) : resolveGroups(table, flags);
+    if (verb === COPY) report = copyGroups(flags);
+    else report = verb === CANDIDATES ? builtInCandidates(table, flags) : resolveGroups(table, flags);
   } catch (error) {
     if (error instanceof Refusal) {
       process.stdout.write(`${JSON.stringify({ ok: false, errors: error.errors }, null, 2)}\n`);

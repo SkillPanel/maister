@@ -58,22 +58,24 @@
  * leaves no temp behind, with the same exit 0 and nothing on stdout.
  *
  * The sketches opt-in. When the asking node's `with:` names `sketches`, every
- * form carries what `addedLines` builds: for a `visual` area the page of each
- * alternative found in that folder and the latest version's gallery, and for
- * every area the "Investigate first" line. Without the key no form changes by a
- * byte. The folder is read here; the renderers are only handed the lines. Two
- * warnings go with it, neither of them a fallback —
+ * form offers "Investigate first" as a choice, and a `visual` area's forms
+ * carry the page of each alternative found in that folder and the latest
+ * version's gallery — as data (`sketches`, `gallery`), in an option's preview
+ * and at the write-up's end, never in the question's text or its why. Without
+ * the key no form changes by a byte. The folder is read here; the renderers
+ * are only handed what was found. Two warnings go with it, neither of them a
+ * fallback —
  * the question is still rendered from the file, and the node relays the warning
  * in its summary:
  *
  *     area-sketches-invalid:<value>            the value is not a literal,
  *                                              task-relative path: no `${`, not
  *                                              absolute, no `..`, `/`-separated.
- *                                              No sketch lines follow; "Investigate
- *                                              first" is still added
+ *                                              No sketch follows; "Investigate
+ *                                              first" is still offered
  *     area-sketches-missing:<folder>:<area id> a visual area has no page for any
  *                                              alternative, the folder absent
- *                                              included: it shows no sketch line,
+ *                                              included: it names no sketch,
  *                                              which is expected when nothing was
  *                                              drawn
  *
@@ -98,7 +100,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { reread } from './gate-brief.mjs';
 import { formOf as pickerForm } from './checkpoint.mjs';
 import {
-  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, addedLines, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, ordered, relativePath,
+  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, ordered, relativePath,
 } from './decision-areas.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
 import { policyWorkflowOf, projectRootOf } from './state.mjs';
@@ -121,9 +123,9 @@ const VERSION = /^v\d+$/;
 
 /**
  * The question tool's call for an area, for `area-brief --ask`: the verb loads
- * this module alone. A picker offering "Investigate first" also takes what to
- * check, in an optional text property, so only the choice stays required. The
- * gate pickers' forms are `checkpoint.mjs`'s own and never gain it.
+ * this module alone. A picker offering "Investigate first" as an option also
+ * takes what to check, in an optional text property, so only the choice stays
+ * required. The gate pickers' forms are `checkpoint.mjs`'s own and never gain it.
  */
 export function formOf(picker) {
   const form = pickerForm(picker);
@@ -184,10 +186,10 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
   const asked = form === 'set'
     ? (ids.length ? all.filter(area => ids.includes(area.id)) : all)
     : all.filter(area => area.id === ids[0]);
-  const { lines, warnings } = sketched(located.sketches, asked, runDir);
-  if (form === 'set') return driven({ doc, workflow, node, all, asked, lines, sketchWarnings: warnings, runDir, patchFile, sources: located.sources });
+  const { found, warnings } = sketched(located.sketches, asked, runDir);
+  if (form === 'set') return driven({ doc, workflow, node, all, asked, found, sketchWarnings: warnings, runDir, patchFile, sources: located.sources });
   const [area] = asked;
-  const added = lines.get(area.id) ?? null;
+  const added = found.get(area.id) ?? null;
   if (form === 'picker') return { ...areaPicker(area, all, picker, added), warnings };
   return { ok: true, text: areaDetails(area, all, added), errors: [], warnings };
 }
@@ -224,31 +226,31 @@ function locate(doc, workflow, recorded, node, runDir, { own = false } = {}) {
 }
 
 /**
- * The opt-in for the areas being asked: `lines`, each area id's added lines,
- * and the `warnings` that go with them. Without the key `lines` is empty, which
- * the renderers read as no opt-in.
+ * The opt-in for the areas being asked: `found`, each area id's `{pages,
+ * gallery}`, and the `warnings` that go with them. Without the key `found` is
+ * empty, which the renderers read as no opt-in.
  */
 function sketched(sketches, asked, runDir) {
-  const lines = new Map();
+  const found = new Map();
   const warnings = [];
-  if (sketches === undefined) return { lines, warnings };
+  if (sketches === undefined) return { found, warnings };
   const literal = typeof sketches === 'string' && sketches !== '' && !sketches.includes('${') && relativePath(sketches);
   if (!literal) warnings.push(`area-sketches-invalid:${sketches}`);
   const folder = literal ? sketchFolder(sketches, runDir) : null;
   for (const area of asked) {
     const pages = folder && area.visual === true ? folder.pagesOf(area) : [];
     if (folder && area.visual === true && !pages.length) warnings.push(`area-sketches-missing:${sketches}:${area.id}`);
-    lines.set(area.id, addedLines({ pages, gallery: pages.length ? folder.gallery : null }));
+    found.set(area.id, { pages, gallery: pages.length ? folder.gallery : null });
   }
-  return { lines, warnings };
+  return { found, warnings };
 }
 
 /**
  * What a mockup folder holds, each path as it opens from the repository root:
- * `pagesOf(area)` the `{title, path}` of each alternative's sketch, in picker
- * order — its HTML page, else its anchor in the flat ASCII document — and
- * `gallery` the latest version's gallery page, or null. Anything that cannot be
- * read counts as not there.
+ * `pagesOf(area)` the `{option, title, path, section?}` of each alternative's
+ * sketch, in picker order — its HTML page, else the flat ASCII document with
+ * the sketch's anchor as `section` — and `gallery` the latest version's gallery
+ * page, or null. Anything that cannot be read counts as not there.
  */
 function sketchFolder(sketches, runDir) {
   const dir = path.join(runDir, ...sketches.split('/'));
@@ -261,8 +263,8 @@ function sketchFolder(sketches, runDir) {
     pagesOf: area => ordered(area).flatMap(alternative => {
       const slug = `${area.id}-${alternative.id}`;
       const page = path.join(dir, `${slug}.html`);
-      if (isFile(page)) return [{ title: alternative.title, path: shown(page) }];
-      return ascii.includes(`<a id="${slug}"></a>`) ? [{ title: alternative.title, path: `${shown(flat)}#${slug}` }] : [];
+      if (isFile(page)) return [{ option: alternative.id, title: alternative.title, path: shown(page) }];
+      return ascii.includes(`<a id="${slug}"></a>`) ? [{ option: alternative.id, title: alternative.title, path: shown(flat), section: slug }] : [];
     }),
   };
 }
@@ -312,11 +314,11 @@ function isFile(file) {
  * it created and is a fallback, `decision-areas-unwritable`, never a throw:
  * the node composes the areas as it does when the file cannot be used.
  */
-function driven({ doc, workflow, node, all, asked, lines, sketchWarnings, runDir, patchFile, sources = [] }) {
+function driven({ doc, workflow, node, all, asked, found, sketchWarnings, runDir, patchFile, sources = [] }) {
   // An area with a recommendation names the brainstorm it was argued in as its
   // evidence; the request checks each path against the disk.
   const questions = asked.map(area => {
-    const entry = areaEntry(area, all, lines.get(area.id) ?? null);
+    const entry = areaEntry(area, all, found.get(area.id) ?? null);
     return entry.options.some(option => option.recommended) && sources.length ? { ...entry, evidence: sources } : entry;
   });
   const warnings = [...sketchWarnings, ...classify(doc, runDir, node, questions)];

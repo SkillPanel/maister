@@ -472,7 +472,10 @@ findings, each worded to hand to the designer as it stands ("Keep zero runtime
 dependencies"). After Part B's second failure: *"High-level design failed twice:
 <cause>. Try again?"* — *"Try once more (Recommended)"*, saying why it may work
 now, or *"Skip the design"*, *"finish with the research and the chosen
-approach"*.
+approach"*. Offer as a constraint only what is a choice by the fact-or-choice
+test (engine `references/in-node-questions.md`, *A fact is what no answer would
+change*): one the research already settles goes to the designer as settled,
+never offered.
 
 **With question sets** (clarification, `design-constraints`): asked through the cockpit, in
 this node's first request.

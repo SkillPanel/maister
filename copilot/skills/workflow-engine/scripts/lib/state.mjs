@@ -101,7 +101,7 @@ import { companionsOf, explainerOf, explainerOff, owedCompanions } from './compa
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, attemptNumber, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
 import { checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -1535,6 +1535,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
+  if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
   approveHeld(doc, fresh, graphOf, changed, runDir);
@@ -2521,6 +2522,7 @@ function applyNodes(doc, nodes, now, changed, ignored, graphOf, undeclared, regr
         + `entry and record the answer as any gate answer is recorded — the gate completed, the chosen option under `
         + `node_summaries.${id} — and the writer records the values beside it`);
     }
+    if (existing[id]?.kind === 'gate') assertAnswerPlaced(id, patchEntry);
     if (Object.hasOwn(patchEntry, 'values')) {
       const node = resolvedNode(graphOf(), id);
       if (node) assertValues(id, patchEntry.values, node, undeclared);
@@ -2589,6 +2591,35 @@ function assertSubrunSettled(doc, id, patchEntry, before) {
     + 'and once its child has run no revise can re-run that step. Nothing was written. Settle the question first: ask the '
     + `checkpoint the run has reached whose revise re-runs ${owners.length === 1 ? 'that step' : 'those steps'}, or --node=${HELD_APPROVAL} when none does, `
     + 'and revise with the choice in the note; start the sub-run once nothing it follows holds a question with no choice');
+}
+
+/**
+ * The keys a session has sent a checkpoint's answer under on the gate's own
+ * node entry, where no reader looks for it.
+ */
+const MISPLACED_ANSWER_KEYS = ['decisions', 'answer', 'option'];
+
+/**
+ * A checkpoint's answer has one place, `node_summaries.<gate>.decisions`, and
+ * a write that sends it on the gate's node entry instead is refused. The
+ * writer keeps a key it does not know on a node line, so such a write used to
+ * land: the gate completed with an answer nothing reads, the values its
+ * continue sets were never recorded, and every guard after it could not be
+ * read. Refused on every host and whatever the summary beside it carries, as
+ * an item out of shape (`answerItemMissing` is the same fault with no item at
+ * all), with the write in shape spelled — the option copied into it when the
+ * misplaced value names one.
+ */
+function assertAnswerPlaced(id, patchEntry) {
+  const key = MISPLACED_ANSWER_KEYS.find(each => Object.hasOwn(patchEntry, each));
+  if (key === undefined) return;
+  const sent = patchEntry[key];
+  const named = key === 'decisions' ? gateAnswer(sent)?.option : isPlainObject(sent) ? sent.option : sent;
+  throw new Refusal('state-summary-item-invalid',
+    `this write sends the answer on the node entry of ${id}, as ${key}, where nothing reads it: the checkpoint would be recorded completed `
+    + `with no answer, and the values its answer sets would not be recorded. Nothing was written. A checkpoint's answer is one decisions item `
+    + `holding the chosen option's id under node_summaries.${id}, sent with the completion: ${answerPatch(id, named)} — `
+    + 'never a key on the node. Send the write again in that shape; the person\'s answer still stands');
 }
 
 /** The statuses the reserved closing checkpoint may be recorded with: a gate's. */
@@ -3283,11 +3314,13 @@ function applyMoveBase(doc, moveBase, now, changed) {
 /**
  * `orchestrator.options.subagents`, the models and effort the run's subagents
  * are dispatched with, read at the freeze from the project's `config.yml`, the
- * overlays the run froze and its profile (`subagents.mjs`). Written only when
- * one of them carries a block the judgement keeps, so a project with none
+ * overlays the run froze, its profile and the ladder the session was handed
+ * (`subagents.mjs`). Written only when one of them carries a block the
+ * judgement keeps, so a project with none, in a session handed nothing,
  * freezes exactly the keys it always did; a refused block writes nothing and
- * warns, and the shipped defaults apply. A run that cannot read its overlays
- * reads the project's block alone.
+ * warns, and the shipped defaults apply — but a handed-in ladder is recorded
+ * either way, applied or refused, so whoever handed it in can read which. A
+ * run that cannot read its overlays reads the project's block alone.
  */
 function seedSubagents(orchestrator, workflow, runDir, writeWarnings) {
   if (runDir === null || !isPlainObject(workflow)) return orchestrator;
@@ -3796,6 +3829,65 @@ function clampCeiling(doc, orchestrator, policyNow, notes) {
   return Object.keys(kept).length ? { ...rest, options: kept } : rest;
 }
 
+/** Whether `value` says where a reference's source is: one path, or a list of them. */
+function namesPath(value) {
+  const text = item => typeof item === 'string' && item.trim() !== '';
+  return text(value) || (Array.isArray(value) && value.length > 0 && value.every(text));
+}
+
+/** A reference: a mapping that names its source under `path`. */
+const isReference = value => isPlainObject(value) && namesPath(value.path);
+
+/**
+ * The keys of a built-in workflow's context block that have one shape in every
+ * state file, each with the test a sent value passes and the shape a refusal
+ * names. The block's other keys are free-form.
+ */
+const CONTEXT_SHAPES = {
+  research_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the research task under `path` — {path, research_question}, with research_type, confidence_level and '
+      + 'local_copy beside them where the step records those',
+  },
+  work_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the context pack under `path`, as it was given — {path}',
+  },
+  architecture_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the architecture\'s source under `path` — {path, local_copy, has_decision_log}',
+  },
+  design_reference: {
+    holds: isPlainObject,
+    shape: 'a mapping — {source, product_design_path or quick_design_path, mockup_count, has_brief, has_decision, index_path}',
+  },
+  architecture_decision: {
+    holds: value => typeof value === 'string',
+    shape: 'one string, the chosen approach in a sentence or two; its rationale goes on the step\'s summary as a decision',
+  },
+};
+
+/**
+ * The shapes a built-in workflow's context block is held to (`CONTEXT_SHAPES`).
+ * A step's prose records these keys, and every reader of the state file takes
+ * them in one shape, so a value sent in another one — a reference as a bare
+ * path, the decision as a mapping — is refused, naming the shape. Null clears
+ * a key.
+ *
+ * Only what the write sends is judged: a value the file already holds is never
+ * read back, so a run an earlier build started goes on as it is. A project
+ * workflow's own block is its own and is not held.
+ */
+function assertContextShapes(contextKey, context) {
+  if (!CONTEXT_BLOCKS.includes(contextKey)) return;
+  for (const [key, { holds, shape }] of Object.entries(CONTEXT_SHAPES)) {
+    if (!Object.hasOwn(context, key) || context[key] === null || holds(context[key])) continue;
+    throw new Refusal('state-patch-invalid',
+      `${contextKey}.${key} is ${JSON.stringify(context[key])}, which is not ${shape}. `
+      + 'Nothing was written. Correct that value and send the write again');
+  }
+}
+
 /**
  * Free-form keys under the run's context block, each one replacing.
  *
@@ -3807,6 +3899,7 @@ function clampCeiling(doc, orchestrator, policyNow, notes) {
  */
 function applyContext(doc, contextKey, context, changed) {
   if (!isPlainObject(context)) throw new Refusal('state-patch-invalid', 'the context patch must be an object');
+  assertContextShapes(contextKey, context);
   for (const [key, value] of Object.entries(context)) {
     if (key === 'phase_summaries') continue;
     doc.set([contextKey, key], block(key, value, 2));
@@ -3919,6 +4012,17 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         classing?.notes.push(`fitted the supplied node_summaries.${key}.headline to one line of at most ${HEADLINE_MAX} characters, `
           + 'cut at a sentence; a headline is one sentence');
       }
+    }
+    // An artifact's role only decides whether the file is offered for review,
+    // so a role no reader knows is dropped with a note rather than refusing
+    // the write: the artifact stays listed, read as having no role.
+    if (Array.isArray(entry.artifacts)) {
+      entry.artifacts.forEach((artifact, index) => {
+        if (!isPlainObject(artifact) || !Object.hasOwn(artifact, 'role') || artifact.role === null || ARTIFACT_ROLES.includes(artifact.role)) return;
+        classing?.notes.push(`dropped the role ${JSON.stringify(artifact.role)} of node_summaries.${key}.artifacts[${index}], `
+          + `which is not one of ${ARTIFACT_ROLES.join(', ')}; the artifact is listed with no role`);
+        delete artifact.role;
+      });
     }
     assertItems(`node_summaries.${key}`, entry);
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
@@ -4137,13 +4241,6 @@ function assertItems(at, entry) {
     areas.forEach((area, index) => {
       if (!isPlainObject(area) || typeof area.area !== 'string' || area.area.trim() === '') {
         refuse(`decision_areas[${index}]`, area, 'an {area, alternatives_count, chosen_approach} map naming its area');
-      }
-    });
-  }
-  if (Array.isArray(entry.artifacts)) {
-    entry.artifacts.forEach((artifact, index) => {
-      if (isPlainObject(artifact) && Object.hasOwn(artifact, 'role') && artifact.role !== null && !ARTIFACT_ROLES.includes(artifact.role)) {
-        refuse(`artifacts[${index}].role`, artifact.role, `one of ${ARTIFACT_ROLES.join(', ')}`);
       }
     });
   }
@@ -4704,11 +4801,10 @@ function skipBeforeAnswer(id, answered) {
  * person behind it, which would tell the session to stop the run.
  */
 function answerItemMissing(id) {
-  const node = JSON.stringify(id);
   return new Refusal('state-summary-item-invalid',
     `this write records ${id} completed with no answer among node_summaries.${id}.decisions, so the person's answer is not in it. `
     + `Nothing was written. A checkpoint's answer is one decisions item holding the chosen option's id, sent with the completion: `
-    + `{"nodes": {${node}: {"status": "completed"}}, "node_summaries": {${node}: {"decisions": [{"option": "<chosen id>"}]}}} — `
+    + `${answerPatch(id)} — `
     + 'never an answer key on the node. Send the write again in that shape; the person\'s answer still stands');
 }
 
@@ -5816,6 +5912,30 @@ function stampGateValues(doc, typed, patch, changed) {
     wrote = true;
   }
   return wrote;
+}
+
+/**
+ * `gate-answer-missing:<gate>` for each gate this write moves to `completed`
+ * whose continue options set values while the run holds no answer for it:
+ * `stampGateValues` then had nothing to record, and every guard that reads one
+ * of those values cannot be read. A warning and never a refusal — the status
+ * is written as sent, and the answer recorded afterwards settles it, since the
+ * values of a completed gate are judged on every write. It names the write
+ * that records the answer. A gate that sets nothing leaves no guard
+ * unreadable and is not judged, nor is one the write does not move.
+ */
+function warnAnswerMissing(typed, nodes, before, writeWarnings) {
+  const recorded = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  for (const [id, sent] of Object.entries(nodes)) {
+    if (!isPlainObject(sent) || sent.status !== 'completed' || before[id] === 'completed') continue;
+    const entry = Object.hasOwn(recorded, id) && isPlainObject(recorded[id]) ? recorded[id] : null;
+    if (entry === null || entry.kind !== 'gate' || !isPlainObject(entry.sets) || latestOption(typed, id) !== null) continue;
+    const code = `gate-answer-missing:${id}`;
+    if (writeWarnings.some(each => each.startsWith(`${code} `))) continue;
+    writeWarnings.push(`${code} — it is recorded completed with no answer among node_summaries.${id}.decisions, so the values its answer sets `
+      + 'were not recorded and no guard that reads them can be read; the status was written as sent: record its answer through write-state — '
+      + answerPatch(id));
+  }
 }
 
 /**
