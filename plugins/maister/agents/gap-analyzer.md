@@ -1,6 +1,6 @@
 ---
 name: gap-analyzer
-description: Compares current vs desired state, identifies gaps with user journey and data lifecycle analysis. Reports findings for orchestrator to act on. Adapts analysis based on detected task characteristics.
+description: Compares current against desired state and reports the gaps through the user journey and the data lifecycle, for the orchestrator to act on.
 color: blue
 ---
 

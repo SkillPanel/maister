@@ -1,6 +1,6 @@
 ---
 name: e2e-test-verifier
-description: Executes runtime browser verification with whatever browser tool the session has to verify implementation behavior against specifications. Does NOT generate test files — performs live interactive verification with evidence collection.
+description: Verifies an implementation live in a browser with whatever browser tool the session has, against its specification, collecting evidence. Generates no test files.
 color: green
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: task-group-implementer
-description: Execute a single task group from an implementation plan with continuous standards discovery. Writes code, runs tests, returns structured execution report. Does NOT mark checkboxes - its caller handles progress tracking.
+description: Executes one task group of an implementation plan — writes the code and runs its tests with the standards discovered for that group, and returns the execution report. Marks no checkboxes.
 color: green
 ---
 

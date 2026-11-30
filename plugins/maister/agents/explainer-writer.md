@@ -1,6 +1,6 @@
 ---
 name: explainer-writer
-description: Writes one explainer page, a single designed HTML page that answers a question from several finished documents, with every figure one a source states and every section linked to the source section holding its evidence. Runs the explainer check on the page, links the page from the breadcrumb bars of the suite it explains, and returns a structured result. Does not interact with users.
+description: Writes one designed HTML explainer page answering a question from several finished documents, every figure one source states and every section linked to its evidence, then links it from the suite's breadcrumb bars.
 color: cyan
 ---
 

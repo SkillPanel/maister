@@ -1,6 +1,6 @@
 ---
 name: question-reader
-description: "Second reader for one workflow question: given only the question text and each option's label and description, decides whether any option's answer would change what the product does or who may do it. Returns agree or raise, raise-only: it raises whenever unsure. Reads and writes no file. Does not interact with users."
+description: Second reader for one workflow question — decides from the question and its options whether any answer would change what the product does or who may do it, and returns agree or raise, raising whenever unsure. Reads and writes no file.
 color: yellow
 ---
 
