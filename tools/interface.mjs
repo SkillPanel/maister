@@ -14,7 +14,8 @@
  *   to and the aliases a request's keys are read under (`lib/interface-shapes.mjs`),
  *   and the subject kinds (`lib/gate-subject.mjs`);
  * - `state`: the writer's own vocabulary and schema version (`lib/state.mjs`),
- *   and the in-node question triage, the summary keys only the classing
+ *   and the in-node question triage, a gate's triage, the summary key a
+ *   step proposes a gate's family under, the summary keys only the classing
  *   write records and a summary's risk item with its tags
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `grammar.guard_operators`: the operators a `when` guard joins its
@@ -145,6 +146,8 @@ export async function describe(root) {
       pending_gate_optional_keys: state.PENDING_OPTIONAL_KEYS,
       parent_keys: state.PARENT_KEYS,
       question_triage: { keys: declared(shapes.QUESTION_TRIAGE) },
+      gate_triage: { keys: declared(shapes.GATE_TRIAGE) },
+      summary_gate_keys: declared(shapes.SUMMARY_GATE_KEYS),
       summary_writer_keys: declared(shapes.SUMMARY_WRITER_KEYS),
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
     },

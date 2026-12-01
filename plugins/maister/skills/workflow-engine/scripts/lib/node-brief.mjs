@@ -49,6 +49,11 @@
  *   questions and still has the hash the freeze recorded. The node proposes a
  *   family per question from it (the in-node questions reference); an id with
  *   nothing to choose prints nothing.
+ * - A `gate families (<gate>):` line under a `feeds:` line whose gate's policy
+ *   row lets a proposal choose — two or more families, each at least as strict
+ *   as the first, with its description — and only under the policy the freeze
+ *   recorded. The step proposes one in its summary's `gate_family`, and the
+ *   closing patch then shows the key.
  * - An `ask with:` line under the `asks` line only for a run asked in session
  *   on Copilot, whose question tool takes a message and a form: it names the
  *   one command that builds the form, with the run's real paths, at the point
@@ -175,15 +180,15 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
-import { attemptOf, companionsOfRun, explainerState, htmlOutput, projectRootOf, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { STYLE_GUIDE, explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { CHOICE_WORDS, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
-import { CLASSES, ceilingOf, loadPolicy, questionFamilies } from './policy.mjs';
+import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
+import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, gateAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
@@ -752,8 +757,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   }
 
   const fed = gatesFed(node, context);
+  const proposable = gateFamilyLines(context, fed);
   if (fed.length) {
-    lines.push(...fed.map(feedLine));
+    lines.push(...fed.flatMap(each => [feedLine(each), ...(proposable.get(each.id) ?? [])]));
     keys.push('feeds a checkpoint');
   }
 
@@ -776,7 +782,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
 
   if (section !== null) lines.push(...seeLines(section));
   if (known && scheme !== 'workflow' && !dispatched) {
-    lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc)));
+    lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc), proposable.size > 0));
     const after = laterSteps(node, context.recorded);
     if (after.length) lines.push(`later steps: ${after.join(', ')} — the step a later risk names`);
   }
@@ -843,12 +849,13 @@ function closeOutLine(node, { doc, runDir }) {
 /**
  * The step's closing write with its exact keys, each value a placeholder to
  * fill: `nodes` and `node_summaries` at the top level, the declared values
- * typed, `absent` only for an artifact `brief:` lets go unwritten and
- * `recommends` only where `brief:` maps one onto a gate the step feeds. Printed
+ * typed, `absent` only for an artifact `brief:` lets go unwritten,
+ * `recommends` only where `brief:` maps one onto a gate the step feeds and
+ * `gate_family` only where a `gate families` line was printed. Printed
  * because a closing write guessed from memory is what the writer refused most:
  * a summary key misspelt, a context block or a re-sent `workflow` beside it.
  */
-function closingLine(node, values, brief, continues, delegates, closes) {
+function closingLine(node, values, brief, continues, delegates, closes, proposes = false) {
   const typed = Object.entries(values).map(([key, type]) => `${JSON.stringify(key)}: ${placeholderOf(type)}`);
   const status = `"status": "completed"${typed.length ? `, "values": {${typed.join(', ')}}` : ''}`;
   const summary = [
@@ -862,6 +869,7 @@ function closingLine(node, values, brief, continues, delegates, closes) {
   if (isPlainObject(brief.recommends) && continues.size) {
     summary.push(`"recommends": {"option": "${[...continues].join('|')}", "reason": "<one line>"}`);
   }
+  if (proposes) summary.push(`"${GATE_FAMILY}": "<a family of the gate families line, only when the checkpoint decides more than the step settled>"`);
   if (delegates.length) summary.push(`"delegated": [${delegates.map(agent => JSON.stringify(agent)).join(', ')}]`);
   const id = JSON.stringify(node);
   const task = closes ? ', "task": {"status": "completed"}' : '';
@@ -1171,6 +1179,27 @@ function gatesFed(node, { byId, recorded }) {
     });
   }
   return fed;
+}
+
+/**
+ * The `gate families (<gate>): <name> — <description>; …` line of each gate in
+ * `fed` whose policy row offers a proposal a choice (`gateFamilies`), by gate
+ * id: only under the policy the freeze recorded, since under any other the
+ * gate is classed by nothing and there is nothing to propose.
+ */
+function gateFamilyLines({ doc, runDir }, fed) {
+  const lines = new Map();
+  if (!fed.length) return lines;
+  const { policy, hash } = loadPolicy();
+  if (!isPlainObject(doc.orchestrator) || doc.orchestrator.policy_hash !== hash) return lines;
+  const workflow = policyWorkflowOf(doc, runDir);
+  for (const { id } of fed) {
+    const offered = gateFamilies({ policy, workflow, id });
+    if (offered.length < 2) continue;
+    const list = offered.map(({ name, description }) => `${name} — ${oneLine(description)}`).join('; ');
+    lines.set(id, [`gate families (${id}): ${list} — the first applies unless the summary's ${GATE_FAMILY} names another`]);
+  }
+  return lines;
 }
 
 function feedLine({ id, continues, revises }) {

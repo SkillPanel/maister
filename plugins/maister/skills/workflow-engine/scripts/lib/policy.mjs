@@ -577,6 +577,46 @@ export function questionFamilies({ policy, workflow, id, declaredIds } = {}) {
 }
 
 /**
+ * The families a closing step may propose for the gate `id`, as
+ * `[{name, description}]` in row order: the first family of the gate's row and
+ * every other the row lists that is at least as strict. A gate is never
+ * lowered, so a lower family is never offered. Empty when no row of
+ * `kind: gate` matches.
+ */
+export function gateFamilies({ policy, workflow, id } = {}) {
+  const row = rowOf({ policy, workflow, kind: 'gate', id });
+  if (!row) return [];
+  const first = row.families[0];
+  return row.families.filter(name => !isBelow(policy, name, first)).map(name => ({ name, description: policy.families[name].description }));
+}
+
+/**
+ * The family a gate reads as when the steps it closes propose `proposals`,
+ * family names in the order those steps were frozen: `{family, proposed,
+ * notTaken}`. Each proposal is read by `familyChoice`, the one rule, so a
+ * proposal only ever raises: `family` is the strictest family a proposal
+ * applied, else the one the gate reads with none; `proposed` is the proposal
+ * that gave it, else the first one made, undefined with none; and `notTaken`
+ * lists each proposal the rule did not apply as `{proposed, reason}`, the
+ * reason one of `FAMILY_REASON`'s.
+ */
+export function gateChoice({ policy, workflow, id, proposals = [] } = {}) {
+  const ask = { policy, workflow, kind: 'gate', id };
+  let { family } = familyChoice(ask);
+  let applied;
+  const notTaken = [];
+  for (const proposed of proposals) {
+    const choice = familyChoice({ ...ask, proposed });
+    if (choice.reason !== null) notTaken.push({ proposed, reason: choice.reason });
+    else if (applied === undefined || strictness(policy, choice.family) > strictness(policy, family)) {
+      family = choice.family;
+      applied = proposed;
+    }
+  }
+  return { family, proposed: applied ?? proposals[0], notTaken };
+}
+
+/**
  * The declared question id an asked id reads as. A declared id reads as
  * itself. An undeclared one — a per-area slug a node builds at run time — reads
  * as the longest declared id it extends (`<declared>-…`), else as the node's

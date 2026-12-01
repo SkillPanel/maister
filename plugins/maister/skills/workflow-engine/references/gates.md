@@ -55,7 +55,8 @@ Send the answer only**: never compose provenance stamps, triage, settlement or a
   - An answer without `on_behalf_of` is recorded as it always was.
 - **Triage**, under a policy that classifies the gate (`references/writing-state.md` § *What
   the freeze write adds*) and whose hash is the run's recorded `policy_hash`: the writer adds
-  `triage` to the answer item, and right after it one settlement item per value the chosen
+  `triage` to the answer item, read with the family a step the gate closes proposed for it
+  (`gate_family`, below), and right after it one settlement item per value the chosen
   continue `sets`; the gate's answer is still its last decision with an `option`.
 - **Approvals.** A continue at a gate — or at `held-approval` — while choices are held for
   approval (`references/in-node-questions.md` § *When the policy classes a question*) approves
@@ -112,6 +113,16 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
+  - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
+    that gate decides more than the node settled. A gate that only confirms answers a person
+    already gave reads as the policy's own family for it, and the key is left out; one whose
+    continue adopts, adds or changes something is proposed the stricter family whose description
+    fits. The families a proposal can take are on the brief's `gate families (<gate>):` line,
+    under the `feeds:` line: with no such line there is nothing to propose. A proposal only
+    raises the gate, by the rule a question's family follows (`references/in-node-questions.md`
+    § *When the policy classes a question*); `null` withdraws one an earlier write made. The
+    gate's request and its recorded answer then carry the family applied in `triage`, and
+    `proposed` beside it whenever a step proposed one.
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
     risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
     option as its `option` and the fix to ask for as its `note`; an item left for later a `followup` risk; an accepted one a
@@ -126,6 +137,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   way to write a `later` one (`references/node-summaries.md` § *What a risk is*). The writer
   refuses an unknown `by`, tag or role, a fix naming neither its finding nor its change, or a
   `recommends` that is not a continue or a revise of a gate waiting on this node, or null, or lacks a one-line reason,
+  or a `gate_family` that is not a family's name or sits on a node no gate closes,
   with `state-summary-item-invalid`. The engine's `feeds a checkpoint` convention names what
   belongs in each field, and the node's *Summary* part adds what is its own.
 - **Every answer the user gives inside a node is recorded** on that node's summary, one
@@ -331,7 +343,8 @@ needed for that: it is asked in session.
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
 disk, logs left out, at most ten, the checkpoint carrying the same list; absent when there is
 none — and ending with `triage` when the applied
-policy classes the gate and its hash is the run's `policy_hash`, each revise suggestion as
+policy classes the gate and its hash is the run's `policy_hash` (its `family` the one applied,
+its `proposed` the one a closing step's `gate_family` named), each revise suggestion as
 `{label, note, recommended}`; with `--reask=<revise option>` its question opens with a sentence
 saying that option needs a note, every option still offered — the request a driven revise that
 came without its note is asked again with (*Revising at a gate*), never beside `--patch-file`.

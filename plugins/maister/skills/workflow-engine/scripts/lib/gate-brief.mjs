@@ -145,7 +145,7 @@ import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
-import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
 const NEWER_FORMAT = 'newer-format';
@@ -2081,7 +2081,8 @@ function classOf(item) {
 
 /**
  * What the autonomy policy says of this gate: its `triage` (null when the
- * policy does not class it), the `approves` entries — one `{node, ref, class,
+ * policy does not class it), read with the family a step it closes proposed
+ * for it (`gateTriage`), the `approves` entries — one `{node, ref, class,
  * floor?}` per value key a continue sets, classed as the policy classes the
  * value or else as it classes the gate, in the options' order, each key once
  * — whether the policy is the one the run
@@ -2092,7 +2093,7 @@ function policyReading(doc, workflowName, node, options) {
   const { policy, hash, warnings } = loadPolicy();
   const recorded = isPlainObject(doc.orchestrator) ? doc.orchestrator.policy_hash : undefined;
   const ask = { policy, workflow: workflowName, id: node };
-  const gate = triageFor({ ...ask, kind: 'gate' });
+  const { triage: gate } = gateTriage({ doc, policy, workflow: workflowName, gate: node });
   const approves = [];
   const seen = new Set();
   for (const [, option] of continuesOf(options)) {

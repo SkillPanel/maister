@@ -96,20 +96,20 @@ import * as dashboard from './dashboard.mjs';
 // while the code tested one, and a second copy of that resolution rule here would
 // make a workspace eject invisible to the projection and decisive at run time.
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
-import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, downstreamOf, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
+import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
 import { checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
-import { GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
+import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
 import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
 import { SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
-import { HELD_APPROVAL, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { GATE_FAMILY, HELD_APPROVAL, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, gateTriage, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 import { FORM_PROPERTY, NOTE_PROPERTY, lowered } from './checkpoint.mjs';
 import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
@@ -3979,6 +3979,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
   let typed = null;
   const typedNow = () => (typed ??= typedOf(doc));
   const classes = () => isPlainObject(typedNow().orchestrator) && typedNow().orchestrator.classes_questions === true;
+  // The steps this write proposes a gate's family from, noted once it has landed.
+  const proposals = [];
   for (const [key, value] of Object.entries(summaries)) {
     if (!isPlainObject(value)) throw new Refusal('state-patch-invalid', `the summary ${key} must be an object`);
     let entry = { ...value };
@@ -4024,6 +4026,10 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     if (Object.hasOwn(entry, 'absent')) assertAbsent(key, entry.absent, graphOf === null ? null : graphOf());
     if (Object.hasOwn(entry, 'recommends')) assertRecommends(key, entry.recommends, graphOf === null ? null : graphOf());
+    if (Object.hasOwn(entry, GATE_FAMILY)) {
+      assertGateFamily(key, entry[GATE_FAMILY], graphOf === null ? null : graphOf());
+      if (classing !== null && typeof entry[GATE_FAMILY] === 'string') proposals.push(key);
+    }
     // A headline's layout is not worth a refused write: one that spans lines
     // or runs long is fitted to one sentence within the limit, with a note.
     // An empty one or a value that is not text is still refused below.
@@ -4131,6 +4137,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     doc.set(at, block(key, entry, 2));
     changed.push(at.join('.'));
   }
+  // Read from the document as this write leaves it, every summary in place.
+  if (proposals.length) classing.notes.push(...gateFamilyNotes(typedOf(doc), proposals, runDir, classing.policyNow));
 }
 
 /**
@@ -4387,6 +4395,48 @@ function assertRecommends(id, recommends, graph) {
   if (option !== null && !offered.includes(option)) {
     refuse(option, `a continue or a revise option of the gate that waits on ${id}, which offers ${offered.join(', ')}`);
   }
+}
+
+/**
+ * A task node's `gate_family`: the policy family it proposes for the gate that
+ * closes it, or null to withdraw one. A proposal only raises a gate
+ * (`gateTriage`), and which families a policy lists is the policy's to say, so
+ * the write holds the value to a family's name alone and, while the run's
+ * frozen graph still proves, to a step some gate closes: a proposal on any
+ * other node would be read by no gate while reading as though it were.
+ */
+function assertGateFamily(id, family, graph) {
+  if (family === null) return;
+  const refuse = allowed => {
+    throw new Refusal('state-summary-item-invalid',
+      `node_summaries.${id}.${GATE_FAMILY} is ${JSON.stringify(family)}, which is not ${allowed}. Nothing was written. `
+      + 'Correct that value and send the write again; every other field may stay as it was');
+  };
+  if (typeof family !== 'string' || !FAMILY_NAME.test(family)) refuse('the name of a policy family, or null to withdraw one');
+  if (graph === null) return;
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  const needs = each => (Array.isArray(byId.get(each)?.needs) ? byId.get(each).needs : []);
+  const isGate = each => byId.get(each)?.type === 'gate';
+  if (isGate(id) || !graph.nodes.some(node => node.type === 'gate' && closedBy(node.id, needs, isGate).direct.includes(id))) {
+    refuse(`a proposal ${id} can make: no gate closes ${id}, so no gate would read it`);
+  }
+}
+
+/**
+ * The notes of a write that proposed a gate's family from the steps `ids`:
+ * each proposal the policy did not take for a gate those steps close, in the
+ * classing note's words (`gateTriage`). Nothing under a policy that is not the
+ * one the run recorded at its freeze: it classes no gate of the run.
+ */
+function gateFamilyNotes(typed, ids, runDir, policyNow) {
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const { policy, hash } = policyNow();
+  if (!isPlainObject(typed.orchestrator) || typed.orchestrator.policy_hash !== hash) return [];
+  const workflow = policyWorkflowOf(typed, runDir);
+  return frozenIds(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].kind === 'gate')
+    .flatMap(gate => gateTriage({ doc: typed, policy, workflow, gate }).notes)
+    .filter(each => ids.includes(each.node))
+    .map(each => `node_summaries.${each.node}: ${each.note}`);
 }
 
 /**
@@ -6221,8 +6271,9 @@ function blockSafe(value) {
  *
  * On such a write, and only when the autonomy policy loaded now is the one
  * the run recorded at its freeze (`orchestrator.policy_hash`), the answer item
- * gains the gate's `triage` unless it carries one — a triage already there is
- * carried as written — and each value the chosen option `sets` is recorded as
+ * gains the gate's `triage` (`gateTriage`, so a family a step it closes
+ * proposed for it counts as it did in the request) unless it carries one — a
+ * triage already there is carried as written — and each value the chosen option `sets` is recorded as
  * one settlement item right after the answer, classed as the policy classes
  * the value or, when it classes the value not, as it classes the gate (a value
  * neither reaches is not recorded):
@@ -6257,21 +6308,22 @@ function judgeGates(doc, typedNow, judgedIds, changed, writeWarnings, runDir = n
     if (answer === null) continue;
     loaded ??= loadPolicy();
     const ask = { policy: loaded.policy, workflow: policyWorkflowOf(typed, runDir), id };
-    const gateTriage = triageFor({ ...ask, kind: 'gate' });
+    // Read with the family a step the gate closes proposed for it, as its request was.
+    const { triage: gateClass } = gateTriage({ doc: typed, policy: loaded.policy, workflow: ask.workflow, gate: id });
     const sets = isPlainObject(nodes[id].sets) && Object.hasOwn(nodes[id].sets, answer.option) && isPlainObject(nodes[id].sets[answer.option])
       ? nodes[id].sets[answer.option] : {};
     // Each value is its own item: classed as the policy classes it, else as
     // the gate is, so a classed gate never folds its values into its answer.
     const values = Object.entries(sets)
-      .map(([key, value]) => ({ key, value, triage: triageFor({ ...ask, kind: 'value', key }) ?? gateTriage }))
+      .map(([key, value]) => ({ key, value, triage: triageFor({ ...ask, kind: 'value', key }) ?? gateClass }))
       .filter(each => each.triage !== null);
     if (recordedHash !== loaded.hash) {
       const code = `policy-hash-mismatch:${id}`;
-      if ((gateTriage !== null || values.length > 0) && !writeWarnings.includes(code)) writeWarnings.push(code);
+      if ((gateClass !== null || values.length > 0) && !writeWarnings.includes(code)) writeWarnings.push(code);
       continue;
     }
     const carried = answer.triage !== undefined && answer.triage !== null;
-    const triaged = carried || gateTriage === null ? answer : { ...answer, triage: gateTriage };
+    const triaged = carried || gateClass === null ? answer : { ...answer, triage: gateClass };
     const settlements = values.map(each => settlementOf(id, each, answer));
     const kept = decisions.filter(item => item === answer || !isSettlement(item, id));
     const at = kept.indexOf(answer);

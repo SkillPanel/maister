@@ -1516,6 +1516,7 @@
       },
       "triage": {
         "required": false,
+        "see": "gate_triage",
         "type": "object"
       }
     }
@@ -2195,6 +2196,53 @@
       "performance_context",
       "migration_context"
     ],
+    "gate_triage": {
+      "keys": {
+        "band": {
+          "required": false,
+          "type": "string"
+        },
+        "class": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "decide-alone",
+            "record",
+            "consult",
+            "approve"
+          ]
+        },
+        "family": {
+          "required": true,
+          "type": "string"
+        },
+        "floor": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
+        "proposed": {
+          "required": false,
+          "type": "string"
+        },
+        "raised_by": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "floor",
+            "band",
+            "wording",
+            "reader"
+          ]
+        },
+        "version": {
+          "required": true,
+          "type": "integer"
+        }
+      }
+    },
     "node_keys": [
       "kind",
       "status",
@@ -2323,6 +2371,12 @@
       }
     },
     "schema_version": 1,
+    "summary_gate_keys": {
+      "gate_family": {
+        "required": false,
+        "type": "string|null"
+      }
+    },
     "summary_risk": {
       "keys": {
         "change": {
