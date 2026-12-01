@@ -539,7 +539,8 @@ an immediate re-validation through the writer.
    request's answer — then `node_summaries.<node>` and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
    the decision was recorded. Every text value typed into the summary is double-quoted, as the
-   writer spells it: `headline: "Approved: continue to close-out."`. A plain value holding
+   writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
+   in the copied answer block keep the quotes the answer file gives them. A plain value holding
    `: ` is a nested mapping to a YAML parser, which then cannot read the file at all.
 5. The very next action is the **re-validation write**: `write-state --state=<state> --next` with
    `{}` as the patch file's body (engine § *The invocation contract*), described as

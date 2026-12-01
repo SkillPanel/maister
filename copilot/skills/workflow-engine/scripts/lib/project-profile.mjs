@@ -35,6 +35,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { quotedText } from '../../../../lib/canonical.mjs';
 import { parseDefinition } from './definition.mjs';
 
 /** Where the profile lives, relative to the project root. */
@@ -301,7 +302,7 @@ const HEADER = [
 /** A value as the block writes it: a bare word when it can be one, else quoted. */
 function scalar(value) {
   if (Array.isArray(value)) return `[${value.map(scalar).join(', ')}]`;
-  return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) && !/^(?:true|false|null|yes|no|on|off|~)$/i.test(value) ? value : JSON.stringify(value);
+  return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) && !/^(?:true|false|null|yes|no|on|off|~)$/i.test(value) ? value : quotedText(value);
 }
 
 /** Write through a temp twin and a rename, so a reader never sees half a file. */

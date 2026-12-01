@@ -951,7 +951,8 @@ const REVIEW_MAX = 3;
  * project root, so the user can open it as printed. The registered artifacts
  * of a node's summary come first; a node that registered none is read off the
  * declared outputs of the definition. A folder is named once, with a trailing
- * `/`, when none of its files is named on its own.
+ * `/`, when none of its files is named on its own; a folder holding one file
+ * is named as that file.
  */
 function reviewLine(doc, runDir, ids, byId) {
   const files = reviewFiles(doc, runDir, ids, byId);
@@ -980,7 +981,10 @@ function reviewLine(doc, runDir, ids, byId) {
  * registered only the folder is what its gate approves, and naming nothing
  * left the operator a specification to read and no prototypes. A folder with
  * no file in it is not named, and neither is one holding a file the list
- * already names — that file is the more precise pointer.
+ * already names — that file is the more precise pointer. A folder holding one
+ * file, or one markdown file and its page, is named as that file, with the
+ * file's own page and the label the folder was registered with, never a
+ * count: the document is what there is to open.
  *
  * When there are more files than the cap, a node's files inside one of its
  * declared output folders are named once, by that folder, with `folder: true`:
@@ -997,35 +1001,43 @@ function reviewFiles(doc, runDir, ids, byId) {
   };
   const sources = artifactSources(doc);
   const files = [];
+  const labelOf = label => (typeof label === 'string' && label !== '' ? label : null);
+  // A file's entry: the page it was registered with, else the one beside it.
+  const entryOf = (id, file, html, label, role) => {
+    const sibling = typeof html === 'string' && html !== '' ? path.resolve(runDir, html) : file.replace(/\.md$/, '.html');
+    const page = sibling !== file && isFile(sibling) ? sibling : null;
+    return {
+      id,
+      file,
+      html: page,
+      label: labelOf(label),
+      role: typeof role === 'string' ? role : null,
+      ...(page !== null && isStalePage(file, page) ? { stale: true } : {}),
+    };
+  };
   const add = (id, relative, html, label = null, role = null) => {
     if (typeof relative !== 'string' || relative === '' || relative.includes('${')) return;
     if (role === 'evidence' || role === 'log') return;
     const file = path.resolve(runDir, relative);
     if (files.some(each => each.file === file)) return;
     if (!isFile(file)) {
-      const count = filesIn(file);
-      if (count > 0) {
+      const held = filesIn(file);
+      const sole = soleOf(held);
+      if (held.length > 0) {
         files.push({
           id,
           file,
           html: null,
-          label: typeof label === 'string' && label !== '' ? label : `${count} file${count === 1 ? '' : 's'}`,
+          label: labelOf(label) ?? `${held.length} files`,
           role: typeof role === 'string' ? role : null,
           folder: true,
+          // A folder holding one document is named by that document, below.
+          ...(sole ? { only: () => entryOf(id, sole, html, label, role) } : {}),
         });
       }
       return;
     }
-    const sibling = typeof html === 'string' && html !== '' ? path.resolve(runDir, html) : file.replace(/\.md$/, '.html');
-    const page = sibling !== file && isFile(sibling) ? sibling : null;
-    files.push({
-      id,
-      file,
-      html: page,
-      label: typeof label === 'string' && label !== '' ? label : null,
-      role: typeof role === 'string' ? role : null,
-      ...(page !== null && isStalePage(file, page) ? { stale: true } : {}),
-    });
+    files.push(entryOf(id, file, html, label, role));
   };
   for (const id of ids) {
     const registered = sources.flatMap(source => source(id));
@@ -1039,7 +1051,15 @@ function reviewFiles(doc, runDir, ids, byId) {
   // A folder holding a file named on its own gives way to that file; the
   // folding below names the folder again when its files outnumber the list.
   const inside = (folder, file) => file.startsWith(`${folder}${path.sep}`);
-  const precise = files.filter(each => !each.folder || !files.some(other => !other.folder && inside(each.file, other.file)));
+  const named = files.filter(each => !each.folder || !files.some(other => !other.folder && inside(each.file, other.file)));
+  // A folder left holding one document is that document, as a file alone in
+  // its folder stays itself in the folding below; two folders holding the
+  // same one name it once.
+  const precise = [];
+  for (const { only, ...each } of named) {
+    const entry = only ? only() : each;
+    if (!precise.some(other => other.file === entry.file)) precise.push(entry);
+  }
   const listed = precise.length > REVIEW_MAX ? foldFolders(precise, runDir, byId) : precise;
   // When the cap bites, the deliverable wins: registration order put a brief
   // and a plan ahead of the report they led to. A file registered with no role
@@ -1054,24 +1074,35 @@ function reviewFiles(doc, runDir, ids, byId) {
 }
 
 /**
- * How many files a folder holds at any depth, leaving out hidden ones — a
- * manifest such as `.mockups.json` is bookkeeping, not something to review.
- * Zero for anything that is not a readable folder.
+ * The files a folder holds at any depth, by absolute path, leaving out hidden
+ * ones — a manifest such as `.mockups.json` is bookkeeping, not something to
+ * review. None for anything that is not a readable folder.
  */
 function filesIn(folder) {
   let entries;
   try {
     entries = fs.readdirSync(folder, { withFileTypes: true });
   } catch {
-    return 0;
+    return [];
   }
-  let count = 0;
+  const held = [];
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue;
-    if (entry.isFile()) count += 1;
-    else if (entry.isDirectory()) count += filesIn(path.join(folder, entry.name));
+    if (entry.isFile()) held.push(path.join(folder, entry.name));
+    else if (entry.isDirectory()) held.push(...filesIn(path.join(folder, entry.name)));
   }
-  return count;
+  return held;
+}
+
+/**
+ * The one document `held` comes to, or null: a single file, or a markdown file
+ * and its HTML page beside it — the page is the document again, not a second
+ * thing to review.
+ */
+function soleOf(held) {
+  if (held.length === 1) return held[0];
+  if (held.length !== 2) return null;
+  return held.find(file => file.endsWith('.md') && held.includes(file.replace(/\.md$/, '.html'))) ?? null;
 }
 
 /**
