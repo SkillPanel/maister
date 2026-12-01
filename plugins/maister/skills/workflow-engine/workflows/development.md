@@ -253,7 +253,10 @@ artifact rather than proceeding on a test that proves nothing.
 
 **Does.** Invoke the studio with this node's `with:` values for one turn: it
 draws one new version of the screens under `analysis/design-context/mockups/`
-and asks nothing. Pass `format` from `options.mockup_format` (default `html`).
+and asks nothing. Pass `format` from `options.mockup_format` (default `html`),
+and as `existing` the screens the gap analysis says the change alters, each by
+the name the product shows and its source file, so each is drawn from the
+current screen.
 The turn grounds itself on the project's design-context pack before it draws.
 Record `task_context.design_resources` from what it returns and the version's
 manifest: the grounding digest and whether the pack was stale, and what the

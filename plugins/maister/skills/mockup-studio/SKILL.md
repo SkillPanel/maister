@@ -16,8 +16,8 @@ prototype, `vNNN/prototype.html`); the scripts allocate the version, render the 
 gallery, write every manifest and index, and refresh the flat view. Every shape a script writes is
 in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
-The skill runs in the main agent: it dispatches the ASCII agent, and its look pass drives whatever
-browser tool the session has. So does `finish`, which opens the gallery (step 6): no subagent runs
+The skill runs in the main agent: it dispatches the ASCII agent and, to rebuild a stale grounding
+pack, the pack builder, and its look pass drives whatever browser tool the session has. So does `finish`, which opens the gallery (step 6): no subagent runs
 it, and the ASCII agent only writes its document.
 
 ---
@@ -49,6 +49,7 @@ by name; a terminal entry builds them from its flags.
 | `fidelity` | `sketch` (default) or `prototype` |
 | `format` | `html`, `ascii` or `scope` (a written scope); *Format and fidelity* below |
 | `brief` | Context for the screens — never pasted ticket text |
+| `existing` | The screens the product already has that this turn changes: each by the name the product shows for it, with a source file when the caller knows one and the turn's screens that change it. Absent: read off the note, the brief and the context |
 | `grounding` | The pack directory, relative to the project root. Default `.maister/docs/design-context` |
 | `emit_index_rows` | Default `false`. When true, `finish` writes the screen and component rows to `<task_path>/analysis/design-context/INDEX.md` |
 | `record` | The path of a `turn-result.json` to write. Only the `mockup-studio` workflow's node passes it |
@@ -88,38 +89,76 @@ The steps say what each one does; the references say how.
 1. **Resolve** the target root `<task_path>/<output_subdir>`, the format and the fidelity, and
    capture the clock once (`date -u +"%Y-%m-%dT%H:%M:%SZ"`). Check that Node 20 or newer runs; when
    it does not, the turn takes *The no-Node path* below instead of steps 2–6. A written turn goes
-   on to step 3.
+   on to step 3. Settle too which **existing screens** the turn changes: the `existing` input, or,
+   without it, each screen the product already has that the note, the brief and the context say a
+   screen of this turn changes. A screen the product does not have yet is new, and is none of
+   them.
 2. **Ground.** Run
    `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/<grounding> --root=<project root>`,
-   `<grounding>` the input above; the verb takes no other flag here.
+   `<grounding>` the input above, with `--existing=<names>`, the existing screens the turn changes,
+   comma-separated, when step 1 found any; the verb takes no other flag here.
    - `missing`: build the pack, as `references/grounding-pack.md` says, and use it. The note is
      "Built the grounding pack at `<path>`; commit it so later turns and machines reuse it."
      Every entry builds it — node mode, an inline call, a terminal turn — whatever the project
      or the turn looks like: a project with little or no UI yet, a sketch, a small scope or a
      throwaway comparison is no reason to skip the build. The pack then holds what the codebase
-     offers, however little.
-   - `stale`: use it as it is, record it stale, and add the note "The grounding pack is stale
-     (<reasons>); run /maister:mockup-studio --ground to refresh it." A turn never rebuilds an
-     existing pack.
+     offers, however little, and a reference page for each existing screen the turn changes.
+   - `stale`, with `existing.stale` true: the pack is stale for a screen this turn changes, so it
+     is rebuilt before anything is drawn. Dispatch the builder as the `--ground` entry below does,
+     its prompt adding only `screens`: the names of the existing screens the turn changes, each
+     with the source file the caller gave for it. Then run `ground-status` again and use the pack
+     it reports. The note is "Rebuilt the grounding pack at `<path>`, stale for <the screens>
+     (<the changed sources>); commit it so later turns and machines reuse it." A session that
+     cannot dispatch an agent never rebuilds in its own place: it takes the next row, and draws
+     each existing screen a changed source backs as `reference-missing` (step 4).
+   - `stale` in any other way: use it as it is, record it stale, and add the note "The grounding
+     pack is stale (<reasons>); run /maister:mockup-studio --ground to refresh it." Only the case
+     above rebuilds an existing pack.
    - `fresh` (also with `schema-newer` alone): use it.
-   - Building was tried and failed, or `grounding-malformed`: draw from the codebase alone, with
-     the degraded code `grounding-unavailable` and a null digest; for a malformed pack, the note
-     says to run `--ground`. A turn that did not try to build a missing pack never records
-     `grounding-unavailable`.
+   - Building or rebuilding was tried and failed, or `grounding-malformed`: draw from the codebase
+     alone, with the degraded code `grounding-unavailable` and a null digest; for a malformed
+     pack, the note says to run `--ground`.
+     A turn that did not try to build a missing pack never records
+     `grounding-unavailable`. With no pack there is no reference either: each existing screen the
+     turn changes is `reference-missing`, and its source files are still read before it is drawn.
 
    Then read the pack and the standards by *The per-turn read* in `references/grounding-pack.md`,
    and add one note line naming what the screens were bound to.
 
+   **Every existing screen the turn changes gets a reference before it is drawn.** For each name
+   the last `ground-status` left in `existing.unmatched`, look first at the `references` it
+   printed: a page that pictures the screen under another name is its reference, and the turn
+   names the screen by that page's slug from then on. Otherwise the pack pictures no such screen:
+   find the files that produce it in the project and add its page to the pack, as
+   `references/grounding-pack.md` § *Adding one reference* says, under a slug made from its name.
+   The note is "Added the reference `<slug>` to the grounding pack; commit it." A `source-changed`
+   refusal means the pack is stale for the screen after all: rebuild as above, once. A screen
+   that cannot be found in the project, cannot be harvested, or whose page the pack still refuses
+   gets no page and is `reference-missing`. A missing page is never a reason to draw a screen from
+   its name alone. The digest the turn records is the pack's last: the one `ground-add` printed,
+   when it added a page.
+
    A written turn skips this step and the per-turn read: it records a null digest, not stale, with
    no degraded code, and adds one note line saying the written scope used no grounding pack.
 3. **Begin.** `turn.mjs begin --task-path=<task_path> --subdir=<output_subdir>`, with
-   `--against=<against>` when one was given. It prints the new `version`, its `version_dir`, the
+   `--against=<against>` when one was given, `--pack=<project root>/<grounding>` when the turn uses
+   a pack and `--existing=<names>` as in step 2. It prints the new `version`, its `version_dir`, the
    `against` it resolved, that version's `screens`, `against_scope` (the absolute `scope.md` of
-   `against` when that is a written version, else null, whatever this turn's format), and `shell_browser`: the shell browser tool on
+   `against` when that is a written version, else null, whatever this turn's format), `references`
+   (the pack's page for each existing screen the turn changes and for each of `against`'s screens
+   built from one, with its `file`), `unreferenced` (the existing screens with no page), and `shell_browser`: the shell browser tool on
    this machine, found by the probes of `browser-tools.md`, or null. A refusal from `begin` is not degradation:
    no version is written, and the turn ends with the refusal's message — in node mode the node
    fails with it.
 4. **Draw the screens** into the version folder — or, for a written turn, the scope.
+   - **A screen that changes an existing screen starts from that screen.** Read its reference
+     page, the `file` `begin` printed, and draw the screen as that page with only the change the
+     note or the option asks for: the same frame, the same sections in the same order, the same
+     copy and states, and nothing else added, moved or left out. The screen records `existing`,
+     the screen's name, and `base`, the reference's slug. A screen whose existing screen is in
+     `unreferenced` records `existing` alone and adds the degraded code `reference-missing`; the
+     notes name it as drawn without the current screen, and neither its title nor its
+     annotations call it the current one. A new screen carries neither key.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
      screens that change or are new. Remove a screen only by listing its slug in `drop`.
@@ -146,9 +185,9 @@ The steps say what each one does; the references say how.
      prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
      --node=<the node under way>`). Its `Output Target` is the absolute
      `<version_dir>/ascii-mockups.md`; pass `against`'s `ascii-mockups.md` when `against` is an
-     ASCII version, or `against_scope` when `against` is written, the note, the scope, the context and what the pack bound. Write `.turn.json`
-     from what it returns: each screen marked changed, with its slug, title and description, and
-     every slug it left out in `drop`.
+     ASCII version, or `against_scope` when `against` is written, the note, the scope, the context, what the pack bound, and the reference page of each existing screen the turn changes. Write `.turn.json`
+     from what it returns: each screen marked changed, with its slug, title and description, its
+     `existing` and `base` when it changes an existing screen, and every slug it left out in `drop`.
    - Screens are **user-facing**: one per view the note and context imply, each titled for what it
      shows ("Add allergy form", never "Dashboard"), clickable elements carrying
      `data-screen="<slug>"`, annotations for component reuse and interaction hints — never
@@ -164,12 +203,18 @@ The steps say what each one does; the references say how.
    `shell_browser` that `begin` printed is one, used through the shell, whatever the session's
    tool list shows; when it is null, the session's own browser tools decide. Without Node, run the
    two probes of `browser-tools.md` by hand first:
-   - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`;
+   - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`.
+     A `warnings` entry it prints is settled now: each screen it names gets its `base`, or the
+     turn records `reference-missing` and names the screen in the notes;
    - look at `versions/vNNN/index.html` and each changed `versions/vNNN/<slug>.html`, opened by
      path under the per-turn viewer (`references/visual-companion.md`) when the tool is
      `shell_browser`, which refuses `file://`, so start the viewer before its first call; another
      tool opens them by `file://` when it allows it, and otherwise under the viewer too. Never the
      viewer's `/`, which still leads to the previous latest while this version is only a preview;
+   - for each changed screen with a `base`, look at `versions/vNNN/base/<base>.html`, the copy of
+     its reference the preview keeps, beside the screen's own page: take a screenshot of each and
+     compare the frame, the sections and their order. Whatever the real screen has that the sketch
+     lacks, other than what the change itself removes, is put back before `finish`;
    - fix what looks wrong in `.turn.json`, then preview once more at most. A fix keeps the app's
      frame (its header, navigation and page width); a frame a screen drew twice loses only its
      inner copy;
@@ -179,10 +224,18 @@ The steps say what each one does; the references say how.
 
    The notes record what was looked at and what was fixed, or "no browser tool: pages not looked
    at" — only when `shell_browser` is null and the session has no browser tool of its own.
+
+   **A screen built from a reference is compared with it whether or not a browser looked.** With
+   no browser tool, and for an ASCII turn, read each such screen beside its reference page, the
+   `file` `begin` printed, and compare the same three things in the markup; put back what was
+   dropped, and say in the notes that the comparison was made without a browser.
 6. **Finish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
-   with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true and
-   `--record=<record>` when `record` is set. It publishes the version, refreshes the flat view,
-   writes the rows and the record, and prints the turn result with a `values` block. A refusal is
+   with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true,
+   `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` when the turn
+   uses a pack. It publishes the version, refreshes the flat view,
+   writes the rows and the record, and prints the turn result with a `values` block. A `warnings`
+   entry it still prints names screens that change an existing screen and name no reference: the
+   version records `reference-missing` for them, and the close names them. A refusal is
    recovered by its row in `references/turn-contract.md` § *Refusals*, printed with
    `--at="skills/mockup-studio/references/turn-contract.md § Refusals § <code>"`, and `finish` run again — except a
    `folder-unwritable` that says the version is already published, which is never finished twice.
@@ -214,6 +267,7 @@ waits. The codes are a closed set:
 | `render-failed` | any other `frames.mjs` refusal | as above |
 | `grounding-unavailable` | no usable pack, and building one was tried and failed | pages drawn from the codebase alone; a null grounding digest |
 | `incomplete` | not every screen the note asked for could be drawn | the screens that were drawn |
+| `reference-missing` | a screen changes an existing screen and was drawn without a current reference of it: the screen could not be found or harvested, or the pack was stale for it and could not be rebuilt | the screen as drawn, with `existing` and no `base`; the notes name it, and the gallery marks it as not from the current screen |
 
 ### The no-Node path
 
@@ -271,7 +325,7 @@ pack is never repeated without that check: the person may have committed it sinc
   the slug from the note.
 - The legacy `.maister/tasks/mockups/` is a folder run readers skip. Nothing new is written there.
 - The skill writes nothing outside the target folder, the INDEX file (`emit_index_rows`), the
-  grounding pack (when a turn builds it, or `--ground`) and, in node mode with `record` set,
+  grounding pack (when a turn builds it, rebuilds it or adds a reference to it, or `--ground`) and, in node mode with `record` set,
   `turn-result.json` in the run folder. A browser tool's snapshots, logs and look-only
   screenshots from the look pass go to the scratch directory `scratch-dir` makes, which git
   ignores, never elsewhere in the project.
@@ -300,7 +354,7 @@ pack is never repeated without that check: the person may have committed it sinc
 ## Running the scripts
 
 The scripts are `<plugin root>/skills/mockup-studio/scripts/turn.mjs` (`begin`, `finish`,
-`ground-status`, `ground-clear`, `ground-seal`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
+`ground-status`, `ground-clear`, `ground-seal`, `ground-add`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
 and `<plugin root>/skills/mockup-studio/server/index.mjs` (`start`, `stop`). The plugin root is
 this plugin's own directory — the one holding `.claude-plugin/plugin.json`, two levels above the
 base directory the loader shows for this skill. Run each script by that absolute path, never
@@ -320,6 +374,6 @@ Print a section of these with `node <plugin root>/skills/workflow-engine/scripts
 | File | When to print | The sections | Purpose |
 |---|---|---|---|
 | `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
-| `grounding-pack.md` | Step 2 | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing* | What the pack holds, how it is built and sealed, the per-turn read |
+| `grounding-pack.md` | Step 2 | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
 | `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |
 | `visual-companion.md` | Step 5, when `file://` is not available | *Starting and stopping*; *A viewer left behind* on a refusal | The per-turn read-only viewer: start, stop, reuse |

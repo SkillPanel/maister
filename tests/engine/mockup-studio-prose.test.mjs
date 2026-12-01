@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ROOT } from '../helpers.mjs';
+import { DEGRADED_REASONS } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 
 // The mockup studio's prose promises that no lint sees: the turn never asks
 // and carries no gate rule, the retired discovery routine and companion keys
@@ -144,4 +145,41 @@ test('a close names the grounding pack uncommitted only after git status lists a
   assert.match(read('skills/mockup-studio/SKILL.md'), /never repeated without that check/);
   assert.match(read('skills/workflow-engine/workflows/mockup-studio.md'), check);
   assert.match(read('skills/mockup-studio/references/grounding-pack.md'), /only while `git status --porcelain -- <grounding>` still lists a path under the pack/);
+});
+
+// A mockup of a screen the product already has starts from that screen: the
+// turn rebuilds a pack stale for it, adds a missing reference, draws from the
+// reference and compares against it. Each rule is written once.
+
+test('a turn that changes an existing screen rebuilds a pack stale for it, starts from its reference and compares against it', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /with `--existing=<names>`, the existing screens the turn changes, comma-separated, when step 1 found any/);
+  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is rebuilt before anything is drawn\. Dispatch the builder as the `--ground` entry below does, its prompt adding only `screens`/);
+  assert.match(skill, /Only the case above rebuilds an existing pack/);
+  assert.match(skill, /A session that cannot dispatch an agent never rebuilds in its own place/);
+  assert.ok(!skill.includes('A turn never rebuilds an existing pack'), 'the old rule is gone');
+  assert.match(skill, /\*\*Every existing screen the turn changes gets a reference before it is drawn\.\*\*/);
+  assert.match(skill, /A missing page is never a reason to draw a screen from its name alone/);
+  assert.match(skill, /\*\*A screen that changes an existing screen starts from that screen\.\*\*/);
+  assert.match(skill, /with only the change the note or the option asks for: the same frame, the same sections in the same order, the same copy and states, and nothing else added, moved or left out/);
+  assert.match(skill, /compare the frame, the sections and their order\. Whatever the real screen has that the sketch lacks, other than what the change itself removes, is put back before `finish`/);
+  assert.match(skill, /\*\*A screen built from a reference is compared with it whether or not a browser looked\.\*\*/);
+  assert.match(skill, /\| `reference-missing` \| a screen changes an existing screen and was drawn without a current reference of it/);
+  for (const code of DEGRADED_REASONS) assert.ok(skill.includes(`| \`${code}\` |`), `the degradation table has a row for ${code}`);
+  assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: a screen with no reference is recorded, never asked about');
+
+  const pack = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(pack, /A turn rebuilds an existing pack in one case only: the pack is stale for an existing screen the turn changes/);
+  assert.match(pack, /the `shell`, `theme`, `tokens` and `lockfile` sources back every screen/);
+  assert.match(pack, /A changed string catalogue alone, or a source only other screens' references list, is stale for none of them/);
+  assert.match(pack, /No recorded hash is taken again, so adding never makes a stale pack read fresh/);
+  assert.match(pack, /A session that cannot dispatch an agent does not rebuild in its own place/);
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  for (const code of ['reference-file-missing', 'reference-file-malformed', 'pack-unsealed', 'source-changed']) {
+    assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`ground-add\` \\|`), `the refusal table has ${code}`);
+  }
+  assert.match(read('agents/ascii-mockup-generator.md'), /\*\*A screen that changes an existing screen starts from that screen\.\*\* Read its reference page from References/);
+  assert.match(read('agents/grounding-pack-builder.md'), /Draw a page for every reference `grounding\.json` records whose screen the project still has, under the slug it had, and for every screen your prompt names/);
 });

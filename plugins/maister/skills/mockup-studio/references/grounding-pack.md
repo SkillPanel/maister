@@ -6,10 +6,11 @@ drifts from turn to turn, so they are harvested once into a **grounding pack** t
 and that records what it was built from so a turn can tell when it has gone stale.
 
 Two entries build it: `--ground` always rebuilds it from scratch, whatever its status, in a fresh
-`grounding-pack-builder` agent, and a turn builds it only when `ground-status` says `missing`. A
-turn never rebuilds an existing pack, stale or not. A development run whose change touched a
-recorded source runs `--ground` once at its end, at finalization, and commits the refreshed pack
-with the change.
+`grounding-pack-builder` agent, and a turn builds it when `ground-status` says `missing`. A turn
+rebuilds an existing pack in one case only: the pack is stale for an existing screen the turn
+changes (*Staleness*), so the screen it would start from is no longer the product's. A pack stale
+in any other way is used as it is. A development run whose change touched a recorded source runs
+`--ground` once at its end, at finalization, and commits the refreshed pack with the change.
 
 ---
 
@@ -23,7 +24,7 @@ runs in — in a multi-repository workspace, in each member repository, never in
 | `tokens.md` | the resolved values: hex colours with their token names, font families and sizes, spacing and radii, shadows, and component recipes (what a primary button, a card, an input look like, by the class or component name the code uses) | yes — a turn uses these values and names, never invented ones |
 | `shell.html` | the app shell as one still page: header, navigation, sidebar and content frame, with a marked slot for the screen | yes — every screen is drawn inside it |
 | `strings/` | i18n strings, copied or excerpted per locale or feature | realistic copy, not lorem ipsum |
-| `reference/` | still HTML pages of existing screens, one `<slug>.html` per screen, each recorded with the source files that produce that screen | guidance |
+| `reference/` | still HTML pages of existing screens, one `<slug>.html` per screen, each recorded with the source files that produce that screen | yes, for a screen that changes that screen: it starts from the page. Guidance on density and layout for every other screen |
 | `grounding.json` | what the pack was built from, which sources back which reference page, and its digest | written by `ground-seal` and `ground-add` only |
 
 **Images stay where they are.** Screenshots, logos and icons are recorded in `grounding.json` by
@@ -110,7 +111,10 @@ reads it on every call — cannot un-read it, and a rebuild in that session writ
 memory: values carried over unchecked, content dropped that memory did not hold. So `--ground`
 hands the build to the `grounding-pack-builder` agent, which never saw the old pack and is given
 only the pack path, the project root and the plugin root. A turn's build of a `missing` pack stays
-in the turn: there is no old pack to remember.
+in the turn: there is no old pack to remember. A turn that rebuilds a pack stale for its screens
+hands the build over the same way, the prompt adding only the names of the existing screens the
+turn changes, which the builder covers among its reference pages. A session that cannot dispatch
+an agent does not rebuild in its own place, where the old pack may already have been read.
 
 **Putting the old pack back.** A caller that needs the old pack on failure copies the whole folder
 before the build, and restores by replacing the folder with that copy — the folder removed, the
@@ -227,7 +231,10 @@ The scripts return codes only; the turn writes the sentences into `.turn.json`'s
   machines reuse it."
 - with a stale pack: "The grounding pack is stale (<reasons>); run /maister:mockup-studio --ground to
   refresh it." — the reasons in words: which sources changed or went, or that the pack's schema is
-  older than the plugin's.
+  older than the plugin's;
+- after rebuilding a pack stale for the turn's screens: "Rebuilt the grounding pack at `<path>`,
+  stale for <the screens> (<the changed sources>); commit it so later turns and machines reuse it."
+- after adding a reference: "Added the reference `<slug>` to the grounding pack; commit it."
 
 The manifest records the digest and the staleness either way.
 

@@ -36,12 +36,14 @@ reaches its end with no close-out in the outbox
 outbox, and the skill's closing message is what the user gets instead.
 
 **Writes.** The sanctioned writes outside the run folder: the target
-`<task_path>/<output_subdir>/`, and the grounding pack when the turn built it.
+`<task_path>/<output_subdir>/`, and the grounding pack when the turn built it,
+rebuilt it or added a reference to it.
 
 **Summary.** The headline names the version, the folder and the changed count,
 for example "v003 of analysis/mockups — 2 of 5 screens changed; open
 versions/v003/index.html", or, for a written version, "v004 of analysis/mockups — written
 scope, 2 of 4 sections changed; open versions/v004/index.html". Each `degraded` reason goes in `risks` as `open`.
+A `reference-missing` risk names each screen drawn without its current screen.
 The note to commit the grounding pack, and the note to run `--ground`, go in
 as `followup` — the commit note only when `git status --porcelain -- <grounding>`
 lists a path under the pack now, never carried over from an earlier turn.
