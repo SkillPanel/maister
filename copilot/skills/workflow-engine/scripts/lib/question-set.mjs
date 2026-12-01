@@ -24,7 +24,7 @@
  */
 
 import { flowLine, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES } from './interface-shapes.mjs';
+import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, canonicalKeys } from './interface-shapes.mjs';
 import { HEADER_MAX } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
@@ -111,7 +111,8 @@ const isLine = value => isText(value) && !/[\r\n]/.test(value);
  * `{ok: true, set}` with every question normalised — `multi_select` false and
  * `allow_other` true unless said, `header` from the id, `default` the
  * recommended option (or options) — or `{ok: false, errors}`, each error naming
- * the question and the field.
+ * the question and the field. A key sent under an alias (`REQUEST_ALIASES`) is
+ * read as the key it stands for.
  */
 export function checkSet(input) {
   const errors = [];
@@ -127,12 +128,14 @@ export function checkSet(input) {
     return { ok: false, errors };
   }
   const ids = new Set();
-  const questions = input.questions.map((question, index) => {
-    const where = isMap(question) && isText(question.id) ? `question "${question.id}"` : `questions[${index}]`;
-    if (!isMap(question)) {
+  const questions = input.questions.map((sent, index) => {
+    const where = isMap(sent) && isText(sent.id) ? `question "${sent.id}"` : `questions[${index}]`;
+    if (!isMap(sent)) {
       errors.push(`${where} must be an object`);
       return null;
     }
+    // The multi-choice flag is read under the question tool's own spelling too.
+    const question = canonicalKeys(sent).value;
     for (const key of Object.keys(question)) {
       if (!QUESTION_KEYS.includes(key)) errors.push(`${where}: the key "${key}" is not one of ${QUESTION_KEYS.join(', ')}`);
     }

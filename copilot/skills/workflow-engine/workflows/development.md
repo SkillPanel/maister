@@ -191,7 +191,11 @@ the recommendations `verification-options` and `verification` make.
 **Asks.** The scope decisions. When the analyzer flagged critical or important
 decisions, ask each as its own question, its recommended option first: a
 critical one in a call of its own, important ones up to four to a call. When
-both lists are empty, record that no scope decision was needed. A decision the
+both lists are empty, say in `summary` that no scope decision was needed. Before
+asking, sort the decisions in the order engine `references/in-node-questions.md`,
+*A fact is what no answer would change*, gives: what the analyzer returned under
+`settled`, and any decision the code, a project standard or an earlier answer
+already decides, is recorded as settled and never asked. A decision the
 analyzer marked `addressee: technical` keeps the mark on its question (engine
 `references/in-node-questions.md` § *A technical choice*).
 
@@ -214,8 +218,10 @@ code and the task, and the largest part of it ("Tags need a field on every note
 and a filter on list(); nothing in the store validates input today"); which
 optional work runs next is the gate's *Next* line, never the headline. In
 `summary`, the gaps found and why each optional stretch is on or off ("no
-reproducible defect, so no failing test first"). In `decisions`, what the gap
-analysis itself settled, `by: run`. In `risks`, each gap outside this change's
+reproducible defect, so no failing test first"). In `decisions`, each item the
+sort settled, `by: run`, its `rationale` what settles it and its `question_id`
+the item's id; a conclusion or a recommendation of the analysis stays in
+`summary`. In `risks`, each gap outside this change's
 scope as a `followup`. The entry carries `integration_points` and
 `scope_expanded`, whether scope expanded. Every decision and risk of the gap
 analysis and of the scope decisions goes on this one entry.
@@ -253,7 +259,10 @@ artifact rather than proceeding on a test that proves nothing.
 
 **Does.** Invoke the studio with this node's `with:` values for one turn: it
 draws one new version of the screens under `analysis/design-context/mockups/`
-and asks nothing. Pass `format` from `options.mockup_format` (default `html`).
+and asks nothing. Pass `format` from `options.mockup_format` (default `html`),
+and as `existing` the screens the gap analysis says the change alters, each by
+the name the product shows and its source file, so each is drawn from the
+current screen.
 The turn grounds itself on the project's design-context pack before it draws.
 Record `task_context.design_resources` from what it returns and the version's
 manifest: the grounding digest and whether the pack was stale, and what the

@@ -29,6 +29,11 @@ standards that govern the change, to `code-risk-review`; needless complexity to
 reviewer's report or findings file yourself, however small the change: a findings file that no
 reviewer wrote is a verdict nobody reached.
 
+**You start no process, and stop none of your agents'.** Each agent you send stops what it
+started before it returns and names in its reply any it could not stop
+(`<plugin root>/skills/orchestrator-framework/references/started-processes.md`). Never stop
+one yourself: carry each one named into the report (step 11).
+
 The same procedure runs in the main session when a run keeps its loop there (the hand-off's
 inline path, § *In the main session* below), so it is written once, here.
 
@@ -181,7 +186,9 @@ reviewers' shared contract is
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
     `findings.json` numbers, recommendations and the checklist. After any fix, a **Fix &
     Re-Verification History** section: each issue → fix → re-check outcome with its one-line
-    evidence. Re-check notes stay side files; they never replace the canonical report.
+    evidence. Re-check notes stay side files; they never replace the canonical report. A process an
+    agent's reply named as started and not stopped is one line under Open Questions / Risks: what
+    it runs, its pid and port, and which agent left it.
 12. **Cycle record write.** `verification_context` with `last_status` the verdict and
     `reviews.done` as returned. `issues_found` and `suite_run` are not copied: the merge recorded
     them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.

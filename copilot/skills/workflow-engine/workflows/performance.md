@@ -107,7 +107,8 @@ was incorporated, and the top one or two findings in plain words — **findings
 belong here, never in `risks`**. Spell out the analyzer's ids (B1, B2…) and
 priority codes (P0 critical, P1 high, P2 medium, P3 low) at first use, and
 name a bottleneck by what it is ("one database call per order"), never by its
-id alone. The ranking choices are `by: run` decisions; `risks` holds only what
+id alone. The ranking is a finding and stays in `summary`, never in `decisions`:
+which bottlenecks to fix is chosen at the specification. `risks` holds only what
 the analysis could not settle, each `open` with its `change`. The
 entry carries the bottleneck list and
 `user_data_incorporated`.

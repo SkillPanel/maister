@@ -23,6 +23,7 @@ Under `<task_path>/<output_subdir>/`:
 | `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
 | `versions/vNNN/prototype.html` | the model | the working page (prototype fidelity, kept after a refusal too) |
 | `versions/vNNN/.mockups.json` | `finish` | the version's screen sources, in the flat manifest's shape (html; never for a written version) |
+| `versions/vNNN/base/<reference>.html` | `finish` | the grounding pack's reference page a screen was built from, copied as it was when the screen was drawn |
 | `versions/vNNN/.turn.json` | the model | the turn's input; deleted when `finish` publishes |
 | `versions/vNNN/.frames.json` | `frames.mjs` | the exported scenes; deleted when `finish` publishes |
 | `<slug>.html`, `.mockups.json` | `finish` | the flat latest view (html) |
@@ -81,10 +82,20 @@ reached through `..`.
 | `notes` | no | the lines the person reads |
 | `prototype` | no | `prototype.html` when the turn wrote one |
 
-A screen is `{slug?, title, html?, css?, annotations?, description?, behaviour?, components?}`:
-`annotations` a list of `{selector, note}`, `behaviour` a list of lines, `components` a list of
-`{id, description}` that become component rows. A screen with no `slug` takes `against`'s slug for
-the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
+A screen is `{slug?, title, existing?, base?, html?, css?, annotations?, description?, behaviour?,
+components?}`: `annotations` a list of `{selector, note}`, `behaviour` a list of lines, `components`
+a list of `{id, description}` that become component rows. A screen with no `slug` takes `against`'s
+slug for the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
+
+**A screen that changes an existing screen** names it in `existing`, by the name the product shows,
+and names in `base` the slug of the grounding pack's reference it was built from, one `begin`
+printed. A new screen carries neither. `finish --pack=<pack>` holds a sent screen's `base` to a
+reference the pack records with its page, and copies that page into the version, on a preview too;
+a carried screen keeps its `existing`, its `base` and the copy `against` holds. A version holding a
+screen with `existing` and no `base` records the degraded reason `reference-missing`, whatever
+`degraded` says. When `degraded` does not say it, `finish` also prints
+`warnings: [{code: "base-missing", screens: [<slug>, …]}]` beside its result, naming the sent ones,
+on a preview and on publishing; the warning is printed only, never written to a file.
 
 **How the screens resolve.** `against`'s screens, when it has the same format, minus `drop`, with
 each sent screen replacing the one of the same slug or adding a new one; across formats, exactly the
@@ -192,7 +203,7 @@ written by `finish` alone.
 | `format` | string | yes | `html`, `ascii` or `scope` |
 | `fidelity` | string | yes | `sketch` or `prototype`; always `sketch` for a written version |
 | `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
-| `screens` | list | yes | `{slug, title, changed, live?, behaviour?}`; `live` is `prototype.html#<slug>`; empty for a written version |
+| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?}`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |
@@ -242,7 +253,7 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `version-unknown` | `finish` | No such version folder: `begin` was not run, or a different id was passed. Run `begin` and finish the id it prints |
 | `version-published` | `finish` | That version is already in the index, so it was published before. Nothing was written; begin a new version for further changes |
 | `turn-file-missing` | `finish` | `.turn.json` is not in the version folder — or, for prototype fidelity, `.frames.json`, for ascii, `ascii-mockups.md`, or for a written turn, `scope.md`. Nothing was written; write the missing file (run the export, or dispatch the ASCII agent) and finish again |
-| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for sketch or ascii, or builds on a version that is not published. Nothing was written and the file is kept; correct it as the message says and finish again |
+| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for sketch or ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). Nothing was written and the file is kept; correct it as the message says and finish again |
 | `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope` is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again |
 | `screens-empty` | `finish` | Carry-over, `drop` and the sent screens leave nothing. Nothing was written; send at least one screen, or drop fewer, and finish again |
 | `scope-empty` | `finish` | The written scope holds no item other than `[removed]` ones. Nothing was written and the input is kept; add at least one item to a `##` section, and finish again |
@@ -250,15 +261,21 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `index-locked` | `finish` | Another turn is publishing into this folder. Nothing was written; run `finish` again in a moment |
 | `folder-unwritable` | `finish` | Before publishing: nothing was published and the input is kept; make the folder writable and finish again. **During publishing, the message lists what already landed; once the index entry has landed the version is published — never run `finish` for it again.** Fix the permissions and run the next turn, which rewrites the flat view and the rows |
 | `sources-file-missing` | `ground-seal` | No `.sources.json` in the pack folder; nothing was written. Write the list of sources and images there and seal again |
-| `sources-file-malformed` | `ground-seal` | `.sources.json` is a link, not JSON, not the declared shape, or names an absolute or `..` path. Nothing was written and the file is kept; correct it and seal again |
+| `sources-file-malformed` | `ground-seal` | `.sources.json` is a link, not JSON, not the declared shape, or names an absolute or `..` path; or it lists a reference with no page in `reference/`, no source, or a slug that is none or is used twice. Nothing was written and the file is kept; correct it and seal again |
 | `source-missing` | `ground-seal` | A listed path is not a file under the project root, or a `package-lock.json` entry names a package the lockfile lacks. Nothing was written; correct the path or drop the entry and seal again |
 | `pack-not-cleared` | `ground-seal` | A pack sealed before was not cleared for this build: no `ground-clear` ran, so nothing proves its files were written afresh — a pack patched in place, or one fresh from a clone or checkout, whose file times prove nothing. Nothing was written and the input file is kept. Run `ground-clear`, build every file again from the sources, as `grounding-pack.md` says, write `.sources.json` and seal again |
 | `pack-not-rebuilt` | `ground-seal` | A pack file is older than the build's `ground-clear`, so it was carried over (copied back with its times kept) rather than written for this build; the message names them. Nothing was written and the input file is kept. Build those files afresh from the sources (delete one the build no longer makes), and seal again — never touch a file to pass the check |
 | `folder-unwritable` | `ground-seal` | `grounding.json` could not be written; the input is kept. Make the pack folder writable and seal again; a turn meanwhile draws as `grounding-unavailable`. When the message says the pack is sealed, only the build marker was left: delete `.build-started` by hand and never commit it |
+| `reference-file-missing` | `ground-add` | No `.reference.json` in the pack folder; nothing was written. Write the reference's slug, title and sources there and add again |
+| `reference-file-malformed` | `ground-add` | `.reference.json` is a link, not JSON or not the declared shape; or its slug is none or one the pack already records, the pack holds no `reference/<slug>.html`, it names no source, or a source is an absolute or `..` path. Nothing was written and the file is kept. Correct it as the message says — write the page first, or name the page otherwise; a reference the pack already has is replaced only by a rebuild — and add again |
+| `pack-unsealed` | `ground-add` | The pack has no `grounding.json`, or a build was started and never sealed, so there is no sealed pack to add to. Nothing was written and the file is kept. Build the pack and seal it; add the reference then, if the build did not cover the screen |
+| `source-missing` | `ground-add` | A listed source is not a file under the project root. Nothing was written; correct the path or drop the entry and add again |
+| `source-changed` | `ground-add` | A listed source is one the pack already records, and it has changed since the pack was sealed: the pack is stale for the screen this page pictures. Nothing was written and the file is kept. Rebuild the pack, which draws the page from the sources as they are now |
+| `folder-unwritable` | `ground-add` | `grounding.json` could not be written; the reference was not recorded and the input is kept. Make the pack folder writable and add again |
 | `not-a-pack` | `ground-clear` | The folder holds files but neither `grounding.json` nor a build marker, so it is not a grounding pack, and nothing in it was deleted. Check `--pack` names the pack folder; empty the folder yourself only if it really is the pack |
 | `folder-unwritable` | `ground-clear` | The pack folder could not be read, cleared or marked; the message says how far it got. Make it writable and run `ground-clear` again, then build every file |
 | `base-unknown` | `ground-status` | `--state` could not be read as a run's state, or the base commit it records is not a commit git can read in the project (history rewritten, no repository). Nothing was written. The run cannot tell which sources it changed: leave the pack as it is and refresh it with `--ground` if the change touched it |
-| `grounding-malformed` | `ground-status` | `grounding.json` exists but cannot be used. Nothing was changed. A turn draws without the pack (`grounding-unavailable`) and its note says to run `--ground`, which rebuilds the pack whatever its state |
+| `grounding-malformed` | `ground-status`, `ground-add` | `grounding.json` exists but cannot be used. Nothing was changed. A turn draws without the pack (`grounding-unavailable`) and its note says to run `--ground`, which rebuilds the pack whatever its state |
 | `prototype-missing` | `frames.mjs` | No `prototype.html` in the version folder. Write it, or fall back to sketch screens (`render-failed`) |
 | `script-missing` | `frames.mjs` | Not exactly one classic inline `<script id="mockup-scenes">` — none, two, a module or a `src`. Fix the page and export again, or fall back to sketch (`render-failed`) |
 | `scenes-invalid` | `frames.mjs` | `scenes` is not a non-empty list of maps with a distinct valid slug id and a title, an id is reserved (`index`, `prototype`), or a scene's annotations or behaviour are not lists. Fix the scenes script in `prototype.html` and export again, or fall back (`render-failed`) |

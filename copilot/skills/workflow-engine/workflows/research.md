@@ -186,7 +186,9 @@ explainer off." or "The explainer writer failed twice: <reason>.". When step 5 d
 confidence medium, two sources disagree on performance". In `summary`, the top
 findings in plain words with what each means for the question, and how many
 sources fed them. In `decisions`, the methodology and any scope boundary step 1
-drew, `by: run`. In `risks`, each gap the synthesis documented: `open` when the
+drew, `by: run`, each with its reason as `rationale`, and nothing else: a
+recommendation of the report is a finding, in `summary`, never in `decisions`,
+where it would read as decided before the operator chose. In `risks`, each gap the synthesis documented: `open` when the
 operator could close it, its `change` the evidence or scope that would ("benchmark
 the adapter on the production data set"); `followup` when it lies outside the
 question.

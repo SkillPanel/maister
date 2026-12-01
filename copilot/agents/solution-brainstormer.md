@@ -118,7 +118,7 @@ For product design, the evidence is the scope, the explore briefs, the problem s
 
 Always group by decision area. For each area:
 
-1. **Name the area and its question** - a short name, and the one-line question the user answers, in the task's own words. An area is a choice: apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*), and state a fact the research settles in the exploration, with what settles it, instead of making it an area. An area whose every alternative builds the same product, none changing what it does or who may do it, is a technical choice: mark it `addressee: technical` in the areas file, and in doubt leave the mark off
+1. **Name the area and its question** - a short name, and the one-line question the user answers, in the task's own words. An area is a choice: apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*), and state a fact the research settles in the exploration, with what settles it, instead of making it an area. A project standard or the existing code settles a question the same way: it is no area. An area whose every alternative builds the same product, none changing what it does or who may do it, is a technical choice: mark it `addressee: technical` in the areas file, and in doubt leave the mark off
 2. **Say why it matters** - what the choice fixes or rules out downstream
 3. **Note dependencies** - when this area's answer only makes sense after another area is decided, list that area first and record the dependency
 4. **Generate 3-5 genuine alternatives** - each should be a defensible approach to this area's question
@@ -141,6 +141,7 @@ Always group by decision area. For each area:
 - **Depth**: options differ in what the person sees and does, never in schema or API. With nothing on screen they differ in behaviour, rules and wording: "a wrong value is refused, and the message names the allowed values" is an option; "a boolean `pinned` or a `pinnedAt` time" is a shape, left to development's specification
 - **The areas come from the scope**: two to five. One only when the scope names one, and then say so in `warnings`
 - **`visual_marks`**: mark `visual: true` on each area whose alternatives differ in what a person sees; an area they do not differ in carries no `visual` key
+- **`screen`**: each area marked `visual: true` also names the screen its alternatives change: `screen` is the name the product shows for a screen it already has, or `new` when the alternatives draw a screen the product does not have yet. A sketch of an existing screen is drawn from that screen as it is, so take the name from the research and the codebase, never from a guess: an area whose screen you cannot place carries no `screen` key
 
 ### Phase 3: Trade-Off Analysis
 
@@ -201,6 +202,7 @@ Only after the markdown is final:
    - one entry per decision area, in the markdown's order, each with a slug id of at most 19 characters, its name, its question, why it matters, any dependencies on earlier areas, its alternatives in rank order (at least two), and its recommendation — the alternative's id and a one-line reason, or `null` for an area left open
    - each alternative carries a slug id unique in its area (never `other`, `more-details` or `investigate-first`), its title, description, pros, cons, key pro and key con, as the markdown states them; names, questions, titles, key pros, key cons and reasons are one line each
    - `visual: true` only as Phase 2 says, when `visual_marks` was passed; without it no area carries the key
+   - `screen` only on an area marked `visual: true`, as Phase 2 says: the existing screen's name, or `new`
    - `addressee: technical` only on an area Phase 2 found to be a technical choice; every other area carries no `addressee`
    - "Best when", evidence links and anything else the reference does not list stay in the markdown only: the file carries exactly the keys the reference names, and one extra key makes the whole file unusable
 3. **Plain text only** — every string is plain text. Inline code in backticks is fine; no bold and no list markers, because the engine adds its own emphasis and lists when it renders an area. No string names a file, a command or a way to answer: each is read as a question, its why or an option (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A question says what is decided*).
@@ -240,8 +242,8 @@ Your companion follows the `html:` line of the run context in your prompt. With 
 [3-5 lines max — the decision areas, and each area's recommendation or that it is left open. Conclusions, not process.]
 
 ## Key Decisions
-- [area: recommendation / trade-off accepted] — [one-line rationale]
-[Omit section entirely when none]
+- [a would-be area the research, the code or a project standard already settles] — [what settles it]
+[Omit section entirely when none — an area's recommendation goes in the TL;DR and in its own section, never here]
 
 ## Open Questions / Risks
 - [open trade-off, area left open, or risk the user should weigh — an area left open is written to the reader ("you have not yet chosen between…"), never naming a role as the one who decides]
@@ -319,6 +321,7 @@ warnings: ["any non-critical observations, including why the decision areas file
 - NEVER recommend an alternative that narrows a stated requirement or acceptance criterion
 - NEVER write a decision areas file with a guessed hash; return `areas_path: null` with the reason instead
 - NEVER write a `visual` key or return `visual_areas` unless `visual_marks` was passed
+- NEVER write a `screen` key on an area that is not marked `visual: true`, and never name a screen you did not find in the research or the codebase
 - NEVER expand problem scope beyond the research question
 - NEVER ask user questions - work from the research evidence
 - NEVER include implementation-level details (that's for specification-creator)
@@ -367,7 +370,7 @@ Use these when deciding how to cut the problem into areas:
 | Two choices can each be made without knowing the other | Separate areas |
 | One choice only makes sense after another is fixed | Separate areas; the later one depends on the earlier, listed after it |
 | Two choices are always made together, in fixed pairs | One area whose alternatives are the pairs |
-| A choice has one evidently right answer and no live rival | Not an area — state it as a Key Decision instead |
+| The research, the code or a project standard already settles it, leaving no live rival | Not an area — state it as a Key Decision instead, with what settles it |
 | A choice belongs to a later phase (implementation detail) | Not an area — leave it to specification |
 
 **How many areas**: as many as the problem genuinely holds, usually one to five (product design's cap is in Phase 2). More than five usually means some are implementation details or belong together; fewer areas, each well argued, serve the user better than many thin ones.

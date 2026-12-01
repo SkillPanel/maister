@@ -23,6 +23,11 @@
  * is the nearest node recorded before the gate that carries one, and a warning
  * says so. Only when no node carries a summary does it refuse.
  *
+ * A gate that closes no step — its needs name none, as the gate a run opens
+ * with — is briefed like any other, from an empty stretch: its *Done* line is
+ * `NOTHING_YET`, it recommends the continue any gate without a named one
+ * does, and the reason says nothing has run yet.
+ *
  * The refusals, split by who can fix them. Three are fixed by a state write, and
  * their message carries the patch: `gate-brief-no-summary`,
  * `gate-brief-value-missing` and `gate-guard-false` (the gate's guard reads
@@ -34,11 +39,11 @@
  * every form, and by `gate-request` too), `gate-brief-unknown-node`,
  * `gate-brief-not-a-gate` and `gate-brief-reask-not-revise` (the invocation is
  * wrong), `state-unreadable`, and
- * `gate-brief-no-graph` (nothing the gate closes — its needs name no step, or
- * neither the definition nor the freeze says what they are — and no summary to
- * fall back on: the gate is asked with its `ask:` alone, the refusal kept out of the
- * question, and the patch it carries records it on the gate as a `followup`
- * risk, which fixes nothing in the brief). A question set a node asks inside itself has four more, none
+ * `gate-brief-no-graph` (the definition does not read, so the gate has no
+ * options to offer, and no summary to fall back on: the gate is asked with
+ * its `ask:` alone, the refusal kept out of the question, and the patch it
+ * carries records it on the gate as a `followup` risk, which fixes nothing in
+ * the brief). A question set a node asks inside itself has four more, none
  * fixed by a write: `gate-brief-questions-unsupported` (the driver carries no
  * question sets), `gate-brief-not-askable` (a gate, or a node not running —
  * a waiting dispatch excepted, which asks what its partial close-out holds),
@@ -138,7 +143,7 @@ import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketch
 import { subjectKey, subjectOf } from './gate-subject.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS } from './interface-shapes.mjs';
+import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
@@ -171,8 +176,11 @@ const NEXT_UNKNOWN = 'Next: unknown — the definition changed since the freeze'
  * words: the refusal itself never reaches the question, only the run's record.
  */
 export const NO_GRAPH_RISK = 'Asked without its checkpoint summary: the workflow definition could not be read and no earlier step recorded one';
-/** The same, for a checkpoint whose needs name no step: it closes nothing, and nothing before it recorded a summary. */
-export const NO_NEEDS_RISK = 'Asked without its checkpoint summary: the checkpoint closes no step and no earlier step recorded one';
+/**
+ * What a checkpoint that closes no step reports as done: its needs name none
+ * and nothing before it recorded a summary, as the gate a run opens with.
+ */
+export const NOTHING_YET = 'Nothing to report yet: this checkpoint is asked before the steps it starts.';
 const RECOMMENDED_UNKNOWN = 'the continue option';
 
 /**
@@ -301,6 +309,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const held = heldOf(doc, current.display.titles);
   const { direct: candidates, stretch } = closingCandidates(recorded, byId, node);
   let closing;
+  // Whether the gate closes no step and reports none: the recommendation's
+  // reason then says nothing has run, never that work was checked.
+  let unreported = false;
   if (candidates.length) {
     // A gate asked while choices are held is briefed even when every node it
     // closes was skipped: the held choices are what it asks about.
@@ -312,29 +323,36 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         warnings);
     }
   } else {
-    // Neither the definition nor the freeze says what this gate closes. The
-    // nearest node recorded before it that carries a summary is the best guess
-    // there is, and the warning says it is one.
+    // Nothing names a step this gate closes: its needs are empty, or neither
+    // the definition nor the freeze says what they are. The nearest node
+    // recorded before it that carries a summary is the best guess there is,
+    // and the warning says it is one.
     closing = closingNode(doc, Object.keys(recorded).slice(0, Object.keys(recorded).indexOf(node)).reverse());
-    if (!closing) {
-      // Two causes leave the gate nothing to brief from. Its needs are known —
-      // frozen, or in a definition that still reads — and name no step: a
-      // checkpoint asked before any step it closes. Or neither source says.
-      const needsKnown = Array.isArray(entryOf(recorded, node).needs) || byId.has(node);
+    const needsKnown = Array.isArray(entryOf(recorded, node).needs) || byId.has(node);
+    const asks = byId.get(node)?.type === 'gate' && isPlainObject(byId.get(node).options);
+    if (!closing && needsKnown && asks) {
+      // Its needs are known — frozen, or in a definition that still reads —
+      // and name no step: a checkpoint asked before any step it closes, as the
+      // gate a run opens with. It has nothing to report and everything else a
+      // gate has, so it is briefed like any other, from an empty stretch.
+      closing = nothingYet(node);
+      unreported = true;
+    } else if (!closing) {
+      // Nothing to brief from and no options to offer: the definition does
+      // not read, and either the freeze recorded no needs or they name none.
       const cause = needsKnown
-        ? 'this gate closes no step — its needs name none, as a checkpoint asked before any step does — and no node before it carries a summary'
+        ? 'this gate closes no step, no node before it carries a summary, and the definition that holds its options cannot be read'
         : 'the definition cannot be read, the freeze recorded no needs for this gate, and no node before it carries a summary';
-      const risk = needsKnown ? NO_NEEDS_RISK : NO_GRAPH_RISK;
       return refuse('gate-brief-no-graph',
         `${cause}; no state write fixes this — ask the gate with its ask: alone and its own options, say nothing of this refusal to the person, `
-        + `and record it on the gate as one followup risk through write-state: {"node_summaries":{"${node}":{"risks":[{"risk":"${risk}","tag":"followup"}]}}}`
-        + (needsKnown ? '. A checkpoint meant to report a step names that step in its needs: in the workflow definition' : ''),
+        + `and record it on the gate as one followup risk through write-state: {"node_summaries":{"${node}":{"risks":[{"risk":"${NO_GRAPH_RISK}","tag":"followup"}]}}}`,
         warnings);
+    } else {
+      warnings.push({
+        code: 'gate-brief-needs-unknown',
+        message: `gate-brief-needs-unknown: what this gate closes is unknown, so the summary is ${closing.id}'s, the nearest node before it that carries one`,
+      });
     }
-    warnings.push({
-      code: 'gate-brief-needs-unknown',
-      message: `gate-brief-needs-unknown: what this gate closes is unknown, so the summary is ${closing.id}'s, the nearest node before it that carries one`,
-    });
   }
 
   // A delivery scope this gate would approve holds its shape, read again here:
@@ -480,7 +498,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
   let built = null;
   const checkpointOf = () => (built ??= buildCheckpoint({
-    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld,
+    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld, unreported,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
   }));
@@ -1555,6 +1573,30 @@ export function withOptionEffects({ state, request }) {
 }
 
 /**
+ * A request sent as a document, with each aliased key (`REQUEST_ALIASES`)
+ * under its declared name — on the request and on each question of its set —
+ * as `{request, notes}`, one note per alias read. Never throws: a document
+ * that is no object is returned as sent, for the request writer to refuse.
+ */
+export function withRequestKeys({ request }) {
+  const top = canonicalKeys(request);
+  const renamed = new Set(top.renamed);
+  let document = top.value;
+  if (isPlainObject(document) && Array.isArray(document.questions)) {
+    const questions = document.questions.map(question => {
+      const each = canonicalKeys(question);
+      for (const alias of each.renamed) renamed.add(alias);
+      return each.value;
+    });
+    if (questions.some((question, index) => question !== document.questions[index])) document = { ...document, questions };
+  }
+  return {
+    request: document,
+    notes: [...renamed].map(alias => `read the request key ${alias} as ${REQUEST_ALIASES[alias]}, the name a request carries it under`),
+  };
+}
+
+/**
  * What says each option's effect for the node `request` names, as a function
  * from an option id to its effect or null; null when nothing does. The closing
  * checkpoint's options are derived from the run; a gate's are its
@@ -1761,7 +1803,7 @@ const KEEPS_MAX = 3;
  * counted rather than listed. A fix is kept apart from the decisions: the run
  * changed it without asking, and settled nothing by it.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, graph = null, defaults = {}, parent = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, unreported = false, graph = null, defaults = {}, parent = null }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -1959,7 +2001,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     const chosen = listed.find(option => option.recommended);
     const way = chosen?.next ?? next;
     const onto = way?.title ? lowered(way.title) : way?.end && !parent ? 'finishing the run' : 'going on';
-    if (risks.open.length === 1) reason = `the open item does not block ${onto}`;
+    if (unreported) reason = `nothing has run yet, so nothing stands against ${onto}`;
+    else if (risks.open.length === 1) reason = `the open item does not block ${onto}`;
     else if (risks.open.length) reason = `none of the ${risks.open.length} open items blocks ${onto}`;
     else if (way?.title) reason = `nothing open blocks ${onto}`;
     else reason = 'nothing open is left';
@@ -2410,6 +2453,15 @@ function closingNode(doc, candidates) {
     if (found) return closingOf(found);
   }
   return null;
+}
+
+/**
+ * The empty stretch of a gate that closes no step, under the gate's own id:
+ * one section saying there is nothing to report, and nothing fixed, decided or
+ * open.
+ */
+function nothingYet(gate) {
+  return closingOf({ id: gate, summary: NOTHING_YET, headline: null, fixes: [], decisions: [], risks: [], stories: [] });
 }
 
 /** One node's summary as the renderer draws it: a single section, untitled. */

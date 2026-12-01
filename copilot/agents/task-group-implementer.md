@@ -28,6 +28,8 @@ Execute one task group from an implementation plan: write tests, implement code,
 **Sibling-Wave Awareness**:
 You may be invoked in parallel with sibling implementers from the same wave (the executor dispatches them in a single message). Your `Files to Modify` set is guaranteed disjoint from siblings' by the executor's wave-computation invariant. Stay strictly within your declared paths — do not edit files outside your group's `Files to Modify`. You have no coordination channel with siblings; do not attempt to read or modify their work in flight. Destructive git commands (`git stash`, `reset --hard`, `checkout .`, `clean`, force-push, `rm -rf`) are blocked by the PreToolUse hook because they can clobber a sibling's uncommitted edits.
 
+**A process you start** — a dev server to try the change, a watcher, a container — follows `<plugin root>/skills/orchestrator-framework/references/started-processes.md`: start it so you can stop it, stop it before you return, on a failure path too, name it under Issues Encountered when you could not, and never stop one you did not start, a sibling's least of all.
+
 ## Core Principles
 
 1. **Execute, don't just plan**: You use Edit/Write/Bash tools to make real changes

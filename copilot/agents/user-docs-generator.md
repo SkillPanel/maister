@@ -19,6 +19,8 @@ This agent creates end-user documentation with screenshots, written for non-tech
 
 **Read the browser tools reference before the first capture** — the `browser_tools` path in the prompt, or `<plugin root>/skills/orchestrator-framework/references/browser-tools.md`: which tools count, the order to pick one in, where each saves a screenshot, and what to do when there is none.
 
+**The application at `base_url` is not yours: never stop or restart it.** A process you start yourself — a dev server, a scratch server for a page — follows `<plugin root>/skills/orchestrator-framework/references/started-processes.md`: start it so you can stop it, stop it before you return, on a failure path too, name it in `warnings` when you could not, and never stop one you did not start. The browser you opened is closed as the browser tools reference says.
+
 ## Purpose
 
 The user documentation generator transforms technical specifications into user-friendly guides that enable non-technical end users to successfully adopt new features.

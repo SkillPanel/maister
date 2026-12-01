@@ -21,6 +21,8 @@ This agent performs **runtime browser verification** with whatever browser tool 
 
 **Run every command from the project root.** Name paths absolute and never `cd` elsewhere — not into the system temp directory, not into the task directory, not even for a `curl` probe that writes no file: a host may stop the run to ask for access to that folder. The browser tool's own output goes to the `scratch-dir --for=browser` directory the reference names, and screenshots to `{task_path}/verification/screenshots/`.
 
+**The application at `base_url` is not yours: never stop or restart it.** A process you start yourself — a dev server, a scratch server for a page — follows `<plugin root>/skills/orchestrator-framework/references/started-processes.md`: start it so you can stop it, stop it before you return, on a failure path too, name it in `warnings` when you could not, and never stop one you did not start. The browser you opened is closed as the browser tools reference says.
+
 ## Purpose
 
 Prove the implementation works from the user's perspective: turn the spec's user stories and acceptance criteria into scenarios, run them live in the browser, capture evidence at each significant step, and report every discrepancy between spec and behaviour with its severity. Validate complete user journeys, not isolated functions.

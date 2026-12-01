@@ -3,8 +3,10 @@
  * exactly one new version under `<task_path>/<output_subdir>/`.
  *
  *   node <path to this file> begin  --task-path=<dir> [--subdir=<rel>] [--against=<vNNN>]
+ *                                   [--pack=<dir>] [--existing=<name>,<name>]
  *   node <path to this file> finish --task-path=<dir> [--subdir=<rel>] --version=<vNNN>
  *                                   [--preview] [--index=<rel to task path>] [--record=<abs path>]
+ *                                   [--pack=<dir>]
  *
  * Exec form, no shebang, zero dependencies, `node:` builtins only, Node >= 20.
  * `--subdir` defaults to `analysis/mockups`; it is relative to the task path
@@ -15,7 +17,8 @@
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
  * to the index's `latest` (null on a first turn). It prints
- * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title}], shell_browser}`,
+ * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title, existing?, base?}],
+ * references, unreferenced, shell_browser}`,
  * the screens being `against`'s (none for a written version). `against_scope`
  * is the absolute path of `against`'s `scope.md` when `against` is a written
  * version (format scope), and null otherwise, whatever the new turn's format:
@@ -26,9 +29,20 @@
  * It is handed to the turn as a fact, so the look pass never judges from a tool
  * list alone; a probe that fails reads as null and never refuses.
  *
+ * `begin` also hands the turn the references it starts from. With `--pack`,
+ * the grounding pack, and `--existing`, the comma-separated names of the
+ * existing screens the turn changes, `references` lists
+ * `{slug, title, file, for}` for each reference of the pack one of those names
+ * matches (`for`, the names; the matching rule is `ground-status`'s) and for
+ * each one a screen of `against` names as its `base`, and `unreferenced` lists
+ * the names no reference matches. `file` is the page's absolute path. A pack
+ * that is missing or cannot be read gives no reference and never refuses.
+ *
  *   node <path to this file> ground-clear  --pack=<dir>
  *   node <path to this file> ground-seal   --pack=<dir> [--root=<project root>]
+ *   node <path to this file> ground-add    --pack=<dir> [--root=<project root>]
  *   node <path to this file> ground-status --pack=<dir> [--root=<project root>] [--state=<run state>]
+ *                                          [--existing=<name>,<name>]
  *
  * Between `begin` and `finish`, the turn writes one input file, `versions/<vNNN>/.turn.json`
  * (the `TURN_FILE` shape in `lib/shapes.mjs`), with its own file tool — and,
@@ -49,6 +63,19 @@
  * `--record`); then it deletes the input files. It prints the turn result plus
  * `values`, the run record ready to record: lists comma-joined, `notes_count`
  * a decimal string. Entries already in the index are never rewritten.
+ *
+ * A sent screen may name the existing screen it changes (`existing`) and the
+ * reference it was built from (`base`); both go to the manifest and are
+ * carried over with the screen. With `--pack`, a sent screen's `base` must be
+ * a reference the pack records, with its page, or `finish` refuses
+ * `turn-file-malformed`; the page is copied into the version as
+ * `base/<base>.html`, on a preview too, and a carried screen's copy is carried
+ * from `against`. A version that holds a screen with `existing` and no `base`
+ * records the degraded reason `reference-missing`, whatever `.turn.json`
+ * says, and when `.turn.json` does not say it, `finish` prints
+ * `warnings: [{code: "base-missing", screens}]` naming the sent ones: the turn
+ * gives them a base, or records the reason and names them in its notes.
+ * `warnings` is printed only, never recorded.
  *
  * For a written version `finish` reads `scope.md`, ignores `screens`, `drop`
  * and `scope` in `.turn.json`, and checks the scope's marks against
@@ -96,6 +123,33 @@
  * since that commit (empty with no pack or no base). The hashing rules live in
  * `lib/grounding.mjs`.
  *
+ * The pack records which sources back which screen. `.sources.json` may list
+ * `references`, one `{slug, title, sources}` per reference page
+ * `reference/<slug>.html`: `ground-seal` refuses one with no page, no source
+ * or a slug used twice (`sources-file-malformed`), hashes each of its sources
+ * that `sources` does not list as a `screen` source, and writes the list into
+ * `grounding.json`. `ground-status` prints `references`, each recorded one as
+ * `{slug, title, sources, stale}`, stale when one of its own sources changed or
+ * went. With `--existing`, the comma-separated names of the existing screens a
+ * turn changes, it also prints `existing`: `{matched: [{name, reference}],
+ * unmatched: [name], stale, sources}`, where `sources` are the changed or gone
+ * sources that back a matched screen (its reference's own, and the shell,
+ * theme, tokens and lockfile sources, which back every screen) and `stale` is
+ * whether there is one, or the pack's schema is older than the plugin's.
+ *
+ * `ground-add` gives a sealed pack one more reference without a rebuild. It
+ * reads `<pack>/.reference.json` (`REFERENCE_FILE`, the input-file rule) for
+ * the page the turn wrote at `reference/<slug>.html`, hashes the sources it
+ * names, records the reference, recomputes the digest over the pack as it now
+ * is and deletes the input; it prints `{ok, digest, reference, references,
+ * sources}`. Every hash recorded before is kept as it was sealed, so adding
+ * never makes a stale pack read fresh. It refuses a pack with no
+ * `grounding.json` or with a build under way (`pack-unsealed`), a slug the
+ * pack already records or a page that is not there
+ * (`reference-file-malformed`), and a source the pack records with other
+ * content (`source-changed`): that pack is stale for the screen, and is
+ * rebuilt, not added to.
+ *
  * Every file is written whole, through a temp and a rename
  * (`lib/canonical.mjs`). The scripts return codes only and never command
  * text; the notes a person reads are written by the skill.
@@ -114,6 +168,8 @@
  *   ground-clear   not-a-pack, folder-unwritable
  *   ground-seal    sources-file-missing, sources-file-malformed, source-missing,
  *                  pack-not-cleared, pack-not-rebuilt, folder-unwritable
+ *   ground-add     reference-file-missing, reference-file-malformed, pack-unsealed,
+ *                  source-missing, source-changed, grounding-malformed, folder-unwritable
  *   ground-status  grounding-malformed, base-unknown
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
@@ -128,13 +184,14 @@ import { openFile, optedOut } from '../../../lib/open-file.mjs';
 import { isTerminalDriver } from '../../workflow-engine/scripts/lib/driver.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
-  GROUNDING_FILE, compare, digestOf, hashSource, hashesPackage, inside, blobHash, packFiles, readGrounding, touchedSince,
+  GROUNDING_FILE, compare, digestOf, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
+  referenceStates, referencesOf, staleFor, touchedSince,
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
-import { FRAMES_FILE, GROUNDING_SCHEMA_VERSION, SOURCES_FILE, TURN_FILE, departures } from './lib/shapes.mjs';
-import { assertSlug, resolveSlugs } from './lib/slugs.mjs';
+import { FRAMES_FILE, GROUNDING_SCHEMA_VERSION, REFERENCE_FILE, SOURCES_FILE, TURN_FILE, departures } from './lib/shapes.mjs';
+import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
   isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText,
 } from './lib/versions.mjs';
@@ -145,19 +202,24 @@ const DEFAULT_SUBDIR = 'analysis/mockups';
 const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'template.html');
 
 const VERBS = {
-  begin: { values: ['task-path', 'subdir', 'against'], switches: [] },
-  finish: { values: ['task-path', 'subdir', 'version', 'index', 'record'], switches: ['preview'] },
+  begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing'], switches: [] },
+  finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack'], switches: ['preview'] },
   'ground-clear': { values: ['pack'], switches: [] },
   'ground-seal': { values: ['pack', 'root'], switches: [] },
-  'ground-status': { values: ['pack', 'root', 'state'], switches: [] },
+  'ground-add': { values: ['pack', 'root'], switches: [] },
+  'ground-status': { values: ['pack', 'root', 'state', 'existing'], switches: [] },
 };
-const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-status'];
+const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-add', 'ground-status'];
 
 /** The start marker `ground-clear` writes and a successful `ground-seal` removes. */
 const BUILD_MARKER = '.build-started';
 /** The pack's own ignore file: the build's scratch (the marker, the seal's input) is never committed. */
 const PACK_IGNORE = '.gitignore';
 const PACK_IGNORED = [BUILD_MARKER, '.sources.json'];
+/** The input of `ground-add`, which a refused add leaves behind. */
+const REFERENCE_INPUT = '.reference.json';
+/** Where the pack keeps its reference pages. */
+const referencePage = (pack, slug) => path.join(pack, 'reference', `${slug}.html`);
 
 class UsageError extends Error {}
 
@@ -235,7 +297,11 @@ async function begin(flags) {
   }
   const against = flags.against ?? index.latest;
   const manifest = against === null ? null : readManifest(where.dir(against));
-  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title }) => ({ slug, title }));
+  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base }) => ({
+    slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}),
+  }));
+  const names = flags.existing === undefined ? [] : namesOf(flags.existing);
+  const started = startingReferences(flags.pack, names, screens);
   const againstScope = manifest?.format === 'scope' ? path.join(where.dir(against), 'scope.md') : null;
   const version = nextVersion(where.versions, index);
   const versionDir = where.dir(version);
@@ -255,8 +321,40 @@ async function begin(flags) {
     throw new Refusal('folder-unwritable', `${versionDir} could not be created: ${err.message}. Nothing was written; make the folder writable and begin again.`);
   }
   return {
-    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, first: index.versions.length === 0, screens, shell_browser: await shellBrowser(),
+    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, first: index.versions.length === 0, screens,
+    references: started.references, unreferenced: started.unreferenced, shell_browser: await shellBrowser(),
   };
+}
+
+/** The names a comma-separated flag holds, trimmed, the empty ones dropped. */
+const namesOf = value => value.split(',').map(name => name.trim()).filter(name => name !== '');
+
+/**
+ * The references a turn starts from: those of the pack the named existing
+ * screens match, and those `against`'s screens were built from. A pack that is
+ * not given, missing or unreadable has none, and every name is unreferenced;
+ * `begin` never refuses over it.
+ */
+function startingReferences(packFlag, names, screens) {
+  let document = null;
+  const pack = packFlag === undefined ? null : path.resolve(packFlag);
+  try {
+    document = pack === null ? null : readGrounding(pack);
+  } catch (err) {
+    if (!(err instanceof Refusal)) throw err;
+  }
+  if (document === null) return { references: [], unreferenced: names };
+  const { matched, unmatched } = matchReferences(document, names);
+  const bases = screens.map(screen => screen.base).filter(Boolean);
+  const references = referencesOf(document)
+    .map(each => ({
+      slug: each.slug,
+      title: each.title,
+      file: referencePage(pack, each.slug),
+      for: matched.filter(match => match.reference === each.slug).map(match => match.name),
+    }))
+    .filter(each => each.for.length > 0 || bases.includes(each.slug));
+  return { references, unreferenced: unmatched };
 }
 
 // ---------------------------------------------------------------- finish
@@ -344,13 +442,23 @@ function plan(flags, where, subdir, index, version) {
     else resolved[existing] = next;
   });
 
+  const kept = baseCopies(flags, where, against, turnInput.file, sent, resolved);
+
   if (resolved.length === 0) {
     throw new Refusal('screens-empty',
       `${version} would hold no screens once ${against ?? 'nothing'} is carried over, drop is applied and the sent screens are added. Nothing was written and the input file is kept; send at least one screen, or drop fewer, and run finish again.`);
   }
 
+  // A screen that changes an existing screen and names no reference was not
+  // drawn from the current screen. The version says so whatever the turn
+  // wrote, and the turn is warned of the ones it sent while it did not say so.
+  const said = turnFile.degraded ?? [];
+  const unbased = resolved.filter(screen => screen.existing && !screen.base);
+  const degraded = unbased.length && !said.includes(REFERENCE_MISSING) ? [...said, REFERENCE_MISSING] : said;
+  const unwarned = said.includes(REFERENCE_MISSING) ? [] : unbased.filter(screen => !screen.carried).map(screen => screen.slug);
+  const warnings = unwarned.length ? [{ code: 'base-missing', screens: unwarned }] : [];
+
   const created = stamp();
-  const degraded = turnFile.degraded ?? [];
   const manifest = {
     version,
     created,
@@ -365,13 +473,15 @@ function plan(flags, where, subdir, index, version) {
       changed: screen.changed,
       ...(screen.live ? { live: screen.live } : {}),
       ...(screen.behaviour?.length ? { behaviour: screen.behaviour } : {}),
+      ...(screen.existing ? { existing: screen.existing } : {}),
+      ...(screen.base ? { base: screen.base } : {}),
     })),
     grounding_digest: turnFile.grounding.digest,
     grounding_stale: turnFile.grounding.stale,
     ...(degraded.length ? { degraded } : {}),
   };
 
-  const { result, values } = outcome(flags, subdir, turnFile, {
+  const { result, values } = outcome(flags, subdir, { ...turnFile, degraded }, {
     version,
     against,
     screens: resolved.map(screen => screen.slug),
@@ -380,7 +490,51 @@ function plan(flags, where, subdir, index, version) {
     fidelity,
     gallery: format === 'html' ? `${subdir}/versions/${version}/index.html` : null,
   });
-  return { versionDir, inputs, resolved, manifest, result, values, created };
+  return { versionDir, inputs, resolved, manifest, result, values, created, kept, warnings };
+}
+
+const REFERENCE_MISSING = 'reference-missing';
+
+/**
+ * The reference pages the version keeps, as `[{base, name, from}]`: one per
+ * reference a screen names as its `base`, `from` the file it is copied from
+ * and `name` the existing screen it pictures. A sent screen's reference is
+ * taken from the pack, where it must be recorded with its page; a carried
+ * screen's from `against`'s own copy, which a version drawn before copies
+ * were kept does not have. With no `--pack` nothing is checked, and a sent
+ * screen's reference is not copied.
+ */
+function baseCopies(flags, where, against, turnFile, sent, resolved) {
+  sent.forEach((screen, at) => {
+    if (screen.base !== undefined && !isSlug(screen.base)) {
+      throw new MalformedInput(`${turnFile} gives screens[${at}] the base ${JSON.stringify(screen.base)}, which is not a reference's slug`);
+    }
+  });
+  const pack = flags.pack === undefined ? null : path.resolve(flags.pack);
+  let recorded = [];
+  if (pack !== null && sent.some(screen => screen.base !== undefined)) {
+    let document = null;
+    try {
+      document = readGrounding(pack);
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+    }
+    recorded = referencesOf(document).map(each => each.slug).filter(slug => fs.statSync(referencePage(pack, slug), { throwIfNoEntry: false })?.isFile());
+    sent.forEach((screen, at) => {
+      if (screen.base !== undefined && !recorded.includes(screen.base)) {
+        throw new MalformedInput(`${turnFile} gives screens[${at}] the base "${screen.base}", which is not a reference ${pack} records with its page (it records ${recorded.join(', ') || 'none'}); name one of those, or leave base out and record the screen as drawn without its current reference`);
+      }
+    });
+  }
+  const kept = [];
+  for (const screen of resolved) {
+    if (!screen.base || kept.some(each => each.base === screen.base)) continue;
+    const from = screen.carried
+      ? (against === null ? null : path.join(where.dir(against), 'base', `${screen.base}.html`))
+      : (pack === null ? null : referencePage(pack, screen.base));
+    if (from !== null && fs.statSync(from, { throwIfNoEntry: false })?.isFile()) kept.push({ base: screen.base, name: screen.existing ?? screen.base, from });
+  }
+  return kept;
 }
 
 /** The turn result and the run record's values, from what the version holds. */
@@ -527,11 +681,46 @@ function writeVersion(work, { preview }) {
       if (match && !['index', 'prototype'].includes(match[1]) && !pages.has(match[1])) unlinkIfPresent(path.join(versionDir, name));
     }
     for (const [slug, text] of pages) put(path.join(versionDir, `${slug}.html`), text);
-    put(path.join(versionDir, 'index.html'), renderGallery({ version: manifest.version, note: manifest.note, parent: manifest.parent, screens: resolved }));
+    put(path.join(versionDir, 'index.html'), renderGallery({
+      version: manifest.version, note: manifest.note, parent: manifest.parent, screens: resolved, bases: work.kept,
+    }));
   }
+  keepBases(versionDir, work.kept);
   put(path.join(versionDir, 'manifest.json'), json(manifest));
   if (!preview) put(path.join(versionDir, '.mockups.json'), json(mockupsJson(resolved)));
   return pages;
+}
+
+/**
+ * The version's copies of the references its screens were built from,
+ * `base/<reference>.html`: exactly those in `kept`, so a copy a preview made
+ * for a base the turn then changed is removed, and the folder goes with its
+ * last copy.
+ */
+function keepBases(versionDir, kept) {
+  const dir = path.join(versionDir, 'base');
+  const wanted = new Set(kept.map(each => `${each.base}.html`));
+  let have = [];
+  try {
+    have = fs.readdirSync(dir);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Refusal('folder-unwritable', `${dir} could not be read: ${err.message}`);
+  }
+  for (const name of have) if (!wanted.has(name)) unlinkIfPresent(path.join(dir, name));
+  if (kept.length === 0) {
+    try {
+      if (have.length) fs.rmdirSync(dir);
+    } catch (err) {
+      throw new Refusal('folder-unwritable', `${dir} could not be removed: ${err.message}`);
+    }
+    return;
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${dir} could not be created: ${err.message}`);
+  }
+  for (const each of kept) put(path.join(dir, `${each.base}.html`), fs.readFileSync(each.from, 'utf8'));
 }
 
 /** The slugs of the version `latest` names before this publish; none when it cannot be read. */
@@ -670,11 +859,14 @@ function finish(flags) {
       }
       throw err;
     }
-    return { ok: true, preview: true, ...work.result, values: work.values };
+    return { ok: true, preview: true, ...work.result, values: work.values, ...warned(work) };
   }
   publish(flags, where, subdir, work);
-  return { ok: true, ...work.result, values: work.values };
+  return { ok: true, ...work.result, values: work.values, ...warned(work) };
 }
+
+/** The warnings `finish` prints beside its result; the key is absent when there are none. */
+const warned = work => (work.warnings?.length ? { warnings: work.warnings } : {});
 
 /**
  * Whether a person is at the terminal for this turn, read off the run that holds
@@ -807,6 +999,30 @@ function groundSeal(flags) {
       ...(hashed.version === undefined ? {} : { package: each.package, version: hashed.version }),
     };
   });
+  // Each reference names the page it is and the sources behind its screen. A
+  // source no other kind lists is recorded as a screen source, so a change to
+  // it stales the pack for that screen and no other.
+  const references = [];
+  for (const [at, each] of (document.references ?? []).entries()) {
+    const where = `${expected} lists references[${at}]`;
+    if (!isSlug(each.slug)) throw new MalformedSources(`${where} with the slug ${JSON.stringify(each.slug)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
+    if (references.some(other => other.slug === each.slug)) throw new MalformedSources(`${where} with the slug "${each.slug}", which an earlier reference already has`);
+    if (!fs.statSync(referencePage(pack, each.slug), { throwIfNoEntry: false })?.isFile()) {
+      throw new MalformedSources(`${where}, "${each.slug}", and the pack holds no reference/${each.slug}.html for it`);
+    }
+    if (each.sources.length === 0) throw new MalformedSources(`${where}, "${each.slug}", with no source: a reference page is drawn from the files that produce its screen`);
+    const backing = [];
+    for (const given of each.sources) {
+      const rel = relative({ path: given });
+      if (!sources.some(source => source.path === rel)) {
+        const hashed = hashSource(root, { path: rel, kind: 'screen' });
+        if (hashed === null) throw missing(`${rel} is not a file under ${root}`);
+        sources.push({ path: rel, hash: hashed.hash, kind: 'screen' });
+      }
+      if (!backing.includes(rel)) backing.push(rel);
+    }
+    references.push({ slug: each.slug, title: each.title, sources: backing });
+  }
   const images = document.images.map(each => {
     const rel = relative(each);
     let bytes;
@@ -840,7 +1056,7 @@ function groundSeal(flags) {
   // The pack folder's files are hashed into the digest as they are now; the
   // input file is a dot-file and is not among them.
   const digest = digestOf({ schema: GROUNDING_SCHEMA_VERSION, sources, images, pack });
-  const grounding = { schema_version: GROUNDING_SCHEMA_VERSION, built: stamp(), sources, images, digest };
+  const grounding = { schema_version: GROUNDING_SCHEMA_VERSION, built: stamp(), sources, images, references, digest };
   try {
     put(path.join(pack, GROUNDING_FILE), json(grounding));
   } catch (err) {
@@ -858,12 +1074,100 @@ function groundSeal(flags) {
   return { ok: true, digest, sources: sources.length, images: images.length };
 }
 
+/** The input file is not what `ground-add` can add: a link, not a file, not the declared shape, or naming what the pack cannot take. */
+class MalformedReference extends Refusal {
+  constructor(message) {
+    super('reference-file-malformed', `${message}. Nothing was written and the input file is kept; correct it and run ground-add again.`);
+  }
+}
+
+/**
+ * Add one reference page to a sealed pack. What was sealed stays as it was
+ * sealed: no recorded hash is taken again, so a pack stale before the add is
+ * stale after it, and a reference the pack already has is never replaced
+ * here. Only the new page's own sources are hashed, and the digest is taken
+ * again over the pack as it now is.
+ */
+function groundAdd(flags) {
+  const { pack, root } = groundDirs(flags);
+  const expected = path.join(pack, REFERENCE_INPUT);
+  try {
+    fs.lstatSync(expected);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      throw new Refusal('reference-file-missing',
+        `${expected} does not exist. Nothing was written; write the reference's slug, title and sources there and run ground-add again.`);
+    }
+    throw new MalformedReference(`${expected} could not be read (${err.message})`);
+  }
+  const file = anchoredFile({ given: expected, expected, noun: `the input file ${REFERENCE_INPUT}`, beside: 'in the pack folder', Usage: MalformedReference });
+  let added;
+  try {
+    added = JSON.parse(readFileText(file, `the input file ${REFERENCE_INPUT}`, MalformedReference));
+  } catch (err) {
+    if (err instanceof Refusal) throw err;
+    throw new MalformedReference(`${expected} is not JSON (${err.message})`);
+  }
+  const found = departures(added, { type: 'object', keys: REFERENCE_FILE }, REFERENCE_INPUT);
+  if (found.length) throw new MalformedReference(`${expected} does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
+
+  const document = readGrounding(pack);
+  if (document === null || markedAt(path.join(pack, BUILD_MARKER)) !== null) {
+    throw new Refusal('pack-unsealed',
+      `${pack} ${document === null ? `holds no ${GROUNDING_FILE}` : 'has a build under way that was never sealed'}, so there is no sealed pack to add a reference to. Nothing was written and the input file is kept; build the pack and seal it, which records its references, then add this one if the build did not cover it.`);
+  }
+  const recorded = referencesOf(document);
+  if (!isSlug(added.slug)) throw new MalformedReference(`${expected} names the slug ${JSON.stringify(added.slug)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
+  if (recorded.some(each => each.slug === added.slug)) {
+    throw new MalformedReference(`${expected} names the slug "${added.slug}", which the pack already records: a reference the pack holds is replaced only by rebuilding the pack, so name this page otherwise or rebuild`);
+  }
+  if (!fs.statSync(referencePage(pack, added.slug), { throwIfNoEntry: false })?.isFile()) {
+    throw new MalformedReference(`${expected} names "${added.slug}", and the pack holds no reference/${added.slug}.html: write the page first`);
+  }
+  if (added.sources.length === 0) throw new MalformedReference(`${expected} names no source: a reference page is drawn from the files that produce its screen`);
+
+  const sources = [...document.sources];
+  const backing = [];
+  for (const given of added.sources) {
+    const rel = inside(given);
+    if (rel === null) throw new MalformedReference(`${expected} names ${given}, which is not a path inside the project root`);
+    const known = sources.find(each => each.path === rel);
+    const now = hashSource(root, known ?? { path: rel, kind: 'screen' });
+    if (known === undefined) {
+      if (now === null) {
+        throw new Refusal('source-missing',
+          `${rel} is not a file under ${root}. Nothing was written and the input file is kept; correct the path (relative to ${root}) or drop the entry, and run ground-add again.`);
+      }
+      sources.push({ path: rel, hash: now.hash, kind: 'screen' });
+    } else if (now === null || now.hash !== known.hash) {
+      throw new Refusal('source-changed',
+        `${rel} is a source the pack already records, and it has changed since the pack was sealed, so the pack is stale for the screen this page pictures. Nothing was written and the input file is kept; rebuild the pack, which draws the page from the sources as they are now.`);
+    }
+    if (!backing.includes(rel)) backing.push(rel);
+  }
+
+  const references = [...recorded, { slug: added.slug, title: added.title, sources: backing }];
+  const digest = digestOf({ schema: document.schema_version, sources, images: document.images, pack });
+  const { digest: _sealed, references: _recorded, ...kept } = document;
+  try {
+    ignoreScratch(pack, [REFERENCE_INPUT]);
+    put(path.join(pack, GROUNDING_FILE), json({ ...kept, sources, references, digest }));
+  } catch (err) {
+    if (err instanceof Refusal && err.code === 'folder-unwritable') {
+      throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. The reference was not recorded and the input file is kept; make the pack folder writable and run ground-add again.`);
+    }
+    throw err;
+  }
+  consume(file);
+  return { ok: true, digest, reference: added.slug, references: references.length, sources: sources.length };
+}
+
 /**
  * Keep the build's scratch out of git: `<pack>/.gitignore` lists the marker and
  * the seal's input, which a failed or abandoned build leaves behind. Lines the
  * project added are kept; missing ones are appended.
  */
-function ignoreScratch(pack) {
+function ignoreScratch(pack, names = PACK_IGNORED) {
   const file = path.join(pack, PACK_IGNORE);
   let text = '';
   try {
@@ -872,7 +1176,7 @@ function ignoreScratch(pack) {
     if (err.code !== 'ENOENT') throw new Refusal('folder-unwritable', `${file} could not be read: ${err.message}`);
   }
   const have = new Set(text.split(/\r?\n/).map(line => line.trim()));
-  const missing = PACK_IGNORED.filter(name => !have.has(name));
+  const missing = names.filter(name => !have.has(name));
   if (!missing.length) return;
   put(file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${missing.join('\n')}\n`);
 }
@@ -908,13 +1212,15 @@ function runBase(file) {
 function groundStatus(flags) {
   const { pack, root } = groundDirs(flags);
   const base = flags.state === undefined ? undefined : runBase(flags.state);
+  const names = flags.existing === undefined ? null : flags.existing.split(',').map(name => name.trim()).filter(name => name !== '');
   const document = readGrounding(pack);
   const since = document === null || !base ? [] : touchedSince(root, document, base);
   const run = base === undefined ? {} : { base, touched: since };
   if (document === null) {
     return {
       ok: true, status: 'missing', pack, digest: null, schema_version: null,
-      plugin_schema_version: GROUNDING_SCHEMA_VERSION, reasons: [], changed: [], gone: [], ...run,
+      plugin_schema_version: GROUNDING_SCHEMA_VERSION, reasons: [], changed: [], gone: [], references: [],
+      ...(names === null ? {} : { existing: { matched: [], unmatched: names, stale: false, sources: [] } }), ...run,
     };
   }
   const { changed, gone } = compare(root, document);
@@ -934,8 +1240,20 @@ function groundStatus(flags) {
     reasons,
     changed,
     gone,
+    references: referenceStates(document, { changed, gone }),
+    ...(names === null ? {} : { existing: existingScreens(document, { changed, gone }, reasons, names) }),
     ...run,
   };
+}
+
+/**
+ * The existing screens a turn changes, against the pack: which have a
+ * reference, which have none, and whether the pack is stale for them.
+ */
+function existingScreens(document, moved, reasons, names) {
+  const { matched, unmatched } = matchReferences(document, names);
+  const sources = names.length ? staleFor(document, moved, matched.map(each => each.reference)) : [];
+  return { matched, unmatched, stale: sources.length > 0 || (names.length > 0 && reasons.includes('schema-older')), sources };
 }
 
 // ---------------------------------------------------------------- main
@@ -946,11 +1264,11 @@ async function main() {
     parsed = parseArgs(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish --task-path=<dir> | ground-clear|ground-seal|ground-status --pack=<dir> [flags]\n`);
+    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
     return EXIT.INTERNAL;
   }
   try {
-    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-status': groundStatus };
+    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus };
     const result = await handlers[parsed.verb](parsed.flags);
     process.stdout.write(json(result));
     if (parsed.verb === 'finish') openGallery(parsed.flags, result);

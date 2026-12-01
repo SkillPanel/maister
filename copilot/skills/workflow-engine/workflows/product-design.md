@@ -290,6 +290,11 @@ Pass it:
   `screens` drops it by that name;
 - `brief`: one small screen per such option, and a first screen, "Who this is
   for", from the persona cards; the other areas stay text;
+- `existing`: for each area marked visual whose `screen` names a screen the
+  product has, that name with the slugs of the area's options, so each of those
+  sketches is the current screen with only the option's change. An area whose
+  `screen` is `new` adds nothing, and one with no `screen` leaves the turn to tell
+  from the brief;
 - `work_context`, when that folder exists: the context pack, images and PDFs
   included, read for what the screens show and say, and never changed;
 - `note`: on a re-run, the revise note from `prior-context`.
@@ -349,7 +354,8 @@ Read each answer one of three ways, in session and under a driver:
     one inline call of the `mockup-studio` skill through the Skill tool, on
     the same folder: `task_path` the run's directory, `output_subdir: analysis/mockups`,
     no `record`, `note` the approach in the person's own words, `scope` its slug,
-    `<area id>-<the approach's name in kebab case>`. Record `{area, slug, version}` in
+    `<area id>-<the approach's name in kebab case>`, and `existing` the area's `screen`
+    with that slug when it names a screen the product has. Record `{area, slug, version}` in
     `design_context.midway_options`;
   - **only when `draws` is false** is it recorded as text and not drawn: nothing else
     would drop the page from the flat view, and development imports that view as
@@ -398,8 +404,9 @@ built on it. This node does every part of the convergence except the choice:
   `analysis/design-decisions.md` as a **decision sheet**, which opens by saying
   the direction is proposed, not chosen, and that continuing at the direction
   gate adopts every recommendation in it;
-- `decisions` carries one item per area, `{decision: "<area>: <recommended
-  alternative> recommended — adopted if you continue", by: run}`;
+- `decisions` carries no item for an area: a recommendation is not a decision,
+  and nobody has chosen yet (engine `references/in-node-questions.md`, *A
+  recommendation settles nothing*);
 - `risks` carries one item per area, most consequential first,
   `{risk: "<area>: <recommended alternative> is adopted if you continue", tag: open, change: "take <strongest rival> instead"}`,
   so each revise suggestion at the gate is a concrete switch;
@@ -471,9 +478,12 @@ names are always out of its scope: the development workflow's specification crea
 owns those. With nothing on screen, each step is a behaviour: who may do it, what
 is refused and in what words, what order results come in.
 
-**Summary.** The `headline` gives the count of screens or steps. `decisions` are the
-scope boundaries, each `{decision, by: run}`, never restating the earlier direction;
-`risks` are the open answers, each `tag: open`.
+**Summary.** The `headline` gives the count of screens or steps. The scope
+boundaries go in `summary`, never restating the earlier direction. A boundary
+this node drew itself, which no answer or document settles, is an `open` risk
+whose `change` brings it back into scope, beside the open answers, each
+`tag: open`. `decisions` hold only what the engine's
+`references/node-summaries.md` § *Who settled a decision* lets a step settle.
 
 **Re-run.** Revise what the note reaches.
 
@@ -498,7 +508,10 @@ read for what the screens show and say, and never changed.
 Its note lists the final screens, each by a slug of its own (a screen name, free and
 never prefixed), and tells the turn to `drop` every slug of `against` that is not a
 final screen: the sketches and midway options (`<area id>-<option id>`), chosen or
-not, and `who-this-is-for`. The flat view is then the final screens alone.
+not, and `who-this-is-for`. The flat view is then the final screens alone. Pass as
+`existing` each screen the product has that a final screen changes, by the name its
+area's `screen` gives in `analysis/decision-areas.json`, with that final screen's
+slug, so it is drawn from the current screen as the sketch was.
 
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.
