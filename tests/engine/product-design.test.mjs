@@ -771,10 +771,6 @@ test('direction-approval: a convergence left open under a driver offers each are
     driver: { kind: 'cockpit', cwd: '/work' },
     convergence: {
       summary: 'Direction proposed, not chosen: two areas await your choice at this gate.',
-      decisions: [
-        { decision: 'access model: signed link recommended — adopted if you continue', by: 'run' },
-        { decision: 'detail shown: free and busy only recommended — adopted if you continue', by: 'run' },
-      ],
       risks: [
         { risk: 'access model: signed link is adopted if you continue', tag: 'open', change: 'take guest accounts instead' },
         { risk: 'detail shown: free and busy only is adopted if you continue', tag: 'open', change: 'take event titles instead' },
@@ -790,10 +786,7 @@ test('direction-approval: a convergence left open under a driver offers each are
     'access model: signed link is adopted if you continue — take guest accounts instead',
     'detail shown: free and busy only is adopted if you continue — take event titles instead',
   ]);
-  assert.deepEqual(request.context.checkpoint.decisions.run.map(each => each.decision), [
-    'access model: signed link recommended — adopted if you continue',
-    'detail shown: free and busy only recommended — adopted if you continue',
-  ], 'the recommendations stay the run\'s until the gate is answered');
+  assert.deepEqual(request.context.checkpoint.decisions.run, [], 'a recommendation nobody chose yet is never listed as decided by the run');
   const oneline = brief(run, 'direction-approval', '--oneline');
   assert.match(oneline, /revise: revise-direction reruns=convergence revision=1\/10/);
   assert.match(oneline, /Recommended: approve-direction/);
