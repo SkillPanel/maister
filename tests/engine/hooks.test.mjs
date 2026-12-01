@@ -207,6 +207,35 @@ for (const [tree, dir, decisionOf] of [
     assert.equal(result.stdout, '');
   });
 
+  // An agent stops the process it started before it returns (the framework's
+  // started-processes reference), so the guard must never take a stop for a
+  // command that throws work away.
+  test(`guard (${tree}): a subagent's stop of a process it started is let through`, () => {
+    const stops = [
+      'kill 4321',
+      'kill -TERM 4321',
+      'kill -9 4321',
+      'kill "$(cat .maister/scratch/processes-ab12/dev-server.pid)"',
+      'taskkill /PID 4321 /T /F',
+      'docker compose down',
+      'node /plugin/skills/mockup-studio/server/index.mjs stop --root=/project/mockups',
+      'playwright-cli close',
+    ];
+    for (const agent of ['maister:code-risk-review', 'maister:task-group-implementer', 'e2e-test-verifier']) {
+      for (const command of stops) {
+        const result = guard(dir, agent, command);
+        assert.equal(result.code, 0, result.stderr);
+        assert.equal(result.stdout, '', `${agent} / ${command}`);
+      }
+    }
+  });
+
+  test(`guard (${tree}): a stop chained with a removal is still denied`, () => {
+    const result = guard(dir, 'maister:code-risk-review', 'kill 4321 && rm -rf .maister/scratch/processes-ab12');
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(decisionOf(result.json), 'deny', result.stdout);
+  });
+
   test(`guard (${tree}): input it cannot parse is denied, exit 2, the reason on stderr`, () => {
     const result = hook(dir, 'block-destructive-commands.mjs', 'not json');
     assert.equal(result.code, 2);
