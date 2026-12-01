@@ -37,7 +37,7 @@ const POINTING = [
 
 test('the started-processes reference holds the rule: start, stop, never another\'s, what the result says', () => {
   const text = read(REFERENCE);
-  const headings = text.split('\n').filter(line => line.startsWith('## ')).map(line => line.slice(3));
+  const headings = text.split(/\r?\n/).filter(line => line.startsWith('## ')).map(line => line.slice(3));
   assert.deepEqual(headings, [
     'Start it so it can be stopped',
     'Stop it before you return',
