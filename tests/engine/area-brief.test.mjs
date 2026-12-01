@@ -132,6 +132,36 @@ test('area-brief: an area may carry a visual bool, true or false, and loads', ()
   }
 });
 
+test('area-brief: a visual area may name the screen it changes, or say it is new, and no question shows it', () => {
+  const dir = scratchTask();
+  const file = path.join(dir, 'decision-areas.json');
+  const plain = loadAreas({ file, taskDir: dir }).areas;
+  for (const screen of ['New outcome', 'new']) {
+    const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+    doc.areas[0].visual = true;
+    doc.areas[0].screen = screen;
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    const { areas } = loadAreas({ file, taskDir: dir });
+    assert.equal(areas[0].screen, screen, 'the screen is read as written');
+    assert.equal(Object.hasOwn(areas[1], 'screen'), false, 'an area that names none carries none');
+    for (const profile of ['rich', 'plain']) {
+      assert.deepEqual(areaPicker(areas[0], areas, profile), areaPicker(plain[0], plain, profile), `${profile}: the question is the same with it`);
+    }
+    assert.equal(areaDetails(areas[0], areas), areaDetails(plain[0], plain));
+  }
+});
+
+test('area-brief: a screen that is not one line of text is refused at areas.<n>.screen', () => {
+  const dir = scratchTask();
+  const file = path.join(dir, 'decision-areas.json');
+  for (const [screen, fault] of [[true, 'wrong-type'], [['New outcome'], 'wrong-type'], [null, 'wrong-type'], ['  ', 'empty'], ['New\noutcome', 'not-one-line']]) {
+    const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+    doc.areas[1].screen = screen;
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    assert.deepEqual(loadAreas({ file, taskDir: dir }), { warning: `decision-areas-invalid:decision-areas.json:${fault} at areas.1.screen` }, JSON.stringify(screen));
+  }
+});
+
 test('area-brief: a non-bool visual is refused wrong-type at areas.<n>.visual', () => {
   const dir = scratchTask();
   const file = path.join(dir, 'decision-areas.json');

@@ -1394,7 +1394,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.17",
+  "interface_version": "2.18",
   "mcp": {
     "servers": [],
     "tools": [
@@ -1409,7 +1409,8 @@
       "render-touches-dom",
       "render-failed",
       "grounding-unavailable",
-      "incomplete"
+      "incomplete",
+      "reference-missing"
     ],
     "fidelities": [
       "sketch",
@@ -1447,6 +1448,30 @@
           "required": true,
           "type": "array"
         },
+        "references": {
+          "items": {
+            "keys": {
+              "slug": {
+                "required": true,
+                "type": "string"
+              },
+              "sources": {
+                "items": {
+                  "type": "string"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "title": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
         "schema_version": {
           "required": true,
           "type": "integer"
@@ -1466,7 +1491,8 @@
                   "tokens",
                   "lockfile",
                   "shell",
-                  "i18n"
+                  "i18n",
+                  "screen"
                 ]
               },
               "package": {
@@ -1577,6 +1603,7 @@
         "dir": "versions/<version>",
         "files": {
           "ascii": "versions/<version>/ascii-mockups.md",
+          "base": "versions/<version>/base/<reference>.html",
           "gallery": "versions/<version>/index.html",
           "manifest": "versions/<version>/manifest.json",
           "mockups_json": "versions/<version>/.mockups.json",
@@ -1605,7 +1632,8 @@
             "render-touches-dom",
             "render-failed",
             "grounding-unavailable",
-            "incomplete"
+            "incomplete",
+            "reference-missing"
           ]
         },
         "required": false,
@@ -1651,6 +1679,10 @@
       "screens": {
         "items": {
           "keys": {
+            "base": {
+              "required": false,
+              "type": "string"
+            },
             "behaviour": {
               "items": {
                 "type": "string"
@@ -1661,6 +1693,10 @@
             "changed": {
               "required": true,
               "type": "boolean"
+            },
+            "existing": {
+              "required": false,
+              "type": "string"
             },
             "live": {
               "required": false,
@@ -1788,7 +1824,8 @@
             "render-touches-dom",
             "render-failed",
             "grounding-unavailable",
-            "incomplete"
+            "incomplete",
+            "reference-missing"
           ]
         },
         "required": false,

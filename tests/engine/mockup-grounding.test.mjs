@@ -44,8 +44,8 @@ function writeSources(where, body) {
   }));
 }
 
-function ground(where, verb) {
-  const result = run(TURN, [verb, `--pack=${where.pack}`, `--root=${where.root}`], undefined, {}, where.root);
+function ground(where, verb, extra = []) {
+  const result = run(TURN, [verb, `--pack=${where.pack}`, `--root=${where.root}`, ...extra], undefined, {}, where.root);
   let json = null;
   try {
     json = JSON.parse(result.stdout);
@@ -212,4 +212,272 @@ test('ground-status refuses a malformed grounding.json, and ground-seal refuses 
   assert.equal(ground(bare, 'ground-seal').json.code, 'sources-file-missing');
   fs.writeFileSync(bare.sourcesFile, '{"sources": 3}');
   assert.equal(ground(bare, 'ground-seal').json.code, 'sources-file-malformed');
+});
+
+// The pack records which sources back which screen: a reference page names the
+// files that produce the screen it pictures, so a turn can tell a pack stale
+// for the screens it changes from one stale for others.
+
+/**
+ * A sealed project with a shell, a string catalogue and two reference pages:
+ * "New outcome" (its form and a field both pages share) and "Outcome page".
+ */
+function screens(t) {
+  const where = project(t);
+  const file = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(where.root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(where.root, rel), text);
+  };
+  file('src/layout.html', '<header>App</header>\n');
+  file('locales/en.json', '{"save": "Save"}\n');
+  file('src/outcomes/new.html', '<form>new</form>\n');
+  file('src/outcomes/show.html', '<main>show</main>\n');
+  file('src/outcomes/field.html', '<input>\n');
+  fs.mkdirSync(path.join(where.pack, 'reference'));
+  fs.writeFileSync(path.join(where.pack, 'reference', 'new-outcome.html'), '<form>new</form>\n');
+  fs.writeFileSync(path.join(where.pack, 'reference', 'outcome-page.html'), '<main>show</main>\n');
+  writeSources(where, {
+    sources: [
+      { path: 'src/theme.css', kind: 'theme' },
+      { path: 'src/layout.html', kind: 'shell' },
+      { path: 'locales/en.json', kind: 'i18n' },
+    ],
+    images: [],
+    references: [
+      { slug: 'new-outcome', title: 'New outcome', sources: ['src/outcomes/new.html', 'src/outcomes/field.html'] },
+      { slug: 'outcome-page', title: 'The outcome page', sources: ['./src/outcomes/show.html', 'src/outcomes/field.html'] },
+    ],
+  });
+  const result = ground(where, 'ground-seal');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  return { ...where, file, grounding: () => JSON.parse(fs.readFileSync(path.join(where.pack, 'grounding.json'), 'utf8')) };
+}
+
+const existing = (where, names) => ground(where, 'ground-status', [`--existing=${names}`]).json;
+
+test('seal records each reference with its sources, hashing those no other kind lists as screen sources', t => {
+  const where = screens(t);
+  const written = where.grounding();
+  assert.deepEqual(written.references, [
+    { slug: 'new-outcome', title: 'New outcome', sources: ['src/outcomes/new.html', 'src/outcomes/field.html'] },
+    { slug: 'outcome-page', title: 'The outcome page', sources: ['src/outcomes/show.html', 'src/outcomes/field.html'] },
+  ]);
+  assert.deepEqual(written.sources.map(each => `${each.kind} ${each.path}`), [
+    'theme src/theme.css', 'shell src/layout.html', 'i18n locales/en.json',
+    'screen src/outcomes/new.html', 'screen src/outcomes/field.html', 'screen src/outcomes/show.html',
+  ]);
+  assert.equal(written.sources.find(each => each.path === 'src/outcomes/new.html').hash, blobHash(Buffer.from('<form>new</form>\n')));
+
+  const status = ground(where, 'ground-status').json;
+  assert.equal(status.status, 'fresh');
+  assert.deepEqual(status.references.map(each => [each.slug, each.title, each.stale]), [
+    ['new-outcome', 'New outcome', false], ['outcome-page', 'The outcome page', false]]);
+  assert.equal(status.existing, undefined, 'existing is printed only when asked');
+
+  const plain = sealed(t);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(plain.pack, 'grounding.json'), 'utf8')).references, []);
+  assert.deepEqual(ground(plain, 'ground-status').json.references, []);
+});
+
+test('seal refuses a reference with no page, no source, a slug that is none or one used twice, and a source that is not there', t => {
+  const where = project(t);
+  fs.mkdirSync(path.join(where.pack, 'reference'));
+  fs.writeFileSync(path.join(where.pack, 'reference', 'home.html'), '<p>home</p>\n');
+  const seal = references => {
+    writeSources(where, { sources: [{ path: 'src/theme.css', kind: 'theme' }], images: [], references });
+    return ground(where, 'ground-seal');
+  };
+  const home = { slug: 'home', title: 'Home', sources: ['src/theme.css'] };
+  for (const [why, references, wanted] of [
+    ['no page', [{ ...home, slug: 'settings' }], /holds no reference\/settings\.html/],
+    ['no source', [{ ...home, sources: [] }], /with no source/],
+    ['not a slug', [{ ...home, slug: 'Home Page' }], /is not a slug/],
+    ['a slug twice', [home, home], /an earlier reference already has/],
+    ['a path outside the root', [{ ...home, sources: ['../elsewhere.html'] }], /not a path inside the project root/],
+  ]) {
+    const refused = seal(references);
+    assert.equal(refused.code, 1, why);
+    assert.equal(refused.json.code, 'sources-file-malformed', why);
+    assert.match(refused.json.message, wanted, why);
+    assert.equal(fs.existsSync(path.join(where.pack, 'grounding.json')), false, why);
+  }
+  const gone = seal([{ ...home, sources: ['src/nope.html'] }]);
+  assert.equal(gone.json.code, 'source-missing');
+  assert.equal(seal([home]).code, 0, 'a reference may name a source another kind already lists');
+  const written = JSON.parse(fs.readFileSync(path.join(where.pack, 'grounding.json'), 'utf8'));
+  assert.deepEqual(written.sources.map(each => each.kind), ['theme']);
+});
+
+test('status matches the existing screens a turn names by name, slug, title or source path, and lists the rest', t => {
+  const where = screens(t);
+  const asked = existing(where, 'New Outcome, outcome-page ,src/outcomes/show.html,Billing,');
+  assert.deepEqual(asked.existing, {
+    matched: [
+      { name: 'New Outcome', reference: 'new-outcome' },
+      { name: 'outcome-page', reference: 'outcome-page' },
+      { name: 'src/outcomes/show.html', reference: 'outcome-page' },
+    ],
+    unmatched: ['Billing'],
+    stale: false,
+    sources: [],
+  });
+  assert.deepEqual(existing(where, 'The outcome page').existing.matched, [{ name: 'The outcome page', reference: 'outcome-page' }]);
+
+  const none = project(t);
+  assert.deepEqual(existing(none, 'New outcome'), { ...ground(none, 'ground-status').json, existing: { matched: [], unmatched: ['New outcome'], stale: false, sources: [] } });
+});
+
+test('a stale pack is stale for a turn only when a changed source backs a screen the turn changes', async t => {
+  await t.test('a screen\'s own source: stale for the turn that changes that screen, not for one that changes another', () => {
+    const where = screens(t);
+    where.file('src/outcomes/new.html', '<form>new, with a goal</form>\n');
+    const mine = existing(where, 'New outcome');
+    assert.equal(mine.status, 'stale');
+    assert.deepEqual(mine.reasons, ['source-changed']);
+    assert.deepEqual(mine.existing.stale, true);
+    assert.deepEqual(mine.existing.sources, ['src/outcomes/new.html']);
+    assert.deepEqual(mine.references.map(each => each.stale), [true, false]);
+
+    const other = existing(where, 'Outcome page');
+    assert.equal(other.status, 'stale', 'the pack is stale all the same');
+    assert.deepEqual(other.existing, { matched: [{ name: 'Outcome page', reference: 'outcome-page' }], unmatched: [], stale: false, sources: [] });
+    assert.equal(existing(where, 'Billing').existing.stale, false, 'a screen the pack has no reference for is not backed by another screen\'s source');
+  });
+
+  await t.test('a source two references share is stale for both, and a gone one counts as a changed one', () => {
+    const where = screens(t);
+    fs.rmSync(path.join(where.root, 'src/outcomes/field.html'));
+    for (const name of ['New outcome', 'Outcome page']) {
+      const asked = existing(where, name);
+      assert.deepEqual(asked.reasons, ['source-gone']);
+      assert.deepEqual([asked.existing.stale, asked.existing.sources], [true, ['src/outcomes/field.html']], name);
+    }
+  });
+
+  await t.test('the shell and the theme back every screen; a changed string catalogue alone backs none', () => {
+    for (const [rel, text, stale] of [
+      ['src/layout.html', '<header>App, renamed</header>\n', true],
+      ['src/theme.css', ':root { --accent: #633; }\n', true],
+      ['locales/en.json', '{"save": "Save changes"}\n', false],
+    ]) {
+      const where = screens(t);
+      where.file(rel, text);
+      const asked = existing(where, 'New outcome');
+      assert.equal(asked.status, 'stale', rel);
+      assert.deepEqual([asked.existing.stale, asked.existing.sources], [stale, stale ? [rel] : []], rel);
+    }
+  });
+
+  await t.test('a turn that changes no existing screen is never the reason to rebuild, and an older schema always is', () => {
+    const where = screens(t);
+    where.file('src/layout.html', '<header>App, renamed</header>\n');
+    assert.deepEqual(existing(where, ' , ').existing, { matched: [], unmatched: [], stale: false, sources: [] });
+    const old = screens(t);
+    fs.writeFileSync(path.join(old.pack, 'grounding.json'), JSON.stringify({ ...old.grounding(), schema_version: 0 }));
+    assert.equal(existing(old, 'New outcome').existing.stale, true);
+    assert.equal(existing(old, ' ').existing.stale, false);
+  });
+});
+
+/** Write a reference page and its input file into a pack, then run `ground-add`. */
+function add(where, body, { page = '<section>billing</section>\n' } = {}) {
+  if (page !== null) {
+    fs.mkdirSync(path.join(where.pack, 'reference'), { recursive: true });
+    fs.writeFileSync(path.join(where.pack, 'reference', `${body.slug}.html`), page);
+  }
+  fs.writeFileSync(path.join(where.pack, '.reference.json'), typeof body === 'string' ? body : JSON.stringify(body));
+  return ground(where, 'ground-add');
+}
+
+const BILLING = { slug: 'billing', title: 'Billing', sources: ['src/billing.html'] };
+
+test('ground-add records one more reference in a sealed pack, hashing only its sources and taking the digest again', t => {
+  const where = screens(t);
+  where.file('src/billing.html', '<section>billing</section>\n');
+  const before = where.grounding();
+  assert.deepEqual(existing(where, 'Billing').existing.unmatched, ['Billing']);
+
+  const added = add(where, BILLING);
+  assert.equal(added.code, 0, added.stdout + added.stderr);
+  const after = where.grounding();
+  assert.deepEqual(added.json, { ok: true, digest: after.digest, reference: 'billing', references: 3, sources: before.sources.length + 1 });
+  assert.notEqual(after.digest, before.digest, 'the pack holds one more file and one more source');
+  assert.deepEqual(Object.keys(after).sort(), Object.keys(GROUNDING_KEYS).sort());
+  assert.deepEqual([after.schema_version, after.built, after.images], [before.schema_version, before.built, before.images]);
+  assert.deepEqual(after.sources.slice(0, before.sources.length), before.sources, 'every recorded hash is kept as it was sealed');
+  assert.deepEqual(after.sources.at(-1), { path: 'src/billing.html', hash: blobHash(Buffer.from('<section>billing</section>\n')), kind: 'screen' });
+  assert.deepEqual(after.references.at(-1), BILLING);
+  assert.equal(fs.existsSync(path.join(where.pack, '.reference.json')), false, 'the input is consumed');
+  assert.ok(fs.readFileSync(path.join(where.pack, '.gitignore'), 'utf8').split('\n').includes('.reference.json'));
+
+  const status = existing(where, 'Billing');
+  assert.equal(status.status, 'fresh');
+  assert.equal(status.digest, after.digest);
+  assert.deepEqual(status.existing.matched, [{ name: 'Billing', reference: 'billing' }]);
+
+  where.file('src/billing.html', '<section>billing, with invoices</section>\n');
+  assert.deepEqual(existing(where, 'Billing').existing.sources, ['src/billing.html'], 'the added screen\'s source now stales the pack for it');
+});
+
+test('ground-add leaves a stale pack stale: no recorded hash is taken again', t => {
+  const where = screens(t);
+  where.file('src/billing.html', '<section>billing</section>\n');
+  where.file('src/outcomes/show.html', '<main>show, restructured</main>\n');
+  where.file('src/theme.css', ':root { --accent: #633; }\n');
+  const before = ground(where, 'ground-status').json;
+  assert.deepEqual(before.changed, ['src/theme.css', 'src/outcomes/show.html']);
+  const added = add(where, { ...BILLING, sources: ['src/billing.html', 'src/layout.html'] });
+  assert.equal(added.code, 0, added.stdout + added.stderr);
+  const after = ground(where, 'ground-status').json;
+  assert.deepEqual([after.status, after.reasons, after.changed], ['stale', ['source-changed'], before.changed]);
+  assert.deepEqual(where.grounding().sources.find(each => each.path === 'src/layout.html').kind, 'shell', 'a source another kind lists keeps its kind');
+});
+
+test('ground-add refuses what it cannot add, writes nothing and keeps its input', async t => {
+  const where = screens(t);
+  where.file('src/billing.html', '<section>billing</section>\n');
+  const sealedText = fs.readFileSync(path.join(where.pack, 'grounding.json'), 'utf8');
+  const refused = (result, code, wanted) => {
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.equal(result.json.code, code);
+    if (wanted) assert.match(result.json.message, wanted);
+    assert.doesNotMatch(result.json.message, /^[a-z-]+: /, 'the code is not repeated in the message');
+    assert.equal(fs.readFileSync(path.join(where.pack, 'grounding.json'), 'utf8'), sealedText, 'grounding.json is as it was sealed');
+  };
+
+  await t.test('no input file, and one that is not the declared shape', () => {
+    refused(ground(where, 'ground-add'), 'reference-file-missing');
+    refused(add(where, '{"slug": "billing"'), 'reference-file-malformed', /is not JSON/);
+    refused(add(where, { slug: 'billing', title: 'Billing' }), 'reference-file-malformed', /sources is required and missing/);
+    refused(add(where, { ...BILLING, kind: 'screen' }), 'reference-file-malformed', /not a key this file takes/);
+    assert.equal(fs.existsSync(path.join(where.pack, '.reference.json')), true, 'the input is kept');
+  });
+
+  await t.test('a slug that is none or already recorded, a page that is not there, no source, a path outside the root', () => {
+    refused(add(where, { ...BILLING, slug: 'Billing page' }, { page: null }), 'reference-file-malformed', /is not a slug/);
+    refused(add(where, { ...BILLING, slug: 'new-outcome' }, { page: null }), 'reference-file-malformed', /the pack already records/);
+    assert.equal(fs.readFileSync(path.join(where.pack, 'reference', 'new-outcome.html'), 'utf8'), '<form>new</form>\n');
+    refused(add(where, { ...BILLING, slug: 'invoices' }, { page: null }), 'reference-file-malformed', /holds no reference\/invoices\.html/);
+    refused(add(where, { ...BILLING, sources: [] }), 'reference-file-malformed', /names no source/);
+    refused(add(where, { ...BILLING, sources: ['/etc/hosts'] }), 'reference-file-malformed', /not a path inside the project root/);
+  });
+
+  await t.test('a source that is not there, and one the pack records with other content', () => {
+    refused(add(where, { ...BILLING, sources: ['src/nope.html'] }), 'source-missing');
+    where.file('src/outcomes/field.html', '<input required>\n');
+    refused(add(where, { ...BILLING, sources: ['src/billing.html', 'src/outcomes/field.html'] }), 'source-changed', /rebuild the pack/);
+    where.file('src/outcomes/field.html', '<input>\n');
+  });
+
+  await t.test('a pack that was never sealed, and one with a build under way', () => {
+    const bare = project(t);
+    fs.writeFileSync(path.join(bare.root, 'src', 'billing.html'), '<section>billing</section>\n');
+    const none = add(bare, BILLING);
+    assert.equal(none.code, 1);
+    assert.equal(none.json.code, 'pack-unsealed');
+    assert.equal(fs.existsSync(path.join(bare.pack, 'grounding.json')), false);
+
+    assert.equal(run(TURN, ['ground-clear', `--pack=${where.pack}`], undefined, {}, where.root).code, 0);
+    refused(add(where, BILLING), 'pack-unsealed', /a build under way/);
+  });
 });

@@ -75,6 +75,8 @@ header a { color: #0066cc; font-size: 0.85rem; }
 .card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
 .card-title { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 600; font-size: 0.9rem; border-bottom: 1px solid #eee; background: #fafafa; }
 .changed { font-size: 0.75rem; font-weight: 600; color: #fff; background: #2563eb; border-radius: 3px; padding: 0.1rem 0.4rem; }
+.unbased { font-size: 0.75rem; font-weight: 600; color: #7c2d12; background: #ffedd5; border-radius: 3px; padding: 0.1rem 0.4rem; }
+.marks { display: flex; gap: 0.35rem; align-items: flex-start; flex-shrink: 0; }
 .preview { height: 230px; overflow: hidden; background: #fff; }
 .preview iframe { width: 1280px; height: 820px; border: 0; transform: scale(0.27); transform-origin: top left; pointer-events: none; }
 `;
@@ -84,13 +86,27 @@ function bareScreen(screen) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}${screen.css ?? ''}</style></head><body>${screen.html ?? ''}</body></html>`;
 }
 
-/** The version's gallery, `versions/<version>/index.html`. */
-export function renderGallery({ version, note, parent, screens }) {
+/** The marks beside a card's title: a changed screen, and one that changes an existing screen it was not drawn from. */
+function marks(screen) {
+  const found = [
+    screen.existing && !screen.base ? '<span class="unbased">Not from the current screen</span>' : '',
+    screen.changed ? '<span class="changed">Changed</span>' : '',
+  ].filter(Boolean);
+  return found.length > 1 ? `<span class="marks">${found.join('')}</span>` : found.join('');
+}
+
+/**
+ * The version's gallery, `versions/<version>/index.html`. `bases` are the
+ * references the version keeps a copy of, `[{base, name}]`: the header links
+ * each one, so a screen is read beside the screen it changes.
+ */
+export function renderGallery({ version, note, parent, screens, bases = [] }) {
   const changedCount = screens.filter(screen => screen.changed).length;
   const parentLink = parent ? `<a href="../${parent}/index.html">Previous version: ${escapeHtml(parent)}</a>` : '';
+  const current = bases.map(each => `<a href="base/${each.base}.html">${escapeHtml(each.name)}</a>`).join(', ');
   const cards = screens.map(screen => [
     `<a class="card" href="${screen.slug}.html">`,
-    `<div class="card-title"><span>${escapeHtml(screen.title)}</span>${screen.changed ? '<span class="changed">Changed</span>' : ''}</div>`,
+    `<div class="card-title"><span>${escapeHtml(screen.title)}</span>${marks(screen)}</div>`,
     `<div class="preview"><iframe srcdoc="${escapeHtml(bareScreen(screen))}" sandbox="" loading="lazy" tabindex="-1" title="${escapeHtml(screen.title)}"></iframe></div>`,
     '</a>',
   ].join(''));
@@ -108,6 +124,7 @@ export function renderGallery({ version, note, parent, screens }) {
     `<h1>Mockups ${escapeHtml(version)} — ${changedCount} of ${screens.length} screens changed</h1>`,
     note ? `<p>${escapeHtml(note)}</p>` : '',
     parentLink ? `<p>${parentLink}</p>` : '',
+    current ? `<p>Current screens: ${current}</p>` : '',
     '</header>',
     `<main class="grid">${cards.join('\n')}</main>`,
     '</body>',
