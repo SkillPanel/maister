@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE, FIXTURES, freezePatch, readDashboard, readState, run as runEngine, scratch, variantRoot, verb, walkTo } from '../helpers.mjs';
+import { ENGINE, FIXTURES, ROOT, freezePatch, readDashboard, readState, run as runEngine, scratch, variantRoot, verb, walkTo } from '../helpers.mjs';
 
 /** One verb on the source engine, or on `engine` (the Copilot build's) when given. */
 const call = (args, stdin, env = {}, engine = undefined) => runEngine(engine ?? ENGINE, args, stdin, env);
@@ -224,7 +224,8 @@ test('every gate-brief form refuses a gate the config continued, names the line 
     assert.match(result.stderr, /^gate-brief-already-answered: --node=plan-approval was continued by the project's config \(workflows\.config-workflow\.auto_continue\)/, label);
     assert.ok(result.stderr.includes(LINE), label);
     assert.ok(result.stderr.includes('next: plan-approval-publish (Approve implementation plan and publish) — run node-brief for it'), label);
-    assert.doesNotMatch(result.stdout, /"options"|decision/, label);
+    // Less the checkout's own path, which the JSON form names its rules by and which may hold either word.
+    assert.doesNotMatch(result.stdout.replaceAll(ROOT, ''), /"options"|decision/, label);
   }
   assert.equal(bytes(run), before);
   assert.equal(fs.existsSync(path.join(run.dir, '.ask.json')), false, 'no question call is kept');

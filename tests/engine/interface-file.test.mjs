@@ -544,8 +544,8 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.18, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references and the request key aliases', () => {
-  assert.equal(INTERFACE.interface_version, '2.18');
+test('the file is at interface version 2.19, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references and the request key aliases', () => {
+  assert.equal(INTERFACE.interface_version, '2.19');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
@@ -559,4 +559,37 @@ test('the file is at interface version 2.18, one minor step over the published b
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
   assert.ok(verbs.resolve.flags.includes('short'), 'resolve takes --short');
   assert.ok(verbs.validate.flags.includes('short'), 'validate takes --short');
+});
+
+test('a risk item is declared: the checkpoint\'s groups with the later one, and the summary\'s tags and keys', () => {
+  const risks = INTERFACE.checkpoint.keys.gate.risks.keys;
+  assert.deepEqual(Object.keys(risks).sort(), ['followup', 'later', 'open', 'resolved', 'stop', 'tradeoff']);
+  assert.deepEqual(Object.keys(risks.later.items.keys).sort(), ['change', 'node', 'risk', 'step', 'step_title']);
+  assert.deepEqual([risks.later.items.keys.step, risks.later.items.keys.step_title], [{ type: 'string', required: true }, { type: 'string', required: true }]);
+  assert.deepEqual(INTERFACE.state.summary_risk.tags, ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later']);
+  assert.deepEqual(INTERFACE.state.summary_risk.keys.step, { type: 'string', required: false });
+  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['change', 'node', 'note', 'option', 'risk'], 'an open item may name the option that settles it and its note');
+  assert.deepEqual([INTERFACE.state.summary_risk.keys.option, INTERFACE.state.summary_risk.keys.note], [{ type: 'string', required: false }, { type: 'string', required: false }]);
+});
+
+test('a gate request whose checkpoint holds a later item and an open one naming its option carries only declared keys', t => {
+  const runDir = scratch(t);
+  freeze(runDir, { definition: path.join(FIXTURES, 'definitions/revise.yml') });
+  write(runDir, {
+    nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+    node_summaries: { draft: { summary: 'Drafted.', risks: [
+      { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish', change: 'label each one' },
+      { risk: 'The tone is uneven.', tag: 'open', option: 'send-back', note: 'Rewrite the opening' },
+    ] } },
+  });
+  write(runDir, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  const request = requestAt([`--state=${runDir.state}`, '--node=review-approval']);
+  assert.equal(request.context.checkpoint.risks.later.length, 1);
+  assert.equal(request.context.checkpoint.risks.open[0].option, 'send-back');
+  assert.deepEqual(departures(request, REQUEST), []);
+});
+
+test('the display keys a definition may carry are listed, the part ask among them, with the one reference it takes', () => {
+  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks']);
+  assert.equal(INTERFACE.grammar.part_reference, '${inputs.part}');
 });

@@ -87,7 +87,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
     all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
     given: list(null) returns all"}`. How a risk and its change read is
-    `references/node-summaries.md` § *In the reader's words*.
+    `references/node-summaries.md` § *In the reader's words*, and how an `open` one names the
+    option that settles it and the note to send is its § *What a risk is*.
   - **`artifacts`** name each `path` and `html` relative to the task directory, the way the
     dashboard beside them links it: `outputs/research-report.md`. The `writes:` line prints a declared
     path repository-relative, for the delegate; drop the task path before listing it. Each may
@@ -112,7 +113,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
-    risk with the fix as its `change`; an item left for later a `followup` risk; an accepted one a
+    risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
+    option as its `option` and the fix to ask for as its `note`; an item left for later a `followup` risk; an accepted one a
     `tradeoff` risk; a spent budget with a critical issue still open a `stop` risk, which makes
     Stop the gate's recommended answer. Each done-when line of the task — its acceptance criteria
     or "done when" lines — that the verification could not confirm with evidence (a passing test,
@@ -120,7 +122,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     line>"), and the node's `recommends` is `{option: null, reason}` naming how many.
 
   Items written as strings are still read (`open:`, `tradeoff:`, `followup:`, `left for later:`,
-  `recommend stop:` prefixes; untagged reads as `open`); write new items typed. The writer
+  `recommend stop:` prefixes; untagged reads as `open`); write new items typed, which is the only
+  way to write a `later` one (`references/node-summaries.md` § *What a risk is*). The writer
   refuses an unknown `by`, tag or role, a fix naming neither its finding nor its change, or a
   `recommends` that is not a continue or a revise of a gate waiting on this node, or null, or lacks a one-line reason,
   with `state-summary-item-invalid`. The engine's `feeds a checkpoint` convention names what
@@ -280,7 +283,7 @@ truncated}` — `subject` present only when the gate approves a known output, `h
 choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
-`risks` by tag, and each option carrying its `consequence` (a continue that sets gate values
+`risks` by tag (a `later` item with the `step` that settles it and its `step_title`, an `open` one with the `option` and `note` it named), and each option carrying its `consequence` (a continue that sets gate values
 also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`, a stop its
 `keeps` and `not_run`).
 

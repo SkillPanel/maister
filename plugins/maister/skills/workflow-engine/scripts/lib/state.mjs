@@ -96,7 +96,7 @@ import * as dashboard from './dashboard.mjs';
 // while the code tested one, and a second copy of that resolution rule here would
 // make a workspace eject invisible to the projection and decisive at run time.
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
-import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
+import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, downstreamOf, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -4047,6 +4047,14 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       });
     }
     assertItems(`node_summaries.${key}`, entry);
+    if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
+      // The typed document: the scan's node entries carry no `needs`.
+      const frozen = isPlainObject(typedNow().workflow?.nodes) ? typedNow().workflow.nodes : {};
+      entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
+    }
+    if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
+      entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
+    }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
       recorded ??= recordedNodes(doc);
       assertConfigDecisions(key, entry.decisions, {
@@ -4191,6 +4199,50 @@ function assertOnBehalfOf(at, decision, refuse, where) {
 }
 
 /**
+ * A `later` risk held to the run's graph: it stands only when its `step` is a
+ * task step that runs after `node`, reached through `needs`. Any other is kept
+ * as `open`, its `step` dropped, with a note saying why. `later` takes an item
+ * out of what a person is asked to weigh, so a claim the graph does not back
+ * falls to the stricter reading rather than refusing the write: the person
+ * sees one item too many, never one too few.
+ */
+function laterOrOpen(risk, index, node, recorded, notes) {
+  if (!isPlainObject(risk) || risk.tag !== 'later') return risk;
+  const step = typeof risk.step === 'string' ? risk.step.trim() : '';
+  const named = `its step ${JSON.stringify(step)}`;
+  let reason = null;
+  if (step === '') reason = 'it names no step';
+  else if (!Object.hasOwn(recorded, step)) reason = `${named} is no step of this run`;
+  else if (recorded[step]?.kind === 'gate') reason = `${named} is a checkpoint, which runs nothing`;
+  else {
+    const nodes = Object.entries(recorded).map(([id, entry]) => ({ id, needs: entry?.needs }));
+    if (!downstreamOf(nodes, node).has(step)) reason = `${named} does not run after ${node}`;
+  }
+  if (reason === null) return step === risk.step ? risk : { ...risk, step };
+  const { step: _step, ...rest } = risk;
+  notes?.push(`kept node_summaries.${node}.risks[${index}] as open: ${reason}; a later item names a step of this run that runs after ${node}`);
+  return { ...rest, tag: 'open' };
+}
+
+/**
+ * A risk's `option` held to the gates after its node: kept when one of them
+ * offers an option of that id, dropped with a note when none does, the item
+ * staying open. Not judged when the run's frozen graph no longer proves. Which
+ * of those gates shows the item, and whether it still offers the option then,
+ * is the gate brief's to say.
+ */
+function offeredOption(risk, index, node, graph, notes) {
+  if (graph === null || !isPlainObject(risk) || typeof risk.option !== 'string') return risk;
+  const after = downstreamOf(graph.nodes, node);
+  const offered = graph.nodes.some(each => each.type === 'gate' && after.has(each.id)
+    && isPlainObject(each.options) && Object.hasOwn(each.options, risk.option));
+  if (offered) return risk;
+  const { option, ...rest } = risk;
+  notes?.push(`dropped the option ${JSON.stringify(option)} of node_summaries.${node}.risks[${index}]: no checkpoint after ${node} offers it; the item stays open`);
+  return rest;
+}
+
+/**
  * The typed fields of a summary entry, held to their vocabularies.
  *
  * Every one is optional and strings stay valid in both lists, so a run written
@@ -4233,6 +4285,12 @@ function assertItems(at, entry) {
       if (!RISK_TAGS.includes(risk.tag)) refuse(`risks[${index}].tag`, risk.tag ?? null, `one of ${RISK_TAGS.join(', ')}`);
       if (Object.hasOwn(risk, 'change') && risk.change !== null && typeof risk.change !== 'string') {
         refuse(`risks[${index}].change`, risk.change, 'the change that would resolve it, as a string');
+      }
+      if (Object.hasOwn(risk, 'option') && risk.option !== null && typeof risk.option !== 'string') {
+        refuse(`risks[${index}].option`, risk.option, 'the id of the gate option that settles it, as a string');
+      }
+      if (Object.hasOwn(risk, 'note') && risk.note !== null && typeof risk.note !== 'string') {
+        refuse(`risks[${index}].note`, risk.note, 'the note that option would send, as a string');
       }
     });
   }

@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 import { readDefinition } from '../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { resolve } from '../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
-import { displayOf, titleOf } from '../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { displayOf, partAskOf, titleOf } from '../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { gateAsk } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,7 +41,8 @@ export function lintDefinition(file) {
   if (definition.doc === null || definition.errors.length) throw new Error(`${file} cannot be read as a definition`);
   const graph = resolve({ definition, overlays: [], profile: null, degraded: [] });
   if (!graph.ok) throw new Error(`${file} does not resolve: ${graph.errors.map(error => error.message ?? error).join('; ')}`);
-  const { titles } = displayOf({ definition });
+  const display = displayOf({ definition });
+  const { titles } = display;
   const byId = new Map(graph.nodes.map(node => [node.id, node]));
   const asked = new Map();
   const failures = [];
@@ -52,6 +53,16 @@ export function lintDefinition(file) {
     if (asked.has(question)) {
       failures.push(`FAIL: ${path.relative(ROOT, file).split(path.sep).join('/')}: ${asked.get(question)} and ${node.id} both ask "${question}"`);
     } else asked.set(question, node.id);
+  }
+  // A gate's part ask is one more question of the definition, held apart from
+  // every other the same way. The part's name is the same in each, so it
+  // never tells two of them apart.
+  for (const node of graph.nodes) {
+    const question = node.type === 'gate' ? partAskOf(display, node.id, 'the part') : null;
+    if (question === null) continue;
+    if (asked.has(question)) {
+      failures.push(`FAIL: ${path.relative(ROOT, file).split(path.sep).join('/')}: ${asked.get(question)} and ${node.id}'s part ask both ask "${question}"`);
+    } else asked.set(question, `${node.id}'s part ask`);
   }
   return failures;
 }

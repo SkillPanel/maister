@@ -146,11 +146,59 @@ test('development: the publishing plan gate grants the push and the pull request
   assert.deepEqual(request.context.checkpoint.grants, { 'continue-to-implementation': ['push', 'pr-create'] });
 });
 
+test('development: a run given a part is asked the publishing plan gate\'s part ask, which names the part', t => {
+  const gate = resolved('development').nodes.find(node => node.id === 'planning-approval-publish');
+  const named = "map's plan is ready. Build it and push map's branch?";
+  const run = atPlanGate(t, 'planning-approval-publish', { publish: true, part: 'map' });
+  assert.equal(gateForm(run, 'planning-approval-publish', '--checkpoint').ask, named);
+  assert.equal(gateForm(run, 'planning-approval-publish', '--request').question, named);
+  for (const profile of ['rich', 'plain']) {
+    assert.ok(JSON.stringify(gateForm(run, 'planning-approval-publish', '--json', `--picker=${profile}`)).includes(named), `the ${profile} picker asks it`);
+  }
+  // The gate itself is the one every run freezes: the name is no part of the graph.
+  assert.equal(gate.ask, 'Plan ready. Build it and push the branch?');
+
+  for (const part of [undefined, '', '   ']) {
+    const plain = atPlanGate(t, 'planning-approval-publish', { publish: true, ...(part === undefined ? {} : { part }) });
+    assert.equal(gateForm(plain, 'planning-approval-publish', '--checkpoint').ask, gate.ask, `a run given ${JSON.stringify(part)} for its part keeps the gate's own words`);
+  }
+
+  // The plain plan gate has no part ask, so a part that does not publish is asked as any run is.
+  const local = atPlanGate(t, 'planning-approval', { part: 'map' });
+  assert.equal(gateForm(local, 'planning-approval', '--checkpoint').ask, 'Approve implementation plan?');
+});
+
 test('development: the publishing plan gate sends the run back to the plan with the note', t => {
   const run = atPlanGate(t, 'planning-approval-publish', { publish: true });
   const result = revise(run, 'planning-approval-publish', 'revise-plan', 'Split the store change into its own group');
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /^revised: planning-approval-publish reruns=planning revision=1\/10 reset=planning,planning-approval,planning-approval-publish$/m);
+});
+
+test('development: the verification gate sends the run back into the fixes with the note, and names the fix an open issue asks for', t => {
+  const gate = resolved('development').nodes.find(node => node.id === 'verification-approval');
+  assert.deepEqual(gate.options['fix-findings'], { effect: 'revise', reruns: 'verification' });
+  assert.deepEqual(Object.keys(gate.options).sort(), ['continue-past-verification', 'continue-to-browser-checks', 'fix-findings', 'stop-development']);
+
+  const { run } = atGate(t, 'development', 'verification-approval', { task_description: 'Add a settings page' });
+  write(run, { nodes: { 'verification-options': { values: { user_docs_enabled: false } } }, node_summaries: { verification: { status: 'completed', headline: 'One warning remains.', summary: 'Verified; one warning is open.', risks: [
+    { risk: 'The export has no loading state.', tag: 'open', change: 'add a spinner while it runs', option: 'fix-findings', note: 'Add a loading state to the export' },
+  ] } } });
+  const checkpoint = gateForm(run, 'verification-approval', '--checkpoint');
+  const fix = checkpoint.options.find(option => option.id === 'fix-findings');
+  assert.equal(fix.label, 'Fix the findings first');
+  assert.equal(fix.effect, 'revise');
+  assert.deepEqual(fix.reruns, [{ node: 'verification', title: 'Verification' }]);
+  assert.deepEqual(fix.suggestions.map(each => each.note), ['Add a loading state to the export'], 'the issue\'s own note is what the option would send');
+  assert.equal(checkpoint.risks.open[0].option, 'fix-findings');
+  assert.notEqual(checkpoint.recommended.option, 'fix-findings', 'a way back is never the recommended answer by default');
+
+  const result = revise(run, 'verification-approval', 'fix-findings', 'Add a loading state to the export');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^revised: verification-approval reruns=verification revision=1\/10 reset=verification,verification-approval$/m);
+  const context = verb(['prior-context', `--state=${run.state}`, '--node=verification']);
+  assert.match(context.stdout, /## Revision requested — /);
+  assert.match(context.stdout, /Note: Add a loading state to the export/);
 });
 
 test('development: the two plan gates stand in line, so a stop at either ends the run', () => {

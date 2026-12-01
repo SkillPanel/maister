@@ -17,7 +17,7 @@ node_summaries:
     summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
     decisions: []        # [{decision, by, rationale?, question_id?}] — by: run | audit | default | operator; a by: run item always carries its rationale
     fixes_applied: []    # [{finding, change}] — what the phase fixed without asking
-    risks: []            # [{risk, tag, change?}] — tag: open | tradeoff | followup | stop | resolved
+    risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the optional companion
                          #   page (references/writing-state.md § A missing or stale companion), null when absent
@@ -60,7 +60,27 @@ nothing by it, and the gate lists it under "Fixed by the run", apart from what w
 `change` naming what would change (a revise at the gate offers it); `tradeoff` for a consequence
 of a choice already made; `followup` for work outside this run; `stop` when the user should stop
 here (it makes Stop the recommended answer at the next gate); `resolved` for one a later phase
-settled. A finding is neither a decision nor a risk: it belongs in `summary` and `headline`.
+settled; `later` for one a later step of this run settles, which asks nothing of the person now.
+A finding is neither a decision nor a risk: it belongs in `summary` and `headline`.
+
+**A `later` risk names the step that settles it**: `{risk, tag: later, step: <that step's id>}`,
+its `change` saying what that step does about it. The id is one of the brief's `later steps:`
+line, the task steps that run after this one. The tag takes the item out of what the person is
+asked to weigh, so it holds only while the run backs it: the writer keeps an item naming no
+step, a step of another run, a checkpoint or a step that does not run after this one as `open`,
+with a `note:` line saying which, and a gate reads the item as `open` once its step has finished
+or been skipped, since nothing settled it. Work settled after the run is a `followup`, never
+`later`. The tag is written typed: no string prefix reads as it.
+
+**An `open` risk may name the answer that settles it now**: `option`, the id of the option of
+the gate after this step that settles it, and `note`, the note that option would send, written
+as the person would send it ("Keep today's self view"). Both are optional, and each stands
+without the other. They let a reader offer the item as an answer rather than as a line to read,
+and a revise suggests the item's own `note` in place of one built from its `change`, under the
+option it names. The option is one the gate offers: the writer drops an `option` no checkpoint
+after the step offers, with a `note:` line, and the gate leaves out one it does not offer when
+it asks. The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
+line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
 that entry's `tag` to `resolved` (e.g. `{risk: "transient warning — query lookup chosen", tag:
@@ -74,8 +94,20 @@ A step whose delegate wrote a markdown artifact lifts the artifact's summary blo
 entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
 Open Questions / Risks blocks — never re-summarized or shortened. The contract already caps their
 length at the source; compressing them again strips the meaning the operator needs. A risk
-written as `<risk> → <what would change>` becomes an `open` risk whose `change` is the part after
-the `→`.
+written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
+
+**A lifted risk is tagged by who settles it**, never `open` because it was listed. The words of
+each line are copied as written; its tag is the step's to decide, by § *What a risk is*:
+
+- the person, at the gate after this step — a choice still theirs, or something they can still
+  change: `open`, with the `option` and `note` when the step knows them;
+- a step of this run still to come ("→ the specification validates the limit", "→ the plan
+  orders the migration"): `later`, naming that step, with what it does as the `change`;
+- nobody in this run — work for after it, a check before a release: `followup`;
+- nobody at all — a consequence the artifact already accepted: `tradeoff`.
+
+A line that points at a later step the brief's `later steps:` line does not name stays `open`:
+the person then sees it, rather than being told a step handles what no step does.
 
 **Only a decision is lifted as one.** A Key Decisions line goes into `decisions` when it is one
 by § *Who settled a decision*, the part after its dash as the item's `rationale`. A

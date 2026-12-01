@@ -77,6 +77,29 @@ export function isHeader(value) {
   return isTitle(value) && [...value].length <= HEADER_MAX;
 }
 
+/** The one reference a part ask takes: the run's `part` input, the name of the part it builds. */
+export const PART_REFERENCE = '${inputs.part}';
+
+/**
+ * Whether a part ask is one a reader may show: a one-line question holding the
+ * part's name, and no other reference, which would reach the person as typed.
+ */
+export function isPartAsk(value) {
+  return isTitle(value) && value.includes(PART_REFERENCE) && !value.replaceAll(PART_REFERENCE, '').includes('${');
+}
+
+/**
+ * The question `gate` asks a run that is one part of a larger delivery: its
+ * part ask with the part's name in place of the reference, on one line. Null
+ * when the gate has no part ask or the run was given no part, so the gate's
+ * own question stands.
+ */
+export function partAskOf({ part_asks: asks } = {}, gate, part) {
+  const name = typeof part === 'string' ? part.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+  if (name === '' || !asks || !Object.hasOwn(asks, gate)) return null;
+  return asks[gate].replaceAll(PART_REFERENCE, name);
+}
+
 /**
  * An option id made readable as a choice: dashes become spaces and only the
  * first word is capitalized, so `continue-past-analysis` reads `Continue past
@@ -126,9 +149,10 @@ const DELEGATION_MODES = ['nested', 'inline'];
 
 /**
  * The display a resolved graph carries: `{icons, titles, option_labels,
- * headers}`, each a null-prototyped map keyed by node id — `option_labels` one
- * level deeper, by option id, and merged option by option, so an overlay can
- * relabel one option of a gate and keep the base's label for the other.
+ * headers, part_asks}`, each a null-prototyped map keyed by node id —
+ * `option_labels` one level deeper, by option id, and merged option by option,
+ * so an overlay can relabel one option of a gate and keep the base's label for
+ * the other.
  *
  * Base first, then each overlay's own `display:`, then the `display:` of each
  * overlay's selected profile — the order the resolver applies operations in, so
@@ -148,6 +172,7 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
   const titles = Object.create(null);
   const labels = Object.create(null);
   const headers = Object.create(null);
+  const partAsks = Object.create(null);
   const blocks = [docOf(definition)?.display];
   for (const overlay of overlays) blocks.push(docOf(overlay)?.display);
   if (profile !== null) {
@@ -175,8 +200,11 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     for (const [gate, header] of Object.entries(isMap(block.headers) ? block.headers : {})) {
       if (isHeader(header)) headers[gate] = header;
     }
+    for (const [gate, ask] of Object.entries(isMap(block.part_asks) ? block.part_asks : {})) {
+      if (isPartAsk(ask)) partAsks[gate] = ask;
+    }
   }
-  return { icons, titles, option_labels: labels, headers };
+  return { icons, titles, option_labels: labels, headers, part_asks: partAsks };
 }
 
 function docOf(source) {

@@ -71,7 +71,9 @@ const COMPANION_WRITER = 'companion writer: maister:html-companion-writer, model
 const STYLE_GUIDE = path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/references/html-report-style.md');
 
 /** The closing patch skeleton a step's brief prints, its node entry and any summary keys beyond the four every step has. */
-const SUMMARY_KEYS = '"headline": "<one sentence, at most 220 characters>", "summary": "<what was found and what it means>", "decisions": [{"decision": "<…>", "by": "operator|run|audit|default"}], "risks": [{"risk": "<…>", "tag": "open|tradeoff|followup|stop|resolved"}]';
+const SUMMARY_KEYS = '"headline": "<one sentence, at most 220 characters>", "summary": "<what was found and what it means>", "decisions": [{"decision": "<…>", "by": "operator|run|audit|default"}], "risks": [{"risk": "<…>", "tag": "open|tradeoff|followup|stop|resolved|later"}]';
+/** The steps after a step, which a `later` risk of it may name. */
+const laterSteps = (...ids) => `later steps: ${ids.join(', ')} — the step a later risk names`;
 const closing = (node, entry = '"status": "completed"', extra = '') => 'closing patch (fill each <…>; never re-send workflow): '
   + `{"nodes": {"${node}": {${entry}}}, "node_summaries": {"${node}": {${SUMMARY_KEYS}${extra}}}}`;
 
@@ -123,6 +125,7 @@ test('node-brief: a step of a fresh development run — the lines that always pr
     row('feeds a checkpoint'),
     LATER,
     closing('gap-analysis', '"status": "completed", "values": {"has_reproducible_defect": true|false, "mockups_needed": true|false, "risk_level": "high|medium|low"}'),
+    laterSteps('tdd-red', 'ui-mockups', 'specification', 'spec-audit', 'planning', 'implementation', 'tdd-green', 'verification-options', 'verification', 'e2e-verification', 'user-docs', 'finalization'),
     RULES,
   ]);
   assert.ok(slice.trim().length > 0 && !slice.startsWith('\n'), 'the section follows the one blank line');
@@ -216,6 +219,7 @@ test('node-brief: the exact brief of a step with brief: data, a renamed section 
     LATER,
     `see: ${path.join(DEFINITIONS, 'node-brief.md')} § Embedded mode`,
     closing('draft', undefined, ', "absent": {"extras": "<reason, only when not written>"}, "recommends": {"option": "continue-to-audit|continue-to-wrap-up", "reason": "<one line>"}'),
+    laterSteps('audit', 'wrap-up'),
     RULES,
     '',
     '**Does.** Write the notes from the scope. As a child run, *Embedded mode* applies.',

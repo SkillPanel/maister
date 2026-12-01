@@ -32,6 +32,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 | `user_docs` | string | no |  |
 | `sequential` | bool | no | `false` |
 | `publish` | bool | no | `false` |
+| `part` | string | no |  |
 
 ### Steps and checkpoints
 
@@ -94,7 +95,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 
-**`planning-approval-publish`** asks: "Plan ready. Build it and push the branch?"
+**`planning-approval-publish`** asks: "Plan ready. Build it and push the branch?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it and push ${inputs.part}'s branch?"
 
 - `continue-to-implementation`: continue; grants `push`, `pr-create`
 - `revise-plan`: revise: sends the run back to `planning`
@@ -109,6 +110,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 
 - `continue-past-verification`: continue; sets `browser_tests_enabled: false`
 - `continue-to-browser-checks`: continue; sets `browser_tests_enabled: true`
+- `fix-findings`: revise: sends the run back to `verification`
 - `stop-development`: stop: ends the run
 
 **`e2e-approval`** asks: "E2E verification complete. Continue?"

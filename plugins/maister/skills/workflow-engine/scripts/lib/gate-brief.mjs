@@ -127,11 +127,11 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
-import { displayOf, headerOf, humanize, labelOf, titleOf } from './display.mjs';
+import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
 import { SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
-import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskText } from './items.mjs';
+import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer } from './decision-areas.mjs';
@@ -1250,7 +1250,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
       work,
       history: `${revisedSoFar(revision)}${earlier}`,
       description: `Re-run ${names} with your note, then ask again.${revisedSoFar(revision)}${earlier}`,
-      suggestions: suggestionsFor(sources, [...work].reverse()),
+      suggestions: suggestionsFor(sources, [...work].reverse(), Object.keys(targets).filter(other => other !== id)),
     };
   });
   return { revision, spent: revision > REVISION_CEILING, options: revise };
@@ -1690,7 +1690,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
-function suggestionsFor(sources, stretch) {
+function suggestionsFor(sources, stretch, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
@@ -1706,6 +1706,8 @@ function suggestionsFor(sources, stretch) {
   // follow-up is for later, and neither is what a revise is for.
   const risks = entries.flatMap(entry => entry.risks.map(riskOf).filter(Boolean));
   for (const risk of [...risks.filter(each => each.tag === 'stop'), ...risks.filter(each => each.tag === 'open')]) {
+    // An item that names another revise of this gate is that one's to offer.
+    if (risk.option && others.includes(risk.option)) continue;
     const keys = [`risk:${key(risk.risk)}`, ...(risk.change ? [`change:${key(risk.change)}`] : [])];
     if (keys.some(each => seen.has(each))) continue;
     for (const each of keys) seen.add(each);
@@ -1713,7 +1715,9 @@ function suggestionsFor(sources, stretch) {
     // A risk written with the change it needs carries its own fix; without
     // one, the note says what the rerun does with it rather than a bare
     // "Resolve:" the user cannot act on.
-    if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
+    // An item that carries the note its option would send is offered by it.
+    if (risk.note) add(short, risk.change ?? risk.note, risk.note);
+    else if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
     else add(short, 'Address it in the re-run', `Address this in the re-run: ${risk.risk}`);
   }
   return found.slice(0, SUGGESTIONS_MAX);
@@ -1845,7 +1849,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   // grouped by who settled them and by what they are.
   const fixes = [];
   const decisions = { run: [], audit: [], default: [], operator: { count: 0, actors: {}, not_recommended: [] } };
-  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [] };
+  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
   const seen = new Set();
   const once = (kind, text) => {
     const key = `${kind}:${itemKey(text)}`;
@@ -1910,7 +1914,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     for (const item of entry.risks) {
       const risk = riskOf(item);
       if (!risk || !once('risk', risk.risk)) continue;
-      risks[risk.tag].push(compact({ risk: risk.risk, change: risk.change ?? undefined, node: entry.id }));
+      risks[risk.tag].push(compact({
+        risk: risk.risk,
+        change: risk.change ?? undefined,
+        node: entry.id,
+        ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
+        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note } : {}),
+      }));
     }
   }
   if (!decisions.operator.count) delete decisions.operator.actors;
@@ -1986,6 +1996,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     }];
   });
   listed.sort((a, b) => (EFFECT_ORDER[a.effect] ?? 2) - (EFFECT_ORDER[b.effect] ?? 2));
+  // An open item names the option that settles it only while this gate offers it.
+  for (const item of risks.open) {
+    if (item.option !== undefined && !listed.some(option => option.id === item.option)) delete item.option;
+  }
 
   const stopping = risks.stop.length > 0 && listed.some(option => option.recommended && option.effect === 'stop');
   let reason = null;
@@ -2014,7 +2028,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     kind: CHECKPOINT_KIND.gate,
     node,
     header: headerOf(display, node, closing.id),
-    ask: gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
+    // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
+    ask: partAskOf(display, node, inputsOf(doc).part)
+      ?? gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,
@@ -2398,13 +2414,15 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const sorted = ids => [...ids].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const skipped = id => (entryOf(recorded, id).status === 'skipped'
     ? { id, summary: SKIPPED, fixes: [], decisions: [], risks: [], skipped: true } : null);
-  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean);
+  // A `later` item stands only while its step is still to run.
+  const due = entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) });
+  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean).map(due);
   const lead = closing.find(entry => !entry.skipped) ?? (skippedLeads ? closing[0] : undefined);
   if (!lead) return null;
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
-  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(answered)];
+  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)];
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -2431,6 +2449,20 @@ function distinct(items, textOf = item => itemText(item, true)) {
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * A `later` risk as the gate reads it: itself while the step it names is still
+ * to run, and `open` once that step has finished or been skipped — or is no
+ * step of the run — since nothing settled it and nothing will.
+ */
+function laterWhileAhead(item, recorded) {
+  if (!isPlainObject(item) || item.tag !== 'later') return item;
+  const step = riskOf(item)?.step;
+  const status = step !== undefined && Object.hasOwn(recorded, step) ? entryOf(recorded, step).status ?? 'pending' : null;
+  if (status !== null && status !== 'completed' && status !== 'skipped') return item;
+  const { step: _step, ...rest } = item;
+  return { ...rest, tag: 'open' };
 }
 
 /**
@@ -3373,7 +3405,7 @@ const DRIVEN = {
   held: entry => `${entry.class ? `${classWords(entry.class)}: ` : ''}${entry.question_id} → ${entry.decision}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
   risk: item => {
     const risk = riskOf(item);
-    return risk ? `${risk.tag}: ${riskText(risk)}` : '';
+    return risk ? `${riskTagText(risk)}: ${riskText(risk)}` : '';
   },
   fix: item => {
     const fix = fixOf(item);
@@ -3392,7 +3424,12 @@ const READABLE = {
     return kind ? `${text} (${classWords(kind)})` : text;
   },
   held: entry => `${entry.question ? `${entry.question}: ` : ''}${entry.decision}${entry.class ? ` (${classWords(entry.class)})` : ''}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
-  risk: headlineOf,
+  // A later item says so, or it would read as one waiting on the person.
+  risk: item => {
+    const text = headlineOf(item);
+    const risk = text === '' ? null : riskOf(item);
+    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : text;
+  },
   fix: item => {
     const fix = fixOf(item);
     return fix ? headline(fixText(fix)) : '';
