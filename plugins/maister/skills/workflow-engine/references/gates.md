@@ -506,7 +506,9 @@ link (W3) both complete **before** the write that projects the dashboard and bef
 
 **The `gate-request` verb** derives everything from `--state` — the run directory, the `gates/`
 directory and the frozen graph the node id is checked against. A document sent in place of
-`--node` is `{node, kind, question, context?, options[], the multi-choice flag, run_id?}`; the
+`--node` is `{node, kind, question, context?, options[], the multi-choice flag, run_id?}` — the
+flag read under the question tool's own spelling too, on the request and on each question, with a
+`note:` line, and written under the request's — and the
 verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. It also
 sets each option's `effect` — `continue`, `revise` or `stop` — from the frozen definition, for a
 gate, the closing checkpoint and a node's question set alike, so that a reader of the request finds

@@ -544,8 +544,9 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.17, two minor steps over the published beta, and lists the next and short flags and the handed-in ladder', () => {
-  assert.equal(INTERFACE.interface_version, '2.17');
+test('the file is at interface version 2.18, a minor step for the request key aliases, and lists the next and short flags and the handed-in ladder', () => {
+  assert.equal(INTERFACE.interface_version, '2.18');
+  assert.deepEqual(INTERFACE.gate_request.aliases, { multiSelect: 'multi_select' }, 'a request key read under another spelling is published beside the keys');
   assert.equal(INTERFACE.subagents.handed_in.variable, 'MAISTER_SUBAGENTS');
   const verbs = INTERFACE.engine.verbs;
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');

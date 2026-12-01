@@ -1271,6 +1271,11 @@ async function runGateRequest(flags) {
     for (const reason of skipped.errors) process.stderr.write(`${reason.message}\n`);
     return EXIT.REJECTED;
   }
+  // A key a document sent under the question tool's own spelling is read as
+  // the key a request carries, with a note: no retry for a spelling.
+  const keyed = entryOf(briefing, 'withRequestKeys', VERBS['gate-brief'].module)({ request: input.document });
+  input.document = keyed.request;
+  for (const note of keyed.notes) process.stderr.write(`note: ${note}\n`);
   // Every option says what choosing it does, from the frozen definition: a
   // request built here carries that already, one sent as a document need not.
   input.document = entryOf(briefing, 'withOptionEffects', VERBS['gate-brief'].module)({ state: flags.state, request: input.document });

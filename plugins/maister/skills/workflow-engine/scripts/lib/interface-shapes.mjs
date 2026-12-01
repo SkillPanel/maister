@@ -121,6 +121,28 @@ export const GATE_REQUEST = {
   round: { type: 'integer', required: false },
 };
 
+/**
+ * A key a caller may send under another spelling, by that spelling. The host's
+ * question tool names its multi-choice flag `multiSelect`, so a request or a
+ * question set written by hand arrives carrying it. Read on the way in and
+ * never written: what the engine emits carries the declared key alone.
+ */
+export const REQUEST_ALIASES = { multiSelect: 'multi_select' };
+
+/**
+ * `object` with each aliased key under its declared name, in the same place,
+ * as `{value, renamed}` — `renamed` the aliases read, as written. An alias
+ * sent beside the key it stands for is left as sent, for the caller's own
+ * unknown-key check to name. Anything but a plain object is returned as given.
+ */
+export function canonicalKeys(object) {
+  if (object === null || typeof object !== 'object' || Array.isArray(object)) return { value: object, renamed: [] };
+  const renamed = Object.keys(REQUEST_ALIASES).filter(alias => Object.hasOwn(object, alias) && !Object.hasOwn(object, REQUEST_ALIASES[alias]));
+  if (!renamed.length) return { value: object, renamed };
+  const value = Object.fromEntries(Object.entries(object).map(([key, held]) => [renamed.includes(key) ? REQUEST_ALIASES[key] : key, held]));
+  return { value, renamed };
+}
+
 /** A gate's subject: the one output the gate asks to approve. Its kinds are `SUBJECT_KINDS`. */
 export const CHECKPOINT_SUBJECT = {
   path: text,

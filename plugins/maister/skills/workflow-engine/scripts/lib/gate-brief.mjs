@@ -143,7 +143,7 @@ import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketch
 import { subjectKey, subjectOf } from './gate-subject.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS } from './interface-shapes.mjs';
+import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
@@ -1569,6 +1569,30 @@ export function withOptionEffects({ state, request }) {
     ...(Array.isArray(request.questions)
       ? { questions: request.questions.map(question => (isPlainObject(question) ? { ...question, options: filled(question.options) } : question)) }
       : {}),
+  };
+}
+
+/**
+ * A request sent as a document, with each aliased key (`REQUEST_ALIASES`)
+ * under its declared name — on the request and on each question of its set —
+ * as `{request, notes}`, one note per alias read. Never throws: a document
+ * that is no object is returned as sent, for the request writer to refuse.
+ */
+export function withRequestKeys({ request }) {
+  const top = canonicalKeys(request);
+  const renamed = new Set(top.renamed);
+  let document = top.value;
+  if (isPlainObject(document) && Array.isArray(document.questions)) {
+    const questions = document.questions.map(question => {
+      const each = canonicalKeys(question);
+      for (const alias of each.renamed) renamed.add(alias);
+      return each.value;
+    });
+    if (questions.some((question, index) => question !== document.questions[index])) document = { ...document, questions };
+  }
+  return {
+    request: document,
+    notes: [...renamed].map(alias => `read the request key ${alias} as ${REQUEST_ALIASES[alias]}, the name a request carries it under`),
   };
 }
 
