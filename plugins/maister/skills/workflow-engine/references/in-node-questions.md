@@ -122,8 +122,8 @@ context in its own fields, `why` and the options' descriptions, and the cockpit 
 **Ask only what the run does not know.** A question whose answer earlier phases already
 recorded — visual assets or browser checks for a change the analysis found has no user
 interface — is not asked: say the answer in one line where the question would have been
-("Browser verification: off — this change has no user interface") and record it as the node
-records an answered one.
+("Browser verification: off — this change has no user interface") and record it as a settled
+one, as the sort below says.
 
 **A fact is what no answer would change.** The test is one question: would a different answer
 change what the product does, or who may do it? When it would, the question is a choice, not a
@@ -132,14 +132,14 @@ fact. A question worded "should" is never a fact. A choice is asked, or classed 
 
 **That test sorts every question a step would ask, three ways,** before the first is asked:
 
-- **Settled**, when the answer is no: the code or the project's documents answer it, an earlier
-  answer or decision of the run already covers it, or it is housekeeping that leaves the product
-  as it is whichever way it goes. The step takes the answer, asks nothing, and records one
-  decision on its own summary, `{decision, by: run, rationale, question_id}`: the answer, what
-  settles it (the file, the document, the earlier answer) and the id it would have been asked
-  under. Nothing is settled without that record. The next checkpoint lists it under "Decided by
-  the run"; a person who disagrees sends the step back with a note naming it, and the step, run
-  again, asks it.
+- **Settled**, when the answer is no: the code, a project standard or another of the project's
+  documents answers it, an earlier answer or decision of the run already covers it, or it is
+  housekeeping that leaves the product as it is whichever way it goes. The step takes the
+  answer, asks nothing, and records one decision on its own summary, `{decision, by: run,
+  rationale, question_id}`: the answer, what settles it (the file, the standard, the document,
+  the earlier answer) and the id it would have been asked under. Nothing is settled without that
+  record. The next checkpoint lists it under "Decided by the run"; a person who disagrees sends
+  the step back with a note naming it, and the step, run again, asks it.
 - **A product choice**, when the answer is yes: asked of the step's person, as this reference
   says.
 - **A technical choice**, when it is a choice only in how the thing is built: real alternatives
@@ -148,7 +148,25 @@ fact. A question worded "should" is never a fact. A choice is asked, or classed 
   code lives, the order of a migration. It is asked, marked for the step's technical person (*A
   technical choice*). In doubt between these two it is a product choice.
 
+Test them in that order. A question a project standard or the existing code already decides is
+settled, with the standard or the file as its rationale, before it is weighed as a technical
+choice: only a question nothing decides is a choice of either kind.
+
 Sorting never lowers a class, and never turns a choice into a fact to shorten the list.
+
+**A recommendation settles nothing.** What settles a question is named, and outside the step: a
+file, a standard, a document, an answer. The step's own judgement is none of them — a
+recommendation, whether its own, a delegate's or a report's, a practice no project standard
+states, or the answer that looks obvious. A recommendation is the recommended option of the
+question it belongs to, or a line of the step's `summary`. It is never a `decisions` item: the
+next checkpoint would list it as decided before anybody chose.
+
+**The sort is the same at every ask level.** The run's autonomy ceiling, its policy and its
+driver say who answers a choice and who approves a checkpoint; none of them makes a choice a
+fact. A step settles no more under one ceiling than under another, and reads no ceiling as
+approval already given. What a ceiling lets the run settle, the classing writer settles from
+the set the step sends it (*When the policy classes a question*), never the step with a
+`by: run` item of its own.
 
 **A recommendation never drops or narrows what was asked for.** The task states what done means
 — its description, its acceptance criteria or "done when" lines, the research question — and the
@@ -553,10 +571,13 @@ through the classing write, so no policy settles it.
 **A held item already resolved is not asked about.** Before asking, read the dispatch's ledger
 entry (the umbrella runtime's `ledger` verb, op `query`). When its `closeout.prs` records the
 dispatch's pull request, or its `needs: [permission]` follow-up is `resolved`, what was held has
-happened: record the node `completed` with one decision naming what resolved it, `by: run` —
-`{decision: "Held item resolved: pull request <url> recorded", by: run}`, `<url>` being the `url`
+happened: record the node `completed` with one decision naming what resolved it, `by: run`, its
+`rationale` the ledger entry that shows it —
+`{decision: "Held item resolved: pull request <url> recorded", by: run, rationale: "The
+dispatch's ledger entry records the pull request."}`, `<url>` being the `url`
 of the pull request's `{repo, number, url}` entry, or `{decision: "Held
-item resolved: follow-up <id> resolved by <resolved_by>", by: run}` — and ask nothing. Never
+item resolved: follow-up <id> resolved by <resolved_by>", by: run, rationale: "The dispatch's
+ledger entry records the follow-up as resolved."}` — and ask nothing. Never
 `by: operator`: nobody answered. Otherwise the question is asked exactly as above.
 
 - **In session** it is asked with the question tool, the same question and the same three
@@ -692,9 +713,10 @@ way, `by: operator` (`references/gates.md` § *Before every gate*). `by: operato
 answer a person gave and nothing else. A pick the question tool returned with no person's
 answer behind it — Copilot CLI's autopilot, or a skipped, declined or failed question — is
 recorded `{by: run, actor: {kind: host, id: copilot}}`, and an approval-class one is refused. A
-question the run settles without asking anybody —
-under any permission mode, and under a driver that asks nobody — is `{decision, by: run,
-rationale}`, never written in the answer shape. Under a `cockpit` or `dispatch` driver the
+question the run settles without asking anybody — a fact by the sort (*A fact is what no answer
+would change*), or one the classing writer settled — is `{decision, by: run, rationale}` under
+any permission mode and any driver, never written in the answer shape. A choice nobody could be
+asked takes its default `by: default`, never `by: run`. Under a `cockpit` or `dispatch` driver the
 writer credits an operator-shaped item with no name, `via` or `actor` to the run, unless it is an
 answer the writer folded from a recorded answer block or one it already holds, sent again. An answer's
 `actor.kind` names who acted — `person`, or `coordinator` for the cockpit's coordinator answering
@@ -802,6 +824,9 @@ be asked:
 | asked | above the autonomy ceiling, and somebody can be asked | the triage under `asked_triage`, then on the answer; the id is printed under `ask:` | asks it, as the sections above say |
 | defaulted | above it, nobody can be asked; a consult-class one is marked advice not obtained | `by: default`, with the triage | takes it |
 | held | an approval-class question nobody can be asked | `by: default`, its triage `held: true`; with nothing recommended, no choice: `decision: "No choice yet — needs your decision"`, `no_choice: true` | goes on provisionally with it, or without one |
+
+These are the writer's outcomes, for the questions a node sends it. The node's own sort is the
+same under every ceiling (*A fact is what no answer would change*).
 
 A class shown to a person reads in words, never as its id: `decide-alone` is "the run decides it
 alone", `record` "recorded for you", `consult` "needs advice", `approve` "needs your approval".

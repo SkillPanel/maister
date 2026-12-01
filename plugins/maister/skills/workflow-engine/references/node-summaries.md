@@ -15,7 +15,7 @@ node_summaries:
   <node>:
     headline: null       # one sentence (≤ 220 chars) for the stretch a gate closes; on the node the gate needs; a gate shows it as Done
     summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
-    decisions: []        # [{decision, by, rationale?}] — by: run | audit | default | operator
+    decisions: []        # [{decision, by, rationale?, question_id?}] — by: run | audit | default | operator; a by: run item always carries its rationale
     fixes_applied: []    # [{finding, change}] — what the phase fixed without asking
     risks: []            # [{risk, tag, change?}] — tag: open | tradeoff | followup | stop | resolved
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
@@ -28,14 +28,26 @@ Empty lists are fine when a step produced none.
 
 ## Who settled a decision
 
-**Who settled a decision** is its `by`: `run` for what the phase itself decided, `audit` for what
-a spec audit or the verification reviews settled, `default` for a question a driven run did not
-ask (`references/in-node-questions.md` § *When nobody can be asked*), and `operator` for a
-person's answer — recorded with the question it answered, never credited to anyone else; the
+**Who settled a decision** is its `by`: `run` for what the phase settled without asking, `audit`
+for what a spec audit or the verification reviews settled, `default` for a question a driven run
+did not ask (`references/in-node-questions.md` § *When nobody can be asked*), and `operator` for
+a person's answer — recorded with the question it answered, never credited to anyone else; the
 writer stamps who answered (`answered_by`, `via`). A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
 recorded stays there, never restated.
+
+**The run settles only what the sort settles** (`references/in-node-questions.md`, *A fact is
+what no answer would change*): a `by: run` item is a fact or housekeeping, and its `rationale`
+names what settles it — the file, the standard, the document, the earlier answer, or why the
+product is the same either way — beside the `question_id` it would have been asked under, on a
+step that asks. Three things are never one:
+
+- **A recommendation, a finding, or a statement of what the phase did.** Each belongs in
+  `summary`.
+- **A choice of what the product does or who may do it.** It is asked.
+- **A choice the phase made where it could not ask.** It is an `open` risk, its `change` the
+  other way to go, so the checkpoint offers it.
 
 **A fix is not a decision.** What a phase changed without asking — a verification fix, a
 spec-audit fix, a trim to a guide — goes in `fixes_applied`, each as `{finding, change}`: what
@@ -64,6 +76,11 @@ Open Questions / Risks blocks — never re-summarized or shortened. The contract
 length at the source; compressing them again strips the meaning the operator needs. A risk
 written as `<risk> → <what would change>` becomes an `open` risk whose `change` is the part after
 the `→`.
+
+**Only a decision is lifted as one.** A Key Decisions line goes into `decisions` when it is one
+by § *Who settled a decision*, the part after its dash as the item's `rationale`. A
+recommendation or a conclusion written there goes in `summary` instead, and a choice nobody has
+made yet becomes an `open` risk.
 
 ## In the reader's words
 

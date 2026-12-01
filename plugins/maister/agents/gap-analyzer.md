@@ -264,7 +264,7 @@ When `missing_touchpoints` is non-empty:
 
 The orchestrator asks the user about ALL items in `decisions_needed.critical` and `decisions_needed.important`, so write each with the context the question needs — what was found, the options and the recommended one with its reason — and with no file path, command or way to answer in an issue or an option unless the file is itself what is decided (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A question says what is decided*). If an issue matters, put it in one of those arrays.
 
-Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each item before it goes in: a fact the analysis found is stated in the report with what settles it, not asked, and a choice is never written up as a fact. An item whose every option builds the same product, none changing what it does or who may do it, is a technical choice: give it `addressee: technical` beside its `id`, for the orchestrator to copy onto its question, and in doubt leave the key off.
+Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each item before it goes in, in the order that reference gives. An item the code, a project standard or another of the project's documents already decides is settled, never asked and never marked technical: state it in the report with what settles it, and return it under `settled` with the `id` it would have been asked under, for the orchestrator to record. A choice is never written up as a fact, and your own recommendation settles nothing. Of the choices that are left, an item whose every option builds the same product, none changing what it does or who may do it, is a technical choice: give it `addressee: technical` beside its `id`, for the orchestrator to copy onto its question, and in doubt leave the key off.
 
 **If completeness_score < 100%, there MUST be items in decisions_needed.**
 
@@ -281,8 +281,8 @@ Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/
 [3-5 lines max — what the gap is and what the analysis concluded. Conclusions, not process.]
 
 ## Key Decisions
-- [analysis conclusion that shapes the workflow, e.g. characteristic detection rationale] — [one-line rationale]
-[Omit section entirely when none — decisions awaiting the user belong in "Issues Requiring Decisions" below, not here]
+- [what the analysis settled, e.g. a task characteristic it detected, or a question the code or a project standard decides] — [what settles it]
+[Omit section entirely when none — a recommendation goes in the TL;DR, and decisions awaiting the user belong in "Issues Requiring Decisions" below, not here]
 
 ## Open Questions / Risks
 - [risk the user should know about]
@@ -433,11 +433,17 @@ decisions_needed:
       recommendation: "Expand scope"
       rationale: "Unusable without input mechanism"
   important:
-    - id: "ui-pattern"
-      issue: "Multiple form patterns in codebase"
-      options: ["Modal", "Inline"]
-      default: "Modal"
-      rationale: "Matches similar features"
+    - id: "empty-list"
+      issue: "Nothing says what a user with no entries sees"
+      options: ["A prompt to add the first entry", "An empty table"]
+      default: "A prompt to add the first entry"
+      rationale: "A new user lands on this screen first"
+
+# What the code, a standard or a project document already decides (always; [] when none)
+settled:
+  - id: "error-reporting"
+    decision: "A refused request reaches the one handler at the boundary"
+    rationale: "The error-handling standard requires it (standards/global/error-handling.md)"
 
 scope_expansion_recommended: true | false
 critical_issues: ["issue 1", "issue 2"]

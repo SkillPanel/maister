@@ -257,8 +257,8 @@ Combine relevant elements from above frameworks based on research objectives.
 [3-5 lines max — what the research concluded and recommends. Conclusions, not process.]
 
 ## Key Decisions
-- [conclusion/recommendation that shapes next steps] — [one-line rationale]
-[Omit section entirely when none]
+- [what the synthesis settled, e.g. a conflict between sources resolved or a source set aside] — [what settles it]
+[Omit section entirely when none — a recommendation goes in the TL;DR and the report's recommendations, never here]
 
 ## Open Questions / Risks
 - [unresolved question or low-confidence area the user should know about — one that waits on a choice is written to the reader ("you have not yet chosen…"), never naming a role as the one who decides]

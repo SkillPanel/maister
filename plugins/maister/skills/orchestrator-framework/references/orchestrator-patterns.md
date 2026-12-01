@@ -54,6 +54,7 @@ Workflow artifacts accumulate deep detail for subagent context — but the human
 - Omit `Key Decisions` / `Open Questions / Risks` sections entirely when empty — never write "None".
 - Full detail follows below the block, unchanged. The block is a lens, not a replacement.
 - A reviewer's own grading notes (why it rated a finding medium) belong in the body, not in Key Decisions.
+- Key Decisions holds only what the writer settled, each with what settles it as its rationale: a file, a project standard, a document, an earlier answer. A recommendation or a conclusion goes in the TL;DR and the body, and a choice that waits on a person under Open Questions / Risks: the block is lifted as decisions of the run, so a recommendation written there would read as decided.
 - Applies to every artifact-writing subagent and skill. Orchestrators MUST include the contract in every artifact-writing prompt (the `summary contract:` line of `run-context`).
 - The step that ran the writer lifts the block into its `node_summaries` entry as the workflow engine's `references/node-summaries.md` says. What each risk tag means is its § *What a risk is*, and each decision's `by` its § *Who settled a decision*.
 

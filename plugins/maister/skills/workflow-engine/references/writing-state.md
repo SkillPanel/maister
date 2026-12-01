@@ -222,7 +222,10 @@ line when a patch sends it. It is the one fact a node reads before it asks
 (`references/in-node-questions.md` § *When the policy classes a question*).
 
 **It records the run's autonomy ceiling** as `orchestrator.options.ceiling` when the patch
-carries one: `approve` < `advice` < `decide`, an unknown value reading as `approve`. A child
+carries one: `approve` < `advice` < `decide`, an unknown value reading as `approve`. A level
+says how much the classing write may settle, least at `approve`, where a person approves every
+choice; it says nothing to a step's own sort, which is the same at each
+(`references/in-node-questions.md`, *A fact is what no answer would change*). A child
 run's freeze records the narrower of its parent's effective ceiling and its own
 (`references/sub-runs.md` § *Walk two — a cockpit or dispatch driver, freeze, print, end the turn*). After the freeze it may narrow, never widen: a later write naming a wider level,
 or removing a recorded one, is dropped with a `note:` line, and the rest of the patch lands.
