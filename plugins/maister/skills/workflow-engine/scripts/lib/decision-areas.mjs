@@ -17,13 +17,13 @@
  *
  *     version   the bare number 1
  *     source    {path, sha256}: the markdown, task-relative, and its bytes' SHA-256
- *     areas     [{id, area, question, why, depends_on?, visual?, recommendation, alternatives}]
+ *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, recommendation, alternatives}]
  *               alternatives: [{id, title, description, pros, cons, key_pro, key_con}]
  *               recommendation: {alternative, reason} or null
  *
  * Keys are closed at every level. A file is judged whole and refused with its
  * first fault, `<reason> at <dotted.path>` (the root as `(root)`), the reason
- * one of `FAULT`'s sixteen. No area is ever rendered from a refused file.
+ * one of `FAULT`'s. No area is ever rendered from a refused file.
  *
  * The codes `loadAreas` returns, as `<code>:<task-relative path>[:<detail>]`:
  *
@@ -164,7 +164,7 @@ const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 const ROOT_KEYS = { required: ['version', 'source', 'areas'], optional: [] };
 const SOURCE_KEYS = { required: ['path', 'sha256'], optional: [] };
-const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'addressee'] };
+const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee'] };
 const ALTERNATIVE_KEYS = { required: ['id', 'title', 'description', 'pros', 'cons', 'key_pro', 'key_con'], optional: [] };
 const RECOMMENDATION_KEYS = { required: ['alternative', 'reason'], optional: [] };
 
@@ -284,6 +284,8 @@ function checkArea(area, at, ids) {
     });
   }
   if (has(area, 'visual') && typeof area.visual !== 'boolean') throw new Fault(FAULT.wrongType, `${at}.visual`);
+  // The screen the area's alternatives change, by the name the product shows, or `new`: data for whoever draws them, never rendered here.
+  if (has(area, 'screen')) line(area.screen, `${at}.screen`);
   // Who the area is for when that is not the step's person: one of the question addressees, or left out.
   if (has(area, 'addressee') && !QUESTION_ADDRESSEES.includes(area.addressee)) throw new Fault(FAULT.wrongType, `${at}.addressee`);
   list(area.alternatives, `${at}.alternatives`);
