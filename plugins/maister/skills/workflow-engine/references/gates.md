@@ -216,10 +216,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`gate-brief-nothing-held`**: `--node=held-approval`, and nothing is held for approval. Nothing
   was written. Publish the close-out when the run is dispatched, write the closing patch and run
   `run-complete`.
-- **`gate-brief-no-graph`**: nothing says what the gate closes and no node before it carries a
-  summary. Either its needs name no step — a checkpoint asked before any step it closes — or the
-  definition cannot be read and the freeze recorded no needs; the message names which. No write
-  fixes the brief. Ask the gate with its `ask:` alone and its own
+- **`gate-brief-no-graph`**: the definition cannot be read, so the gate has no options to offer,
+  and no node before it carries a summary. No write fixes the brief. Ask the gate with its `ask:` alone and its own
   options — in session the question is the `ask:` word for word; driven, the request's `question` is
   the `ask:` and it carries no `context` — and say nothing about the refusal: its code, its message
   and the missing summary never appear in anything the person reads. The run keeps it instead:
@@ -244,6 +242,18 @@ is still open. A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.
+
+**A checkpoint that closes no step is briefed like any other.** Its needs name none — the gate a
+run opens with — and nothing before it recorded a summary, so its *Done* line says there is
+nothing to report yet. Everything else is a gate's own: the options with what each does, *Next*,
+and a recommended continue whose reason says nothing has run yet.
+
+**Every checkpoint says what it recommends and why.** `recommended` is `{option, reason}` on every
+checkpoint the verb builds, the reason one line: the closing step's own when its `recommends`
+named the option — that reason also rides on the option, as `reason` — else generated from what
+is open and where the option leads. The request marks that option alone. The one checkpoint
+that marks none is the one that withholds its continue (*`recommends`*, above), and it carries
+the reason why.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance each continue

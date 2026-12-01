@@ -9,12 +9,12 @@ import { OPTION_EFFECTS } from '../../plugins/maister/skills/workflow-engine/scr
 
 // Every option of a driven request says what choosing it does: `continue`,
 // `revise` or `stop`. A request the engine builds carries that from its
-// builders. A request a session composes and sends as a document — the one
-// gate no brief renders for, a checkpoint asked before any step — carries only
-// the ids it knows, so `gate-request` sets each option's effect from the
-// frozen definition before the request is written. Pinned here: what lands in
-// the request file, for a gate with no step behind it, a gate with a revise, a
-// gate asked again for a revise's note and a node's question set.
+// builders — the request of a checkpoint asked before any step included. A
+// request a session sends as a document carries only what it wrote, so
+// `gate-request` sets each option's effect from the frozen definition before
+// the request is written. Pinned here: what lands in the request file, for a
+// gate with no step behind it, a gate with a revise, a gate asked again for a
+// revise's note and a node's question set.
 //
 // The request writer is not part of this edition: `suspendingEngine` puts a
 // stand-in in a scratch copy that writes the document it is handed.
@@ -99,13 +99,26 @@ function sent(engine, run, document) {
   return landedRequest(run, document.node);
 }
 
-test('gate-request: a request composed for a checkpoint asked before any step lands with each option\'s effect', t => {
+test('gate-request: a checkpoint asked before any step lands in one call, with its effects, one recommended option and a reason', t => {
   const engine = suspendingEngine(t);
   const run = atStart(t);
-  const brief = runScript(engine, ['gate-brief', `--state=${run.state}`, '--node=start', '--request']);
-  assert.equal(brief.code, 1);
-  assert.match(brief.stderr, /^gate-brief-no-graph: this gate closes no step/, 'no brief renders for it, so the session composes its request');
+  const result = runScript(engine, ['gate-request', `--state=${run.state}`, '--node=start']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /gate-brief-no-graph/);
 
+  const landed = landedRequest(run, 'start');
+  assert.equal(landed.question, 'Dispatch the plan?');
+  assert.deepEqual(landed.options.map(({ id, effect, recommended }) => ({ id, effect, recommended })), [
+    { id: 'dispatch', effect: 'continue', recommended: true },
+    { id: 'cancel', effect: 'stop', recommended: undefined },
+  ]);
+  assert.deepEqual(landed.context.checkpoint.recommended, { option: 'dispatch', reason: 'nothing has run yet, so nothing stands against plan' });
+  assert.match(landed.context.summary, / · Next: Plan · Recommended: dispatch · /);
+});
+
+test('gate-request: a request sent as a document for that checkpoint still lands with each option\'s effect', t => {
+  const engine = suspendingEngine(t);
+  const run = atStart(t);
   const landed = sent(engine, run, {
     node: 'start',
     kind: 'gate',

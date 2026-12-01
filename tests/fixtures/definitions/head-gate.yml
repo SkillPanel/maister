@@ -1,7 +1,7 @@
 # A checkpoint asked before any step: `start` needs nothing, so no step's
-# summary stands behind it and a driven session composes its request from the
-# ask and the option ids alone. `plan` runs once it is continued, and `sign-off`
-# closes with a revise of its own.
+# summary stands behind it and its brief is built from an empty stretch.
+# `plan` runs once it is continued, and `sign-off` closes with a revise of its
+# own.
 name: head-gate
 version: 1
 description: "Asks before it starts, plans, then asks again."
