@@ -109,9 +109,9 @@ reviewers' shared contract is
    the default branch and `HEAD`. Any other refusal: say so in the report and run the cycle
    without a brief. **Every reviewer prompt carries `review_brief: <the printed path>`.**
 3. **Cycle entry write.** `verification_context` with `cycle` and `snapshot` copied from the
-   brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `attempt` (the
-   node's `attempt` in `workflow.nodes`, 1 when unset), `last_status: null`,
-   `issues_found: []` and `suite_run: not_run`. This clears the previous cycle's picture so the
+   brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `last_status: null`,
+   `issues_found: []` and `suite_run: not_run`. Never send `attempt`: the write records the
+   attempt the node is on beside `node`. This clears the previous cycle's picture so the
    dashboard never shows a pre-fix verdict, or a suite run of an earlier cycle, as current. `verification_context` merges key by key: this write never touches
    `fixes_applied`, `decisions_made` or `reverify_count`, but for the `reverify_count: 0` of a
    fresh start that carries a note (§ *Where to start*).

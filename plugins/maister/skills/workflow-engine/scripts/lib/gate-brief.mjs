@@ -1111,8 +1111,8 @@ const SKETCH_JOIN = '; ';
  * areas' order, each labelled `<area>: <alternative>`:
  *
  * - an area with a choice (`chosen_approach` on the step's `decision_areas`,
- *   the area matched by id or name, the alternative by id or title) names that
- *   alternative's sketch;
+ *   read by `recordedAreas`, the area matched by id or name, the alternative
+ *   by id or title) names that alternative's sketch;
  * - a choice outside the area's list is an approach asked for midway: the
  *   page drawn for it, found by the slug the run's context block records under
  *   `midway_options`, the latest one drawn for the area;
@@ -1126,7 +1126,6 @@ const SKETCH_JOIN = '; ';
  */
 function chosenSketches(doc, runDir, ids, byId) {
   const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
-  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   for (const id of ids) {
     const asking = byId.get(id);
     const producer = areasProducer(asking);
@@ -1135,8 +1134,8 @@ function chosenSketches(doc, runDir, ids, byId) {
     const declared = byId.get(producer)?.outputs?.artifacts;
     const areasFile = isPlainObject(declared) ? declared.decision_areas : undefined;
     if (typeof areasFile !== 'string' || areasFile.includes('${') || !relativePath(areasFile)) continue;
-    const recordedAreas = isPlainObject(summaries[id]) && Array.isArray(summaries[id].decision_areas) ? summaries[id].decision_areas.filter(isPlainObject) : [];
-    if (!recordedAreas.length) continue;
+    const recorded = recordedAreas(doc, id);
+    if (!recorded.length) continue;
     const sources = Object.entries(declared).filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string').map(([, value]) => value.split(/[\\/]/).join('/'));
     const { areas } = loadAreas({ file: path.join(runDir, ...areasFile.split(/[\\/]/)), taskDir: runDir, sources });
     if (!areas) continue;
@@ -1148,7 +1147,7 @@ function chosenSketches(doc, runDir, ids, byId) {
       .filter(each => isPlainObject(each) && typeof each.slug === 'string');
     const pages = [];
     for (const area of areas) {
-      const entry = recordedAreas.find(each => same(each.area, area.id) || same(each.area, area.area));
+      const entry = recorded.find(each => same(each.area, area.id) || same(each.area, area.area));
       const chosen = typeof entry?.chosen_approach === 'string' && entry.chosen_approach.trim() !== '' ? entry.chosen_approach.trim() : null;
       const drawn = held.pagesOf(area).map(page => ({ ...page, label: `${area.area}: ${page.title}` }));
       const alternative = chosen === null ? null : area.alternatives.find(each => same(each.id, chosen) || same(each.title, chosen)) ?? null;
@@ -1172,6 +1171,18 @@ function chosenSketches(doc, runDir, ids, byId) {
     return { folder, entries };
   }
   return null;
+}
+
+/**
+ * The `decision_areas` the step `id` recorded, a list of maps, empty with
+ * none: from its summary, where a step records them, else from its node
+ * entry, where a run whose guide named that place holds them.
+ */
+function recordedAreas(doc, id) {
+  const held = from => (isPlainObject(from) && Object.hasOwn(from, id) && isPlainObject(from[id]) && Array.isArray(from[id].decision_areas)
+    ? from[id].decision_areas.filter(isPlainObject) : []);
+  const summarised = held(doc.node_summaries);
+  return summarised.length ? summarised : held(doc.workflow?.nodes);
 }
 
 /**
