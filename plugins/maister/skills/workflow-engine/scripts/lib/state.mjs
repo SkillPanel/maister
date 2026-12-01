@@ -1495,7 +1495,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // Each answered gate's labels as the person was asked them, read from the
   // run before the patch lands: the answer is recorded under the one it chose.
   const shown = shownLabels(doc, answering, runDir);
-  if (patch.nodes) applyNodes(doc, patch.nodes, now, changed, ignored, graphOf, undeclared, regress);
+  if (patch.nodes) applyNodes(doc, patch.nodes, now, changed, ignored, graphOf, undeclared, regress, notes);
   if (regress !== null) clearClassed(doc, regress, changed);
   if (patch.nodes) warnSkippedAsked(patch.nodes, graphOf, writeWarnings, () => outstandingHeld(typedOf(doc)).length > 0);
   if ((patch.nodes || freezing) && markStarted(doc, patch, changed, freezing)) intended.add('task');
@@ -2467,7 +2467,7 @@ function sameValue(a, b) {
  * every run; the third needs the definition, so it holds only while the frozen
  * block still proves against it (`frozenGraphOf`).
  */
-function applyNodes(doc, nodes, now, changed, ignored, graphOf, undeclared, regress = null) {
+function applyNodes(doc, nodes, now, changed, ignored, graphOf, undeclared, regress = null, notes = []) {
   if (!isPlainObject(nodes)) throw new Refusal('state-patch-invalid', 'the nodes patch must be an object');
   const region = doc.nodesRegion();
   if (!region) {
@@ -2549,9 +2549,31 @@ function applyNodes(doc, nodes, now, changed, ignored, graphOf, undeclared, regr
       delete supplied.dir;
     }
     const merged = resetting ? reset(before) : stamp(id, supplied, before, now, ignored);
+    // Stamped as the `running` it was sent as, so a node started by this very
+    // write keeps its start; then recorded as what its link means.
+    if (!resetting && linkedRunning(merged, before)) {
+      merged.status = 'waiting';
+      notes.push(`recorded workflow.nodes.${id} as waiting, not running: it carries its sub-run's task_path and run_id, and a node linked to its sub-run waits on it`);
+    }
     doc.setNode(id, serializeNode(id, merged, supplied, now));
     changed.push(`workflow.nodes.${id}`);
   }
+}
+
+/**
+ * Whether this write would leave a sub-run node `running` with its link in
+ * place, judged on the entry as merged. The hand-off records the link and `waiting` in one write (sub-runs
+ * reference, W3), and every reader of a parent takes `waiting` for "held on its
+ * child"; a link written by hand beside `running` — or alone, onto the
+ * `running` its start left — reads as a step still at work, so nothing holds
+ * the parent and nothing releases it. The writer records what the link means.
+ * A node that carries `dir:` hands its work to another repository and links
+ * no child, so it is left as sent.
+ */
+function linkedRunning(merged, before) {
+  if (before.kind !== 'workflow' || dirOf(before) || merged.status !== 'running') return false;
+  const { values } = merged;
+  return isPlainObject(values) && RESERVED_VALUES.every(key => typeof values[key] === 'string' && values[key] !== '');
 }
 
 /**
