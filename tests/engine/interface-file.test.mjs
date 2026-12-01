@@ -550,6 +550,9 @@ test('the file is at interface version 2.18, one minor step over the published b
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
   assert.equal(INTERFACE.mockup_studio.grounding.schema_version, 1, 'the additions raise no schema version');
+  const screen = INTERFACE.mockup_studio.manifest.screens.items.keys;
+  assert.deepEqual([screen.existing, screen.base], [{ required: false, type: 'string' }, { required: false, type: 'string' }], 'a screen may name the screen it changes and its reference');
+  assert.equal(INTERFACE.mockup_studio.layout.versions.files.base, 'versions/<version>/base/<reference>.html');
   assert.equal(INTERFACE.subagents.handed_in.variable, 'MAISTER_SUBAGENTS');
   const verbs = INTERFACE.engine.verbs;
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');

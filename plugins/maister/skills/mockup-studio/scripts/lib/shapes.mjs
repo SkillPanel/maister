@@ -161,6 +161,7 @@ export const LAYOUT = {
       prototype: 'versions/<version>/prototype.html',
       mockups_json: 'versions/<version>/.mockups.json',
       scope: 'versions/<version>/scope.md',
+      base: 'versions/<version>/base/<reference>.html',
     },
     transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
   },
@@ -196,13 +197,20 @@ export const VERSIONS_INDEX_KEYS = {
   bookmarked: optionalText,
 };
 
-/** One screen of a version's manifest. */
+/**
+ * One screen of a version's manifest. `existing` names the product's screen it
+ * changes, and `base` the grounding pack's reference it was built from, whose
+ * page the version keeps at `base/<base>.html`; a screen with `existing` and
+ * no `base` was drawn without the current screen.
+ */
 const MANIFEST_SCREEN = {
   slug: text,
   title: text,
   changed: flag,
   live: optionalText,
   behaviour: strings(false),
+  existing: optionalText,
+  base: optionalText,
 };
 
 /** One section of a written version: its slug, its heading, how many items it holds and how many carry each mark. */
@@ -284,10 +292,16 @@ export const GROUNDING_KEYS = {
 // tool, a script reads and deletes them, and no reader outside the skill sees
 // them. They are declared here so the scripts check them against one shape.
 
-/** One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh. */
+/**
+ * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
+ * A screen that changes a screen the product has names it in `existing` and
+ * the reference it started from in `base`; a new screen carries neither.
+ */
 const TURN_SCREEN = {
   slug: optionalText,
   title: text,
+  existing: optionalText,
+  base: optionalText,
   html: optionalText,
   css: optionalText,
   annotations: { type: 'array', required: false },

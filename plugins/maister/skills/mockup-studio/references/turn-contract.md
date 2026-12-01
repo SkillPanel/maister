@@ -23,6 +23,7 @@ Under `<task_path>/<output_subdir>/`:
 | `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
 | `versions/vNNN/prototype.html` | the model | the working page (prototype fidelity, kept after a refusal too) |
 | `versions/vNNN/.mockups.json` | `finish` | the version's screen sources, in the flat manifest's shape (html; never for a written version) |
+| `versions/vNNN/base/<reference>.html` | `finish` | the grounding pack's reference page a screen was built from, copied as it was when the screen was drawn |
 | `versions/vNNN/.turn.json` | the model | the turn's input; deleted when `finish` publishes |
 | `versions/vNNN/.frames.json` | `frames.mjs` | the exported scenes; deleted when `finish` publishes |
 | `<slug>.html`, `.mockups.json` | `finish` | the flat latest view (html) |
@@ -81,10 +82,20 @@ reached through `..`.
 | `notes` | no | the lines the person reads |
 | `prototype` | no | `prototype.html` when the turn wrote one |
 
-A screen is `{slug?, title, html?, css?, annotations?, description?, behaviour?, components?}`:
-`annotations` a list of `{selector, note}`, `behaviour` a list of lines, `components` a list of
-`{id, description}` that become component rows. A screen with no `slug` takes `against`'s slug for
-the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
+A screen is `{slug?, title, existing?, base?, html?, css?, annotations?, description?, behaviour?,
+components?}`: `annotations` a list of `{selector, note}`, `behaviour` a list of lines, `components`
+a list of `{id, description}` that become component rows. A screen with no `slug` takes `against`'s
+slug for the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
+
+**A screen that changes an existing screen** names it in `existing`, by the name the product shows,
+and names in `base` the slug of the grounding pack's reference it was built from, one `begin`
+printed. A new screen carries neither. `finish --pack=<pack>` holds a sent screen's `base` to a
+reference the pack records with its page, and copies that page into the version, on a preview too;
+a carried screen keeps its `existing`, its `base` and the copy `against` holds. A version holding a
+screen with `existing` and no `base` records the degraded reason `reference-missing`, whatever
+`degraded` says. When `degraded` does not say it, `finish` also prints
+`warnings: [{code: "base-missing", screens: [<slug>, …]}]` beside its result, naming the sent ones,
+on a preview and on publishing; the warning is printed only, never written to a file.
 
 **How the screens resolve.** `against`'s screens, when it has the same format, minus `drop`, with
 each sent screen replacing the one of the same slug or adding a new one; across formats, exactly the
@@ -192,7 +203,7 @@ written by `finish` alone.
 | `format` | string | yes | `html`, `ascii` or `scope` |
 | `fidelity` | string | yes | `sketch` or `prototype`; always `sketch` for a written version |
 | `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
-| `screens` | list | yes | `{slug, title, changed, live?, behaviour?}`; `live` is `prototype.html#<slug>`; empty for a written version |
+| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?}`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |
@@ -242,7 +253,7 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `version-unknown` | `finish` | No such version folder: `begin` was not run, or a different id was passed. Run `begin` and finish the id it prints |
 | `version-published` | `finish` | That version is already in the index, so it was published before. Nothing was written; begin a new version for further changes |
 | `turn-file-missing` | `finish` | `.turn.json` is not in the version folder — or, for prototype fidelity, `.frames.json`, for ascii, `ascii-mockups.md`, or for a written turn, `scope.md`. Nothing was written; write the missing file (run the export, or dispatch the ASCII agent) and finish again |
-| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for sketch or ascii, or builds on a version that is not published. Nothing was written and the file is kept; correct it as the message says and finish again |
+| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for sketch or ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). Nothing was written and the file is kept; correct it as the message says and finish again |
 | `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope` is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again |
 | `screens-empty` | `finish` | Carry-over, `drop` and the sent screens leave nothing. Nothing was written; send at least one screen, or drop fewer, and finish again |
 | `scope-empty` | `finish` | The written scope holds no item other than `[removed]` ones. Nothing was written and the input is kept; add at least one item to a `##` section, and finish again |

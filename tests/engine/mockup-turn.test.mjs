@@ -1154,3 +1154,261 @@ test('a written page escapes HTML in headings, items, was lines and prose', t =>
   assert.doesNotMatch(marked, /<u>new|<i>one/);
   assert.match(marked, /was: Item &lt;i&gt;one&lt;\/i&gt;/);
 });
+
+// ---------------------------------------------------------------------------
+// A screen that changes an existing screen starts from the pack's reference of it
+// ---------------------------------------------------------------------------
+
+const referenceText = title => `<!doctype html><title>${title}</title><main>${title}, as it is</main>\n`;
+
+/** Seal a grounding pack in the project with one reference page per `[slug, title]`; returns the pack folder. */
+function packWith(where, references) {
+  const pack = path.join(where.root, '.maister', 'docs', 'design-context');
+  fs.mkdirSync(path.join(pack, 'reference'), { recursive: true });
+  fs.mkdirSync(path.join(where.root, 'src'), { recursive: true });
+  for (const [slug, title] of references) {
+    fs.writeFileSync(path.join(where.root, 'src', `${slug}.html`), `<main>${title}</main>\n`);
+    fs.writeFileSync(path.join(pack, 'reference', `${slug}.html`), referenceText(title));
+  }
+  fs.writeFileSync(path.join(pack, '.sources.json'), JSON.stringify({
+    sources: [],
+    images: [],
+    references: references.map(([slug, title]) => ({ slug, title, sources: [`src/${slug}.html`] })),
+  }));
+  const sealed = ground(where, pack, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  return pack;
+}
+
+/** One pack verb, run from the project root. */
+function ground(where, pack, verbName, extra = []) {
+  const result = run(TURN, [verbName, `--pack=${pack}`, `--root=${where.root}`, ...extra], undefined, {}, where.root);
+  let json = null;
+  try {
+    json = JSON.parse(result.stdout);
+  } catch {
+    // no JSON: asserted by the test
+  }
+  return { ...result, json };
+}
+
+const OUTCOMES = [['new-outcome', 'New outcome'], ['outcome-page', 'The outcome page']];
+
+test('begin lists the pack references the turn\'s existing screens match, the names that match none, and the base of a screen it builds on', async t => {
+  const where = project(t);
+  const pack = packWith(where, OUTCOMES);
+  const page = slug => path.join(pack, 'reference', `${slug}.html`);
+
+  await t.test('the references the names match, each with its page and the names it is for', () => {
+    const started = turn(where, 'begin', [`--pack=${pack}`, '--existing=New outcome, Billing ,outcome-page,src/outcome-page.html']);
+    assert.equal(started.code, 0, started.stdout + started.stderr);
+    assert.deepEqual(started.json.references, [
+      { slug: 'new-outcome', title: 'New outcome', file: page('new-outcome'), for: ['New outcome'] },
+      { slug: 'outcome-page', title: 'The outcome page', file: page('outcome-page'), for: ['outcome-page', 'src/outcome-page.html'] },
+    ]);
+    assert.deepEqual(started.json.unreferenced, ['Billing']);
+    assert.ok(fs.statSync(started.json.references[0].file).isFile());
+    writeTurn(started.json.version_dir, { screens: [
+      { slug: 'goal-inline', title: 'Goal inline', existing: 'The outcome page', base: 'outcome-page', html: '<p>goal</p>' },
+      { slug: 'who', title: 'Who this is for', html: '<p>who</p>' },
+    ] });
+    assert.equal(turn(where, 'finish', [`--version=${started.json.version}`, `--pack=${pack}`]).code, 0);
+  });
+
+  await t.test('a turn on that version gets each screen\'s existing screen and base, and the reference a screen was built from', () => {
+    const next = turn(where, 'begin', [`--pack=${pack}`]);
+    assert.deepEqual(next.json.screens, [
+      { slug: 'goal-inline', title: 'Goal inline', existing: 'The outcome page', base: 'outcome-page' },
+      { slug: 'who', title: 'Who this is for' },
+    ]);
+    assert.deepEqual(next.json.references, [{ slug: 'outcome-page', title: 'The outcome page', file: page('outcome-page'), for: [] }]);
+    assert.deepEqual(next.json.unreferenced, []);
+  });
+
+  await t.test('with no pack, a missing one or one that cannot be read, begin lists none and never refuses', () => {
+    const none = { references: [], unreferenced: ['New outcome'] };
+    const listed = args => {
+      const started = turn(where, 'begin', args);
+      assert.equal(started.code, 0, started.stdout + started.stderr);
+      return { references: started.json.references, unreferenced: started.json.unreferenced };
+    };
+    assert.deepEqual(listed(['--existing=New outcome']), none);
+    assert.deepEqual(listed([`--pack=${path.join(where.root, 'no-pack')}`, '--existing=New outcome']), none);
+    assert.deepEqual(listed([]), { references: [], unreferenced: [] });
+    fs.writeFileSync(path.join(pack, 'grounding.json'), '{"schema_version": 1');
+    assert.deepEqual(listed([`--pack=${pack}`, '--existing=New outcome']), none);
+  });
+});
+
+test('finish warns on a screen that changes an existing screen and names no base, and the version records reference-missing', async t => {
+  const where = project(t);
+  const record = path.join(where.root, '.maister', 'tasks', 'mockup-studio', 'run', 'turn-result.json');
+  fs.mkdirSync(path.dirname(record), { recursive: true });
+  const started = turn(where, 'begin');
+  writeTurn(started.json.version_dir, { screens: [
+    { slug: 'goal', title: 'Goal on the form', existing: 'New outcome', html: '<p>goal</p>' },
+    { slug: 'who', title: 'Who this is for', html: '<p>who</p>' },
+  ] });
+  const warning = [{ code: 'base-missing', screens: ['goal'] }];
+
+  await t.test('a preview warns and names the screen, so the turn can settle it before publishing', () => {
+    const preview = turn(where, 'finish', ['--version=v001', '--preview']);
+    assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+    assert.deepEqual(preview.json.warnings, warning);
+    assert.deepEqual(preview.json.degraded, ['reference-missing']);
+  });
+
+  await t.test('publishing warns again and records the reason on the version, though the turn did not', () => {
+    const finished = turn(where, 'finish', ['--version=v001', `--record=${record}`]);
+    assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+    assert.deepEqual(finished.json.warnings, warning);
+    assert.deepEqual(finished.json.degraded, ['reference-missing']);
+    assert.equal(finished.json.values.degraded, true);
+    const manifest = readJson(path.join(where.versions, 'v001', 'manifest.json'));
+    assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }), []);
+    assert.deepEqual(manifest.degraded, ['reference-missing']);
+    assert.deepEqual(manifest.screens.map(({ slug, existing, base }) => ({ slug, existing, base })), [
+      { slug: 'goal', existing: 'New outcome', base: undefined }, { slug: 'who', existing: undefined, base: undefined }]);
+    const written = readJson(record);
+    assert.deepEqual(departures(written, { type: 'object', keys: TURN_RESULT_KEYS }), []);
+    assert.equal(Object.hasOwn(written, 'warnings'), false, 'a warning is printed, never recorded');
+    assert.deepEqual(written.degraded, ['reference-missing']);
+    const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
+    assert.equal(gallery.split('<span class="unbased">Not from the current screen</span>').length - 1, 1, 'the gallery marks that one screen');
+    assert.doesNotMatch(gallery, /Current screens:/);
+  });
+
+  await t.test('a carried screen is not warned of again, and the version that holds it still records the reason', () => {
+    const next = wholeTurn(where, { screens: [{ slug: 'who', title: 'Who this is for', html: '<p>who, redrawn</p>' }] });
+    assert.equal(Object.hasOwn(next, 'warnings'), false);
+    assert.deepEqual(next.degraded, ['reference-missing']);
+    assert.equal(readJson(path.join(where.versions, 'v002', 'manifest.json')).screens[0].existing, 'New outcome');
+  });
+
+  await t.test('a turn that records the reason itself is not warned, and the reason is recorded once', () => {
+    const said = wholeTurn(where, {
+      screens: [{ slug: 'goal', title: 'Goal on the form', existing: 'New outcome', html: '<p>goal, again</p>' }],
+      degraded: ['incomplete', 'reference-missing'],
+    });
+    assert.equal(Object.hasOwn(said, 'warnings'), false);
+    assert.deepEqual(said.degraded, ['incomplete', 'reference-missing']);
+  });
+
+  await t.test('once the screen names a base, or is dropped, nothing is warned of or recorded', () => {
+    const based = wholeTurn(where, { screens: [{ slug: 'goal', title: 'Goal on the form', existing: 'New outcome', base: 'new-outcome', html: '<p>goal</p>' }] });
+    assert.deepEqual([Object.hasOwn(based, 'warnings'), Object.hasOwn(based, 'degraded')], [false, false]);
+    const fresh = project(t);
+    const plain = wholeTurn(fresh, { screens: [{ slug: 'who', title: 'Who this is for', html: '<p>who</p>' }] });
+    assert.deepEqual([Object.hasOwn(plain, 'warnings'), Object.hasOwn(plain, 'degraded')], [false, false]);
+  });
+});
+
+test('finish --pack keeps a copy of the reference each screen was built from, carries it over, and refuses a base the pack does not record', async t => {
+  const where = project(t);
+  const pack = packWith(where, OUTCOMES);
+  const copy = (version, slug) => path.join(where.versions, version, 'base', `${slug}.html`);
+  const goal = base => ({ slug: 'goal', title: 'Goal on the form', existing: 'New outcome', base, html: '<p>goal</p>' });
+
+  await t.test('a preview keeps the copy, and exactly the copies its screens name', () => {
+    const started = turn(where, 'begin', [`--pack=${pack}`, '--existing=New outcome']);
+    writeTurn(started.json.version_dir, { screens: [goal('outcome-page')] });
+    assert.equal(turn(where, 'finish', ['--version=v001', '--preview', `--pack=${pack}`]).code, 0);
+    assert.deepEqual(fs.readdirSync(path.join(where.versions, 'v001', 'base')), ['outcome-page.html']);
+    writeTurn(started.json.version_dir, { screens: [goal('new-outcome')] });
+    const preview = turn(where, 'finish', ['--version=v001', '--preview', `--pack=${pack}`]);
+    assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+    assert.equal(Object.hasOwn(preview.json, 'warnings'), false);
+    assert.deepEqual(fs.readdirSync(path.join(where.versions, 'v001', 'base')), ['new-outcome.html']);
+  });
+
+  await t.test('publishing keeps it in the version, names it in the manifest and links it from the gallery, never from the flat view', () => {
+    const finished = turn(where, 'finish', ['--version=v001', `--pack=${pack}`]);
+    assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+    assert.equal(Object.hasOwn(finished.json, 'degraded'), false);
+    assert.equal(fs.readFileSync(copy('v001', 'new-outcome'), 'utf8'), referenceText('New outcome'));
+    const manifest = readJson(path.join(where.versions, 'v001', 'manifest.json'));
+    assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }), []);
+    assert.deepEqual(manifest.screens, [{ slug: 'goal', title: 'Goal on the form', changed: true, existing: 'New outcome', base: 'new-outcome' }]);
+    const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
+    assert.match(gallery, /<p>Current screens: <a href="base\/new-outcome\.html">New outcome<\/a><\/p>/);
+    assert.doesNotMatch(gallery, /class="unbased">/);
+    assert.equal(fs.existsSync(path.join(where.out, 'base')), false, 'the flat view holds the screens only');
+    assert.deepEqual(tree(where.out).filter(file => !file.startsWith('versions/')), ['.mockups.json', 'goal.html']);
+  });
+
+  await t.test('a carried screen keeps its base and its copy, whatever the pack holds by then', () => {
+    fs.rmSync(path.join(pack, 'reference', 'new-outcome.html'));
+    const next = wholeTurn(where, { screens: [{ slug: 'who', title: 'Who this is for', html: '<p>who</p>' }] }, { finish: [`--pack=${pack}`] });
+    assert.deepEqual(next.screens, ['goal', 'who']);
+    assert.equal(fs.readFileSync(copy('v002', 'new-outcome'), 'utf8'), referenceText('New outcome'));
+    const manifest = readJson(path.join(where.versions, 'v002', 'manifest.json'));
+    assert.deepEqual(manifest.screens[0], { slug: 'goal', title: 'Goal on the form', changed: false, existing: 'New outcome', base: 'new-outcome' });
+  });
+
+  await t.test('a base the pack does not record, one whose page is gone and one that is no slug are refused, the input kept', () => {
+    for (const [base, flags, wanted] of [
+      ['billing', [`--pack=${pack}`], /the base "billing", which is not a reference .* records with its page \(it records outcome-page\)/],
+      ['new-outcome', [`--pack=${pack}`], /the base "new-outcome", which is not a reference/],
+      ['New Outcome', [], /which is not a reference's slug/],
+    ]) {
+      const started = turn(where, 'begin');
+      writeTurn(started.json.version_dir, { screens: [goal(base)] });
+      const refused = turn(where, 'finish', [`--version=${started.json.version}`, ...flags]);
+      assert.equal(refused.code, 1, base);
+      assert.equal(refused.json.code, 'turn-file-malformed', base);
+      assert.match(refused.json.message, wanted, base);
+      assert.ok(fs.existsSync(path.join(started.json.version_dir, '.turn.json')), 'the input file is kept');
+      assert.equal(fs.existsSync(path.join(started.json.version_dir, 'manifest.json')), false);
+    }
+  });
+
+  await t.test('with no --pack the base is recorded and nothing is copied', () => {
+    const fresh = project(t);
+    const result = wholeTurn(fresh, { screens: [goal('new-outcome')] });
+    assert.equal(Object.hasOwn(result, 'warnings'), false);
+    assert.equal(readJson(path.join(fresh.versions, 'v001', 'manifest.json')).screens[0].base, 'new-outcome');
+    assert.equal(fs.existsSync(path.join(fresh.versions, 'v001', 'base')), false);
+  });
+});
+
+test('a screen the pack has no reference for is added and then drawn from; left unadded, its version records reference-missing', async t => {
+  const billing = { slug: 'invoice-list', title: 'Invoice list', existing: 'Billing', html: '<p>invoices</p>' };
+
+  await t.test('added: ground-add records the page, begin lists it, and the screen built from it publishes clean', () => {
+    const where = project(t);
+    const pack = packWith(where, OUTCOMES);
+    const before = ground(where, pack, 'ground-status', ['--existing=Billing']).json;
+    assert.deepEqual(before.existing.unmatched, ['Billing']);
+
+    fs.writeFileSync(path.join(where.root, 'src', 'billing.html'), '<main>Billing</main>\n');
+    fs.writeFileSync(path.join(pack, 'reference', 'billing.html'), referenceText('Billing'));
+    fs.writeFileSync(path.join(pack, '.reference.json'), JSON.stringify({ slug: 'billing', title: 'Billing', sources: ['src/billing.html'] }));
+    const added = ground(where, pack, 'ground-add');
+    assert.equal(added.code, 0, added.stdout + added.stderr);
+    assert.notEqual(added.json.digest, before.digest);
+
+    const started = turn(where, 'begin', [`--pack=${pack}`, '--existing=Billing']);
+    assert.deepEqual(started.json.references, [{ slug: 'billing', title: 'Billing', file: path.join(pack, 'reference', 'billing.html'), for: ['Billing'] }]);
+    assert.deepEqual(started.json.unreferenced, []);
+    writeTurn(started.json.version_dir, { screens: [{ ...billing, base: 'billing' }], grounding: { digest: added.json.digest, stale: false } });
+    const finished = turn(where, 'finish', ['--version=v001', `--pack=${pack}`]);
+    assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+    assert.deepEqual([Object.hasOwn(finished.json, 'warnings'), Object.hasOwn(finished.json, 'degraded')], [false, false]);
+    assert.equal(fs.readFileSync(path.join(where.versions, 'v001', 'base', 'billing.html'), 'utf8'), referenceText('Billing'));
+    assert.equal(readJson(path.join(where.versions, 'v001', 'manifest.json')).grounding_digest, added.json.digest);
+  });
+
+  await t.test('not added: begin lists the screen as unreferenced, and the version says it was not drawn from the current screen', () => {
+    const where = project(t);
+    const pack = packWith(where, OUTCOMES);
+    const started = turn(where, 'begin', [`--pack=${pack}`, '--existing=Billing']);
+    assert.deepEqual([started.json.references, started.json.unreferenced], [[], ['Billing']]);
+    writeTurn(started.json.version_dir, { screens: [billing], degraded: ['reference-missing'], notes: ['Billing was drawn without its current screen'] });
+    const finished = turn(where, 'finish', ['--version=v001', `--pack=${pack}`]);
+    assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+    assert.deepEqual(finished.json.degraded, ['reference-missing']);
+    assert.equal(Object.hasOwn(finished.json, 'warnings'), false, 'the turn recorded it, so there is nothing to warn of');
+    assert.equal(fs.existsSync(path.join(where.versions, 'v001', 'base')), false);
+    assert.match(fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8'), /class="unbased">Not from the current screen</);
+  });
+});

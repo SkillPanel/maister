@@ -1603,6 +1603,7 @@
         "dir": "versions/<version>",
         "files": {
           "ascii": "versions/<version>/ascii-mockups.md",
+          "base": "versions/<version>/base/<reference>.html",
           "gallery": "versions/<version>/index.html",
           "manifest": "versions/<version>/manifest.json",
           "mockups_json": "versions/<version>/.mockups.json",
@@ -1678,6 +1679,10 @@
       "screens": {
         "items": {
           "keys": {
+            "base": {
+              "required": false,
+              "type": "string"
+            },
             "behaviour": {
               "items": {
                 "type": "string"
@@ -1688,6 +1693,10 @@
             "changed": {
               "required": true,
               "type": "boolean"
+            },
+            "existing": {
+              "required": false,
+              "type": "string"
             },
             "live": {
               "required": false,

@@ -3,8 +3,10 @@
  * exactly one new version under `<task_path>/<output_subdir>/`.
  *
  *   node <path to this file> begin  --task-path=<dir> [--subdir=<rel>] [--against=<vNNN>]
+ *                                   [--pack=<dir>] [--existing=<name>,<name>]
  *   node <path to this file> finish --task-path=<dir> [--subdir=<rel>] --version=<vNNN>
  *                                   [--preview] [--index=<rel to task path>] [--record=<abs path>]
+ *                                   [--pack=<dir>]
  *
  * Exec form, no shebang, zero dependencies, `node:` builtins only, Node >= 20.
  * `--subdir` defaults to `analysis/mockups`; it is relative to the task path
@@ -15,7 +17,8 @@
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
  * to the index's `latest` (null on a first turn). It prints
- * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title}], shell_browser}`,
+ * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title, existing?, base?}],
+ * references, unreferenced, shell_browser}`,
  * the screens being `against`'s (none for a written version). `against_scope`
  * is the absolute path of `against`'s `scope.md` when `against` is a written
  * version (format scope), and null otherwise, whatever the new turn's format:
@@ -25,6 +28,15 @@
  * (`lib/browser-probe.mjs`): `"playwright-cli"`, `"npx playwright cli"` or null.
  * It is handed to the turn as a fact, so the look pass never judges from a tool
  * list alone; a probe that fails reads as null and never refuses.
+ *
+ * `begin` also hands the turn the references it starts from. With `--pack`,
+ * the grounding pack, and `--existing`, the comma-separated names of the
+ * existing screens the turn changes, `references` lists
+ * `{slug, title, file, for}` for each reference of the pack one of those names
+ * matches (`for`, the names; the matching rule is `ground-status`'s) and for
+ * each one a screen of `against` names as its `base`, and `unreferenced` lists
+ * the names no reference matches. `file` is the page's absolute path. A pack
+ * that is missing or cannot be read gives no reference and never refuses.
  *
  *   node <path to this file> ground-clear  --pack=<dir>
  *   node <path to this file> ground-seal   --pack=<dir> [--root=<project root>]
@@ -51,6 +63,19 @@
  * `--record`); then it deletes the input files. It prints the turn result plus
  * `values`, the run record ready to record: lists comma-joined, `notes_count`
  * a decimal string. Entries already in the index are never rewritten.
+ *
+ * A sent screen may name the existing screen it changes (`existing`) and the
+ * reference it was built from (`base`); both go to the manifest and are
+ * carried over with the screen. With `--pack`, a sent screen's `base` must be
+ * a reference the pack records, with its page, or `finish` refuses
+ * `turn-file-malformed`; the page is copied into the version as
+ * `base/<base>.html`, on a preview too, and a carried screen's copy is carried
+ * from `against`. A version that holds a screen with `existing` and no `base`
+ * records the degraded reason `reference-missing`, whatever `.turn.json`
+ * says, and when `.turn.json` does not say it, `finish` prints
+ * `warnings: [{code: "base-missing", screens}]` naming the sent ones: the turn
+ * gives them a base, or records the reason and names them in its notes.
+ * `warnings` is printed only, never recorded.
  *
  * For a written version `finish` reads `scope.md`, ignores `screens`, `drop`
  * and `scope` in `.turn.json`, and checks the scope's marks against
@@ -177,8 +202,8 @@ const DEFAULT_SUBDIR = 'analysis/mockups';
 const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'template.html');
 
 const VERBS = {
-  begin: { values: ['task-path', 'subdir', 'against'], switches: [] },
-  finish: { values: ['task-path', 'subdir', 'version', 'index', 'record'], switches: ['preview'] },
+  begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing'], switches: [] },
+  finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack'], switches: ['preview'] },
   'ground-clear': { values: ['pack'], switches: [] },
   'ground-seal': { values: ['pack', 'root'], switches: [] },
   'ground-add': { values: ['pack', 'root'], switches: [] },
@@ -272,7 +297,11 @@ async function begin(flags) {
   }
   const against = flags.against ?? index.latest;
   const manifest = against === null ? null : readManifest(where.dir(against));
-  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title }) => ({ slug, title }));
+  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base }) => ({
+    slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}),
+  }));
+  const names = flags.existing === undefined ? [] : namesOf(flags.existing);
+  const started = startingReferences(flags.pack, names, screens);
   const againstScope = manifest?.format === 'scope' ? path.join(where.dir(against), 'scope.md') : null;
   const version = nextVersion(where.versions, index);
   const versionDir = where.dir(version);
@@ -292,8 +321,40 @@ async function begin(flags) {
     throw new Refusal('folder-unwritable', `${versionDir} could not be created: ${err.message}. Nothing was written; make the folder writable and begin again.`);
   }
   return {
-    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, first: index.versions.length === 0, screens, shell_browser: await shellBrowser(),
+    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, first: index.versions.length === 0, screens,
+    references: started.references, unreferenced: started.unreferenced, shell_browser: await shellBrowser(),
   };
+}
+
+/** The names a comma-separated flag holds, trimmed, the empty ones dropped. */
+const namesOf = value => value.split(',').map(name => name.trim()).filter(name => name !== '');
+
+/**
+ * The references a turn starts from: those of the pack the named existing
+ * screens match, and those `against`'s screens were built from. A pack that is
+ * not given, missing or unreadable has none, and every name is unreferenced;
+ * `begin` never refuses over it.
+ */
+function startingReferences(packFlag, names, screens) {
+  let document = null;
+  const pack = packFlag === undefined ? null : path.resolve(packFlag);
+  try {
+    document = pack === null ? null : readGrounding(pack);
+  } catch (err) {
+    if (!(err instanceof Refusal)) throw err;
+  }
+  if (document === null) return { references: [], unreferenced: names };
+  const { matched, unmatched } = matchReferences(document, names);
+  const bases = screens.map(screen => screen.base).filter(Boolean);
+  const references = referencesOf(document)
+    .map(each => ({
+      slug: each.slug,
+      title: each.title,
+      file: referencePage(pack, each.slug),
+      for: matched.filter(match => match.reference === each.slug).map(match => match.name),
+    }))
+    .filter(each => each.for.length > 0 || bases.includes(each.slug));
+  return { references, unreferenced: unmatched };
 }
 
 // ---------------------------------------------------------------- finish
@@ -381,13 +442,23 @@ function plan(flags, where, subdir, index, version) {
     else resolved[existing] = next;
   });
 
+  const kept = baseCopies(flags, where, against, turnInput.file, sent, resolved);
+
   if (resolved.length === 0) {
     throw new Refusal('screens-empty',
       `${version} would hold no screens once ${against ?? 'nothing'} is carried over, drop is applied and the sent screens are added. Nothing was written and the input file is kept; send at least one screen, or drop fewer, and run finish again.`);
   }
 
+  // A screen that changes an existing screen and names no reference was not
+  // drawn from the current screen. The version says so whatever the turn
+  // wrote, and the turn is warned of the ones it sent while it did not say so.
+  const said = turnFile.degraded ?? [];
+  const unbased = resolved.filter(screen => screen.existing && !screen.base);
+  const degraded = unbased.length && !said.includes(REFERENCE_MISSING) ? [...said, REFERENCE_MISSING] : said;
+  const unwarned = said.includes(REFERENCE_MISSING) ? [] : unbased.filter(screen => !screen.carried).map(screen => screen.slug);
+  const warnings = unwarned.length ? [{ code: 'base-missing', screens: unwarned }] : [];
+
   const created = stamp();
-  const degraded = turnFile.degraded ?? [];
   const manifest = {
     version,
     created,
@@ -402,13 +473,15 @@ function plan(flags, where, subdir, index, version) {
       changed: screen.changed,
       ...(screen.live ? { live: screen.live } : {}),
       ...(screen.behaviour?.length ? { behaviour: screen.behaviour } : {}),
+      ...(screen.existing ? { existing: screen.existing } : {}),
+      ...(screen.base ? { base: screen.base } : {}),
     })),
     grounding_digest: turnFile.grounding.digest,
     grounding_stale: turnFile.grounding.stale,
     ...(degraded.length ? { degraded } : {}),
   };
 
-  const { result, values } = outcome(flags, subdir, turnFile, {
+  const { result, values } = outcome(flags, subdir, { ...turnFile, degraded }, {
     version,
     against,
     screens: resolved.map(screen => screen.slug),
@@ -417,7 +490,51 @@ function plan(flags, where, subdir, index, version) {
     fidelity,
     gallery: format === 'html' ? `${subdir}/versions/${version}/index.html` : null,
   });
-  return { versionDir, inputs, resolved, manifest, result, values, created };
+  return { versionDir, inputs, resolved, manifest, result, values, created, kept, warnings };
+}
+
+const REFERENCE_MISSING = 'reference-missing';
+
+/**
+ * The reference pages the version keeps, as `[{base, name, from}]`: one per
+ * reference a screen names as its `base`, `from` the file it is copied from
+ * and `name` the existing screen it pictures. A sent screen's reference is
+ * taken from the pack, where it must be recorded with its page; a carried
+ * screen's from `against`'s own copy, which a version drawn before copies
+ * were kept does not have. With no `--pack` nothing is checked, and a sent
+ * screen's reference is not copied.
+ */
+function baseCopies(flags, where, against, turnFile, sent, resolved) {
+  sent.forEach((screen, at) => {
+    if (screen.base !== undefined && !isSlug(screen.base)) {
+      throw new MalformedInput(`${turnFile} gives screens[${at}] the base ${JSON.stringify(screen.base)}, which is not a reference's slug`);
+    }
+  });
+  const pack = flags.pack === undefined ? null : path.resolve(flags.pack);
+  let recorded = [];
+  if (pack !== null && sent.some(screen => screen.base !== undefined)) {
+    let document = null;
+    try {
+      document = readGrounding(pack);
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+    }
+    recorded = referencesOf(document).map(each => each.slug).filter(slug => fs.statSync(referencePage(pack, slug), { throwIfNoEntry: false })?.isFile());
+    sent.forEach((screen, at) => {
+      if (screen.base !== undefined && !recorded.includes(screen.base)) {
+        throw new MalformedInput(`${turnFile} gives screens[${at}] the base "${screen.base}", which is not a reference ${pack} records with its page (it records ${recorded.join(', ') || 'none'}); name one of those, or leave base out and record the screen as drawn without its current reference`);
+      }
+    });
+  }
+  const kept = [];
+  for (const screen of resolved) {
+    if (!screen.base || kept.some(each => each.base === screen.base)) continue;
+    const from = screen.carried
+      ? (against === null ? null : path.join(where.dir(against), 'base', `${screen.base}.html`))
+      : (pack === null ? null : referencePage(pack, screen.base));
+    if (from !== null && fs.statSync(from, { throwIfNoEntry: false })?.isFile()) kept.push({ base: screen.base, name: screen.existing ?? screen.base, from });
+  }
+  return kept;
 }
 
 /** The turn result and the run record's values, from what the version holds. */
@@ -564,11 +681,46 @@ function writeVersion(work, { preview }) {
       if (match && !['index', 'prototype'].includes(match[1]) && !pages.has(match[1])) unlinkIfPresent(path.join(versionDir, name));
     }
     for (const [slug, text] of pages) put(path.join(versionDir, `${slug}.html`), text);
-    put(path.join(versionDir, 'index.html'), renderGallery({ version: manifest.version, note: manifest.note, parent: manifest.parent, screens: resolved }));
+    put(path.join(versionDir, 'index.html'), renderGallery({
+      version: manifest.version, note: manifest.note, parent: manifest.parent, screens: resolved, bases: work.kept,
+    }));
   }
+  keepBases(versionDir, work.kept);
   put(path.join(versionDir, 'manifest.json'), json(manifest));
   if (!preview) put(path.join(versionDir, '.mockups.json'), json(mockupsJson(resolved)));
   return pages;
+}
+
+/**
+ * The version's copies of the references its screens were built from,
+ * `base/<reference>.html`: exactly those in `kept`, so a copy a preview made
+ * for a base the turn then changed is removed, and the folder goes with its
+ * last copy.
+ */
+function keepBases(versionDir, kept) {
+  const dir = path.join(versionDir, 'base');
+  const wanted = new Set(kept.map(each => `${each.base}.html`));
+  let have = [];
+  try {
+    have = fs.readdirSync(dir);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Refusal('folder-unwritable', `${dir} could not be read: ${err.message}`);
+  }
+  for (const name of have) if (!wanted.has(name)) unlinkIfPresent(path.join(dir, name));
+  if (kept.length === 0) {
+    try {
+      if (have.length) fs.rmdirSync(dir);
+    } catch (err) {
+      throw new Refusal('folder-unwritable', `${dir} could not be removed: ${err.message}`);
+    }
+    return;
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${dir} could not be created: ${err.message}`);
+  }
+  for (const each of kept) put(path.join(dir, `${each.base}.html`), fs.readFileSync(each.from, 'utf8'));
 }
 
 /** The slugs of the version `latest` names before this publish; none when it cannot be read. */
@@ -707,11 +859,14 @@ function finish(flags) {
       }
       throw err;
     }
-    return { ok: true, preview: true, ...work.result, values: work.values };
+    return { ok: true, preview: true, ...work.result, values: work.values, ...warned(work) };
   }
   publish(flags, where, subdir, work);
-  return { ok: true, ...work.result, values: work.values };
+  return { ok: true, ...work.result, values: work.values, ...warned(work) };
 }
+
+/** The warnings `finish` prints beside its result; the key is absent when there are none. */
+const warned = work => (work.warnings?.length ? { warnings: work.warnings } : {});
 
 /**
  * Whether a person is at the terminal for this turn, read off the run that holds
