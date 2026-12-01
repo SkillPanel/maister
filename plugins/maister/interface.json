@@ -1394,7 +1394,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.17",
+  "interface_version": "2.18",
   "mcp": {
     "servers": [],
     "tools": [
@@ -1409,7 +1409,8 @@
       "render-touches-dom",
       "render-failed",
       "grounding-unavailable",
-      "incomplete"
+      "incomplete",
+      "reference-missing"
     ],
     "fidelities": [
       "sketch",
@@ -1447,6 +1448,30 @@
           "required": true,
           "type": "array"
         },
+        "references": {
+          "items": {
+            "keys": {
+              "slug": {
+                "required": true,
+                "type": "string"
+              },
+              "sources": {
+                "items": {
+                  "type": "string"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "title": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
         "schema_version": {
           "required": true,
           "type": "integer"
@@ -1466,7 +1491,8 @@
                   "tokens",
                   "lockfile",
                   "shell",
-                  "i18n"
+                  "i18n",
+                  "screen"
                 ]
               },
               "package": {
@@ -1605,7 +1631,8 @@
             "render-touches-dom",
             "render-failed",
             "grounding-unavailable",
-            "incomplete"
+            "incomplete",
+            "reference-missing"
           ]
         },
         "required": false,
@@ -1788,7 +1815,8 @@
             "render-touches-dom",
             "render-failed",
             "grounding-unavailable",
-            "incomplete"
+            "incomplete",
+            "reference-missing"
           ]
         },
         "required": false,

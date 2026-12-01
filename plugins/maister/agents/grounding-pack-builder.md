@@ -23,6 +23,7 @@ You build the project's grounding pack — the resolved theme values, the app sh
 | `pack` | Absolute path to the pack folder, `.maister/docs/design-context` under the project root by default |
 | `project_root` | Absolute path to the project root; every source path is relative to it |
 | `plugin_root` | Absolute path to the plugin's own directory, for its script and its reference |
+| `screens` | Optional. Existing screens the pack must picture: each by the name the product shows, with a source file when the caller knows one |
 
 The prompt carries nothing of the old pack's content, and you ask for none.
 
@@ -32,9 +33,9 @@ The prompt carries nothing of the old pack's content, and you ask for none.
 
 1. **Clear first, before reading anything in the pack.** Run `turn.mjs ground-clear --pack=<pack>`. It deletes every file in the folder but `grounding.json` and records the build's start; the seal later refuses a pack that was not cleared, or a file older than the clear. A `not-a-pack` refusal means the path is wrong: stop and return it, never empty the folder by other means.
 2. **Read the build rules** in `<plugin root>/skills/mockup-studio/references/grounding-pack.md`: *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*. They are binding.
-3. **Find the sources.** `grounding.json`, the one file the clear keeps, may be read for the list of source paths and kinds it records — paths, never content. Then search the project as *What to harvest* says, so a source the project gained since the last build is found and one it lost is dropped.
-4. **Harvest and write every file new**, from what you read in the sources now: `tokens.md` with resolved values beside their names, `shell.html` as the shell renders, `strings/` from the i18n catalogue, two or three `reference/` pages of existing screens — each drawn from the source files that produce it, the states they render (errors, empty lists) included.
-5. **Write `<pack>/.sources.json`** with your file tool, in the shape *Sealing* gives: every theme, tokens, lockfile, shell and i18n source you harvested from, and each image recorded by path.
+3. **Find the sources.** `grounding.json`, the one file the clear keeps, may be read for the list of source paths and kinds it records, and for the references it records: their slugs, titles and source paths — paths and names, never content. Then search the project as *What to harvest* says, so a source the project gained since the last build is found and one it lost is dropped.
+4. **Harvest and write every file new**, from what you read in the sources now: `tokens.md` with resolved values beside their names, `shell.html` as the shell renders, `strings/` from the i18n catalogue, and the `reference/` pages — each drawn from the source files that produce its screen, every section in order, the states they render (errors, empty lists) included. Draw a page for every reference `grounding.json` records whose screen the project still has, under the slug it had, and for every screen your prompt names; a first build with none of either draws two or three screens worth matching. A named screen you cannot find in the project gets no page: say so in `notes`, never draw one from its name.
+5. **Write `<pack>/.sources.json`** with your file tool, in the shape *Sealing* gives: every theme, tokens, lockfile, shell and i18n source you harvested from, each image recorded by path, and each reference page with its title and the source files it was drawn from.
 6. **Seal.** Run `turn.mjs ground-seal --pack=<pack> --root=<project root>`. Settle a refusal by its recovery in `<plugin root>/skills/mockup-studio/references/turn-contract.md` — correct a source path, rebuild a file the message names — and seal again. Never touch a file only to pass the check.
 
 **Never read the old pack, by any route.** Its generated files are gone after step 1; do not look for them elsewhere — not in a backup copy, not through `git show`, `git diff` or `git log -p` of the pack folder, not in an earlier mockup version or a task folder. A value you cannot find in the sources is left out, or written as the heuristic it is, with a line in `tokens.md` saying so.
@@ -46,8 +47,8 @@ Return one structured result as your final message:
 ```yaml
 status: "sealed" | "failed"
 seal: {ok, digest, sources, images}   # ground-seal's JSON as it printed, null on failure
-recorded: {theme: [...], tokens: [...], lockfile: [...], shell: [...], i18n: [...], images: [...]}
-notes: ["one line each: a heuristic shell, a source dropped since the last build, a value left out"]
+recorded: {theme: [...], tokens: [...], lockfile: [...], shell: [...], i18n: [...], images: [...], references: [...]}   # references by slug
+notes: ["one line each: a heuristic shell, a source dropped since the last build, a value left out, a named screen not found"]
 failure: {step, code, message}        # null when sealed; the step that stopped and the refusal or error
 ```
 

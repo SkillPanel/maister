@@ -42,10 +42,14 @@ export const FORMATS = ['html', 'ascii', 'scope'];
 export const FIDELITIES = ['sketch', 'prototype'];
 
 /** Why a version holds less than the note asked for. A closed set: the manifest's `degraded` names only these. */
-export const DEGRADED_REASONS = ['no-node', 'render-touches-dom', 'render-failed', 'grounding-unavailable', 'incomplete'];
+export const DEGRADED_REASONS = ['no-node', 'render-touches-dom', 'render-failed', 'grounding-unavailable', 'incomplete', 'reference-missing'];
 
-/** What a grounding source is. */
-export const SOURCE_KINDS = ['theme', 'tokens', 'lockfile', 'shell', 'i18n'];
+/**
+ * What a grounding source is. A `screen` source backs one or more of the
+ * pack's reference pages, which name it; every other kind backs the pack as a
+ * whole.
+ */
+export const SOURCE_KINDS = ['theme', 'tokens', 'lockfile', 'shell', 'i18n', 'screen'];
 
 /** A version id, and a screen slug, as patterns (strings, so the declarations stay plain data). */
 export const VERSION_PATTERN = '^v\\d{3,}$';
@@ -251,12 +255,28 @@ const GROUNDING_SOURCE = {
   version: optionalText,
 };
 
-/** `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex. */
+/**
+ * One reference page of the pack, `reference/<slug>.html`: the existing screen
+ * it pictures, by the name the product shows, and the source files that
+ * produce that screen, each one of the recorded `sources`.
+ */
+const GROUNDING_REFERENCE = {
+  slug: text,
+  title: text,
+  sources: strings(true),
+};
+
+/**
+ * `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex.
+ * `references` is written by every seal; a pack sealed before the key existed
+ * has none, which reads as no reference recorded.
+ */
 export const GROUNDING_KEYS = {
   schema_version: { type: 'integer', required: true },
   built: text,
   sources: { type: 'array', required: true, items: { type: 'object', keys: GROUNDING_SOURCE } },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text, hash: text } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
   digest: text,
 };
 
@@ -315,7 +335,11 @@ export const FRAMES_FILE = {
   },
 };
 
-/** `<pack>/.sources.json`, read by `ground-seal`: what to hash. */
+/**
+ * `<pack>/.sources.json`, read by `ground-seal`: what to hash, and which
+ * reference page each screen's sources back. A reference's source that
+ * `sources` does not list is hashed as a `screen` source.
+ */
 export const SOURCES_FILE = {
   sources: {
     type: 'array',
@@ -323,7 +347,11 @@ export const SOURCES_FILE = {
     items: { type: 'object', keys: { path: text, kind: { type: 'string', required: true, values: SOURCE_KINDS }, package: optionalText } },
   },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
 };
+
+/** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
+export const REFERENCE_FILE = GROUNDING_REFERENCE;
 
 /**
  * Where `value` departs from `declaration`: a key the declaration does not
