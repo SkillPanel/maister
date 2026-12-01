@@ -33,7 +33,9 @@ Both verbs take the folder that holds `versions/` — `<task_path>/<output_subdi
 
 The viewer binds `127.0.0.1` only, on the first free port of 3847–3850, records itself in
 `<folder>/.companion.pid`, and exits by itself after fifteen minutes without a request — so a turn
-that crashed leaves nothing running for long.
+that crashed leaves nothing running for long. A turn that ends early — a refusal, a failed step —
+still runs `stop` before it returns: the viewer is the studio's case of the rule every started
+process follows (`<plugin root>/skills/orchestrator-framework/references/started-processes.md`).
 
 **Open the version by its path**: `<url>/versions/vNNN/index.html` and
 `<url>/versions/vNNN/<slug>.html`. Never the viewer's `/`: it redirects to the gallery of `latest` in

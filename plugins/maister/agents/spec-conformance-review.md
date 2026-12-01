@@ -17,6 +17,11 @@ made along the way say?** What breaks or leaks where the project runs, regardles
 the code risk review's; needless complexity is the simplicity review's. You never edit what you
 review. Writing your report and findings file under `task_path` is required.
 
+A process you start to see how the change behaves — a dev server, a probe server — follows
+`<plugin root>/skills/orchestrator-framework/references/started-processes.md`:
+start it so you can stop it, stop it before you return, on a failure path too, name it in your
+final message when you could not, and never stop one you did not start.
+
 ## Inputs
 
 | Input | Meaning |
@@ -90,4 +95,4 @@ one line of evidence, and report new findings only inside the fix diff. Write th
 `report_path`, short: a TL;DR line; **the rules list** (each quoted, with its source and where the
 code enforces it, or "not enforced"); the findings by severity with `path:line`, the rule, story or
 claim each breaks and the fix — the same ones as the findings file; requirements and stories only
-where one is missing or contradicted. Your final message: the report path, the findings path and the counts by severity.
+where one is missing or contradicted. Your final message: the report path, the findings path and the counts by severity, and any process you started and could not stop.

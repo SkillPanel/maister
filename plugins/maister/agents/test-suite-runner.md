@@ -98,6 +98,7 @@ If no test command can be identified, report failure with guidance.
    - Timeout: Report partial results + timeout notice
    - Command not found: Report with suggestions
    - Compilation errors: Report as critical
+4. **Leave nothing running.** A test or check command is a process you started: when you end it on a timeout, or it leaves a dev server, a watcher or a container behind, stop that before you return, on a failure path too, as `<plugin root>/skills/orchestrator-framework/references/started-processes.md` says, and name in your results file and your reply anything you could not stop. Never stop a process you did not start.
 
 ---
 
