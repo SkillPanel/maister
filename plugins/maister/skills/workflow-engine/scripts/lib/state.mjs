@@ -4052,6 +4052,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       const frozen = isPlainObject(typedNow().workflow?.nodes) ? typedNow().workflow.nodes : {};
       entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
     }
+    if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
+      entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
+    }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
       recorded ??= recordedNodes(doc);
       assertConfigDecisions(key, entry.decisions, {
@@ -4222,6 +4225,24 @@ function laterOrOpen(risk, index, node, recorded, notes) {
 }
 
 /**
+ * A risk's `option` held to the gates after its node: kept when one of them
+ * offers an option of that id, dropped with a note when none does, the item
+ * staying open. Not judged when the run's frozen graph no longer proves. Which
+ * of those gates shows the item, and whether it still offers the option then,
+ * is the gate brief's to say.
+ */
+function offeredOption(risk, index, node, graph, notes) {
+  if (graph === null || !isPlainObject(risk) || typeof risk.option !== 'string') return risk;
+  const after = downstreamOf(graph.nodes, node);
+  const offered = graph.nodes.some(each => each.type === 'gate' && after.has(each.id)
+    && isPlainObject(each.options) && Object.hasOwn(each.options, risk.option));
+  if (offered) return risk;
+  const { option, ...rest } = risk;
+  notes?.push(`dropped the option ${JSON.stringify(option)} of node_summaries.${node}.risks[${index}]: no checkpoint after ${node} offers it; the item stays open`);
+  return rest;
+}
+
+/**
  * The typed fields of a summary entry, held to their vocabularies.
  *
  * Every one is optional and strings stay valid in both lists, so a run written
@@ -4264,6 +4285,12 @@ function assertItems(at, entry) {
       if (!RISK_TAGS.includes(risk.tag)) refuse(`risks[${index}].tag`, risk.tag ?? null, `one of ${RISK_TAGS.join(', ')}`);
       if (Object.hasOwn(risk, 'change') && risk.change !== null && typeof risk.change !== 'string') {
         refuse(`risks[${index}].change`, risk.change, 'the change that would resolve it, as a string');
+      }
+      if (Object.hasOwn(risk, 'option') && risk.option !== null && typeof risk.option !== 'string') {
+        refuse(`risks[${index}].option`, risk.option, 'the id of the gate option that settles it, as a string');
+      }
+      if (Object.hasOwn(risk, 'note') && risk.note !== null && typeof risk.note !== 'string') {
+        refuse(`risks[${index}].note`, risk.note, 'the note that option would send, as a string');
       }
     });
   }

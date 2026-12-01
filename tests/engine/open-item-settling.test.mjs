@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
@@ -126,4 +128,112 @@ test('node-brief: a step is told the task steps after it, the ids a later item m
   assert.deepEqual(brief('draft'), ['later steps: figures, review, side-note, publish — the step a later risk names']);
   write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.' } } });
   assert.deepEqual(brief('review'), ['later steps: publish — the step a later risk names']);
+});
+
+// ---------------------------------------------------------------------------
+// An open item names the option that settles it and the note it would send
+// ---------------------------------------------------------------------------
+
+function refused(run, patch) {
+  const result = verb(['write-state', `--state=${run.state}`], patch);
+  assert.equal(result.code, 1, result.stdout);
+  return result;
+}
+
+test('an open item is read with the option that settles it and the note it would send, and no other tag is', () => {
+  assert.deepEqual(riskOf({ risk: 'The tone is uneven', tag: 'open', change: 'rewrite the opening', option: 'send-back', note: 'Rewrite the opening.\nKeep the rest.' }),
+    { risk: 'The tone is uneven', tag: 'open', change: 'rewrite the opening', option: 'send-back', note: 'Rewrite the opening. Keep the rest.' });
+  assert.deepEqual(riskOf({ risk: 'The tone is uneven', tag: 'open', option: '', note: null }), { risk: 'The tone is uneven', tag: 'open', change: null });
+  assert.deepEqual(riskOf({ risk: 'Ships late', tag: 'tradeoff', option: 'send-back', note: 'n' }), { risk: 'Ships late', tag: 'tradeoff', change: null });
+});
+
+for (const [key, value, allowed] of [
+  ['option', 3, 'the id of the gate option that settles it, as a string'],
+  ['note', ['rewrite'], 'the note that option would send, as a string'],
+]) {
+  test(`refusal: state-summary-item-invalid — an open item's ${key} that is not text`, t => {
+    const run = scratch(t);
+    freeze(run, { definition: REVISE });
+    const result = refused(run, { node_summaries: { draft: { summary: 'S.', risks: [{ risk: 'x', tag: 'open', [key]: value }] } } });
+    assert.match(result.stderr, /^state-summary-item-invalid: node_summaries\.draft\.risks\[0\]\./);
+    assert.ok(result.stderr.includes(`risks[0].${key} is ${JSON.stringify(value)}, which is not ${allowed}. Nothing was written.`), result.stderr);
+  });
+}
+
+test('write-state: an option no checkpoint after the node offers is dropped with a note, and the item stays open with its note', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  const result = write(run, { node_summaries: { draft: { summary: 'S.', risks: [
+    { risk: 'The tone is uneven.', tag: 'open', option: 'refine', note: 'Rewrite the opening.' },
+    { risk: 'The licence is unset.', tag: 'open', option: 'redo-draft' },
+    { risk: 'The title is long.', tag: 'open', option: 'send-back' },
+  ] } } });
+  assert.deepEqual(notesOf(result), [
+    'note: dropped the option "refine" of node_summaries.draft.risks[0]: no checkpoint after draft offers it; the item stays open',
+  ]);
+  assert.deepEqual(readState(run).node_summaries.draft.risks, [
+    { risk: 'The tone is uneven.', tag: 'open', note: 'Rewrite the opening.' },
+    { risk: 'The licence is unset.', tag: 'open', option: 'redo-draft' },
+    { risk: 'The title is long.', tag: 'open', option: 'send-back' },
+  ], 'an option of either checkpoint after the step is kept');
+});
+
+test('checkpoint: an open item carries its option only when this gate offers it, and its own note is the revise\'s suggested note', t => {
+  const run = atReviewApproval(t, [
+    { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening', option: 'send-back', note: 'Rewrite the opening in plain words' },
+    { risk: 'The licence is unset.', tag: 'open', option: 'redo-draft', note: 'Set the licence' },
+    { risk: 'The title is long.', tag: 'open', change: 'cut it to six words' },
+  ]);
+  const checkpoint = checkpointOf(run, 'review-approval');
+  assert.deepEqual(checkpoint.risks.open, [
+    { risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft', option: 'send-back', note: 'Rewrite the opening in plain words' },
+    { risk: 'The licence is unset.', node: 'draft', note: 'Set the licence' },
+    { risk: 'The title is long.', change: 'cut it to six words', node: 'draft' },
+  ], 'the option of a later checkpoint is not this gate\'s to name');
+  const revise = checkpoint.options.find(option => option.id === 'send-back');
+  assert.deepEqual(revise.suggestions.map(each => [each.label, each.description, each.note]), [
+    ['The tone is uneven.', 'rewrite the opening', 'Rewrite the opening in plain words'],
+    ['The licence is unset.', 'Set the licence', 'Set the licence'],
+    ['The title is long.', 'cut it to six words', 'The title is long — cut it to six words'],
+  ]);
+  assert.match(moreDetails(checkpoint), /- The tone is uneven\. → rewrite the opening \(settled by "Send back with notes"\)\n- The licence is unset\.\n/);
+});
+
+test('checkpoint: an open item naming one of a gate\'s two revises is suggested under that one alone', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-two-revises-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const definition = path.join(dir, 'two-revises.yml');
+  fs.writeFileSync(definition, [
+    'name: two-revises',
+    'version: 1',
+    'nodes:',
+    '  draft:',
+    '    uses: direct:draft',
+    '    needs: []',
+    '  figures:',
+    '    uses: direct:figures',
+    '    needs: [draft]',
+    '  approval:',
+    '    type: gate',
+    '    needs: [figures]',
+    '    ask: "Figures complete. Continue?"',
+    '    options:',
+    '      go-on: continue',
+    '      redo-draft: {effect: revise, reruns: draft}',
+    '      redo-figures: {effect: revise, reruns: figures}',
+    '      halt: stop',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'two-revises.md'), '# Two revises\n\n## `draft`\n\nWrite the draft.\n\n## `figures`\n\nDraw the figures.\n');
+  const run = scratch(t);
+  freeze(run, { definition });
+  write(run, { nodes: { draft: { status: 'completed' } }, node_summaries: { draft: { summary: 'Drafted.', risks: [{ risk: 'The tone is uneven.', tag: 'open', option: 'redo-draft', note: 'Rewrite the opening' }] } } });
+  write(run, { nodes: { figures: { status: 'completed' } }, node_summaries: { figures: { summary: 'Drew the figures.', risks: [
+    { risk: 'The chart has no legend.', tag: 'open', option: 'redo-figures', note: 'Add a legend' },
+    { risk: 'The colours are close.', tag: 'open', change: 'use the high-contrast set' },
+  ] } } });
+  const { options } = checkpointOf(run, 'approval');
+  const notes = id => options.find(option => option.id === id).suggestions.map(each => each.note);
+  assert.deepEqual(notes('redo-figures'), ['Add a legend', 'The colours are close — use the high-contrast set']);
+  assert.deepEqual(notes('redo-draft'), ['The colours are close — use the high-contrast set', 'Rewrite the opening'], 'the figures\' own item is not offered under the draft\'s revise');
 });

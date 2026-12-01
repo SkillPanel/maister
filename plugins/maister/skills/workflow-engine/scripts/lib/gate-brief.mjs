@@ -1250,7 +1250,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
       work,
       history: `${revisedSoFar(revision)}${earlier}`,
       description: `Re-run ${names} with your note, then ask again.${revisedSoFar(revision)}${earlier}`,
-      suggestions: suggestionsFor(sources, [...work].reverse()),
+      suggestions: suggestionsFor(sources, [...work].reverse(), Object.keys(targets).filter(other => other !== id)),
     };
   });
   return { revision, spent: revision > REVISION_CEILING, options: revise };
@@ -1690,7 +1690,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
-function suggestionsFor(sources, stretch) {
+function suggestionsFor(sources, stretch, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
@@ -1706,6 +1706,8 @@ function suggestionsFor(sources, stretch) {
   // follow-up is for later, and neither is what a revise is for.
   const risks = entries.flatMap(entry => entry.risks.map(riskOf).filter(Boolean));
   for (const risk of [...risks.filter(each => each.tag === 'stop'), ...risks.filter(each => each.tag === 'open')]) {
+    // An item that names another revise of this gate is that one's to offer.
+    if (risk.option && others.includes(risk.option)) continue;
     const keys = [`risk:${key(risk.risk)}`, ...(risk.change ? [`change:${key(risk.change)}`] : [])];
     if (keys.some(each => seen.has(each))) continue;
     for (const each of keys) seen.add(each);
@@ -1713,7 +1715,9 @@ function suggestionsFor(sources, stretch) {
     // A risk written with the change it needs carries its own fix; without
     // one, the note says what the rerun does with it rather than a bare
     // "Resolve:" the user cannot act on.
-    if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
+    // An item that carries the note its option would send is offered by it.
+    if (risk.note) add(short, risk.change ?? risk.note, risk.note);
+    else if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
     else add(short, 'Address it in the re-run', `Address this in the re-run: ${risk.risk}`);
   }
   return found.slice(0, SUGGESTIONS_MAX);
@@ -1915,6 +1919,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         change: risk.change ?? undefined,
         node: entry.id,
         ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
+        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note } : {}),
       }));
     }
   }
@@ -1991,6 +1996,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     }];
   });
   listed.sort((a, b) => (EFFECT_ORDER[a.effect] ?? 2) - (EFFECT_ORDER[b.effect] ?? 2));
+  // An open item names the option that settles it only while this gate offers it.
+  for (const item of risks.open) {
+    if (item.option !== undefined && !listed.some(option => option.id === item.option)) delete item.option;
+  }
 
   const stopping = risks.stop.length > 0 && listed.some(option => option.recommended && option.effect === 'stop');
   let reason = null;

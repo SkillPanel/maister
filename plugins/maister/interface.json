@@ -171,6 +171,14 @@
                     "required": true,
                     "type": "string"
                   },
+                  "note": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "option": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "risk": {
                     "required": true,
                     "type": "string"
@@ -2312,6 +2320,14 @@
         "change": {
           "required": false,
           "type": "string|null"
+        },
+        "note": {
+          "required": false,
+          "type": "string"
+        },
+        "option": {
+          "required": false,
+          "type": "string"
         },
         "risk": {
           "required": true,

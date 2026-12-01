@@ -568,17 +568,23 @@ test('a risk item is declared: the checkpoint\'s groups with the later one, and 
   assert.deepEqual([risks.later.items.keys.step, risks.later.items.keys.step_title], [{ type: 'string', required: true }, { type: 'string', required: true }]);
   assert.deepEqual(INTERFACE.state.summary_risk.tags, ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later']);
   assert.deepEqual(INTERFACE.state.summary_risk.keys.step, { type: 'string', required: false });
+  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['change', 'node', 'note', 'option', 'risk'], 'an open item may name the option that settles it and its note');
+  assert.deepEqual([INTERFACE.state.summary_risk.keys.option, INTERFACE.state.summary_risk.keys.note], [{ type: 'string', required: false }, { type: 'string', required: false }]);
 });
 
-test('a gate request whose checkpoint holds a later item carries only declared keys', t => {
+test('a gate request whose checkpoint holds a later item and an open one naming its option carries only declared keys', t => {
   const runDir = scratch(t);
   freeze(runDir, { definition: path.join(FIXTURES, 'definitions/revise.yml') });
   write(runDir, {
     nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
-    node_summaries: { draft: { summary: 'Drafted.', risks: [{ risk: 'The figures are unlabelled.', tag: 'later', step: 'publish', change: 'label each one' }] } },
+    node_summaries: { draft: { summary: 'Drafted.', risks: [
+      { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish', change: 'label each one' },
+      { risk: 'The tone is uneven.', tag: 'open', option: 'send-back', note: 'Rewrite the opening' },
+    ] } },
   });
   write(runDir, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
   const request = requestAt([`--state=${runDir.state}`, '--node=review-approval']);
   assert.equal(request.context.checkpoint.risks.later.length, 1);
+  assert.equal(request.context.checkpoint.risks.open[0].option, 'send-back');
   assert.deepEqual(departures(request, REQUEST), []);
 });

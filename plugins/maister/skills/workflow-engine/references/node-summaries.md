@@ -17,7 +17,7 @@ node_summaries:
     summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
     decisions: []        # [{decision, by, rationale?, question_id?}] — by: run | audit | default | operator; a by: run item always carries its rationale
     fixes_applied: []    # [{finding, change}] — what the phase fixed without asking
-    risks: []            # [{risk, tag, change?, step?}] — tag: open | tradeoff | followup | stop | resolved | later (with step)
+    risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the optional companion
                          #   page (references/writing-state.md § A missing or stale companion), null when absent
@@ -71,6 +71,16 @@ step, a step of another run, a checkpoint or a step that does not run after this
 with a `note:` line saying which, and a gate reads the item as `open` once its step has finished
 or been skipped, since nothing settled it. Work settled after the run is a `followup`, never
 `later`. The tag is written typed: no string prefix reads as it.
+
+**An `open` risk may name the answer that settles it now**: `option`, the id of the option of
+the gate after this step that settles it, and `note`, the note that option would send, written
+as the person would send it ("Keep today's self view"). Both are optional, and each stands
+without the other. They let a reader offer the item as an answer rather than as a line to read,
+and a revise suggests the item's own `note` in place of one built from its `change`, under the
+option it names. The option is one the gate offers: the writer drops an `option` no checkpoint
+after the step offers, with a `note:` line, and the gate leaves out one it does not offer when
+it asks. The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
+line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
 that entry's `tag` to `resolved` (e.g. `{risk: "transient warning — query lookup chosen", tag:

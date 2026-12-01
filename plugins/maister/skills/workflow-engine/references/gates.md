@@ -87,7 +87,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
     all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
     given: list(null) returns all"}`. How a risk and its change read is
-    `references/node-summaries.md` § *In the reader's words*.
+    `references/node-summaries.md` § *In the reader's words*, and how an `open` one names the
+    option that settles it and the note to send is its § *What a risk is*.
   - **`artifacts`** name each `path` and `html` relative to the task directory, the way the
     dashboard beside them links it: `outputs/research-report.md`. The `writes:` line prints a declared
     path repository-relative, for the delegate; drop the task path before listing it. Each may
@@ -281,7 +282,7 @@ truncated}` — `subject` present only when the gate approves a known output, `h
 choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
-`risks` by tag (a `later` item with the `step` that settles it and its `step_title`), and each option carrying its `consequence` (a continue that sets gate values
+`risks` by tag (a `later` item with the `step` that settles it and its `step_title`, an `open` one with the `option` and `note` it named), and each option carrying its `consequence` (a continue that sets gate values
 also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`, a stop its
 `keeps` and `not_run`).
 

@@ -156,6 +156,13 @@ export const CHECKPOINT_RISK = {
   node: text,
 };
 
+/** A risk still open: beside those keys, the gate option that settles it and the note it would send, when the step named them. */
+export const CHECKPOINT_OPEN_RISK = {
+  ...CHECKPOINT_RISK,
+  option: optionalText,
+  note: optionalText,
+};
+
 /** A risk a later step of the run settles: beside those keys, that step by id and by title. */
 export const CHECKPOINT_LATER_RISK = {
   ...CHECKPOINT_RISK,
@@ -167,7 +174,7 @@ const risksOf = keys => ({ type: 'array', required: true, items: { type: 'object
 
 /** A gate checkpoint's risks, grouped by tag (`RISK_TAGS`, `items.mjs`). */
 export const CHECKPOINT_RISKS = {
-  open: risksOf(CHECKPOINT_RISK),
+  open: risksOf(CHECKPOINT_OPEN_RISK),
   tradeoff: risksOf(CHECKPOINT_RISK),
   followup: risksOf(CHECKPOINT_RISK),
   stop: risksOf(CHECKPOINT_RISK),
@@ -177,13 +184,16 @@ export const CHECKPOINT_RISKS = {
 
 /**
  * One typed risk of a node summary, as a step writes it. `tag` is one of
- * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone.
+ * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
+ * and `note` with `open`.
  */
 export const SUMMARY_RISK = {
   risk: text,
   tag: text,
   change: { type: 'string|null', required: false },
   step: optionalText,
+  option: optionalText,
+  note: optionalText,
 };
 
 /** The keys every checkpoint carries, whatever its kind. */

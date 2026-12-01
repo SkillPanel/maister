@@ -333,7 +333,9 @@ export function attemptNumber(item) {
  * may feed a revise suggestion, but it is never hidden. The part after the
  * arrow is the change that would resolve it. A `later` item carries `step`,
  * the id of the step that settles it, beside the three; one naming no step
- * reads `open`, since nothing says who settles it.
+ * reads `open`, since nothing says who settles it. An `open` item carries, when
+ * it names them, `option` — the gate option that settles it — and `note`, the
+ * note that option would send.
  */
 export function riskOf(item) {
   if (typeof item === 'string') {
@@ -359,7 +361,14 @@ export function riskOf(item) {
   const change = oneLine(item.change);
   const step = item.tag === 'later' ? oneLine(item.step) : '';
   const tag = RISK_TAGS.includes(item.tag) && (item.tag !== 'later' || step !== '') ? item.tag : 'open';
-  return { risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}) };
+  const settling = {};
+  if (tag === 'open') {
+    for (const key of ['option', 'note']) {
+      const value = oneLine(item[key]);
+      if (typeof item[key] === 'string' && value !== '') settling[key] = value;
+    }
+  }
+  return { risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling };
 }
 
 /**

@@ -745,7 +745,9 @@ export function moreDetails(checkpoint) {
     blocks.push(['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${each.answer ?? each.decision}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
   }
   const risks = checkpoint.risks ?? {};
-  const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}`;
+  // An open item that names the option settling it says so by the option's label.
+  const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
+  const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
   const open = openRisks(checkpoint);
   if (open.length) blocks.push(['**Open**', ...open.map(riskLine)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
