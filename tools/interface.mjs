@@ -11,7 +11,8 @@
  * every section here is read from the code that defines it:
  *
  * - `gate_request` and `checkpoint`: the declared shapes the builders are held
- *   to (`lib/interface-shapes.mjs`), and the subject kinds (`lib/gate-subject.mjs`);
+ *   to and the aliases a request's keys are read under (`lib/interface-shapes.mjs`),
+ *   and the subject kinds (`lib/gate-subject.mjs`);
  * - `state`: the writer's own vocabulary and schema version (`lib/state.mjs`),
  *   and the in-node question triage and the summary keys only the classing
  *   write records (`lib/interface-shapes.mjs`);
@@ -118,7 +119,7 @@ export async function describe(root) {
   const builtins = names(workflows, entry => entry.isFile() && entry.name.endsWith('.yml'), name => name.slice(0, -4));
 
   return sorted({
-    gate_request: { keys: declared(shapes.GATE_REQUEST) },
+    gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES } },
     checkpoint: {
       version: shapes.CHECKPOINT_VERSION,
       kinds: Object.values(shapes.CHECKPOINT_KIND),

@@ -466,3 +466,70 @@ test('a child freeze\'s banner tells the session not to relay it; a top-level fr
   assert.doesNotMatch(brief.stdout, /^say: the run's start/m, 'a child run\'s first brief carries no banner');
   assert.doesNotMatch(brief.stdout, /^Maister run started: /m);
 });
+
+// A node linked to its sub-run waits on it. The hand-off verb writes the link
+// and `waiting` together; a link written by hand may come beside `running`, or
+// alone onto the `running` its start left. Either way the writer records
+// `waiting` and says so, because a reader holds a parent on that word.
+
+const LINK_NOTE = /^note: recorded workflow\.nodes\.research as waiting, not running: it carries its sub-run's task_path and run_id, and a node linked to its sub-run waits on it$/m;
+
+/** A parent whose `workflow:` node is next: every step before it has ended. */
+function beforeLink(t) {
+  const parent = scratch(t);
+  freeze(parent);
+  fs.mkdirSync(path.join(parent.dir, 'analysis'), { recursive: true });
+  fs.writeFileSync(path.join(parent.dir, 'analysis/report.md'), '');
+  write(parent, { nodes: { analysis: { status: 'completed' }, approval: { status: 'completed' }, implementation: { status: 'completed' } } });
+  return parent;
+}
+
+const LINK = { task_path: '.maister/tasks/research/2026-01-05-open-questions', run_id: '2026-01-05-open-questions' };
+
+test('a sub-run link written beside running is recorded waiting, with a note', t => {
+  const parent = beforeLink(t);
+  const result = write(parent, { nodes: { research: { status: 'running', values: LINK } } });
+  assert.match(result.stderr, LINK_NOTE);
+  const node = readState(parent).workflow.nodes.research;
+  assert.equal(node.status, 'waiting');
+  assert.deepEqual(node.values, LINK);
+  assert.match(node.started, /^\d{4}-\d\d-\d\dT/, 'the node started with this write');
+});
+
+test('a sub-run link written alone onto a running node is recorded waiting, with a note', t => {
+  const parent = beforeLink(t);
+  write(parent, { nodes: { research: { status: 'running' } } });
+  const started = readState(parent).workflow.nodes.research.started;
+  const result = write(parent, { nodes: { research: { values: LINK } } });
+  assert.match(result.stderr, LINK_NOTE);
+  const node = readState(parent).workflow.nodes.research;
+  assert.equal(node.status, 'waiting');
+  assert.equal(node.started, started, 'the start it already recorded stands');
+});
+
+test('a sub-run node started without its link stays running, and a link written waiting carries no note', t => {
+  const parent = beforeLink(t);
+  const begun = write(parent, { nodes: { research: { status: 'running' } } });
+  assert.doesNotMatch(begun.stderr, /recorded workflow\.nodes\.research as waiting/);
+  assert.equal(readState(parent).workflow.nodes.research.status, 'running');
+  const linked = write(parent, { nodes: { research: { status: 'waiting', values: LINK } } });
+  assert.doesNotMatch(linked.stderr, /recorded workflow\.nodes\.research as waiting/);
+  assert.equal(readState(parent).workflow.nodes.research.status, 'waiting');
+});
+
+test('a node that links no sub-run is left running as sent: a step, and a node that hands its work to another repository', t => {
+  const step = scratch(t);
+  freeze(step);
+  const sent = write(step, { nodes: { analysis: { status: 'running', values: LINK } } });
+  assert.doesNotMatch(sent.stderr, /as waiting, not running/);
+  assert.equal(readState(step).workflow.nodes.analysis.status, 'running');
+
+  const parent = beforeLink(t);
+  const text = fs.readFileSync(parent.state, 'utf8');
+  const handed = text.replace(/^(\s+research: \{kind: workflow,)/m, '$1 dir: members/api,');
+  assert.notEqual(handed, text, 'the fixture records research as a workflow node');
+  fs.writeFileSync(parent.state, handed);
+  const dispatched = write(parent, { nodes: { research: { status: 'running', values: LINK } } });
+  assert.doesNotMatch(dispatched.stderr, /as waiting, not running/);
+  assert.equal(readState(parent).workflow.nodes.research.status, 'running');
+});

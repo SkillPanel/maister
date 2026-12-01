@@ -639,7 +639,7 @@ taking their defaults. These rules hold:
   nothing reading it has a recommendation left to work out. `header` is a short
   sentence-case title. `details`, optional, is the question's full write-up as markdown, shown
   on demand beside it; `area-brief` writes it for each decision area. The multi-choice flag and `allow_other` (the operator's own words, on
-  unless said) are per question. `default` is what a non-answer would take, the recommendation when
+  unless said) are per question; the flag is read under the question tool's own spelling too. `default` is what a non-answer would take, the recommendation when
   absent. `triage` is carried as written; for a decision area the engine writes it when a
   matching policy classes the area. `addressee`, optional, is `technical` on a question for the
   step's technical person (*A technical choice*), and is left out on every other.

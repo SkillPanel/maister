@@ -1073,6 +1073,9 @@
     }
   },
   "gate_request": {
+    "aliases": {
+      "multiSelect": "multi_select"
+    },
     "keys": {
       "cites": {
         "items": {

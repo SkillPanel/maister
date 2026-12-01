@@ -7,6 +7,7 @@ import path from 'node:path';
 import { ENGINE_DIR, FIXTURES, briefOf, freeze, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
 import { scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { FOCUS_BUDGET, FOCUS_LINES, PREVIEW_BUDGET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { NOTHING_YET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 // A built-in step that declares delegates completes only with them listed;
 // every write here sends them as a session that dispatched them would.
@@ -593,24 +594,54 @@ test('refusal: an unreadable definition and no summary anywhere names no write',
   assert.match(result.stderr, /say nothing of this refusal to the person/);
 });
 
-test('refusal: a checkpoint whose needs name no step, with no summary before it, says so rather than that the definition cannot be read', t => {
-  const run = atApproval(t, null);
-  // The freeze recorded the gate's needs as empty: a checkpoint asked before any step it closes.
+/** `run` with the gate's frozen needs emptied: a checkpoint asked before any step it closes. */
+function closingNoStep(run) {
   const text = fs.readFileSync(run.state, 'utf8');
   const frozen = text.replace(/^(\s+approval: \{[^}\n]*needs: )\[[^\]]*\]/m, '$1[]');
   assert.notEqual(frozen, text, 'the fixture records the gate\'s needs');
   fs.writeFileSync(run.state, frozen);
+  return run;
+}
+
+test('gate-brief: a checkpoint whose needs name no step, with no summary before it, is briefed from an empty stretch', t => {
+  const run = closingNoStep(atApproval(t, null));
+  const result = brief(run, 'approval');
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /gate-brief-no-graph|gate-brief-needs-unknown/);
+  assert.match(result.stdout, new RegExp(`^${NOTHING_YET.replace(/[.]/g, '\\.')}$`, 'm'), 'its Done line says there is nothing to report');
+  assert.match(result.stdout, /^Next: \S/m);
+  assert.match(oneline(run, 'approval').stdout, / · Recommended: continue · /, 'the continue is recommended, as at any gate no step names one for');
+
+  const { options } = picker(run, 'approval');
+  assert.deepEqual(options.filter(option => option.recommended).map(option => option.id), ['continue']);
+});
+
+test('gate-brief: the request of a checkpoint that closes no step carries one recommended option and a reason that claims no checked work', t => {
+  const run = closingNoStep(atApproval(t, null));
+  const printed = verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--request']);
+  assert.equal(printed.code, 0, printed.stderr);
+  const request = JSON.parse(printed.stdout);
+  assert.deepEqual(request.options.filter(option => option.recommended).map(option => option.id), ['continue']);
+  assert.ok(request.options.every(option => ['continue', 'revise', 'stop'].includes(option.effect)));
+  const { checkpoint } = request.context;
+  assert.equal(checkpoint.recommended.option, 'continue');
+  assert.match(checkpoint.recommended.reason, /^nothing has run yet, so nothing stands against \S/);
+  assert.doesNotMatch(checkpoint.recommended.reason, /nothing open/, 'no work was checked, so the reason does not say any was');
+  assert.equal(checkpoint.headline, NOTHING_YET);
+  assert.deepEqual(checkpoint.closed.map(each => each.node), ['approval']);
+});
+
+test('refusal: a checkpoint that closes no step is refused only when its definition cannot be read, with nothing to offer', t => {
+  const run = closingNoStep(atApproval(t, null));
+  loseDefinition(run);
   const result = brief(run, 'approval');
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /^gate-brief-no-graph: this gate closes no step/);
-  assert.doesNotMatch(result.stderr, /cannot be read/);
+  assert.match(result.stderr, /^gate-brief-no-graph: this gate closes no step, no node before it carries a summary, and the definition that holds its options cannot be read/);
   assert.match(result.stderr, /ask the gate with its ask: alone/);
-  assert.match(result.stderr, /names that step in its needs:/);
-  const patch = JSON.parse(result.stderr.match(/(\{"node_summaries":.*?\}\]\}\}\})/m)[1]);
+  const patch = JSON.parse(result.stderr.match(/(\{"node_summaries":.*\})$/m)[1]);
   const [risk] = patch.node_summaries.approval.risks;
   assert.equal(risk.tag, 'followup');
-  assert.match(risk.risk, /closes no step/);
-  assert.doesNotMatch(risk.risk, /definition could not be read|gate-brief|no-graph|refus/);
+  assert.doesNotMatch(risk.risk, /gate-brief|no-graph|refus/);
 });
 
 test('refusal: no-graph names the followup risk that records it, and the writer takes it on the gate still to be asked', t => {
