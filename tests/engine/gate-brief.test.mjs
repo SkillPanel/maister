@@ -234,9 +234,10 @@ test('gate-brief --json: a built-in gate reads its labels and header from the de
   assert.deepEqual(result.options.map(option => [option.id, option.label]), [
     ['continue-to-browser-checks', 'Continue to the browser checks (Recommended)'],
     ['continue-past-verification', 'Continue without browser checks'],
+    ['fix-findings', 'Fix the findings first'],
     ['stop-development', 'Stop here'],
-    ['more-details', 'More details'],
   ]);
+  assert.equal(result.details, 'typed', 'four options of its own fill the picker');
   assert.equal(result.options[0].description, 'Runs browser checks next.');
   assert.match(result.options[0].preview, /^Next: Browser checks$/m);
   assert.equal(result.options[1].description, 'Skips browser checks; runs user documentation next.');
@@ -260,8 +261,8 @@ test('gate-brief --json: an overlay relabels an option and sets the header, and 
   assert.deepEqual(result.options.map(option => [option.id, option.label]), [
     ['continue-to-browser-checks', 'Continue to the browser checks (Recommended)'],
     ['continue-past-verification', 'Ship it'],
+    ['fix-findings', 'Fix the findings first'],
     ['stop-development', 'Stop here'],
-    ['more-details', 'More details'],
   ]);
 });
 

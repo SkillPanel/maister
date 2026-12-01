@@ -1114,6 +1114,24 @@
               }
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-findings",
+              "label": "Fix the findings first",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -1161,6 +1179,14 @@
             "effect": "continue",
             "id": "continue-past-verification",
             "label": "Continue without browser checks"
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-findings",
+            "label": "Fix the findings first",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -2295,6 +2321,24 @@
               }
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-findings",
+              "label": "Fix the findings first",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -2342,6 +2386,14 @@
             "effect": "continue",
             "id": "continue-past-verification",
             "label": "Continue without browser checks"
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-findings",
+            "label": "Fix the findings first",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -2591,17 +2643,17 @@
             "label": "Continue without browser checks"
           },
           {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "id": "fix-findings",
+            "label": "Fix the findings first"
+          },
+          {
             "description": "Ends the run here.",
             "id": "stop-development",
             "label": "Stop here"
-          },
-          {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
-            "id": "more-details",
-            "label": "More details"
           }
         ],
-        "question": "Approve verification?"
+        "question": "Approve verification? Type \"details\" for the full brief."
       }
     },
     "reached": [

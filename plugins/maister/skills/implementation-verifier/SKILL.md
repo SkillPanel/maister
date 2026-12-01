@@ -25,6 +25,8 @@ From the node that invoked this skill, or the defaults:
 - **`work_log`** — `true` when the node logs each fix in the work log as well (development and
   migration).
 - **`hold`** — finding categories the loop never fixes (migration: `data-integrity`).
+- **`note`** — the person's note, when the gate after the node sent the run back to fix
+  something first (development's `verification`); absent otherwise.
 
 **Standalone** (no `orchestrator-state.yml` at the task path): there is no run, so no runner and
 no state. Follow the runner's procedure here, in the main session, as its § *In the main session*
@@ -55,7 +57,8 @@ or `inline`:
     does. If a host starts it in the background anyway, wait for its completion notice — never
     run `runner-step` while it still runs, and never end the turn there;
   - the prompt: `task_path`, `state`, `node`, `plugin_root` (the absolute path above), `fixes`,
-    `findings_file`, `work_log`, `hold`, and `resume` exactly as `runner-step` printed it.
+    `findings_file`, `work_log`, `hold`, `note` word for word when the node was handed one, and
+    `resume` exactly as `runner-step` printed it.
 
   When the runner returns — its reply, or its completion notice when the host ran it in the
   background — run `runner-step` at once, whatever the reply says: it reads the result from disk,

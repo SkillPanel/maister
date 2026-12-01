@@ -1,6 +1,6 @@
 %% generated from the workflow definition — regenerate, do not edit
 %% workflow: development
-%% graph_hash: sha256:95a98e75f37164158c6698d8bcc18af2d0119f2cf74e800323a329c040bededf
+%% graph_hash: sha256:75d23dbd6f811df3cb0c8441b4bb97b8969ca1ba34b362be46a782c4c6caf868
 
 flowchart TD
   n_intake["Intake<br/>intake<br/>direct:intake"]
@@ -22,7 +22,7 @@ flowchart TD
   n_tdd_green{"Passing test<br/>tdd-green<br/>direct:tdd-green<br/>when: ${gap-analysis.values.has_reproducible_defect}"}
   n_verification_options["Choosing the checks<br/>verification-options<br/>direct:verification-options"]
   n_verification["Verification<br/>verification<br/>skill:implementation-verifier"]
-  n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue?<br/>continue-past-verification: continue, continue-to-browser-checks: continue, stop-development: stop"}}
+  n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue?<br/>continue-past-verification: continue, continue-to-browser-checks: continue, fix-findings: revise → verification, stop-development: stop"}}
   n_e2e_verification{"Browser checks<br/>e2e-verification<br/>agent:e2e-test-verifier<br/>when: ${verification-approval.values.browser_tests_enabled}"}
   n_e2e_approval{{"Approve browser checks<br/>e2e-approval<br/>gate<br/>E2E verification complete. Continue?<br/>continue-past-e2e: continue, stop-development: stop<br/>when: ${verification-approval.values.browser_tests_enabled}"}}
   n_user_docs{"User documentation<br/>user-docs<br/>agent:user-docs-generator<br/>when: ${verification-options.values.user_docs_enabled}"}

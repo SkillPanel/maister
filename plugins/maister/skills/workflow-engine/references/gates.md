@@ -113,7 +113,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
-    risk with the fix as its `change`; an item left for later a `followup` risk; an accepted one a
+    risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
+    option as its `option` and the fix to ask for as its `note`; an item left for later a `followup` risk; an accepted one a
     `tradeoff` risk; a spent budget with a critical issue still open a `stop` risk, which makes
     Stop the gate's recommended answer. Each done-when line of the task — its acceptance criteria
     or "done when" lines — that the verification could not confirm with evidence (a passing test,

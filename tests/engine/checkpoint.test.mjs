@@ -492,9 +492,9 @@ test('checkpoint: the gate that decides the browser checks names them in each co
   const run = atVerificationGateRecommending(t, 'continue-to-browser-checks', 'Asked for when the run started');
   const ask = 'Approve verification?';
   const rich = pickerOf(run, 'verification-approval', 'rich');
-  assert.equal(rich.question, ask, 'two continues and a stop leave a slot for More details');
-  assert.equal(rich.details, 'option');
-  assert.deepEqual(rich.options.map(option => option.id), ['continue-to-browser-checks', 'continue-past-verification', 'stop-development', 'more-details']);
+  assert.equal(rich.question, `${ask} Type "details" for the full brief.`, 'two continues, the fix and a stop fill the picker, so More details is typed');
+  assert.equal(rich.details, 'typed');
+  assert.deepEqual(rich.options.map(option => option.id), ['continue-to-browser-checks', 'continue-past-verification', 'fix-findings', 'stop-development']);
   assert.equal(rich.options[0].label, 'Continue to the browser checks (Recommended)');
   assert.equal(rich.options[0].description, 'Runs browser checks next. Asked for when the run started.');
   assert.match(rich.options[0].preview, /^Next: Browser checks$/m);
@@ -715,6 +715,7 @@ test('rich and plain: a gate with two continues gives each its own Next, named b
   assert.deepEqual(plain.options.map(option => option.label), [
     `Continue to the browser checks — ${reason} (Recommended)`,
     'Continue without browser checks',
+    'Fix the findings first — re-runs verification with your note',
     'Stop here — keeps everything written so far',
     'More details',
   ]);

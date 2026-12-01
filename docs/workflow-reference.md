@@ -110,6 +110,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 
 - `continue-past-verification`: continue; sets `browser_tests_enabled: false`
 - `continue-to-browser-checks`: continue; sets `browser_tests_enabled: true`
+- `fix-findings`: revise: sends the run back to `verification`
 - `stop-development`: stop: ends the run
 
 **`e2e-approval`** asks: "E2E verification complete. Continue?"
