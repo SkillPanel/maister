@@ -94,8 +94,20 @@ A step whose delegate wrote a markdown artifact lifts the artifact's summary blo
 entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
 Open Questions / Risks blocks — never re-summarized or shortened. The contract already caps their
 length at the source; compressing them again strips the meaning the operator needs. A risk
-written as `<risk> → <what would change>` becomes an `open` risk whose `change` is the part after
-the `→`.
+written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
+
+**A lifted risk is tagged by who settles it**, never `open` because it was listed. The words of
+each line are copied as written; its tag is the step's to decide, by § *What a risk is*:
+
+- the person, at the gate after this step — a choice still theirs, or something they can still
+  change: `open`, with the `option` and `note` when the step knows them;
+- a step of this run still to come ("→ the specification validates the limit", "→ the plan
+  orders the migration"): `later`, naming that step, with what it does as the `change`;
+- nobody in this run — work for after it, a check before a release: `followup`;
+- nobody at all — a consequence the artifact already accepted: `tradeoff`.
+
+A line that points at a later step the brief's `later steps:` line does not name stays `open`:
+the person then sees it, rather than being told a step handles what no step does.
 
 **Only a decision is lifted as one.** A Key Decisions line goes into `decisions` when it is one
 by § *Who settled a decision*, the part after its dash as the item's `rationale`. A

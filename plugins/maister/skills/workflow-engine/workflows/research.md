@@ -515,8 +515,9 @@ recorded". In `summary`, the Part C executive summary. In `decisions`, the key
 design decisions, `by: run` — only what this node settled; the constraints
 answer is the operator's. In `risks`, a decision the designer could not settle
 without an answer `open`, with the `change` that answer would make; a
-consequence the design accepts on purpose `tradeoff`; work it names for later
-`followup`.
+consequence the design accepts on purpose `tradeoff`; a point a later step of
+this run settles `later`, naming that step; work it names for after the run
+`followup` (the engine's `references/node-summaries.md` § *Lifting an artifact's summary block*).
 
 **Re-run.** Keep the Part A answer unless the note changes a constraint, and do
 not ask it again. In Part B, hand the designer the note and both existing
