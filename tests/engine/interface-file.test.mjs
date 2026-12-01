@@ -544,7 +544,7 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.19, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references and the request key aliases', () => {
+test('the file is at interface version 2.19, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
   assert.equal(INTERFACE.interface_version, '2.19');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
@@ -553,6 +553,8 @@ test('the file is at interface version 2.19, one minor step over the published b
   const screen = INTERFACE.mockup_studio.manifest.screens.items.keys;
   assert.deepEqual([screen.existing, screen.base], [{ required: false, type: 'string' }, { required: false, type: 'string' }], 'a screen may name the screen it changes and its reference');
   assert.equal(INTERFACE.mockup_studio.layout.versions.files.base, 'versions/<version>/base/<reference>.html');
+  assert.deepEqual(screen.phone, { required: false, type: 'string' }, 'a screen may name its phone version, a slug of the same list');
+  assert.equal(Object.hasOwn(screen, 'device'), false, 'a phone screen carries no key of its own');
   assert.deepEqual(INTERFACE.gate_request.aliases, { multiSelect: 'multi_select' }, 'a request key read under another spelling is published beside the keys');
   assert.equal(INTERFACE.subagents.handed_in.variable, 'MAISTER_SUBAGENTS');
   const verbs = INTERFACE.engine.verbs;

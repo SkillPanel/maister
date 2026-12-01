@@ -363,6 +363,38 @@ test('the screen tabs stay beside a screen that fills the page', t => {
   assert.ok(page.includes('<div id="mockup-content"><p>a bare fragment</p></div>'));
 });
 
+// A reader that frames a page at its container, where no script runs, gets the screen alone.
+test('a page opened at its container hides the viewer\'s title bar and screen tabs by a rule alone', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<header class="app">a</header>' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  const page = fs.readFileSync(path.join(where.versions, 'v001', 'a.html'), 'utf8');
+  const sheet = page.slice(page.indexOf('<style>'), page.indexOf('</style>'));
+  const rule = sheet.match(/([^{}]*#mockup-container:target[^{}]*)\{([^}]*)\}/);
+  assert.ok(rule, 'the page\'s own stylesheet carries the rule, outside any script');
+  assert.deepEqual(
+    rule[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map(each => each.trim()),
+    ['body:has(#mockup-container:target) > header', 'body:has(#mockup-container:target) > .screen-nav'],
+  );
+  assert.equal(rule[2].trim(), 'display: none;');
+  assert.ok(!page.slice(page.indexOf('<script>')).includes(':target'), 'no script takes part');
+
+  // The rule names direct children of body, which is where the page puts both bars, and the container after them.
+  const body = page.slice(page.indexOf('<body>') + '<body>'.length, page.indexOf('<script>'));
+  const top = [...body.replace(/<main id="mockup-container">[\s\S]*<\/main>/, '<main id="mockup-container"></main>')
+    .replace(/<(header|nav)\b([^>]*)>[\s\S]*?<\/\1>/g, '<$1$2/>')
+    .matchAll(/<(\w+)([^>]*?)\/?>/g)].map(match => `${match[1]}${match[2]}`.trim());
+  assert.deepEqual(top, ['header', 'nav class="screen-nav"', 'main id="mockup-container"']);
+  // The screen's own header sits inside the container, which the rule does not reach.
+  assert.ok(page.includes('<div id="mockup-content"><header class="app">a</header></div>'));
+
+  // A version of one screen has no tabs; its page carries the same rule.
+  const alone = project(t);
+  wholeTurn(alone, { screens: [{ slug: 'only', title: 'Only', html: '<p>only</p>' }] });
+  const single = fs.readFileSync(path.join(alone.versions, 'v001', 'only.html'), 'utf8');
+  assert.match(single, /body:has\(#mockup-container:target\) > header,\s*body:has\(#mockup-container:target\) > \.screen-nav \{ display: none; \}/);
+  assert.doesNotMatch(single, /<nav class="screen-nav">/);
+});
+
 // An annotation's note sits beside or above what it describes, never on it, and inside the page's width.
 test('a page places each annotation clear of its target, inside the page width, and places them again when the layout moves', t => {
   const where = project(t);
@@ -1411,4 +1443,172 @@ test('a screen the pack has no reference for is added and then drawn from; left 
     assert.equal(fs.existsSync(path.join(where.versions, 'v001', 'base')), false);
     assert.match(fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8'), /class="unbased">Not from the current screen</);
   });
+});
+
+// ---------------------------------------------------------------------------
+// A screen may name its phone version, a sibling screen drawn at a phone's width
+// ---------------------------------------------------------------------------
+
+const inbox = (more = {}) => ({ slug: 'inbox', title: 'Inbox', html: '<main>inbox</main>', phone: 'inbox-phone', ...more });
+const inboxPhone = (more = {}) => ({ slug: 'inbox-phone', title: 'Inbox on a phone', html: '<main>inbox, stacked</main>', ...more });
+const settings = { slug: 'settings', title: 'Settings', html: '<main>settings</main>' };
+
+test('a screen names its phone version in the manifest, begin prints it, and a later turn carries the pair', t => {
+  const where = project(t);
+  const first = wholeTurn(where, { screens: [inbox(), inboxPhone(), settings] });
+  assert.deepEqual(first.screens, ['inbox', 'inbox-phone', 'settings'], 'the phone screen is a screen of the version like any other');
+  const manifest = readJson(path.join(where.versions, 'v001', 'manifest.json'));
+  assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }), []);
+  assert.deepEqual(manifest.screens, [
+    { slug: 'inbox', title: 'Inbox', changed: true, phone: 'inbox-phone' },
+    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: true },
+    { slug: 'settings', title: 'Settings', changed: true },
+  ]);
+  assert.equal(Object.hasOwn(manifest.screens[2], 'phone'), false, 'a screen with no phone design carries no key');
+  assert.deepEqual(readJson(path.join(where.versions, 'v001', '.mockups.json')).mockups.map(each => Object.keys(each).sort().join()), Array(3).fill('annotations,css,html,id,title'));
+
+  const next = turn(where, 'begin');
+  assert.deepEqual(next.json.screens, [
+    { slug: 'inbox', title: 'Inbox', phone: 'inbox-phone' },
+    { slug: 'inbox-phone', title: 'Inbox on a phone' },
+    { slug: 'settings', title: 'Settings' },
+  ]);
+  writeTurn(next.json.version_dir, { screens: [{ ...settings, html: '<main>settings, redrawn</main>' }] });
+  const second = turn(where, 'finish', [`--version=${next.json.version}`]);
+  assert.equal(second.code, 0, second.stdout + second.stderr);
+  assert.deepEqual(second.json.changed, ['settings']);
+  assert.deepEqual(readJson(path.join(where.versions, 'v002', 'manifest.json')).screens.slice(0, 2), [
+    { slug: 'inbox', title: 'Inbox', changed: false, phone: 'inbox-phone' },
+    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: false },
+  ]);
+});
+
+test('a carried screen whose phone screen the turn drops loses the key, and a sent screen states its own', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [inbox(), inboxPhone(), settings] });
+  const dropped = wholeTurn(where, { screens: [], drop: ['inbox-phone'] });
+  assert.deepEqual(dropped.screens, ['inbox', 'settings']);
+  assert.deepEqual(readJson(path.join(where.versions, 'v002', 'manifest.json')).screens, [
+    { slug: 'inbox', title: 'Inbox', changed: false },
+    { slug: 'settings', title: 'Settings', changed: false },
+  ]);
+
+  // A sent screen replaces the carried one whole: left out, the key goes; a new phone screen is named in the same turn.
+  wholeTurn(where, { screens: [inbox({ phone: 'inbox-narrow' }), { ...inboxPhone(), slug: 'inbox-narrow' }] });
+  assert.equal(readJson(path.join(where.versions, 'v003', 'manifest.json')).screens[0].phone, 'inbox-narrow');
+  const { phone: _phone, ...plain } = inbox();
+  wholeTurn(where, { screens: [plain] });
+  assert.equal(Object.hasOwn(readJson(path.join(where.versions, 'v004', 'manifest.json')).screens[0], 'phone'), false);
+});
+
+test('finish refuses a phone screen the version does not hold, a screen naming itself and a phone that is no slug', async t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [settings] });
+  for (const [name, screens, drop, code, wanted] of [
+    ['a slug the version does not hold', [inbox()], [], 'phone-unknown',
+      /^screens\[0\] \("inbox"\) names the phone screen "inbox-phone", which v\d+ does not hold \(it holds settings, inbox\)\. Nothing was written and the input file is kept; send that screen in the same turn, name a screen the version holds, or leave phone out, and run finish again\.$/],
+    ['a screen the same turn drops', [inbox({ phone: 'settings' })], ['settings'], 'phone-unknown', /names the phone screen "settings", which v\d+ does not hold \(it holds inbox\)/],
+    ['itself', [settings, inbox({ phone: 'inbox' })], [], 'phone-unknown',
+      /^screens\[1\] \("inbox"\) names itself as its phone screen\. Nothing was written and the input file is kept; name the sibling screen drawn at 390 wide, or leave phone out, and run finish again\.$/],
+    ['itself, by a slug made from its title', [{ title: 'Inbox', html: '<p>inbox</p>', phone: 'inbox' }], [], 'phone-unknown', /names itself as its phone screen/],
+    ['no slug', [inbox({ phone: 'Inbox Phone' }), inboxPhone()], [], 'slug-invalid', /screens\[0\]\.phone is "Inbox Phone", which is not a slug/],
+    ['a reserved name', [inbox({ phone: 'index' })], [], 'slug-invalid', /screens\[0\]\.phone is "index"/],
+  ]) {
+    await t.test(name, () => {
+      const started = turn(where, 'begin');
+      writeTurn(started.json.version_dir, { screens, drop });
+      for (const flags of [['--preview'], []]) {
+        const refused = turn(where, 'finish', [`--version=${started.json.version}`, ...flags]);
+        assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+        assert.deepEqual([refused.json.ok, refused.json.code], [false, code]);
+        assert.match(refused.json.message, wanted);
+        assert.deepEqual(tree(started.json.version_dir), ['.turn.json'], 'nothing was written and the input file is kept');
+      }
+    });
+  }
+  assert.equal(readJson(path.join(where.versions, 'index.json')).latest, 'v001', 'no refused turn published');
+
+  await t.test('a phone screen that is carried, or sent in the same turn in any order, is held', () => {
+    const sent = wholeTurn(where, { screens: [inboxPhone(), inbox()] });
+    assert.deepEqual(sent.screens, ['settings', 'inbox-phone', 'inbox']);
+    const carried = wholeTurn(where, { screens: [{ ...settings, phone: 'inbox-phone' }] });
+    assert.deepEqual(carried.screens, ['settings', 'inbox-phone', 'inbox']);
+    const manifest = readJson(path.join(where.versions, carried.version, 'manifest.json'));
+    assert.deepEqual(manifest.screens.map(screen => screen.phone ?? null), ['inbox-phone', null, 'inbox-phone'], 'two screens may share one phone screen');
+  });
+});
+
+test('the gallery frames a phone screen at a phone\'s width with its mark, and its page holds the container to that width', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [inbox(), inboxPhone(), settings] });
+  const dir = path.join(where.versions, 'v001');
+  const gallery = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const cards = [...gallery.matchAll(/<a class="card" href="([a-z-]+)\.html">([\s\S]*?)<\/a>/g)].map(match => ({
+    slug: match[1],
+    phone: /<div class="preview phone">/.test(match[2]),
+    plain: /<div class="preview">/.test(match[2]),
+    mark: /<span class="phone-mark">Phone<\/span>/.test(match[2]),
+  }));
+  assert.deepEqual(cards, [
+    { slug: 'inbox', phone: false, plain: true, mark: false },
+    { slug: 'inbox-phone', phone: true, plain: false, mark: true },
+    { slug: 'settings', phone: false, plain: true, mark: false },
+  ], 'a card of its own, in the version\'s order');
+  assert.match(gallery, /\.preview iframe \{ width: 1280px;/);
+  assert.match(gallery, /\.preview\.phone iframe \{ width: 390px; height: 844px;/);
+  assert.match(gallery, /<span class="marks"><span class="phone-mark">Phone<\/span><span class="changed">Changed<\/span><\/span>/);
+  const frame = gallery.match(/<div class="preview phone">(<iframe\b[^>]*>)/)[1];
+  assert.match(frame, /\ssandbox=""/, 'no script runs in a phone card either');
+  assert.match(frame, /inbox, stacked/, 'the frame holds the phone screen\'s own markup');
+
+  const phonePage = fs.readFileSync(path.join(dir, 'inbox-phone.html'), 'utf8');
+  assert.match(phonePage, /<body class="phone">\s*<header>/);
+  assert.match(phonePage, /body\.phone > #mockup-container \{ width: 390px; max-width: 100%; margin: 0 auto; \}/);
+  assert.match(phonePage, /<main id="mockup-container">/, 'the container a reader frames is the same on a phone page');
+  assert.match(phonePage, /<nav class="screen-nav">/, 'a phone screen is a tab like any other');
+  for (const slug of ['inbox', 'settings']) {
+    const page = fs.readFileSync(path.join(dir, `${slug}.html`), 'utf8');
+    assert.match(page, /<body>\s*<header>/, `${slug} is drawn at the app's own width`);
+    assert.doesNotMatch(page, /\{\{[A-Z]+\}\}/, 'no placeholder is left');
+  }
+  assert.equal(fs.readFileSync(path.join(where.out, 'inbox-phone.html'), 'utf8'), phonePage, 'the flat copy is the same page');
+});
+
+test('an ascii version records the phone key by the same rule, and a written version ignores it with its screens', t => {
+  const where = project(t);
+  const started = turn(where, 'begin');
+  fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n<a id="inbox"></a>\n\n<a id="inbox-phone"></a>\n');
+  const { html: _wide, ...wide } = inbox();
+  const { html: _narrow, ...narrow } = inboxPhone();
+  writeTurn(started.json.version_dir, { format: 'ascii', screens: [wide, narrow] });
+  const finished = turn(where, 'finish', ['--version=v001']);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual(readJson(path.join(where.versions, 'v001', 'manifest.json')).screens.map(screen => screen.phone ?? null), ['inbox-phone', null]);
+
+  const bad = turn(where, 'begin');
+  fs.writeFileSync(path.join(bad.json.version_dir, 'ascii-mockups.md'), '# Mockups\n');
+  writeTurn(bad.json.version_dir, { format: 'ascii', screens: [{ slug: 'solo', title: 'Solo', phone: 'nowhere' }], drop: ['inbox', 'inbox-phone'] });
+  assert.equal(turn(where, 'finish', [`--version=${bad.json.version}`]).json.code, 'phone-unknown');
+
+  const written = turn(where, 'begin');
+  fs.writeFileSync(path.join(written.json.version_dir, 'scope.md'), '# Scope\n## In scope\n- The inbox on a phone\n');
+  writeTurn(written.json.version_dir, { format: 'scope', screens: [{ slug: 'solo', title: 'Solo', phone: 'nowhere' }] });
+  const scope = turn(where, 'finish', [`--version=${written.json.version}`]);
+  assert.equal(scope.code, 0, scope.stdout + scope.stderr);
+  assert.deepEqual(scope.json.screens, []);
+});
+
+test('a phone screen of an existing screen names the same reference, and the version keeps one copy of it', t => {
+  const where = project(t);
+  const pack = packWith(where, OUTCOMES);
+  const from = { existing: 'New outcome', base: 'new-outcome' };
+  const result = wholeTurn(where, { screens: [inbox(from), inboxPhone(from)] }, { begin: [`--pack=${pack}`, '--existing=New outcome'], finish: [`--pack=${pack}`] });
+  assert.deepEqual([Object.hasOwn(result, 'warnings'), Object.hasOwn(result, 'degraded')], [false, false]);
+  assert.deepEqual(fs.readdirSync(path.join(where.versions, 'v001', 'base')), ['new-outcome.html']);
+  assert.deepEqual(readJson(path.join(where.versions, 'v001', 'manifest.json')).screens, [
+    { slug: 'inbox', title: 'Inbox', changed: true, ...from, phone: 'inbox-phone' },
+    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: true, ...from },
+  ]);
+  const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
+  assert.equal(gallery.split('href="base/new-outcome.html"').length - 1, 1, 'the current screen is linked once');
 });

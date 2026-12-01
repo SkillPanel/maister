@@ -21,7 +21,7 @@ runs in — in a multi-repository workspace, in each member repository, never in
 
 | Path | Holds | Binding |
 |---|---|---|
-| `tokens.md` | the resolved values: hex colours with their token names, font families and sizes, spacing and radii, shadows, and component recipes (what a primary button, a card, an input look like, by the class or component name the code uses) | yes — a turn uses these values and names, never invented ones |
+| `tokens.md` | the resolved values: hex colours with their token names, font families and sizes, spacing and radii, shadows, and component recipes (what a primary button, a card, an input look like, by the class or component name the code uses); and, under a `## Responsive` heading, how the product lays out by width | yes — a turn uses these values and names, never invented ones |
 | `shell.html` | the app shell as one still page: header, navigation, sidebar and content frame, with a marked slot for the screen | yes — every screen is drawn inside it |
 | `strings/` | i18n strings, copied or excerpted per locale or feature | realistic copy, not lorem ipsum |
 | `reference/` | still HTML pages of existing screens, one `<slug>.html` per screen, each recorded with the source files that produce that screen | yes, for a screen that changes that screen: it starts from the page. Guidance on density and layout for every other screen |
@@ -66,6 +66,12 @@ component structure, the tokens applied. When nothing matches, record no shell s
 minimal `shell.html` — a header and a content frame in the project's tokens — and say in
 `tokens.md` that the shell is heuristic, so a later `--ground` in a project that grew a layout
 replaces it.
+
+**Responsive layout** — written in `tokens.md` under a `## Responsive` heading, from the theme and
+shell sources: the breakpoints by name and width, and what the shell does under the narrowest one
+(the sidebar becomes a drawer behind a menu button, the navigation moves to a bottom bar). A
+product with one fixed layout says so there in a line. This record is what tells a turn to draw
+phone versions, and how the shell looks in one.
 
 **Strings** — the i18n catalogue (`locales/`, `i18n/`, `messages/`, `*.po`, `en.json`): the
 navigation labels and the strings of the features most mockups touch.
@@ -208,7 +214,10 @@ draws every recorded reference again. The refusals and their recoveries are in `
 After `ground-status`, a turn reads:
 
 - **the pack** — `tokens.md` is binding: every colour, font, radius and shadow on a screen comes
-  from it, by name. `shell.html` frames every screen, drawn into each screen's own html. `strings/` gives the copy;
+  from it, by name. `shell.html` frames every screen, drawn into each screen's own html. `strings/` gives the copy.
+  The product is responsive when `tokens.md` records breakpoints under its `## Responsive` heading;
+  a pack with no such heading, or one that records a fixed layout, says it is not, and a rebuild
+  records it;
 - **the standards** `.maister/docs/INDEX.md` lists for frontend, UI and UX — paths under
   `standards/frontend/` or `standards/design/`, or headings about components, accessibility,
   responsive layout, CSS or themes. Their rules bind the screens as the pack does;

@@ -159,6 +159,17 @@ The steps say what each one does; the references say how.
      `unreferenced` records `existing` alone and adds the degraded code `reference-missing`; the
      notes name it as drawn without the current screen, and neither its title nor its
      annotations call it the current one. A new screen carries neither key.
+   - **A phone version is a screen of its own.** A screen the turn sends gets one when the request
+     asks for a phone, mobile or responsive layout (the note, the brief or the context), or when
+     the pack records the product as responsive (`references/grounding-pack.md`, *The per-turn
+     read*) and the request does not ask for the desktop layout alone. Otherwise none is drawn,
+     and a screen carried over is never given one. The phone screen is drawn at 390 wide, with the
+     shell as the product shows it at that width, under its own slug and a title that says what it
+     is, and its screen names that slug in `phone` (`references/turn-contract.md` § *The input
+     file*). It shows what its screen shows: the same sections in the same order with the same
+     copy, laid out for the width. **A phone screen of an existing screen starts from the same
+     reference** as its screen, and records the same `existing` and `base`. A turn that changes a
+     screen with a phone version changes both, unless the change does not show at that width.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
      screens that change or are new. Remove a screen only by listing its slug in `drop`.
@@ -185,9 +196,10 @@ The steps say what each one does; the references say how.
      prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
      --node=<the node under way>`). Its `Output Target` is the absolute
      `<version_dir>/ascii-mockups.md`; pass `against`'s `ascii-mockups.md` when `against` is an
-     ASCII version, or `against_scope` when `against` is written, the note, the scope, the context, what the pack bound, and the reference page of each existing screen the turn changes. Write `.turn.json`
+     ASCII version, or `against_scope` when `against` is written, the note, the scope, the context, what the pack bound, the reference page of each existing screen the turn changes, and which screens get a phone version. Write `.turn.json`
      from what it returns: each screen marked changed, with its slug, title and description, its
-     `existing` and `base` when it changes an existing screen, and every slug it left out in `drop`.
+     `existing` and `base` when it changes an existing screen, its `phone` when it has a phone
+     version, and every slug it left out in `drop`.
    - Screens are **user-facing**: one per view the note and context imply, each titled for what it
      shows ("Add allergy form", never "Dashboard"), clickable elements carrying
      `data-screen="<slug>"`, annotations for component reuse and interaction hints — never
@@ -214,7 +226,8 @@ The steps say what each one does; the references say how.
    - for each changed screen with a `base`, look at `versions/vNNN/base/<base>.html`, the copy of
      its reference the preview keeps, beside the screen's own page: take a screenshot of each and
      compare the frame, the sections and their order. Whatever the real screen has that the sketch
-     lacks, other than what the change itself removes, is put back before `finish`;
+     lacks, other than what the change itself removes, is put back before `finish`. A phone screen
+     is compared on its sections and their order alone, since its frame is the narrow one;
    - fix what looks wrong in `.turn.json`, then preview once more at most. A fix keeps the app's
      frame (its header, navigation and page width); a frame a screen drew twice loses only its
      inner copy;

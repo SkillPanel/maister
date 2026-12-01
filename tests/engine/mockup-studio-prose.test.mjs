@@ -183,3 +183,38 @@ test('a turn that changes an existing screen rebuilds a pack stale for it, start
   assert.match(read('agents/ascii-mockup-generator.md'), /\*\*A screen that changes an existing screen starts from that screen\.\*\* Read its reference page from References/);
   assert.match(read('agents/grounding-pack-builder.md'), /Draw a page for every reference `grounding\.json` records whose screen the project still has, under the slug it had, and for every screen your prompt names/);
 });
+
+// A screen's phone version is a screen of its own that its screen names. The
+// key is specified in the contract, the skill says when one is drawn, and the
+// pack's record of the layout is what tells a turn the product is responsive.
+
+test('a phone version is drawn on a request or for a responsive product, as a screen of its own from the same reference', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /\*\*A phone version is a screen of its own\.\*\* A screen the turn sends gets one when the request asks for a phone, mobile or responsive layout \(the note, the brief or the context\), or when the pack records the product as responsive/);
+  assert.match(skill, /and the request does not ask for the desktop layout alone\. Otherwise none is drawn, and a screen carried over is never given one/);
+  assert.match(skill, /The phone screen is drawn at 390 wide, with the shell as the product shows it at that width, under its own slug and a title that says what it is, and its screen names that slug in `phone`/);
+  assert.match(skill, /\*\*A phone screen of an existing screen starts from the same reference\*\* as its screen, and records the same `existing` and `base`/);
+  assert.match(skill, /A phone screen is compared on its sections and their order alone/);
+  assert.equal(skill.split('phone-unknown').length - 1, 0, 'the refusal is written once, in the contract');
+  assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: whether to draw a phone version is read, never asked');
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /A screen is `\{slug\?, title, existing\?, base\?, phone\?, html\?/);
+  assert.match(contract, /\*\*A screen with a phone version\*\* names it in `phone`: the slug of another screen of the same version, drawn at 390 wide/);
+  assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
+  assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
+  assert.match(contract, /The key is the same in an ASCII version\. A written version has no screens, so a `phone` is ignored with them, and a prototype's scenes name none/);
+  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?\}`/);
+  assert.match(contract, /\| `phone-unknown` \| `finish` \| A sent screen's `phone` names the screen itself, or a slug the version does not hold/);
+  assert.match(contract, /\| `slug-invalid` \| `finish` \| A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug/);
+  assert.match(contract, /opened at `#mockup-container` it shows the screen alone, without the viewer's title bar and tabs, with no script/);
+
+  const pack = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(pack, /\*\*Responsive layout\*\* — written in `tokens\.md` under a `## Responsive` heading, from the theme and shell sources: the breakpoints by name and width, and what the shell does under the narrowest one/);
+  assert.match(pack, /The product is responsive when `tokens\.md` records breakpoints under its `## Responsive` heading; a pack with no such heading, or one that records a fixed layout, says it is not/);
+
+  const agent = read('agents/ascii-mockup-generator.md');
+  assert.match(agent, /\*\*A phone version is a screen of its own\.\*\* For each screen Phone versions names, draw a second screen in a frame about 40 columns wide/);
+  assert.match(agent, /A screen with a phone version carries `phone`, the slug of that screen/);
+});
