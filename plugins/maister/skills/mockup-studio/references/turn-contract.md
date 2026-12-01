@@ -17,8 +17,8 @@ Under `<task_path>/<output_subdir>/`:
 | `versions/.lock` | `finish` | held while publishing; a lock older than a minute is a crashed turn's and is reclaimed |
 | `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one |
 | `versions/vNNN/manifest.json` | `finish` | the version's note, parent, screens and grounding (and, for a written version, its sections) |
-| `versions/vNNN/<slug>.html` | `finish` | one page per screen (html) |
-| `versions/vNNN/index.html` | `finish` | the version's self-contained gallery (html), or its rendered page (written) |
+| `versions/vNNN/<slug>.html` | `finish` | one page per screen (html); opened at `#mockup-container` it shows the screen alone, without the viewer's title bar and tabs, with no script; a phone screen's page holds the screen to 390 wide |
+| `versions/vNNN/index.html` | `finish` | the version's self-contained gallery (html), a phone screen framed at 390 wide and marked, or its rendered page (written) |
 | `versions/vNNN/scope.md` | the model | the written scope (written); kept, it is the version |
 | `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
 | `versions/vNNN/prototype.html` | the model | the working page (prototype fidelity, kept after a refusal too) |
@@ -82,8 +82,8 @@ reached through `..`.
 | `notes` | no | the lines the person reads |
 | `prototype` | no | `prototype.html` when the turn wrote one |
 
-A screen is `{slug?, title, existing?, base?, html?, css?, annotations?, description?, behaviour?,
-components?}`: `annotations` a list of `{selector, note}`, `behaviour` a list of lines, `components`
+A screen is `{slug?, title, existing?, base?, phone?, html?, css?, annotations?, description?,
+behaviour?, components?}`: `annotations` a list of `{selector, note}`, `behaviour` a list of lines, `components`
 a list of `{id, description}` that become component rows. A screen with no `slug` takes `against`'s
 slug for the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
 
@@ -96,6 +96,15 @@ screen with `existing` and no `base` records the degraded reason `reference-miss
 `degraded` says. When `degraded` does not say it, `finish` also prints
 `warnings: [{code: "base-missing", screens: [<slug>, …]}]` beside its result, naming the sent ones,
 on a preview and on publishing; the warning is printed only, never written to a file.
+
+**A screen with a phone version** names it in `phone`: the slug of another screen of the same
+version, drawn at 390 wide. That screen is a screen like any other, with its own slug, title, page,
+tab and rows, and it carries no key that says so: a phone screen is one another screen names. A
+screen with no `phone` has no phone design. A sent screen states its `phone` like its other keys,
+and `finish` refuses one that names itself or a slug the resolved version does not hold
+(`phone-unknown`); a carried screen keeps its `phone`, and loses it when the turn drops the screen
+it names. The key is the same in an ASCII version. A written version has no screens, so a `phone`
+is ignored with them, and a prototype's scenes name none.
 
 **How the screens resolve.** `against`'s screens, when it has the same format, minus `drop`, with
 each sent screen replacing the one of the same slug or adding a new one; across formats, exactly the
@@ -203,7 +212,7 @@ written by `finish` alone.
 | `format` | string | yes | `html`, `ascii` or `scope` |
 | `fidelity` | string | yes | `sketch` or `prototype`; always `sketch` for a written version |
 | `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
-| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?}`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; empty for a written version |
+| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?, phone?}`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |
@@ -254,8 +263,9 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `version-published` | `finish` | That version is already in the index, so it was published before. Nothing was written; begin a new version for further changes |
 | `turn-file-missing` | `finish` | `.turn.json` is not in the version folder — or, for prototype fidelity, `.frames.json`, for ascii, `ascii-mockups.md`, or for a written turn, `scope.md`. Nothing was written; write the missing file (run the export, or dispatch the ASCII agent) and finish again |
 | `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for sketch or ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). Nothing was written and the file is kept; correct it as the message says and finish again |
-| `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope` is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again |
+| `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again |
 | `screens-empty` | `finish` | Carry-over, `drop` and the sent screens leave nothing. Nothing was written; send at least one screen, or drop fewer, and finish again |
+| `phone-unknown` | `finish` | A sent screen's `phone` names the screen itself, or a slug the version does not hold once carry-over, `drop` and the sent screens are resolved. Nothing was written and the input is kept; send the phone screen in the same turn, name a screen the version holds, or leave `phone` out, and finish again |
 | `scope-empty` | `finish` | The written scope holds no item other than `[removed]` ones. Nothing was written and the input is kept; add at least one item to a `##` section, and finish again |
 | `scope-marks-invalid` | `finish` | The written scope breaks the check above: a duplicate heading or item, an empty item, a was line misplaced or missing, a mark with no earlier scope, or marks that do not match `against`'s stripped scope. The message names the first five problems and "(and N more)". Nothing was written and the files are kept; correct `scope.md` as the message says (or build on another version), and finish again |
 | `index-locked` | `finish` | Another turn is publishing into this folder. Nothing was written; run `finish` again in a moment |

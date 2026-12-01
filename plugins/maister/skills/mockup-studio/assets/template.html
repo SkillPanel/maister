@@ -67,6 +67,8 @@
       min-height: 300px;
       position: relative;
     }
+    /* A screen's phone version is drawn at a phone's width, centred, however wide the window. */
+    body.phone > #mockup-container { width: 390px; max-width: 100%; margin: 0 auto; }
     /* A bare fragment has no frame of its own: only it keeps off the page's edge. */
     #mockup-content:not(:has(header, main)) { padding: 1.5rem; }
     .annotation-tooltip {
@@ -115,7 +117,7 @@
     #annotation-toggle.active { background: #333; color: #fff; border-color: #333; }
   </style>
 </head>
-<body>
+<body{{BODY}}>
   <header>
     <h1>{{TITLE}}</h1>
     <div>

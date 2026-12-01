@@ -1397,7 +1397,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.18",
+  "interface_version": "2.19",
   "mcp": {
     "servers": [],
     "tools": [
@@ -1702,6 +1702,10 @@
               "type": "string"
             },
             "live": {
+              "required": false,
+              "type": "string"
+            },
+            "phone": {
               "required": false,
               "type": "string"
             },
