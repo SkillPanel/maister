@@ -101,7 +101,12 @@ Breaking changes found by reading the code go to
 **Summary.** A `headline` naming the recommended strategy and the risk level; a
 `summary` of one labelled line each for the current system, the target system,
 the migration type, the number of gaps, the strategy and the risk level; the
-strategy and the type as `by: run` decisions. The entry carries
+type as a `by: run` decision, its `rationale` what settles it: the invocation
+supplied it, or the description or the code shows it. The strategy is a
+recommendation, never a `decisions` item: it stays in the headline and
+`summary`, and goes in `risks` as `open`, its `change` the strongest other
+strategy ("Phased is the strategy taken if you continue", change: "take
+dual-run instead"). The entry carries
 the gap list, the strategy and the risk level.
 
 **Re-run.** Keep the migration type unless the note changes it, and write the

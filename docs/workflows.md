@@ -22,11 +22,13 @@ command stops before it creates anything and says why. Each run gets a task dire
 layout is in [Configuration](configuration.md).
 
 **What a step asks.** Before a step asks anything, it sorts its questions. One that the code, the
-docs or an earlier answer already settles is not asked: the step takes the answer, and the next
-checkpoint lists it under "Decided by the run", with its reason under More details. To change
-one, send the step back from that checkpoint with a note naming it. A choice that changes what the product does, or who
-may do it, is asked. A choice that only shapes how it is built is asked too, and says that it is a
-technical choice.
+docs, a project standard or an earlier answer already settles is not asked: the step takes the
+answer, and the next checkpoint lists it under "Decided by the run", with what settles it under
+More details. To change one, send the step back from that checkpoint with a note naming it. A
+choice that changes what the product does, or who may do it, is asked. A choice that only shapes
+how it is built, and that no standard or existing code decides, is asked too, and says that it is
+a technical choice. A step's own recommendation is never listed as decided: it stays a
+recommendation until you choose. This holds whoever approves the run's checkpoints.
 
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The

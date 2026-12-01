@@ -4045,6 +4045,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
+        warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
         const evidence = classing?.out?.evidence ?? null;
@@ -5097,6 +5098,50 @@ function sentDecisions(decisions, held, node, notes) {
     out.push(bare);
   }
   return out;
+}
+
+/** How much of a decision's text a warning quotes. */
+const QUOTED_DECISION = 80;
+
+/**
+ * A `by: run` item says what settles it. The run settles only what something
+ * names — the code, a project standard, a document, an earlier answer — or
+ * housekeeping, and the item's `rationale` is where it says which
+ * (`references/in-node-questions.md`, *A fact is what no answer would change*).
+ * An item sent without one is the shape a recommendation or a product choice
+ * takes when a step records it as decided, so the write warns
+ * `run-decision-unreasoned:<node>`, once per node, and lands as sent: the writer
+ * cannot tell a fact from a choice, only that nothing was named.
+ *
+ * Read as `decisionOf` reads it, so a plain string counts and a defaulted or
+ * answered one does not. Left alone: a host's pick (it names an `actor`), an
+ * item the writer classed (it carries a `triage`), and one the node already
+ * holds under the same text, so a list sent again warns once.
+ */
+function warnUnreasoned(node, decisions, prior, writeWarnings) {
+  const held = new Set((Array.isArray(prior) ? prior : []).map(item => decisionOf(item)).filter(read => read !== null && read.by === 'run').map(read => read.decision));
+  const bare = [];
+  for (const item of decisions) {
+    if (isPlainObject(item)) {
+      if (Object.hasOwn(item, 'actor') || Object.hasOwn(item, 'triage')) continue;
+      if (item.by !== undefined && item.by !== null && item.by !== 'run') continue;
+    }
+    const read = decisionOf(item);
+    if (read === null || read.by !== 'run') continue;
+    if (typeof read.rationale === 'string' && read.rationale.trim() !== '') continue;
+    if (!held.has(read.decision)) bare.push(read.decision);
+  }
+  if (bare.length === 0) return;
+  const code = `run-decision-unreasoned:${node}`;
+  if (writeWarnings.some(each => each.startsWith(`${code} `))) return;
+  const first = bare[0].length > QUOTED_DECISION ? `${bare[0].slice(0, QUOTED_DECISION).trimEnd()}…` : bare[0];
+  const which = bare.length === 1
+    ? `one decision recorded by: run names nothing that settles it: "${first}"`
+    : `${bare.length} decisions recorded by: run name nothing that settles them, the first "${first}"`;
+  writeWarnings.push(`${code} — ${which}. The write landed as sent. A step settles only what the code, a project standard, a project document `
+    + 'or an earlier answer decides, or housekeeping, and names it as the item\'s rationale; a recommendation or a finding belongs in summary, '
+    + 'and a choice is asked or kept as an open risk (references/in-node-questions.md § A fact is what no answer would change). '
+    + `Send node_summaries.${node}.decisions again, corrected.`);
 }
 
 /**

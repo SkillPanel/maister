@@ -123,6 +123,12 @@ never refusals — the write lands and the exit code does not move:
   one can be read. The status was written as sent: send the patch the line spells, the option the
   person chose under `node_summaries.<gate>.decisions`, and the writer records the values. Never
   record the steps behind it `skipped` by hand instead.
+- **`run-decision-unreasoned:<node>`** — the write recorded, on a step's summary, a `by: run`
+  decision with no `rationale`: nothing says what settles it. The items were written as sent.
+  Send the step's `decisions` again, each `by: run` item naming what settles it; a recommendation
+  or a finding moved to `summary`, a choice asked or kept as an `open` risk
+  (`references/in-node-questions.md`, *A fact is what no answer would change*). A host's pick, an
+  item the writer classed and one the step already holds are not counted.
 
 A `note:` line says the write dropped something the patch sent and landed without it. Beside the
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an
@@ -222,7 +228,10 @@ line when a patch sends it. It is the one fact a node reads before it asks
 (`references/in-node-questions.md` § *When the policy classes a question*).
 
 **It records the run's autonomy ceiling** as `orchestrator.options.ceiling` when the patch
-carries one: `approve` < `advice` < `decide`, an unknown value reading as `approve`. A child
+carries one: `approve` < `advice` < `decide`, an unknown value reading as `approve`. A level
+says how much the classing write may settle, least at `approve`, where a person approves every
+choice; it says nothing to a step's own sort, which is the same at each
+(`references/in-node-questions.md`, *A fact is what no answer would change*). A child
 run's freeze records the narrower of its parent's effective ceiling and its own
 (`references/sub-runs.md` § *Walk two — a cockpit or dispatch driver, freeze, print, end the turn*). After the freeze it may narrow, never widen: a later write naming a wider level,
 or removing a recorded one, is dropped with a `note:` line, and the rest of the patch lands.

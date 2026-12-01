@@ -115,7 +115,7 @@ For product design, the evidence is the scope, the explore briefs, the problem s
 
 Always group by decision area. For each area:
 
-1. **Name the area and its question** - a short name, and the one-line question the user answers, in the task's own words. An area is a choice: apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*), and state a fact the research settles in the exploration, with what settles it, instead of making it an area. An area whose every alternative builds the same product, none changing what it does or who may do it, is a technical choice: mark it `addressee: technical` in the areas file, and in doubt leave the mark off
+1. **Name the area and its question** - a short name, and the one-line question the user answers, in the task's own words. An area is a choice: apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*), and state a fact the research settles in the exploration, with what settles it, instead of making it an area. A project standard or the existing code settles a question the same way: it is no area. An area whose every alternative builds the same product, none changing what it does or who may do it, is a technical choice: mark it `addressee: technical` in the areas file, and in doubt leave the mark off
 2. **Say why it matters** - what the choice fixes or rules out downstream
 3. **Note dependencies** - when this area's answer only makes sense after another area is decided, list that area first and record the dependency
 4. **Generate 3-5 genuine alternatives** - each should be a defensible approach to this area's question
@@ -239,8 +239,8 @@ Your companion follows the `html:` line of the run context in your prompt. With 
 [3-5 lines max — the decision areas, and each area's recommendation or that it is left open. Conclusions, not process.]
 
 ## Key Decisions
-- [area: recommendation / trade-off accepted] — [one-line rationale]
-[Omit section entirely when none]
+- [a would-be area the research, the code or a project standard already settles] — [what settles it]
+[Omit section entirely when none — an area's recommendation goes in the TL;DR and in its own section, never here]
 
 ## Open Questions / Risks
 - [open trade-off, area left open, or risk the user should weigh — an area left open is written to the reader ("you have not yet chosen between…"), never naming a role as the one who decides]
@@ -367,7 +367,7 @@ Use these when deciding how to cut the problem into areas:
 | Two choices can each be made without knowing the other | Separate areas |
 | One choice only makes sense after another is fixed | Separate areas; the later one depends on the earlier, listed after it |
 | Two choices are always made together, in fixed pairs | One area whose alternatives are the pairs |
-| A choice has one evidently right answer and no live rival | Not an area — state it as a Key Decision instead |
+| The research, the code or a project standard already settles it, leaving no live rival | Not an area — state it as a Key Decision instead, with what settles it |
 | A choice belongs to a later phase (implementation detail) | Not an area — leave it to specification |
 
 **How many areas**: as many as the problem genuinely holds, usually one to five (product design's cap is in Phase 2). More than five usually means some are implementation details or belong together; fewer areas, each well argued, serve the user better than many thin ones.

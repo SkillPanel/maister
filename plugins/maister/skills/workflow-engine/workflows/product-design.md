@@ -411,8 +411,9 @@ built on it. This node does every part of the convergence except the choice:
   `analysis/design-decisions.md` as a **decision sheet**, which opens by saying
   the direction is proposed, not chosen, and that continuing at the direction
   gate adopts every recommendation in it;
-- `decisions` carries one item per area, `{decision: "<area>: <recommended
-  alternative> recommended — adopted if you continue", by: run}`;
+- `decisions` carries no item for an area: a recommendation is not a decision,
+  and nobody has chosen yet (engine `references/in-node-questions.md`, *A
+  recommendation settles nothing*);
 - `risks` carries one item per area, most consequential first,
   `{risk: "<area>: <recommended alternative> is adopted if you continue", tag: open, change: "take <strongest rival> instead"}`,
   so each revise suggestion at the gate is a concrete switch;
@@ -484,9 +485,12 @@ names are always out of its scope: the development workflow's specification crea
 owns those. With nothing on screen, each step is a behaviour: who may do it, what
 is refused and in what words, what order results come in.
 
-**Summary.** The `headline` gives the count of screens or steps. `decisions` are the
-scope boundaries, each `{decision, by: run}`, never restating the earlier direction;
-`risks` are the open answers, each `tag: open`.
+**Summary.** The `headline` gives the count of screens or steps. The scope
+boundaries go in `summary`, never restating the earlier direction. A boundary
+this node drew itself, which no answer or document settles, is an `open` risk
+whose `change` brings it back into scope, beside the open answers, each
+`tag: open`. `decisions` hold only what the engine's
+`references/node-summaries.md` § *Who settled a decision* lets a step settle.
 
 **Re-run.** Revise what the note reaches.
 

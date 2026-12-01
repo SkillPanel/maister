@@ -82,7 +82,7 @@ Tailor recommendations based on what the analysis reveals:
 **If modifying existing code** (existing implementations found): Implementation strategy, backward compatibility, testing requirements
 **If creating new capability** (no existing implementation): Recommended architecture, integration approach, patterns to follow
 
-**Open questions are choices, not facts.** The clarifications the analysis node asks come from them, so apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each: a fact the code settles is stated under Key Decisions or the findings, with the file that settles it, and only a choice is left open. An open question that only shapes how the thing is built, changing nothing the product does or who may do it, says so in its own line.
+**Open questions are choices, not facts.** The clarifications the analysis node asks come from them, so apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*) to each: a fact the code settles is stated under Key Decisions or the findings, with the file that settles it, and only a choice is left open. A question a project standard or the existing code decides is such a fact, never an open question. An open question that only shapes how the thing is built, changing nothing the product does or who may do it, says so in its own line.
 
 ### 6. Write Report
 
@@ -106,8 +106,8 @@ Create the report at `{task_path}/analysis/{artifact_name}`.
 [3-5 lines max — what was found and what it means for the task. Conclusions, not process.]
 
 ## Key Decisions
-- [analysis conclusion that shapes the approach, e.g. "extend existing service X rather than new module"] — [one-line rationale]
-[Omit section entirely when none]
+- [what the code settles for this task, e.g. "tags are stored on the entry row, so no new table is needed"] — [the file that settles it]
+[Omit section entirely when none — a recommended approach goes in the TL;DR and the findings, never here]
 
 ## Open Questions / Risks
 - [gap, low-coverage area, or risk the user should know about]

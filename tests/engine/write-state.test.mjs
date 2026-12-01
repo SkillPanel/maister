@@ -452,7 +452,7 @@ test('a phase_summaries write is ignored with one note, and the rest lands', t =
   freeze(run);
   const result = verb(['write-state', `--state=${run.state}`], {
     context: { risk_level: 'low' },
-    node_summaries: { analysis: { summary: 'Scoped.', decisions: ['keep the parser'], risks: [] } },
+    node_summaries: { analysis: { summary: 'Scoped.', decisions: [{ decision: 'keep the parser', by: 'run', rationale: 'The task says the parser stays.' }], risks: [] } },
     phase_summaries: { analysis: { node: 'analysis', summary: 'Scoped.', decisions: ['keep the parser'], risks: [] } },
   });
   assert.equal(result.code, 0, result.stderr);
@@ -461,7 +461,7 @@ test('a phase_summaries write is ignored with one note, and the rest lands', t =
   ]);
   const state = readState(run);
   assert.deepEqual(state.task_context, { risk_level: 'low' });
-  assert.deepEqual(state.node_summaries.analysis.decisions, ['keep the parser']);
+  assert.deepEqual(state.node_summaries.analysis.decisions.map(each => each.decision), ['keep the parser']);
 });
 
 test('a context holding only phase_summaries is dropped with one note and creates no context block', t => {
@@ -1167,6 +1167,74 @@ test('write-state: a dispatch driver\'s dispatch_id survives the freeze and ever
 // ---------------------------------------------------------------------------
 // typed summary items: headline, decisions by source, risks by tag, roles, metrics
 // ---------------------------------------------------------------------------
+
+/** The `run-decision-unreasoned` warning lines of a write, in order. */
+const unreasoned = result => result.stderr.split('\n').filter(line => line.startsWith('warning: run-decision-unreasoned:'));
+
+test('write-state: a by: run decision that names nothing lands with a warning, never a refusal', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { decisions: [
+    { decision: 'Removal marks the entry instead of erasing it, with restore and no confirmation prompt', by: 'run' },
+  ] } } });
+  assert.deepEqual(unreasoned(result), [
+    'warning: run-decision-unreasoned:analysis — one decision recorded by: run names nothing that settles it: '
+    + '"Removal marks the entry instead of erasing it, with restore and no confirmation…". The write landed as sent. '
+    + 'A step settles only what the code, a project standard, a project document or an earlier answer decides, or housekeeping, '
+    + 'and names it as the item\'s rationale; a recommendation or a finding belongs in summary, and a choice is asked or kept as an open risk '
+    + '(references/in-node-questions.md § A fact is what no answer would change). Send node_summaries.analysis.decisions again, corrected.',
+  ]);
+  assert.deepEqual(readState(run).node_summaries.analysis.decisions.map(each => each.decision), [
+    'Removal marks the entry instead of erasing it, with restore and no confirmation prompt',
+  ], 'the item is recorded as sent');
+});
+
+test('write-state: several bare by: run decisions are one warning, counting them and quoting the first', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { decisions: [
+    { decision: 'Names match exactly, case included', by: 'run', rationale: 'The store compares names as stored (src/store.js).', question_id: 'clarifications-name-matching' },
+    { decision: 'Targeted commands with explicit ids', by: 'run' },
+    'Only strict local times',
+    { decision: 'Triggers as well as code checks', rationale: '   ' },
+  ] } } });
+  const lines = unreasoned(result);
+  assert.equal(lines.length, 1, result.stderr);
+  assert.match(lines[0], /^warning: run-decision-unreasoned:analysis — 3 decisions recorded by: run name nothing that settles them, the first "Targeted commands with explicit ids"\. /);
+  assert.equal(readState(run).node_summaries.analysis.decisions.length, 4, 'every item landed');
+});
+
+test('write-state: a decision that names what settles it, or that the run did not settle, draws no warning', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { decisions: [
+    { decision: 'A new migration adds an index on task names', by: 'run', rationale: 'The database query standard requires an index for a new filter.', question_id: 'clarifications-task-index' },
+    { decision: 'User guide off', by: 'default', question_id: 'user-docs' },
+    { decision: 'A stale heading was a typo', by: 'audit' },
+    { decision: 'Keep the public API', by: 'operator', question_id: 'clarifications-api', question: 'Keep the public API?', answer: 'Keep it', as_recommended: true },
+    'defaulted: scope-decisions -> Keep display-only',
+    { decision: 'Continue as is', by: 'run', actor: { kind: 'host', id: 'copilot' }, question_id: 'next-pass' },
+  ] } } });
+  assert.deepEqual(unreasoned(result), [], result.stderr);
+});
+
+test('write-state: a bare by: run decision the node already holds warns once, and a corrected list replaces it', t => {
+  const run = scratch(t);
+  freeze(run);
+  const bare = { decision: 'Soft delete with restore', by: 'run' };
+  assert.equal(unreasoned(write(run, { node_summaries: { analysis: { decisions: [bare] } } })).length, 1);
+  assert.deepEqual(unreasoned(write(run, { node_summaries: { analysis: { summary: 'Three gaps.', decisions: [bare] } } })), [],
+    'the same list sent again with the closing fields says nothing new');
+  const corrected = write(run, { node_summaries: { analysis: {
+    summary: 'Three gaps. Soft delete with restore is recommended.',
+    decisions: [],
+    risks: [{ risk: 'Soft delete with restore is taken if you continue', tag: 'open', change: 'erase the entry instead' }],
+  } } });
+  assert.deepEqual(unreasoned(corrected), []);
+  const entry = readState(run).node_summaries.analysis;
+  assert.deepEqual(entry.decisions ?? [], [], 'the recommendation is no longer listed as decided');
+  assert.equal(entry.risks[0].change, 'erase the entry instead');
+});
 
 test('write-state: decision_areas is refused in any shape but one map per area, on a node summary', t => {
   const run = scratch(t);

@@ -43,7 +43,7 @@ alternatives in the same order and the same recommendations, so the two never di
 | `areas[].depends_on` | Optional. Area ids, each listed **earlier** in `areas`, no duplicates, never the area's own id |
 | `areas[].visual` | Optional bool: the area's alternatives differ in what a person sees; a product-design convergence names their sketches |
 | `areas[].screen` | Optional, one line, on a `visual` area: the screen its alternatives change, by the name the product shows for it, or `new` when they draw a screen the product does not have yet. A sketch of an alternative then starts from that screen as it is. It is data for the step that draws the sketches, and no question shows it |
-| `areas[].addressee` | Optional, `technical` and nothing else: every alternative is a way to build the same product, so the area is for the step's technical person (`references/in-node-questions.md` § *A technical choice*). Left out, the area is for the step's own person |
+| `areas[].addressee` | Optional, `technical` and nothing else: every alternative is a way to build the same product and no project standard or existing code already decides between them, so the area is for the step's technical person (`references/in-node-questions.md` § *A technical choice*). Left out, the area is for the step's own person |
 | `areas[].alternatives` | At least 2, in the brainstormer's rank order, strongest first |
 | `alternatives[].id` | A slug, unique in its area; `other`, `more-details` and `investigate-first` are reserved |
 | `alternatives[].title` | One line |
