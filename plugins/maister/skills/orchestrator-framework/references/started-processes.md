@@ -59,7 +59,9 @@ pid, its port and the record's path. It goes in `warnings` where your result has
 in one line of your final message, and in the report you write. With nothing left running, say
 nothing.
 
-## The mockup viewer
+## The browser and the mockup viewer
 
-One case has verbs of its own and is a case of this rule: the mockup studio's viewer, with its
-`start` and `stop` in `<plugin root>/skills/mockup-studio/references/visual-companion.md`.
+Two cases have rules of their own, each a case of this one. The browser a browser step opens is
+closed as `browser-tools.md` beside this file says (*Which tool*). The mockup studio's viewer has
+its own `start` and `stop`, in
+`<plugin root>/skills/mockup-studio/references/visual-companion.md`.

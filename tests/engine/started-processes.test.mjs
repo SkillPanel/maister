@@ -43,7 +43,7 @@ test('the started-processes reference holds the rule: start, stop, never another
     'Stop it before you return',
     'Never one you did not start',
     'What the result says',
-    'The mockup viewer',
+    'The browser and the mockup viewer',
   ]);
   const said = flat(text);
   assert.match(said, /Record it before its first use/);
@@ -81,4 +81,16 @@ test('a runner stops none of its agents\' processes and carries the ones they na
   const implementation = flat(read('agents/implementation-runner.md'));
   assert.match(implementation, /You start no process, and stop none of your agents'/);
   assert.match(implementation, /goes under the closing entry's Known open problems/);
+});
+
+test('a browser step closes the browser it opened, and never the person\'s own', () => {
+  const said = flat(read('skills/orchestrator-framework/references/browser-tools.md'));
+  assert.match(said, /\*\*A step closes the browser it opened\.\*\*/);
+  assert.match(said, /closed with `close` before the step returns, when the step fails too/);
+  assert.match(said, /the step closes only the tab it opened, never the browser/);
+  assert.doesNotMatch(said, /for the rest of the session/, 'no browser is left for the session');
+  assert.match(flat(read('skills/mockup-studio/SKILL.md')), /\*\*Stop the viewer\*\* if step 5 started one, close the browser step 5 opened through the shell/);
+  for (const file of ['agents/e2e-test-verifier.md', 'agents/user-docs-generator.md']) {
+    assert.match(flat(read(file)), /The browser you opened is closed as the browser tools reference says\./, file);
+  }
 });

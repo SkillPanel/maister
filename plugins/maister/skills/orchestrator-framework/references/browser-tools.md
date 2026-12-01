@@ -35,8 +35,15 @@ through the shell is the one that does.
 server the user configured, then Claude in Chrome, then the built-in browser pane. Use one tool
 for a whole step, and say in the step's report which one it was.
 
-Browser steps that run one after another in a run share the tool and its browser: never drive
-it from two steps at once.
+Browser steps that run one after another in a run use the same tool, each with a browser of its
+own: never drive it from two steps at once.
+
+**A step closes the browser it opened.** A browser the step started through the shell
+(`playwright-cli`'s `open`) is closed with `close` before the step returns, when the step fails
+too, and a close that did not work is named in the step's result, as `started-processes.md`
+beside this file says of any process a step starts. A browser the person's own tool runs — an MCP
+server's, Chrome, the desktop app's pane — is theirs: the step closes only the tab it opened, never
+the browser.
 
 **A browser step leaves nothing git sees but the files it was asked for.** Every command of the
 step, the browser tool's and a probe's alike, runs from the project root and never `cd`s
@@ -46,7 +53,7 @@ that folder. `playwright-cli` otherwise writes its page snapshots and console lo
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=browser`, adding
 `--state=<the run's orchestrator-state.yml>` in a run, and set
 `PLAYWRIGHT_MCP_OUTPUT_DIR=<that directory>` on the `open` call (setting it on every call does no
-harm): the browser it starts keeps its own output there for the rest of the session. The
+harm): the browser it starts keeps its own output there until the step closes it. The
 directory is inside the project and ignored by git, so a screenshot taken only to look at goes
 there too and is read back without a permission prompt; never the system temp directory. A
 screenshot the step was asked for still goes by absolute path into the step's folder. Leave the

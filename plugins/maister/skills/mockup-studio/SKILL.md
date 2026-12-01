@@ -192,8 +192,9 @@ The steps say what each one does; the references say how.
    one. Never under a cockpit or dispatch driver. The script reads that and does this, so no step
    here or in a caller opens it again (`references/turn-contract.md` § *Layout*). Opening is best effort: a
    failed open changes nothing and is not degradation, and the close still names the path.
-7. **Stop the viewer** if step 5 started one, and return. A turn that ends before this step, on a
-   refusal or a failed step, stops it first all the same.
+7. **Stop the viewer** if step 5 started one, close the browser step 5 opened through the shell
+   (`browser-tools.md`, *A step closes the browser it opened*), and return. A turn that ends before
+   this step, on a refusal or a failed step, does both first all the same.
 
 ### What a turn returns
 
