@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { delegating, ENGINE_DIR, FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { delegating, ENGINE_DIR, FIXTURES, freeze, freezePatch, readDashboard, readState, run as runScript, scratch, scratchPlugin, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { parseDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
@@ -80,9 +80,12 @@ function replayRecorded(t, absent = null, { inputs = {}, unrun = [] } = {}) {
 }
 
 /** A fresh run of the shipped definition, frozen with `inputs` beside the task, under `driver` when one is named. */
-function freshRun(t, inputs = {}, driver = null) {
+function freshRun(t, inputs = {}, driver = null, engine = null) {
   const run = scratch(t, { type: 'product-design', name: RUN_NAME });
-  freeze(run, { definition: PRODUCT_DESIGN, inputs: { task_description: TASK, ...inputs }, orchestrator: driver ? { driver } : {} });
+  const options = { definition: PRODUCT_DESIGN, inputs: { task_description: TASK, ...inputs }, orchestrator: driver ? { driver } : {} };
+  // Frozen by `engine` when one is given, so the run records that engine's policy.
+  if (engine === null) freeze(run, options);
+  else assert.equal(runScript(engine, ['write-state', `--state=${run.state}`], freezePatch(options).patch).code, 0);
   return run;
 }
 
@@ -112,8 +115,8 @@ function answer(run, gate, option) {
  * A fresh run walked to `problem-approval`: the intake recorded `draws`, and the
  * problem's summary is the default one with `problem` laid over it.
  */
-function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver = null } = {}) {
-  const run = freshRun(t, inputs, driver);
+function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver = null, engine = null } = {}) {
+  const run = freshRun(t, inputs, driver, engine);
   walk(run, {
     nodes: { intake: { status: 'completed', values: { draws } } },
     node_summaries: { intake: { summary: 'An enhancement with a UI.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' } } },
@@ -138,11 +141,11 @@ function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver 
  * them, and the convergence closed with the summary `convergence`.
  */
 function atDirectionApproval(t, {
-  draws = true, inputs = {}, problem = {}, outcome = 'brief-with-screens', visualAreas = true, driver = null,
+  draws = true, inputs = {}, problem = {}, outcome = 'brief-with-screens', visualAreas = true, driver = null, engine = null,
   convergence = { summary: 'Link-based sharing.', decisions: ['access model: signed link'] },
   alternatives = {}, sketches = {},
 } = {}) {
-  const run = atProblemApproval(t, { draws, inputs, problem, driver });
+  const run = atProblemApproval(t, { draws, inputs, problem, driver, engine });
   answer(run, 'problem-approval', outcome);
   walk(run, {
     nodes: { alternatives: { status: 'completed', values: { visual_areas: visualAreas } } },
@@ -790,6 +793,75 @@ test('direction-approval: a convergence left open under a driver offers each are
   const oneline = brief(run, 'direction-approval', '--oneline');
   assert.match(oneline, /revise: revise-direction reruns=convergence revision=1\/10/);
   assert.match(oneline, /Recommended: approve-direction/);
+});
+
+// The convergence says what the direction gate is asked for, and the gate reads it: a
+// direction that only records the answers is recommended with the step's own reason, and
+// one that decides something is proposed a stricter family, which only ever raises the gate.
+test('convergence: its summary names the five conditions, the recommendation they give and the proposal their failing gives', () => {
+  const guide = fs.readFileSync(path.join(ENGINE_DIR, 'workflows/product-design.md'), 'utf8');
+  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `direction-approval`'));
+  const summary = section.slice(section.indexOf('**Summary.**'), section.indexOf('**Re-run.**'));
+  for (const condition of [
+    /every `decision_areas` entry has its\s+`chosen_approach`/,
+    /every area's decision is `by: operator`/,
+    /no risk is `open` or\s+`stop`/,
+    /no decision is `by: run`/,
+    /nothing recommends `revise-direction`/,
+  ]) assert.match(summary, condition);
+  assert.match(summary, /Write `recommends: \{option: approve-direction, reason\}`/);
+  assert.match(summary, /takes the answers unchanged/);
+  assert.match(summary, /and no `gate_family`/);
+  assert.match(summary, /Write `gate_family`, the stricter family of the brief's\s+`gate families \(direction-approval\):` line/);
+  assert.match(summary, /with no such line, write neither key/);
+  const rerun = section.slice(section.indexOf('**Re-run.**'), section.indexOf('**Budget.**'));
+  assert.match(rerun, /`gate_family: null` withdraws a proposal/);
+});
+
+test('direction-approval: a direction that only records the answers is recommended with the step\'s reason, and a proposal raises the gate', t => {
+  const reason = 'The direction takes your answers to the two areas unchanged';
+  const recording = {
+    summary: 'A signed link that shows free and busy only.',
+    decisions: [
+      { decision: 'Access model: a signed link', by: 'operator', question_id: 'convergence-decisions-access', as_recommended: true },
+      { decision: 'Detail shown: free and busy only', by: 'operator', question_id: 'convergence-decisions-detail', as_recommended: true },
+    ],
+    decision_areas: [
+      { area: 'Access model', alternatives_count: 3, recommended: 'signed-link', chosen_approach: 'signed-link' },
+      { area: 'Detail shown', alternatives_count: 2, recommended: 'free-busy', chosen_approach: 'free-busy' },
+    ],
+    recommends: { option: 'approve-direction', reason },
+  };
+  const checkpoint = checkpointOf(atDirectionApproval(t, { convergence: recording }), 'direction-approval');
+  assert.deepEqual(checkpoint.recommended, { option: 'approve-direction', reason });
+  assert.equal(checkpoint.options.find(option => option.id === 'approve-direction').reason, reason);
+
+  // Under a policy whose row for the gate lists a stricter family after its first.
+  const policy = {
+    version: 1,
+    families: {
+      'confirming-family': { class: 'record', description: 'A gate that confirms answers already given.' },
+      'deciding-family': { class: 'consult', description: 'A gate whose continue decides something.' },
+    },
+    table: [{ workflow: 'product-design', id: 'direction-approval', kind: 'gate', families: ['confirming-family', 'deciding-family'] }],
+  };
+  const engine = scratchPlugin(t, { policy });
+  const driver = { kind: 'cockpit', cwd: '/work' };
+  const triageOf = run => {
+    const result = runScript(engine, ['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--request']);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout).triage;
+  };
+  assert.deepEqual(triageOf(atDirectionApproval(t, { engine, driver, convergence: recording })),
+    { version: 1, class: 'record', family: 'confirming-family' });
+  const deciding = {
+    summary: 'Direction proposed, not chosen: one area awaits your choice at this gate.',
+    risks: [{ risk: 'Access model: a signed link is adopted if you continue', tag: 'open', change: 'take guest accounts instead' }],
+    decision_areas: [{ area: 'Access model', alternatives_count: 3, recommended: 'signed-link', chosen_approach: null }],
+    gate_family: 'deciding-family',
+  };
+  assert.deepEqual(triageOf(atDirectionApproval(t, { engine, driver, convergence: deciding })),
+    { version: 1, class: 'consult', family: 'deciding-family', proposed: 'deciding-family' });
 });
 
 test('brief-approval: change-screens-and-brief resets a skipped specification and skips it again, and re-runs a written one with the rest', t => {
