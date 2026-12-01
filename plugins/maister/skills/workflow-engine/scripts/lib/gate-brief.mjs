@@ -128,13 +128,13 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
 import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
-import { SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
-import { areasProducer } from './decision-areas.mjs';
+import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
 import { ROUNDS_MAX, addressed, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
@@ -1008,6 +1008,11 @@ function reviewLine(doc, runDir, ids, byId) {
  * declared output folders are named once, by that folder, with `folder: true`:
  * a step that drew four screens beside a specification otherwise lost two of
  * them to the cap, and every one of them is what the operator is asked about.
+ *
+ * A gate that closes a step which asked decision areas with sketches names the
+ * sketches chosen (`chosenSketches`), never the folder they were drawn in: the
+ * folder and its gallery give way, and one entry per chosen page follows the
+ * documents, outside the cap, labelled with its area and alternative.
  */
 function reviewFiles(doc, runDir, ids, byId) {
   const isFile = file => {
@@ -1069,7 +1074,10 @@ function reviewFiles(doc, runDir, ids, byId) {
   // A folder holding a file named on its own gives way to that file; the
   // folding below names the folder again when its files outnumber the list.
   const inside = (folder, file) => file.startsWith(`${folder}${path.sep}`);
-  const named = files.filter(each => !each.folder || !files.some(other => !other.folder && inside(each.file, other.file)));
+  // The sketch folder gives way to the sketches chosen from it.
+  const chosen = chosenSketches(doc, runDir, ids, byId);
+  const documents = chosen === null ? files : files.filter(each => each.file !== chosen.folder && !inside(chosen.folder, each.file));
+  const named = documents.filter(each => !each.folder || !documents.some(other => !other.folder && inside(each.file, other.file)));
   // A folder left holding one document is that document, as a file alone in
   // its folder stays itself in the folding below; two folders holding the
   // same one name it once.
@@ -1085,10 +1093,85 @@ function reviewFiles(doc, runDir, ids, byId) {
   // page only when it is what the phase produced, so a closing write that sent
   // no roles still names its report.
   const rank = file => REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other;
-  return listed.map((file, index) => ({ file, index }))
+  const capped = listed.map((file, index) => ({ file, index }))
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .slice(0, REVIEW_MAX)
     .map(({ file: { id: _id, ...file } }) => file);
+  return chosen === null ? capped : [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
+}
+
+/** Between the names of the sketches one ASCII document holds, in its label. */
+const SKETCH_JOIN = '; ';
+
+/**
+ * The sketches a gate asks about when a step it closes asked decision areas
+ * with sketches — a step whose `with:` names a producer's `decision_areas` and
+ * a literal `sketches` folder — as `{folder, entries}`, or null. `folder` is
+ * that folder, absolute; `entries` are review entries, one per page, in the
+ * areas' order, each labelled `<area>: <alternative>`:
+ *
+ * - an area with a choice (`chosen_approach` on the step's `decision_areas`,
+ *   the area matched by id or name, the alternative by id or title) names that
+ *   alternative's sketch;
+ * - a choice outside the area's list is an approach asked for midway: the
+ *   page drawn for it, found by the slug the run's context block records under
+ *   `midway_options`, the latest one drawn for the area;
+ * - an area with no choice yet keeps every sketch of it: the choice is still
+ *   to make at this gate.
+ *
+ * Sketches in the flat ASCII document share one entry, its label their names.
+ * Null — the review list then stays as the files registered — when the areas
+ * file does not load, the step recorded no `decision_areas`, or no such page
+ * is on disk.
+ */
+function chosenSketches(doc, runDir, ids, byId) {
+  const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  for (const id of ids) {
+    const asking = byId.get(id);
+    const producer = areasProducer(asking);
+    const sketches = asking?.with?.sketches;
+    if (!producer || typeof sketches !== 'string' || sketches.includes('${') || !relativePath(sketches)) continue;
+    const declared = byId.get(producer)?.outputs?.artifacts;
+    const areasFile = isPlainObject(declared) ? declared.decision_areas : undefined;
+    if (typeof areasFile !== 'string' || areasFile.includes('${') || !relativePath(areasFile)) continue;
+    const recordedAreas = isPlainObject(summaries[id]) && Array.isArray(summaries[id].decision_areas) ? summaries[id].decision_areas.filter(isPlainObject) : [];
+    if (!recordedAreas.length) continue;
+    const sources = Object.entries(declared).filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string').map(([, value]) => value.split(/[\\/]/).join('/'));
+    const { areas } = loadAreas({ file: path.join(runDir, ...areasFile.split(/[\\/]/)), taskDir: runDir, sources });
+    if (!areas) continue;
+
+    const folder = path.join(runDir, ...sketches.split('/'));
+    const root = projectRootOf(runDir);
+    const held = sketchFolder(folder, root);
+    const midway = CONTEXT_BLOCKS.flatMap(block => (isPlainObject(doc[block]) && Array.isArray(doc[block].midway_options) ? doc[block].midway_options : []))
+      .filter(each => isPlainObject(each) && typeof each.slug === 'string');
+    const pages = [];
+    for (const area of areas) {
+      const entry = recordedAreas.find(each => same(each.area, area.id) || same(each.area, area.area));
+      const chosen = typeof entry?.chosen_approach === 'string' && entry.chosen_approach.trim() !== '' ? entry.chosen_approach.trim() : null;
+      const drawn = held.pagesOf(area).map(page => ({ ...page, label: `${area.area}: ${page.title}` }));
+      const alternative = chosen === null ? null : area.alternatives.find(each => same(each.id, chosen) || same(each.title, chosen)) ?? null;
+      // No choice yet: the area's sketches are what the person still chooses between.
+      if (chosen === null) pages.push(...drawn);
+      else if (alternative !== null) pages.push(...drawn.filter(page => page.option === alternative.id));
+      else {
+        const page = midway.filter(each => same(each.area, area.id) || same(each.area, area.area) || each.slug.startsWith(`${area.id}-`))
+          .map(each => held.pageOf(each.slug)).filter(Boolean).at(-1);
+        if (page) pages.push({ ...page, label: `${area.area}: ${chosen}` });
+      }
+    }
+    if (!pages.length) continue;
+    const entries = [];
+    for (const page of pages) {
+      const file = path.resolve(root, page.path);
+      const shared = entries.find(each => each.file === file);
+      if (shared) shared.label = `${shared.label}${SKETCH_JOIN}${page.label}`;
+      else entries.push({ file, html: null, label: page.label, role: 'review' });
+    }
+    return { folder, entries };
+  }
+  return null;
 }
 
 /**
@@ -1843,6 +1926,11 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
 
   const reviewed = reviewFiles(doc, runDir, ids, byId);
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
+  // A subject that is the folder the chosen sketches came from is not named:
+  // the review list names what is asked about, and the folder holds the rest too.
+  const sketched = chosenSketches(doc, runDir, ids, byId);
+  const declaredSubject = subjectOf({ ids, byId, runDir });
+  const subject = declaredSubject !== null && sketched !== null && path.resolve(runDir, declaredSubject.path) === sketched.folder ? null : declaredSubject;
   const review = reviewed.map(each => ({ path: `${relative(each.file)}${each.folder ? '/' : ''}`, label: each.label, html: each.html ? relative(each.html) : null, role: each.role }));
 
   // Fixed, decided and open: the fixes in the order they were made, the rest
@@ -2034,7 +2122,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,
-    ...subjectKey(subjectOf({ ids, byId, runDir })),
+    ...subjectKey(subject),
     review,
     closed: closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     fixes,

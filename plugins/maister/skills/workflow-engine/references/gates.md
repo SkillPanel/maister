@@ -308,6 +308,16 @@ node declares with a literal path on disk is the subject. `path` is run-relative
 link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
 
+**A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
+`review` list, and so the request's `context.artifacts` and every `Review:` line, holds one
+entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the
+three-file cap: the alternative the step's `decision_areas` records for the area, the page drawn
+for an approach asked for midway, and every sketch of an area with no choice yet, since that
+choice is still to make. Sketches in one ASCII document share one entry. The folder they were
+drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
+holds the sketches nobody chose too. When the areas file does not load, the step recorded no
+areas or no such page is on disk, the list and the subject stay as the steps registered them.
+
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
 options[{id, label, description, recommended, preview}], details, more_details, errors,
 warnings}`. The recommended option comes first, its label already marked `(Recommended)`. The

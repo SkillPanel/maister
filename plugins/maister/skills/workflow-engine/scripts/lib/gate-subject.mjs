@@ -16,6 +16,11 @@
  * reads as "no subject named", and a reader falls back to its own reading of
  * the review list.
  *
+ * One subject is found here and not named by the checkpoint: the folder a
+ * gate's chosen sketches were drawn in (`chosenSketches` in `gate-brief.mjs`),
+ * since the review list then names the chosen pages and the folder holds the
+ * rest too.
+ *
  * Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
