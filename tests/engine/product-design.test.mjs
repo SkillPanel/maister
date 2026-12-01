@@ -144,7 +144,7 @@ function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver 
 function atDirectionApproval(t, {
   draws = true, inputs = {}, problem = {}, outcome = 'brief-with-screens', visualAreas = true, driver = null, engine = null,
   convergence = { summary: 'Link-based sharing.', decisions: ['access model: signed link'] },
-  alternatives = {}, sketches = {}, drawn = null,
+  alternatives = {}, sketches = {}, drawn = null, entry = {},
 } = {}) {
   const run = atProblemApproval(t, { draws, inputs, problem, driver, engine });
   // What the brainstorm and the sketches left on disk, before their steps close.
@@ -160,7 +160,8 @@ function atDirectionApproval(t, {
       node_summaries: { sketches: { summary: 'v001 of the sketches, one page per option.', ...sketches } },
     });
   }
-  walk(run, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence } });
+  // One closing write, as the step sends it: `entry` is what it puts on the node beside the status.
+  walk(run, { nodes: { convergence: { status: 'completed', ...entry } }, node_summaries: { convergence } });
   return run;
 }
 
@@ -901,12 +902,17 @@ function drawSketches(run, { visual = ['storage', 'sharing-screen'], pages = [],
 const STORAGE_PAGES = ['storage-hosted-api', 'storage-same-db', 'storage-own-service', 'storage-document-store'];
 const SCREEN_PAGES = ['sharing-screen-inline-toggle', 'sharing-screen-dialog', 'sharing-screen-settings-page'];
 
-/** The run at the direction gate with those files, the sketches registered as a turn registers them, and `areas` on the convergence. */
-function atSketchedDirection(t, { areas, files = {}, convergence = {} }) {
+/**
+ * The run at the direction gate with those files, the sketches registered as a
+ * turn registers them, and `areas` on the convergence's summary; `entry` is
+ * what the closing write put on the convergence's node entry instead.
+ */
+function atSketchedDirection(t, { areas, files = {}, convergence = {}, entry = {} }) {
   return atDirectionApproval(t, {
     drawn: run => drawSketches(run, { pages: [...STORAGE_PAGES, ...SCREEN_PAGES], ...files }),
     sketches: { artifacts: SKETCH_ARTIFACTS },
     convergence: { summary: 'The same database, behind a share dialog.', ...(areas ? { decision_areas: areas } : {}), ...convergence },
+    entry,
   });
 }
 
@@ -1001,6 +1007,61 @@ test('direction-approval: with no recorded areas, or an areas file that no longe
 
   // Areas recorded, but no page of a chosen alternative on disk.
   registered(checkpointOf(atSketchedDirection(t, { areas: CHOSEN, files: { pages: [] } }), 'direction-approval'));
+});
+
+// What the convergence records of the direction beside its areas, as its guide names the keys:
+// the areas and the choices by their ids, the trade-offs as the sentences a person reads.
+const DIRECTION = {
+  selected_approach: 'The same database behind a share dialog, reached by a signed link',
+  trade_offs_accepted: ['The schemas are coupled from now on', 'Sharing takes two clicks, not one'],
+  decision_areas: [
+    { area: 'storage', alternatives_count: 4, recommended: 'same-db', chosen_approach: 'same-db' },
+    { area: 'access', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
+    { area: 'sharing-screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'dialog' },
+  ],
+};
+const DIRECTION_SKETCHES = [
+  { path: `${MOCKUPS}/storage-same-db.html`, label: 'Storage: Same database', html: null, role: 'review' },
+  { path: `${MOCKUPS}/sharing-screen-dialog.html`, label: 'Sharing screen: Share dialog', html: null, role: 'review' },
+];
+
+/** The gate names the chosen pages and neither the gallery, the folder nor a subject. */
+function assertChosenSketches(run) {
+  const checkpoint = checkpointOf(run, 'direction-approval');
+  assert.deepEqual(reviewed(checkpoint).sketches, DIRECTION_SKETCHES);
+  assert.ok(!checkpoint.review.some(each => each.path === GALLERY || each.path === `${MOCKUPS}/`), 'neither the gallery nor the folder');
+  assert.equal(Object.hasOwn(checkpoint, 'subject'), false);
+}
+
+test('direction-approval: a convergence closed as its guide says, the direction\'s keys on its summary, names the chosen sketches', t => {
+  // The guide and this write name one place: the summary, never the node's entry.
+  const guide = fs.readFileSync(path.join(ENGINE_DIR, 'workflows/product-design.md'), 'utf8');
+  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `direction-approval`'));
+  const summary = section.slice(section.indexOf('**Summary.**'), section.indexOf('**Re-run.**'));
+  assert.match(summary, /The summary carries three more keys,\s+beside `summary` and never on the node's entry under `nodes`: `selected_approach`,\s+`trade_offs_accepted` and `decision_areas`/);
+  assert.doesNotMatch(section, /node entry adds/);
+
+  const run = atSketchedDirection(t, { areas: null, convergence: DIRECTION });
+  const state = readState(run);
+  assert.deepEqual(state.node_summaries.convergence.decision_areas, DIRECTION.decision_areas);
+  assert.deepEqual(state.node_summaries.convergence.trade_offs_accepted, DIRECTION.trade_offs_accepted);
+  assert.equal(Object.hasOwn(state.workflow.nodes.convergence, 'decision_areas'), false);
+  assertChosenSketches(run);
+});
+
+test('direction-approval: a run that recorded the direction\'s keys on the convergence\'s node entry names the chosen sketches too', t => {
+  const run = atSketchedDirection(t, { areas: null, entry: DIRECTION });
+  const state = readState(run);
+  assert.deepEqual(state.workflow.nodes.convergence.decision_areas, DIRECTION.decision_areas);
+  assert.equal(Object.hasOwn(state.node_summaries.convergence, 'decision_areas'), false, 'nothing of it on the summary');
+  assertChosenSketches(run);
+
+  // The summary's areas are the ones read when a run holds both.
+  const both = atSketchedDirection(t, {
+    areas: [{ area: 'storage', alternatives_count: 4, recommended: 'same-db', chosen_approach: 'hosted-api' }],
+    entry: DIRECTION,
+  });
+  assert.deepEqual(reviewed(checkpointOf(both, 'direction-approval')).sketches.map(each => each.label)[0], 'Storage: Hosted calendar API');
 });
 
 test('brief-approval: change-screens-and-brief resets a skipped specification and skips it again, and re-runs a written one with the rest', t => {

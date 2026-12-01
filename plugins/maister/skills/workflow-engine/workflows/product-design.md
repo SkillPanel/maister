@@ -439,7 +439,8 @@ direction across the areas in `summary`, and the trade-offs it accepts in
 `headline` and `summary` saying the direction is proposed and how many areas
 await a choice. Risks are written after the answers: one the person's choice
 settled is not carried (a recommendation they took is no longer "not yet chosen"),
-and each open question is one risk, worded once. The node entry adds `selected_approach`,
+and each open question is one risk, worded once. The summary carries three more keys,
+beside `summary` and never on the node's entry under `nodes`: `selected_approach`,
 `trade_offs_accepted` and `decision_areas` — each element `area`,
 `alternatives_count`, `recommended` and `chosen_approach`. Every area is in
 `decision_areas`; a dropped area is a defect to resolve before completing.
