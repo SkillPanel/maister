@@ -36,6 +36,10 @@
  * - `raiseTriage(computed, carried)` — the raise-only merge of a triage the
  *   question already carried with the one computed for it: the carried one
  *   raises the class and adds to the floor, nothing else.
+ * - `GATE_FAMILY`, `gateProposals(doc, gate)`, `gateTriage({...})` — the
+ *   summary key a closing step proposes a gate's family under, the proposals
+ *   a gate reads, and the triage it comes to with them: the one reading the
+ *   gate request and the answer's record share.
  * - `isClassedItem(item)`, `isHeld(item)`, `isOpenHeld(item)`,
  *   `isApproval(item)` — the item shapes this module owns; `NO_CHOICE` the
  *   decision text of a held item no choice was taken for.
@@ -62,8 +66,8 @@
 
 import fs from 'node:fs';
 
-import { CLASSES, FAMILY_REASON, RAISED_BY, VERDICT, declaredIdOf, familyChoice, questionOutcome, triageUnder } from './policy.mjs';
-import { guideRows } from './graph.mjs';
+import { CLASSES, FAMILY_REASON, RAISED_BY, VERDICT, declaredIdOf, familyChoice, gateChoice, questionOutcome, triageUnder } from './policy.mjs';
+import { closedBy, guideRows } from './graph.mjs';
 import { attemptNumber, oneLine } from './items.mjs';
 
 /** The reserved closing checkpoint's id. */
@@ -441,17 +445,70 @@ function withoutAdvice(triage) {
   return rest;
 }
 
-/** Why a proposed family was not applied, in the words of the classing note. */
-function notTakenBecause(reason, reader) {
+/**
+ * Why a proposed family was not applied, in the words of the classing note.
+ * `what` is the item classed, a question or a gate: a gate has no second
+ * reader, so a lower family proposed for one is never taken.
+ */
+function notTakenBecause(reason, reader, what = 'question') {
   switch (reason) {
-    case FAMILY_REASON.unlisted: return 'not listed for the question';
-    case FAMILY_REASON.noRow: return 'no policy row for the question';
+    case FAMILY_REASON.unlisted: return `not listed for the ${what}`;
+    case FAMILY_REASON.noRow: return `no policy row for the ${what}`;
     case FAMILY_REASON.flooredFirst: return 'the first family carries a floor';
     case FAMILY_REASON.choice: return 'the question is worded as a choice, which is never a fact';
     case FAMILY_REASON.carriesTriage: return 'the question carries a triage';
     case FAMILY_REASON.raised: return `the reader raised it: "${reader?.reason ?? ''}"`;
-    default: return 'no verdict sent, and a lower family needs the reader\'s agreement';
+    default: return what === 'gate' ? 'a gate\'s family is never lowered' : 'no verdict sent, and a lower family needs the reader\'s agreement';
   }
+}
+
+// ---------------------------------------------------------------------------
+// A gate's family, proposed by the step that closes before it
+// ---------------------------------------------------------------------------
+
+/** The summary key a closing step proposes the family of the gate after it under. */
+export const GATE_FAMILY = 'gate_family';
+
+/**
+ * The families proposed for `gate` by the steps it closes, as `[{node,
+ * family}]` in frozen order: the `gate_family` of each node the gate closes
+ * directly (`closedBy`, read off the frozen needs) that was not skipped and
+ * names one. A gate with no such step, or one the run did not freeze, has
+ * none.
+ */
+export function gateProposals(doc, gate) {
+  const nodes = isMap(doc?.workflow?.nodes) ? doc.workflow.nodes : {};
+  if (!Object.hasOwn(nodes, gate)) return [];
+  const entryOf = id => (Object.hasOwn(nodes, id) && isMap(nodes[id]) ? nodes[id] : {});
+  const needs = id => (Array.isArray(entryOf(id).needs) ? entryOf(id).needs.map(String) : []);
+  const { direct } = closedBy(gate, needs, id => entryOf(id).kind === 'gate');
+  const summaries = isMap(doc?.node_summaries) ? doc.node_summaries : {};
+  return frozenIds(nodes)
+    .filter(id => direct.includes(id) && entryOf(id).status !== 'skipped')
+    .map(id => ({ node: id, family: isMap(summaries[id]) && Object.hasOwn(summaries[id], GATE_FAMILY) ? summaries[id][GATE_FAMILY] : null }))
+    .filter(each => typeof each.family === 'string' && each.family !== '');
+}
+
+/**
+ * The triage of the gate `gate` under `policy`, with the families the steps it
+ * closes proposed for it (`gateProposals`): `{triage, notes}`. The family is
+ * `gateChoice`'s, so a proposal only raises the gate; `triage` is null when the
+ * policy does not class the gate, and otherwise records `proposed` whenever a
+ * family was proposed, as a question's does. `notes` name each proposal not
+ * taken, as `{node, note}` in the classing note's words; a gate the policy
+ * does not class notes nothing. Every reader of a gate's class reads it here.
+ */
+export function gateTriage({ doc, policy, workflow, gate } = {}) {
+  const proposals = gateProposals(doc, gate);
+  const choice = gateChoice({ policy, workflow, id: gate, proposals: proposals.map(each => each.family) });
+  const triage = triageUnder({ policy, family: choice.family });
+  if (triage === null) return { triage: null, notes: [] };
+  if (choice.proposed !== undefined) triage.proposed = choice.proposed;
+  const notes = choice.notTaken.map(({ proposed, reason }) => ({
+    node: proposals.find(each => each.family === proposed).node,
+    note: `classed ${gate} under ${triage.family}, not the proposed ${proposed}: ${notTakenBecause(reason, undefined, 'gate')}`,
+  }));
+  return { triage, notes };
 }
 
 /** Whether question `id` reads as a declared id its prose marks as a clarification. */

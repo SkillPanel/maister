@@ -572,6 +572,13 @@ test('a risk item is declared: the checkpoint\'s groups with the later one, and 
   assert.deepEqual([INTERFACE.state.summary_risk.keys.option, INTERFACE.state.summary_risk.keys.note], [{ type: 'string', required: false }, { type: 'string', required: false }]);
 });
 
+test('the file declares the family a step proposes for its gate, and the triage a gate carries with it', () => {
+  assert.deepEqual(INTERFACE.state.summary_gate_keys, { gate_family: { type: 'string|null', required: false } });
+  assert.deepEqual(Object.keys(INTERFACE.state.gate_triage.keys).sort(), ['band', 'class', 'family', 'floor', 'proposed', 'raised_by', 'version']);
+  assert.deepEqual(INTERFACE.state.gate_triage.keys.proposed, { type: 'string', required: false });
+  assert.deepEqual(INTERFACE.gate_request.keys.triage, { type: 'object', required: false, see: 'gate_triage' });
+});
+
 test('a gate request whose checkpoint holds a later item and an open one naming its option carries only declared keys', t => {
   const runDir = scratch(t);
   freeze(runDir, { definition: path.join(FIXTURES, 'definitions/revise.yml') });

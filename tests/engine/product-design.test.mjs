@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { delegating, ENGINE_DIR, FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { delegating, ENGINE_DIR, FIXTURES, freeze, freezePatch, readDashboard, readState, run as runScript, scratch, scratchPlugin, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { parseDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
@@ -80,9 +80,12 @@ function replayRecorded(t, absent = null, { inputs = {}, unrun = [] } = {}) {
 }
 
 /** A fresh run of the shipped definition, frozen with `inputs` beside the task, under `driver` when one is named. */
-function freshRun(t, inputs = {}, driver = null) {
+function freshRun(t, inputs = {}, driver = null, engine = null) {
   const run = scratch(t, { type: 'product-design', name: RUN_NAME });
-  freeze(run, { definition: PRODUCT_DESIGN, inputs: { task_description: TASK, ...inputs }, orchestrator: driver ? { driver } : {} });
+  const options = { definition: PRODUCT_DESIGN, inputs: { task_description: TASK, ...inputs }, orchestrator: driver ? { driver } : {} };
+  // Frozen by `engine` when one is given, so the run records that engine's policy.
+  if (engine === null) freeze(run, options);
+  else assert.equal(runScript(engine, ['write-state', `--state=${run.state}`], freezePatch(options).patch).code, 0);
   return run;
 }
 
@@ -112,8 +115,8 @@ function answer(run, gate, option) {
  * A fresh run walked to `problem-approval`: the intake recorded `draws`, and the
  * problem's summary is the default one with `problem` laid over it.
  */
-function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver = null } = {}) {
-  const run = freshRun(t, inputs, driver);
+function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver = null, engine = null } = {}) {
+  const run = freshRun(t, inputs, driver, engine);
   walk(run, {
     nodes: { intake: { status: 'completed', values: { draws } } },
     node_summaries: { intake: { summary: 'An enhancement with a UI.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' } } },
@@ -135,14 +138,17 @@ function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver 
 /**
  * A fresh run walked to `direction-approval`: `outcome` answered at the first gate,
  * the brainstorm recorded `visualAreas`, the sketches drawn when both bools allow
- * them, and the convergence closed with the summary `convergence`.
+ * them, and the convergence closed with the summary `convergence`. `drawn` is
+ * called with the run before the brainstorm closes, to put files in its folder.
  */
 function atDirectionApproval(t, {
-  draws = true, inputs = {}, problem = {}, outcome = 'brief-with-screens', visualAreas = true, driver = null,
+  draws = true, inputs = {}, problem = {}, outcome = 'brief-with-screens', visualAreas = true, driver = null, engine = null,
   convergence = { summary: 'Link-based sharing.', decisions: ['access model: signed link'] },
-  alternatives = {}, sketches = {},
+  alternatives = {}, sketches = {}, drawn = null,
 } = {}) {
-  const run = atProblemApproval(t, { draws, inputs, problem, driver });
+  const run = atProblemApproval(t, { draws, inputs, problem, driver, engine });
+  // What the brainstorm and the sketches left on disk, before their steps close.
+  drawn?.(run);
   answer(run, 'problem-approval', outcome);
   walk(run, {
     nodes: { alternatives: { status: 'completed', values: { visual_areas: visualAreas } } },
@@ -790,6 +796,211 @@ test('direction-approval: a convergence left open under a driver offers each are
   const oneline = brief(run, 'direction-approval', '--oneline');
   assert.match(oneline, /revise: revise-direction reruns=convergence revision=1\/10/);
   assert.match(oneline, /Recommended: approve-direction/);
+});
+
+// The convergence says what the direction gate is asked for, and the gate reads it: a
+// direction that only records the answers is recommended with the step's own reason, and
+// one that decides something is proposed a stricter family, which only ever raises the gate.
+test('convergence: its summary names the five conditions, the recommendation they give and the proposal their failing gives', () => {
+  const guide = fs.readFileSync(path.join(ENGINE_DIR, 'workflows/product-design.md'), 'utf8');
+  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `direction-approval`'));
+  const summary = section.slice(section.indexOf('**Summary.**'), section.indexOf('**Re-run.**'));
+  for (const condition of [
+    /every `decision_areas` entry has its\s+`chosen_approach`/,
+    /every area's decision is `by: operator`/,
+    /no risk is `open` or\s+`stop`/,
+    /no decision is `by: run`/,
+    /nothing recommends `revise-direction`/,
+  ]) assert.match(summary, condition);
+  assert.match(summary, /Write `recommends: \{option: approve-direction, reason\}`/);
+  assert.match(summary, /takes the answers unchanged/);
+  assert.match(summary, /and no `gate_family`/);
+  assert.match(summary, /Write `gate_family`, the stricter family of the brief's\s+`gate families \(direction-approval\):` line/);
+  assert.match(summary, /with no such line, write neither key/);
+  const rerun = section.slice(section.indexOf('**Re-run.**'), section.indexOf('**Budget.**'));
+  assert.match(rerun, /`gate_family: null` withdraws a proposal/);
+});
+
+test('direction-approval: a direction that only records the answers is recommended with the step\'s reason, and a proposal raises the gate', t => {
+  const reason = 'The direction takes your answers to the two areas unchanged';
+  const recording = {
+    summary: 'A signed link that shows free and busy only.',
+    decisions: [
+      { decision: 'Access model: a signed link', by: 'operator', question_id: 'convergence-decisions-access', as_recommended: true },
+      { decision: 'Detail shown: free and busy only', by: 'operator', question_id: 'convergence-decisions-detail', as_recommended: true },
+    ],
+    decision_areas: [
+      { area: 'Access model', alternatives_count: 3, recommended: 'signed-link', chosen_approach: 'signed-link' },
+      { area: 'Detail shown', alternatives_count: 2, recommended: 'free-busy', chosen_approach: 'free-busy' },
+    ],
+    recommends: { option: 'approve-direction', reason },
+  };
+  const checkpoint = checkpointOf(atDirectionApproval(t, { convergence: recording }), 'direction-approval');
+  assert.deepEqual(checkpoint.recommended, { option: 'approve-direction', reason });
+  assert.equal(checkpoint.options.find(option => option.id === 'approve-direction').reason, reason);
+
+  // Under a policy whose row for the gate lists a stricter family after its first.
+  const policy = {
+    version: 1,
+    families: {
+      'confirming-family': { class: 'record', description: 'A gate that confirms answers already given.' },
+      'deciding-family': { class: 'consult', description: 'A gate whose continue decides something.' },
+    },
+    table: [{ workflow: 'product-design', id: 'direction-approval', kind: 'gate', families: ['confirming-family', 'deciding-family'] }],
+  };
+  const engine = scratchPlugin(t, { policy });
+  const driver = { kind: 'cockpit', cwd: '/work' };
+  const triageOf = run => {
+    const result = runScript(engine, ['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--request']);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout).triage;
+  };
+  assert.deepEqual(triageOf(atDirectionApproval(t, { engine, driver, convergence: recording })),
+    { version: 1, class: 'record', family: 'confirming-family' });
+  const deciding = {
+    summary: 'Direction proposed, not chosen: one area awaits your choice at this gate.',
+    risks: [{ risk: 'Access model: a signed link is adopted if you continue', tag: 'open', change: 'take guest accounts instead' }],
+    decision_areas: [{ area: 'Access model', alternatives_count: 3, recommended: 'signed-link', chosen_approach: null }],
+    gate_family: 'deciding-family',
+  };
+  assert.deepEqual(triageOf(atDirectionApproval(t, { engine, driver, convergence: deciding })),
+    { version: 1, class: 'consult', family: 'deciding-family', proposed: 'deciding-family' });
+});
+
+// ---------------------------------------------------------------------------
+// the sketches the direction gate names: the chosen ones, never the folder
+// ---------------------------------------------------------------------------
+
+const AREAS_FIXTURE = path.join(FIXTURES, 'decision-areas');
+const MOCKUPS = 'analysis/mockups';
+const GALLERY = `${MOCKUPS}/versions/v001/index.html`;
+/** What the sketches step registers: the version's gallery, and the folder it drew into. */
+const SKETCH_ARTIFACTS = [{ path: GALLERY, label: 'Sketch gallery', role: 'primary' }, { path: MOCKUPS, label: null, html: null }];
+
+/**
+ * The files a brainstorm and a sketch turn leave in `run`: the fixture's areas
+ * (Storage, Access model, Sharing screen) stamped from the alternatives
+ * document, the `visual` ones marked, the decisions document, a gallery, the
+ * "who this is for" page and one HTML page per slug in `pages` — or, with
+ * `ascii`, the flat document holding an anchor per slug.
+ */
+function drawSketches(run, { visual = ['storage', 'sharing-screen'], pages = [], ascii = false } = {}) {
+  const at = relative => path.join(run.dir, ...relative.split('/'));
+  for (const folder of ['analysis', `${MOCKUPS}/versions/v001`]) fs.mkdirSync(at(folder), { recursive: true });
+  const doc = JSON.parse(fs.readFileSync(path.join(AREAS_FIXTURE, 'valid.json'), 'utf8'));
+  doc.source.path = 'analysis/alternatives.md';
+  for (const area of doc.areas) if (visual.includes(area.id)) area.visual = true;
+  fs.writeFileSync(at('analysis/decision-areas.json'), `${JSON.stringify(doc, null, 2)}\n`);
+  fs.copyFileSync(path.join(AREAS_FIXTURE, 'source.md'), at('analysis/alternatives.md'));
+  fs.writeFileSync(at('analysis/design-decisions.md'), '# Design decisions\n');
+  fs.writeFileSync(at(GALLERY), '<!doctype html>\n');
+  if (ascii) fs.writeFileSync(at(`${MOCKUPS}/ascii-mockups.md`), pages.map(slug => `<a id="${slug}"></a>\n\n## ${slug}\n`).join('\n'));
+  else for (const slug of ['who-this-is-for', ...pages]) fs.writeFileSync(at(`${MOCKUPS}/${slug}.html`), '<!doctype html>\n');
+}
+
+const STORAGE_PAGES = ['storage-hosted-api', 'storage-same-db', 'storage-own-service', 'storage-document-store'];
+const SCREEN_PAGES = ['sharing-screen-inline-toggle', 'sharing-screen-dialog', 'sharing-screen-settings-page'];
+
+/** The run at the direction gate with those files, the sketches registered as a turn registers them, and `areas` on the convergence. */
+function atSketchedDirection(t, { areas, files = {}, convergence = {} }) {
+  return atDirectionApproval(t, {
+    drawn: run => drawSketches(run, { pages: [...STORAGE_PAGES, ...SCREEN_PAGES], ...files }),
+    sketches: { artifacts: SKETCH_ARTIFACTS },
+    convergence: { summary: 'The same database, behind a share dialog.', ...(areas ? { decision_areas: areas } : {}), ...convergence },
+  });
+}
+
+/** The checkpoint's review entries inside the mockup folder, and the rest by path. */
+function reviewed(checkpoint) {
+  const inFolder = each => each.path.startsWith(`${MOCKUPS}/`) || each.path === `${MOCKUPS}`;
+  return { sketches: checkpoint.review.filter(inFolder), documents: checkpoint.review.filter(each => !inFolder(each)).map(each => each.path) };
+}
+
+const CHOSEN = [
+  { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'same-db' },
+  { area: 'access', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
+  { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'Share dialog' },
+];
+
+test('direction-approval: the review list names the chosen sketches with their area and alternative, not the gallery or the folder', t => {
+  const run = atSketchedDirection(t, { areas: CHOSEN });
+  const checkpoint = checkpointOf(run, 'direction-approval');
+  const { sketches, documents } = reviewed(checkpoint);
+  assert.deepEqual(sketches, [
+    { path: `${MOCKUPS}/storage-same-db.html`, label: 'Storage: Same database', html: null, role: 'review' },
+    { path: `${MOCKUPS}/sharing-screen-dialog.html`, label: 'Sharing screen: Share dialog', html: null, role: 'review' },
+  ], 'an area matched by name or by id, an alternative by id or by title; an area with no sketch names none');
+  assert.ok(documents.includes('analysis/design-decisions.md'), 'the documents stay');
+  assert.deepEqual(checkpoint.review.slice(-2), sketches, 'the sketches follow the documents');
+  assert.equal(Object.hasOwn(checkpoint, 'subject'), false, 'the sketch folder is not named as the subject');
+
+  // Every form reads the one list.
+  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']).stdout;
+  assert.match(plain, /^Review: .*analysis\/mockups\/storage-same-db\.html, \S*analysis\/mockups\/sharing-screen-dialog\.html$/m);
+  assert.doesNotMatch(plain, /versions\/v001\/index\.html|storage-hosted-api/);
+  const details = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--details']).stdout;
+  assert.match(details, /- analysis\/mockups\/sharing-screen-dialog\.html — Sharing screen: Share dialog/);
+});
+
+test('direction-approval: a driven request carries the chosen sketches in its artifacts, however many areas were sketched', t => {
+  const areas = [...CHOSEN.slice(0, 1), { area: 'Access model', alternatives_count: 2, chosen_approach: 'guest-account' }, CHOSEN[2]];
+  const run = atDirectionApproval(t, {
+    driver: { kind: 'cockpit', cwd: '/work' },
+    drawn: each => drawSketches(each, { visual: ['storage', 'access', 'sharing-screen'], pages: [...STORAGE_PAGES, ...SCREEN_PAGES, 'access-signed-link', 'access-guest-account'] }),
+    sketches: { artifacts: SKETCH_ARTIFACTS },
+    convergence: { summary: 'The same database, guest accounts, a share dialog.', decision_areas: areas },
+  });
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--request']);
+  assert.equal(result.code, 0, result.stderr);
+  const request = JSON.parse(result.stdout);
+  const pages = [`${MOCKUPS}/storage-same-db.html`, `${MOCKUPS}/access-guest-account.html`, `${MOCKUPS}/sharing-screen-dialog.html`];
+  assert.deepEqual(request.context.artifacts.filter(file => file.startsWith(`${MOCKUPS}/`)), pages, 'three pages beside the documents: the file cap is the documents\' alone');
+  assert.deepEqual(request.context.checkpoint.review.map(each => each.path), request.context.artifacts);
+  assert.deepEqual(reviewed(request.context.checkpoint).sketches.map(each => each.label), ['Storage: Same database', 'Access model: Guest account', 'Sharing screen: Share dialog']);
+  assert.equal(Object.hasOwn(request.context.checkpoint, 'subject'), false);
+});
+
+test('direction-approval: an area with no choice yet keeps every sketch of it, and an approach asked for midway names the page drawn for it', t => {
+  const run = atSketchedDirection(t, {
+    files: { pages: [...STORAGE_PAGES, ...SCREEN_PAGES, 'storage-calendar-feed'] },
+    areas: [
+      { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'A calendar feed' },
+      { area: 'Access model', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
+      { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: null },
+    ],
+  });
+  write(run, { context: { midway_options: [{ area: 'storage', slug: 'storage-first-try', version: 'v002' }, { area: 'storage', slug: 'storage-calendar-feed', version: 'v003' }] } });
+  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]), [
+    [`${MOCKUPS}/storage-calendar-feed.html`, 'Storage: A calendar feed'],
+    // The undecided area's sketches, in the order its question offers them: the recommended one first.
+    [`${MOCKUPS}/sharing-screen-inline-toggle.html`, 'Sharing screen: Inline toggle'],
+    [`${MOCKUPS}/sharing-screen-dialog.html`, 'Sharing screen: Share dialog'],
+    [`${MOCKUPS}/sharing-screen-settings-page.html`, 'Sharing screen: Settings page'],
+  ]);
+});
+
+test('direction-approval: sketches drawn as ASCII share one entry, its label their names', t => {
+  const run = atSketchedDirection(t, { areas: CHOSEN, files: { ascii: true, pages: ['storage-same-db', 'storage-hosted-api', 'sharing-screen-dialog'] } });
+  const checkpoint = checkpointOf(run, 'direction-approval');
+  assert.deepEqual(reviewed(checkpoint).sketches,
+    [{ path: `${MOCKUPS}/ascii-mockups.md`, label: 'Storage: Same database; Sharing screen: Share dialog', html: null, role: 'review' }]);
+  assert.equal(Object.hasOwn(checkpoint, 'subject'), false);
+});
+
+test('direction-approval: with no recorded areas, or an areas file that no longer loads, the list and the subject stay as the steps registered them', t => {
+  const registered = checkpoint => {
+    assert.deepEqual(checkpoint.subject, { path: `${MOCKUPS}/`, kind: 'mockups' });
+    assert.ok(checkpoint.review.some(each => each.path === GALLERY), 'the gallery is named');
+    assert.ok(!checkpoint.review.some(each => each.path.endsWith('storage-same-db.html')));
+  };
+  registered(checkpointOf(atSketchedDirection(t, { areas: null }), 'direction-approval'));
+
+  const stale = atSketchedDirection(t, { areas: CHOSEN });
+  fs.appendFileSync(path.join(stale.dir, 'analysis/alternatives.md'), '\nEdited after the stamp.\n');
+  registered(checkpointOf(stale, 'direction-approval'));
+
+  // Areas recorded, but no page of a chosen alternative on disk.
+  registered(checkpointOf(atSketchedDirection(t, { areas: CHOSEN, files: { pages: [] } }), 'direction-approval'));
 });
 
 test('brief-approval: change-screens-and-brief resets a skipped specification and skips it again, and re-runs a written one with the rest', t => {

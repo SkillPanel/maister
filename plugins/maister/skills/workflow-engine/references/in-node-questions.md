@@ -790,6 +790,13 @@ naming the cause. A `raise` counts with or without a lowering: it lifts any clas
 to consult (`raised_by: reader`), so a verdict the reader gave unasked is never ignored. An
 `agree` with nothing to lower changes nothing, and a note says so — except on a clarification.
 
+**A step proposes for the gate that closes it by the same rule.** Its summary's `gate_family`
+names a family for that gate, from the `gate families (<gate>):` line the brief prints under the
+`feeds:` line. A gate has no reader, so it is never lowered: the writer takes a listed proposal
+at least as strict as the row's first family, and any other leaves the first in place, with a
+note on the write that sent it. When a step proposes one is `references/gates.md` § *Before
+every gate — the gate brief*.
+
 **A clarification is settled as a fact only with the reader's agreement.** A question-set line
 marks its id as one with the word `clarification` ahead of it —
 ``**With question sets** (clarification, `clarifications`)`` — for a question that asks a person

@@ -117,7 +117,7 @@ export const GATE_REQUEST = {
   evidence: paths(false),
   cites,
   questions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_QUESTION } },
-  triage: { type: 'object', required: false },
+  triage: { type: 'object', required: false, see: 'gate_triage' },
   round: { type: 'integer', required: false },
 };
 
@@ -263,6 +263,29 @@ export const QUESTION_TRIAGE = {
   reader: { type: 'object', required: false, keys: READER_VERDICT },
   advice: { type: 'string', required: false, values: ['not_obtained'] },
   held: optionalFlag,
+};
+
+/**
+ * The triage a gate carries under a policy that classes it: on its request,
+ * and on the answer the state writer records. `family` is the family applied,
+ * `proposed` the one a step the gate closes proposed for it.
+ */
+export const GATE_TRIAGE = {
+  version: { type: 'integer', required: true },
+  class: { type: 'string', required: true, values: TRIAGE_CLASSES },
+  floor: paths(false),
+  family: text,
+  band: optionalText,
+  raised_by: { type: 'string', required: false, values: TRIAGE_RAISED_BY },
+  proposed: optionalText,
+};
+
+/**
+ * The key of a task node's summary that speaks for the gate closing it: the
+ * policy family the step proposes for that gate, or null to withdraw one.
+ */
+export const SUMMARY_GATE_KEYS = {
+  gate_family: { type: 'string|null', required: false },
 };
 
 /**
