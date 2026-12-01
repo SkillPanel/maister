@@ -138,8 +138,10 @@ fact. A question worded "should" is never a fact. A choice is asked, or classed 
   answer, asks nothing, and records one decision on its own summary, `{decision, by: run,
   rationale, question_id}`: the answer, what settles it (the file, the standard, the document,
   the earlier answer) and the id it would have been asked under. Nothing is settled without that
-  record. The next checkpoint lists it under "Decided by the run"; a person who disagrees sends
-  the step back with a note naming it, and the step, run again, asks it.
+  record, and the writer warns of a `by: run` item that names nothing
+  (`run-decision-unreasoned`, `references/writing-state.md` § *Writing state*). The next
+  checkpoint lists it under "Decided by the run"; a person who disagrees sends the step back
+  with a note naming it, and the step, run again, asks it.
 - **A product choice**, when the answer is yes: asked of the step's person, as this reference
   says.
 - **A technical choice**, when it is a choice only in how the thing is built: real alternatives
