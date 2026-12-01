@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, freeze, freezePatch, legacyMirror, reach, readDashboard, readState, scratch, sibling, verb, write } from '../helpers.mjs';
+import { quotedText } from '../../plugins/maister/lib/canonical.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
 
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
@@ -1294,7 +1295,7 @@ test('write-state: a headline holding YAML indicators is written double-quoted a
   for (const [headline, expected] of cases) {
     write(run, { node_summaries: { analysis: { summary: 'S.', headline } } });
     const lines = fs.readFileSync(run.state, 'utf8').split('\n');
-    assert.ok(lines.includes(`    headline: ${JSON.stringify(expected)}`), headline);
+    assert.ok(lines.includes(`    headline: ${quotedText(expected)}`), headline);
     assert.equal(readState(run).node_summaries.analysis.headline, expected, headline);
   }
 });

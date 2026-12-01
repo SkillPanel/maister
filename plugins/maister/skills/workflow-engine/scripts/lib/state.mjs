@@ -6589,9 +6589,11 @@ function assertFlowKey(key, where) {
  * context keys. Prose is welcome here, so a string that would confuse a reader
  * is quoted and escaped onto one line rather than refused — the double-quoted
  * form YAML and JSON share means no block scalar is ever emitted, which is also
- * what keeps the file re-indentable later. Every reader of these positions skips
- * a backslash and the character after it while it looks for the closing quote,
- * so an escaped quote reads back as written.
+ * what keeps the file re-indentable later. The spelling is the emitter's one
+ * quoting function (`canonical.quotedText`), which writes an inner quote as
+ * `\u0022`; a file an earlier build wrote holds it as `\"`, and every reader of
+ * these positions skips a backslash and the character after it while it looks
+ * for the closing quote, so both read back as written.
  */
 function block(key, value, indent) {
   assertBlockKey(key);
@@ -6705,9 +6707,9 @@ function blockScalar(value) {
   if (typeof value === 'boolean') return String(value);
   if (typeof value === 'number') return String(value);
   const text = String(value);
-  const risky = text === '' || /[:#"'\n\r\t\u2028\u2029]/.test(text) || /^[-?,[\]{}&*!|>%@`]/.test(text)
+  const risky = text === '' || /[:#"'\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/.test(text) || /^[-?,[\]{}&*!|>%@`]/.test(text)
     || text !== text.trim() || RESERVED.test(text) || NUMBERISH.test(text);
-  return risky ? canonical.jsonString(text) : text;
+  return risky ? canonical.quotedText(text) : text;
 }
 
 // ---------------------------------------------------------------------------
