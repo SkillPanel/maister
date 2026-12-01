@@ -96,7 +96,7 @@ import * as dashboard from './dashboard.mjs';
 // while the code tested one, and a second copy of that resolution rule here would
 // make a workspace eject invisible to the projection and decisive at run time.
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
-import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
+import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, downstreamOf, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -4047,6 +4047,11 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       });
     }
     assertItems(`node_summaries.${key}`, entry);
+    if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
+      // The typed document: the scan's node entries carry no `needs`.
+      const frozen = isPlainObject(typedNow().workflow?.nodes) ? typedNow().workflow.nodes : {};
+      entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
+    }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
       recorded ??= recordedNodes(doc);
       assertConfigDecisions(key, entry.decisions, {
@@ -4188,6 +4193,32 @@ function assertOnBehalfOf(at, decision, refuse, where) {
       + 'on_behalf_of names the person a relayed answer came from, so it belongs on an answer a person gave: '
       + 'send the answer as theirs (by: operator, or the answer shape), or drop on_behalf_of from a decision the run made');
   }
+}
+
+/**
+ * A `later` risk held to the run's graph: it stands only when its `step` is a
+ * task step that runs after `node`, reached through `needs`. Any other is kept
+ * as `open`, its `step` dropped, with a note saying why. `later` takes an item
+ * out of what a person is asked to weigh, so a claim the graph does not back
+ * falls to the stricter reading rather than refusing the write: the person
+ * sees one item too many, never one too few.
+ */
+function laterOrOpen(risk, index, node, recorded, notes) {
+  if (!isPlainObject(risk) || risk.tag !== 'later') return risk;
+  const step = typeof risk.step === 'string' ? risk.step.trim() : '';
+  const named = `its step ${JSON.stringify(step)}`;
+  let reason = null;
+  if (step === '') reason = 'it names no step';
+  else if (!Object.hasOwn(recorded, step)) reason = `${named} is no step of this run`;
+  else if (recorded[step]?.kind === 'gate') reason = `${named} is a checkpoint, which runs nothing`;
+  else {
+    const nodes = Object.entries(recorded).map(([id, entry]) => ({ id, needs: entry?.needs }));
+    if (!downstreamOf(nodes, node).has(step)) reason = `${named} does not run after ${node}`;
+  }
+  if (reason === null) return step === risk.step ? risk : { ...risk, step };
+  const { step: _step, ...rest } = risk;
+  notes?.push(`kept node_summaries.${node}.risks[${index}] as open: ${reason}; a later item names a step of this run that runs after ${node}`);
+  return { ...rest, tag: 'open' };
 }
 
 /**

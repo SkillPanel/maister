@@ -110,6 +110,7 @@ export async function describe(root) {
   const shapes = await load('lib/interface-shapes.mjs');
   const state = await load('lib/state.mjs');
   const graph = await load('lib/graph.mjs');
+  const items = await load('lib/items.mjs');
   const { SUBJECT_KINDS } = await load('lib/gate-subject.mjs');
   const studio = await load('../../mockup-studio/scripts/lib/shapes.mjs');
   const { verbs, runners } = verbTable(fs.readFileSync(path.join(root, ENGINE, 'workflow.mjs'), 'utf8'));
@@ -141,6 +142,7 @@ export async function describe(root) {
       parent_keys: state.PARENT_KEYS,
       question_triage: { keys: declared(shapes.QUESTION_TRIAGE) },
       summary_writer_keys: declared(shapes.SUMMARY_WRITER_KEYS),
+      summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
     },
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,

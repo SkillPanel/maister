@@ -149,6 +149,43 @@ export const CHECKPOINT_SUBJECT = {
   kind: text,
 };
 
+/** One risk of a gate checkpoint: what could go wrong, the change that would resolve it, and the step that recorded it. */
+export const CHECKPOINT_RISK = {
+  risk: text,
+  change: optionalText,
+  node: text,
+};
+
+/** A risk a later step of the run settles: beside those keys, that step by id and by title. */
+export const CHECKPOINT_LATER_RISK = {
+  ...CHECKPOINT_RISK,
+  step: text,
+  step_title: text,
+};
+
+const risksOf = keys => ({ type: 'array', required: true, items: { type: 'object', keys } });
+
+/** A gate checkpoint's risks, grouped by tag (`RISK_TAGS`, `items.mjs`). */
+export const CHECKPOINT_RISKS = {
+  open: risksOf(CHECKPOINT_RISK),
+  tradeoff: risksOf(CHECKPOINT_RISK),
+  followup: risksOf(CHECKPOINT_RISK),
+  stop: risksOf(CHECKPOINT_RISK),
+  resolved: risksOf(CHECKPOINT_RISK),
+  later: risksOf(CHECKPOINT_LATER_RISK),
+};
+
+/**
+ * One typed risk of a node summary, as a step writes it. `tag` is one of
+ * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone.
+ */
+export const SUMMARY_RISK = {
+  risk: text,
+  tag: text,
+  change: { type: 'string|null', required: false },
+  step: optionalText,
+};
+
 /** The keys every checkpoint carries, whatever its kind. */
 const COMMON = {
   version: { type: 'integer', required: true },
@@ -173,7 +210,7 @@ export const CHECKPOINT_KEYS = {
     fixes: { type: 'array', required: true },
     held: { type: 'array', required: false },
     decisions: { type: 'object', required: true },
-    risks: { type: 'object', required: true },
+    risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     recommended: { type: 'object', required: true },
     evidence: paths(false),
     options: { type: 'array', required: true },

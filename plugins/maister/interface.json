@@ -109,6 +109,142 @@
           "type": "array"
         },
         "risks": {
+          "keys": {
+            "followup": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "later": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "step": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "step_title": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "open": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "resolved": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "stop": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "tradeoff": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            }
+          },
           "required": true,
           "type": "object"
         },
@@ -1397,7 +1533,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.18",
+  "interface_version": "2.19",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2171,6 +2307,34 @@
       }
     },
     "schema_version": 1,
+    "summary_risk": {
+      "keys": {
+        "change": {
+          "required": false,
+          "type": "string|null"
+        },
+        "risk": {
+          "required": true,
+          "type": "string"
+        },
+        "step": {
+          "required": false,
+          "type": "string"
+        },
+        "tag": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "tags": [
+        "open",
+        "tradeoff",
+        "followup",
+        "stop",
+        "resolved",
+        "later"
+      ]
+    },
     "summary_writer_keys": {
       "asked_triage": {
         "required": false,

@@ -120,7 +120,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     line>"), and the node's `recommends` is `{option: null, reason}` naming how many.
 
   Items written as strings are still read (`open:`, `tradeoff:`, `followup:`, `left for later:`,
-  `recommend stop:` prefixes; untagged reads as `open`); write new items typed. The writer
+  `recommend stop:` prefixes; untagged reads as `open`); write new items typed, which is the only
+  way to write a `later` one (`references/node-summaries.md` § *What a risk is*). The writer
   refuses an unknown `by`, tag or role, a fix naming neither its finding nor its change, or a
   `recommends` that is not a continue or a revise of a gate waiting on this node, or null, or lacks a one-line reason,
   with `state-summary-item-invalid`. The engine's `feeds a checkpoint` convention names what
@@ -280,7 +281,7 @@ truncated}` — `subject` present only when the gate approves a known output, `h
 choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
-`risks` by tag, and each option carrying its `consequence` (a continue that sets gate values
+`risks` by tag (a `later` item with the `step` that settles it and its `step_title`), and each option carrying its `consequence` (a continue that sets gate values
 also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`, a stop its
 `keeps` and `not_run`).
 

@@ -172,7 +172,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, projectRootOf, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
@@ -775,11 +775,25 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   if (later.length && table !== null) lines.push(`convention (${later.join(', ')}): see rules`);
 
   if (section !== null) lines.push(...seeLines(section));
-  if (known && scheme !== 'workflow' && !dispatched) lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc)));
+  if (known && scheme !== 'workflow' && !dispatched) {
+    lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc)));
+    const after = laterSteps(node, context.recorded);
+    if (after.length) lines.push(`later steps: ${after.join(', ')} — the step a later risk names`);
+  }
   const closeOut = closeOutLine(node, context);
   if (closeOut) lines.push(closeOut);
   lines.push(`rules: ${rules}`);
   return lines;
+}
+
+/**
+ * The task steps that run after `node`, reached through `needs`, in frozen
+ * order: the ids a `later` risk of this step may name as its `step`.
+ */
+function laterSteps(node, recorded) {
+  const ids = frozenIds(recorded);
+  const after = downstreamOf(ids.map(id => ({ id, needs: entryOf(recorded, id).needs })), node);
+  return ids.filter(id => after.has(id) && entryOf(recorded, id).kind !== 'gate');
 }
 
 /** The line on a node recorded `waiting`: its child or its dispatch is still out. */

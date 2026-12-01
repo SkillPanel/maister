@@ -131,7 +131,7 @@ import { displayOf, headerOf, humanize, labelOf, titleOf } from './display.mjs';
 import { SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
-import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskText } from './items.mjs';
+import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer } from './decision-areas.mjs';
@@ -1845,7 +1845,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   // grouped by who settled them and by what they are.
   const fixes = [];
   const decisions = { run: [], audit: [], default: [], operator: { count: 0, actors: {}, not_recommended: [] } };
-  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [] };
+  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
   const seen = new Set();
   const once = (kind, text) => {
     const key = `${kind}:${itemKey(text)}`;
@@ -1910,7 +1910,12 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     for (const item of entry.risks) {
       const risk = riskOf(item);
       if (!risk || !once('risk', risk.risk)) continue;
-      risks[risk.tag].push(compact({ risk: risk.risk, change: risk.change ?? undefined, node: entry.id }));
+      risks[risk.tag].push(compact({
+        risk: risk.risk,
+        change: risk.change ?? undefined,
+        node: entry.id,
+        ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
+      }));
     }
   }
   if (!decisions.operator.count) delete decisions.operator.actors;
@@ -2398,13 +2403,15 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const sorted = ids => [...ids].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const skipped = id => (entryOf(recorded, id).status === 'skipped'
     ? { id, summary: SKIPPED, fixes: [], decisions: [], risks: [], skipped: true } : null);
-  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean);
+  // A `later` item stands only while its step is still to run.
+  const due = entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) });
+  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean).map(due);
   const lead = closing.find(entry => !entry.skipped) ?? (skippedLeads ? closing[0] : undefined);
   if (!lead) return null;
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
-  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(answered)];
+  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)];
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -2431,6 +2438,20 @@ function distinct(items, textOf = item => itemText(item, true)) {
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * A `later` risk as the gate reads it: itself while the step it names is still
+ * to run, and `open` once that step has finished or been skipped — or is no
+ * step of the run — since nothing settled it and nothing will.
+ */
+function laterWhileAhead(item, recorded) {
+  if (!isPlainObject(item) || item.tag !== 'later') return item;
+  const step = riskOf(item)?.step;
+  const status = step !== undefined && Object.hasOwn(recorded, step) ? entryOf(recorded, step).status ?? 'pending' : null;
+  if (status !== null && status !== 'completed' && status !== 'skipped') return item;
+  const { step: _step, ...rest } = item;
+  return { ...rest, tag: 'open' };
 }
 
 /**
@@ -3373,7 +3394,7 @@ const DRIVEN = {
   held: entry => `${entry.class ? `${classWords(entry.class)}: ` : ''}${entry.question_id} → ${entry.decision}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
   risk: item => {
     const risk = riskOf(item);
-    return risk ? `${risk.tag}: ${riskText(risk)}` : '';
+    return risk ? `${riskTagText(risk)}: ${riskText(risk)}` : '';
   },
   fix: item => {
     const fix = fixOf(item);
@@ -3392,7 +3413,12 @@ const READABLE = {
     return kind ? `${text} (${classWords(kind)})` : text;
   },
   held: entry => `${entry.question ? `${entry.question}: ` : ''}${entry.decision}${entry.class ? ` (${classWords(entry.class)})` : ''}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
-  risk: headlineOf,
+  // A later item says so, or it would read as one waiting on the person.
+  risk: item => {
+    const text = headlineOf(item);
+    const risk = text === '' ? null : riskOf(item);
+    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : text;
+  },
   fix: item => {
     const fix = fixOf(item);
     return fix ? headline(fixText(fix)) : '';

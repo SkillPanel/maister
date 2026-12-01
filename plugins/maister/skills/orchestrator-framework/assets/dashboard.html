@@ -230,6 +230,7 @@
   .tag.open { background: var(--warn-soft); color: var(--warn); }
   .tag.stop { background: var(--crit-soft); color: var(--crit); }
   .tag.resolved { background: var(--ok-soft); color: var(--ok); }
+  .tag.later { background: var(--info-soft); color: var(--info); }
   .ph-headline { margin: 0 0 6px; font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
   .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--surface-2); color: var(--text-dim); }
@@ -323,13 +324,13 @@ function fileName(p) { const seg = String(p).split("/"); return seg[seg.length -
 /* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
    file projected before they were is still read, as plain strings. */
 function riskOf(r) {
-  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null };
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null };
   const text = String(r);
   return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
 }
 function isResolvedRisk(r) { return riskOf(r).tag === "resolved"; }
-const TAG_ORDER = ["stop", "open", "tradeoff", "followup", "resolved"];
-const TAG_LABEL = { stop: "stop", open: "open", tradeoff: "trade-off", followup: "follow-up", resolved: "resolved" };
+const TAG_ORDER = ["stop", "open", "later", "tradeoff", "followup", "resolved"];
+const TAG_LABEL = { stop: "stop", open: "open", later: "later", tradeoff: "trade-off", followup: "follow-up", resolved: "resolved" };
 const SOURCE_LABEL = { run: "Analysis", audit: "Audit", default: "Default", operator: "You", config: "Project config" };
 /* A question a host answered while nobody was there: the host's own name, by its actor id. */
 const HOST_LABEL = { copilot: "Copilot" };
@@ -339,7 +340,9 @@ function byTag(risks) {
   return risks.map(riskOf).sort((a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag));
 }
 function riskHtml(r) {
-  return '<span class="tag ' + esc(r.tag) + '">' + esc(TAG_LABEL[r.tag] || r.tag) + '</span>' + esc(r.risk) +
+  /* A later item names the step of the run that settles it. */
+  const label = (TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "");
+  return '<span class="tag ' + esc(r.tag) + '">' + esc(label) + '</span>' + esc(r.risk) +
     (r.change ? ' <span class="rationale">→ ' + esc(r.change) + '</span>' : "");
 }
 /* A fix the run applied without asking, {finding, change} or a string: what was wrong → what changed. */

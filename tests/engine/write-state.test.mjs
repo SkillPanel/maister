@@ -1283,7 +1283,7 @@ test('write-state: a summary takes a headline, typed decisions and risks, artifa
 
 for (const [label, entry, at] of [
   ['an unknown decision source', { summary: 'S.', decisions: [{ decision: 'x', by: 'agent' }] }, /decisions\[0\]\.by is "agent", which is not one of operator, run, audit, default/],
-  ['an unknown risk tag', { summary: 'S.', risks: [{ risk: 'x', tag: 'blocker' }] }, /risks\[0\]\.tag is "blocker", which is not one of open, tradeoff, followup, stop, resolved/],
+  ['an unknown risk tag', { summary: 'S.', risks: [{ risk: 'x', tag: 'blocker' }] }, /risks\[0\]\.tag is "blocker", which is not one of open, tradeoff, followup, stop, resolved, later\. /],
   ['a risk object with no tag', { summary: 'S.', risks: [{ risk: 'x' }] }, /risks\[0\]\.tag is null/],
   ['an empty headline', { summary: 'S.', headline: '  ' }, /headline is "  ", which is not one non-empty sentence on one line, at most 220 characters/],
   ['a headline that is not text', { summary: 'S.', headline: 42 }, /headline is 42, which is not one non-empty sentence/],
