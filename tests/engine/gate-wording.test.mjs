@@ -225,3 +225,37 @@ test('gate-title lint: the built-ins pass; two gates asking alike fail', t => {
   assert.equal(failed.code, 1, failed.stdout + failed.stderr);
   assert.match(failed.stdout, /^FAIL: .*twin-gates\.yml: first and second both ask "Draft complete\. Ready to go on\?"$/m);
 });
+
+test('gate-title lint: a part ask is one more question of its definition, so two that ask alike fail', t => {
+  const dir = scratch(t).root;
+  const file = path.join(dir, 'twin-parts.yml');
+  fs.writeFileSync(file, [
+    'name: twin-parts',
+    'version: 1',
+    'inputs:',
+    '  part: {type: string, required: false}',
+    'display:',
+    '  part_asks:',
+    '    first: "${inputs.part} is drafted. Go on?"',
+    '    second: "${inputs.part} is drafted. Go on?"',
+    'nodes:',
+    '  draft:',
+    '    uses: direct:draft',
+    '    needs: []',
+    '  first:',
+    '    type: gate',
+    '    needs: [draft]',
+    '    ask: "Draft complete. Publish it?"',
+    '    options: {continue: continue, stop: stop}',
+    '  second:',
+    '    type: gate',
+    '    needs: [first]',
+    '    ask: "Draft published. Close the run?"',
+    '    options: {continue: continue, stop: stop}',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'twin-parts.md'), '# Twins\n\n## `draft`\n\nDraft.\n');
+  const failed = run(LINT, [`--definition=${file}`], undefined, {}, ROOT);
+  assert.equal(failed.code, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, /^FAIL: .*twin-parts\.yml: first's part ask and second's part ask both ask "the part is drafted\. Go on\?"$/m);
+});

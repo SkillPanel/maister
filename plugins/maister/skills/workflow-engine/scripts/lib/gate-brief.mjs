@@ -127,7 +127,7 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
-import { displayOf, headerOf, humanize, labelOf, titleOf } from './display.mjs';
+import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
 import { SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
@@ -2028,7 +2028,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     kind: CHECKPOINT_KIND.gate,
     node,
     header: headerOf(display, node, closing.id),
-    ask: gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
+    // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
+    ask: partAskOf(display, node, inputsOf(doc).part)
+      ?? gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,

@@ -152,6 +152,7 @@ when it does; there is no task-type flag.
 | `--architecture=PATH` | Build within a high-level design, a design document or a research task that wrote one: its interfaces, contracts and decisions constrain the specification and the plan |
 | `--sequential` | Run task groups one at a time instead of in parallel waves |
 | `--publish` | Approving the plan also publishes: when the run finishes it commits on its own branch, pushes it and opens a pull request, or updates the one already open from that branch |
+| `--part=NAME` | The run builds one part of a larger delivery: with `--publish`, the plan checkpoint's question names the part whose plan and branch it is |
 
 See [Notes for every workflow command](#notes-for-every-workflow-command) for starting without a
 description, resuming and flags that are not taken.

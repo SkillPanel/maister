@@ -146,6 +146,28 @@ test('development: the publishing plan gate grants the push and the pull request
   assert.deepEqual(request.context.checkpoint.grants, { 'continue-to-implementation': ['push', 'pr-create'] });
 });
 
+test('development: a run given a part is asked the publishing plan gate\'s part ask, which names the part', t => {
+  const gate = resolved('development').nodes.find(node => node.id === 'planning-approval-publish');
+  const named = "map's plan is ready. Build it and push map's branch?";
+  const run = atPlanGate(t, 'planning-approval-publish', { publish: true, part: 'map' });
+  assert.equal(gateForm(run, 'planning-approval-publish', '--checkpoint').ask, named);
+  assert.equal(gateForm(run, 'planning-approval-publish', '--request').question, named);
+  for (const profile of ['rich', 'plain']) {
+    assert.ok(JSON.stringify(gateForm(run, 'planning-approval-publish', '--json', `--picker=${profile}`)).includes(named), `the ${profile} picker asks it`);
+  }
+  // The gate itself is the one every run freezes: the name is no part of the graph.
+  assert.equal(gate.ask, 'Plan ready. Build it and push the branch?');
+
+  for (const part of [undefined, '', '   ']) {
+    const plain = atPlanGate(t, 'planning-approval-publish', { publish: true, ...(part === undefined ? {} : { part }) });
+    assert.equal(gateForm(plain, 'planning-approval-publish', '--checkpoint').ask, gate.ask, `a run given ${JSON.stringify(part)} for its part keeps the gate's own words`);
+  }
+
+  // The plain plan gate has no part ask, so a part that does not publish is asked as any run is.
+  const local = atPlanGate(t, 'planning-approval', { part: 'map' });
+  assert.equal(gateForm(local, 'planning-approval', '--checkpoint').ask, 'Approve implementation plan?');
+});
+
 test('development: the publishing plan gate sends the run back to the plan with the note', t => {
   const run = atPlanGate(t, 'planning-approval-publish', { publish: true });
   const result = revise(run, 'planning-approval-publish', 'revise-plan', 'Split the store change into its own group');

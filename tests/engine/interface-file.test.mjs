@@ -588,3 +588,8 @@ test('a gate request whose checkpoint holds a later item and an open one naming 
   assert.equal(request.context.checkpoint.risks.open[0].option, 'send-back');
   assert.deepEqual(departures(request, REQUEST), []);
 });
+
+test('the display keys a definition may carry are listed, the part ask among them, with the one reference it takes', () => {
+  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks']);
+  assert.equal(INTERFACE.grammar.part_reference, '${inputs.part}');
+});
