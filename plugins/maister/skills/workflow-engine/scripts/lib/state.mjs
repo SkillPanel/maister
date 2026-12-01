@@ -1541,7 +1541,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   approveHeld(doc, fresh, graphOf, changed, runDir);
   for (const key of TOP_LEVEL_BLOCKS) {
     if (!Object.hasOwn(patch, key)) continue;
-    applyTopLevel(doc, key, patch[key], changed);
+    applyTopLevel(doc, key, key === 'verification_context' ? withAttempt(doc, patch[key], notes) : patch[key], changed);
     intended.add(key);
   }
 
@@ -3090,6 +3090,32 @@ function applyTopLevel(doc, key, value, changed) {
     doc.set([key, name], block(name, item, 2));
     changed.push(`${key}.${name}`);
   }
+}
+
+/**
+ * A `verification_context` patch with the `attempt` the writer records for it.
+ * The block's `node` and `attempt` say which attempt of which node ran the
+ * cycle, and a gate trusts the cycle's `suite_run` only for the node's own
+ * attempt. Whoever runs the loop knows the node but would have to carry the
+ * count, so the count is the writer's: a write that names the block's `node`,
+ * or sends an `attempt`, records the attempt that node is on now — the sent
+ * `node`, else the one the block holds — as its entry reads (`attemptOf`). A
+ * sent value that differs is replaced, with a note. A block that names no
+ * node of the run is written as sent.
+ */
+function withAttempt(doc, value, notes) {
+  if (!isPlainObject(value) || !(Object.hasOwn(value, 'node') || Object.hasOwn(value, 'attempt'))) return value;
+  const typed = typedOf(doc);
+  const held = isPlainObject(typed.verification_context) ? typed.verification_context.node : undefined;
+  const node = Object.hasOwn(value, 'node') ? value.node : held;
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  if (typeof node !== 'string' || !Object.hasOwn(nodes, node) || !isPlainObject(nodes[node])) return value;
+  const attempt = attemptOf(nodes[node]);
+  const sent = Object.hasOwn(value, 'attempt') ? value.attempt : null;
+  if (sent !== null && sent !== undefined && Number(sent) !== attempt) {
+    notes.push(`recorded verification_context.attempt as ${attempt}, the attempt node ${node} is on, not the ${oneLine(String(sent))} sent: the writer records it`);
+  }
+  return { ...value, attempt };
 }
 
 /** `verification_context.suite_run`'s values; absent or null reads as not recorded. */

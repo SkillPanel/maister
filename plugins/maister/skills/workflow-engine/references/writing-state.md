@@ -625,11 +625,17 @@ verification_context:
   cycle: 1                   # the cycle under way, the review brief's number
   snapshot: null             # the brief's tree id for that cycle
   node: verification         # the node and its attempt that ran the cycle, so a re-dispatch
-  attempt: 1                 #   tells a crash in this attempt from a new attempt
+  attempt: 1                 #   tells a crash in this attempt from a new attempt; the writer's
 ```
 
 Whoever runs the loop writes this block: the verification runner when the run nests, the main
 session otherwise.
+
+**`attempt` is the writer's.** A write that names the block's `node`, or sends an `attempt`,
+records the attempt that node is on in `workflow.nodes`, 1 before any revise; a different value
+sent is replaced, and a `note:` line says so. So the cycle's entry write sends `node` and no
+count, and a record a revise left behind stays on the attempt that wrote it until the next
+cycle's entry write.
 
 **`suite_run` says whether the full test suite ran in the cycle**, written on every cycle so its
 absence never reads as a run: `passed` — it ran and passed; `failed` — it ran and tests failed,
