@@ -363,6 +363,38 @@ test('the screen tabs stay beside a screen that fills the page', t => {
   assert.ok(page.includes('<div id="mockup-content"><p>a bare fragment</p></div>'));
 });
 
+// A reader that frames a page at its container, where no script runs, gets the screen alone.
+test('a page opened at its container hides the viewer\'s title bar and screen tabs by a rule alone', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<header class="app">a</header>' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  const page = fs.readFileSync(path.join(where.versions, 'v001', 'a.html'), 'utf8');
+  const sheet = page.slice(page.indexOf('<style>'), page.indexOf('</style>'));
+  const rule = sheet.match(/([^{}]*#mockup-container:target[^{}]*)\{([^}]*)\}/);
+  assert.ok(rule, 'the page\'s own stylesheet carries the rule, outside any script');
+  assert.deepEqual(
+    rule[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map(each => each.trim()),
+    ['body:has(#mockup-container:target) > header', 'body:has(#mockup-container:target) > .screen-nav'],
+  );
+  assert.equal(rule[2].trim(), 'display: none;');
+  assert.ok(!page.slice(page.indexOf('<script>')).includes(':target'), 'no script takes part');
+
+  // The rule names direct children of body, which is where the page puts both bars, and the container after them.
+  const body = page.slice(page.indexOf('<body>') + '<body>'.length, page.indexOf('<script>'));
+  const top = [...body.replace(/<main id="mockup-container">[\s\S]*<\/main>/, '<main id="mockup-container"></main>')
+    .replace(/<(header|nav)\b([^>]*)>[\s\S]*?<\/\1>/g, '<$1$2/>')
+    .matchAll(/<(\w+)([^>]*?)\/?>/g)].map(match => `${match[1]}${match[2]}`.trim());
+  assert.deepEqual(top, ['header', 'nav class="screen-nav"', 'main id="mockup-container"']);
+  // The screen's own header sits inside the container, which the rule does not reach.
+  assert.ok(page.includes('<div id="mockup-content"><header class="app">a</header></div>'));
+
+  // A version of one screen has no tabs; its page carries the same rule.
+  const alone = project(t);
+  wholeTurn(alone, { screens: [{ slug: 'only', title: 'Only', html: '<p>only</p>' }] });
+  const single = fs.readFileSync(path.join(alone.versions, 'v001', 'only.html'), 'utf8');
+  assert.match(single, /body:has\(#mockup-container:target\) > header,\s*body:has\(#mockup-container:target\) > \.screen-nav \{ display: none; \}/);
+  assert.doesNotMatch(single, /<nav class="screen-nav">/);
+});
+
 // An annotation's note sits beside or above what it describes, never on it, and inside the page's width.
 test('a page places each annotation clear of its target, inside the page width, and places them again when the layout moves', t => {
   const where = project(t);
