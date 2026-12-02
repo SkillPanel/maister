@@ -73,6 +73,17 @@ export const CAPTURE = {
   still_fragment: 'still',
 };
 
+/**
+ * Why a screen's picture is not there after the check, in the order the check
+ * tests a file: no file (`missing`, or `no-browser-tool` when the session had
+ * none), not a PNG, not the declared width, taller than `max_height`, larger
+ * than `max_bytes`. A file that fails one of the last four is removed.
+ */
+export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool'];
+
+/** The studio's script, from the plugin root: the verbs below are its own. */
+export const TURN_SCRIPT = 'skills/mockup-studio/scripts/turn.mjs';
+
 const text = { type: 'string', required: true };
 const optionalText = { type: 'string', required: false };
 const nullableText = { type: 'string|null', required: true };
@@ -427,6 +438,62 @@ export const SOURCES_FILE = {
 
 /** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
 export const REFERENCE_FILE = GROUNDING_REFERENCE;
+
+/** One picture a capture call names: its screen, its declared width and its file as the manifest spells it. */
+const PICTURE = { slug: text, width: count, file: text };
+
+/**
+ * The verbs of `TURN_SCRIPT` that a reader of a mockups folder calls, each
+ * with its flags and switches as bare names, the refusals it owns (code to
+ * message; `<name>` is a placeholder the script fills), the studio's existing
+ * codes it also answers with, and the keys each call prints.
+ *
+ * `capture` pictures one published html version, with exactly one of `plan`
+ * and `check`. In a refusal `<version>` is the id given, or `latest` when none
+ * was given and the index names none; `<folder>` the absolute mockups folder;
+ * `<versions>` and `<slugs>` comma-joined, `none` when empty; `<kind>` is
+ * `an ascii version` or `a written scope`; `<unknown>` the unknown names,
+ * comma-joined.
+ */
+export const SCRIPT_VERBS = {
+  capture: {
+    flags: ['task-path', 'subdir', 'version', 'screens'],
+    switches: ['plan', 'check', 'retake', 'no-browser-tool'],
+    refusals: {
+      'capture-version-unknown': '<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one.',
+      'capture-not-html': '<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.',
+      'capture-undeclared': 'The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.',
+      'capture-screen-unknown': '--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.',
+    },
+    other_refusals: ['index-malformed', 'folder-unwritable'],
+    plan: {
+      ok: flag,
+      call: { type: 'string', required: true, values: ['plan'] },
+      version: text,
+      parent: nullableText,
+      captures_dir: text,
+      copied: { type: 'array', required: true, items: { type: 'object', keys: PICTURE } },
+      take: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { slug: text, width: count, window_height: count, address: text, served: text, file: text } },
+      },
+      present: count,
+    },
+    check: {
+      ok: flag,
+      call: { type: 'string', required: true, values: ['check'] },
+      version: text,
+      taken: count,
+      copied: count,
+      not_pictured: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },
+      },
+    },
+  },
+};
 
 /**
  * Where `value` departs from `declaration`: a key the declaration does not

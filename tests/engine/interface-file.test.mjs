@@ -604,12 +604,58 @@ test('the file declares the manifest keys a viewer reads first, the pictures\' p
   assert.equal(studio.manifest.note.required, true, 'the version-level note stays as it was');
   assert.equal(studio.layout.versions.files.captures, 'versions/<version>/captures/<slug>-<width>.png');
   assert.equal(studio.layout.versions.files.pages, 'versions/<version>/<slug>.html', 'no existing path moves');
-  assert.deepEqual(studio.capture, {
+  const { not_pictured_reasons: reasons, ...constants } = studio.capture;
+  assert.deepEqual(constants, {
     desktop_width: 1280, phone_width: 390, max_height: 6000, max_bytes: 2097152, pixel_ratio: 1, still_fragment: 'still',
   });
-  const { CAPTURE, PHONE_WIDTH } = await import(SHAPES_URL);
-  assert.deepEqual(studio.capture, CAPTURE, 'published from the constants the scripts use');
+  const { CAPTURE, NOT_PICTURED_REASONS, PHONE_WIDTH } = await import(SHAPES_URL);
+  assert.deepEqual(constants, CAPTURE, 'published from the constants the scripts use');
+  assert.deepEqual(reasons, NOT_PICTURED_REASONS);
   assert.equal(CAPTURE.phone_width, PHONE_WIDTH);
+});
+
+test('the capture verb is published from the declarations the script runs: real runs print no key the file does not declare, and its refusals in the published words', t => {
+  const studio = INTERFACE.mockup_studio;
+  assert.equal(studio.script, 'skills/mockup-studio/scripts/turn.mjs');
+  assert.ok(fs.existsSync(path.join(SOURCE, studio.script)));
+  assert.deepEqual(studio.capture.not_pictured_reasons, ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool']);
+  const verbSpec = studio.verbs.capture;
+  assert.deepEqual(verbSpec.flags, ['task-path', 'subdir', 'version', 'screens']);
+  assert.deepEqual(verbSpec.switches, ['plan', 'check', 'retake', 'no-browser-tool']);
+  assert.deepEqual(Object.keys(verbSpec.refusals).sort(), ['capture-not-html', 'capture-screen-unknown', 'capture-undeclared', 'capture-version-unknown']);
+  assert.deepEqual(verbSpec.other_refusals, ['index-malformed', 'folder-unwritable']);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-capture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const call = args => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, {}, root);
+  const fill = (code, values) => verbSpec.refusals[code].replace(/<([a-z]+)>/g, (whole, name) => values[name] ?? whole);
+
+  const none = call(['capture', '--plan']);
+  assert.equal(none.code, 1);
+  assert.deepEqual(JSON.parse(none.stdout), {
+    ok: false, code: 'capture-version-unknown',
+    message: fill('capture-version-unknown', { version: 'latest', folder: path.join(task, 'analysis', 'mockups'), versions: 'none' }),
+  });
+
+  const started = JSON.parse(call(['begin']).stdout);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+    screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', phone: 'home-phone' }, { slug: 'home-phone', title: 'Home', html: '<p>home</p>' }],
+  }));
+  assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
+  const unknown = call(['capture', '--check', '--screens=away']);
+  assert.deepEqual(JSON.parse(unknown.stdout).message, fill('capture-screen-unknown', { unknown: 'away', version: 'v001', slugs: 'home, home-phone' }));
+
+  const plan = call(['capture', '--plan']);
+  assert.equal(plan.code, 0, plan.stdout + plan.stderr);
+  const check = call(['capture', '--check', '--no-browser-tool']);
+  assert.equal(check.code, 0, check.stdout + check.stderr);
+  for (const [label, printed, keys] of [['plan', JSON.parse(plan.stdout), verbSpec.plan], ['check', JSON.parse(check.stdout), verbSpec.check]]) {
+    assert.deepEqual(departures(printed, { type: 'object', keys }, label), [], label);
+  }
+  assert.deepEqual(JSON.parse(check.stdout).not_pictured.map(each => each.reason), ['no-browser-tool', 'no-browser-tool']);
 });
 
 test('a risk item is declared: the checkpoint\'s groups with the later one, and the summary\'s tags and keys', () => {

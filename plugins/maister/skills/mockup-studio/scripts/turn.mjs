@@ -173,8 +173,32 @@
  * content (`source-changed`): that pack is stale for the screen, and is
  * rebuilt, not added to.
  *
+ *   node <path to this file> capture --task-path=<dir> [--subdir=<rel>] [--version=<vNNN>]
+ *                                    [--screens=<slug>,<slug>] --plan [--retake] | --check [--no-browser-tool]
+ *
+ * `capture` pictures one published html version (`--version`, default the
+ * index's `latest`), each screen in `--screens` or every screen, at the width
+ * its manifest's `captures` declares; it starts no browser and no server, and
+ * the turn's browser tool takes each picture between the two calls
+ * (`lib/captures.mjs`). `--plan` makes the version's `captures/` folder,
+ * copies the picture of a screen with `changed` false whose file is not there
+ * from the version built on, and prints `{ok, call, version, parent,
+ * captures_dir, copied: [{slug, width, file}], take: [{slug, width,
+ * window_height, address, served, file}], present}`; with `--retake` (and
+ * `--screens`) it copies nothing and lists every picture of the named screens.
+ * `--check` holds each picture to its declared width, `CAPTURE.max_height`
+ * and `CAPTURE.max_bytes`, removes a file that fails, and prints `{ok, call,
+ * version, taken, copied, not_pictured: [{slug, width, file, reason}]}`, the
+ * reason one of `NOT_PICTURED_REASONS`; with `--no-browser-tool` a picture that
+ * is not there is `no-browser-tool` rather than `missing`. Neither of the two
+ * or both, `--retake` without `--plan` and `--screens`, and `--no-browser-tool`
+ * without `--check` are usage errors. Both calls exit 0 whenever they do not
+ * refuse, take no lock and write nothing but PNG files under `captures/`. The
+ * flags, switches, refusal texts and printed keys are `SCRIPT_VERBS.capture`
+ * in `lib/shapes.mjs`.
+ *
  * Every file is written whole, through a temp and a rename
- * (`lib/canonical.mjs`). The scripts return codes only and never command
+ * (`lib/canonical.mjs`), but for a picture `capture` copies byte for byte. The scripts return codes only and never command
  * text; the notes a person reads are written by the skill.
  *
  * Exit codes: 0 success, the JSON result on stdout; 1 refusal,
@@ -194,6 +218,8 @@
  *   ground-add     reference-file-missing, reference-file-malformed, pack-unsealed,
  *                  source-missing, source-changed, grounding-malformed, folder-unwritable
  *   ground-status  grounding-malformed, base-unknown
+ *   capture        capture-version-unknown, capture-not-html, capture-undeclared,
+ *                  capture-screen-unknown, index-malformed, folder-unwritable
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
 
@@ -212,9 +238,10 @@ import {
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
+import { checkCaptures, planCaptures } from './lib/captures.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import {
-  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, PHONE_WIDTH, REFERENCE_FILE, SOURCES_FILE, TURN_FILE, departures,
+  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
@@ -233,6 +260,7 @@ const VERBS = {
   'ground-seal': { values: ['pack', 'root'], switches: [] },
   'ground-add': { values: ['pack', 'root'], switches: [] },
   'ground-status': { values: ['pack', 'root', 'state', 'existing'], switches: [] },
+  capture: { values: SCRIPT_VERBS.capture.flags, switches: SCRIPT_VERBS.capture.switches },
 };
 const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-add', 'ground-status'];
 
@@ -1418,6 +1446,24 @@ function existingScreens(document, moved, reasons, names) {
   return { matched, unmatched, stale: sources.length > 0 || (names.length > 0 && reasons.includes('schema-older')), sources };
 }
 
+// ---------------------------------------------------------------- capture
+
+/**
+ * The pictures of one published html version, with exactly one of `--plan`
+ * and `--check` (`lib/captures.mjs`). The switches that belong to one call
+ * only are usage errors with the other.
+ */
+function capture(flags) {
+  if (Boolean(flags.plan) === Boolean(flags.check)) throw new UsageError('capture takes exactly one of --plan and --check');
+  if (flags.retake && (!flags.plan || flags.screens === undefined)) throw new UsageError('--retake goes with --plan and --screens only');
+  if (flags['no-browser-tool'] && !flags.check) throw new UsageError('--no-browser-tool goes with --check only');
+  const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
+  const options = { version: flags.version, screens: flags.screens };
+  return flags.plan
+    ? planCaptures(where, { ...options, retake: Boolean(flags.retake) })
+    : checkCaptures(where, { ...options, noBrowserTool: Boolean(flags['no-browser-tool']) });
+}
+
 // ---------------------------------------------------------------- main
 
 async function main() {
@@ -1426,11 +1472,11 @@ async function main() {
     parsed = parseArgs(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
+    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
     return EXIT.INTERNAL;
   }
   try {
-    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus };
+    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, capture };
     const result = await handlers[parsed.verb](parsed.flags);
     process.stdout.write(json(result));
     if (parsed.verb === 'finish') openGallery(parsed.flags, result);
