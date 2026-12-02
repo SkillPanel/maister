@@ -196,7 +196,8 @@ branches too, and stable: filing the same run again finds its file by the hash.
 
 Its keys, in this order: `id`, `label`, `line`, `action`, `extends`, `destination`, `guards`,
 `caught_by` (each as the run's file gives it, null when absent), `state` (`open`, `applied`,
-`dismissed` or `merged`), `closed` (null while open; `{date}` when applied; `{reason, by, date}`
+`dismissed` or `merged`), `closed` (null while open; `{date}` when applied, with `file`, `rule`
+and `by` before it when the caller named them, *Closing a candidate*; `{reason, by, date}`
 when dismissed; `{into, date}` when merged) and `seen_in`, one `{run, date, evidence}` per run that met it, the filing run first.
 A run is named `<type>/<name>`, its task directory's last two folders, always with a forward
 slash, and dated by the `YYYY-MM-DD` that opens its name, else the day its candidates file was
@@ -247,6 +248,16 @@ by store id; `dismiss --run=<task dir> --all` takes every candidate that run fil
 dismissed. Applying a dismissed candidate takes its dismissal back; applying or dismissing a
 merged one, or dismissing an applied one, is refused.
 
+**Where an applied lesson went.** `applied --id=<id>… --file=<path> [--rule=<heading>]
+[--by=<name>]` records it in `closed`, each key only when given and before `date`: `file`, the
+file the lesson was written into, a path from the project root with forward slashes; `rule`, the
+`###` heading in it that now holds the lesson, left out for a document with no rule; `by`, who
+applied it. Several ids in one call take the same file and rule. A path that is not one from the
+project root, a file that is not there, or a file holding no rule of that heading is refused and
+nothing is recorded; `--rule` without `--file` is a usage error. A candidate applied before
+these were recorded holds `{date}` alone and reads as all three unknown. An applied candidate
+keeps the record it has: applying it again writes nothing.
+
 **`recommended`** is never written: the script works it out on read, with its `reason`. A
 candidate is recommended when it has been seen in two runs or more (`reason`: "seen in N runs"),
 or when it guards security or data loss and names the failure it prevents (`reason`: "guards
@@ -286,6 +297,45 @@ an entry that is not a candidate or an attachment, is one line on stderr,
   (null when no check catches it).
 - `closed` — `{applied, dismissed, expired, merged}`: how many candidates each state holds.
 - `problems` — each `{path, message}`, as stderr names them in the text form.
+
+**`--json --closed`** adds one key, `closed_candidates`: every closed candidate, in the text's
+order, each with `run`, `dir`, `date`, `id`, `label`, `rule`, `action`, `extends`, `destination`,
+`seen_in`, `caught_by`, its `state` (`applied`, `dismissed`, `merged` or `expired`) and its
+closing record, `closed`, always `{date, reason, by, into, file, rule}` with null where the
+state records none: every key for an expired candidate, which stores no record, and `file`,
+`rule` and `by` for one applied before they were recorded. Without `--closed` the document is
+the three keys above and nothing else; `--closed` without `--json` is a usage error.
+
+## A decisions file
+
+A caller that already holds a person's decisions hands them in as one file, and
+`candidates.mjs decisions --decisions=<file>` checks it against the store. The verb closes
+nothing — closing stays with `applied` and `dismiss`, which the caller runs for what the report
+lists — and asks nothing. `--out=<file>` writes the report to a file as well as stdout.
+
+The file is `{"version": 1, "decisions": [{id, decision, by, reason}]}`: `id` the store id,
+`decision` either `apply` or `dismiss`, `by` the person who decided, and `reason`, required for a
+dismissal and optional for the rest. No other key is read.
+
+**A file that cannot be read as one is refused whole**: exit 1, `ok` false, and every departure
+under `invalid` as `{index, code, message}`, `index` the decision's place in the list counted
+from 1, or null for the file itself. The codes: `decisions-unreadable`, `decisions-bad-version`,
+`decisions-not-a-list`, `decisions-unknown-key`, `decision-not-an-object`,
+`decision-unknown-key`, `decision-missing-field`, `decision-bad-decision`, `decision-no-reason`
+and `decision-duplicate-id`.
+
+**A decision the store judges differently is left out, and the rest stands**: exit 0, each under
+`left_out` as `{index, id, decision, code, message}`. `unknown-id` is an id the store does not
+hold. `merged` is a candidate merged into another, never followed there: the person decided on
+this record, not that one. `already-applied` is any decision on an applied candidate, and
+`already-dismissed` a dismissal of a dismissed one. A decision to apply a dismissed candidate
+stands, as `applied` takes a dismissal back, and an expired candidate may be applied or dismissed.
+
+**The report** is `{ok, apply, dismiss, left_out, invalid, problems}`: `apply` lists each lesson
+to write as `{index, id, by, reason, label, line, rule, action, extends, destination, seen_in}`
+(`reason` null when none was given) and `dismiss` each as `{index, id, by, reason, label}`. The
+codes' message texts, the report's keys and every verb's flags are declared in
+`lib/standards-shapes.mjs` at the plugin root, which the script reads them from.
 
 ## The close
 

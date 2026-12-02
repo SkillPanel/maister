@@ -2,17 +2,21 @@
  * The project's standard candidate store: the knowledge finished workflow runs
  * handed over, kept in one folder the project commits, one file per candidate.
  * The store is the queue's one source of truth: every verb here reads it, and
- * only `file`, `applied`, `dismiss`, `merge` and the import write it.
+ * only `file`, `applied`, `dismiss`, `merge` and the import write it. Its
+ * folder, a candidate file's keys, each verb's flags and the text of each
+ * refusal are declared in `lib/standards-shapes.mjs` at the plugin root, which
+ * this script takes them from and the plugin's interface file is generated from.
  *
  *   node <path to this file> file --run=<task dir> [--tasks=<dir>] [--today=<YYYY-MM-DD>]
  *   node <path to this file> close --run=<task dir> [--tasks=<dir>] [--today=<YYYY-MM-DD>]
- *   node <path to this file> queue [--tasks=<dir>] [--skip=<task dir>] [--today=<YYYY-MM-DD>] [--json]
+ *   node <path to this file> queue [--tasks=<dir>] [--skip=<task dir>] [--today=<YYYY-MM-DD>] [--json [--closed]]
  *   node <path to this file> latest [--tasks=<dir>] [--today=<YYYY-MM-DD>]
  *   node <path to this file> show --run=<task dir> [--tasks=<dir>] [--today=<YYYY-MM-DD>]
- *   node <path to this file> applied --id=<id> [--id=<id> ...] [--tasks=<dir>] [--today=<YYYY-MM-DD>]
+ *   node <path to this file> applied --id=<id> [--id=<id> ...] [--file=<path> [--rule=<heading>]] [--by=<name>] [--tasks=<dir>] [--today=<YYYY-MM-DD>]
  *   node <path to this file> dismiss (--id=<id> ... | --run=<task dir> --all) --reason=<text> --by=<name> [--tasks=<dir>] [--today=<YYYY-MM-DD>]
  *   node <path to this file> merge --into=<id> --id=<id> [--id=<id> ...] [--tasks=<dir>] [--today=<YYYY-MM-DD>]
  *   node <path to this file> import [--tasks=<dir>] [--today=<YYYY-MM-DD>]
+ *   node <path to this file> decisions --decisions=<file> [--out=<file>] [--tasks=<dir>] [--today=<YYYY-MM-DD>]
  *
  * `--tasks` defaults to `.maister/tasks` under the current directory, so a
  * caller runs this from the project root; the store is the folder beside it,
@@ -23,7 +27,8 @@
  *
  * A candidate's file holds what it says, its stored state (`open`, `applied`,
  * `dismissed` or `merged`, with `closed` recording the day and, for a
- * dismissal, the reason and who, for a merge the candidate it went into) and
+ * dismissal, the reason and who, for a merge the candidate it went into, for
+ * an applied one the file and rule it went into and who, when the caller said) and
  * `seen_in`, one `{run, date, evidence}` line per run that
  * met it, the run that filed it first. `expired` is worked out on read: open,
  * seen in one run only, that sighting dated more than 30 days before `--today`
@@ -47,12 +52,28 @@
  * each candidate it attached to; then it writes the run's file back as version
  * 3, each candidate naming its store id. Filing the same run again adds
  * nothing. `close` prints the lines a run's close carries. `queue`, `latest`
- * and `show` report from the store. `applied` and `dismiss` close candidates
+ * and `show` report from the store; `queue --json --closed` adds every closed
+ * candidate with its closing record, and without `--closed` the output is what
+ * it always was. `applied` and `dismiss` close candidates
  * by their store ids; `dismiss --all` takes every candidate the run named
- * filed that is neither applied nor merged. `merge` closes candidates that
+ * filed that is neither applied nor merged. `applied --file` names the file
+ * the lesson went into, a path from the project root with forward slashes,
+ * `--rule` the `###` heading in it and `--by` who applied it; each is recorded
+ * only when given, a file that is not there or holds no such heading is
+ * refused, and a candidate already applied is never written again. `merge` closes candidates that
  * teach the lesson another one does as merged into it, adding their sightings
  * to it; a merged candidate's sightings count for the one it went into,
  * wherever they were written, and an attachment naming it is filed on that one.
+ *
+ * `decisions` checks a decisions file a caller hands in against the store and
+ * closes nothing: `{version: 1, decisions: [{id, decision, by, reason}]}`, a
+ * decision `apply` or `dismiss`, `reason` required for a dismissal. A file
+ * that cannot be read as one is refused whole, each departure under `invalid`
+ * with its code. A decision the store judges differently (an id it does not
+ * hold, a merged or applied candidate, a dismissal of a dismissed one) is
+ * listed under `left_out` with its code, and the rest under `apply` and
+ * `dismiss`, each with its 1-based position in the file. `--out` writes the
+ * same report to a file as well.
  *
  * Before any verb, run folders whose candidates file was written before the
  * store (no `version`, or 1 or 2) are folded in: the candidates that would
@@ -72,7 +93,8 @@
  * Anything else is a problem named with its file's path and read as none.
  *
  * Exit 0 when the verb did its work, 1 when `file`, `applied`, `dismiss` or
- * `merge` refused, 2 on a usage error or a file this script could not write. Exec
+ * `merge` refused or `decisions` was handed a file it cannot read as one, 2 on
+ * a usage error or a file this script could not write. Exec
  * form, no shebang, zero dependencies, `node:` builtins only, Node >= 20.
  */
 
@@ -80,25 +102,47 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { headingOf, parseSections } from '../../../lib/rule-sections.mjs';
+import {
+  BARE_FLAGS, CANDIDATE_VERBS, CLOSING_RECORD, DECISION, DECISIONS, DECISIONS_INVALID, DECISIONS_LEFT_OUT,
+  GUARDED, RECORD, STATES, STORE_LOCATION, heldToShape, say,
+} from '../../../lib/standards-shapes.mjs';
+
 const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
 
 const CANDIDATES = 'standard-candidates.json';
 const APPLIED = 'standard-candidates-applied.json';
-const STORE = 'standard-candidates';
+const STORE = path.posix.basename(STORE_LOCATION);
 const DEFAULT_TASKS = path.join('.maister', 'tasks');
 const RUN_VERSION = 3;
 const USAGE = [
   'usage: node candidates.mjs file --run=<task dir> [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
   '| close --run=<task dir> [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
-  '| queue [--tasks=<dir>] [--skip=<task dir>] [--today=<YYYY-MM-DD>] [--json]',
+  '| queue [--tasks=<dir>] [--skip=<task dir>] [--today=<YYYY-MM-DD>] [--json [--closed]]',
   '| latest [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
   '| show --run=<task dir> [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
-  '| applied --id=<id> [--id=<id> ...] [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
+  '| applied --id=<id> [--id=<id> ...] [--file=<path> [--rule=<heading>]] [--by=<name>] [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
   '| dismiss (--id=<id> ... | --run=<task dir> --all) --reason=<text> --by=<name> [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
   '| merge --into=<id> --id=<id> [--id=<id> ...] [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
   '| import [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
+  '| decisions --decisions=<file> [--out=<file>] [--tasks=<dir>] [--today=<YYYY-MM-DD>]',
 ].join(' ');
-const VERBS = ['file', 'close', 'queue', 'latest', 'show', 'applied', 'dismiss', 'merge', 'import'];
+const VERBS = Object.keys(CANDIDATE_VERBS);
+/** The flags that take a value, whichever verb takes them. */
+const VALUE_FLAGS = [...new Set(VERBS.flatMap(verb => CANDIDATE_VERBS[verb].flags))].filter(name => !BARE_FLAGS.includes(name));
+/** What each verb takes, for the usage error that refuses a call of it. */
+const TAKES = {
+  file: 'file takes --run and optionally --tasks and --today',
+  close: 'close takes --run and optionally --tasks and --today',
+  show: 'show takes --run and optionally --tasks and --today',
+  latest: 'latest takes only --tasks and --today',
+  queue: 'queue takes --tasks, --skip, --today and --json, each optional, and --closed only with --json',
+  import: 'import takes only --tasks and --today',
+  applied: 'applied takes at least one --id, and optionally --file, --rule with --file, --by, --tasks and --today',
+  merge: 'merge takes --into and at least one --id, and optionally --tasks and --today',
+  dismiss: 'dismiss takes either --id ones or --run with --all, then --reason and --by, and optionally --tasks and --today',
+  decisions: 'decisions takes --decisions and optionally --out, --tasks and --today',
+};
 
 /** Days a candidate seen in one run only stays open. */
 const EXPIRY_DAYS = 30;
@@ -117,9 +161,9 @@ const CAP = 5;
 const REQUIRED = ['id', 'label', 'line', 'destination'];
 
 /** The store file's keys before `seen_in`, in the order they are written. */
-const KEYS = ['id', 'label', 'line', 'action', 'extends', 'destination', 'guards', 'caught_by', 'state', 'closed'];
-const STATES = ['open', 'applied', 'dismissed', 'merged'];
-const GUARDS = { security: 'security', 'data-loss': 'data loss' };
+const KEYS = Object.keys(RECORD).filter(key => key !== 'seen_in');
+/** What each thing a candidate may guard is called in a report. */
+const GUARDS = Object.fromEntries(GUARDED.map(name => [name, name.replace('-', ' ')]));
 
 const GITATTRIBUTES = [
   '# Two branches that each add a sighting to one candidate keep both lines when merged.',
@@ -132,32 +176,26 @@ class UsageError extends Error {}
 function parseArgs(argv) {
   const [verb, ...rest] = argv;
   if (!VERBS.includes(verb)) throw new UsageError(verb ? `unknown verb ${verb}` : 'a verb is required');
-  const flags = { verb, ids: [], json: false, all: false };
+  const flags = { verb, ids: [], ...Object.fromEntries(BARE_FLAGS.map(name => [name, false])) };
+  const given = new Set();
   for (const arg of rest) {
-    if (arg === '--json' || arg === '--all') {
-      flags[arg.slice(2)] = true;
-      continue;
-    }
-    const match = /^--(tasks|run|id|skip|today|reason|by|into)=(.+)$/.exec(arg);
-    if (!match) throw new UsageError(`unknown argument ${arg}`);
-    const [, name, value] = match;
-    if (name === 'id') flags.ids.push(value);
+    const match = /^--([a-z]+)(?:=(.+))?$/.exec(arg);
+    const [, name, value] = match ?? [];
+    if (!match || (value === undefined ? !BARE_FLAGS.includes(name) : !VALUE_FLAGS.includes(name))) throw new UsageError(`unknown argument ${arg}`);
+    given.add(name);
+    if (value === undefined) flags[name] = true;
+    else if (name === 'id') flags.ids.push(value);
     else flags[name] = value;
   }
-  const given = { run: flags.run, id: flags.ids.length, skip: flags.skip, json: flags.json, tasks: flags.tasks, today: flags.today, reason: flags.reason, by: flags.by, all: flags.all, into: flags.into };
-  const only = allowed => Object.entries(given).every(([name, value]) => !value || allowed.includes(name));
-  if ((verb === 'file' || verb === 'close' || verb === 'show') && (!flags.run || !only(['run', 'tasks', 'today']))) throw new UsageError(`${verb} takes --run and optionally --tasks and --today`);
-  if (verb === 'latest' && !only(['tasks', 'today'])) throw new UsageError('latest takes only --tasks and --today');
-  if (verb === 'queue' && !only(['tasks', 'skip', 'today', 'json'])) throw new UsageError('queue takes --tasks, --skip, --today and --json, each optional');
-  if (verb === 'import' && !only(['tasks', 'today'])) throw new UsageError('import takes only --tasks and --today');
-  if (verb === 'applied' && (!flags.ids.length || !only(['id', 'tasks', 'today']))) throw new UsageError('applied takes at least one --id, and optionally --tasks and --today');
-  if (verb === 'merge' && (!flags.into || !flags.ids.length || !only(['into', 'id', 'tasks', 'today']))) throw new UsageError('merge takes --into and at least one --id, and optionally --tasks and --today');
-  if (verb === 'dismiss') {
-    const scoped = flags.all ? Boolean(flags.run) && !flags.ids.length : flags.ids.length > 0 && !flags.run;
-    if (!scoped || !flags.reason?.trim() || !flags.by?.trim() || !only(['run', 'id', 'all', 'reason', 'by', 'tasks', 'today'])) {
-      throw new UsageError('dismiss takes either --id ones or --run with --all, then --reason and --by, and optionally --tasks and --today');
-    }
-  }
+  const blank = name => flags[name] !== undefined && !flags[name].trim();
+  const wrong = [...given].some(name => !CANDIDATE_VERBS[verb].flags.includes(name))
+    || (['file', 'close', 'show'].includes(verb) && !flags.run)
+    || (verb === 'queue' && flags.closed && !flags.json)
+    || (verb === 'applied' && (!flags.ids.length || (flags.rule !== undefined && flags.file === undefined) || ['file', 'rule', 'by'].some(blank)))
+    || (verb === 'merge' && (!flags.into || !flags.ids.length))
+    || (verb === 'decisions' && !flags.decisions)
+    || (verb === 'dismiss' && !((flags.all ? Boolean(flags.run) && !flags.ids.length : flags.ids.length > 0 && !flags.run) && flags.reason?.trim() && flags.by?.trim()));
+  if (wrong) throw new UsageError(TAKES[verb]);
   if (flags.today !== undefined && !isDay(flags.today)) throw new UsageError(`--today takes a day as YYYY-MM-DD, not ${flags.today}`);
   return flags;
 }
@@ -174,6 +212,7 @@ function writeWhole(file, text) {
 }
 
 const isText = value => typeof value === 'string' && value.trim() !== '';
+const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * Evidence as one string: text as it is, a list of text joined with `, `,
@@ -319,7 +358,7 @@ function readRun(dir, problems) {
   try {
     doc = readJson(file);
   } catch (error) {
-    problems.push({ path: file, message: `could not read the candidates: ${error.message}` });
+    problems.push({ path: file, message: say(CANDIDATE_VERBS.file.refusals['run-file-unreadable'], { error: error.message }) });
     return null;
   }
   const version = Number.isInteger(doc?.version) ? doc.version : 1;
@@ -706,24 +745,35 @@ function show(dir, tasks, today) {
   return report(index, chosen, problems);
 }
 
-function queue(tasks, skip, today) {
+/** A closed candidate's closing record as the queue reports it: every key, null where its state records none. */
+function closingOf(record) {
+  return Object.fromEntries(Object.keys(CLOSING_RECORD).map(key => [key, isText(record.closed?.[key]) ? record.closed[key] : null]));
+}
+
+/**
+ * The open candidates, oldest filing run first and each run's by id; with
+ * `withClosed`, every closed one too, in the same order, under a key of its own.
+ */
+function queue(tasks, skip, today, withClosed) {
   const problems = [];
   const { records } = loadStore(tasks, problems, today);
   const index = indexOf(tasks, records, { skip: skip ? runId(skip) : null, today });
   const owners = [...index.runs.values()].sort((a, b) => a.date.localeCompare(b.date) || a.run.localeCompare(b.run));
   const entries = [];
+  const closed = [];
   for (const owner of owners) {
-    for (const record of index.candidates.filter(each => each.seen_in[0].run === owner.run && stateOf(index, each) === 'open').sort(byId)) {
+    for (const record of index.candidates.filter(each => each.seen_in[0].run === owner.run).sort(byId)) {
       const candidate = decorate(index, record);
-      entries.push({
-        run: owner.run, dir: owner.dir, date: record.seen_in[0].date, id: record.id, label: record.label,
-        rule: ruleOf(record.line), action: record.action, extends: record.extends,
-        destination: record.destination, seen_in: candidate.seen_in,
-        recommended: candidate.recommended, reason: candidate.reason, caught_by: record.caught_by,
-      });
+      const filed = { run: owner.run, dir: owner.dir, date: record.seen_in[0].date, id: record.id, label: record.label };
+      const says = { rule: ruleOf(record.line), action: record.action, extends: record.extends, destination: record.destination, seen_in: candidate.seen_in };
+      if (candidate.state === 'open') {
+        entries.push({ ...filed, ...says, recommended: candidate.recommended, reason: candidate.reason, caught_by: record.caught_by });
+      } else {
+        closed.push({ ...filed, ...says, caught_by: record.caught_by, state: candidate.state, closed: closingOf(record) });
+      }
     }
   }
-  return { queue: entries, closed: closedOf(index), problems };
+  return { queue: entries, closed: closedOf(index), problems, ...(withClosed ? { closed_candidates: closed } : {}) };
 }
 
 /** One queue entry as its text line. */
@@ -786,26 +836,61 @@ function file(dir, tasks, today) {
 /** How many candidates in the store are still open: neither applied, dismissed nor merged. */
 const leftOf = records => [...records.values()].filter(record => record.state === 'open').length;
 
+const REFUSALS = Object.assign({}, ...Object.values(CANDIDATE_VERBS).map(verb => verb.refusals));
+const notInStore = id => say(REFUSALS['not-in-store'], { id });
+
 /** Why a closed candidate cannot be taken: what closed it. */
 function closedAs(record) {
-  if (record.state === 'applied') return `${record.id} is already applied`;
-  if (record.state === 'merged') return `${record.id} is merged into ${record.closed?.into ?? 'another candidate'}`;
-  return `${record.id} is dismissed`;
+  if (record.state === 'applied') return say(REFUSALS['already-applied'], { id: record.id });
+  if (record.state === 'merged') return say(REFUSALS.merged, { id: record.id, into: record.closed?.into ?? 'another candidate' });
+  return say(REFUSALS.dismissed, { id: record.id });
 }
 
-function applied(tasks, ids, today) {
+/**
+ * Why an applied lesson's place cannot be recorded, or null: `file` is a path
+ * from the project root with forward slashes, a file there, and `rule`, when
+ * given, a `###` heading in it.
+ */
+function placeRefused(root, file, rule) {
+  const parts = file.split('/');
+  if (path.isAbsolute(file) || /^[A-Za-z]:/.test(file) || file.includes('\\') || parts.some(part => part === '' || part === '.' || part === '..')) {
+    return say(REFUSALS['file-outside'], { value: file });
+  }
+  let source;
+  try {
+    source = fs.readFileSync(path.join(root, ...parts), 'utf8');
+  } catch {
+    return say(REFUSALS['file-missing'], { file });
+  }
+  if (rule === undefined || parseSections(source).sections.some(section => section.heading === headingOf(rule))) return null;
+  return say(REFUSALS['rule-missing'], { file, rule: headingOf(rule) });
+}
+
+/**
+ * Close each of `ids` as applied, recording the day and, when given, the file
+ * and rule the lesson went into and who applied it. A candidate already
+ * applied keeps the record it has.
+ */
+function applied(tasks, ids, { file, rule, by }, today) {
   const problems = [];
   const { store, records } = loadStore(tasks, problems, today);
   const unknown = ids.filter(id => !records.has(id));
-  if (unknown.length) return { ok: false, refused: unknown.map(id => `${id} is not a candidate in the store`) };
+  if (unknown.length) return { ok: false, refused: unknown.map(notInStore) };
   const merged = [...new Set(ids)].filter(id => records.get(id).state === 'merged');
   if (merged.length) return { ok: false, refused: merged.map(id => closedAs(records.get(id))) };
+  const misplaced = file === undefined ? null : placeRefused(path.dirname(path.dirname(tasks)), file, rule);
+  if (misplaced) return { ok: false, refused: [misplaced] };
   const changed = new Set();
   for (const id of ids) {
     const record = records.get(id);
     if (record.state === 'applied') continue;
     record.state = 'applied';
-    record.closed = { date: today };
+    record.closed = {
+      ...(file === undefined ? {} : { file }),
+      ...(rule === undefined ? {} : { rule: headingOf(rule) }),
+      ...(by === undefined ? {} : { by: by.trim() }),
+      date: today,
+    };
     changed.add(id);
   }
   writeStore(store, records, changed);
@@ -818,7 +903,7 @@ function dismiss(tasks, { ids, all, run, reason, by, today }) {
   const owner = all ? runId(path.resolve(run)) : null;
   const chosen = all ? [...records.values()].filter(record => record.seen_in[0].run === owner && record.state !== 'applied' && record.state !== 'merged').map(record => record.id).sort() : [...new Set(ids)];
   const refused = [
-    ...chosen.filter(id => !records.has(id)).map(id => `${id} is not a candidate in the store`),
+    ...chosen.filter(id => !records.has(id)).map(notInStore),
     ...chosen.filter(id => ['applied', 'merged'].includes(records.get(id)?.state)).map(id => closedAs(records.get(id))),
   ];
   if (refused.length) return { ok: false, refused };
@@ -841,14 +926,14 @@ function merge(tasks, into, ids, today) {
   const { store, records } = loadStore(tasks, problems, today);
   const chosen = [...new Set(ids)];
   const refused = [
-    ...[into, ...chosen].filter(id => !records.has(id)).map(id => `${id} is not a candidate in the store`),
-    ...(chosen.includes(into) ? [`${into} cannot be merged into itself`] : []),
+    ...[into, ...chosen].filter(id => !records.has(id)).map(notInStore),
+    ...(chosen.includes(into) ? [say(REFUSALS['merge-into-itself'], { id: into })] : []),
   ];
   if (refused.length) return { ok: false, refused };
   const target = records.get(into);
   const todo = chosen.filter(id => !(records.get(id).state === 'merged' && records.get(id).closed?.into === into));
   refused.push(...todo.filter(id => records.get(id).state !== 'open').map(id => closedAs(records.get(id))));
-  if (todo.length && target.state !== 'open') refused.push(`${closedAs(target)}, so nothing can be merged into it`);
+  if (todo.length && target.state !== 'open') refused.push(say(REFUSALS['merge-target-closed'], { closed: closedAs(target) }));
   if (refused.length) return { ok: false, refused };
   const changed = new Set();
   for (const id of todo) {
@@ -862,6 +947,59 @@ function merge(tasks, into, ids, today) {
   }
   writeStore(store, records, changed);
   return { ok: true, into, merged: chosen, seen_in: target.seen_in.length, left: leftOf(records) };
+}
+
+// --- a decisions file ---------------------------------------------------------
+
+/**
+ * A decisions file checked against the store: the decisions to apply and to
+ * dismiss, each with its 1-based position in the file and what the store holds
+ * of its candidate, and the ones the store judges differently, left out with
+ * why. A file that cannot be read as one is refused whole. Closes nothing.
+ */
+function decisions(tasks, given, today) {
+  const report = { ok: true, apply: [], dismiss: [], left_out: [], invalid: [], problems: [] };
+  const refuse = (index, code, values) => report.invalid.push({ index, code, message: say(DECISIONS_INVALID[code], { path: given, n: index, ...values }) });
+  let items = [];
+  try {
+    const doc = readJson(path.resolve(given));
+    if (!isMap(doc)) throw new Error('it holds no JSON object');
+    const held = heldToShape(doc, given, { list: 'decisions', item: 'decision', keys: DECISION, codes: DECISIONS_INVALID });
+    report.invalid.push(...held.invalid);
+    items = held.items;
+  } catch (error) {
+    refuse(null, 'decisions-unreadable', { error: error.message });
+  }
+  const named = new Map();
+  for (const { index, entry } of items) {
+    if (!DECISIONS.includes(entry.decision)) refuse(index, 'decision-bad-decision', { value: entry.decision });
+    else if (entry.decision === 'dismiss' && !isText(entry.reason)) refuse(index, 'decision-no-reason', { id: entry.id });
+    if (named.has(entry.id)) refuse(index, 'decision-duplicate-id', { n: named.get(entry.id), m: index, id: entry.id });
+    else named.set(entry.id, index);
+  }
+  if (report.invalid.length) {
+    report.invalid.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    return { ...report, ok: false };
+  }
+  const { records } = loadStore(tasks, report.problems, today);
+  const store = indexOf(tasks, records, { today });
+  for (const { index, entry } of items) {
+    const record = records.get(entry.id);
+    const leave = (code, values) => report.left_out.push({ index, id: entry.id, decision: entry.decision, code, message: say(DECISIONS_LEFT_OUT[code], { id: entry.id, ...values }) });
+    const person = { index, id: entry.id, by: entry.by.trim(), reason: isText(entry.reason) ? entry.reason.trim() : null };
+    if (!record) leave('unknown-id');
+    else if (record.state === 'merged') leave('merged', { into: record.closed?.into ?? 'another candidate' });
+    else if (record.state === 'applied') leave('already-applied');
+    else if (entry.decision === 'dismiss' && record.state === 'dismissed') leave('already-dismissed');
+    else if (entry.decision === 'dismiss') report.dismiss.push({ ...person, label: record.label });
+    else {
+      report.apply.push({
+        ...person, label: record.label, line: record.line, rule: ruleOf(record.line), action: record.action, extends: record.extends,
+        destination: record.destination, seen_in: store.sightings(record).map(each => each.run),
+      });
+    }
+  }
+  return report;
 }
 
 // --- the close ------------------------------------------------------------
@@ -936,8 +1074,16 @@ function main() {
     else if (flags.verb === 'close') result = close(runDir, tasks, today);
     else if (flags.verb === 'latest') result = latest(tasks, today);
     else if (flags.verb === 'show') result = show(runDir, tasks, today);
-    else if (flags.verb === 'queue') result = queue(tasks, flags.skip ? path.resolve(flags.skip) : null, today);
-    else if (flags.verb === 'applied') result = applied(tasks, flags.ids, today);
+    else if (flags.verb === 'queue') result = queue(tasks, flags.skip ? path.resolve(flags.skip) : null, today, flags.closed);
+    else if (flags.verb === 'applied') result = applied(tasks, flags.ids, flags, today);
+    else if (flags.verb === 'decisions') {
+      result = decisions(tasks, flags.decisions, today);
+      if (flags.out) {
+        const out = path.resolve(flags.out);
+        fs.mkdirSync(path.dirname(out), { recursive: true });
+        writeWhole(out, `${JSON.stringify(result, null, 2)}\n`);
+      }
+    }
     else if (flags.verb === 'dismiss') result = dismiss(tasks, { ...flags, today });
     else if (flags.verb === 'merge') result = merge(tasks, flags.into, flags.ids, today);
     else {

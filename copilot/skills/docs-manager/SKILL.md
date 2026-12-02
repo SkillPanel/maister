@@ -68,7 +68,7 @@ This skill bundles the following resources within the plugin:
 - **INDEX.md Template**: Master template for documentation index
 - **Standard candidates**: `references/standard-candidates.md` § *What a candidate is*, *How one is written* and *Where one belongs* (writing one), § *Consolidation* (finalization), and § *The run's candidates file*, *The candidate store*, *The open queue* and *Closing a candidate* (filing and closing) — the one description of a standard candidate, printed by the section a step needs
 - **Index check**: `scripts/docs-check.mjs` — reports whether INDEX.md still maps the documents (see Refresh INDEX.md)
-- **Group resolver**: `scripts/standards.mjs`, beside the index check, answers which groups fit a project (`groups`) and which built-in rules changed since a project's copy was made (`built-in candidates`), and makes the project's copy of the selected groups (`copy`)
+- **Group resolver**: `scripts/standards.mjs`, beside the index check, answers which groups fit a project (`groups`) and which built-in rules changed since a project's copy was made (`built-in candidates`), makes the project's copy of the selected groups (`copy`), and applies exact edits to rules from an edits file a caller hands in, each one written word for word and refused when its rule no longer reads as the text the edit was made from (`edits`; the file, the report and every refusal are in the script's header)
 
 ## Location Reference
 
