@@ -187,7 +187,11 @@ Without waiting for its siblings:
 -->
   Members back together are
   recorded together: one call with `--groups=<id>,<id>` and one `## Group <id>` part each. A
-  `warning: plan-sync-missed` is already in the work log; add nothing.
+  `warning: plan-sync-missed` is already in the work log; add nothing. The verb also reads each
+  group's report at its recorded output for the table of the standards it applied and records
+  them in the run's state, so you copy no list anywhere: a `warning:` line about that table
+  (`standards-…`, `standard-…`) is the record's own note, never a reason to send the group back
+  or to edit its report.
 
 A member that returns failed waits until the whole wave is back. Never cancel a sibling: a peer
 may still produce valid work.
@@ -306,7 +310,7 @@ and the requirements: tests first (N.1), then the steps, then this group's tests
 standard applied by source; report each failure with its root cause; **never mark checkboxes**.
 
 The implementer returns its *Group N Execution Report*: status (SUCCESS, PARTIAL, FAILED), the
-steps completed, the standards applied by source, visual compliance per reference when it had
+steps completed, the standards applied as a table of file and rule, visual compliance per reference when it had
 any, the test command and result, the files modified, Docs Changed, Standard Candidates, notes.
 
 ## Work-log entries

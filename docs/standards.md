@@ -237,7 +237,8 @@ run reads it at the start, beside the predefined project documents.
 - **Implementing.** Each task group reads the standards the plan lists, and keeps checking
   INDEX.md as it reaches a new area (a database query, a form, an API route), reading those
   standards before writing that code. Where two standards disagree, the more specific one wins,
-  and the task group's notes say so.
+  and the task group's notes say so. Its report lists each standard that shaped the change, and
+  the run's state keeps that list for every task group: the file, and the rule where one applied.
 - **Verifying.** The code risk review checks the change against the standards the run claimed and
   the ones it judges relevant from INDEX.md. A broken rule is a finding that names the standard,
   the rule and the place.

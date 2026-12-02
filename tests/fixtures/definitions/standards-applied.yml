@@ -1,0 +1,20 @@
+# A step that implements directly, with no task groups, and a plan-running
+# step under a name of its own: the two places a run records the standards it
+# applied, on a definition that is not a built-in's.
+name: standards-applied
+version: 1
+description: "Implements a small change directly, then runs an implementation plan."
+nodes:
+  implement:
+    uses: direct:implement
+    needs: []
+    outputs:
+      artifacts:
+        report: implementation/change-report.md
+  build:
+    uses: skill:implementation-plan-executor
+    needs: [implement]
+display:
+  titles:
+    implement: Direct change
+    build: Planned change
