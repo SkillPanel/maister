@@ -584,6 +584,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     const doc = readDoc(state);
     requoteSummaries(doc, changed, notes);
     if (misplaced !== null) patch = ownContextRouted(doc, patch, misplaced, notes);
+    patch = nestedContextLifted(doc, patch, notes);
     const now = canonical.stamp();
     // The top-level keys the file already carries, plus the ones this write
     // means to introduce: anything else in the candidate came from a value,
@@ -823,6 +824,41 @@ function ownContextRouted(doc, patch, key, notes) {
   const { [key]: context, ...rest } = patch;
   notes.push(`wrote the supplied ${key} as context, the patch key that writes this run's context block; send it under context`);
   return { ...rest, context };
+}
+
+/**
+ * The run's own context block named again inside `context`, one level too
+ * deep: `context` already writes that block, so the map sent under its name
+ * holds the block's keys, and they are written as such, with a note. Left
+ * where it was sent, it became `<block>.<block>`, which no reader consults.
+ *
+ * One rule for every block, built-in or derived, since the name is the one
+ * `contextBlock` gives this run. A key sent at both levels is refused: which
+ * of the two values was meant is not the writer's to pick. A value that is not
+ * a map is no block and stays a key as sent (null still clears it), and so
+ * does any other name ending in the suffix. A run whose block cannot be
+ * derived is left to the refusal the context write itself gives.
+ */
+function nestedContextLifted(doc, patch, notes) {
+  const context = patch.context;
+  if (!isPlainObject(context) || !Object.keys(context).some(key => isContextBlock(key) && isPlainObject(context[key]))) return patch;
+  let own;
+  try {
+    own = contextBlock(doc, patch);
+  } catch (err) {
+    if (err instanceof Refusal) return patch;
+    throw err;
+  }
+  if (!Object.hasOwn(context, own) || !isPlainObject(context[own])) return patch;
+  const { [own]: inner, ...beside } = context;
+  const twice = Object.keys(inner).find(key => Object.hasOwn(beside, key));
+  if (twice !== undefined) {
+    throw new Refusal('state-patch-invalid',
+      `the patch sends ${twice} twice, under context and under context.${own}, which names the same block. `
+      + 'Nothing was written. Send each key once, directly under context');
+  }
+  notes.push(`wrote the keys sent under context.${own} as ${own}'s own keys: context already writes this run's ${own}; send them directly under context`);
+  return { ...patch, context: { ...beside, ...inner } };
 }
 
 // ---------------------------------------------------------------------------

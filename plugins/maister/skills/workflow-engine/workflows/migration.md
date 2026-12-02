@@ -142,9 +142,11 @@ assumption; ask only those that are choices by the fact-or-choice test (engine
 the approved gap analysis already settles the rest. Ask them as one question
 listing each open assumption on its own line with what it rests on, offering
 **"Accept all N as stated (Recommended)"** first, then "Go through them one by
-one", one tab each, and More details. With none open, nothing is asked. In a
-run whose policy classes questions, the classing write still carries every
-assumption, and the policy decides. `analysis/requirements.md`, and the
+one", one tab each, and More details. With none open, nothing is asked. An
+assumption the approved gap analysis settles is a fact in every run (same
+reference, *The sort is the same at every ask level*) and is never sent for
+classing: in a run whose policy classes questions, only the open ones are
+sent. `analysis/requirements.md`, and the
 specification after it, mark each assumption confirmed by the person or a
 stated assumption rather than settled fact.
 
