@@ -136,7 +136,8 @@ A `note:` line says the write dropped something the patch sent and landed withou
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an
 `orchestrator.options.ceiling` wider than the run's autonomy ceiling, or one removing it (engine Step 4);
 `orchestrator.classes_questions` and a node's `asking` and `asked_triage`, which only the writer
-records; a `phase_summaries`, the retired phase-summary mirror, top-level or under `context`; a
+records; a summary's `standards_applied`, `standards_kept` and `task_groups`, which the writer
+reads from a report's table (`references/node-summaries.md` § *The standards a step applied*); a `phase_summaries`, the retired phase-summary mirror, top-level or under `context`; a
 `workflow` block re-sent identical to the frozen one; and, in a run that records
 `classes_questions`, a `by: run` or `by: default` item sent for a question the writer classed, a
 `by: run` item for a question it left to ask, and any `triage` sent on a node's decisions — but

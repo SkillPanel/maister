@@ -114,6 +114,56 @@ by § *Who settled a decision*, the part after its dash as the item's `rationale
 recommendation or a conclusion written there goes in `summary` instead, and a choice nobody has
 made yet becomes an `open` risk.
 
+## The standards a step applied
+
+A run's state says which standards its work applied, in the two spellings the candidate store's
+applied record uses (docs-manager's `references/standard-candidates.md` § *Closing a candidate*),
+so a reader can join the two: a lesson applied into file F, rule R, and the runs that applied F,
+R. One standard is `{file, rule}`: `file` the standards file, relative to the root of the
+repository the run runs in, with forward slashes, inside `.maister/docs/`; `rule` the `###`
+heading in it, as the file writes it, or null when no one rule was named. **Only the state
+writer records them, from a table, never from a list someone copied**: a `standards_applied`,
+`standards_kept` or `task_groups` a patch sends is dropped with a `note:` line.
+
+**The table.** Whoever made the change names what it applied in its report, under a
+`### Standards Applied` heading, as a table whose header row opens `File | Rule`; any further
+column is the author's own. A standard is applied when it shaped a change that was made — the
+author can name the change that would read differently without it — and one that was only read
+is not a row. One row per rule; the Rule cell is empty when the file was followed as a whole.
+`None` under the heading says none was applied.
+
+**A step that runs an implementation plan** carries `task_groups`: one item per task group the
+plan marks done, in the plan's order, `{group, wave, standards_applied}`. `group-done` reads each
+accepted group's report, and its state write records the item; a group that returns again
+replaces its item, and one whose checkboxes were cleared leaves the list at the next
+`wave-start` or `group-done`.
+
+**Any other step that changes code** may send `standards_from` with its closing write: the file
+of the run, from the task directory, that holds its table — its report or its work log. The
+writer reads the table in that write and records `standards_applied` on the step's summary;
+`standards_from: null` clears it. A step that sends none records nothing.
+
+```yaml
+node_summaries:
+  implementation:
+    task_groups:
+      - {group: 1, wave: 1, standards_applied: [{file: .maister/docs/standards/backend/api.md, rule: "Paginate list endpoints"}]}
+      - {group: 2, wave: 1, standards_applied: null}
+  hotfix:
+    standards_from: implementation/change-report.md
+    standards_applied: [{file: .maister/docs/standards/global/naming.md, rule: null}]
+```
+
+**Reading it.** `standards_applied` is a list or null. Null is *not recorded*, never "none
+applied" — and so is a group with no item, a step with no `standards_applied`, and every run
+written before these were recorded; only an empty list says none was applied. At most 64 rows of
+a table are read: past that the rest are dropped, and `standards_kept`, beside the list, says how
+many standards the list holds; it is there only then. A row that cannot be used is dropped, and
+a rule its file does not hold is recorded as null, each with one `warning:` line and never a
+refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record covers the
+implementation plan's task groups and the steps that name a file: verification's fix passes and
+work done outside a run record nothing.
+
 ## In the reader's words
 
 `summary`, `decisions` and `risks` are read by the operator, at a gate and on the dashboard, so
