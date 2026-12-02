@@ -221,11 +221,14 @@ test('the look pass keeps one pair per distinct base, and its notes say what was
   const skill = fs.readFileSync(SKILL, 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
   const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Finish.**'));
   assert.ok(look.length > 0, 'step 5 is found');
-  assert.match(look, /look at `versions\/vNNN\/index\.html`, the gallery, always, and at the changed `versions\/vNNN\/<slug>\.html` pages: every one in a turn with a few, and in a turn with many at least those the floor below names/);
+  assert.match(look, /look at the changed `versions\/vNNN\/<slug>\.html` pages, each alone: every one in a turn with a few, and in a turn with many at least those the floor below names\. Never open the gallery page/);
   assert.match(look, /\*\*The floor, whatever the turn's size, is one such pair for each distinct `base` among the changed screens\*\*; a turn with a few screens opens every pair/);
   assert.match(look, /is put back before `finish`, in every changed screen built from that base/);
   assert.ok(!look.includes('for each changed screen with a `base`'), 'the pass no longer asks for a pair per changed screen');
-  assert.match(look, /The notes record what was opened, as counts and slugs, and what was fixed: the gallery, how many of the changed pages and which, and the base copies by their slugs, "base copies opened: none" when none was/);
+  assert.ok(!/look at `versions\/vNNN\/index\.html`/.test(look), 'the look never opens the gallery');
+  assert.match(look, /Never the viewer's own address, which serves the shell with the previous latest/);
+  assert.match(look, /"Looked at 3 of 22 changed pages \(list-star, list-pin, summary-count\); base copies opened: todos"/);
+  assert.match(look, /The notes record what was opened, as counts and slugs, and what was fixed: how many of the changed pages and which, and the base copies by their slugs, "base copies opened: none" when none was/);
   assert.match(look, /A screen whose pair a browser did not open is compared the same way, after it is drawn\./);
   assert.match(look, /\*\*The notes call a screen compared only when it was\*\*: its base copy was opened beside it, or its markup was read beside the reference page after it was drawn\. Reading the reference before drawing is not a comparison\./);
   assert.match(look, /Of any other screen built from a reference the notes say, by its slug, that it was not compared, and they never say of a set of screens that it was compared with its references when only some were\./);
@@ -252,10 +255,10 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
   assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
   assert.match(contract, /The key is the same in an ASCII version\. A written version has no screens, so a `phone` is ignored with them, and a prototype's scenes name none/);
-  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?\}`/);
+  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?, page\?, notes\?, captures\?\}`/);
   assert.match(contract, /\| `phone-unknown` \| `finish` \| A sent screen's `phone` names the screen itself, or a slug the version does not hold/);
   assert.match(contract, /\| `slug-invalid` \| `finish` \| A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug/);
-  assert.match(contract, /opened at `#mockup-container` it shows the screen alone, without the viewer's title bar and tabs, with no script/);
+  assert.match(contract, /a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container/);
 
   const pack = read('skills/mockup-studio/references/grounding-pack.md');
   assert.match(pack, /\*\*Responsive layout\*\* — written in `tokens\.md` under a `## Responsive` heading, from the theme and shell sources: the breakpoints by name and width, and what the shell does under the narrowest one/);
@@ -284,4 +287,50 @@ test('the guides pass areas: the studio node and the midway draw of product desi
   const design = fs.readFileSync(path.join(guides, 'product-design.md'), 'utf8');
   const midway = design.slice(design.indexOf('## `convergence`'));
   assert.match(midway.replace(/\s+/g, ' '), /and `areas` the run's `analysis\/decision-areas\.json`/);
+});
+
+// The manifest and the bare page: the contract names the keys, the skill's
+// drawing step says where a notes line, a reuse hint and a link go, and the
+// guides that read the folder say which file they read.
+
+test('the contract names the manifest keys, the turn file keys and the captures path', () => {
+  const contract = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/turn-contract.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(contract, /\| `areas` \| list \| no \| the decision areas, as the turn file sends them/);
+  assert.match(contract, /\| `reuse` \| list of strings \| no \|/);
+  assert.match(contract, /`page` is `<slug>\.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `\{width, file\}`/);
+  assert.match(contract, /the file `captures\/<slug>-<width>\.png`/);
+  assert.match(contract, /\| `versions\/vNNN\/captures\/<slug>-<width>\.png` \|/);
+  assert.match(contract, /\| `areas` \| no \| the decision areas the screens answer/);
+  assert.match(contract, /\| `reuse` \| no \| the version's component-reuse hints/);
+  assert.match(contract, /\| `note` \| string \| yes \| `""` allowed; shown above the screens \|/);
+});
+
+test('the drawing step puts a notes line on the screen, reuse hints in the turn file and plain links between screens', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const drawing = skill.slice(skill.indexOf('4. **Draw the screens**'), skill.indexOf('5. **Look and fix**'));
+  assert.match(drawing, /\*\*A screen says what it shows in its `notes`\*\*, one line of plain text/);
+  assert.match(drawing, /Component-reuse hints go in the turn file's `reuse`, a line each, for the version as a whole; a turn that sends no `reuse` keeps the list `begin` printed/);
+  assert.match(drawing, /\*\*A clickable element that leads to another screen is a plain link\*\* to `<slug>\.html`/);
+  assert.match(drawing, /it writes each as a plain link in the markup it sends; a screen it does not send is carried as it is/);
+  assert.match(drawing, /uses none of the ids `still`, `mockup-container` and `mockup-content`/);
+  assert.ok(!drawing.includes('annotations for component reuse'), 'annotations are no longer the place for reuse hints');
+});
+
+test('the guides that read a mockups folder name the manifest, the flat pages and the older page', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\s+/g, ' ');
+  const design = read('skills/workflow-engine/workflows/product-design.md');
+  assert.match(design, /each screen's title, notes line \(`notes`\) and behaviour lines, and the version's reuse hints \(`reuse`\)/);
+  assert.match(design, /for a version drawn before those keys, the annotations in `analysis\/mockups\/\.mockups\.json`/);
+  const development = read('skills/workflow-engine/workflows/development.md');
+  assert.match(development, /the page of each screen its flat `\.mockups\.json` lists, with that `\.mockups\.json` and `analysis\/mockups\/ascii-mockups\.md`/);
+  assert.match(development, /its `index\.html` and `viewer-data\.js` are the folder's shell, not screens/);
+  const verifier = read('agents/e2e-test-verifier.md');
+  assert.match(verifier, /holds the screen alone when it was drawn since pages became bare, and the screen inside the studio's old title bar/);
+  assert.match(verifier, /an older page's script draws the tooltips and toggle/);
+  assert.ok(!verifier.includes("each card's private frame"), 'the verifier no longer points at the gallery cards');
+  const pack = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(pack, /is said in the screen's notes line or the turn's notes, with its reason/);
+  const proto = read('skills/mockup-studio/references/prototype-page.md');
+  assert.match(proto, /kept in `\.mockups\.json` as sent and drawn nowhere, and a scene has no notes line/);
+  assert.match(proto, /each rendered as a bare page that holds its motion still at `#still`/);
 });

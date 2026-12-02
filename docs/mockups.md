@@ -42,7 +42,7 @@ Under the folder, in `analysis/mockups/` unless `--subdir` says otherwise:
 versions/
   index.json            # the published versions, oldest first, and which is latest
   v001/
-    manifest.json       # the note, the version it built on, its screens and which changed
+    manifest.json       # the note, the version it built on, its screens, notes lines, reuse hints and areas
     index.html          # the version's gallery: open this file
     <screen>.html       # one page per screen
     prototype.html      # prototype fidelity only
@@ -57,6 +57,27 @@ An ASCII version holds `ascii-mockups.md` instead of the pages, and the latest v
 `ascii-mockups.md` beside `versions/`. A written scope holds `scope.md` and its rendered
 `index.html`, with no pages, and the latest view is `scope.md` beside `versions/`. A version is never changed after it is written. The pages
 beside `versions/` are always the latest version's.
+
+## What a page and a manifest hold
+
+**A page is the screen alone.** A screen's page, `<screen>.html`, holds the screen and nothing
+around it: no title bar, no tabs, no annotation toggle and no script, so it draws the same wherever
+it is opened. A link from one screen to another is a plain link to that screen's page. Annotations
+a turn sends are still kept in `.mockups.json` as sent; no page draws them.
+
+**Notes lines and reuse hints.** A screen says what it shows in one line, its notes line, and the
+turn gives the version's component-reuse hints as a list, one line each. Both live in the version's
+`manifest.json` (`notes` on a screen, `reuse` on the version), where any viewer of the folder reads
+them. The version's own `note`, the words of the turn, is a separate key and stays as it was. A turn
+that sends no reuse hints keeps the list of the version it built on.
+
+**Areas and options from a design.** When a turn is given a design's decision areas file, the
+manifest groups the screens it draws under each area and option (`areas`), with the slugs of the
+screens that draw each. A turn given none writes none; the list is never carried to the next
+version. A phone screen is not listed: it belongs to the screen that names it.
+
+**An older version** keeps the pages it was drawn with, which can hold the old title bar, toggle and
+tabs around the screen; the manifest of a version drawn before these keys simply lacks them.
 
 ## HTML, ASCII or a written scope
 

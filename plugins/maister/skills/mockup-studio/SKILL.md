@@ -160,7 +160,7 @@ The steps say what each one does; the references say how.
      the screen's name, and `base`, the reference's slug. A screen whose existing screen is in
      `unreferenced` records `existing` alone and adds the degraded code `reference-missing`; the
      notes name it as drawn without the current screen, and neither its title nor its
-     annotations call it the current one. A new screen carries neither key.
+     notes line call it the current one. A new screen carries neither key.
    - **A page shows one screen, and a page that draws an existing screen records it.** A page
      that draws a screen the product has, even in part, records that screen's `existing` and
      `base`, whichever screen the note or the option is mainly about. So an existing screen an
@@ -224,13 +224,21 @@ The steps say what each one does; the references say how.
      from what it returns: each screen marked changed, with its slug, title and description, its
      `existing` and `base` when it changes an existing screen, its `phone` when it has a phone
      version, and every slug it left out in `drop`.
+   - **A screen says what it shows in its `notes`**, one line of plain text. Component-reuse hints
+     go in the turn file's `reuse`, a line each, for the version as a whole; a turn that sends no
+     `reuse` keeps the list `begin` printed. Annotations are no longer the place for either.
+   - **A clickable element that leads to another screen is a plain link** to `<slug>.html`, which
+     resolves the same in the version folder and in the flat copy. **Carried `data-screen`
+     links:** when a turn sends a screen whose carried markup holds `data-screen="<slug>"`, it
+     writes each as a plain link in the markup it sends; a screen it does not send is carried as
+     it is, its `data-screen` elements do nothing, and no script rewrites carried markup.
+   - **A screen's own markup uses none of the ids `still`, `mockup-container` and
+     `mockup-content`**: the page holds the first and the renderer adds the other two.
    - Screens are **user-facing**: one per view the note and context imply, each titled for what it
-     shows ("Add allergy form", never "Dashboard"), clickable elements carrying
-     `data-screen="<slug>"`, annotations for component reuse and interaction hints — never
-     requirements, and never architecture, data-flow or entity diagrams. The pack's tokens are
-     used by their real names, and each screen's html carries the pack's shell around its content:
-     the renderer adds only the viewer's own title bar, screen tabs and container, never the
-     app's header or page width. With no pack, pick a plain visual
+     shows ("Add allergy form", never "Dashboard") — never requirements, and never architecture,
+     data-flow or entity diagrams. The pack's tokens are used by their real names, and each
+     screen's html carries the pack's shell around its content: the renderer adds only the page's
+     container, never the app's header or page width. With no pack, pick a plain visual
      direction that fits the product: no cream or off-white background, italic accent words in
      headings, numbered "01/02/03" labels, monospace labels or pill buttons unless the context asks.
    - A screen the note asked for that could not be drawn adds the degraded code `incomplete`, and
@@ -246,12 +254,13 @@ The steps say what each one does; the references say how.
      records no `existing`, so it gets its `existing` and that reference as its `base`, redrawn
      from the reference page when it was not drawn from it; or, when it is a new screen that only
      shares the name, the notes say so;
-   - look at `versions/vNNN/index.html`, the gallery, always, and at the changed
-     `versions/vNNN/<slug>.html` pages: every one in a turn with a few, and in a turn with many
-     at least those the floor below names. They are opened by path under the per-turn viewer (`references/visual-companion.md`) when the tool is
+   - look at the changed `versions/vNNN/<slug>.html` pages, each alone: every one in a turn with
+     a few, and in a turn with many at least those the floor below names. Never open the gallery
+     page, which during a preview is a plain list with no hand-over. They are opened by path under the per-turn viewer (`references/visual-companion.md`) when the tool is
      `shell_browser`, which refuses `file://`, so start the viewer before its first call; another
      tool opens them by `file://` when it allows it, and otherwise under the viewer too. Never the
-     viewer's `/`, which still leads to the previous latest while this version is only a preview;
+     viewer's own address, which serves the shell with the previous latest while this version is
+     only a preview;
    - for a changed screen with a `base`, look at `versions/vNNN/base/<base>.html`, the copy of
      its reference the preview keeps, beside the screen's own page: take a screenshot of each and
      compare the frame, the sections and their order. **The floor, whatever the turn's size, is
@@ -267,10 +276,10 @@ The steps say what each one does; the references say how.
      directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` names for the tool in use, never the system temp
      directory.
 
-   The notes record what was opened, as counts and slugs, and what was fixed: the gallery, how
-   many of the changed pages and which, and the base copies by their slugs, "base copies opened:
-   none" when none was ("Looked at the gallery and 3 of 22 changed pages (list-star, list-pin,
-   summary-count); base copies opened: todos"). With no browser the line is "no browser tool: pages not looked
+   The notes record what was opened, as counts and slugs, and what was fixed: how many of the
+   changed pages and which, and the base copies by their slugs, "base copies opened: none" when
+   none was ("Looked at 3 of 22 changed pages (list-star, list-pin, summary-count); base copies
+   opened: todos"). With no browser the line is "no browser tool: pages not looked
    at" — only when `shell_browser` is null and the session has no browser tool of its own.
 
    **A screen built from a reference is compared with it whether or not a browser looked.** With

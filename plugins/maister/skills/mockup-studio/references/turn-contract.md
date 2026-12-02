@@ -17,7 +17,8 @@ Under `<task_path>/<output_subdir>/`:
 | `versions/.lock` | `finish` | held while publishing; a lock older than a minute is a crashed turn's and is reclaimed |
 | `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one |
 | `versions/vNNN/manifest.json` | `finish` | the version's note, parent, screens and grounding (and, for a written version, its sections) |
-| `versions/vNNN/<slug>.html` | `finish` | one page per screen (html); opened at `#mockup-container` it shows the screen alone, without the viewer's title bar and tabs, with no script; a phone screen's page holds the screen to 390 wide |
+| `versions/vNNN/<slug>.html` | `finish` | one page per screen (html); a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container, which holds every motion still when the address ends in `#still`; a link to another screen is a plain link to `<slug>.html`; a phone screen's page holds the screen to 390 wide |
+| `versions/vNNN/captures/<slug>-<width>.png` | the picture a screen's `captures` entry names | the screen's page as a picture at that width; the manifest never says whether the file exists |
 | `versions/vNNN/index.html` | `finish` | the version's self-contained gallery (html), a phone screen framed at 390 wide and marked, or its rendered page (written) |
 | `versions/vNNN/scope.md` | the model | the written scope (written); kept, it is the version |
 | `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
@@ -76,16 +77,20 @@ reached through `..`.
 | `against` | no | the version `begin` printed, copied as is (null on a first turn). Absent, `finish` builds on the index's `latest`, which a concurrent turn may have moved |
 | `scope` | no | the slugs the note set out to change or add (ignored for a written turn) |
 | `grounding` | yes | `{digest, stale}`: the pack's digest (null without a pack) and whether it was stale |
+| `areas` | no | the decision areas the screens answer, in order: `[{id, title, options: [{id, title, screens: [<slug>, …]}]}]`, the slugs those of desktop screens of this version; never carried from the version built on, so a turn that sends none writes none |
+| `reuse` | no | the version's component-reuse hints, a line each; absent, the list of the version built on is kept |
 | `screens` | sketch and ascii | the changed and new screens; absent for prototype, whose screens come from `.frames.json`, and for a written turn, where it is ignored |
 | `drop` | no | slugs of `against`'s screens to leave out (ignored for a written turn) |
 | `degraded` | no | reason codes from the skill's degradation table |
 | `notes` | no | the lines the person reads |
 | `prototype` | no | `prototype.html` when the turn wrote one |
 
-A screen is `{slug?, title, existing?, base?, phone?, html?, css?, annotations?, description?,
-behaviour?, components?}`: `annotations` a list of `{selector, note}`, `behaviour` a list of lines, `components`
+A screen is `{slug?, title, existing?, base?, phone?, html?, css?, annotations?, notes?, description?,
+behaviour?, components?}`: `notes` the one line saying what the screen shows (whitespace folded to one space; an empty line writes no key, and a carried screen keeps its own), `annotations` a list of `{selector, note}` kept as sent and drawn nowhere, `behaviour` a list of lines, `components`
 a list of `{id, description}` that become component rows. A screen with no `slug` takes `against`'s
 slug for the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
+
+**`areas`** is refused at `finish` as `turn-file-malformed` when it names a screen the resolved version does not hold, names a phone screen, names one screen twice, or holds an area or option id that is not a slug or is repeated within its list. An area with no option that holds a screen, and an option with no screen, are left out of the manifest.
 
 **A screen that changes an existing screen** names it in `existing`, by the name the product shows,
 and names in `base` the slug of the grounding pack's reference it was built from, one `begin`
@@ -214,12 +219,14 @@ written by `finish` alone.
 |---|---|---|---|
 | `version` | string | yes | `vNNN` |
 | `created` | string | yes | ISO-8601 UTC, the clock captured at the turn's start |
-| `note` | string | yes | `""` allowed |
+| `note` | string | yes | `""` allowed; shown above the screens |
 | `parent` | string or null | yes | the version built on |
 | `format` | string | yes | `html`, `ascii` or `scope` |
 | `fidelity` | string | yes | `sketch` or `prototype`; always `sketch` for a written version |
 | `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
-| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?, phone?}`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
+| `areas` | list | no | the decision areas, as the turn file sends them, with each option's screens; never carried |
+| `reuse` | list of strings | no | the version's reuse hints; carried from the version built on when the turn sends none |
+| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |

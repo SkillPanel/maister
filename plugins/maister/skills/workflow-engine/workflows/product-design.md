@@ -585,10 +585,12 @@ adopted once `direction-approval` continued.
      version from `design_resources` or `midway_options`;
    - **What changes, per screen**: when the state records `specification` completed,
      `analysis/feature-spec.md` carried in full instead. Otherwise this node writes it,
-     from the decisions and the final screens: their titles and behaviour lines in
+     from the decisions and the final screens: each screen's title, notes line
+     (`notes`) and behaviour lines, and the version's reuse hints (`reuse`), in
      `analysis/mockups/versions/<latest>/manifest.json` (`<latest>` from
-     `analysis/mockups/versions/index.json`) and their annotations in
-     `analysis/mockups/.mockups.json` for HTML, or
+     `analysis/mockups/versions/index.json`); for a version drawn before those
+     keys, the annotations in `analysis/mockups/.mockups.json` as before for
+     HTML, or
      `analysis/mockups/ascii-mockups.md` for ASCII; when `screens` was skipped, per
      step or flow from the decisions alone, as behaviour, rules and wording, never
      fields, endpoints, verbs, status codes or response nesting;
