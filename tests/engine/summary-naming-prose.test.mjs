@@ -83,3 +83,24 @@ test('product design\'s brief step summarises the delivery scope in those words'
   assert.doesNotMatch(summary, /members in scope/);
   assert.doesNotMatch(summary, /delivery-scope\.yml/);
 });
+
+test('no built-in guide hands a step a file name to put in its summary', () => {
+  const docs = summaryOf('development.md', 'user-docs');
+  assert.ok(docs.includes('In `summary`, the flows it covers and whether its screenshots were reused or captured fresh; the guide\'s file is in `artifacts`, never in the sentence.'), docs);
+
+  const failing = summaryOf('development.md', 'tdd-red');
+  assert.ok(failing.includes('In `summary`, what the test checks and how it fails, tied to the defect, then its file and the command.'), failing);
+
+  const migration = flat(read(path.join(ENGINE_DIR, 'workflows/migration.md')));
+  assert.ok(migration.includes('"Stop here" writes a `stop` risk that opens with the issue and names the rollback plan after it, with its path, `analysis/rollback-plan.md`.'));
+  assert.ok(migration.includes('the `stop` risk names the issue and the rollback plan, as "Stop here" does.'));
+  assert.ok(migration.includes('"Stop and roll back" writes a `stop` risk as "Stop here" does;'));
+  assert.equal(migration.split('`analysis/rollback-plan.md`').length - 1, 1, 'the path is given once, where the risk is written');
+
+  for (const guide of fs.readdirSync(path.join(ENGINE_DIR, 'workflows')).filter(name => name.endsWith('.md'))) {
+    const text = read(path.join(ENGINE_DIR, 'workflows', guide));
+    for (const paragraph of text.split('\n\n').filter(block => block.startsWith('**Summary.**'))) {
+      assert.doesNotMatch(flat(paragraph), /In `summary`, the [a-z' ]*(?:path|file)\b/, `${guide}: ${flat(paragraph).slice(0, 80)}`);
+    }
+  }
+});
