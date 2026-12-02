@@ -1,6 +1,6 @@
 ---
 name: specification-creator
-description: Creates comprehensive specifications from gathered requirements. Searches for reusable code, writes spec.md with reusability analysis, and checks requirement coverage. Receives pre-gathered requirements - does not interact with users.
+description: Writes spec.md from the requirements handed to it — searching for reusable code, recording the reusability analysis, checking requirement coverage.
 color: green
 ---
 

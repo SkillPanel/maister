@@ -1,6 +1,6 @@
 ---
 name: maister:quick-design
-description: Settle one small design question in the session — frame it, lay out two to four options, recommend one, ask a single question set and write a one-page decision record. Use when a design question is bounded (how a card behaves, how many questions a step asks, which of two layouts) and a full product design would be too heavy. Decides on its own whether mockups help, and sketches one per option when they do.
+description: Settles one bounded design question in the session — two to four options, a recommendation, one question set, a one-page decision record. Use when a full product design would be too heavy; sketches a mockup per option when that helps.
 argument-hint: "[design question]"
 ---
 
