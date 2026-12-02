@@ -184,6 +184,34 @@ test('a turn that changes an existing screen rebuilds a pack stale for it, start
   assert.match(read('agents/grounding-pack-builder.md'), /Draw a page for every reference `grounding\.json` records whose screen the project still has, under the slug it had, and for every screen your prompt names/);
 });
 
+// The `existing` a caller passes is a minimum. A caller names one screen per
+// decision area, so an option that also reaches a second screen is the turn's
+// to find, and that screen is a page of its own with its own reference. The
+// rule is written in the skill; the workflow's three passes point at it, and
+// `finish` warns of a page named as a reference that records none.
+
+test('the existing list a caller passes is a minimum, and an existing screen an option also changes is a page of its own', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  assert.ok(!skill.includes('the `existing` input, or, without it,'), 'a passed list no longer switches the turn\'s own reading off');
+  assert.match(skill, /the `existing` input, and with it each screen the product already has that the note, the brief and the context say a page of this turn changes or draws, even in part\. \*\*The input is a minimum, never the whole list\*\*/);
+  assert.match(skill, /\| `existing` \|[^|]*A minimum, never the whole list: the turn adds every other existing screen its pages draw \(step 1\) \|/);
+  assert.match(skill, /\*\*A page shows one screen, and a page that draws an existing screen records it\.\*\* A page that draws a screen the product has, even in part, records that screen's `existing` and `base`/);
+  assert.match(skill, /an existing screen an option also changes is a page of its own, under the option's slug followed by the screen's, drawn from its reference as above: never a fragment of it under another screen's page/);
+  assert.match(skill, /`existing-missing`: each screen it names is titled or named as a reference of the pack and records no `existing`, so it gets its `existing` and that reference as its `base`/);
+
+  const design = read('skills/workflow-engine/workflows/product-design.md');
+  assert.match(design, /The list is a minimum, as the studio's step 1 says: an option whose text also changes another screen the product has gets that screen passed too/);
+  assert.match(design, /and any other screen the product has that the approach changes: a minimum, as in `sketches`/);
+  assert.match(design, /That list is a minimum too: a final screen that changes a screen no area names, one a chosen option also reaches, is passed by the name the product shows for it/);
+  assert.equal(design.split('never the whole list').length - 1, 0, 'the workflow points at the rule and does not restate it');
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /`\{code: "existing-missing", screens: \[<slug>, …\], references: \[\{screen: <slug>, reference: <reference slug>\}, …\]\}`/);
+  assert.match(contract, /The match is that fold alone, never a likeness\. It records nothing and refuses nothing/);
+  assert.match(read('agents/ascii-mockup-generator.md'), /An existing screen is a screen of its own in the document, whole: never a fragment of it under another screen\./);
+});
+
 // A screen's phone version is a screen of its own that its screen names. The
 // key is specified in the contract, the skill says when one is drawn, and the
 // pack's record of the layout is what tells a turn the product is responsive.

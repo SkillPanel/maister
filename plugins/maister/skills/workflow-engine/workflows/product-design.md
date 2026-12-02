@@ -294,7 +294,9 @@ Pass it:
   product has, that name with the slugs of the area's options, so each of those
   sketches is the current screen with only the option's change. An area whose
   `screen` is `new` adds nothing, and one with no `screen` leaves the turn to tell
-  from the brief;
+  from the brief. The list is a minimum, as the studio's step 1 says: an option whose
+  text also changes another screen the product has gets that screen passed too, and
+  the turn reads for any the list misses;
 - `work_context`, when that folder exists: the context pack, images and PDFs
   included, read for what the screens show and say, and never changed;
 - `note`: on a re-run, the revise note from `prior-context`.
@@ -355,7 +357,8 @@ Read each answer one of three ways, in session and under a driver:
     the same folder: `task_path` the run's directory, `output_subdir: analysis/mockups`,
     no `record`, `note` the approach in the person's own words, `scope` its slug,
     `<area id>-<the approach's name in kebab case>`, and `existing` the area's `screen`
-    with that slug when it names a screen the product has. Record `{area, slug, version}` in
+    with that slug when it names a screen the product has, and any other screen the
+    product has that the approach changes: a minimum, as in `sketches`. Record `{area, slug, version}` in
     `design_context.midway_options`;
   - **only when `draws` is false** is it recorded as text and not drawn: nothing else
     would drop the page from the flat view, and development imports that view as
@@ -536,7 +539,9 @@ final screen: the sketches and midway options (`<area id>-<option id>`), chosen 
 not, and `who-this-is-for`. The flat view is then the final screens alone. Pass as
 `existing` each screen the product has that a final screen changes, by the name its
 area's `screen` gives in `analysis/decision-areas.json`, with that final screen's
-slug, so it is drawn from the current screen as the sketch was.
+slug, so it is drawn from the current screen as the sketch was. That list is a
+minimum too: a final screen that changes a screen no area names, one a chosen option
+also reaches, is passed by the name the product shows for it.
 
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.

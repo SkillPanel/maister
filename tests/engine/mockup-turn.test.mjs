@@ -1335,6 +1335,70 @@ test('finish warns on a screen that changes an existing screen and names no base
   });
 });
 
+// The backstop for a page that draws a screen the product has and says nothing
+// of it: `finish --pack` warns of a sent screen with no `existing` whose title
+// or slug is a reference's, by the fold `begin` matches a named screen with.
+// It is printed, never recorded, and changes nothing the version holds.
+
+test('finish --pack warns of a sent screen named as a reference of the pack that records no existing screen', async t => {
+  const where = project(t);
+  const pack = packWith(where, OUTCOMES);
+  const withPack = [`--pack=${pack}`];
+  const sent = [
+    { slug: 'star-edit', title: 'The Outcome page', html: '<p>a fragment of the outcome page</p>' },
+    { slug: 'new-outcome', title: 'Goal on the form', html: '<p>goal</p>' },
+    { slug: 'who', title: 'Who this is for', html: '<p>who</p>' },
+  ];
+  const warning = {
+    code: 'existing-missing',
+    screens: ['star-edit', 'new-outcome'],
+    references: [{ screen: 'star-edit', reference: 'outcome-page' }, { screen: 'new-outcome', reference: 'new-outcome' }],
+  };
+
+  await t.test('a title that folds to a reference\'s title and a slug that is a reference\'s are both named, on a preview and on publishing', () => {
+    const started = turn(where, 'begin', withPack);
+    writeTurn(started.json.version_dir, { screens: sent });
+    const preview = turn(where, 'finish', ['--version=v001', '--preview', ...withPack]);
+    assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+    assert.deepEqual(preview.json.warnings, [warning]);
+    assert.equal(Object.hasOwn(preview.json, 'degraded'), false, 'it records no reason');
+    const finished = turn(where, 'finish', ['--version=v001', ...withPack]);
+    assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+    assert.deepEqual(finished.json.warnings, [warning]);
+    const manifest = readJson(path.join(where.versions, 'v001', 'manifest.json'));
+    assert.equal(Object.hasOwn(manifest, 'degraded'), false);
+    assert.ok(manifest.screens.every(screen => screen.existing === undefined && screen.base === undefined), 'the version holds what the turn sent');
+    assert.equal(fs.existsSync(path.join(where.versions, 'v001', 'base')), false);
+  });
+
+  await t.test('a carried screen is not warned of again, and it stands beside base-missing in one list', () => {
+    const next = wholeTurn(where, { screens: [
+      { slug: 'goal', title: 'Goal, again', existing: 'New outcome', html: '<p>goal</p>' },
+      { slug: 'outcome', title: 'Outcome pages', html: '<p>near, not the same</p>' },
+      { slug: 'page', title: 'the  outcome-page', html: '<p>the same once folded</p>' },
+    ] }, { begin: withPack, finish: withPack });
+    assert.deepEqual(next.warnings, [
+      { code: 'base-missing', screens: ['goal'] },
+      { code: 'existing-missing', screens: ['page'], references: [{ screen: 'page', reference: 'outcome-page' }] },
+    ], 'only the fold matches: a title that is merely like a reference\'s is not named');
+  });
+
+  await t.test('a screen that names its existing screen, a turn without --pack and a pack that cannot be read warn of nothing', () => {
+    const named = project(t);
+    const namedPack = packWith(named, OUTCOMES);
+    const based = wholeTurn(named, { screens: [{ slug: 'new-outcome', title: 'New outcome', existing: 'New outcome', base: 'new-outcome', html: '<p>goal</p>' }] },
+      { begin: [`--pack=${namedPack}`], finish: [`--pack=${namedPack}`] });
+    assert.equal(Object.hasOwn(based, 'warnings'), false);
+
+    const bare = wholeTurn(named, { screens: [{ slug: 'outcome-page', title: 'The outcome page', html: '<p>page</p>' }] });
+    assert.equal(Object.hasOwn(bare, 'warnings'), false, 'with no pack nothing is matched');
+
+    fs.writeFileSync(path.join(namedPack, 'grounding.json'), '{"schema_version": 1');
+    const unread = wholeTurn(named, { screens: [{ slug: 'outcome-page-2', title: 'The outcome page', html: '<p>page</p>' }] }, { finish: [`--pack=${namedPack}`] });
+    assert.equal(Object.hasOwn(unread, 'warnings'), false, 'a pack that cannot be read matches nothing and refuses nothing');
+  });
+});
+
 test('finish --pack keeps a copy of the reference each screen was built from, carries it over, and refuses a base the pack does not record', async t => {
   const where = project(t);
   const pack = packWith(where, OUTCOMES);
