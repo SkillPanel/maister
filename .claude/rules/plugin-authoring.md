@@ -23,7 +23,7 @@ Applies when editing skills, agents, commands, hooks, or references under `plugi
 
 | Artifact | Target |
 |---|---|
-| Skill or agent `description:` (frontmatter) | one line, routing only — what it does, when to use it, and who dispatches it. Every other sentence belongs in the body: the host puts each description into every session's context, so the ~2,600 tokens maister's own descriptions cost are paid by sessions that use none of it, and the listing budget drops descriptions once they no longer fit |
+| Skill or agent `description:` (frontmatter) | one line, routing only — what it does, when to use it, and who dispatches it. Every other sentence belongs in the body: the host puts each description into every session's context, so a session that uses none of maister pays for all of them, and the listing budget drops descriptions once they no longer fit |
 | Summary prose (a guide's or definition's opening) | 5–15 lines |
 | Command file | thin — invoke + usage notes |
 | Agent file | 300–450 lines: mission, decision frameworks, workflow principles |

@@ -1,6 +1,6 @@
 ---
 name: test-suite-runner
-description: Runs the project's own check commands as spelled, reports pass and fail counts, flags regressions in unrelated areas, and categorises failures without fixing them.
+description: Runs the project's full test suite and its other check commands as spelled, reports pass and fail counts, flags regressions in unrelated areas, and categorises failures without fixing them.
 color: red
 ---
 
