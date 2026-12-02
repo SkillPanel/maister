@@ -218,7 +218,6 @@ test('the specification prose asks only choices, marks what nobody confirmed, an
   assert.match(development, /drafted, not confirmed/);
   assert.match(development, /a stated assumption rather than settled fact/);
   assert.match(development, /goes in `stories`/);
-  assert.match(development, /this test never lowers a class/);
 
   const migration = flat(sectionOf('migration', 'specification'));
   assert.match(migration, /ask only those that are choices by the fact-or-choice test/);
@@ -229,4 +228,31 @@ test('the specification prose asks only choices, marks what nobody confirmed, an
   assert.match(creator, /confirmed by the person, or drafted, not confirmed/);
   assert.match(creator, /## Assumptions/);
   assert.match(creator, /confirmed by the person, or a stated assumption rather than settled fact/);
+});
+
+test('a fact is never sent for classing: the rule is written once, both specification steps point to it, and no file says otherwise', () => {
+  // The rule, in the reference every asking step sorts by.
+  const reference = flat(textOf(path.join(ENGINE_DIR, 'references', 'in-node-questions.md')));
+  const rule = reference.slice(reference.indexOf('**The sort is the same at every ask level.**'));
+  assert.match(rule.slice(0, rule.indexOf('**A recommendation never drops')),
+    /None of them makes a fact a question either: the step sorts before it builds the set, in every run, and what the sort settles is recorded with what settles it and is never sent for classing\. Only a choice is sent, and the policy classes that\./);
+
+  // The two steps that draft from approved inputs point to it and send only what is open.
+  for (const workflow of ['development', 'migration']) {
+    const section = flat(sectionOf(workflow, 'specification'));
+    assert.match(section, /is a fact in every run \(same reference, \*The sort is the same at every ask level\*\)/, workflow);
+    assert.match(section, /never sent for classing/, workflow);
+    assert.match(section, /[Ii]n a run whose policy classes questions, only the open ones are sent\./, workflow);
+  }
+
+  // No shipped prose tells a step to send every drafted item for classing.
+  const everything = /classing write (still )?carries every|sends? every (drafted )?(story|assumption)[^.]* for classing/;
+  const prose = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : prose(file);
+    return entry.name.endsWith('.md') ? [file] : [];
+  });
+  const files = prose(path.join(ENGINE_DIR, '..', '..'));
+  assert.ok(files.length > 50, `the sweep reads the plugin's prose, ${files.length} files`);
+  for (const file of files) assert.doesNotMatch(flat(textOf(file)), everything, file);
 });

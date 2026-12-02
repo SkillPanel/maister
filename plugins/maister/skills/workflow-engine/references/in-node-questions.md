@@ -168,7 +168,9 @@ driver say who answers a choice and who approves a checkpoint; none of them make
 fact. A step settles no more under one ceiling than under another, and reads no ceiling as
 approval already given. What a ceiling lets the run settle, the classing writer settles from
 the set the step sends it (*When the policy classes a question*), never the step with a
-`by: run` item of its own.
+`by: run` item of its own. None of them makes a fact a question either: the step sorts before it
+builds the set, in every run, and what the sort settles is recorded with what settles it and is
+never sent for classing. Only a choice is sent, and the policy classes that.
 
 **A recommendation never drops or narrows what was asked for.** The task states what done means
 — its description, its acceptance criteria or "done when" lines, the research question — and the

@@ -336,9 +336,11 @@ that follows shows every story and assumption. So each story and assumption is
 written down, and one is asked only when it is a choice by the fact-or-choice
 test (engine `references/in-node-questions.md`, *A fact is what no answer would
 change*): two plausible behaviours, a scope fork, a rule the task does not
-settle. In a run whose policy classes questions, the classing write still
-carries every drafted story and assumption, and the policy decides which are
-asked: this test never lowers a class.
+settle. A story or assumption drawn unchanged from what the person already
+answered or approved is a fact in every run (same reference, *The sort is the
+same at every ask level*): `analysis/requirements.md` names what settles it,
+and it is never sent for classing. In a run whose policy classes questions,
+only the open ones are sent.
 
 *Part B, the stories.* Each behaviour a user or a calling system triggers and
 then observes is one topic, drafted into one story by engine
