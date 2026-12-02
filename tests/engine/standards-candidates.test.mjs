@@ -126,10 +126,10 @@ test('every refusal exits 1 with its code, each verb listing its own flags', t =
   const [ownFlag] = refused([...VERB, '--colour=red'], 'standards-unknown-flag');
   assert.match(ownFlag.message, /--standards-dir, --add-groups, each written --name=value$/);
 
-  assert.equal(refused([], 'standards-unknown-verb')[0].message, 'no verb given; the verbs are groups, built-in candidates and copy');
-  assert.equal(refused(['built-in'], 'standards-unknown-verb')[0].message, 'unknown verb "built-in"; the verbs are groups, built-in candidates and copy');
-  assert.equal(refused(['built-in', 'list'], 'standards-unknown-verb')[0].message, 'unknown verb "built-in list"; the verbs are groups, built-in candidates and copy');
-  assert.equal(refused(['built-in-candidates'], 'standards-unknown-verb')[0].message, 'unknown verb "built-in-candidates"; the verbs are groups, built-in candidates and copy');
+  assert.equal(refused([], 'standards-unknown-verb')[0].message, 'no verb given; the verbs are groups, built-in candidates, copy and edits');
+  assert.equal(refused(['built-in'], 'standards-unknown-verb')[0].message, 'unknown verb "built-in"; the verbs are groups, built-in candidates, copy and edits');
+  assert.equal(refused(['built-in', 'list'], 'standards-unknown-verb')[0].message, 'unknown verb "built-in list"; the verbs are groups, built-in candidates, copy and edits');
+  assert.equal(refused(['built-in-candidates'], 'standards-unknown-verb')[0].message, 'unknown verb "built-in-candidates"; the verbs are groups, built-in candidates, copy and edits');
   // The flags after an unknown verb are checked against the groups verb's.
   refused(['built-in', '--add-groups=cli'], 'standards-unknown-flag');
 

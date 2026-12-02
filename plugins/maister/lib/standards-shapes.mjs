@@ -1,15 +1,16 @@
 /**
- * The candidate store's contract: the store's folder, a candidate file's keys,
- * the closing record each state leaves, the queue's document, every verb of
- * the store's script with its flags and the text of its refusals, and the
- * decisions file a caller hands in with the report on it.
+ * The candidate store's contract, and the exact rule edits': the store's
+ * folder, a candidate file's keys, the closing record each state leaves, the
+ * queue's document, every verb of the store's script with its flags and the
+ * text of its refusals, the decisions file a caller hands in and the report on
+ * it, and the edits file with the report on applying it.
  *
  * Why this module exists. A caller reading the store, a caller handing in a
- * person's decisions, and the script that does the work all need the same
- * names. The script (`standards-update/scripts/candidates.mjs`) takes its
- * keys, flags and refusal texts from here, and the plugin's interface file is
- * generated from here, so what a reader diffs between two commits is what the
- * script takes and writes.
+ * person's decisions or edits, and the two scripts that do the work all need
+ * the same names. The scripts (`standards-update/scripts/candidates.mjs`,
+ * `docs-manager/scripts/standards.mjs`) take their keys, flags and refusal
+ * texts from here, and the plugin's interface file is generated from here, so
+ * what a reader diffs between two commits is what the scripts take and write.
  *
  * A declaration is `{type, required}`, and for a map `keys`, for a list
  * `items`, for a closed string `values`, for a value declared beside it `see`
@@ -18,7 +19,7 @@
  * `object`, `array`, `null`.
  *
  * A refusal is a code and a message template; `say` fills a template's
- * `<name>` places. The script prints the filled text, the interface file
+ * `<name>` places. The scripts print the filled text, the interface file
  * carries the template.
  *
  * Pure: no I/O. Zero dependencies, Node >= 20.
@@ -257,6 +258,72 @@ export const CANDIDATE_VERBS = {
 };
 
 // ---------------------------------------------------------------------------
+// exact edits to rules
+// ---------------------------------------------------------------------------
+
+/** The script the edits verb belongs to, from the plugin root, the verb, and its flags. */
+export const EDITS_SCRIPT = 'skills/docs-manager/scripts/standards.mjs';
+export const EDITS_VERB = 'edits';
+export const EDITS_FLAGS = ['edits', 'check', 'out', 'root'];
+
+/** The folder an edit's file sits in, from the project root. */
+export const EDITS_ROOT = '.maister/docs/';
+
+/** What an edit does, read from its two texts: both, no `base`, no `text`. */
+export const EDIT_KINDS = ['replace', 'add', 'retire'];
+
+/**
+ * One exact edit to one rule: `base` is the rule's whole section as the editor
+ * read it, null for a new rule; `text` the whole section to write, null to
+ * retire the rule.
+ */
+export const EDIT = {
+  file: text,
+  rule: text,
+  base: { type: 'string|null', required: false },
+  text: { type: 'string|null', required: false },
+  by: text,
+  reason: optionalText,
+};
+
+export const EDITS_FILE = { version: oneOf([FILE_VERSION], 'integer'), edits: listOf(EDIT) };
+
+/** An edits file that cannot be read as one: nothing is written. */
+export const EDITS_INVALID = {
+  'edits-unreadable': '<path>: could not read the edits: <error>',
+  'edits-bad-version': '<path>: version is <value>, and version 1 is the one read',
+  'edits-not-a-list': '<path>: edits is not a list',
+  'edits-unknown-key': '<path>: unknown key <key>; the keys are version and edits',
+  'edit-not-an-object': 'edit <n> is not an object',
+  'edit-unknown-key': 'edit <n> has an unknown key <key>; the keys are file, rule, base, text, by and reason',
+  'edit-missing-field': 'edit <n> has no <fields>',
+  'edit-no-text': 'edit <n> has neither base nor text',
+  'edit-text-not-a-rule': 'edit <n>\'s <key> is not one rule: it opens with its ### line and holds no other #, ## or ### heading',
+  'edit-file-outside': 'edit <n>\'s file <file> is not a path from the project root inside .maister/docs/',
+  'edit-duplicate-rule': 'edits <n> and <m> both edit <rule> in <file>',
+};
+
+/** An edit that cannot be applied as the file stands: it is reported, and the rest is applied. */
+export const EDITS_REFUSED = {
+  'edit-base-moved': '<file> "<rule>": the rule no longer reads as the base text the edit was made from; nothing of this edit was written',
+  'edit-rule-missing': '<file> holds no rule headed <rule>',
+  'edit-rule-ambiguous': '<file> holds more than one rule headed <rule>',
+  'edit-rule-exists': '<file> already holds a rule headed <heading>',
+  'edit-file-missing': '<file> is not a file in the project',
+};
+
+const edited = { index: count, file: text, rule: text, kind: oneOf(EDIT_KINDS), by: text };
+
+export const EDITS_REPORT = {
+  ok: flag,
+  check: flag,
+  applied: listOf({ ...edited, heading: nullableText }),
+  refused: listOf({ ...edited, code: oneOf(Object.keys(EDITS_REFUSED)), message: text, current: nullableText }),
+  invalid: invalidOf(EDITS_INVALID),
+  files: strings,
+};
+
+// ---------------------------------------------------------------------------
 // reading a handed-in file
 // ---------------------------------------------------------------------------
 
@@ -266,8 +333,8 @@ const isText = value => typeof value === 'string' && value.trim() !== '';
 /**
  * A handed-in file's document held to its shape: `{version: 1, <list>: [...]}`,
  * each item an object of the declared keys with every required text there.
- * `spec` names the list (`decisions`), an item (`decision`), the item's
- * declaration and the code table; `given` is the file's path as the
+ * `spec` names the list (`decisions`, `edits`), an item (`decision`, `edit`),
+ * the item's declaration and the code table; `given` is the file's path as the
  * caller wrote it. Returns the items that passed, each with its 1-based
  * `index`, and every way the document departs, as `{index, code, message}`.
  */

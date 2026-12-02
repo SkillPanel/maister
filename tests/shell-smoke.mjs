@@ -19,8 +19,8 @@
  * store (`standards-update/scripts/candidates.mjs`) with its closed list and
  * its decisions check, and standards
  * discovery's findings check and external sources check
- * (`standards-discover/scripts/`), the standards groups resolver
- * (`docs-manager/scripts/standards.mjs`), and `project-profile` with its profile
+ * (`standards-discover/scripts/`), the standards groups resolver and its
+ * exact rule edits (`docs-manager/scripts/standards.mjs`), and `project-profile` with its profile
  * file. The freeze travels in
  * the patch file under every shell; the node writes travel as a here-string
  * (`<<< '<json>'`, an apostrophe written `'\''`) under bash and zsh, and in the
@@ -330,8 +330,8 @@ try {
       && closeLines.stdout.includes('Atomic writes → standards/global/files.md'), show(closeLines));
 
   // A lesson recorded with the file and rule it went into, the closed list read
-  // back and a decisions file checked: the rules file, the heading, the person
-  // and the handed-in file hold a space.
+  // back, a decisions file checked and an edits file tried then applied: the
+  // rules file, the heading, the person and both handed-in files hold a space.
   const rulesFile = '.maister/docs/ops notes/files.md';
   const rulesPath = path.join(project, ...rulesFile.split('/'));
   fs.writeFileSync(rulesPath, '## Files\n\n### Atomic writes\n\nWrite files whole.\n');
@@ -355,6 +355,20 @@ try {
   check('the decisions check reads a file under a path holding a space, leaves out what the store judges differently and writes its report',
     decided.code === 0 && decidedReport?.ok === true && decidedReport.left_out.map(each => each.code).join() === 'already-applied,unknown-id'
       && fs.existsSync(decisionsOut) && JSON.stringify(json(fs.readFileSync(decisionsOut, 'utf8'))) === JSON.stringify(decidedReport), show(decided));
+  const editsFile = path.join(handedIn, 'edits.json');
+  fs.writeFileSync(editsFile, JSON.stringify({ version: 1, edits: [
+    { file: rulesFile, rule: 'Atomic writes', base: '### Atomic writes\n\nWrite files whole.', text: '### Atomic writes\n\nWrite a file whole, through a rename.', by: 'A Person' },
+    { file: rulesFile, rule: 'Temporary files', base: '### Temporary files\n\nRemove them.', text: null, by: 'A Person' },
+  ] }));
+  const tried = call('edits', [flag('edits', editsFile), '--check'], null, standardsResolver);
+  const triedReport = json(tried.stdout);
+  const untouched = fs.readFileSync(rulesPath, 'utf8').includes('Write files whole.');
+  const edited = call('edits', [flag('edits', editsFile)], null, standardsResolver);
+  const editedReport = json(edited.stdout);
+  check('the edits verb checks an edits file under a path holding a space without writing, then writes the edit that still matches and reports the other',
+    tried.code === 0 && triedReport?.check === true && triedReport.applied.length === 1 && untouched
+      && edited.code === 0 && editedReport?.files?.[0] === rulesFile && editedReport.refused.map(each => each.code).join() === 'edit-rule-missing'
+      && fs.readFileSync(rulesPath, 'utf8') === '## Files\n\n### Atomic writes\n\nWrite a file whole, through a rename.\n', show(edited));
 
   // --- the standards groups resolver ------------------------------------------
   // Run from the project root as init runs it, with the project's own standards

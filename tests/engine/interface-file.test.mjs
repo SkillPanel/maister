@@ -609,6 +609,7 @@ test('the display keys a definition may carry are listed, the part ask among the
 
 const STORE = INTERFACE.candidate_store;
 const CANDIDATES_SCRIPT = path.join(SOURCE, STORE.script);
+const EDITS_SCRIPT = path.join(SOURCE, STORE.rule_edits.script);
 
 /** A declaration of the store's section, each `see` it holds replaced by the keys it names in `block`. */
 function resolved(declaration, block) {
@@ -624,9 +625,9 @@ function resolved(declaration, block) {
 
 const heldTo = (value, keys, block, label) => departures(value, resolved({ type: 'object', keys }, block), label);
 
-test('the candidate store\'s section is the shapes module its script reads: its verbs, flags, refusal texts and file shapes', async () => {
+test('the candidate store\'s section is the shapes module the two scripts read: its verbs, flags, refusal texts and file shapes', async () => {
   const shapes = await import(pathToFileURL(path.join(SOURCE, 'lib/standards-shapes.mjs')).href);
-  assert.deepEqual(Object.keys(STORE).sort(), ['closed', 'location', 'queue', 'record', 'reported_states', 'script', 'sighting', 'states', 'verbs']);
+  assert.deepEqual(Object.keys(STORE).sort(), ['closed', 'location', 'queue', 'record', 'reported_states', 'rule_edits', 'script', 'sighting', 'states', 'verbs']);
   assert.equal(STORE.location, '.maister/standard-candidates');
   assert.deepEqual([STORE.states, STORE.reported_states], [['open', 'applied', 'dismissed', 'merged'], ['open', 'applied', 'dismissed', 'merged', 'expired']]);
   assert.deepEqual(Object.keys(STORE.verbs).sort(), ['applied', 'close', 'decisions', 'dismiss', 'file', 'import', 'latest', 'merge', 'queue', 'show']);
@@ -645,10 +646,15 @@ test('the candidate store\'s section is the shapes module its script reads: its 
   assert.deepEqual(STORE.verbs.decisions.invalid, shapes.DECISIONS_INVALID);
   assert.deepEqual(STORE.verbs.decisions.left_out, shapes.DECISIONS_LEFT_OUT);
   assert.deepEqual(STORE.verbs.decisions.file.keys.decisions.items.keys.decision.values, ['apply', 'dismiss']);
-  assert.ok(fs.readFileSync(CANDIDATES_SCRIPT, 'utf8').includes("from '../../../lib/standards-shapes.mjs'"), 'the script takes its shapes from the module');
+  assert.deepEqual([STORE.rule_edits.verb, STORE.rule_edits.flags, STORE.rule_edits.file.kinds], ['edits', ['edits', 'check', 'out', 'root'], ['replace', 'add', 'retire']]);
+  assert.deepEqual([STORE.rule_edits.invalid, STORE.rule_edits.refusals], [shapes.EDITS_INVALID, shapes.EDITS_REFUSED]);
+  assert.deepEqual(STORE.rule_edits.report.refused.items.keys.code.values, Object.keys(shapes.EDITS_REFUSED), 'a refused edit names one of the declared codes');
+  for (const script of [CANDIDATES_SCRIPT, EDITS_SCRIPT]) {
+    assert.ok(fs.readFileSync(script, 'utf8').includes("from '../../../lib/standards-shapes.mjs'"), `${path.basename(script)} takes its shapes from the module`);
+  }
 });
 
-test('what the store\'s script really writes and prints departs from nothing the file declares', t => {
+test('what the store\'s script and the edits verb really write and print departs from nothing the file declares', t => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-store-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const call = (script, args, expected = 0) => {
@@ -706,4 +712,21 @@ test('what the store\'s script really writes and prints departs from nothing the
   assert.deepEqual(heldTo(withClosed, STORE.queue.document_with_closed, STORE.queue, 'queue --json --closed'), []);
   assert.deepEqual(withClosed.closed_candidates.map(each => each.state).sort(), ['applied', 'applied', 'dismissed', 'expired', 'merged']);
   assert.notDeepEqual(heldTo(withClosed, STORE.queue.document, STORE.queue, 'queue --json'), [], 'the default document declares no closed list');
+
+  // The edits file, and the edits report with an edit applied and one refused, and for a file that is not one.
+  const edits = STORE.rule_edits;
+  const editsDoc = { version: 1, edits: [
+    { file: rules, rule: 'Retries', base: '### Retries\n\nRetry three times.', text: '### Retries\n\nRetry twice.', by: 'Ola', reason: 'three was too many' },
+    { file: rules, rule: 'Logging', base: '### Logging\n\nLog twice.', text: null, by: 'Ola' },
+    { file: rules, rule: 'Timeouts', base: null, text: '### Timeouts\n\nSet one.', by: 'Ola' },
+  ] };
+  fs.writeFileSync(path.join(root, 'edits.json'), JSON.stringify(editsDoc));
+  assert.deepEqual(heldTo(editsDoc, edits.file.keys, {}, 'edits file'), []);
+  const edited = call(EDITS_SCRIPT, ['edits', '--edits=edits.json']);
+  assert.deepEqual([edited.applied.map(each => each.kind), edited.refused.map(each => each.code)], [['replace', 'add'], ['edit-base-moved']]);
+  assert.deepEqual(heldTo(edited, edits.report, {}, 'edits report'), []);
+  fs.writeFileSync(path.join(root, 'bad-edits.json'), JSON.stringify({ version: 1, edits: [{ file: 'README.md', rule: 'A', text: 'no heading', by: 'Ola' }] }));
+  const unedited = call(EDITS_SCRIPT, ['edits', '--edits=bad-edits.json'], 1);
+  assert.deepEqual(heldTo(unedited, edits.report, {}, 'refused edits report'), []);
+  assert.deepEqual(unedited.invalid.map(each => each.code), ['edit-text-not-a-rule', 'edit-file-outside']);
 });

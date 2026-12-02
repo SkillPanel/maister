@@ -1,8 +1,8 @@
 /**
  * How a standards file's rules are read: its `###` sections, and the form two
  * rule texts are compared in. The standards script compares built-in rules
- * with these, and the candidate store's script checks a rule's heading with
- * them, so both read a file one way.
+ * and applies exact edits with these, and the candidate store's script checks
+ * a rule's heading with them, so both read a file one way.
  *
  * Pure: no I/O. Zero dependencies, Node >= 20.
  */
@@ -68,4 +68,17 @@ export function parseSections(source) {
     section.normal = normalise(section.text);
   }
   return { lines, sections };
+}
+
+/**
+ * Whether `text` is one rule: its first line that is not blank is a `### `
+ * line, and no other `# `, `## ` or `### ` line follows outside a fence. The
+ * rule's heading when it is, null when it is not.
+ */
+export function oneRule(text) {
+  if (typeof text !== 'string') return null;
+  const { lines, sections } = parseSections(text);
+  const first = lines.findIndex(line => !isBlank(line));
+  if (sections.length !== 1 || sections[0].start !== first || sections[0].end !== lines.length) return null;
+  return sections[0].heading || null;
 }

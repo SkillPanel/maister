@@ -37,8 +37,10 @@
  * - `candidate_store`: the standard candidate store's folder, a candidate
  *   file's keys and the closing record each state leaves, the queue's document
  *   with and without its closed list, every verb of the store's script with its
- *   flags and refusals, and the decisions file and the report on it (the
- *   plugin's `lib/standards-shapes.mjs`, which the script takes them from).
+ *   flags and refusals, the decisions file and the report on it, and under
+ *   `rule_edits` the standards script's edits verb with its file, report and
+ *   refusals (the plugin's `lib/standards-shapes.mjs`, which both scripts take
+ *   them from).
  *
  * The version. `interface_version` is `MAJOR.MINOR`, worked out against the
  * file it replaces (`--baseline`, by default the file on disk): nothing changed
@@ -217,7 +219,11 @@ export async function describe(root) {
   });
 }
 
-/** The candidate store's section: the store's own shapes and its script's verbs. */
+/**
+ * The candidate store's section: the store's own shapes and its script's
+ * verbs, and under `rule_edits` the edits verb, which is the standards
+ * script's and writes rules, not the store.
+ */
 function candidateStore(shapes) {
   const verbs = Object.fromEntries(Object.entries(shapes.CANDIDATE_VERBS).map(([verb, spec]) => [verb, { flags: spec.flags, refusals: { ...spec.refusals } }]));
   Object.assign(verbs.decisions, {
@@ -244,6 +250,15 @@ function candidateStore(shapes) {
       closing_record: declared(shapes.CLOSING_RECORD),
     },
     verbs,
+    rule_edits: {
+      script: shapes.EDITS_SCRIPT,
+      verb: shapes.EDITS_VERB,
+      flags: shapes.EDITS_FLAGS,
+      file: { version: shapes.FILE_VERSION, keys: declared(shapes.EDITS_FILE), kinds: shapes.EDIT_KINDS },
+      report: declared(shapes.EDITS_REPORT),
+      invalid: { ...shapes.EDITS_INVALID },
+      refusals: { ...shapes.EDITS_REFUSED },
+    },
   };
 }
 
