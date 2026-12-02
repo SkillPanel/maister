@@ -184,12 +184,13 @@ test('control: node-brief of a due gate the skip-guard rule asks prints its ques
   const lines = result.stdout.split('\n');
   const at = lines.indexOf("question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt");
   assert.ok(at >= 0, result.stdout);
-  // What each answer means, by id, then the two calls.
+  // What each answer means — the write that records it — then the two calls.
   const answers = lines.slice(at + 1, lines.indexOf('', at)).filter(line => line.startsWith('answer '));
+  const record = option => `record it through write-state --next: {"nodes": {"findings-approval": {"status": "completed"}}, "node_summaries": {"findings-approval": {"decisions": [{"option": "${option}"}]}}}`;
   assert.deepEqual(answers.map(line => line.slice(line.indexOf('": ') + 3)), [
-    'record continue-with-design',
-    'record continue-without-design',
-    'record stop-at-findings',
+    record('continue-with-design'),
+    record('continue-without-design'),
+    record('stop-at-findings'),
     'never recorded — write out what the details: call prints, then ask this again',
   ]);
   assert.deepEqual(lines.slice(at + 1 + answers.length, at + 3 + answers.length), [

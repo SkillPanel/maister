@@ -659,7 +659,7 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
   const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
-  return { text: askText(callOf(picker)), answers: answerLines(picker, noteCall) };
+  return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall }) };
 }
 
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */

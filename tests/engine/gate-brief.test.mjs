@@ -1314,12 +1314,38 @@ test('gate-brief --ask under the rich profile says what each answer means, one l
   const run = atReview(t);
   const { lines } = richAsk(run);
   const state = path.resolve(run.state);
+  const patch = option => `{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "${option}"}]}}}`;
   assert.deepEqual(lines.slice(1), [
-    'answer "Publish (Recommended)": record publish-draft',
+    `answer "Publish (Recommended)": record it through write-state --next: ${patch('publish-draft')}`,
     `answer "Send back with notes": ask its note before anything is written, as this prints it — gate-brief --state=${state} --node=review-approval --ask --picker=rich --note=send-back`,
-    'answer "Abandon": record abandon',
+    `answer "Abandon": record it through write-state --next: ${patch('abandon')}`,
     'answer "More details": never recorded — write out what the details: call prints, then ask this again',
   ]);
+});
+
+/** The patch an `answer "<label>":` line of `lines` spells after its command, parsed. */
+function answerWrite(lines, label) {
+  const opening = `answer ${JSON.stringify(label)}: record it through write-state --next: `;
+  const line = lines.find(each => each.startsWith(opening));
+  assert.ok(line, `no write on the answer line of ${label}:\n${lines.join('\n')}`);
+  return JSON.parse(line.slice(opening.length));
+}
+
+test('the write an answer line prints, sent as printed, records that answer: a continue and a stop', t => {
+  for (const [label, option, next] of [
+    ['Publish (Recommended)', 'publish-draft', /^next: publish \(/m],
+    ['Abandon', 'abandon', /^next: none — review-approval was answered with a stop: /m],
+  ]) {
+    const run = atReview(t);
+    const landed = verb(['write-state', `--state=${run.state}`, '--next'], answerWrite(richAsk(run).lines, label));
+    assert.equal(landed.code, 0, landed.stderr);
+    assert.doesNotMatch(landed.stderr, /^warning: gate-answer-missing:/m);
+    const state = readState(run);
+    assert.equal(state.workflow.nodes['review-approval'].status, 'completed');
+    const [answer] = state.node_summaries['review-approval'].decisions;
+    assert.deepEqual([answer.option, answer.by], [option, 'operator'], 'the id is recorded as the option, by the operator');
+    assert.match(landed.stdout, next);
+  }
 });
 
 test('gate-brief --ask: the plain profile named is the plain call, and --picker beside another form is refused', t => {
@@ -1353,21 +1379,39 @@ test('a revise\'s note under the rich profile is the question tool\'s arguments 
     'note "section 2 contradicts the summary": Address this in the re-run: section 2 contradicts the summary',
     'note "the intro repeats the title": Address this in the re-run: the intro repeats the title',
     'the note: the notes of the options chosen, joined by "; ", then any text typed; nothing chosen and nothing typed is no note',
+    sendLine(run),
   ]);
+});
+
+/** The `send it:` line of a note call: the `gate-revise` call the note goes in, and its patch. */
+const sendLine = run => `send it: gate-revise --state=${path.resolve(run.state)} --node=review-approval --option=send-back: {"note": "<the note>"}`;
+
+test('the call a note\'s send line spells, run with the note in its patch, sends the run back', t => {
+  const run = atReview(t);
+  const line = richAsk(run, ['--note=send-back']).lines.at(-1);
+  assert.equal(line, sendLine(run));
+  const [, call, patch] = /^send it: (gate-revise .*): (\{.*\})$/.exec(line);
+  const note = JSON.parse(patch.replace('<the note>', 'Tighten the intro'));
+  const result = verb(call.split(' '), note);
+  assert.equal(result.code, 0, result.stderr);
+  const state = readState(run);
+  assert.equal(state.workflow.nodes['review-approval'].attempt, 2);
+  const [revise] = state.node_summaries['review-approval'].decisions;
+  assert.deepEqual([revise.option, revise.note, revise.attempt], ['send-back', 'Tighten the intro', 1]);
 });
 
 test('a revise\'s note with fewer than two suggestions is words to send, never a call with an empty option list', t => {
   const none = atReview(t, { review: { risks: [] }, draft: { risks: [] } });
   const typed = richAsk(none, ['--note=send-back']);
   assert.equal(typed.call, null, 'no call: the tool lists two options at the least');
-  assert.deepEqual(typed.lines, [NOTE_LINE.text]);
+  assert.deepEqual(typed.lines, [NOTE_LINE.text, sendLine(none)]);
   assert.match(typed.lines[0], /send it as your message, word for word, and end the turn: no question tool call, which lists two options or more, and no options of your own/);
   assert.equal(typed.rest, 'What should change? Re-runs: Draft, Figures and Review, then asks this checkpoint again. Type the change.\n');
 
   const one = atReview(t, { review: { risks: [{ risk: 'section 2 is thin', tag: 'open', change: 'expand section 2' }] }, draft: { risks: [] } });
   const named = richAsk(one, ['--note=send-back']);
   assert.equal(named.call, null);
-  assert.deepEqual(named.lines, [`${NOTE_LINE.text}; a reply of "yes" sends: section 2 is thin — expand section 2`]);
+  assert.deepEqual(named.lines, [`${NOTE_LINE.text}; a reply of "yes" sends: section 2 is thin — expand section 2`, sendLine(one)]);
   assert.match(named.rest, /^What should change\? .*Type "yes" to send it, or type your own change\.\n$/);
 
   for (const each of [typed, named, richAsk(none), richAsk(one)]) assert.doesNotMatch(each.stdout, /"options": \[\]/);
