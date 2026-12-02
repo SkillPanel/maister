@@ -51,6 +51,7 @@ by name; a terminal entry builds them from its flags.
 | `brief` | Context for the screens — never pasted ticket text |
 | `existing` | The screens the product already has that this turn changes: each by the name the product shows for it, with a source file when the caller knows one and the turn's screens that change it. A minimum, never the whole list: the turn adds every other existing screen its pages draw (step 1) |
 | `grounding` | The pack directory, relative to the project root. Default `.maister/docs/design-context` |
+| `areas` | A decision areas file (`<plugin root>/skills/workflow-engine/references/decision-areas.md`). A relative `areas` is read from the project root; a caller's relative `decision_areas`, which is read as `areas` when `areas` is absent, from the task path. Absent: the screens are listed ungrouped. The turn groups the screens it draws under the file's areas and options (step 4) |
 | `emit_index_rows` | Default `false`. When true, `finish` writes the screen and component rows to `<task_path>/analysis/design-context/INDEX.md` |
 | `record` | The path of a `turn-result.json` to write. Only the `mockup-studio` workflow's node passes it |
 
@@ -185,7 +186,23 @@ The steps say what each one does; the references say how.
      are reserved.
    - **sketch:** write `vNNN/.turn.json` with the file tool: the note, format and fidelity,
      `against` exactly as `begin` printed it, `scope`, the grounding digest and staleness, the
-     screens, `drop`, any degraded codes and the notes. Its keys are in `references/turn-contract.md` § *The input file*.
+     screens, `drop`, any degraded codes and the notes, and `areas` when the turn was handed a
+     decision areas file. Its keys are in `references/turn-contract.md` § *The input file*.
+     - **`areas`** is the list the file's areas make, in the file's order: each area as its `id`
+       and its `area` as `title`, and under it each alternative that has at least one screen in
+       this version, as its `id` and `title` with the slugs of the screens that draw it, in order.
+       **One matching rule settles every slug:** match the longest area id, then the longest
+       alternative id of that area. A screen whose slug starts with an area's id and matches no
+       alternative is an option asked for midway: list it under that area, its option `id` the
+       rest of the slug after the area id and its hyphen, and its `title` the screen's title. A
+       phone version is never listed; it is the Phone side of the screen that names it. The
+       file's `recommendation` is never copied, and nothing marks an option as recommended or
+       chosen. A turn handed no file writes no `areas`, also when the version it builds on has
+       them. The script checks the list at `finish`; do not repeat its checks here.
+     - **A file that is not there** writes no `areas` and no note: a caller may pass the path of
+       a file its run recorded as absent. **A file that is there but cannot be read** writes no
+       `areas`, and the turn's notes say "The decision areas file `<path>` could not be read: the
+       screens are listed ungrouped." Neither is degradation and neither adds a degraded code.
    - **scope:** write `vNNN/scope.md` by the grammar in `references/turn-contract.md` (*The written
      scope*): the first round has no marks, and a round on a written version starts from the
      earlier scope, `against_scope`, with its marks removed, and marks each difference. Then write

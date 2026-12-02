@@ -276,7 +276,7 @@ Any other flag is named as not taken and the turn runs without it. A call with n
 holds versions, `--turn` works as if `--task` named that folder.
 
 The same turn runs as a workflow with `/maister:run mockup-studio`, taking the inputs `note`,
-`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief` and `grounding`.
+`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding` and `areas` (a decision areas file, to list the screens under its areas and options).
 
 **Task folder**: `.maister/tasks/mockup-studio/`
 

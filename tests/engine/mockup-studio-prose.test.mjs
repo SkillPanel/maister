@@ -265,3 +265,23 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   assert.match(agent, /\*\*A phone version is a screen of its own\.\*\* For each screen Phone versions names, draw a second screen in a frame about 40 columns wide/);
   assert.match(agent, /A screen with a phone version carries `phone`, the slug of that screen/);
 });
+
+test('the skill says where a relative areas path is read from, how the turn matches a slug and what an unreadable file writes', () => {
+  const text = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  assert.match(text, /A relative `areas` is read from the project root; a caller's relative `decision_areas`, which is read as `areas` when `areas` is absent, from the task path/);
+  assert.match(text, /match the longest area id, then the longest alternative id of that area/);
+  assert.match(text, /matches no alternative is an option asked for midway/);
+  assert.match(text, /`recommendation` is never copied/);
+  assert.match(text, /The decision areas file `<path>` could not be read: the screens are listed ungrouped\./);
+  assert.match(text, /A file that is not there\*\* writes no `areas` and no note/);
+  assert.match(text, /Neither is degradation/);
+});
+
+test('the guides pass areas: the studio node and the midway draw of product design', () => {
+  const guides = path.join(PLUGIN, 'skills/workflow-engine/workflows');
+  const studio = fs.readFileSync(path.join(guides, 'mockup-studio.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(studio, /`with:` values, `areas` among them/);
+  const design = fs.readFileSync(path.join(guides, 'product-design.md'), 'utf8');
+  const midway = design.slice(design.indexOf('## `convergence`'));
+  assert.match(midway.replace(/\s+/g, ' '), /and `areas` the run's `analysis\/decision-areas\.json`/);
+});

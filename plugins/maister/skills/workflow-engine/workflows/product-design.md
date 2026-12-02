@@ -358,7 +358,10 @@ Read each answer one of three ways, in session and under a driver:
     no `record`, `note` the approach in the person's own words, `scope` its slug,
     `<area id>-<the approach's name in kebab case>`, and `existing` the area's `screen`
     with that slug when it names a screen the product has, and any other screen the
-    product has that the approach changes: a minimum, as in `sketches`. Record `{area, slug, version}` in
+    product has that the approach changes: a minimum, as in `sketches`, and `areas` the
+    run's `analysis/decision-areas.json` as an absolute path (a relative `areas` is read
+    from the project root), the file the `sketches` step hands over as `decision_areas`,
+    so the option is listed under its area. Record `{area, slug, version}` in
     `design_context.midway_options`;
   - **only when `draws` is false** is it recorded as text and not drawn: nothing else
     would drop the page from the flat view, and development imports that view as

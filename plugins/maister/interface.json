@@ -2665,6 +2665,12 @@
         "required": false,
         "type": "string|null"
       },
+      "areas": {
+        "input_type": "path",
+        "maps_to": "areas",
+        "required": false,
+        "type": "string|null"
+      },
       "brief": {
         "input_type": "string",
         "maps_to": "brief",

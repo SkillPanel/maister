@@ -7,8 +7,9 @@ new version of a set of UI mockups in a single turn and asks nothing.
 
 ## `turn`
 
-**Does.** Invoke the skill with the `with:` values and `record` set to
-`<this run's task directory>/turn-result.json`, taken from `run-context`.
+**Does.** Invoke the skill with the `with:` values, `areas` among them, and
+`record` set to `<this run's task directory>/turn-result.json`, taken from
+`run-context`.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.

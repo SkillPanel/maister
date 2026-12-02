@@ -450,6 +450,12 @@ test('the inputs and values mockup-studio.yml declares equal the shapes module i
     assert.equal(carried.maps_to, spec.maps_to, name);
   }
   assert.equal(INTERFACE.mockup_studio.inputs.note.maps_to, 'turn.note');
+  // the areas input: a path the workflow takes, not required, no default, the turn's own `areas`
+  assert.equal(doc.inputs.areas.type, 'path');
+  assert.equal(doc.inputs.areas.required, false);
+  assert.equal(doc.inputs.areas.default, undefined);
+  assert.deepEqual(INTERFACE.mockup_studio.inputs.areas, { input_type: 'path', required: false, type: 'string|null', maps_to: 'areas' });
+  assert.equal(doc.nodes.turn.with.areas, '${inputs.areas}');
 });
 
 test('the files real turn.mjs runs write depart from nothing the file declares', t => {
