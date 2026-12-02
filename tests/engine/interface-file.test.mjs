@@ -544,8 +544,8 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.20, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
-  assert.equal(INTERFACE.interface_version, '2.20');
+test('the file is at interface version 2.21, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
+  assert.equal(INTERFACE.interface_version, '2.21');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
@@ -729,4 +729,50 @@ test('what the store\'s script and the edits verb really write and print departs
   const unedited = call(EDITS_SCRIPT, ['edits', '--edits=bad-edits.json'], 1);
   assert.deepEqual(heldTo(unedited, edits.report, {}, 'refused edits report'), []);
   assert.deepEqual(unedited.invalid.map(each => each.code), ['edit-text-not-a-rule', 'edit-file-outside']);
+});
+
+test('the file declares the standards a step and its task groups applied, from the constants the reader and the writer use', async () => {
+  const shapes = await import(pathToFileURL(path.join(SOURCE, 'skills/workflow-engine/scripts/lib/interface-shapes.mjs')));
+  const declared = INTERFACE.state.summary_standards;
+  assert.deepEqual(Object.keys(declared).sort(), ['cap', 'keys', 'notes', 'section', 'writer_keys']);
+  assert.deepEqual([declared.section, declared.cap], [shapes.STANDARDS_SECTION, shapes.STANDARDS_CAP]);
+  assert.deepEqual([declared.section, declared.cap], ['Standards Applied', 64]);
+  assert.deepEqual(Object.keys(declared.keys).sort(), Object.keys(shapes.SUMMARY_STANDARDS_KEYS).sort());
+  assert.deepEqual(declared.writer_keys, shapes.SUMMARY_STANDARDS_WRITER_KEYS);
+  assert.deepEqual(declared.notes, shapes.STANDARD_NOTES);
+  const standard = { file: { type: 'string', required: true }, rule: { type: 'string|null', required: true } };
+  assert.deepEqual(declared.keys.standards_applied, { type: 'array|null', required: false, items: { type: 'object', keys: standard } });
+  assert.deepEqual(declared.keys.task_groups.items.keys.standards_applied.items.keys, standard, 'a group names a standard as a step does');
+  assert.deepEqual(Object.keys(INTERFACE.candidate_store.closed.applied).filter(key => Object.hasOwn(standard, key)), ['file', 'rule'], 'the two spellings of the candidate store\'s applied record');
+
+  // What the writer records is what is declared: a group return and a step's own list.
+  const scratched = scratch({ after() {} }, { type: 'standards-applied' });
+  try {
+    const file = '.maister/docs/standards/global/naming.md';
+    fs.mkdirSync(path.dirname(path.join(scratched.root, file)), { recursive: true });
+    fs.writeFileSync(path.join(scratched.root, file), '### Name a file for what it holds\n\nNo process ids.\n');
+    freeze(scratched, { definition: path.join(FIXTURES, 'definitions/standards-applied.yml') });
+    const dir = path.join(scratched.dir, 'implementation');
+    fs.mkdirSync(path.join(dir, 'group-reports'), { recursive: true });
+    const rows = Array.from({ length: shapes.STANDARDS_CAP + 1 }, () => `| ${file} | Name a file for what it holds | plan | x |`);
+    const report = ['### Standards Applied', '', '| File | Rule | Source | How it was applied |', '|---|---|---|---|', ...rows, ''].join('\n');
+    fs.writeFileSync(path.join(dir, 'change-report.md'), report);
+    fs.writeFileSync(path.join(dir, 'group-reports/group-1.md'), report);
+    fs.writeFileSync(path.join(dir, 'implementation-plan.md'), '### Task Group 1: Parser\n\n- [ ] 1.1 Write the parser\n');
+    fs.writeFileSync(path.join(dir, 'work-log.md'), '# Work Log\n');
+    fs.writeFileSync(path.join(dir, '.work-log-entry.md'), 'Done.\n');
+    write(scratched, { node_summaries: { implement: { standards_from: 'implementation/change-report.md' } } });
+    assert.equal(verb(['wave-start', `--plan=${path.join(dir, 'implementation-plan.md')}`, '--wave=1', '--groups=1']).code, 0);
+    assert.equal(verb(['group-done', `--plan=${path.join(dir, 'implementation-plan.md')}`, '--groups=1', `--entry-file=${path.join(dir, '.work-log-entry.md')}`]).code, 0);
+    const summaries = JSON.parse(JSON.stringify(parse(fs.readFileSync(scratched.state, 'utf8')))).node_summaries;
+    const step = Object.keys(summaries.implement).filter(key => key !== 'status');
+    assert.deepEqual(step.sort(), ['standards_applied', 'standards_from', 'standards_kept']);
+    for (const key of step) assert.ok(Object.hasOwn(declared.keys, key), `${key} is declared`);
+    const [group] = summaries.build.task_groups;
+    assert.deepEqual(Object.keys(group).sort(), Object.keys(declared.keys.task_groups.items.keys).sort());
+    assert.deepEqual(group.standards_applied, summaries.implement.standards_applied);
+    assert.deepEqual(Object.keys(group.standards_applied[0]), ['file', 'rule']);
+  } finally {
+    fs.rmSync(scratched.root, { recursive: true, force: true });
+  }
 });
