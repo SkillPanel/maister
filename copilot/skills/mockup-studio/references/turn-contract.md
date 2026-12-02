@@ -97,6 +97,13 @@ screen with `existing` and no `base` records the degraded reason `reference-miss
 `warnings: [{code: "base-missing", screens: [<slug>, …]}]` beside its result, naming the sent ones,
 on a preview and on publishing; the warning is printed only, never written to a file.
 
+**A sent screen that names no existing screen and is named as one** is warned of the same way.
+With `--pack`, a sent screen with no `existing` whose title or slug folds to a reference's slug
+or title is listed in `{code: "existing-missing", screens: [<slug>, …], references: [{screen:
+<slug>, reference: <reference slug>}, …]}`, beside a `base-missing` entry when there is one. The
+match is that fold alone, never a likeness. It records nothing and refuses nothing: the turn gives
+the screen its `existing` and `base`, or says in its notes that the screen is new.
+
 **A screen with a phone version** names it in `phone`: the slug of another screen of the same
 version, drawn at 390 wide. That screen is a screen like any other, with its own slug, title, page,
 tab and rows, and it carries no key that says so: a phone screen is one another screen names. A

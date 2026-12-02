@@ -83,7 +83,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `prior-context` prints and leave out each decision or risk an earlier node already holds,
     including an artifact's own Key Decisions that carry an earlier choice forward. A node that
     builds on an earlier answer says so in `summary`; a node that settles an earlier risk
-    retags it `resolved` on the node that raised it.
+    retags it `resolved` on the node that raised it. The one item repeated is an earlier
+    `open` risk a later step settles (`references/node-summaries.md` § *What a risk is*).
   - **Only `open` and `stop` risks become a revise's suggested notes**, so give each its
     `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
     all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
@@ -239,7 +240,8 @@ decisions and risks pooled and tagged with the node that recorded them. A `stop`
 of them makes the stop option the recommended one. One exception: when a node the gate needs
 asked the decision areas of a node behind it, that node's `open` risks are left out. They were
 written before any answer, and the asking node's own risks, written after the answers, say what
-is still open. A summary further back never stands in for
+is still open. A matter one node left `open` and a later one tags `later` in the same words is
+shown once, as the later node reads it (`references/node-summaries.md` § *What a risk is*). A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.
@@ -259,7 +261,7 @@ the reason why.
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance each continue
 previews — *Done*, *Found* (the closed step's `summary`, left out when *Done* was drawn from
-it), *Next*, *Review*, stories to confirm, open risks, fixes, decisions and the user's own choices, every item whole
+it), *Next*, *Review*, stories to confirm, open risks, a count of what a later step handles, fixes, decisions and the user's own choices, every item whole
 and those that do not fit counted toward More details —
 the revise and stop previews, More details, and the held choices, which lead every surface
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
@@ -299,8 +301,11 @@ link to the path. Absent, no subject is named. The request carries it inside
 entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the
 three-file cap: the alternative the step's `decision_areas` records for the area, the page drawn
 for an approach asked for midway, and every sketch of an area with no choice yet, since that
-choice is still to make. The areas are read from the step's summary, or from its node entry when
-a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
+choice is still to make. An approach asked for midway is named by its screen's title in the
+mockup manifest, and by the step's own words for it only when the manifest names no such screen.
+A chosen sketch whose screen names a phone version there is followed by that page, labelled
+`<area>: <alternative> (phone)`. The areas are read from the step's summary, or from its node
+entry when a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
 drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
 holds the sketches nobody chose too. When the areas file does not load, the step recorded no
 areas or no such page is on disk, the list and the subject stay as the steps registered them.
@@ -327,7 +332,8 @@ it below the brief's `question:` line and a blank line. With `--note=<revise
 option>` it prints that revise's note question the same way, one property `note`: an array of
 the suggestions, each its note as value and title, or text when there are fewer than two.
 `--details` stands alone: it prints `more_details` as plain text, writes no `.ask.json` and
-retires no note (`--ask --details` prints the same text). `--note` goes only with `--ask`. With
+retires no note (`--ask --details` prints the same text). `--note` goes only with `--ask`.
+With
 `--patch-file` and a running node, the node's question
 set as one call — a property per question, keyed by its id and titled by its header, its
 description the question, why it is asked, a line per described option and the recommendation,
@@ -361,7 +367,7 @@ questions.
 
 ## Terminal mode — asked and answered in one turn
 
-1. **Asks it in session** with `ask_user`, built from `gate-brief --json`. **What you
+1. **Asks it in session** with `ask_user`, from the call `gate-brief --ask` prints. **What you
    write before it is one lead-in line at most** ("The specification is ready."), never a brief
    of your own. The picker carries everything the user needs: the ask, the glance, what each
    option does, and the full brief one More details away. A second brief written above it only
@@ -402,7 +408,7 @@ questions.
    `ask it:` line instead of the question. More details is the `details:` call: write its output
    out as your message, as given, then run `ask again:` and ask what it prints, in the same
    turn. A typed "details" is the same request.
-   When `options` is empty — the definition changed and no longer holds the
+   When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.
 2. **Records the answer** as one item of `node_summaries.<gate>.decisions`, `{option: <the chosen id>}`,
    and marks the node `completed`, in one write:

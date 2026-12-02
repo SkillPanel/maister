@@ -256,7 +256,9 @@ applied it. Several ids in one call take the same file and rule. A path that is 
 project root, a file that is not there, or a file holding no rule of that heading is refused and
 nothing is recorded; `--rule` without `--file` is a usage error. A candidate applied before
 these were recorded holds `{date}` alone and reads as all three unknown. An applied candidate
-keeps the record it has: applying it again writes nothing.
+keeps the record it has: applying it again writes nothing. A workflow run records the standards
+its work applied in the same two spellings, `file` and `rule`, so a reader can join them to this
+record (the workflow engine's `references/node-summaries.md` § *The standards a step applied*).
 
 **`recommended`** is never written: the script works it out on read, with its `reason`. A
 candidate is recommended when it has been seen in two runs or more (`reason`: "seen in N runs"),

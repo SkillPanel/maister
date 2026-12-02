@@ -92,9 +92,10 @@
  *                  over a run
  *   gate-brief     --state, --node, optional one of --oneline,
  *                  --json [--picker=rich|plain], --checkpoint, --request
- *                  [--reask=<revise option>], --ask [--note=<revise option>
- *                  | --details]; with --patch-file (--checkpoint, --request
- *                  or --ask only) the question set a running node asks
+ *                  [--reask=<revise option>], --ask [--picker=rich|plain]
+ *                  [--note=<revise option> | --details]; with --patch-file
+ *                  (--checkpoint, --request or --ask only) the question
+ *                  set a running node asks
  *                  inside itself                              the gate brief:
  *                  with no form, the closing summary and the node that runs
  *                  next as text; --checkpoint the checkpoint, the one
@@ -109,7 +110,10 @@
  *                  Copilot below the brief's `question:` line, and nothing
  *                  else — the gate's, a revise's note question's
  *                  under --note, a question set's under --patch-file (the
- *                  file then deleted) — or the full brief under --details — reads
+ *                  file then deleted) — or the full brief under --details;
+ *                  under the rich profile, the call of a question tool that
+ *                  shows a preview beside each option, below the `question:`
+ *                  line and one line for what each answer means — reads
  *                  the run, and writes only its display/next.json, the panel
  *                  an editor extension draws above the question. --node
  *                  names a frozen gate, or held-approval: the checkpoint a
@@ -269,7 +273,7 @@ import { isNewerVersion, readDefinition } from './lib/definition.mjs';
 // Shared with the session-start hook, which warns on the same detection, so it
 // sits at the plugin root beside `canonical.mjs` rather than in this skill.
 import { findEditionCollision } from '../../../lib/editions.mjs';
-import { printedAsk, recordAsk } from './lib/ask-record.mjs';
+import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
 // Shared with the umbrella runtime's `--input-file`: one rule for a document
 // read from a fixed file instead of stdin.
 import { anchoredFile, consume as consumeFile, readFileText } from '../../../lib/input-file.mjs';
@@ -466,7 +470,7 @@ const USAGE = {
   'prior-context': '--state=<orchestrator-state.yml> [--background] [--node=<node>]',
   'run-context': '--state=<orchestrator-state.yml> --node=<node about to delegate>',
   'node-brief': '--state=<orchestrator-state.yml> --node=<node about to run>',
-  'gate-brief': '--state=<orchestrator-state.yml> --node=<gate, held-approval or running node> [--oneline | --json [--picker=<rich or plain>] | --checkpoint | --request [--reask=<revise option>] | --ask [--note=<revise option> | --details]] [--patch-file=<the node\'s question set>, with --checkpoint, --request or --ask]',
+  'gate-brief': '--state=<orchestrator-state.yml> --node=<gate, held-approval or running node> [--oneline | --json [--picker=<rich or plain>] | --checkpoint | --request [--reask=<revise option>] | --ask [--picker=<rich or plain>] [--note=<revise option> | --details]] [--patch-file=<the node\'s question set>, with --checkpoint, --request or --ask]',
   'area-brief': '--state=<orchestrator-state.yml> --node=<convergence node> (--area=<area id> [--json [--picker=<rich or plain>] | --ask [--details]] | --patch-file=<patch file> [--area=<area id>…] | --check)',
   'finding-brief': '--state=<orchestrator-state.yml> --node=<reviewing node> --findings-file=<findings file in the run> [--patch-file=<patch file>]',
   'resume-check': '[--state=<orchestrator-state.yml>] [--no-open]',
@@ -1016,6 +1020,8 @@ function printNext(next) {
 
 /** The `next:` line itself, as `printNext` prints it. */
 function nextLine(next) {
+  // A step held back by a gate's missing answer: the writer's own line, which names no step as next.
+  if (next.unanswered) return next.unanswered.line;
   return next.stop
     ? `next: none — ${next.stop} was answered with a stop: write the closing patch with task.status stopped and every node not yet run stopped, then run run-complete`
     : next.id === null
@@ -1550,10 +1556,14 @@ async function runGateBrief(flags) {
   }
   // The profile shapes the in-session picker and nothing else: every other
   // form is read by a driver or a cockpit, which has no picker of this kind.
-  if (flags.picker !== undefined && form !== 'json') {
-    throw new UsageError('gate-brief takes --picker only with --json: it shapes the in-session picker');
+  // `--json` is the picker as data and `--ask` the call a tool of that profile
+  // takes; a question set has one form, whatever the tool.
+  if (flags.picker !== undefined && form !== 'json' && (form !== 'ask' || flags['patch-file'] !== undefined)) {
+    throw new UsageError('gate-brief takes --picker only with --json or --ask, never beside --patch-file: it shapes the in-session picker');
   }
-  const picker = flags.picker ?? 'rich';
+  // `--json` renders the preview-showing profile unless told otherwise; a
+  // gate's `--ask` the labels-only call, as it always has.
+  const picker = flags.picker ?? (form === 'ask' && flags['patch-file'] === undefined ? 'plain' : 'rich');
   if (!PICKERS.includes(picker)) {
     throw new UsageError(`gate-brief --picker takes ${PICKERS.join(' or ')}, not "${picker}"`);
   }
@@ -1584,7 +1594,7 @@ async function runGateBrief(flags) {
   // A gate asked with --ask is the labels-only picker, rendered and cut down
   // to the one thing the session passes on; a question set renders its own.
   const asked = (form === 'ask' && questions === undefined) || detailsAlone;
-  const result = render({ state: flags.state, node: flags.node, form: asked ? 'json' : form, picker: asked ? 'plain' : picker, reask: flags.reask, questions });
+  const result = render({ state: flags.state, node: flags.node, form: asked ? 'json' : form, picker: detailsAlone ? 'plain' : picker, reask: flags.reask, questions });
   // A refusal's code comes first on stderr, and a drift warning is kept after
   // it: a drifted run that also lacks a summary must still say it drifted.
   if (!result.ok) for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
@@ -1600,7 +1610,9 @@ async function runGateBrief(flags) {
     return EXIT.OK;
   }
   if (form === 'ask') {
-    const code = printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
+    const code = picker === 'rich' && questions === undefined
+      ? await printRichAsk(flags, result)
+      : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
     // The set has become the call: a file left behind would read as a patch
     // not yet applied. A refusal keeps it, for the caller to correct.
     if (code === EXIT.OK && questions !== undefined) consumeFile(patchFileOf(flags));
@@ -1650,15 +1662,63 @@ function printAsk(flags, result, noteForm) {
   }
   if (flags.note !== undefined) {
     const option = result.picker.options.find(each => each.id === flags.note);
-    if (!option?.note_question) {
-      const revises = result.picker.options.filter(each => each.note_question).map(each => each.id);
-      process.stderr.write(`gate-brief-note-not-revise: --note=${flags.note} is not a revise option this gate offers (${revises.length ? revises.join(', ') : 'it offers none'}); correct the --note argument to the revise the operator chose — no state write fixes this\n`);
-      refuseRules('gateBrief');
-      return EXIT.REJECTED;
-    }
+    if (!option?.note_question) return refuseNote(flags, result);
     return printCall(flags, noteForm(option.note_question));
   }
   return printCall(flags, result.picker.form);
+}
+
+/**
+ * `gate-brief --ask` under the `rich` profile: the call of a question tool
+ * that shows a preview beside each option. Above the call, the `question:`
+ * line and what each answer means (`answerLines`); the call is those
+ * arguments and nothing else. Under `--note`, a chosen revise's note question
+ * (`noteCallOf`): the call with the note each option sends, or — with fewer
+ * than two suggestions, which the tool cannot list — the question as words to
+ * send; either way a `send it:` line gives the `gate-revise` call the note
+ * goes in. A gate with no option left prints its question as words too
+ * (`NO_OPTIONS_LINE`). No record is kept: the record is for a host hook that
+ * hands the call over, and the host of this profile has none.
+ */
+async function printRichAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    // A gate the changed workflow no longer holds has no option to list: its question as words.
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --picker=rich --note=${id}`;
+    const lines = [QUESTION_LINE.claude, ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall })];
+    return printLined(lines, entryOf(shapes, 'callOf', 'checkpoint.mjs')(result.picker));
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'noteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printLined([NOTE_LINE.call, ...note.lines], note.call);
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
+/** The lines, a blank line and the call, as a gate's brief prints them. */
+function printLined(lines, call) {
+  process.stdout.write(`${lines.join('\n')}\n\n${askText(call)}`);
+  return EXIT.OK;
+}
+
+/** `--note` naming an option that is no revise of this gate: the refusal, with the revises it does offer. */
+function refuseNote(flags, result) {
+  const revises = result.picker.options.filter(each => each.note_question).map(each => each.id);
+  process.stderr.write(`gate-brief-note-not-revise: --note=${flags.note} is not a revise option this gate offers (${revises.length ? revises.join(', ') : 'it offers none'}); correct the --note argument to the revise the operator chose — no state write fixes this\n`);
+  refuseRules('gateBrief');
+  return EXIT.REJECTED;
 }
 
 /**

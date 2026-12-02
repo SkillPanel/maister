@@ -121,10 +121,12 @@ never refusals — the write lands and the exit code does not move:
 - **`provenance-unusable:<node>:<key>`** — an answer's provenance value holds a map key the state
   file cannot carry, so it was left off the decision; relay it, naming the request file it gives.
 - **`gate-answer-missing:<gate>`** — the write recorded `completed` on a gate whose continue options
-  set values while the run holds no answer for it, so no value was recorded and no guard that reads
-  one can be read. The status was written as sent: send the patch the line spells, the option the
-  person chose under `node_summaries.<gate>.decisions`, and the writer records the values. Never
-  record the steps behind it `skipped` by hand instead.
+  set values while the run holds no answer of the gate's current attempt, so no value was recorded
+  and no guard that reads one can be read. A revise that sent the run back answered the earlier
+  ask, never the one after it. The status was written as sent: send the patch the line spells, the
+  option the person chose under `node_summaries.<gate>.decisions`, and the writer records the
+  values. Until then no step is named next: the `next:` line reads `none yet` and spells the same
+  patch. Never record the steps behind it `skipped` by hand instead.
 - **`run-decision-unreasoned:<node>`** — the write recorded, on a step's summary, a `by: run`
   decision with no `rationale`: nothing says what settles it. The items were written as sent.
   Send the step's `decisions` again, each `by: run` item naming what settles it; a recommendation
@@ -136,7 +138,8 @@ A `note:` line says the write dropped something the patch sent and landed withou
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an
 `orchestrator.options.ceiling` wider than the run's autonomy ceiling, or one removing it (engine Step 4);
 `orchestrator.classes_questions` and a node's `asking` and `asked_triage`, which only the writer
-records; a `phase_summaries`, the retired phase-summary mirror, top-level or under `context`; a
+records; a summary's `standards_applied`, `standards_kept` and `task_groups`, which the writer
+reads from a report's table (`references/node-summaries.md` § *The standards a step applied*); a `phase_summaries`, the retired phase-summary mirror, top-level or under `context`; a
 `workflow` block re-sent identical to the frozen one; and, in a run that records
 `classes_questions`, a `by: run` or `by: default` item sent for a question the writer classed, a
 `by: run` item for a question it left to ask, and any `triage` sent on a node's decisions — but

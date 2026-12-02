@@ -44,6 +44,20 @@ const oneOf = (values, type = 'string') => ({ type, required: true, values });
 // the store and a candidate's file
 // ---------------------------------------------------------------------------
 
+/** The project's docs folder, from the project root: where its standards and its other documents are. */
+export const DOCS_ROOT = '.maister/docs/';
+
+/**
+ * A path from the project root as its parts, or null for any other: forward
+ * slashes, no drive and no leading slash, no empty step, `.` or `..`. The one
+ * reading of "a path from the project root" a standards file is named by.
+ */
+export function pathFromRoot(file) {
+  if (typeof file !== 'string' || file.startsWith('/') || /^[A-Za-z]:/.test(file) || file.includes('\\')) return null;
+  const parts = file.split('/');
+  return parts.some(part => part === '' || part === '.' || part === '..') ? null : parts;
+}
+
 /** The store's folder, from the project root, and the script whose verbs read and write it, from the plugin root. */
 export const STORE_LOCATION = '.maister/standard-candidates';
 export const STORE_SCRIPT = 'skills/standards-update/scripts/candidates.mjs';
@@ -266,8 +280,8 @@ export const EDITS_SCRIPT = 'skills/docs-manager/scripts/standards.mjs';
 export const EDITS_VERB = 'edits';
 export const EDITS_FLAGS = ['edits', 'check', 'out', 'root'];
 
-/** The folder an edit's file sits in, from the project root. */
-export const EDITS_ROOT = '.maister/docs/';
+/** The folder an edit's file sits in, from the project root: the project's docs. */
+export const EDITS_ROOT = DOCS_ROOT;
 
 /** What an edit does, read from its two texts: both, no `base`, no `text`. */
 export const EDIT_KINDS = ['replace', 'add', 'retire'];

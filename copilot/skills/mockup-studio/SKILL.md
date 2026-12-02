@@ -53,7 +53,7 @@ by name; a terminal entry builds them from its flags.
 | `fidelity` | `sketch` (default) or `prototype` |
 | `format` | `html`, `ascii` or `scope` (a written scope); *Format and fidelity* below |
 | `brief` | Context for the screens — never pasted ticket text |
-| `existing` | The screens the product already has that this turn changes: each by the name the product shows for it, with a source file when the caller knows one and the turn's screens that change it. Absent: read off the note, the brief and the context |
+| `existing` | The screens the product already has that this turn changes: each by the name the product shows for it, with a source file when the caller knows one and the turn's screens that change it. A minimum, never the whole list: the turn adds every other existing screen its pages draw (step 1) |
 | `grounding` | The pack directory, relative to the project root. Default `.maister/docs/design-context` |
 | `emit_index_rows` | Default `false`. When true, `finish` writes the screen and component rows to `<task_path>/analysis/design-context/INDEX.md` |
 | `record` | The path of a `turn-result.json` to write. Only the `mockup-studio` workflow's node passes it |
@@ -93,10 +93,11 @@ The steps say what each one does; the references say how.
 1. **Resolve** the target root `<task_path>/<output_subdir>`, the format and the fidelity, and
    capture the clock once (`date -u +"%Y-%m-%dT%H:%M:%SZ"`). Check that Node 20 or newer runs; when
    it does not, the turn takes *The no-Node path* below instead of steps 2–6. A written turn goes
-   on to step 3. Settle too which **existing screens** the turn changes: the `existing` input, or,
-   without it, each screen the product already has that the note, the brief and the context say a
-   screen of this turn changes. A screen the product does not have yet is new, and is none of
-   them.
+   on to step 3. Settle too which **existing screens** the turn changes: the `existing` input, and
+   with it each screen the product already has that the note, the brief and the context say a
+   page of this turn changes or draws, even in part. **The input is a minimum, never the whole
+   list**: a caller names the screens it knows of, and an option that reaches a second screen is
+   for the turn to find. A screen the product does not have yet is new, and is none of them.
 2. **Ground.** Run
    `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/<grounding> --root=<project root>`,
    `<grounding>` the input above, with `--existing=<names>`, the existing screens the turn changes,
@@ -163,6 +164,12 @@ The steps say what each one does; the references say how.
      `unreferenced` records `existing` alone and adds the degraded code `reference-missing`; the
      notes name it as drawn without the current screen, and neither its title nor its
      annotations call it the current one. A new screen carries neither key.
+   - **A page shows one screen, and a page that draws an existing screen records it.** A page
+     that draws a screen the product has, even in part, records that screen's `existing` and
+     `base`, whichever screen the note or the option is mainly about. So an existing screen an
+     option also changes is a page of its own, under the option's slug followed by the screen's,
+     drawn from its reference as above: never a fragment of it under another screen's page,
+     where it would have no reference and record none.
    - **A phone version is a screen of its own.** A screen the turn sends gets one when the request
      asks for a phone, mobile or responsive layout (the note, the brief or the context), or when
      the pack records the product as responsive (`references/grounding-pack.md`, *The per-turn
@@ -220,18 +227,26 @@ The steps say what each one does; the references say how.
    tool list shows; when it is null, the session's own browser tools decide. Without Node, run the
    two probes of `browser-tools.md` by hand first:
    - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`.
-     A `warnings` entry it prints is settled now: each screen it names gets its `base`, or the
-     turn records `reference-missing` and names the screen in the notes;
-   - look at `versions/vNNN/index.html` and each changed `versions/vNNN/<slug>.html`, opened by
-     path under the per-turn viewer (`references/visual-companion.md`) when the tool is
+     A `warnings` entry it prints is settled now. `base-missing`: each screen it names gets its
+     `base`, or the turn records `reference-missing` and names the screen in the notes.
+     `existing-missing`: each screen it names is titled or named as a reference of the pack and
+     records no `existing`, so it gets its `existing` and that reference as its `base`, redrawn
+     from the reference page when it was not drawn from it; or, when it is a new screen that only
+     shares the name, the notes say so;
+   - look at `versions/vNNN/index.html`, the gallery, always, and at the changed
+     `versions/vNNN/<slug>.html` pages: every one in a turn with a few, and in a turn with many
+     at least those the floor below names. They are opened by path under the per-turn viewer (`references/visual-companion.md`) when the tool is
      `shell_browser`, which refuses `file://`, so start the viewer before its first call; another
      tool opens them by `file://` when it allows it, and otherwise under the viewer too. Never the
      viewer's `/`, which still leads to the previous latest while this version is only a preview;
-   - for each changed screen with a `base`, look at `versions/vNNN/base/<base>.html`, the copy of
+   - for a changed screen with a `base`, look at `versions/vNNN/base/<base>.html`, the copy of
      its reference the preview keeps, beside the screen's own page: take a screenshot of each and
-     compare the frame, the sections and their order. Whatever the real screen has that the sketch
-     lacks, other than what the change itself removes, is put back before `finish`. A phone screen
-     is compared on its sections and their order alone, since its frame is the narrow one;
+     compare the frame, the sections and their order. **The floor, whatever the turn's size, is
+     one such pair for each distinct `base` among the changed screens**; a turn with a few
+     screens opens every pair. Whatever the real screen has that the sketch lacks, other than
+     what the change itself removes, is put back before `finish`, in every changed screen built
+     from that base. A phone screen is compared on its sections and their order alone, since its
+     frame is the narrow one;
    - fix what looks wrong in `.turn.json`, then preview once more at most. A fix keeps the app's
      frame (its header, navigation and page width); a frame a screen drew twice loses only its
      inner copy;
@@ -239,20 +254,32 @@ The steps say what each one does; the references say how.
      directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` names for the tool in use, never the system temp
      directory.
 
-   The notes record what was looked at and what was fixed, or "no browser tool: pages not looked
+   The notes record what was opened, as counts and slugs, and what was fixed: the gallery, how
+   many of the changed pages and which, and the base copies by their slugs, "base copies opened:
+   none" when none was ("Looked at the gallery and 3 of 22 changed pages (list-star, list-pin,
+   summary-count); base copies opened: todos"). With no browser the line is "no browser tool: pages not looked
    at" — only when `shell_browser` is null and the session has no browser tool of its own.
 
    **A screen built from a reference is compared with it whether or not a browser looked.** With
    no browser tool, and for an ASCII turn, read each such screen beside its reference page, the
    `file` `begin` printed, and compare the same three things in the markup; put back what was
-   dropped, and say in the notes that the comparison was made without a browser.
+   dropped, and say in the notes that the comparison was made without a browser. A screen whose
+   pair a browser did not open is compared the same way, after it is drawn.
+
+   **The notes call a screen compared only when it was**: its base copy was opened beside it, or
+   its markup was read beside the reference page after it was drawn. Reading the reference before
+   drawing is not a comparison. Of any other screen built from a reference the notes say, by its
+   slug, that it was not compared, and they never say of a set of screens that it was compared
+   with its references when only some were.
 6. **Finish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
    with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true,
    `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` when the turn
    uses a pack. It publishes the version, refreshes the flat view,
    writes the rows and the record, and prints the turn result with a `values` block. A `warnings`
-   entry it still prints names screens that change an existing screen and name no reference: the
-   version records `reference-missing` for them, and the close names them. A refusal is
+   entry it still prints was not settled at the preview, and the close names its screens: for
+   `base-missing`, screens that change an existing screen and name no reference, for which the
+   version records `reference-missing`; for `existing-missing`, screens named as a reference of
+   the pack that record no existing screen. A refusal is
    recovered by its row in `references/turn-contract.md` § *Refusals*, printed with
    `--at="skills/mockup-studio/references/turn-contract.md § Refusals § <code>"`, and `finish` run again — except a
    `folder-unwritable` that says the version is already published, which is never finished twice.

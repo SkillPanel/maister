@@ -33,9 +33,33 @@ export const ASK_RESULT_USED = '.ask.result.used.json';
  * only the safety net.
  */
 export const QUESTION_LINE = {
-  claude: 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+  claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
   copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
 };
+
+/**
+ * The lines above a revise's note question on Claude Code: `call` when the
+ * suggestions fill a picker and the question tool's arguments follow, `text`
+ * when the question follows as words to send, the tool listing two options at
+ * the least.
+ */
+export const NOTE_LINE = {
+  call: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, never rebuilt",
+  text: 'question: printed last, below — send it as your message, word for word, and end the turn: no question tool call, which lists two options or more, and no options of your own. The reply is the note',
+};
+
+/**
+ * The line above a gate's question when no option is left to print: the
+ * workflow changed and no longer holds the gate, and a call with an empty
+ * option list is one the tool refuses.
+ */
+export const NO_OPTIONS_LINE = "question: printed last, below, as words — the workflow changed and no longer holds this gate, so no option is printed: ask it with the question tool, the gate's own option ids as its options and More details after them";
+
+/** The target of a verb's call on a run's gate: its state file, absolute and quoted for a shell, and the gate. */
+export function gateTarget(state, node) {
+  const file = path.resolve(state);
+  return `--state=${/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file} --node=${node}`;
+}
 
 /** The bytes of a call as recorded, and as printed below any line a host adds: the same text. */
 export function askText(call) {

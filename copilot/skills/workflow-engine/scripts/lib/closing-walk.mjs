@@ -25,7 +25,7 @@ import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
 import { dueNext, reread, skipWalk } from './gate-brief.mjs';
 import { frozenIds } from './question-triage.mjs';
-import { stopAnswered, writeState } from './state.mjs';
+import { answeredNext, stopAnswered, writeState } from './state.mjs';
 import { openRevision } from './revise.mjs';
 import { configContinue, nodeBrief } from './node-brief.mjs';
 
@@ -53,8 +53,9 @@ const ONGOING = new Set(['running', 'waiting', 'suspended']);
  * walk order (`skipped: …`, and a continued gate's `decided: …` and `say: …`);
  * `next` the step due next as the state writer's
  * `next:` line takes it — `{id, title}`, `{id: null}` when only the closing
- * patch is left, `{id: null, stop}` for a gate answered with a stop, or null
- * when nothing is due; `brief` the brief's text when
+ * patch is left, `{id: null, stop}` for a gate answered with a stop,
+ * `{id: null, unanswered}` for a step held back by a gate's missing answer
+ * (`answeredNext`), or null when nothing is due; `brief` the brief's text when
  * the walk stopped at a step and its brief printed, else null, and then
  * `next` is the step the brief is of; `warnings` whole `warning:` lines for
  * stderr, the walk's writes' and the brief's included.
@@ -80,6 +81,10 @@ export function closingWalk({ state, rules, today = null, writer = null, bound =
       out.lines.push(...skipped.map(skippedLine));
       left -= skipped.length;
       if (stop.kind === 'due') {
+        // A step whose guard waits on a gate's missing answer is not offered:
+        // nothing is continued, briefed or started, and the line names the answer.
+        const waiting = answeredNext({ doc: read(), runDir });
+        if (waiting?.unanswered) return { ...out, next: waiting };
         const outcome = configContinue({ state, node: stop.id });
         if (!outcome.lines) return briefed(out, stop, render, read, runDir, outcome);
         // The gate is recorded continued: its lines in walk order, one turn spent, and on.
@@ -167,7 +172,7 @@ function stopped(why) {
  */
 function todaysNext(read, runDir) {
   try {
-    return dueNext({ doc: read(), runDir });
+    return answeredNext({ doc: read(), runDir });
   } catch {
     return null;
   }

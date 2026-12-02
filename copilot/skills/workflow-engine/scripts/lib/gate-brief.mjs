@@ -131,7 +131,7 @@ import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './di
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
-import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
@@ -822,7 +822,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         work,
         history: revisedSoFar(derived.revision),
         description: `Re-run ${andList(work.map(id => titleOf(titles, id)))} with your note, then ask again.${revisedSoFar(derived.revision)}`,
-        suggestions: [...choosing, ...suggestionsFor(sources, [...work].reverse())].slice(0, SUGGESTIONS_MAX),
+        suggestions: [...choosing, ...suggestionsFor(sources, [...work].reverse(), recorded)].slice(0, SUGGESTIONS_MAX),
       };
     }),
   };
@@ -1103,6 +1103,9 @@ function reviewFiles(doc, runDir, ids, byId) {
 /** Between the names of the sketches one ASCII document holds, in its label. */
 const SKETCH_JOIN = '; ';
 
+/** What the label of a chosen sketch's phone version adds to that sketch's own. */
+const PHONE_LABEL = ' (phone)';
+
 /**
  * The sketches a gate asks about when a step it closes asked decision areas
  * with sketches — a step whose `with:` names a producer's `decision_areas` and
@@ -1115,11 +1118,15 @@ const SKETCH_JOIN = '; ';
  *   by id or title) names that alternative's sketch;
  * - a choice outside the area's list is an approach asked for midway: the
  *   page drawn for it, found by the slug the run's context block records under
- *   `midway_options`, the latest one drawn for the area;
+ *   `midway_options`, the latest one drawn for the area, and named by its
+ *   screen's title in the mockup manifest — the step's own words for the
+ *   approach only when the manifest names no such screen;
  * - an area with no choice yet keeps every sketch of it: the choice is still
  *   to make at this gate.
  *
- * Sketches in the flat ASCII document share one entry, its label their names.
+ * A chosen sketch whose screen names a phone version in the manifest is
+ * followed by that page, labelled as the sketch is with `PHONE_LABEL` after
+ * it. Sketches in the flat ASCII document share one entry, its label their names.
  * Null — the review list then stays as the files registered — when the areas
  * file does not load, the step recorded no `decision_areas`, or no such page
  * is on disk.
@@ -1146,6 +1153,12 @@ function chosenSketches(doc, runDir, ids, byId) {
     const midway = CONTEXT_BLOCKS.flatMap(block => (isPlainObject(doc[block]) && Array.isArray(doc[block].midway_options) ? doc[block].midway_options : []))
       .filter(each => isPlainObject(each) && typeof each.slug === 'string');
     const pages = [];
+    // A chosen sketch, and after it the phone version its screen names when that page is drawn.
+    const choose = (slug, page) => {
+      const phone = held.screenOf(slug)?.phone ?? null;
+      const narrow = phone === null ? null : held.pageOf(phone);
+      pages.push(page, ...(narrow ? [{ ...narrow, label: `${page.label}${PHONE_LABEL}` }] : []));
+    };
     for (const area of areas) {
       const entry = recorded.find(each => same(each.area, area.id) || same(each.area, area.area));
       const chosen = typeof entry?.chosen_approach === 'string' && entry.chosen_approach.trim() !== '' ? entry.chosen_approach.trim() : null;
@@ -1153,11 +1166,15 @@ function chosenSketches(doc, runDir, ids, byId) {
       const alternative = chosen === null ? null : area.alternatives.find(each => same(each.id, chosen) || same(each.title, chosen)) ?? null;
       // No choice yet: the area's sketches are what the person still chooses between.
       if (chosen === null) pages.push(...drawn);
-      else if (alternative !== null) pages.push(...drawn.filter(page => page.option === alternative.id));
+      else if (alternative !== null) for (const page of drawn.filter(each => each.option === alternative.id)) choose(`${area.id}-${alternative.id}`, page);
       else {
-        const page = midway.filter(each => same(each.area, area.id) || same(each.area, area.area) || each.slug.startsWith(`${area.id}-`))
-          .map(each => held.pageOf(each.slug)).filter(Boolean).at(-1);
-        if (page) pages.push({ ...page, label: `${area.area}: ${chosen}` });
+        const asked = midway.filter(each => same(each.area, area.id) || same(each.area, area.area) || each.slug.startsWith(`${area.id}-`))
+          .map(each => ({ slug: each.slug, page: held.pageOf(each.slug) })).filter(each => each.page !== null).at(-1);
+        if (!asked) continue;
+        // The screen's title is the approach's name; one that already opens with its area is not given it twice.
+        const title = held.screenOf(asked.slug)?.title ?? null;
+        const named = title !== null && title.toLowerCase().startsWith(`${area.area.trim().toLowerCase()}:`);
+        choose(asked.slug, { ...asked.page, label: named ? title : `${area.area}: ${title ?? chosen}` });
       }
     }
     if (!pages.length) continue;
@@ -1344,7 +1361,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
       work,
       history: `${revisedSoFar(revision)}${earlier}`,
       description: `Re-run ${names} with your note, then ask again.${revisedSoFar(revision)}${earlier}`,
-      suggestions: suggestionsFor(sources, [...work].reverse(), Object.keys(targets).filter(other => other !== id)),
+      suggestions: suggestionsFor(sources, [...work].reverse(), recorded, Object.keys(targets).filter(other => other !== id)),
     };
   });
   return { revision, spent: revision > REVISION_CEILING, options: revise };
@@ -1743,7 +1760,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
   if (entryOf(recorded, node).status !== 'completed') return null;
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   const summary = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node] : {};
-  const answer = gateAnswer(summary.decisions);
+  const answer = currentAnswer(summary.decisions);
   const due = dueNext({ doc, runDir });
   const next = due === null ? ''
     : due.id === null ? ' — next: none — write the closing patch with task.status, then run run-complete'
@@ -1784,7 +1801,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
-function suggestionsFor(sources, stretch, others = []) {
+function suggestionsFor(sources, stretch, recorded, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
@@ -1796,9 +1813,12 @@ function suggestionsFor(sources, stretch, others = []) {
   const key = text => text.replace(/\s+/g, ' ').replace(/\.$/, '').trim().toLowerCase();
   const seen = new Set();
   const entries = stretch.map(id => summaryOf(sources, id)).filter(Boolean);
+  // A matter a later step of the stretch says a step still to run settles is
+  // no longer open, as the brief reads it (`latestReading`).
+  const reread = rereadBy(entries.map(entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) })), Object.keys(recorded));
   // Only what is still open is a change to ask for: a trade-off was chosen, a
   // follow-up is for later, and neither is what a revise is for.
-  const risks = entries.flatMap(entry => entry.risks.map(riskOf).filter(Boolean));
+  const risks = entries.flatMap((entry, index) => entry.risks.filter((_item, position) => !reread[index].has(position)).map(riskOf).filter(Boolean));
   for (const risk of [...risks.filter(each => each.tag === 'stop'), ...risks.filter(each => each.tag === 'open')]) {
     // An item that names another revise of this gate is that one's to offer.
     if (risk.option && others.includes(risk.option)) continue;
@@ -2073,11 +2093,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       const { work, history, suggestions } = revise.get(id);
       const reruns = work.map(each => ({ node: each, title: title(each) }));
       // The reason a closing node advised this revise rides on its
-      // consequence, so either picker shows why it is the one marked.
+      // consequence and on the option, as a continue's does, so every surface
+      // shows why it is the one marked.
       const why = base.recommended && advised?.option === id ? advised.reason : null;
       return [{
         ...base,
         consequence: `Re-runs ${andList(reruns.map(each => each.title))} with your note, then asks this again.${history}${rejectsHeld(held, work)}${why ? ` ${sentenceOf(why)}` : ''}`,
+        ...(why ? { reason: why } : {}),
         reruns,
         revision: { n: revisions.revision, max: REVISION_CEILING },
         suggestions,
@@ -2507,6 +2529,9 @@ export function closingCandidates(recorded, byId, gate) {
  * its risks after the answers, so the producer's `open` risks, written before
  * any answer, are not pooled. Its trade-offs, follow-ups, stops and settled
  * items are.
+ *
+ * A matter two of them record in the same words, one as `open` and one as
+ * `later`, is read as the later step reads it (`latestReading`).
  */
 function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = false, byId = null) {
   const sources = summarySources(doc);
@@ -2522,7 +2547,7 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
-  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)];
+  const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], order);
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -2533,6 +2558,42 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
     risks: distinct(entries.flatMap(entry => entry.risks)),
     stories: distinct(entries.flatMap(entry => entry.stories ?? [])),
   };
+}
+
+/**
+ * `entries` with one reading of each matter two steps tagged apart: an `open`
+ * or a `later` risk is left out of its entry when a step after it in `order`,
+ * the frozen order, records a risk in the same words under the other of the
+ * two tags. The later step read the matter again — a step still to run settles
+ * it, or nothing does after all — so its reading stands, and the matter is
+ * never shown both as waiting on the person and as handled.
+ *
+ * The words are the risk's own text, compared by `itemKey`; the `change` is
+ * each item's own. An item reworded matches nothing, and both stay: the person
+ * sees one item too many, never one too few. A `later` item whose step is no
+ * longer ahead already reads `open` here (`laterWhileAhead`), so it replaces
+ * nothing.
+ */
+function latestReading(entries, order) {
+  const reread = rereadBy(entries, order);
+  return entries.map((entry, index) => (reread[index].size
+    ? { ...entry, risks: entry.risks.filter((_item, position) => !reread[index].has(position)) } : entry));
+}
+
+/**
+ * For each of `entries`, the positions in its `risks` of the items a later
+ * step read again (`latestReading`): a set per entry, empty for most.
+ */
+function rereadBy(entries, order) {
+  const read = entries.map(entry => entry.risks.map(item => {
+    const risk = riskOf(item);
+    const key = risk && (risk.tag === 'open' || risk.tag === 'later') ? itemKey(risk.risk) : '';
+    return key ? { key, tag: risk.tag } : null;
+  }));
+  const at = index => order.indexOf(entries[index].id);
+  const again = (own, index) => read.some((risks, other) => at(other) > at(index)
+    && risks.some(each => each !== null && each.key === own.key && each.tag !== own.tag));
+  return read.map((risks, index) => new Set(risks.flatMap((own, position) => (own !== null && again(own, index) ? [position] : []))));
 }
 
 /**
@@ -3134,6 +3195,34 @@ export function offPathReason({ doc, runDir, id }) {
   if (outstandingHeld(doc).length && guardReadsTask(byId.get(id), nodeKindIn(byId))) return null;
   const guard = evaluate(when, { byId, recorded, status, inputs: inputsOf(doc), defaults: current.defaults });
   return guard.ok && !guard.value ? when : null;
+}
+
+/**
+ * The gate whose missing answer leaves the guard of `id` — the node `dueNext`
+ * names — unreadable, or null. The guard reads a value of a gate recorded
+ * `completed` that holds none (`evaluate`'s `unanswered`), and that gate's
+ * summary holds no answer of the attempt it is on (`currentAnswer`): the
+ * answer was recorded where nothing reads it, or not at all, so whether `id`
+ * runs is not yet known. A gate that holds its answer and still no value, a
+ * guard the skip-guard rule or a held choice asks past, and anything under
+ * drift are the brief's to report, as `offPathReason` leaves them.
+ */
+export function unreadGuard({ doc, runDir, id }) {
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  const current = reread(doc, workflow, runDir);
+  if (current.drift || current.graph === null) return null;
+  const byId = new Map(current.graph.nodes.map(entry => [entry.id, entry]));
+  const when = byId.get(id)?.when;
+  if (typeof when !== 'string') return null;
+  if (skipGuardAsks(byId.get(id), nodeKindIn(byId))) return null;
+  if (outstandingHeld(doc).length && guardReadsTask(byId.get(id), nodeKindIn(byId))) return null;
+  const status = new Map(frozenIds(recorded).map(each => [each, entryOf(recorded, each).status ?? 'pending']));
+  const guard = evaluate(when, { byId, recorded, status, inputs: inputsOf(doc), defaults: current.defaults });
+  if (guard.ok || typeof guard.unanswered !== 'string') return null;
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const summary = Object.hasOwn(summaries, guard.unanswered) && isPlainObject(summaries[guard.unanswered]) ? summaries[guard.unanswered] : {};
+  return currentAnswer(summary.decisions) === null ? guard.unanswered : null;
 }
 
 /**

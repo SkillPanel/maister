@@ -105,7 +105,7 @@ import path from 'node:path';
 import { headingOf, parseSections } from '../../../lib/rule-sections.mjs';
 import {
   BARE_FLAGS, CANDIDATE_VERBS, CLOSING_RECORD, DECISION, DECISIONS, DECISIONS_INVALID, DECISIONS_LEFT_OUT,
-  GUARDED, RECORD, STATES, STORE_LOCATION, heldToShape, say,
+  GUARDED, RECORD, STATES, STORE_LOCATION, heldToShape, pathFromRoot, say,
 } from '../../../lib/standards-shapes.mjs';
 
 const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
@@ -852,10 +852,8 @@ function closedAs(record) {
  * given, a `###` heading in it.
  */
 function placeRefused(root, file, rule) {
-  const parts = file.split('/');
-  if (path.isAbsolute(file) || /^[A-Za-z]:/.test(file) || file.includes('\\') || parts.some(part => part === '' || part === '.' || part === '..')) {
-    return say(REFUSALS['file-outside'], { value: file });
-  }
+  const parts = pathFromRoot(file);
+  if (parts === null) return say(REFUSALS['file-outside'], { value: file });
   let source;
   try {
     source = fs.readFileSync(path.join(root, ...parts), 'utf8');
