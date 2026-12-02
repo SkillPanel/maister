@@ -814,16 +814,22 @@ test('convergence: its summary names the five conditions, the recommendation the
     /nothing recommends `revise-direction`/,
   ]) assert.match(summary, condition);
   assert.match(summary, /Write `recommends: \{option: approve-direction, reason\}`/);
-  assert.match(summary, /takes the answers unchanged/);
-  assert.match(summary, /and no `gate_family`/);
+  // The reason says whose answers the direction is, and names an approach asked for
+  // midway; whether they match the recommendation is the checkpoint's own count.
+  assert.match(summary, /"The\s+direction takes your answers to the four areas as you gave them"/);
+  assert.match(summary, /"…, one of them an approach you\s+asked for midway"/);
+  assert.match(summary, /It never says the answers are unchanged or as recommended/);
+  assert.doesNotMatch(summary, /areas unchanged/);
+  assert.match(summary, /and no\s+`gate_family`/);
   assert.match(summary, /Write `gate_family`, the stricter family of the brief's\s+`gate families \(direction-approval\):` line/);
   assert.match(summary, /with no such line, write neither key/);
   const rerun = section.slice(section.indexOf('**Re-run.**'), section.indexOf('**Budget.**'));
+  assert.match(rerun, /the reason is written again, never kept from the\s+attempt before/);
   assert.match(rerun, /`gate_family: null` withdraws a proposal/);
 });
 
 test('direction-approval: a direction that only records the answers is recommended with the step\'s reason, and a proposal raises the gate', t => {
-  const reason = 'The direction takes your answers to the two areas unchanged';
+  const reason = 'The direction takes your answers to the two areas as you gave them';
   const recording = {
     summary: 'A signed link that shows free and busy only.',
     decisions: [
@@ -878,22 +884,50 @@ const GALLERY = `${MOCKUPS}/versions/v001/index.html`;
 /** What the sketches step registers: the version's gallery, and the folder it drew into. */
 const SKETCH_ARTIFACTS = [{ path: GALLERY, label: 'Sketch gallery', role: 'primary' }, { path: MOCKUPS, label: null, html: null }];
 
+const TURN = path.join(ENGINE_DIR, '../mockup-studio/scripts/turn.mjs');
+
+/**
+ * One whole mockup turn in `run`'s folder, run as the mockup studio runs it:
+ * `begin` allocates the version, the input file names the screens, and
+ * `finish` writes the pages, the version's manifest and the flat view.
+ */
+function mockupTurn(run, screens) {
+  const call = (name, args = []) => {
+    const result = runScript(TURN, [name, `--task-path=${run.dir}`, ...args], undefined, {}, run.root);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const begun = call('begin');
+  const input = { note: 'Sketches of the options.', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens };
+  fs.writeFileSync(path.join(begun.version_dir, '.turn.json'), JSON.stringify(input));
+  return call('finish', [`--version=${begun.version}`]);
+}
+
+/** One screen a turn sends: its slug, its title and, in `more`, the phone version it names. */
+const screen = (slug, title, more = {}) => ({ slug, title, html: `<main>${title}</main>`, ...more });
+
 /**
  * The files a brainstorm and a sketch turn leave in `run`: the fixture's areas
  * (Storage, Access model, Sharing screen) stamped from the alternatives
  * document, the `visual` ones marked, the decisions document, a gallery, the
  * "who this is for" page and one HTML page per slug in `pages` — or, with
- * `ascii`, the flat document holding an anchor per slug.
+ * `ascii`, the flat document holding an anchor per slug. With `turns`, the
+ * sketches are drawn by the mockup studio's own turn instead, one version for
+ * each list of screens.
  */
-function drawSketches(run, { visual = ['storage', 'sharing-screen'], pages = [], ascii = false } = {}) {
+function drawSketches(run, { visual = ['storage', 'sharing-screen'], pages = [], ascii = false, turns = null } = {}) {
   const at = relative => path.join(run.dir, ...relative.split('/'));
-  for (const folder of ['analysis', `${MOCKUPS}/versions/v001`]) fs.mkdirSync(at(folder), { recursive: true });
+  for (const folder of ['analysis', ...(turns ? [] : [`${MOCKUPS}/versions/v001`])]) fs.mkdirSync(at(folder), { recursive: true });
   const doc = JSON.parse(fs.readFileSync(path.join(AREAS_FIXTURE, 'valid.json'), 'utf8'));
   doc.source.path = 'analysis/alternatives.md';
   for (const area of doc.areas) if (visual.includes(area.id)) area.visual = true;
   fs.writeFileSync(at('analysis/decision-areas.json'), `${JSON.stringify(doc, null, 2)}\n`);
   fs.copyFileSync(path.join(AREAS_FIXTURE, 'source.md'), at('analysis/alternatives.md'));
   fs.writeFileSync(at('analysis/design-decisions.md'), '# Design decisions\n');
+  if (turns) {
+    for (const screens of turns) mockupTurn(run, screens);
+    return;
+  }
   fs.writeFileSync(at(GALLERY), '<!doctype html>\n');
   if (ascii) fs.writeFileSync(at(`${MOCKUPS}/ascii-mockups.md`), pages.map(slug => `<a id="${slug}"></a>\n\n## ${slug}\n`).join('\n'));
   else for (const slug of ['who-this-is-for', ...pages]) fs.writeFileSync(at(`${MOCKUPS}/${slug}.html`), '<!doctype html>\n');
@@ -977,6 +1011,7 @@ test('direction-approval: an area with no choice yet keeps every sketch of it, a
   });
   write(run, { context: { midway_options: [{ area: 'storage', slug: 'storage-first-try', version: 'v002' }, { area: 'storage', slug: 'storage-calendar-feed', version: 'v003' }] } });
   assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]), [
+    // No manifest names the screen here, so the label is the step's own words for the approach.
     [`${MOCKUPS}/storage-calendar-feed.html`, 'Storage: A calendar feed'],
     // The undecided area's sketches, in the order its question offers them: the recommended one first.
     [`${MOCKUPS}/sharing-screen-inline-toggle.html`, 'Sharing screen: Inline toggle'],
@@ -1020,6 +1055,61 @@ test('direction-approval: a midway page recorded with the block named again insi
   const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']);
   assert.equal(plain.code, 0, plain.stderr);
   assert.match(plain.stdout, /^Review: .*analysis\/mockups\/storage-calendar-feed\.html, \S*analysis\/mockups\/sharing-screen-dialog\.html$/m);
+});
+
+// The sketches of the two tests below are drawn by the mockup studio's own turn, so
+// the version's manifest holds each screen's title and the phone version it names.
+const FIRST_SKETCHES = [
+  screen('storage-same-db', 'Storage: one database for both', { phone: 'storage-same-db-phone' }),
+  screen('storage-same-db-phone', 'Storage: one database for both (phone)'),
+  screen('storage-hosted-api', 'Storage: a hosted API'),
+  screen('sharing-screen-dialog', 'Sharing screen: a dialog'),
+];
+
+test('direction-approval: a chosen sketch whose screen names a phone version lists that page after it, as the phone version of the same alternative', t => {
+  const run = atSketchedDirection(t, { areas: CHOSEN, files: { turns: [FIRST_SKETCHES] } });
+  const sketches = () => reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]);
+  assert.deepEqual(sketches(), [
+    [`${MOCKUPS}/storage-same-db.html`, 'Storage: Same database'],
+    [`${MOCKUPS}/storage-same-db-phone.html`, 'Storage: Same database (phone)'],
+    // A screen that names no phone version lists none.
+    [`${MOCKUPS}/sharing-screen-dialog.html`, 'Sharing screen: Share dialog'],
+  ]);
+  const details = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--details']).stdout;
+  assert.match(details, /- analysis\/mockups\/storage-same-db-phone\.html — Storage: Same database \(phone\)/);
+
+  // A phone page that is not on disk is not listed.
+  fs.rmSync(path.join(run.dir, MOCKUPS, 'storage-same-db-phone.html'));
+  assert.deepEqual(sketches().map(([file]) => file), [`${MOCKUPS}/storage-same-db.html`, `${MOCKUPS}/sharing-screen-dialog.html`]);
+});
+
+test('direction-approval: a page drawn for an approach asked for midway is labelled by its screen\'s title, its phone version after it', t => {
+  // The two approaches asked for midway, drawn in a second version; one title already opens with its area.
+  const midway = [
+    screen('storage-calendar-feed', 'A feed guests subscribe to', { phone: 'storage-calendar-feed-phone' }),
+    screen('storage-calendar-feed-phone', 'A feed guests subscribe to (phone)'),
+    screen('sharing-screen-side-panel', 'Sharing screen: a panel beside the calendar'),
+  ];
+  const run = atSketchedDirection(t, {
+    files: { turns: [FIRST_SKETCHES, midway] },
+    areas: [
+      { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'calendar-feed (outside the list, asked for midway)' },
+      { area: 'Access model', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
+      { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'side-panel (asked for midway)' },
+    ],
+  });
+  write(run, { context: { midway_options: [
+    { area: 'storage', slug: 'storage-calendar-feed', version: 'v002' },
+    { area: 'sharing-screen', slug: 'sharing-screen-side-panel', version: 'v002' },
+  ] } });
+  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]), [
+    [`${MOCKUPS}/storage-calendar-feed.html`, 'Storage: A feed guests subscribe to'],
+    [`${MOCKUPS}/storage-calendar-feed-phone.html`, 'Storage: A feed guests subscribe to (phone)'],
+    [`${MOCKUPS}/sharing-screen-side-panel.html`, 'Sharing screen: a panel beside the calendar'],
+  ], 'the screen\'s title, never the step\'s own words for the approach; a title that names its area is not given it twice');
+  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']).stdout;
+  assert.match(plain, /^Review: .*storage-calendar-feed\.html, \S*storage-calendar-feed-phone\.html, \S*sharing-screen-side-panel\.html$/m);
+  assert.doesNotMatch(plain + verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--details']).stdout, /asked for midway\)/);
 });
 
 test('direction-approval: sketches drawn as ASCII share one entry, its label their names', t => {

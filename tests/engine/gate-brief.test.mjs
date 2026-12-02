@@ -2157,6 +2157,9 @@ test('gate-brief: the closing node\'s recommends picks the continue, and its rea
   assert.equal(rich.options[0].description, 'Skips specification audit; runs planning next. The change is two lines.');
   assert.match(rich.options[0].preview, /^Done: Wrote the specification\.\nNext: Planning \(skipping Specification audit\)/);
   assert.match(rich.options[1].preview, /\nNext: Specification audit/, 'each continue previews its own next');
+  // A picker with previews shows no description, so the recommended option's preview ends with the reason.
+  assert.match(rich.options[0].preview, /\nWhy recommended: The change is two lines\.$/);
+  for (const option of rich.options.slice(1)) assert.doesNotMatch(option.preview, /Why recommended/, `${option.id} is not the one recommended`);
   // Four options fill the picker, so the full brief is asked for by typing.
   assert.equal(rich.options.length, 4);
   assert.equal(rich.details, 'typed');
@@ -2166,6 +2169,12 @@ test('gate-brief: the closing node\'s recommends picks the continue, and its rea
   assert.equal(plain.options[0].label, 'Continue to planning, skip the audit — the change is two lines (Recommended)');
   assert.match(plain.question, /Next \(continue to planning, skip the audit\): Planning \(skipping Specification audit\)\nNext \(continue to the specification audit\): Specification audit/,
     'the Next lines in the options\' order, the recommended continue first');
+  assert.doesNotMatch(plain.question, /Why recommended/, 'the title carries the reason there, so the question does not repeat it');
+
+  // A recommendation the engine worked out carries no reason of a step's, and its preview adds none.
+  const unreasoned = picker(atOptionalGate(t), 'specification-approval');
+  assert.equal(unreasoned.options[0].recommended, true);
+  for (const option of unreasoned.options) assert.doesNotMatch(option.preview, /Why recommended/);
 });
 
 test('gate-brief: a recommends naming no continue of this gate is passed over, and a stop risk still wins', t => {
@@ -2197,6 +2206,14 @@ test('gate-brief: a closing node that recommends its revise has it recommended, 
 
   const rich = picker(run, 'specification-approval');
   assert.equal(rich.options[0].id, 'revise-specification', 'the recommended revise is listed first');
+  // The reason rides on the revise as it does on a continue, and closes its preview after the notes.
+  assert.equal(revise.reason, 'two agreed points are missing: null on a miss and the expiry exclusion');
+  const lines = rich.options[0].preview.split('\n');
+  assert.deepEqual(lines.slice(-2), ['', 'Why recommended: Two agreed points are missing: null on a miss and the expiry exclusion.']);
+  assert.ok(lines.at(-3).startsWith('- '), 'the notes come before it');
+  assert.ok(lines.length <= 8, rich.options[0].preview);
+  for (const option of rich.options.slice(1)) assert.doesNotMatch(option.preview, /Why recommended/);
+  assert.match(rich.more_details, /^Recommended \(revise the specification\): Two agreed points are missing: null on a miss and the expiry exclusion\.$/m);
 
   const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=specification-approval', '--request']).stdout);
   assert.deepEqual(request.options.filter(option => option.recommended).map(option => option.id), ['revise-specification']);
