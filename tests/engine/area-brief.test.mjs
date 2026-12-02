@@ -997,10 +997,11 @@ test('area-brief --patch-file never writes through a link planted at its temp pa
 // ---------------------------------------------------------------------------
 // the sketches opt-in: a node whose `with:` names a mockup folder offers
 // "Investigate first" as a choice and carries each visual area's sketches as
-// data, in the previews and in the write-up. The rule pinned here: no path and
-// no instruction for answering joins a question, its why or a label. The
-// shipped research definition names no folder, so these freeze a scratch copy
-// of it that does.
+// data, in the previews and in the write-up. The rules pinned here: no path
+// joins a question, its why or a label; and in the `rich` profile the choice
+// is always the last option, in the slot More details has without the opt-in,
+// with the write-up asked for by typing. The shipped research definition names
+// no folder, so these freeze a scratch copy of it that does.
 // ---------------------------------------------------------------------------
 
 const MOCKUPS = 'analysis/mockups';
@@ -1010,8 +1011,14 @@ const INVESTIGATE_DOES = 'Checks what you name, or what is least certain here, i
 const INVESTIGATE_OPTION = { id: 'investigate-first', label: INVESTIGATE_LABEL, description: INVESTIGATE_DOES };
 /** The plain profile's line for it, where an alternative's line would sit. */
 const INVESTIGATE_PLAIN = `${INVESTIGATE_LABEL} — ${INVESTIGATE_DOES}`;
-/** The `rich` profile's last line when choices did not fit its slots. */
+/** The `rich` profile's line for the alternatives that did not fit its slots. */
 const notListed = (...names) => `Also offered, not listed: ${names.join(', ')}; name one to choose it.`;
+/** The `rich` profile's last line under the opt-in, where no option asks for the write-up. */
+const DETAILS_TYPED = 'Type "details" for the full context.';
+/** The choice as the `rich` profile lists it, last. */
+const INVESTIGATE_RICH = { ...INVESTIGATE_OPTION, recommended: false, preview: INVESTIGATE_DOES };
+/** The question the `rich` profile asks `area` with under the opt-in: the one it asks without it, then the typed line. */
+const askedRich = (area, all) => `${areaPicker(area, all, 'rich').question}\n${DETAILS_TYPED}`;
 
 /** A scratch copy of research's definition, its prose beside it, whose convergence node's `with:` names `sketches`. */
 function optInDefinition(t, sketches = MOCKUPS) {
@@ -1093,19 +1100,25 @@ test('sketches: a visual area carries each alternative\'s page and the gallery a
   ].join('\n');
   assert.ok(!closing.includes(run.root), 'the paths are repository-relative');
 
-  // Rich: the question as it was, its last line now naming the choice that has
-  // no slot; the options as they were, each preview closing on its own sketch.
+  // Rich: the question as it was, closing on the typed line below the
+  // alternative that did not fit, which is all that line names; the three
+  // alternatives as they were, each preview closing on its own sketch, and the
+  // choice in the slot More details had.
   const plainForm = areaPicker(all[0], all, 'plain');
   const richForm = areaPicker(all[0], all, 'rich');
   const { picker: rich, stderr } = pickerOf(run, 'storage');
   assert.equal(stderr, '');
   assert.deepEqual(rich.warnings, []);
-  const richLines = richForm.question.split('\n');
-  assert.equal(richLines.at(-1), notListed('Document store'));
-  assert.equal(rich.question, [...richLines.slice(0, -1), notListed('Document store', INVESTIGATE_LABEL)].join('\n'));
+  assert.equal(richForm.question.split('\n').at(-1), notListed('Document store'));
+  assert.equal(rich.question, `${richForm.question}\n${DETAILS_TYPED}`);
+  assert.doesNotMatch(rich.question, /Investigate first/, 'a listed choice is not named in the question');
+  assert.equal(rich.details, 'typed');
+  assert.equal(richForm.details, 'option', 'without the opt-in the write-up is an option, as before');
   assert.deepEqual(rich.sketches, sketches, 'every sketch, in picker order');
   assert.equal(rich.gallery, gallery);
-  assert.deepEqual(rich.options.map(option => option.id), richForm.options.map(option => option.id));
+  assert.deepEqual(rich.options.map(option => option.id), ['same-db', 'hosted-api', 'own-service', 'investigate-first']);
+  assert.deepEqual(rich.options.at(-1), INVESTIGATE_RICH);
+  assert.ok(rich.options.every(option => option.details === undefined), 'no option is the write-up request');
   for (const [i, option] of rich.options.slice(0, -1).entries()) {
     const { preview, ...rest } = option;
     const { preview: bare, ...before } = richForm.options[i];
@@ -1126,12 +1139,38 @@ test('sketches: a visual area carries each alternative\'s page and the gallery a
   // The write-up closes with the sketches and the gallery, in both profiles and from the verb.
   assert.equal(rich.more_details, `${areaDetails(all[0], all)}\n\n${closing}`);
   assert.equal(plain.more_details, rich.more_details);
-  assert.equal(rich.options.at(-1).preview.endsWith(closing), true, 'the More details preview is the write-up');
+  assert.equal(plain.options.at(-1).id, 'more-details', 'the plain profile keeps More details last');
+  assert.equal(plain.details, 'option');
   const writeUp = brief(run, ['--area=storage']);
   assert.equal(writeUp.code, 0, writeUp.stderr);
   assert.equal(briefOf(writeUp.stdout), `${rich.more_details}\n`);
   const details = brief(run, ['--area=storage', '--ask', '--details']);
   assert.equal(details.stdout.trimEnd(), rich.more_details);
+});
+
+test('sketches: the rich picker of an area that offers Investigate first prints its golden, and the goldens without it stay as they were', t => {
+  const run = sketchRun(t);
+  drawPages(run, ...STORAGE_PAGES);
+  drawGallery(run);
+  const result = brief(run, ['--area=storage', '--json', '--picker=rich']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  const printed = maskRoot(withoutRules(result.stdout), run.root);
+  const file = path.join(GOLDEN, 'picker.rich.sketches.json');
+  if (process.env.SNAPSHOT_AREAS === '1') fs.writeFileSync(file, printed);
+  assert.equal(printed, fs.readFileSync(file, 'utf8'), 'picker.rich.sketches.json moved; regenerate with SNAPSHOT_AREAS=1 and review it');
+
+  const golden = JSON.parse(printed);
+  assert.equal(golden.details, 'typed');
+  assert.deepEqual(golden.options.map(option => option.id), ['same-db', 'hosted-api', 'own-service', 'investigate-first']);
+  assert.deepEqual(golden.question.split('\n').slice(-2), [notListed('Document store'), DETAILS_TYPED]);
+
+  // The same area asked without the opt-in is the committed golden, byte for byte: More details last, nothing typed.
+  const without = JSON.parse(fs.readFileSync(path.join(GOLDEN, 'picker.rich.json'), 'utf8'));
+  assert.equal(without.details, 'option');
+  assert.equal(without.options.at(-1).id, 'more-details');
+  assert.equal(golden.question, `${without.question}\n${DETAILS_TYPED}`);
+  assert.equal(golden.more_details.startsWith(without.more_details), true, 'the write-up is the same text, closed by the sketches');
 });
 
 test('sketches: a long preview is clipped to leave its sketch line whole', () => {
@@ -1158,26 +1197,29 @@ test('sketches: two visual areas offering one alternative id each name their own
   assert.match(access.more_details, new RegExp(`\\nSketches: Shared link — ${shownPath(run, 'access-same-db.html').replace(/[.]/g, '\\.')}$`));
 });
 
-test('sketches: an area not marked visual gains Investigate first only, as an option where the picker has a slot', t => {
+test('sketches: an area not marked visual gains Investigate first only, as the last option whatever its count of alternatives', t => {
   const run = sketchRun(t, { visual: ['storage'] });
   drawPages(run, 'access-signed-link', ...STORAGE_PAGES);
   drawGallery(run);
   const all = areas();
   const { picker, stderr } = pickerOf(run, 'access');
   assert.equal(stderr, '', 'a non-visual area has no page to miss');
-  // Two alternatives leave the fourth slot free, so nothing is named in the question.
-  assert.equal(picker.question, areaPicker(all[1], all, 'rich').question);
-  assert.deepEqual(picker.options.map(option => option.id), ['signed-link', 'guest-account', 'investigate-first', 'more-details']);
-  assert.deepEqual(picker.options.at(-2), { ...INVESTIGATE_OPTION, recommended: false, preview: INVESTIGATE_DOES });
+  // Two alternatives leave a slot free, and More details still does not take it: the area has one shape.
+  assert.equal(picker.question, askedRich(all[1], all));
+  assert.deepEqual(picker.options.map(option => option.id), ['signed-link', 'guest-account', 'investigate-first']);
+  assert.deepEqual(picker.options.at(-1), INVESTIGATE_RICH);
+  assert.equal(picker.details, 'typed');
   assert.equal(picker.more_details, areaDetails(all[1], all), 'the write-up names no sketch');
   assert.equal(Object.hasOwn(picker, 'sketches'), false);
   assert.equal(Object.hasOwn(picker, 'gallery'), false);
   assert.ok(picker.options.every(option => !(option.preview ?? '').includes('Sketch:')));
 
-  // Three alternatives fill the slots: the choice is named in the last line, alone.
+  // Three alternatives and the choice fill the four slots, and no line names what is listed.
   const { picker: full } = pickerOf(run, 'sharing-screen');
-  assert.equal(full.question, `${areaPicker(all[2], all, 'rich').question}\n${notListed(INVESTIGATE_LABEL)}`);
-  assert.deepEqual(full.options.map(option => option.id), ['inline-toggle', 'dialog', 'settings-page', 'more-details']);
+  assert.equal(full.question, askedRich(all[2], all));
+  assert.doesNotMatch(full.question, /Also offered, not listed/);
+  assert.deepEqual(full.options.map(option => option.id), ['inline-toggle', 'dialog', 'settings-page', 'investigate-first']);
+  assert.equal(full.details, 'typed');
 });
 
 test('sketches: a missing page drops that alternative alone; no page at all warns once and the area still renders', t => {
@@ -1195,7 +1237,7 @@ test('sketches: a missing page drops that alternative alone; no page at all warn
   // The folder absent, then present with nothing of this area's.
   const warning = `area-sketches-missing:${MOCKUPS}:storage`;
   const all = areas();
-  const asked = [...areaPicker(all[0], all, 'rich').question.split('\n').slice(0, -1), notListed('Document store', INVESTIGATE_LABEL)].join('\n');
+  const asked = askedRich(all[0], all);
   for (const setup of [() => {}, other => { drawPages(other, 'access-signed-link'); drawGallery(other); }]) {
     const empty = sketchRun(t);
     setup(empty);
@@ -1245,7 +1287,8 @@ test('sketches: a value that is no literal task-relative path warns invalid, wit
     assert.deepEqual(picker.warnings, [warning], sketches);
     assert.equal(Object.hasOwn(picker, 'sketches'), false, sketches);
     assert.equal(Object.hasOwn(picker, 'gallery'), false, sketches);
-    assert.ok(picker.question.endsWith(notListed('Document store', INVESTIGATE_LABEL)), sketches);
+    assert.equal(picker.question, askedRich(all[0], all), sketches);
+    assert.equal(picker.options.at(-1).id, 'investigate-first', sketches);
     assert.equal(picker.more_details, areaDetails(all[0], all), sketches);
     assert.ok(picker.options.every(option => !(option.preview ?? '').includes('Sketch:')), sketches);
     const plain = pickerOf(run, 'storage', 'plain').picker;
@@ -1379,7 +1422,12 @@ test('sketches: no question, why, header, label or description names a file or s
     for (const profile of ['rich', 'plain']) {
       const { picker } = pickerOf(run, area.id, profile);
       assert.ok(picker.sketches.length > 0, `${area.id} ${profile}: the sketches travel as data`);
-      clean(picker.question, `${area.id} ${profile}: question`);
+      // The one line that says how to answer is the terminal picker's own, the
+      // reference's stated exception: the typed request for the write-up, last
+      // in the `rich` profile, which lists no More details. Nothing above it does.
+      const typed = profile === 'rich' ? `\n${DETAILS_TYPED}` : '';
+      assert.ok(picker.question.endsWith(typed), `${area.id} ${profile}: the typed line is the last`);
+      clean(picker.question.slice(0, picker.question.length - typed.length), `${area.id} ${profile}: question`);
       clean(picker.header, `${area.id} ${profile}: header`);
       for (const option of picker.options) {
         clean(option.label, `${area.id} ${profile}: ${option.id} label`);
@@ -1394,15 +1442,16 @@ test('sketches: no question, why, header, label or description names a file or s
     }
   }
 
-  // Under a driver: the set as written, then the request built from it. Not even
-  // the terminal picker's "name one" line belongs here.
+  // Under a driver: the set as written, then the request built from it. Neither
+  // of the terminal picker's two lines, "name one" and the typed "details",
+  // belongs here.
   const driven = drivenRun(t, { spec: { ...WORKFLOWS.research, definition: optInDefinition(t) } });
   markAreas(driven, ['storage', 'access', 'sharing-screen']);
   drawPages(driven, ...STORAGE_PAGES, 'access-signed-link', 'sharing-screen-dialog');
   drawGallery(driven);
   assert.equal(setOf(driven).stderr, '');
   const request = JSON.parse(passed(driven.engine, ['gate-brief', `--state=${driven.state}`, `--node=${driven.node}`, '--request', `--patch-file=${driven.patch}`]).stdout);
-  const person = text => { clean(text, 'the request'); assert.doesNotMatch(text ?? '', /name one|not listed/i); };
+  const person = text => { clean(text, 'the request'); assert.doesNotMatch(text ?? '', /name one|not listed|"details"/i); };
   person(request.question);
   person(request.context.checkpoint.ask);
   person(request.context.checkpoint.headline);
@@ -1459,7 +1508,7 @@ test('sketches: the shipped product design\'s convergence names the folder it dr
   const run = atConvergence(t, { workflow: 'product-design' });
   markAreas(run, ['storage']);
   const all = areas();
-  const asked = [...areaPicker(all[0], all, 'rich').question.split('\n').slice(0, -1), notListed('Document store', INVESTIGATE_LABEL)].join('\n');
+  const asked = askedRich(all[0], all);
   const missing = pickerOf(run, 'storage');
   assert.equal(missing.stderr, `warning: area-sketches-missing:${MOCKUPS}:storage\n`, 'what a run that drew nothing relays');
   assert.equal(missing.picker.question, asked);

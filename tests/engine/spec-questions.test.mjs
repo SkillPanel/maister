@@ -256,3 +256,25 @@ test('a fact is never sent for classing: the rule is written once, both specific
   assert.ok(files.length > 50, `the sweep reads the plugin's prose, ${files.length} files`);
   for (const file of files) assert.doesNotMatch(flat(textOf(file)), everything, file);
 });
+
+// The existing code settles a question about what it builds, and nothing else.
+// A new screen or command that would behave "as the existing one does" is not
+// settled by that screen's file: the sort says so once, and the brainstormer,
+// whose Key Decisions become the run's own decisions, lists such a detail as
+// open instead.
+
+test('the code settles a question only for what it already builds: an analogy with an existing screen is a reason, never a Key Decision', () => {
+  const reference = flat(textOf(path.join(ENGINE_DIR, 'references', 'in-node-questions.md')));
+  const sentence = 'The existing code decides a question only for what it already builds: how an existing screen or command behaves is a reason, not an answer, for a new one.';
+  assert.equal(reference.split(sentence).length - 1, 1, 'the rule is written once in the reference');
+  const sort = reference.slice(reference.indexOf('**That test sorts every question a step would ask, three ways,**'), reference.indexOf('**A recommendation settles nothing.**'));
+  assert.ok(sort.includes(sentence), 'it is part of the sort');
+  assert.match(sort, /only a question nothing decides is a choice of either kind\. The existing code decides a question only for what it already builds/);
+
+  const brainstormer = flat(textOf(path.join(AGENTS_DIR, 'solution-brainstormer.md')));
+  assert.ok(!brainstormer.includes(sentence), 'the agent points at the rule and does not copy it');
+  assert.match(brainstormer, /The code settles it only for what it already builds \(same reference\): a detail of a new screen or command taken as an existing one does is assumed by analogy, never settled\./);
+  assert.match(brainstormer, /List it under Open Questions \/ Risks as a detail the reader has not been asked about, with the analogy as its reason, or make it an area when it is one of the scope's decisions; it is never a Key Decision\./);
+  assert.match(brainstormer, /## Open Questions \/ Risks - \[open trade-off, area left open, detail assumed by analogy with an existing screen or command, or risk the user should weigh/);
+  assert.match(brainstormer, /already settles it, leaving no live rival — the code only for what it already builds \| Not an area/);
+});

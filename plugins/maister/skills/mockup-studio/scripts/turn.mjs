@@ -74,8 +74,13 @@
  * records the degraded reason `reference-missing`, whatever `.turn.json`
  * says, and when `.turn.json` does not say it, `finish` prints
  * `warnings: [{code: "base-missing", screens}]` naming the sent ones: the turn
- * gives them a base, or records the reason and names them in its notes.
- * `warnings` is printed only, never recorded.
+ * gives them a base, or records the reason and names them in its notes. With
+ * `--pack`, a sent screen that names no `existing` while its title or slug
+ * folds to a reference of the pack is warned of too, as
+ * `{code: "existing-missing", screens, references: [{screen, reference}]}`:
+ * it draws a screen the product has and records none. The match is the one
+ * `begin` makes for a named screen, never a likeness. `warnings` is printed
+ * only, never recorded.
  *
  * A sent screen may name its phone version (`phone`): the slug of another
  * screen of the same version, drawn at a phone's width. It goes to the
@@ -451,7 +456,8 @@ function plan(flags, where, subdir, index, version) {
     else resolved[existing] = next;
   });
 
-  const kept = baseCopies(flags, where, against, turnInput.file, sent, resolved);
+  const pack = packOf(flags);
+  const kept = baseCopies(pack, where, against, turnInput.file, sent, resolved);
 
   if (resolved.length === 0) {
     throw new Refusal('screens-empty',
@@ -466,7 +472,11 @@ function plan(flags, where, subdir, index, version) {
   const unbased = resolved.filter(screen => screen.existing && !screen.base);
   const degraded = unbased.length && !said.includes(REFERENCE_MISSING) ? [...said, REFERENCE_MISSING] : said;
   const unwarned = said.includes(REFERENCE_MISSING) ? [] : unbased.filter(screen => !screen.carried).map(screen => screen.slug);
-  const warnings = unwarned.length ? [{ code: 'base-missing', screens: unwarned }] : [];
+  const unnamed = unnamedExisting(pack, resolved);
+  const warnings = [
+    ...(unwarned.length ? [{ code: 'base-missing', screens: unwarned }] : []),
+    ...(unnamed.length ? [{ code: 'existing-missing', screens: unnamed.map(each => each.screen), references: unnamed }] : []),
+  ];
 
   const created = stamp();
   const manifest = {
@@ -507,6 +517,37 @@ function plan(flags, where, subdir, index, version) {
 const REFERENCE_MISSING = 'reference-missing';
 
 /**
+ * The pack `--pack` names, as `{dir, document}`: `document` its grounding
+ * record, or null when it is missing or cannot be read, which no caller
+ * refuses over. Null without the flag.
+ */
+function packOf(flags) {
+  if (flags.pack === undefined) return null;
+  const dir = path.resolve(flags.pack);
+  try {
+    return { dir, document: readGrounding(dir) };
+  } catch (err) {
+    if (!(err instanceof Refusal)) throw err;
+    return { dir, document: null };
+  }
+}
+
+/**
+ * The sent screens that name no existing screen while the pack pictures one
+ * under their name, as `[{screen, reference}]`: the title, then the slug, is
+ * matched as `begin` matches a named screen, by its fold alone. A carried
+ * screen was settled by the turn that sent it, and a pack that is not given
+ * or cannot be read matches nothing.
+ */
+function unnamedExisting(pack, resolved) {
+  if (!pack?.document) return [];
+  return resolved.filter(screen => !screen.carried && !screen.existing).flatMap(screen => {
+    const [match] = matchReferences(pack.document, [screen.title, screen.slug]).matched;
+    return match ? [{ screen: screen.slug, reference: match.reference }] : [];
+  });
+}
+
+/**
  * Holds every `phone` to a screen the version has. A sent screen that names a
  * slug the resolved version does not hold, or its own, is refused
  * `phone-unknown`. A carried screen whose phone screen this turn dropped loses
@@ -540,25 +581,17 @@ function phoneScreens(version, sent, slugs, resolved) {
  * were kept does not have. With no `--pack` nothing is checked, and a sent
  * screen's reference is not copied.
  */
-function baseCopies(flags, where, against, turnFile, sent, resolved) {
+function baseCopies(pack, where, against, turnFile, sent, resolved) {
   sent.forEach((screen, at) => {
     if (screen.base !== undefined && !isSlug(screen.base)) {
       throw new MalformedInput(`${turnFile} gives screens[${at}] the base ${JSON.stringify(screen.base)}, which is not a reference's slug`);
     }
   });
-  const pack = flags.pack === undefined ? null : path.resolve(flags.pack);
-  let recorded = [];
   if (pack !== null && sent.some(screen => screen.base !== undefined)) {
-    let document = null;
-    try {
-      document = readGrounding(pack);
-    } catch (err) {
-      if (!(err instanceof Refusal)) throw err;
-    }
-    recorded = referencesOf(document).map(each => each.slug).filter(slug => fs.statSync(referencePage(pack, slug), { throwIfNoEntry: false })?.isFile());
+    const recorded = referencesOf(pack.document).map(each => each.slug).filter(slug => fs.statSync(referencePage(pack.dir, slug), { throwIfNoEntry: false })?.isFile());
     sent.forEach((screen, at) => {
       if (screen.base !== undefined && !recorded.includes(screen.base)) {
-        throw new MalformedInput(`${turnFile} gives screens[${at}] the base "${screen.base}", which is not a reference ${pack} records with its page (it records ${recorded.join(', ') || 'none'}); name one of those, or leave base out and record the screen as drawn without its current reference`);
+        throw new MalformedInput(`${turnFile} gives screens[${at}] the base "${screen.base}", which is not a reference ${pack.dir} records with its page (it records ${recorded.join(', ') || 'none'}); name one of those, or leave base out and record the screen as drawn without its current reference`);
       }
     });
   }
@@ -567,7 +600,7 @@ function baseCopies(flags, where, against, turnFile, sent, resolved) {
     if (!screen.base || kept.some(each => each.base === screen.base)) continue;
     const from = screen.carried
       ? (against === null ? null : path.join(where.dir(against), 'base', `${screen.base}.html`))
-      : (pack === null ? null : referencePage(pack, screen.base));
+      : (pack === null ? null : referencePage(pack.dir, screen.base));
     if (from !== null && fs.statSync(from, { throwIfNoEntry: false })?.isFile()) kept.push({ base: screen.base, name: screen.existing ?? screen.base, from });
   }
   return kept;

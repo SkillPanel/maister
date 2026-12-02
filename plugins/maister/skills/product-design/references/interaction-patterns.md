@@ -90,7 +90,7 @@ The brief, the screens and the delivery scope are reviewed once, together, with 
 A person who cannot choose an area yet need not guess. Every decision area in `convergence` offers "Investigate first" as a choice of its own: the node checks what they name, or what the area leaves least certain when they name nothing, from the code or the docs, adds one line to the area's record and asks the same area again. It answers from what is already there, so it is a check and not a research phase, and the rounds of one attempt bound it. The question never says how to ask for it: the choice is there to take, and own words asking for something to be looked at are read the same way.
 
 <!-- rich-picker -->
-It is an option when the area's alternatives leave a slot; otherwise the question's last line names it and it is taken by name.
+It is the last option of every area, after up to three alternatives; the full write-up of the alternatives is asked for by typing "details".
 <!-- /rich-picker -->
 <!-- plain-picker
 They take the option "Investigate first", and may fill in its "What to check".
