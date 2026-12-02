@@ -46,7 +46,7 @@
 import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
-import { classWords, hostLabel } from './items.mjs';
+import { answerPatch, classWords, hostLabel } from './items.mjs';
 
 /**
  * Most lines, and characters, of the continue option's preview — before the
@@ -1142,16 +1142,17 @@ export function callOf({ question, header, options }) {
 
 /**
  * What each answer to `callOf`'s question means, one line an option, in the
- * call's order: the id a continue or a stop is recorded with, the call that
- * prints a revise's note question (`noteCall(id)`), and that More details is
- * never an answer.
+ * call's order: the write that records a continue or a stop on `gate` — the
+ * patch itself (`answerPatch`), since a line that named the id alone left the
+ * key it goes under to be guessed — the call that prints a revise's note
+ * question (`noteCall(id)`), and that More details is never an answer.
  */
-export function answerLines({ options }, noteCall) {
+export function answerLines({ options }, { gate, noteCall }) {
   return options.map(option => {
     const answer = `answer ${JSON.stringify(option.label)}:`;
     if (option.details) return `${answer} never recorded — write out what the details: call prints, then ask this again`;
     if (option.note_question) return `${answer} ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
-    return `${answer} record ${option.id}`;
+    return `${answer} record it through write-state --next: ${answerPatch(gate, option.id)}`;
   });
 }
 
@@ -1159,15 +1160,18 @@ export function answerLines({ options }, noteCall) {
  * A revise's note question for the preview-showing tool: `{call, lines}` when
  * the suggestions fill a picker — the tool's arguments, any of the
  * suggestions, none recommended, and the lines that give the note each label
- * sends and how the note is put together — or `{text, yes}` with fewer than
- * two, since the tool lists two options at the least and none are made up:
- * the question to send as a message, and the one suggestion's note a reply of
- * "yes" sends, or null.
+ * sends, how the note is put together and the write that sends it — or
+ * `{text, yes, send}` with fewer than two, since the tool lists two options at
+ * the least and none are made up: the question to send as a message, the one
+ * suggestion's note a reply of "yes" sends, or null, and the same send line.
+ * `revise` is the call that sends the note: `gate-revise`, its target and the
+ * option.
  */
-export function noteCallOf(option) {
+export function noteCallOf(option, revise) {
   const suggestions = option.suggestions ?? [];
   const asked = option.note_question;
-  if (suggestions.length < PICKER_MIN) return { text: asked.question, yes: suggestions[0]?.note ?? null };
+  const send = `send it: ${revise}: {"note": "<the note>"}`;
+  if (suggestions.length < PICKER_MIN) return { text: asked.question, yes: suggestions[0]?.note ?? null, send };
   return {
     call: {
       questions: [{
@@ -1180,6 +1184,7 @@ export function noteCallOf(option) {
     lines: [
       ...suggestions.map(each => `note ${JSON.stringify(each.label)}: ${each.note}`),
       'the note: the notes of the options chosen, joined by "; ", then any text typed; nothing chosen and nothing typed is no note',
+      send,
     ],
   };
 }

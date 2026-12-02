@@ -218,12 +218,114 @@ test('node-brief: a guard reading a completed gate that holds no value says whic
   assert.equal(whenOf(), `when: ${guard} — now true`);
 });
 
+// ---------------------------------------------------------------------------
+// an answer is an answer of the attempt the gate is on
+// ---------------------------------------------------------------------------
+
+/** The answer as a session wrote it with the id under `decision`: the gate completed, no `option`. */
+const unoptioned = (gate, id) => ({ nodes: { [gate]: { status: 'completed' } }, node_summaries: { [gate]: { decisions: [{ decision: id, by: 'operator' }] } } });
+
+/** The `next:` line that names no step while `gate`'s answer is missing. */
+const heldBack = gate => `next: none yet — ${gate} is recorded completed with no answer, so the guard of audit (Specification audit) cannot be read: `
+  + `record its answer through write-state --next: ${shape(gate)}`;
+
+/** A run of the optional-step fixture asked its first gate a second time: revised once, the specification written again. */
+function askedAgain(t) {
+  const run = atSpecificationApproval(t);
+  const revised = verb(['gate-revise', `--state=${run.state}`, '--node=specification-approval', '--option=revise-specification'], { note: 'Shorter.' });
+  assert.equal(revised.code, 0, revised.stderr);
+  write(run, { nodes: { specification: { status: 'running' } } });
+  write(run, { nodes: { specification: { status: 'completed' } }, node_summaries: { specification: { summary: 'Wrote the specification again, shorter.' } } });
+  const gate = readState(run).workflow.nodes['specification-approval'];
+  assert.deepEqual([gate.status, gate.attempt], ['pending', 2]);
+  return run;
+}
+
+/** No step is offered: no brief follows, nothing is started, and the gate holds no value. */
+function nothingOffered(run, result) {
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(result.stdout.endsWith(`\n${heldBack('specification-approval')}\n`), result.stdout);
+  assert.doesNotMatch(result.stdout, /its brief follows|run node-brief for it|^## Node: /m);
+  assert.equal(readState(run).workflow.nodes['specification-approval'].values, undefined);
+  for (const id of ['audit', 'audit-approval', 'planning']) assert.equal(statusOf(run, id), 'pending', id);
+}
+
+test('first ask: an answer recorded with no option is warned, and no step is named next until it is recorded', t => {
+  const run = atSpecificationApproval(t);
+  const result = send(run, unoptioned('specification-approval', 'continue-to-planning'), { next: true });
+  const [warning, ...rest] = warningsOf(result);
+  assert.deepEqual(rest, []);
+  assert.ok(warning.startsWith('warning: gate-answer-missing:specification-approval — it is recorded completed with no answer among node_summaries.specification-approval.decisions, so the values'), warning);
+  assert.ok(warning.endsWith(shape('specification-approval')), warning);
+  nothingOffered(run, result);
+
+  // Without the walk, the write's own line is the same one.
+  const plain = atSpecificationApproval(t);
+  const alone = send(plain, unoptioned('specification-approval', 'continue-to-planning'));
+  assert.equal(warningsOf(alone).length, 1);
+  nothingOffered(plain, alone);
+});
+
+test('second ask after a revise: the same write is warned too, the revise is no answer to it, and no step is named next', t => {
+  const run = askedAgain(t);
+  const result = send(run, unoptioned('specification-approval', 'continue-to-planning'), { next: true });
+  const [warning, ...rest] = warningsOf(result);
+  assert.deepEqual(rest, []);
+  assert.ok(warning.startsWith('warning: gate-answer-missing:specification-approval — it is recorded completed with no answer of this attempt among '
+    + 'node_summaries.specification-approval.decisions (the one held there answered an earlier ask), so the values'), warning);
+  assert.ok(warning.endsWith(shape('specification-approval')), warning);
+  nothingOffered(run, result);
+
+  // The step behind the gate, briefed by hand, names the gate and the write as on a first ask.
+  const brief = verb(['node-brief', `--state=${run.state}`, '--node=audit']);
+  assert.equal(brief.code, 0, brief.stderr);
+  const when = brief.stdout.split('\n').find(line => line.startsWith('when: '));
+  assert.ok(when.includes('not yet decidable: specification-approval is recorded completed with no answer'), when);
+  assert.ok(when.includes(shape('specification-approval')), when);
+  assert.equal(statusOf(run, 'audit'), 'pending', 'an undecidable guard starts nothing');
+
+  // An empty write judges the completed gate again and still records no value from the revise.
+  assert.equal(send(run, {}).code, 0);
+  assert.equal(readState(run).workflow.nodes['specification-approval'].values, undefined);
+});
+
+test('second ask after a revise, answered with its option: the values land, the walk goes on, and the revise stays as history', t => {
+  // Sent at once, and sent after the write that lacked it: the same end either way.
+  for (const late of [false, true]) {
+    const run = askedAgain(t);
+    if (late) send(run, unoptioned('specification-approval', 'continue-to-planning'), { next: true });
+    const result = send(run, JSON.parse(shape('specification-approval', 'continue-to-planning')), { next: true });
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(warningsOf(result), []);
+    const state = readState(run);
+    assert.deepEqual(state.workflow.nodes['specification-approval'].values, { audit_enabled: false });
+    for (const id of ['audit', 'audit-approval']) assert.equal(state.workflow.nodes[id].status, 'skipped', id);
+    assert.match(result.stdout, /^next: planning \(Planning\) — its brief follows$/m);
+    assert.doesNotMatch(result.stdout, /^next: none yet/m);
+    const decisions = state.node_summaries['specification-approval'].decisions.filter(item => typeof item.option === 'string');
+    assert.deepEqual(decisions.map(item => [item.option, item.attempt]), [['revise-specification', 1], ['continue-to-planning', undefined]]);
+  }
+});
+
+test('a completed gate asked again that holds only its earlier revise reads as not answered wherever its answer is read', t => {
+  const run = askedAgain(t);
+  send(run, unoptioned('specification-approval', 'continue-to-planning'));
+  // The brief of the gate itself: answered, naming no option the revise would lend it.
+  const asked = verb(['gate-brief', `--state=${run.state}`, '--node=specification-approval']);
+  assert.equal(asked.code, 1, asked.stdout);
+  assert.match(asked.stderr, /^gate-brief-already-answered: --node=specification-approval is already answered; /);
+  assert.doesNotMatch(asked.stderr, /revise-specification/);
+});
+
 test('the references name the one place of a checkpoint\'s answer and the new warning', () => {
   const gates = fs.readFileSync(path.join(ENGINE_DIR, 'references/gates.md'), 'utf8');
   assert.match(gates, /node_summaries\.<gate>\.decisions/);
   assert.match(gates, /never on the gate's entry under `nodes`/);
   const writing = fs.readFileSync(path.join(ENGINE_DIR, 'references/writing-state.md'), 'utf8');
   assert.match(writing, /^- \*\*`gate-answer-missing:<gate>`\*\*/m);
+  const bullet = writing.slice(writing.indexOf('- **`gate-answer-missing:<gate>`**')).split('\n- **')[0].replace(/\s+/g, ' ');
+  assert.ok(bullet.includes('no answer of the gate\'s current attempt'), bullet);
+  assert.ok(bullet.includes('no step is named next'), bullet);
   const row = writing.split('\n').find(line => line.startsWith('| `state-summary-item-invalid` |'));
   assert.match(row, /answer on its node entry/);
 });

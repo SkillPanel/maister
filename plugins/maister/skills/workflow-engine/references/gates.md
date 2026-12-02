@@ -349,14 +349,15 @@ the suggestions, each its note as value and title, or text when there are fewer 
 retires no note (`--ask --details` prints the same text). `--note` goes only with `--ask`.
 <!-- rich-picker -->
 Under the `rich` profile `--ask` prints the call of a question tool that shows a preview beside
-each option: the `question:` line, one `answer "<label>":` line an option — the id a continue
-or a stop is recorded with, the call that prints a revise's note question, More details as
-never recorded — a blank line, then `{questions: [{question, header, multiSelect,
+each option: the `question:` line, one `answer "<label>":` line an option — the write that
+records a continue or a stop, its patch whole, the call that prints a revise's note question,
+More details as never recorded — a blank line, then `{questions: [{question, header, multiSelect,
 options[{label, description, preview}]}]}` and nothing else, with no `.ask.json`. Its
 `--note=<revise option>` prints that revise's note question: the same shape, multi-select,
 under one `note "<label>":` line for the note each suggestion sends; or, with fewer than two
 suggestions, the question as words under a `question:` line that says to send them as a
-message, since that tool lists two options at the least.
+message, since that tool lists two options at the least. Either way a `send it:` line gives the
+`gate-revise` call the note goes in.
 <!-- /rich-picker -->
 With
 `--patch-file` and a running node, the node's question
@@ -410,8 +411,8 @@ questions.
    options while that option is focused, and shows no descriptions once any option has a
    preview, so the recommended option's preview ends with the reason its description carries
    (`Why recommended: …`). The `answer "<label>":` lines above the block say what each answer
-   means: the id to record, the call that prints a revise's note question, and that More
-   details is never recorded.
+   means: the write that records it, to send as printed, the call that prints a revise's note
+   question, and that More details is never recorded.
 
    > **SELF-CHECK before the `AskUserQuestion` call** (the gate SELF-CHECK): are the arguments
    > exactly the JSON printed — every option with its preview, whole? Is what you wrote before
@@ -842,7 +843,8 @@ under one `note` line for the note each option sends: the note is the chosen opt
 joined by `; `, then any text typed through Other. With fewer it prints the question as words,
 under a line that says so: send them as your message, word for word, and end the turn — no
 question tool call, which lists two options at the least, and no options of your own. The
-reply is the note; a reply of "yes" sends the one suggestion the question names.
+reply is the note; a reply of "yes" sends the one suggestion the question names. The `send it:`
+line above the question is the call below, spelled for this gate and option.
 <!-- /rich-picker -->
 <!-- plain-picker
 `gate-brief --ask --note=<the revise option>` prints that question's call: pass the JSON it prints

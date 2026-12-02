@@ -195,22 +195,44 @@ test('every pointer a brief, a hook or a skill step names prints under the cap, 
 });
 
 /**
- * The engine skill's first read, as its Step 1 words it, and the `--at`s of
- * each call it names: the three sections together are past the cap, so one
- * call holding all three is refused and prints nothing.
+ * The engine skill's first read: the `--at`s of each of the two commands its
+ * Step 1 prints. The three sections together are past the cap, so one call
+ * holding all three is refused and prints nothing; and a sentence that named
+ * the sections left the calls to be composed, which sessions did three ways.
  */
-const STEP_ONE_SENTENCE = 'Print `references/node-summaries.md` § *Who settled a decision* and § *What a risk is* in one `reference` call and `references/gates.md` § *Before every gate — the gate brief* in a second, now';
 const STEP_ONE_CALLS = [
   ['references/node-summaries.md § Who settled a decision', 'references/node-summaries.md § What a risk is'],
   ['references/gates.md § Before every gate — the gate brief'],
 ];
 
+/** The engine script as the skill's commands spell it: under the plugin root's placeholder. */
+const STEP_ONE_ENGINE = 'node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference ';
+
+/**
+ * The `reference` commands Step 1 of the engine skill under `root` prints, in
+ * order: each line of the section's code block, as the `--at` values it
+ * spells. A line that is no such command fails the test, so the block holds
+ * the literal calls and nothing to compose.
+ */
+function stepOneCommands(root) {
+  const skill = fs.readFileSync(path.join(root, 'skills/workflow-engine/SKILL.md'), 'utf8');
+  const section = skill.slice(skill.indexOf('### Step 1: '), skill.indexOf('### Step 2: '));
+  const fenced = /```\n([^]*?)\n```/.exec(section);
+  assert.ok(fenced, `Step 1 prints its commands in a code block:\n${section}`);
+  return fenced[1].split('\n').map(line => {
+    assert.ok(line.startsWith(STEP_ONE_ENGINE), `a reference command, whole: ${line}`);
+    const ats = [...line.slice(STEP_ONE_ENGINE.length).matchAll(/--at="([^"]+)"/g)].map(([, at]) => at);
+    assert.equal(line, `${STEP_ONE_ENGINE}${ats.map(at => `--at="${at}"`).join(' ')}`, 'nothing on the line but its quoted --at arguments');
+    return ats;
+  });
+}
+
 test('each call the engine skill\'s first read names prints whole, on both builds', () => {
-  const skill = fs.readFileSync(path.join(ENGINE_DIR, 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(skill.includes(STEP_ONE_SENTENCE), 'Step 1 names the two calls this test runs');
   const variant = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
-  for (const ats of STEP_ONE_CALLS) {
-    for (const [build, engine] of [['source', ENGINE], ['Copilot build', variant]]) {
+  for (const [build, root, engine] of [['source', PLUGIN, ENGINE], ['Copilot build', variantRoot(), variant]]) {
+    const commands = stepOneCommands(root);
+    assert.deepEqual(commands, STEP_ONE_CALLS, `${build}: Step 1 prints the two literal commands, each --at spelled out`);
+    for (const ats of commands) {
       const text = printed(reference(ats, engine));
       assert.ok(text.length < PRINT_MAX, `${ats.join(' + ')} (${build}): ${text.length} characters`);
       for (const at of ats) assert.ok(text.includes(`§ ${at.split(' § ')[1]}`), `${at} (${build}) is in the print`);
@@ -222,7 +244,8 @@ test('the hooks and the engine skill point at reference, never at the read tool'
   const skill = fs.readFileSync(path.join(ENGINE_DIR, 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.ok(skill.includes('**Print what a `rules:` line names** before acting, with the `reference` verb'));
   assert.ok(skill.includes('adding ` § <the code>` after a refusal for that code\'s row'));
-  assert.ok(skill.includes(STEP_ONE_SENTENCE));
+  assert.deepEqual(stepOneCommands(PLUGIN), STEP_ONE_CALLS);
+  assert.doesNotMatch(skill, /in one `reference` call and .* in a second/, 'Step 1 no longer words its two calls for the session to compose');
   assert.doesNotMatch(skill, /Read `references\/node-summaries\.md` whole now/);
   for (const hook of ['post-compact-reminder.mjs', 'skill-invocation-reminder.mjs']) {
     const text = fs.readFileSync(path.join(PLUGIN, 'hooks', hook), 'utf8');

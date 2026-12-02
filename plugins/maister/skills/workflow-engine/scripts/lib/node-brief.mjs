@@ -190,7 +190,7 @@ import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './drive
 import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, gateAnswer, oneLine } from './items.mjs';
+import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
 import { answerLines, callOf } from './checkpoint.mjs';
@@ -568,8 +568,9 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
   if (!written.ok) return { refused: written.errors.map(error => error.code).join(', ') };
   const name = typeof doc.workflow?.name === 'string' ? doc.workflow.name : '<workflow>';
   const next = written.next === undefined ? []
-    : written.next.id === null ? ['next: none — write the closing patch with task.status, then run run-complete']
-      : [`next: ${written.next.id} (${written.next.title}) — run node-brief for it`];
+    : written.next.unanswered ? [written.next.unanswered.line]
+      : written.next.id === null ? ['next: none — write the closing patch with task.status, then run run-complete']
+        : [`next: ${written.next.id} (${written.next.title}) — run node-brief for it`];
   return {
     lines: [
       `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
@@ -659,7 +660,7 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
   const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
-  return { text: askText(callOf(picker)), answers: answerLines(picker, noteCall) };
+  return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall }) };
 }
 
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
@@ -977,7 +978,8 @@ function placeholderOf(type) {
 /**
  * `when: <guard> — now <true | false | not yet decidable>`, by `gate-brief`'s
  * rule. A guard that cannot be read because a gate recorded `completed` holds
- * no value for it, with no answer in the gate's summary, is not waiting on
+ * no value for it, with no answer of its current attempt in the gate's summary
+ * (`currentAnswer`), is not waiting on
  * anything: the answer was recorded where nothing reads it, or not at all. The
  * line then names the gate and the write that records its answer, which is
  * what settles the guard.
@@ -988,7 +990,7 @@ function whenLine(when, { byId, recorded, status, inputs, defaults, doc }) {
   const gate = read.unanswered;
   const summaries = isPlainObject(doc?.node_summaries) ? doc.node_summaries : {};
   const summary = typeof gate === 'string' && Object.hasOwn(summaries, gate) && isPlainObject(summaries[gate]) ? summaries[gate] : {};
-  if (typeof gate !== 'string' || gateAnswer(summary.decisions) !== null) return `when: ${when} — now not yet decidable`;
+  if (typeof gate !== 'string' || currentAnswer(summary.decisions) !== null) return `when: ${when} — now not yet decidable`;
   return `when: ${when} — now not yet decidable: ${gate} is recorded completed with no answer, so it holds no value. `
     + `Record its answer through write-state — ${answerPatch(gate)} — and brief this node again`;
 }

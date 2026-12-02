@@ -1020,6 +1020,8 @@ function printNext(next) {
 
 /** The `next:` line itself, as `printNext` prints it. */
 function nextLine(next) {
+  // A step held back by a gate's missing answer: the writer's own line, which names no step as next.
+  if (next.unanswered) return next.unanswered.line;
   return next.stop
     ? `next: none — ${next.stop} was answered with a stop: write the closing patch with task.status stopped and every node not yet run stopped, then run run-complete`
     : next.id === null
@@ -1673,7 +1675,8 @@ function printAsk(flags, result, noteForm) {
  * arguments and nothing else. Under `--note`, a chosen revise's note question
  * (`noteCallOf`): the call with the note each option sends, or — with fewer
  * than two suggestions, which the tool cannot list — the question as words to
- * send. A gate with no option left prints its question as words too
+ * send; either way a `send it:` line gives the `gate-revise` call the note
+ * goes in. A gate with no option left prints its question as words too
  * (`NO_OPTIONS_LINE`). No record is kept: the record is for a host hook that
  * hands the call over, and the host of this profile has none.
  */
@@ -1692,15 +1695,15 @@ async function printRichAsk(flags, result) {
       return EXIT.OK;
     }
     const noteCall = id => `gate-brief ${target} --ask --picker=rich --note=${id}`;
-    const lines = [QUESTION_LINE.claude, ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(result.picker, noteCall)];
+    const lines = [QUESTION_LINE.claude, ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall })];
     return printLined(lines, entryOf(shapes, 'callOf', 'checkpoint.mjs')(result.picker));
   }
   const option = result.picker.options.find(each => each.id === flags.note);
   if (!option?.note_question) return refuseNote(flags, result);
-  const note = entryOf(shapes, 'noteCallOf', 'checkpoint.mjs')(option);
+  const note = entryOf(shapes, 'noteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
   if (note.call) return printLined([NOTE_LINE.call, ...note.lines], note.call);
   const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
-  process.stdout.write(`${NOTE_LINE.text}${yes}\n\n${note.text}\n`);
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
   return EXIT.OK;
 }
 

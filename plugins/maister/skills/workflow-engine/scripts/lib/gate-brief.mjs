@@ -131,7 +131,7 @@ import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './di
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
-import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
@@ -1760,7 +1760,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
   if (entryOf(recorded, node).status !== 'completed') return null;
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   const summary = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node] : {};
-  const answer = gateAnswer(summary.decisions);
+  const answer = currentAnswer(summary.decisions);
   const due = dueNext({ doc, runDir });
   const next = due === null ? ''
     : due.id === null ? ' — next: none — write the closing patch with task.status, then run run-complete'
@@ -3195,6 +3195,34 @@ export function offPathReason({ doc, runDir, id }) {
   if (outstandingHeld(doc).length && guardReadsTask(byId.get(id), nodeKindIn(byId))) return null;
   const guard = evaluate(when, { byId, recorded, status, inputs: inputsOf(doc), defaults: current.defaults });
   return guard.ok && !guard.value ? when : null;
+}
+
+/**
+ * The gate whose missing answer leaves the guard of `id` — the node `dueNext`
+ * names — unreadable, or null. The guard reads a value of a gate recorded
+ * `completed` that holds none (`evaluate`'s `unanswered`), and that gate's
+ * summary holds no answer of the attempt it is on (`currentAnswer`): the
+ * answer was recorded where nothing reads it, or not at all, so whether `id`
+ * runs is not yet known. A gate that holds its answer and still no value, a
+ * guard the skip-guard rule or a held choice asks past, and anything under
+ * drift are the brief's to report, as `offPathReason` leaves them.
+ */
+export function unreadGuard({ doc, runDir, id }) {
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  const current = reread(doc, workflow, runDir);
+  if (current.drift || current.graph === null) return null;
+  const byId = new Map(current.graph.nodes.map(entry => [entry.id, entry]));
+  const when = byId.get(id)?.when;
+  if (typeof when !== 'string') return null;
+  if (skipGuardAsks(byId.get(id), nodeKindIn(byId))) return null;
+  if (outstandingHeld(doc).length && guardReadsTask(byId.get(id), nodeKindIn(byId))) return null;
+  const status = new Map(frozenIds(recorded).map(each => [each, entryOf(recorded, each).status ?? 'pending']));
+  const guard = evaluate(when, { byId, recorded, status, inputs: inputsOf(doc), defaults: current.defaults });
+  if (guard.ok || typeof guard.unanswered !== 'string') return null;
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const summary = Object.hasOwn(summaries, guard.unanswered) && isPlainObject(summaries[guard.unanswered]) ? summaries[guard.unanswered] : {};
+  return currentAnswer(summary.decisions) === null ? guard.unanswered : null;
 }
 
 /**
