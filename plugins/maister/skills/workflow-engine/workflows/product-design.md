@@ -450,10 +450,14 @@ answers when all five of these hold: every `decision_areas` entry has its
 `chosen_approach`; every area's decision is `by: operator`; no risk is `open` or
 `stop`; no decision is `by: run`; and nothing recommends `revise-direction`.
 
-- **All five hold.** Write `recommends: {option: approve-direction, reason}`, the
-  reason one line saying the direction takes the answers unchanged ("The direction
-  takes your answers to the four areas unchanged"), and no `gate_family`: the gate
-  confirms what the person already chose.
+- **All five hold.** Write `recommends: {option: approve-direction, reason}` and no
+  `gate_family`: the gate confirms what the person already chose. The reason is one
+  line saying whose answers the direction is, the person's as they gave them ("The
+  direction takes your answers to the four areas as you gave them"), and it names an
+  approach asked for midway when one of them is one ("…, one of them an approach you
+  asked for midway"). It never says the answers are unchanged or as recommended: how
+  many differ from the recommendation is the checkpoint's own line, counted from the
+  recorded answers, and the two are read side by side.
 - **Any one fails.** The direction adds to what was answered or changes it — an
   area left for the gate, a choice the run made where nobody could be asked, two
   answers still in conflict. Write `gate_family`, the stricter family of the brief's
@@ -466,8 +470,9 @@ alternative the note names for each area it names, recorded as
 `{decision: "<area>: <alternative> — chosen at the direction gate", by: operator}`
 with who answered, and leave the rest open. An approach the note names outside the
 list is read as an option asked for midway. Say again what the gate is asked for,
-from where the areas now stand: `gate_family: null` withdraws a proposal the
-direction no longer needs.
+from where the areas now stand: the reason is written again, never kept from the
+attempt before, and `gate_family: null` withdraws a proposal the direction no
+longer needs.
 
 **Budget.** Re-read the alternatives and re-ask the areas.
 

@@ -814,16 +814,22 @@ test('convergence: its summary names the five conditions, the recommendation the
     /nothing recommends `revise-direction`/,
   ]) assert.match(summary, condition);
   assert.match(summary, /Write `recommends: \{option: approve-direction, reason\}`/);
-  assert.match(summary, /takes the answers unchanged/);
-  assert.match(summary, /and no `gate_family`/);
+  // The reason says whose answers the direction is, and names an approach asked for
+  // midway; whether they match the recommendation is the checkpoint's own count.
+  assert.match(summary, /"The\s+direction takes your answers to the four areas as you gave them"/);
+  assert.match(summary, /"…, one of them an approach you\s+asked for midway"/);
+  assert.match(summary, /It never says the answers are unchanged or as recommended/);
+  assert.doesNotMatch(summary, /areas unchanged/);
+  assert.match(summary, /and no\s+`gate_family`/);
   assert.match(summary, /Write `gate_family`, the stricter family of the brief's\s+`gate families \(direction-approval\):` line/);
   assert.match(summary, /with no such line, write neither key/);
   const rerun = section.slice(section.indexOf('**Re-run.**'), section.indexOf('**Budget.**'));
+  assert.match(rerun, /the reason is written again, never kept from the\s+attempt before/);
   assert.match(rerun, /`gate_family: null` withdraws a proposal/);
 });
 
 test('direction-approval: a direction that only records the answers is recommended with the step\'s reason, and a proposal raises the gate', t => {
-  const reason = 'The direction takes your answers to the two areas unchanged';
+  const reason = 'The direction takes your answers to the two areas as you gave them';
   const recording = {
     summary: 'A signed link that shows free and busy only.',
     decisions: [
