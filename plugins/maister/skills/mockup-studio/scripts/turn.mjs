@@ -963,11 +963,15 @@ function lockFolder(where, { held, unwritable }) {
   }
 }
 
-/** The viewer's data and then its shell, in the folder's root (`LAYOUT.viewer`); the caller holds the lock. */
-function writeViewer(where) {
+/**
+ * The viewer's data and then its shell, in the folder's root (`LAYOUT.viewer`); the caller holds the lock.
+ * `dataLanded` is called between the two, so a caller can say the data was written when the shell's write fails.
+ */
+function writeViewer(where, dataLanded = () => {}) {
   const data = viewerData(where);
   const files = { data: path.join(where.root, LAYOUT.viewer.data), shell: path.join(where.root, LAYOUT.viewer.shell) };
   put(files.data, viewerDataScript(data));
+  dataLanded();
   put(files.shell, fs.readFileSync(SHELL, 'utf8'));
   return { ...files, data_value: data };
 }
@@ -1013,7 +1017,8 @@ function publish(flags, where, subdir, work) {
     }
     landed.push('the flat latest view');
 
-    writeViewer(where);
+    writeViewer(where, () => landed.push('the viewer data'));
+    landed.pop();
     landed.push('the shell and its data');
 
     if (flags.index !== undefined) {

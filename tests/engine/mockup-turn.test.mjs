@@ -765,6 +765,35 @@ test('a publish that fails at the index write says nothing was published, and fi
   assert.deepEqual(readJson(index).versions.map(each => each.version), ['v001', started.json.version]);
 });
 
+test('a publish that fails at the shell\'s write names the viewer data among what landed', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
+  const started = turn(where, 'begin');
+  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  const shell = path.join(where.out, 'index.html');
+  const before = fs.readFileSync(shell, 'utf8');
+  holdTemp(shell);
+  const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
+  assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+  assert.equal(refused.json.code, 'folder-unwritable');
+  assert.match(refused.json.message, /Already landed: the version's files in [^;]+; the index entry, with v002 as latest; the flat latest view; the viewer data\. v002 is published/);
+  assert.doesNotMatch(refused.json.message, /the shell and its data/);
+  // What the message says is what is on disk: the data names the new version, the shell is the one from before.
+  assert.match(fs.readFileSync(path.join(where.out, 'viewer-data.js'), 'utf8'), /"latest": ?"v002"/);
+  assert.equal(fs.readFileSync(shell, 'utf8'), before);
+
+  // A later write that fails lists the two as one, as before.
+  fs.rmSync(path.join(where.out, '.index.html.tmp'));
+  const next = turn(where, 'begin');
+  writeTurn(next.json.version_dir, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
+  const record = path.join(where.task, 'record.json');
+  holdTemp(record);
+  const late = turn(where, 'finish', [`--version=${next.json.version}`, `--record=${record}`]);
+  assert.equal(late.json.code, 'folder-unwritable', late.stdout + late.stderr);
+  assert.match(late.json.message, /the flat latest view; the shell and its data\. v003 is published/);
+  assert.doesNotMatch(late.json.message, /the viewer data/);
+});
+
 test('a --preview whose write fails is folder-unwritable, with nothing published and the input kept', t => {
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
