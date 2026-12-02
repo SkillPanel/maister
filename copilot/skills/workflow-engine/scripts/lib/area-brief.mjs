@@ -100,7 +100,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { reread } from './gate-brief.mjs';
 import { formOf as pickerForm } from './checkpoint.mjs';
 import {
-  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, ordered, relativePath,
+  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, sketchFolder,
 } from './decision-areas.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
 import { policyWorkflowOf, projectRootOf } from './state.mjs';
@@ -117,9 +117,6 @@ const TEMP_CODES = { unwritable: 'decision-areas-unwritable', tempExists: 'decis
 
 /** Every miss before a path is known. */
 const NOT_DECLARED = `${WARNING.missing}:not-declared`;
-
-/** A version's folder, as the mockup turn names it; `latest` is read from a file, so it is checked before it joins a path. */
-const VERSION = /^v\d+$/;
 
 /**
  * The question tool's call for an area, for `area-brief --ask`: the verb loads
@@ -236,66 +233,13 @@ function sketched(sketches, asked, runDir) {
   if (sketches === undefined) return { found, warnings };
   const literal = typeof sketches === 'string' && sketches !== '' && !sketches.includes('${') && relativePath(sketches);
   if (!literal) warnings.push(`area-sketches-invalid:${sketches}`);
-  const folder = literal ? sketchFolder(sketches, runDir) : null;
+  const folder = literal ? sketchFolder(path.join(runDir, ...sketches.split('/')), projectRootOf(runDir)) : null;
   for (const area of asked) {
     const pages = folder && area.visual === true ? folder.pagesOf(area) : [];
     if (folder && area.visual === true && !pages.length) warnings.push(`area-sketches-missing:${sketches}:${area.id}`);
     found.set(area.id, { pages, gallery: pages.length ? folder.gallery : null });
   }
   return { found, warnings };
-}
-
-/**
- * What a mockup folder holds, each path as it opens from the repository root:
- * `pagesOf(area)` the `{option, title, path, section?}` of each alternative's
- * sketch, in picker order — its HTML page, else the flat ASCII document with
- * the sketch's anchor as `section` — and `gallery` the latest version's gallery
- * page, or null. Anything that cannot be read counts as not there.
- */
-function sketchFolder(sketches, runDir) {
-  const dir = path.join(runDir, ...sketches.split('/'));
-  const root = projectRootOf(runDir);
-  const shown = file => path.relative(root, file).split(path.sep).join('/');
-  const flat = path.join(dir, 'ascii-mockups.md');
-  const ascii = readOr(flat, '');
-  return {
-    gallery: galleryOf(dir, shown),
-    pagesOf: area => ordered(area).flatMap(alternative => {
-      const slug = `${area.id}-${alternative.id}`;
-      const page = path.join(dir, `${slug}.html`);
-      if (isFile(page)) return [{ option: alternative.id, title: alternative.title, path: shown(page) }];
-      return ascii.includes(`<a id="${slug}"></a>`) ? [{ option: alternative.id, title: alternative.title, path: shown(flat), section: slug }] : [];
-    }),
-  };
-}
-
-/** The gallery of the version `versions/index.json` calls latest, only when that page exists. */
-function galleryOf(dir, shown) {
-  let latest;
-  try {
-    ({ latest } = JSON.parse(readOr(path.join(dir, 'versions', 'index.json'), 'null')) ?? {});
-  } catch {
-    return null;
-  }
-  if (typeof latest !== 'string' || !VERSION.test(latest)) return null;
-  const page = path.join(dir, 'versions', latest, 'index.html');
-  return isFile(page) ? shown(page) : null;
-}
-
-function readOr(file, otherwise) {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return otherwise;
-  }
-}
-
-function isFile(file) {
-  try {
-    return fs.statSync(file).isFile();
-  } catch {
-    return false;
-  }
 }
 
 /**

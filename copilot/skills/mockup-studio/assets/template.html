@@ -46,6 +46,11 @@
     .nav-screen:hover { background: #ddd; }
     .nav-screen.active { background: #333; color: #fff; }
 
+    /* A page opened at its container, <slug>.html#mockup-container, shows the screen alone.
+       A rule and no script, so it holds in a frame where no script runs. */
+    body:has(#mockup-container:target) > header,
+    body:has(#mockup-container:target) > .screen-nav { display: none; }
+
     /* Mockup content: the viewer's container only, never a screen's own <main>.
        It draws nothing around a screen, so the screen fills the page at the app's own width and background.
        Each value is stated because the container is a <main> too: a screen's own main rule would else reach it. */
@@ -62,6 +67,8 @@
       min-height: 300px;
       position: relative;
     }
+    /* A screen's phone version is drawn at a phone's width, centred, however wide the window. */
+    body.phone > #mockup-container { width: 390px; max-width: 100%; margin: 0 auto; }
     /* A bare fragment has no frame of its own: only it keeps off the page's edge. */
     #mockup-content:not(:has(header, main)) { padding: 1.5rem; }
     .annotation-tooltip {
@@ -110,7 +117,7 @@
     #annotation-toggle.active { background: #333; color: #fff; border-color: #333; }
   </style>
 </head>
-<body>
+<body{{BODY}}>
   <header>
     <h1>{{TITLE}}</h1>
     <div>

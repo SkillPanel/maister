@@ -54,7 +54,11 @@
  * joins the question, its why or a label: those are read by a person who may
  * not be at a terminal.
  *
- * Pure apart from the reads in `loadAreas`: no stdio, no writes, and warnings
+ * `sketchFolder` is the one reader of a mockup folder's sketches: the area
+ * brief finds each alternative's page through it, and a gate that closes the
+ * asking step finds the chosen ones.
+ *
+ * Pure apart from the reads in `loadAreas` and `sketchFolder`: no stdio, no writes, and warnings
  * are returned, never printed. `node:` builtins and engine libs only, Node >= 20.
  */
 
@@ -383,6 +387,70 @@ function line(value, at) {
 function slug(value, at) {
   text(value, at);
   if (!SLUG.test(value)) throw new Fault(FAULT.badId, at);
+}
+
+// ---------------------------------------------------------------------------
+// the sketches
+// ---------------------------------------------------------------------------
+
+/** A version's folder, as the mockup turn names it; `latest` is read from a file, so it is checked before it joins a path. */
+const VERSION = /^v\d+$/;
+
+/**
+ * What the mockup folder `dir` (absolute) holds, each path as it opens from
+ * the repository `root`: `pageOf(slug)` the `{path, section?}` of the sketch
+ * drawn under that slug — its HTML page, else the flat ASCII document with the
+ * sketch's anchor as `section` — or null; `pagesOf(area)` the `{option, title,
+ * path, section?}` of each alternative's sketch, in picker order, its slug
+ * `<area id>-<alternative id>`; and `gallery` the latest version's gallery
+ * page, or null. Anything that cannot be read counts as not there.
+ */
+export function sketchFolder(dir, root) {
+  const shown = file => path.relative(root, file).split(path.sep).join('/');
+  const flat = path.join(dir, 'ascii-mockups.md');
+  const ascii = readOr(flat, '');
+  const pageOf = slug => {
+    const page = path.join(dir, `${slug}.html`);
+    if (isFile(page)) return { path: shown(page) };
+    return ascii.includes(`<a id="${slug}"></a>`) ? { path: shown(flat), section: slug } : null;
+  };
+  return {
+    gallery: galleryOf(dir, shown),
+    pageOf,
+    pagesOf: area => ordered(area).flatMap(alternative => {
+      const page = pageOf(`${area.id}-${alternative.id}`);
+      return page ? [{ option: alternative.id, title: alternative.title, ...page }] : [];
+    }),
+  };
+}
+
+/** The gallery of the version `versions/index.json` calls latest, only when that page exists. */
+function galleryOf(dir, shown) {
+  let latest;
+  try {
+    ({ latest } = JSON.parse(readOr(path.join(dir, 'versions', 'index.json'), 'null')) ?? {});
+  } catch {
+    return null;
+  }
+  if (typeof latest !== 'string' || !VERSION.test(latest)) return null;
+  const page = path.join(dir, 'versions', latest, 'index.html');
+  return isFile(page) ? shown(page) : null;
+}
+
+function readOr(file, otherwise) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return otherwise;
+  }
+}
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,7 @@
 # checks at `verification-approval`. That gate has two continues, one per way
 # on, each setting the value the stretch's guard reads, so the operator approves
 # the work and decides the optional step in one question and the step itself
-# asks nothing. The node the gate closes says which continue it recommends and
+# asks nothing. Beside them it offers a way back: fix what is still open first. The node the gate closes says which continue it recommends and
 # why; the gate brief walks each continue on its own answer and names where it
 # leads.
 #
@@ -35,7 +35,8 @@
 # review loop of its own — the gap analysis, the mockups, the specification (at
 # its approval, after its audit, so a revise runs the audit again) and the plan —
 # can send the run back to re-run that node with the operator's note.
-# Verification keeps its in-node fix loop instead.
+# Verification keeps its in-node fix loop, and its gate can send the run back
+# into it: the note names what to fix, and the change is verified again.
 #
 # The plan has two gates, and exactly one of them is asked: the `publish`
 # input picks which. `planning-approval` is the plain approval;
@@ -46,7 +47,9 @@
 # the question. Both guards read an input, a choice made when the run
 # started, so the gate not chosen is skipped. The two stand in line, the
 # publishing one after the plain one, so the chain stays linear and the walk
-# from either gate passes the other.
+# from either gate passes the other. A run given a `part` — one part of a
+# larger delivery — is asked the publishing gate's part ask instead, which
+# names the part whose plan and branch it is.
 #
 # The failing test written first has no approval of its own once it passes: the
 # red-to-green evidence rides in the passing-test node's headline, which the
@@ -96,6 +99,9 @@ inputs:
   # Whether approving the plan also publishes: the run pushes its own branch
   # and opens one pull request from it when it finishes. Off unless asked for.
   publish: {type: bool, required: false, default: false}
+  # The name of the part this run builds, as a person knows it, when the run
+  # is one part of a larger delivery. The publishing plan gate then names it.
+  part: {type: string, required: false}
 
 # What a run exposes by name to whoever reads its outputs. Every entry names an
 # output some node already declares, so a key that stops resolving fails
@@ -203,6 +209,7 @@ display:
     verification-approval:
       continue-to-browser-checks: "Continue to the browser checks"
       continue-past-verification: "Continue without browser checks"
+      fix-findings: "Fix the findings first"
       stop-development: "Stop here"
     e2e-approval:
       continue-past-e2e: "Continue"
@@ -221,6 +228,8 @@ display:
     verification-approval:    "Verification"
     e2e-approval:             "Browser"
     docs-approval:            "User docs"
+  part_asks:
+    planning-approval-publish: "${inputs.part}'s plan is ready. Build it and push ${inputs.part}'s branch?"
 
 # The markdown artifacts that owe an HTML companion beside them, per node.
 # Read beside the graph, not part of it: the block moves no graph hash.
@@ -527,6 +536,8 @@ nodes:
       # state option `e2e_enabled` is the gap analysis's seed, not this value.
       continue-to-browser-checks: {effect: continue, sets: {browser_tests_enabled: true}}
       continue-past-verification: {effect: continue, sets: {browser_tests_enabled: false}}
+      # Back into the fix loop: the note names what to fix before going on.
+      fix-findings: {effect: revise, reruns: verification}
       stop-development: stop
 
   e2e-verification:

@@ -157,6 +157,7 @@ export function readScreens(versionDir, format) {
     if (screen.behaviour) out.behaviour = screen.behaviour;
     if (screen.existing) out.existing = screen.existing;
     if (screen.base) out.base = screen.base;
+    if (screen.phone) out.phone = screen.phone;
     return out;
   });
   return { manifest, screens };

@@ -127,14 +127,14 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
-import { displayOf, headerOf, humanize, labelOf, titleOf } from './display.mjs';
-import { SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
-import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskText } from './items.mjs';
+import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
-import { areasProducer } from './decision-areas.mjs';
+import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
 import { ROUNDS_MAX, addressed, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
@@ -145,7 +145,7 @@ import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
-import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
 const NEWER_FORMAT = 'newer-format';
@@ -1008,6 +1008,11 @@ function reviewLine(doc, runDir, ids, byId) {
  * declared output folders are named once, by that folder, with `folder: true`:
  * a step that drew four screens beside a specification otherwise lost two of
  * them to the cap, and every one of them is what the operator is asked about.
+ *
+ * A gate that closes a step which asked decision areas with sketches names the
+ * sketches chosen (`chosenSketches`), never the folder they were drawn in: the
+ * folder and its gallery give way, and one entry per chosen page follows the
+ * documents, outside the cap, labelled with its area and alternative.
  */
 function reviewFiles(doc, runDir, ids, byId) {
   const isFile = file => {
@@ -1069,7 +1074,10 @@ function reviewFiles(doc, runDir, ids, byId) {
   // A folder holding a file named on its own gives way to that file; the
   // folding below names the folder again when its files outnumber the list.
   const inside = (folder, file) => file.startsWith(`${folder}${path.sep}`);
-  const named = files.filter(each => !each.folder || !files.some(other => !other.folder && inside(each.file, other.file)));
+  // The sketch folder gives way to the sketches chosen from it.
+  const chosen = chosenSketches(doc, runDir, ids, byId);
+  const documents = chosen === null ? files : files.filter(each => each.file !== chosen.folder && !inside(chosen.folder, each.file));
+  const named = documents.filter(each => !each.folder || !documents.some(other => !other.folder && inside(each.file, other.file)));
   // A folder left holding one document is that document, as a file alone in
   // its folder stays itself in the folding below; two folders holding the
   // same one name it once.
@@ -1085,10 +1093,96 @@ function reviewFiles(doc, runDir, ids, byId) {
   // page only when it is what the phase produced, so a closing write that sent
   // no roles still names its report.
   const rank = file => REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other;
-  return listed.map((file, index) => ({ file, index }))
+  const capped = listed.map((file, index) => ({ file, index }))
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .slice(0, REVIEW_MAX)
     .map(({ file: { id: _id, ...file } }) => file);
+  return chosen === null ? capped : [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
+}
+
+/** Between the names of the sketches one ASCII document holds, in its label. */
+const SKETCH_JOIN = '; ';
+
+/**
+ * The sketches a gate asks about when a step it closes asked decision areas
+ * with sketches — a step whose `with:` names a producer's `decision_areas` and
+ * a literal `sketches` folder — as `{folder, entries}`, or null. `folder` is
+ * that folder, absolute; `entries` are review entries, one per page, in the
+ * areas' order, each labelled `<area>: <alternative>`:
+ *
+ * - an area with a choice (`chosen_approach` on the step's `decision_areas`,
+ *   read by `recordedAreas`, the area matched by id or name, the alternative
+ *   by id or title) names that alternative's sketch;
+ * - a choice outside the area's list is an approach asked for midway: the
+ *   page drawn for it, found by the slug the run's context block records under
+ *   `midway_options`, the latest one drawn for the area;
+ * - an area with no choice yet keeps every sketch of it: the choice is still
+ *   to make at this gate.
+ *
+ * Sketches in the flat ASCII document share one entry, its label their names.
+ * Null — the review list then stays as the files registered — when the areas
+ * file does not load, the step recorded no `decision_areas`, or no such page
+ * is on disk.
+ */
+function chosenSketches(doc, runDir, ids, byId) {
+  const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+  for (const id of ids) {
+    const asking = byId.get(id);
+    const producer = areasProducer(asking);
+    const sketches = asking?.with?.sketches;
+    if (!producer || typeof sketches !== 'string' || sketches.includes('${') || !relativePath(sketches)) continue;
+    const declared = byId.get(producer)?.outputs?.artifacts;
+    const areasFile = isPlainObject(declared) ? declared.decision_areas : undefined;
+    if (typeof areasFile !== 'string' || areasFile.includes('${') || !relativePath(areasFile)) continue;
+    const recorded = recordedAreas(doc, id);
+    if (!recorded.length) continue;
+    const sources = Object.entries(declared).filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string').map(([, value]) => value.split(/[\\/]/).join('/'));
+    const { areas } = loadAreas({ file: path.join(runDir, ...areasFile.split(/[\\/]/)), taskDir: runDir, sources });
+    if (!areas) continue;
+
+    const folder = path.join(runDir, ...sketches.split('/'));
+    const root = projectRootOf(runDir);
+    const held = sketchFolder(folder, root);
+    const midway = CONTEXT_BLOCKS.flatMap(block => (isPlainObject(doc[block]) && Array.isArray(doc[block].midway_options) ? doc[block].midway_options : []))
+      .filter(each => isPlainObject(each) && typeof each.slug === 'string');
+    const pages = [];
+    for (const area of areas) {
+      const entry = recorded.find(each => same(each.area, area.id) || same(each.area, area.area));
+      const chosen = typeof entry?.chosen_approach === 'string' && entry.chosen_approach.trim() !== '' ? entry.chosen_approach.trim() : null;
+      const drawn = held.pagesOf(area).map(page => ({ ...page, label: `${area.area}: ${page.title}` }));
+      const alternative = chosen === null ? null : area.alternatives.find(each => same(each.id, chosen) || same(each.title, chosen)) ?? null;
+      // No choice yet: the area's sketches are what the person still chooses between.
+      if (chosen === null) pages.push(...drawn);
+      else if (alternative !== null) pages.push(...drawn.filter(page => page.option === alternative.id));
+      else {
+        const page = midway.filter(each => same(each.area, area.id) || same(each.area, area.area) || each.slug.startsWith(`${area.id}-`))
+          .map(each => held.pageOf(each.slug)).filter(Boolean).at(-1);
+        if (page) pages.push({ ...page, label: `${area.area}: ${chosen}` });
+      }
+    }
+    if (!pages.length) continue;
+    const entries = [];
+    for (const page of pages) {
+      const file = path.resolve(root, page.path);
+      const shared = entries.find(each => each.file === file);
+      if (shared) shared.label = `${shared.label}${SKETCH_JOIN}${page.label}`;
+      else entries.push({ file, html: null, label: page.label, role: 'review' });
+    }
+    return { folder, entries };
+  }
+  return null;
+}
+
+/**
+ * The `decision_areas` the step `id` recorded, a list of maps, empty with
+ * none: from its summary, where a step records them, else from its node
+ * entry, where a run whose guide named that place holds them.
+ */
+function recordedAreas(doc, id) {
+  const held = from => (isPlainObject(from) && Object.hasOwn(from, id) && isPlainObject(from[id]) && Array.isArray(from[id].decision_areas)
+    ? from[id].decision_areas.filter(isPlainObject) : []);
+  const summarised = held(doc.node_summaries);
+  return summarised.length ? summarised : held(doc.workflow?.nodes);
 }
 
 /**
@@ -1250,7 +1344,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
       work,
       history: `${revisedSoFar(revision)}${earlier}`,
       description: `Re-run ${names} with your note, then ask again.${revisedSoFar(revision)}${earlier}`,
-      suggestions: suggestionsFor(sources, [...work].reverse()),
+      suggestions: suggestionsFor(sources, [...work].reverse(), Object.keys(targets).filter(other => other !== id)),
     };
   });
   return { revision, spent: revision > REVISION_CEILING, options: revise };
@@ -1690,7 +1784,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
-function suggestionsFor(sources, stretch) {
+function suggestionsFor(sources, stretch, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
@@ -1706,6 +1800,8 @@ function suggestionsFor(sources, stretch) {
   // follow-up is for later, and neither is what a revise is for.
   const risks = entries.flatMap(entry => entry.risks.map(riskOf).filter(Boolean));
   for (const risk of [...risks.filter(each => each.tag === 'stop'), ...risks.filter(each => each.tag === 'open')]) {
+    // An item that names another revise of this gate is that one's to offer.
+    if (risk.option && others.includes(risk.option)) continue;
     const keys = [`risk:${key(risk.risk)}`, ...(risk.change ? [`change:${key(risk.change)}`] : [])];
     if (keys.some(each => seen.has(each))) continue;
     for (const each of keys) seen.add(each);
@@ -1713,7 +1809,9 @@ function suggestionsFor(sources, stretch) {
     // A risk written with the change it needs carries its own fix; without
     // one, the note says what the rerun does with it rather than a bare
     // "Resolve:" the user cannot act on.
-    if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
+    // An item that carries the note its option would send is offered by it.
+    if (risk.note) add(short, risk.change ?? risk.note, risk.note);
+    else if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
     else add(short, 'Address it in the re-run', `Address this in the re-run: ${risk.risk}`);
   }
   return found.slice(0, SUGGESTIONS_MAX);
@@ -1839,13 +1937,18 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
 
   const reviewed = reviewFiles(doc, runDir, ids, byId);
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
+  // A subject that is the folder the chosen sketches came from is not named:
+  // the review list names what is asked about, and the folder holds the rest too.
+  const sketched = chosenSketches(doc, runDir, ids, byId);
+  const declaredSubject = subjectOf({ ids, byId, runDir });
+  const subject = declaredSubject !== null && sketched !== null && path.resolve(runDir, declaredSubject.path) === sketched.folder ? null : declaredSubject;
   const review = reviewed.map(each => ({ path: `${relative(each.file)}${each.folder ? '/' : ''}`, label: each.label, html: each.html ? relative(each.html) : null, role: each.role }));
 
   // Fixed, decided and open: the fixes in the order they were made, the rest
   // grouped by who settled them and by what they are.
   const fixes = [];
   const decisions = { run: [], audit: [], default: [], operator: { count: 0, actors: {}, not_recommended: [] } };
-  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [] };
+  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
   const seen = new Set();
   const once = (kind, text) => {
     const key = `${kind}:${itemKey(text)}`;
@@ -1910,7 +2013,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     for (const item of entry.risks) {
       const risk = riskOf(item);
       if (!risk || !once('risk', risk.risk)) continue;
-      risks[risk.tag].push(compact({ risk: risk.risk, change: risk.change ?? undefined, node: entry.id }));
+      risks[risk.tag].push(compact({
+        risk: risk.risk,
+        change: risk.change ?? undefined,
+        node: entry.id,
+        ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
+        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note } : {}),
+      }));
     }
   }
   if (!decisions.operator.count) delete decisions.operator.actors;
@@ -1986,6 +2095,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     }];
   });
   listed.sort((a, b) => (EFFECT_ORDER[a.effect] ?? 2) - (EFFECT_ORDER[b.effect] ?? 2));
+  // An open item names the option that settles it only while this gate offers it.
+  for (const item of risks.open) {
+    if (item.option !== undefined && !listed.some(option => option.id === item.option)) delete item.option;
+  }
 
   const stopping = risks.stop.length > 0 && listed.some(option => option.recommended && option.effect === 'stop');
   let reason = null;
@@ -2014,11 +2127,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     kind: CHECKPOINT_KIND.gate,
     node,
     header: headerOf(display, node, closing.id),
-    ask: gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
+    // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
+    ask: partAskOf(display, node, inputsOf(doc).part)
+      ?? gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,
-    ...subjectKey(subjectOf({ ids, byId, runDir })),
+    ...subjectKey(subject),
     review,
     closed: closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     fixes,
@@ -2065,7 +2180,8 @@ function classOf(item) {
 
 /**
  * What the autonomy policy says of this gate: its `triage` (null when the
- * policy does not class it), the `approves` entries — one `{node, ref, class,
+ * policy does not class it), read with the family a step it closes proposed
+ * for it (`gateTriage`), the `approves` entries — one `{node, ref, class,
  * floor?}` per value key a continue sets, classed as the policy classes the
  * value or else as it classes the gate, in the options' order, each key once
  * — whether the policy is the one the run
@@ -2076,7 +2192,7 @@ function policyReading(doc, workflowName, node, options) {
   const { policy, hash, warnings } = loadPolicy();
   const recorded = isPlainObject(doc.orchestrator) ? doc.orchestrator.policy_hash : undefined;
   const ask = { policy, workflow: workflowName, id: node };
-  const gate = triageFor({ ...ask, kind: 'gate' });
+  const { triage: gate } = gateTriage({ doc, policy, workflow: workflowName, gate: node });
   const approves = [];
   const seen = new Set();
   for (const [, option] of continuesOf(options)) {
@@ -2398,13 +2514,15 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const sorted = ids => [...ids].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const skipped = id => (entryOf(recorded, id).status === 'skipped'
     ? { id, summary: SKIPPED, fixes: [], decisions: [], risks: [], skipped: true } : null);
-  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean);
+  // A `later` item stands only while its step is still to run.
+  const due = entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) });
+  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean).map(due);
   const lead = closing.find(entry => !entry.skipped) ?? (skippedLeads ? closing[0] : undefined);
   if (!lead) return null;
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
-  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(answered)];
+  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)];
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -2431,6 +2549,20 @@ function distinct(items, textOf = item => itemText(item, true)) {
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * A `later` risk as the gate reads it: itself while the step it names is still
+ * to run, and `open` once that step has finished or been skipped — or is no
+ * step of the run — since nothing settled it and nothing will.
+ */
+function laterWhileAhead(item, recorded) {
+  if (!isPlainObject(item) || item.tag !== 'later') return item;
+  const step = riskOf(item)?.step;
+  const status = step !== undefined && Object.hasOwn(recorded, step) ? entryOf(recorded, step).status ?? 'pending' : null;
+  if (status !== null && status !== 'completed' && status !== 'skipped') return item;
+  const { step: _step, ...rest } = item;
+  return { ...rest, tag: 'open' };
 }
 
 /**
@@ -3373,7 +3505,7 @@ const DRIVEN = {
   held: entry => `${entry.class ? `${classWords(entry.class)}: ` : ''}${entry.question_id} → ${entry.decision}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
   risk: item => {
     const risk = riskOf(item);
-    return risk ? `${risk.tag}: ${riskText(risk)}` : '';
+    return risk ? `${riskTagText(risk)}: ${riskText(risk)}` : '';
   },
   fix: item => {
     const fix = fixOf(item);
@@ -3392,7 +3524,12 @@ const READABLE = {
     return kind ? `${text} (${classWords(kind)})` : text;
   },
   held: entry => `${entry.question ? `${entry.question}: ` : ''}${entry.decision}${entry.class ? ` (${classWords(entry.class)})` : ''}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
-  risk: headlineOf,
+  // A later item says so, or it would read as one waiting on the person.
+  risk: item => {
+    const text = headlineOf(item);
+    const risk = text === '' ? null : riskOf(item);
+    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : text;
+  },
   fix: item => {
     const fix = fixOf(item);
     return fix ? headline(fixText(fix)) : '';

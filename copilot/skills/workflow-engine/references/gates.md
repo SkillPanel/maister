@@ -55,7 +55,8 @@ Send the answer only**: never compose provenance stamps, triage, settlement or a
   - An answer without `on_behalf_of` is recorded as it always was.
 - **Triage**, under a policy that classifies the gate (`references/writing-state.md` § *What
   the freeze write adds*) and whose hash is the run's recorded `policy_hash`: the writer adds
-  `triage` to the answer item, and right after it one settlement item per value the chosen
+  `triage` to the answer item, read with the family a step the gate closes proposed for it
+  (`gate_family`, below), and right after it one settlement item per value the chosen
   continue `sets`; the gate's answer is still its last decision with an `option`.
 - **Approvals.** A continue at a gate — or at `held-approval` — while choices are held for
   approval (`references/in-node-questions.md` § *When the policy classes a question*) approves
@@ -87,7 +88,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
     all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
     given: list(null) returns all"}`. How a risk and its change read is
-    `references/node-summaries.md` § *In the reader's words*.
+    `references/node-summaries.md` § *In the reader's words*, and how an `open` one names the
+    option that settles it and the note to send is its § *What a risk is*.
   - **`artifacts`** name each `path` and `html` relative to the task directory, the way the
     dashboard beside them links it: `outputs/research-report.md`. The `writes:` line prints a declared
     path repository-relative, for the delegate; drop the task path before listing it. Each may
@@ -111,8 +113,19 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
+  - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
+    that gate decides more than the node settled. A gate that only confirms answers a person
+    already gave reads as the policy's own family for it, and the key is left out; one whose
+    continue adopts, adds or changes something is proposed the stricter family whose description
+    fits. The families a proposal can take are on the brief's `gate families (<gate>):` line,
+    under the `feeds:` line: with no such line there is nothing to propose. A proposal only
+    raises the gate, by the rule a question's family follows (`references/in-node-questions.md`
+    § *When the policy classes a question*); `null` withdraws one an earlier write made. The
+    gate's request and its recorded answer then carry the family applied in `triage`, and
+    `proposed` beside it whenever a step proposed one.
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
-    risk with the fix as its `change`; an item left for later a `followup` risk; an accepted one a
+    risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
+    option as its `option` and the fix to ask for as its `note`; an item left for later a `followup` risk; an accepted one a
     `tradeoff` risk; a spent budget with a critical issue still open a `stop` risk, which makes
     Stop the gate's recommended answer. Each done-when line of the task — its acceptance criteria
     or "done when" lines — that the verification could not confirm with evidence (a passing test,
@@ -120,9 +133,11 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     line>"), and the node's `recommends` is `{option: null, reason}` naming how many.
 
   Items written as strings are still read (`open:`, `tradeoff:`, `followup:`, `left for later:`,
-  `recommend stop:` prefixes; untagged reads as `open`); write new items typed. The writer
+  `recommend stop:` prefixes; untagged reads as `open`); write new items typed, which is the only
+  way to write a `later` one (`references/node-summaries.md` § *What a risk is*). The writer
   refuses an unknown `by`, tag or role, a fix naming neither its finding nor its change, or a
   `recommends` that is not a continue or a revise of a gate waiting on this node, or null, or lacks a one-line reason,
+  or a `gate_family` that is not a family's name or sits on a node no gate closes,
   with `state-summary-item-invalid`. The engine's `feeds a checkpoint` convention names what
   belongs in each field, and the node's *Summary* part adds what is its own.
 - **Every answer the user gives inside a node is recorded** on that node's summary, one
@@ -266,7 +281,7 @@ truncated}` — `subject` present only when the gate approves a known output, `h
 choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
-`risks` by tag, and each option carrying its `consequence` (a continue that sets gate values
+`risks` by tag (a `later` item with the `step` that settles it and its `step_title`, an `open` one with the `option` and `note` it named), and each option carrying its `consequence` (a continue that sets gate values
 also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`, a stop its
 `keeps` and `not_run`).
 
@@ -278,6 +293,17 @@ node declares with a literal path on disk is the subject. `path` is run-relative
 `review` uses, a folder ending in `/`. A reader leads with it, and meets an unknown kind with a
 link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
+
+**A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
+`review` list, and so the request's `context.artifacts` and every `Review:` line, holds one
+entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the
+three-file cap: the alternative the step's `decision_areas` records for the area, the page drawn
+for an approach asked for midway, and every sketch of an area with no choice yet, since that
+choice is still to make. The areas are read from the step's summary, or from its node entry when
+a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
+drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
+holds the sketches nobody chose too. When the areas file does not load, the step recorded no
+areas or no such page is on disk, the list and the subject stay as the steps registered them.
 
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
 options[{id, label, description, recommended, preview}], details, more_details, errors,
@@ -314,7 +340,8 @@ needed for that: it is asked in session.
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
 disk, logs left out, at most ten, the checkpoint carrying the same list; absent when there is
 none — and ending with `triage` when the applied
-policy classes the gate and its hash is the run's `policy_hash`, each revise suggestion as
+policy classes the gate and its hash is the run's `policy_hash` (its `family` the one applied,
+its `proposed` the one a closing step's `gate_family` named), each revise suggestion as
 `{label, note, recommended}`; with `--reask=<revise option>` its question opens with a sentence
 saying that option needs a note, every option still offered — the request a driven revise that
 came without its note is asked again with (*Revising at a gate*), never beside `--patch-file`.

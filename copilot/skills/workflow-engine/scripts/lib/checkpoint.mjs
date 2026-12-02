@@ -745,9 +745,15 @@ export function moreDetails(checkpoint) {
     blocks.push(['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${each.answer ?? each.decision}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
   }
   const risks = checkpoint.risks ?? {};
-  const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}`;
+  // An open item that names the option settling it says so by the option's label.
+  const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
+  const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
   const open = openRisks(checkpoint);
   if (open.length) blocks.push(['**Open**', ...open.map(riskLine)].join('\n'));
+  // Nothing to answer here: each names the step of this run that settles it.
+  if (risks.later?.length) {
+    blocks.push(['**Handled by a later step**', ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
+  }
   if (risks.tradeoff?.length) blocks.push(['**Trade-offs accepted**', ...risks.tradeoff.map(riskLine)].join('\n'));
   if (risks.followup?.length) blocks.push(['**Follow-ups**', ...risks.followup.map(riskLine)].join('\n'));
   if (risks.resolved?.length) blocks.push(['**Settled**', ...risks.resolved.map(riskLine)].join('\n'));

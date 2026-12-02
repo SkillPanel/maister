@@ -157,7 +157,9 @@ driver say who answers a choice and who approves a checkpoint; none of them make
 fact. A step settles no more under one ceiling than under another, and reads no ceiling as
 approval already given. What a ceiling lets the run settle, the classing writer settles from
 the set the step sends it (*When the policy classes a question*), never the step with a
-`by: run` item of its own.
+`by: run` item of its own. None of them makes a fact a question either: the step sorts before it
+builds the set, in every run, and what the sort settles is recorded with what settles it and is
+never sent for classing. Only a choice is sent, and the policy classes that.
 
 **A recommendation never drops or narrows what was asked for.** The task states what done means
 — its description, its acceptance criteria or "done when" lines, the research question — and the
@@ -741,6 +743,13 @@ first family, a choice's wording or a triage each leave the first family in plac
 naming the cause. A `raise` counts with or without a lowering: it lifts any class below consult
 to consult (`raised_by: reader`), so a verdict the reader gave unasked is never ignored. An
 `agree` with nothing to lower changes nothing, and a note says so — except on a clarification.
+
+**A step proposes for the gate that closes it by the same rule.** Its summary's `gate_family`
+names a family for that gate, from the `gate families (<gate>):` line the brief prints under the
+`feeds:` line. A gate has no reader, so it is never lowered: the writer takes a listed proposal
+at least as strict as the row's first family, and any other leaves the first in place, with a
+note on the write that sent it. When a step proposes one is `references/gates.md` § *Before
+every gate — the gate brief*.
 
 **A clarification is settled as a fact only with the reader's agreement.** A question-set line
 marks its id as one with the word `clarification` ahead of it —

@@ -55,6 +55,9 @@ export const SOURCE_KINDS = ['theme', 'tokens', 'lockfile', 'shell', 'i18n', 'sc
 export const VERSION_PATTERN = '^v\\d{3,}$';
 export const SLUG_PATTERN = '^[a-z0-9]+(-[a-z0-9]+)*$';
 
+/** The width, in CSS pixels, a screen's phone version is drawn at and framed to. */
+export const PHONE_WIDTH = 390;
+
 const text = { type: 'string', required: true };
 const optionalText = { type: 'string', required: false };
 const nullableText = { type: 'string|null', required: true };
@@ -201,7 +204,9 @@ export const VERSIONS_INDEX_KEYS = {
  * One screen of a version's manifest. `existing` names the product's screen it
  * changes, and `base` the grounding pack's reference it was built from, whose
  * page the version keeps at `base/<base>.html`; a screen with `existing` and
- * no `base` was drawn without the current screen.
+ * no `base` was drawn without the current screen. `phone` names the screen's
+ * phone version: the slug of another screen of the same version, drawn at
+ * `PHONE_WIDTH`. A screen without it has no phone design.
  */
 const MANIFEST_SCREEN = {
   slug: text,
@@ -211,6 +216,7 @@ const MANIFEST_SCREEN = {
   behaviour: strings(false),
   existing: optionalText,
   base: optionalText,
+  phone: optionalText,
 };
 
 /** One section of a written version: its slug, its heading, how many items it holds and how many carry each mark. */
@@ -295,13 +301,15 @@ export const GROUNDING_KEYS = {
 /**
  * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
  * A screen that changes a screen the product has names it in `existing` and
- * the reference it started from in `base`; a new screen carries neither.
+ * the reference it started from in `base`; a new screen carries neither. A
+ * screen with a phone version names that screen's slug in `phone`.
  */
 const TURN_SCREEN = {
   slug: optionalText,
   title: text,
   existing: optionalText,
   base: optionalText,
+  phone: optionalText,
   html: optionalText,
   css: optionalText,
   annotations: { type: 'array', required: false },

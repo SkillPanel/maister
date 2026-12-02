@@ -52,6 +52,7 @@ Your prompt carries:
 | `findings_file` | Where a decision's findings go: `verification/verification-findings.json`, or `verification/issue-resolution-findings.json` |
 | `work_log` | `true` when each fix is also logged in `implementation/work-log.md` |
 | `hold` | Finding categories you never fix (migration: `data-integrity`) |
+| `note` | The person's note from the gate after this node, when they sent the run back to fix something first; absent otherwise |
 
 Every state write follows the engine's invocation contract
 (`<plugin root>/skills/workflow-engine/SKILL.md` § *The invocation contract*): write the patch to
@@ -69,7 +70,12 @@ stop. Do no review yourself.
 ## Where to start
 
 - `resume: fresh` — a full verification as cycle 1, or the next cycle number when the run's
-  `verification/` already holds briefs (`review-brief` picks the number).
+  `verification/` already holds briefs (`review-brief` picks the number). With a `note`, the
+  person asked at the gate for a fix before going on: first apply what the note names as a fix
+  pass of chosen fixes (§ *The fix pass*) — a person chose them, so a risky one is applied and
+  none is asked about — then run the full cycle, its cycle entry write setting
+  `reverify_count: 0`: the budget of automatic re-checks is counted per attempt, and this is a
+  new one.
 - `resume: auto` — continue from the files. Read `verification_context` and
   `verification/findings.json`. When the recorded cycle has a verdict (`last_status` set) and
   `fixes: on`, go to the fix pass on those findings; otherwise run that cycle again from its
@@ -106,11 +112,12 @@ reviewers' shared contract is
    the default branch and `HEAD`. Any other refusal: say so in the report and run the cycle
    without a brief. **Every reviewer prompt carries `review_brief: <the printed path>`.**
 3. **Cycle entry write.** `verification_context` with `cycle` and `snapshot` copied from the
-   brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `attempt` (the
-   node's `attempt` in `workflow.nodes`, 1 when unset), `last_status: null`,
-   `issues_found: []` and `suite_run: not_run`. This clears the previous cycle's picture so the
+   brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `last_status: null`,
+   `issues_found: []` and `suite_run: not_run`. Never send `attempt`: the write records the
+   attempt the node is on beside `node`. This clears the previous cycle's picture so the
    dashboard never shows a pre-fix verdict, or a suite run of an earlier cycle, as current. `verification_context` merges key by key: this write never touches
-   `fixes_applied`, `decisions_made` or `reverify_count`.
+   `fixes_applied`, `decisions_made` or `reverify_count`, but for the `reverify_count: 0` of a
+   fresh start that carries a note (§ *Where to start*).
 4. **Model and effort.** Run `node <plugin_root>/skills/workflow-engine/scripts/workflow.mjs
    dispatch-model --agent=<every agent this cycle sends> --host=copilot --state=<state>
    --node=<node>` once, and give each call the `model` and `reasoning_effort` its line

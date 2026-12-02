@@ -355,7 +355,9 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
       const decision = withApproval(named ? read : unnamed(read), id, approvers);
       return decision && items.isEarlierAnswer(entry, decisions) ? { ...decision, earlier: true } : decision;
     }).filter((d) => d !== null);
-    phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null);
+    // A later item names the step that settles it by its title too.
+    phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null)
+      .map((r) => (r.tag === 'later' ? { ...r, step_title: titleOf(titles, r.step) } : r));
     // Additive, and only on a node that fixed something without asking: each
     // fix as `{finding, change}`, apart from its decisions, since the run
     // settled nothing by it.

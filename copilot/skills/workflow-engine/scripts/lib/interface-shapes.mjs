@@ -117,7 +117,7 @@ export const GATE_REQUEST = {
   evidence: paths(false),
   cites,
   questions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_QUESTION } },
-  triage: { type: 'object', required: false },
+  triage: { type: 'object', required: false, see: 'gate_triage' },
   round: { type: 'integer', required: false },
 };
 
@@ -149,6 +149,53 @@ export const CHECKPOINT_SUBJECT = {
   kind: text,
 };
 
+/** One risk of a gate checkpoint: what could go wrong, the change that would resolve it, and the step that recorded it. */
+export const CHECKPOINT_RISK = {
+  risk: text,
+  change: optionalText,
+  node: text,
+};
+
+/** A risk still open: beside those keys, the gate option that settles it and the note it would send, when the step named them. */
+export const CHECKPOINT_OPEN_RISK = {
+  ...CHECKPOINT_RISK,
+  option: optionalText,
+  note: optionalText,
+};
+
+/** A risk a later step of the run settles: beside those keys, that step by id and by title. */
+export const CHECKPOINT_LATER_RISK = {
+  ...CHECKPOINT_RISK,
+  step: text,
+  step_title: text,
+};
+
+const risksOf = keys => ({ type: 'array', required: true, items: { type: 'object', keys } });
+
+/** A gate checkpoint's risks, grouped by tag (`RISK_TAGS`, `items.mjs`). */
+export const CHECKPOINT_RISKS = {
+  open: risksOf(CHECKPOINT_OPEN_RISK),
+  tradeoff: risksOf(CHECKPOINT_RISK),
+  followup: risksOf(CHECKPOINT_RISK),
+  stop: risksOf(CHECKPOINT_RISK),
+  resolved: risksOf(CHECKPOINT_RISK),
+  later: risksOf(CHECKPOINT_LATER_RISK),
+};
+
+/**
+ * One typed risk of a node summary, as a step writes it. `tag` is one of
+ * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
+ * and `note` with `open`.
+ */
+export const SUMMARY_RISK = {
+  risk: text,
+  tag: text,
+  change: { type: 'string|null', required: false },
+  step: optionalText,
+  option: optionalText,
+  note: optionalText,
+};
+
 /** The keys every checkpoint carries, whatever its kind. */
 const COMMON = {
   version: { type: 'integer', required: true },
@@ -173,7 +220,7 @@ export const CHECKPOINT_KEYS = {
     fixes: { type: 'array', required: true },
     held: { type: 'array', required: false },
     decisions: { type: 'object', required: true },
-    risks: { type: 'object', required: true },
+    risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     recommended: { type: 'object', required: true },
     evidence: paths(false),
     options: { type: 'array', required: true },
@@ -216,6 +263,29 @@ export const QUESTION_TRIAGE = {
   reader: { type: 'object', required: false, keys: READER_VERDICT },
   advice: { type: 'string', required: false, values: ['not_obtained'] },
   held: optionalFlag,
+};
+
+/**
+ * The triage a gate carries under a policy that classes it: on its request,
+ * and on the answer the state writer records. `family` is the family applied,
+ * `proposed` the one a step the gate closes proposed for it.
+ */
+export const GATE_TRIAGE = {
+  version: { type: 'integer', required: true },
+  class: { type: 'string', required: true, values: TRIAGE_CLASSES },
+  floor: paths(false),
+  family: text,
+  band: optionalText,
+  raised_by: { type: 'string', required: false, values: TRIAGE_RAISED_BY },
+  proposed: optionalText,
+};
+
+/**
+ * The key of a task node's summary that speaks for the gate closing it: the
+ * policy family the step proposes for that gate, or null to withdraw one.
+ */
+export const SUMMARY_GATE_KEYS = {
+  gate_family: { type: 'string|null', required: false },
 };
 
 /**

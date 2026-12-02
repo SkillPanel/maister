@@ -336,9 +336,11 @@ that follows shows every story and assumption. So each story and assumption is
 written down, and one is asked only when it is a choice by the fact-or-choice
 test (engine `references/in-node-questions.md`, *A fact is what no answer would
 change*): two plausible behaviours, a scope fork, a rule the task does not
-settle. In a run whose policy classes questions, the classing write still
-carries every drafted story and assumption, and the policy decides which are
-asked: this test never lowers a class.
+settle. A story or assumption drawn unchanged from what the person already
+answered or approved is a fact in every run (same reference, *The sort is the
+same at every ask level*): `analysis/requirements.md` names what settles it,
+and it is never sent for classing. In a run whose policy classes questions,
+only the open ones are sent.
 
 *Part B, the stories.* Each behaviour a user or a calling system triggers and
 then observes is one topic, drafted into one story by engine
@@ -640,8 +642,9 @@ log.**
 
 **Asks.** The findings that need the user: write the verifier's decision fields
 to `verification/verification-findings.json`, each `id` the verifier's `name`,
-and build the set with `finding-brief` for this node. The gate after this node
-offers no revise, so a change the user picks is applied here.
+and build the set with `finding-brief` for this node. A change the user picks
+is applied here; one they ask for at the gate after this node comes back as a
+re-run (*Re-run*, below).
 
 **With question sets** (`verification-findings`): this node's first request in its
 attempt, with the verification report and every fix so far written first.
@@ -674,7 +677,10 @@ round. With a critical issue open it carries `triage: {version: 1, class: approv
 total issues found, how many were fixed and how many remain by severity. In
 `decisions`, each review finding the verifier itself settled, `by: audit`. In
 `risks`, what a verification loop hands its gate (the engine's `references/gates.md` § *Before every gate — the gate brief*), the critical ones first; when the user
-chose "Stop", one `stop` risk saying why the run should not go on. When the
+chose "Stop", one `stop` risk saying why the run should not go on. An issue
+still open that a fix would close names the gate's fix option and the fix:
+`option: fix-findings`, and as its `note` the fix as the person would ask for
+it, so the gate offers it as an answer. When the
 loop ended undecided, the go-on choice is recorded as not taken (the engine's `references/in-node-questions.md` § *Findings that need a decision*).
 `verification_context.last_status`, `suite_run`, `issues_found` and `reviews`,
 which the verifier records every cycle, are not repeated.
@@ -701,6 +707,13 @@ true recommends `continue-to-browser-checks`, false or absent
 `continue-past-verification`, each with its reason in the change's own terms
 ("The change adds a page; driving it in a browser catches what the reviews
 cannot"). The seed is never mirrored from the gate's answer.
+
+**Re-run.** The gate's `fix-findings` sent the run back, and its note says what
+to fix first. Hand the note to the verifier word for word, as its `note`: the
+loop applies what it names as fixes the person chose — none is asked about, a
+risky one included — then verifies the whole change again, with a fresh
+attempt's budget of re-checks. A finding the person accepted stays accepted
+unless the note reopens it. Say in the summary what the note's fixes changed.
 
 **Budget.** Fix the failing tests and re-run, three times over, before asking
 the operator how to proceed.

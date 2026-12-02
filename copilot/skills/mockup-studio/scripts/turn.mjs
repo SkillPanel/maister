@@ -17,7 +17,7 @@
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
  * to the index's `latest` (null on a first turn). It prints
- * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title, existing?, base?}],
+ * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title, existing?, base?, phone?}],
  * references, unreferenced, shell_browser}`,
  * the screens being `against`'s (none for a written version). `against_scope`
  * is the absolute path of `against`'s `scope.md` when `against` is a written
@@ -76,6 +76,13 @@
  * `warnings: [{code: "base-missing", screens}]` naming the sent ones: the turn
  * gives them a base, or records the reason and names them in its notes.
  * `warnings` is printed only, never recorded.
+ *
+ * A sent screen may name its phone version (`phone`): the slug of another
+ * screen of the same version, drawn at a phone's width. It goes to the
+ * manifest and is carried over with the screen. A sent screen that names
+ * itself, or a slug the resolved version does not hold, is refused
+ * `phone-unknown`; a carried screen whose phone screen this turn dropped
+ * loses the key, so a manifest never names a screen its version lacks.
  *
  * For a written version `finish` reads `scope.md`, ignores `screens`, `drop`
  * and `scope` in `.turn.json`, and checks the scope's marks against
@@ -162,8 +169,8 @@
  * Refusals owned:
  *   begin   against-unknown, version-exists, index-malformed, folder-unwritable
  *   finish  version-unknown, version-published, turn-file-missing,
- *           turn-file-malformed, slug-invalid, screens-empty, scope-empty,
- *           scope-marks-invalid, index-locked, index-malformed,
+ *           turn-file-malformed, slug-invalid, screens-empty, phone-unknown,
+ *           scope-empty, scope-marks-invalid, index-locked, index-malformed,
  *           folder-unwritable
  *   ground-clear   not-a-pack, folder-unwritable
  *   ground-seal    sources-file-missing, sources-file-malformed, source-missing,
@@ -190,7 +197,9 @@ import {
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
-import { FRAMES_FILE, GROUNDING_SCHEMA_VERSION, REFERENCE_FILE, SOURCES_FILE, TURN_FILE, departures } from './lib/shapes.mjs';
+import {
+  FRAMES_FILE, GROUNDING_SCHEMA_VERSION, PHONE_WIDTH, REFERENCE_FILE, SOURCES_FILE, TURN_FILE, departures,
+} from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
   isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText,
@@ -297,8 +306,8 @@ async function begin(flags) {
   }
   const against = flags.against ?? index.latest;
   const manifest = against === null ? null : readManifest(where.dir(against));
-  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base }) => ({
-    slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}),
+  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base, phone }) => ({
+    slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}), ...(phone ? { phone } : {}),
   }));
   const names = flags.existing === undefined ? [] : namesOf(flags.existing);
   const started = startingReferences(flags.pack, names, screens);
@@ -448,6 +457,7 @@ function plan(flags, where, subdir, index, version) {
     throw new Refusal('screens-empty',
       `${version} would hold no screens once ${against ?? 'nothing'} is carried over, drop is applied and the sent screens are added. Nothing was written and the input file is kept; send at least one screen, or drop fewer, and run finish again.`);
   }
+  phoneScreens(version, sent, slugs, resolved);
 
   // A screen that changes an existing screen and names no reference was not
   // drawn from the current screen. The version says so whatever the turn
@@ -475,6 +485,7 @@ function plan(flags, where, subdir, index, version) {
       ...(screen.behaviour?.length ? { behaviour: screen.behaviour } : {}),
       ...(screen.existing ? { existing: screen.existing } : {}),
       ...(screen.base ? { base: screen.base } : {}),
+      ...(screen.phone ? { phone: screen.phone } : {}),
     })),
     grounding_digest: turnFile.grounding.digest,
     grounding_stale: turnFile.grounding.stale,
@@ -494,6 +505,31 @@ function plan(flags, where, subdir, index, version) {
 }
 
 const REFERENCE_MISSING = 'reference-missing';
+
+/**
+ * Holds every `phone` to a screen the version has. A sent screen that names a
+ * slug the resolved version does not hold, or its own, is refused
+ * `phone-unknown`. A carried screen whose phone screen this turn dropped loses
+ * the key instead: the turn removed that screen on purpose, and could only
+ * clear the key by sending the carried screen again.
+ */
+function phoneScreens(version, sent, slugs, resolved) {
+  const held = new Set(resolved.map(screen => screen.slug));
+  const kept = 'Nothing was written and the input file is kept;';
+  sent.forEach((screen, at) => {
+    if (screen.phone === undefined) return;
+    const phone = assertSlug(screen.phone, `screens[${at}].phone`);
+    if (phone === slugs[at]) {
+      throw new Refusal('phone-unknown',
+        `screens[${at}] ("${slugs[at]}") names itself as its phone screen. ${kept} name the sibling screen drawn at ${PHONE_WIDTH} wide, or leave phone out, and run finish again.`);
+    }
+    if (!held.has(phone)) {
+      throw new Refusal('phone-unknown',
+        `screens[${at}] ("${slugs[at]}") names the phone screen "${phone}", which ${version} does not hold (it holds ${[...held].join(', ')}). ${kept} send that screen in the same turn, name a screen the version holds, or leave phone out, and run finish again.`);
+    }
+  });
+  for (const screen of resolved) if (screen.carried && screen.phone && !held.has(screen.phone)) delete screen.phone;
+}
 
 /**
  * The reference pages the version keeps, as `[{base, name, from}]`: one per
@@ -674,7 +710,7 @@ function writeVersion(work, { preview }) {
   }
   if (manifest.format === 'html') {
     const template = fs.readFileSync(TEMPLATE, 'utf8');
-    const nav = resolved.map(({ slug, title }) => ({ slug, title }));
+    const nav = resolved.map(({ slug, title, phone }) => ({ slug, title, phone }));
     for (const screen of resolved) pages.set(screen.slug, renderPage(template, screen, nav));
     for (const name of fs.readdirSync(versionDir)) {
       const match = /^([a-z0-9-]+)\.html$/.exec(name);
