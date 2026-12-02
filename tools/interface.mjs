@@ -16,7 +16,9 @@
  * - `state`: the writer's own vocabulary and schema version (`lib/state.mjs`),
  *   and the in-node question triage, a gate's triage, the summary key a
  *   step proposes a gate's family under, the summary keys only the classing
- *   write records and a summary's risk item with its tags
+ *   write records, the summary keys that say which standards a step and its
+ *   task groups applied — with the table's heading, its cap and the notes of
+ *   reading it — and a summary's risk item with its tags
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `grammar.guard_operators`: the operators a `when` guard joins its
  *   references with (`lib/graph.mjs`); `grammar.display_keys`, what a
@@ -157,6 +159,13 @@ export async function describe(root) {
       gate_triage: { keys: declared(shapes.GATE_TRIAGE) },
       summary_gate_keys: declared(shapes.SUMMARY_GATE_KEYS),
       summary_writer_keys: declared(shapes.SUMMARY_WRITER_KEYS),
+      summary_standards: {
+        section: shapes.STANDARDS_SECTION,
+        cap: shapes.STANDARDS_CAP,
+        keys: declared(shapes.SUMMARY_STANDARDS_KEYS),
+        writer_keys: shapes.SUMMARY_STANDARDS_WRITER_KEYS,
+        notes: shapes.STANDARD_NOTES,
+      },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
     },
     grammar: {

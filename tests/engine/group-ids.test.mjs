@@ -112,8 +112,8 @@ test('a plan of 2b.1, M.1 and 10 goes through wave-start, group-done and sync-pl
   const done = groupDone(run, '2b.1,M.1', '## Group 2b.1\nParser done.\n\n## Group M.1\nMigration done.\n');
   assert.equal(done.code, 0, done.stderr);
   assert.deepEqual(done.report.groups, [
-    { group: '2b.1', wave: 1, marked: 3, logged: true },
-    { group: 'M.1', wave: 1, marked: 1, logged: true },
+    { group: '2b.1', wave: 1, marked: 3, logged: true, standards: null },
+    { group: 'M.1', wave: 1, marked: 1, logged: true, standards: null },
   ]);
   assert.deepEqual(done.report.sync, { ok: true, written: true, missing_groups: [] });
   assert.match(read(run.log), new RegExp(`## ${STAMP} - Group 2b\\.1 Complete \\(wave 1\\)\\n\\nParser done\\.\\n\\n## ${STAMP} - Group M\\.1 Complete \\(wave 1\\)\\n\\nMigration done\\.\\n$`));

@@ -22,6 +22,8 @@
  * Pure: no I/O. Zero dependencies, Node >= 20.
  */
 
+import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
+
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
 export const CHECKPOINT_VERSION = 1;
 
@@ -295,6 +297,75 @@ export const SUMMARY_GATE_KEYS = {
 export const SUMMARY_WRITER_KEYS = {
   asking: paths(false),
   asked_triage: { type: 'object', required: false, see: 'question_triage' },
+};
+
+/** The heading of the section a report names its applied standards under, as a table. */
+export const STANDARDS_SECTION = 'Standards Applied';
+
+/** How many of a table's rows are read: the rows past it are dropped, with a note. */
+export const STANDARDS_CAP = 64;
+
+/**
+ * One standard a task group or a step applied: the standards file, a path from
+ * the root of the repository the run runs in, with forward slashes, and the
+ * rule in it, its `###` heading as the file writes it, null when none was
+ * named — the two spellings of the candidate store's applied record (the
+ * plugin's `lib/standards-shapes.mjs`).
+ */
+export const STANDARD_APPLIED = {
+  file: text,
+  rule: { type: 'string|null', required: true },
+};
+
+const applied = required => ({ type: 'array|null', required, items: { type: 'object', keys: STANDARD_APPLIED } });
+const kept = { type: 'integer', required: false };
+
+/**
+ * One task group the plan marks done, on the summary of the step that runs the
+ * plan: its id as the verbs report it, the wave it returned in, and the
+ * standards its report names as applied — null when the report could not be
+ * read for them, which is not "none". `standards_kept` is there only when the
+ * table held more rows than are read: how many standards the list holds.
+ */
+export const TASK_GROUP = {
+  group: { type: 'integer|string', required: true },
+  wave: { type: 'integer', required: true },
+  standards_applied: applied(true),
+  standards_kept: kept,
+};
+
+/**
+ * The keys of a step's summary that say which standards it applied.
+ * `standards_from` is the step's to send: the file of the run, from the task
+ * directory, whose table the writer reads. The other three only the writer
+ * records (`SUMMARY_STANDARDS_WRITER_KEYS`): the step's own list with its
+ * `standards_kept`, read from that file, and `task_groups`, one item per group
+ * return, on the step that runs an implementation plan.
+ */
+export const SUMMARY_STANDARDS_KEYS = {
+  standards_from: { type: 'string|null', required: false },
+  standards_applied: applied(false),
+  standards_kept: kept,
+  task_groups: { type: 'array', required: false, items: { type: 'object', keys: TASK_GROUP } },
+};
+
+/** Those of them a patch never sets: one it sends is dropped with a note. */
+export const SUMMARY_STANDARDS_WRITER_KEYS = ['standards_applied', 'standards_kept', 'task_groups'];
+
+/**
+ * What the reader of a table says about what it could not record as reported,
+ * each a warning and never a refusal. `<subject>` is `Group <id>` or
+ * `Step <node>`; `standards-unrecorded` is the writer's, for a run with no
+ * step that runs the plan.
+ */
+export const STANDARD_NOTES = {
+  'standards-unread': '<subject>: <report> <reason>, so its standards are not recorded',
+  'standards-truncated': '<subject>: the Standards Applied table holds <rows> rows; the first <cap> are read and the other <dropped> dropped',
+  'standard-row-malformed': '<subject>: a row of the Standards Applied table names no file; the row is dropped',
+  'standard-file-outside': `<subject>: <value> is not a path from the project root inside ${DOCS_ROOT}; the row is dropped`,
+  'standard-file-missing': '<subject>: <file> is not a file in the project; the row is dropped',
+  'standard-rule-unknown': '<subject>: <file> holds no rule headed <rule>; the file is recorded without a rule',
+  'standards-unrecorded': 'the run names no step that runs the plan, so the groups\' standards are not recorded',
 };
 
 /** What a workflow definition declares about itself for a reader, not for a run. */

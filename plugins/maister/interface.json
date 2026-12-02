@@ -2527,7 +2527,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.20",
+  "interface_version": "2.21",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3392,6 +3392,89 @@
         "stop",
         "resolved",
         "later"
+      ]
+    },
+    "summary_standards": {
+      "cap": 64,
+      "keys": {
+        "standards_applied": {
+          "items": {
+            "keys": {
+              "file": {
+                "required": true,
+                "type": "string"
+              },
+              "rule": {
+                "required": true,
+                "type": "string|null"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array|null"
+        },
+        "standards_from": {
+          "required": false,
+          "type": "string|null"
+        },
+        "standards_kept": {
+          "required": false,
+          "type": "integer"
+        },
+        "task_groups": {
+          "items": {
+            "keys": {
+              "group": {
+                "required": true,
+                "type": "integer|string"
+              },
+              "standards_applied": {
+                "items": {
+                  "keys": {
+                    "file": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "rule": {
+                      "required": true,
+                      "type": "string|null"
+                    }
+                  },
+                  "type": "object"
+                },
+                "required": true,
+                "type": "array|null"
+              },
+              "standards_kept": {
+                "required": false,
+                "type": "integer"
+              },
+              "wave": {
+                "required": true,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        }
+      },
+      "notes": {
+        "standard-file-missing": "<subject>: <file> is not a file in the project; the row is dropped",
+        "standard-file-outside": "<subject>: <value> is not a path from the project root inside .maister/docs/; the row is dropped",
+        "standard-row-malformed": "<subject>: a row of the Standards Applied table names no file; the row is dropped",
+        "standard-rule-unknown": "<subject>: <file> holds no rule headed <rule>; the file is recorded without a rule",
+        "standards-truncated": "<subject>: the Standards Applied table holds <rows> rows; the first <cap> are read and the other <dropped> dropped",
+        "standards-unread": "<subject>: <report> <reason>, so its standards are not recorded",
+        "standards-unrecorded": "the run names no step that runs the plan, so the groups' standards are not recorded"
+      },
+      "section": "Standards Applied",
+      "writer_keys": [
+        "standards_applied",
+        "standards_kept",
+        "task_groups"
       ]
     },
     "summary_writer_keys": {

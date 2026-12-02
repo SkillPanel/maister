@@ -402,8 +402,12 @@ const VERSION = /^v\d+$/;
  * drawn under that slug — its HTML page, else the flat ASCII document with the
  * sketch's anchor as `section` — or null; `pagesOf(area)` the `{option, title,
  * path, section?}` of each alternative's sketch, in picker order, its slug
- * `<area id>-<alternative id>`; and `gallery` the latest version's gallery
- * page, or null. Anything that cannot be read counts as not there.
+ * `<area id>-<alternative id>`; `screenOf(slug)` the `{title, phone}` the
+ * latest version's manifest records for that screen — its title, and the slug
+ * of the screen that is its phone version, each null when it names none — or
+ * null for a screen the manifest does not list; and `gallery` the latest
+ * version's gallery page, or null. Anything that cannot be read counts as not
+ * there.
  */
 export function sketchFolder(dir, root) {
   const shown = file => path.relative(root, file).split(path.sep).join('/');
@@ -414,9 +418,12 @@ export function sketchFolder(dir, root) {
     if (isFile(page)) return { path: shown(page) };
     return ascii.includes(`<a id="${slug}"></a>`) ? { path: shown(flat), section: slug } : null;
   };
+  // Read on the first ask: only a gate naming the chosen sketches needs the manifest.
+  let screens = null;
   return {
     gallery: galleryOf(dir, shown),
     pageOf,
+    screenOf: slug => (screens ??= screensOf(dir)).get(slug) ?? null,
     pagesOf: area => ordered(area).flatMap(alternative => {
       const page = pageOf(`${area.id}-${alternative.id}`);
       return page ? [{ option: alternative.id, title: alternative.title, ...page }] : [];
@@ -424,17 +431,43 @@ export function sketchFolder(dir, root) {
   };
 }
 
-/** The gallery of the version `versions/index.json` calls latest, only when that page exists. */
-function galleryOf(dir, shown) {
+/** The version `versions/index.json` calls latest, or null when it names none that is a version's folder. */
+function latestOf(dir) {
   let latest;
   try {
     ({ latest } = JSON.parse(readOr(path.join(dir, 'versions', 'index.json'), 'null')) ?? {});
   } catch {
     return null;
   }
-  if (typeof latest !== 'string' || !VERSION.test(latest)) return null;
+  return typeof latest === 'string' && VERSION.test(latest) ? latest : null;
+}
+
+/** The gallery of the latest version, only when that page exists. */
+function galleryOf(dir, shown) {
+  const latest = latestOf(dir);
+  if (latest === null) return null;
   const page = path.join(dir, 'versions', latest, 'index.html');
   return isFile(page) ? shown(page) : null;
+}
+
+/**
+ * The screens the latest version's manifest lists, by slug: each one's title
+ * and the slug of its phone version, null where the manifest names none. The
+ * latest version carries every screen the flat view holds, so one manifest
+ * answers for all of them. Empty when there is no manifest to read.
+ */
+function screensOf(dir) {
+  const latest = latestOf(dir);
+  let manifest = null;
+  try {
+    if (latest !== null) manifest = JSON.parse(readOr(path.join(dir, 'versions', latest, 'manifest.json'), 'null'));
+  } catch {
+    manifest = null;
+  }
+  const named = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+  const listed = isMap(manifest) && Array.isArray(manifest.screens) ? manifest.screens : [];
+  return new Map(listed.filter(each => isMap(each) && named(each.slug) !== null)
+    .map(each => [each.slug, { title: named(each.title), phone: named(each.phone) }]));
 }
 
 function readOr(file, otherwise) {

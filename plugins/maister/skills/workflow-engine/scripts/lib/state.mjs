@@ -108,7 +108,10 @@ import { frozenSubagents } from './subagents.mjs';
 import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { STANDARD_NOTES, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { groupKey, groupValue } from './group-id.mjs';
+import { readApplied } from './standards-applied.mjs';
+import { pathFromRoot } from '../../../../lib/standards-shapes.mjs';
 import { GATE_FAMILY, HELD_APPROVAL, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, gateTriage, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 import { FORM_PROPERTY, NOTE_PROPERTY, lowered } from './checkpoint.mjs';
 import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
@@ -565,8 +568,14 @@ const WORKFLOW_CONTEXT = {
  * `{sha, dirty, reason}`: the commit the run's base moves to, the paths dirty
  * now and why (a string or null). The writer replaces `task.base_commit` from
  * the record the document holds (`applyMoveBase`).
+ *
+ * `taskGroups`, given only by `wave-start` and `group-done` and never read from
+ * a patch, is `{kept, returned}`: the plan's groups that are done, in the
+ * plan's order, and the items of the groups that have just returned. The
+ * writer keeps `task_groups` on the summary of the step that runs the plan
+ * from them (`taskGroupsOf`).
  */
-export function writeState({ state, patch, regress = null, host = null, moveBase = null }) {
+export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -602,7 +611,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
     const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null };
-    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase))) allowed.add(key);
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
     // Before the state commit, so a refusal out of the index leaves the state
@@ -1415,9 +1424,10 @@ function fallbackExecutor(doc) {
  * freshness cannot be reasoned about.
  *
  * `host` is the `--host` the call named, or null; only the freeze reads it
- * (`seedDelegation`). `moveBase` is `writeState`'s option of that name, checked.
+ * (`seedDelegation`). `moveBase` is `writeState`'s option of that name, checked;
+ * `taskGroups` its option of that name.
  */
-function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null) {
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
   // The run's frozen graph, proven, for the checks that need the definition;
@@ -1549,7 +1559,14 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     applyContext(doc, block, patch.context, changed);
   }
   if (patch.node_summaries) {
-    applySummaries(doc, patch.node_summaries, patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out }, shown);
+    applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out }, shown);
+    intended.add('node_summaries');
+  }
+  // After the patch's own summaries, so a group return lands on the entry as
+  // this write leaves it.
+  const groups = taskGroups === null || runDir === null ? null : taskGroupsOf(doc, taskGroups, runDir, writeWarnings);
+  if (groups !== null) {
+    applySummaries(doc, groups, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out }, shown);
     intended.add('node_summaries');
   }
   if (patch.nodes) mirrorOntoRecorded(doc, patch.nodes, patch.node_summaries, changed);
@@ -3170,6 +3187,112 @@ function assertSuiteRun(value) {
     + 'Nothing was written. Correct that value and send the write again');
 }
 
+// ---------------------------------------------------------------------------
+// the standards a step applied
+// ---------------------------------------------------------------------------
+
+/** The key a step names the file of its applied standards under. */
+const STANDARDS_FROM = 'standards_from';
+
+/** Where each key only the writer records comes from, for the note on one a patch sent. */
+const STANDARDS_SOURCE = {
+  standards_applied: `the file ${STANDARDS_FROM} names`,
+  standards_kept: `the file ${STANDARDS_FROM} names`,
+  task_groups: 'each group return',
+};
+
+/**
+ * The patch's summaries as the writer takes them on standards. A key only the
+ * writer records (`SUMMARY_STANDARDS_WRITER_KEYS`) is dropped with a note,
+ * whichever step sent it: a list copied by hand is what the record is not. A
+ * summary that sends `standards_from` gets, in the same write, the list the
+ * writer reads from that file (`stepStandards`).
+ */
+function withStandards(summaries, runDir, notes, writeWarnings) {
+  if (!isPlainObject(summaries)) return summaries;
+  return Object.fromEntries(Object.entries(summaries).map(([node, value]) => {
+    if (!isPlainObject(value)) return [node, value];
+    const entry = { ...value };
+    for (const own of SUMMARY_STANDARDS_WRITER_KEYS) {
+      if (!Object.hasOwn(entry, own)) continue;
+      delete entry[own];
+      notes.push(`ignored the supplied node_summaries.${node}.${own}; the writer records it from ${STANDARDS_SOURCE[own]}, so no patch sets it`);
+    }
+    if (Object.hasOwn(entry, STANDARDS_FROM)) Object.assign(entry, stepStandards(node, entry[STANDARDS_FROM], runDir, writeWarnings));
+    return [node, entry];
+  }));
+}
+
+/**
+ * `standards_applied` for a step, read from the table of the file its summary
+ * names: a file of the run, from the task directory, with forward slashes. A
+ * file that cannot be read, or holds no table, records null — not recorded —
+ * with its warning; `standards_from: null` clears the record. `standards_kept`
+ * is set only when the table held more rows than are read, and null, which the
+ * merge drops, otherwise.
+ */
+function stepStandards(node, from, runDir, writeWarnings) {
+  if (from === null) return { standards_applied: null, standards_kept: null };
+  const parts = runDir === null ? null : pathFromRoot(from);
+  let report = null;
+  if (parts !== null) {
+    try {
+      report = fs.readFileSync(path.join(runDir, ...parts), 'utf8');
+    } catch {
+      report = null;
+    }
+  }
+  const read = readApplied({
+    report,
+    root: runDir === null ? null : projectRootOf(runDir),
+    name: typeof from === 'string' ? from : JSON.stringify(from),
+    subject: `Step ${node}`,
+  });
+  for (const note of read.notes) writeWarnings.push(`${note.code}: ${note.message}`);
+  return { standards_applied: read.applied, standards_kept: read.truncated ? read.applied.length : null };
+}
+
+/**
+ * The summary patch a group return makes, or null when it changes nothing:
+ * `task_groups` on the step that runs the plan, one item per group of
+ * `taskGroups.kept` — the plan's done groups, in the plan's order — taken
+ * from `taskGroups.returned` when the group has just returned and from the
+ * list the step holds otherwise. So a group that returns again replaces its
+ * item, and one the plan no longer marks done leaves the list.
+ *
+ * The step is found as the dashboard's progress finds it (`progressOf`). A run
+ * with no such step records nothing, and says so when a group returned.
+ */
+function taskGroupsOf(doc, taskGroups, runDir, writeWarnings) {
+  const typed = typedOf(doc);
+  const node = dashboard.executorNodeOf(definitionOf(typed, runDir)) ?? fallbackExecutor(typed);
+  if (node === null) {
+    if (taskGroups.returned.length) writeWarnings.push(`standards-unrecorded: ${STANDARD_NOTES['standards-unrecorded']}`);
+    return null;
+  }
+  const summary = isPlainObject(typed.node_summaries) && Object.hasOwn(typed.node_summaries, node) ? typed.node_summaries[node] : null;
+  const held = isPlainObject(summary) && Array.isArray(summary.task_groups) ? summary.task_groups.filter(isPlainObject).map(heldGroup) : [];
+  const keyed = list => new Map(list.map(item => [groupKey(String(item.group)), item]));
+  const returned = keyed(taskGroups.returned);
+  const before = keyed(held);
+  const next = taskGroups.kept
+    .map(group => groupKey(String(group)))
+    .map(key => returned.get(key) ?? before.get(key))
+    .filter(item => item !== undefined);
+  if (JSON.stringify(next) === JSON.stringify(held)) return null;
+  return { [node]: { task_groups: next } };
+}
+
+/** A held `task_groups` item in the types it was written in, whatever the reader handed back. */
+function heldGroup(item) {
+  const applied = Array.isArray(item.standards_applied)
+    ? item.standards_applied.filter(isPlainObject).map(each => ({ file: String(each.file), rule: each.rule === null || each.rule === undefined ? null : String(each.rule) }))
+    : null;
+  const group = { group: groupValue(groupKey(String(item.group))), wave: Number(item.wave), standards_applied: applied };
+  if (item.standards_kept !== undefined && item.standards_kept !== null) group.standards_kept = Number(item.standards_kept);
+  return group;
+}
+
 /**
  * `orchestrator.completed_phases` and `orchestrator.failed_phases`, written as
  * empty lists by the write that installs the `workflow:` block.
@@ -4176,6 +4299,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry = { ...kept, ...entry };
     }
     if (dropAsking) for (const own of WRITER_SUMMARY_KEYS) delete entry[own];
+    // The writer's own count is there only beside a list the cap cut short.
+    if (entry.standards_kept === null) delete entry.standards_kept;
     if (!('status' in entry)) {
       const nodeId = key;
       // Both reads are own-property reads for the reason `contextBlock` gives:

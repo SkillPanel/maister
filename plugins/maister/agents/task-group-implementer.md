@@ -171,14 +171,12 @@ loop reads your report only from that file, so a report you only hand back is lo
 
 ### Standards Applied
 
-**From Implementation Plan**:
-- [path/to/standard1.md] - [how it was applied]
+[One row per standard that shaped a change this group made: you can name the change that would read differently without it. A standard you read and found not to bear on the work is not a row. File: the standards file, as a path from the project root. Rule: the `###` heading in that file, as the file writes it, one row per rule; left empty only when you followed the file as a whole. Source: plan, index, or discovered, with the step and what triggered it. "None" in place of the table when no standard applied. Keep the header row as it is: the run records the File and Rule cells as data (`<plugin root>/skills/workflow-engine/references/node-summaries.md` § *The standards a step applied*).]
 
-**From INDEX.md** (group topic):
-- [path/to/standard2.md] - [how it was applied]
-
-**Discovered During Execution**:
-- [path/to/standard3.md] - Step N.M, [trigger reason]
+| File | Rule | Source | How it was applied |
+|------|------|--------|--------------------|
+| .maister/docs/standards/backend/api.md | Paginate list endpoints | plan | the new list endpoint caps `limit` at 100 |
+| .maister/docs/standards/global/naming.md | | discovered, step N.3: a new module needed a name | followed throughout |
 
 ### Visual Compliance
 
@@ -299,7 +297,7 @@ Your execution is successful when:
 - [ ] Initial standards (from prompt) were read and applied
 - [ ] The index was checked for additional standards
 - [ ] Any discovered standards were applied and logged
-- [ ] Standards application documented in report
+- [ ] Each standard applied is a row of the report's Standards Applied table, with its rule named where one rule applied
 
 ### Visual Compliance (when Visual References present)
 - [ ] Each referenced mockup was Read before implementation

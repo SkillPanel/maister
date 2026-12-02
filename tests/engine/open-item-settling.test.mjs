@@ -100,6 +100,63 @@ test('checkpoint: later items are grouped apart with the step and its title, and
   assert.match(oneline.stdout, /later \(publish\): The figures are unlabelled\. → label each one/);
 });
 
+function pickerOf(run, node, profile) {
+  const result = verb(['gate-brief', `--state=${run.state}`, `--node=${node}`, '--json', `--picker=${profile}`]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('glance: what a later step handles is one counted line after the open risks, never a list, on both pickers', t => {
+  const one = atReviewApproval(t, [
+    { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish', change: 'label each one' },
+    { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' },
+  ]);
+  const preview = pickerOf(one, 'review-approval', 'rich').options[0].preview.split('\n');
+  // Read as markdown, so the line after a bullet stands apart from it.
+  assert.deepEqual(preview.slice(preview.indexOf('Open risks:')), ['Open risks:', '- The tone is uneven.', '', '1 handled by a later step, under More details.']);
+  assert.ok(!preview.join('\n').includes('figures are unlabelled'), 'the item itself stays in the full brief');
+  const question = pickerOf(one, 'review-approval', 'plain').question.split('\n');
+  assert.deepEqual(question.slice(question.indexOf('Open risks:'), -1), ['Open risks:', '- The tone is uneven.', '1 handled by a later step, under More details.']);
+
+  const two = atReviewApproval(t, [
+    { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish' },
+    { risk: 'The summary may run long.', tag: 'later', step: 'side-note' },
+  ]);
+  const alone = pickerOf(two, 'review-approval', 'rich').options[0].preview.split('\n');
+  assert.ok(alone.includes('2 handled by a later step, under More details.'), alone.join('\n'));
+  assert.ok(!alone.some(line => line.startsWith('Open risks')), 'with nothing open, the count stands alone');
+
+  const none = atReviewApproval(t, [{ risk: 'The tone is uneven.', tag: 'open' }]);
+  for (const profile of ['rich', 'plain']) {
+    const picker = pickerOf(none, 'review-approval', profile);
+    assert.doesNotMatch(`${picker.question}\n${picker.options[0].preview ?? ''}`, /handled by a later step/);
+  }
+});
+
+test('glance: the count of what a later step handles takes no open risk\'s place when the glance is full', t => {
+  // Done, Next, the stories and one open risk fill the glance to a line short of its limit.
+  const stories = Array.from({ length: 9 }, (_, index) => `Story ${index + 1}: a reader finds chapter ${index + 1} from the contents page`);
+  const draft = risks => {
+    const run = scratch(t);
+    freeze(run, { definition: REVISE });
+    write(run, {
+      nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+      node_summaries: { draft: { summary: 'Drafted the document.', stories, risks } },
+    });
+    write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
+    return pickerOf(run, 'review-approval', 'rich').options[0].preview.split('\n');
+  };
+  const open = { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' };
+  const full = draft([open]);
+  assert.equal(full.length, 15, full.join('\n'));
+  assert.ok(full.includes('- The tone is uneven.'));
+
+  const counted = draft([open, { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish' }]);
+  assert.deepEqual(counted.slice(-4), ['Open risks:', '- The tone is uneven.', '', '1 handled by a later step, under More details.'],
+    'the line is added to what the glance held, never traded for an item of it');
+  assert.deepEqual(counted.slice(0, -2), full);
+});
+
 test('checkpoint: a later item whose step has finished or was skipped by the gate reads open', t => {
   const run = atReviewApproval(t, [
     { risk: 'The review checks the citations.', tag: 'later', step: 'review' },
@@ -113,6 +170,69 @@ test('checkpoint: a later item whose step has finished or was skipped by the gat
     { risk: 'The review checks the citations.', node: 'draft' },
     { risk: 'The figures step draws the chart.', node: 'draft' },
   ], 'nothing settled them, so the person sees them');
+});
+
+// ---------------------------------------------------------------------------
+// One matter, two steps of the stretch: the later step's reading stands
+// ---------------------------------------------------------------------------
+
+/** A run of the review loop at its first gate, the draft and the review each closed with its own risks. */
+function bothClosed(t, draftRisks, reviewRisks) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted the document.', risks: draftRisks } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.', risks: reviewRisks } } });
+  return run;
+}
+
+test('checkpoint: a later step\'s later item replaces an earlier step\'s open item in the same words', t => {
+  const run = bothClosed(t,
+    [{ risk: 'The figures are unlabelled.', tag: 'open', change: 'label each one' }, { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' }],
+    // The same words, apart from case and the closing stop; the change is the later step's own.
+    [{ risk: 'the figures are unlabelled', tag: 'later', step: 'publish', change: 'publishing labels each figure' }]);
+  const checkpoint = checkpointOf(run, 'review-approval');
+  assert.deepEqual(checkpoint.risks.later, [
+    { risk: 'the figures are unlabelled', change: 'publishing labels each figure', node: 'review', step: 'publish', step_title: 'Publish' },
+  ]);
+  assert.deepEqual(checkpoint.risks.open, [{ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' }], 'the matter is no longer among what the person weighs');
+  const revise = checkpoint.options.find(option => option.effect === 'revise');
+  assert.deepEqual(revise.suggestions.map(each => each.label), ['The tone is uneven.'], 'and is nothing to ask a re-run for');
+  assert.match(checkpoint.recommended.reason, /^the open item does not block /, 'one open item is counted');
+
+  const details = moreDetails(checkpoint);
+  assert.equal(details.match(/figures are unlabelled/gi).length, 1, 'the full brief names it once');
+  assert.match(details, /\*\*Handled by a later step\*\*\n- Publish: the figures are unlabelled → publishing labels each figure/);
+  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval']).stdout;
+  assert.equal(plain.match(/figures are unlabelled/gi).length, 1, 'and so does the brief as text');
+});
+
+test('checkpoint: a later item in other words replaces nothing, so both are shown', t => {
+  const run = bothClosed(t,
+    [{ risk: 'The figures are unlabelled.', tag: 'open', change: 'label each one' }],
+    [{ risk: 'No figure carries a label yet.', tag: 'later', step: 'publish', change: 'publishing labels each figure' }]);
+  const { risks } = checkpointOf(run, 'review-approval');
+  assert.deepEqual(risks.open.map(each => each.risk), ['The figures are unlabelled.'], 'the person sees one item too many, never one too few');
+  assert.deepEqual(risks.later.map(each => each.risk), ['No figure carries a label yet.']);
+});
+
+test('checkpoint: an earlier step\'s later item gives way to a later step\'s open item in the same words', t => {
+  const run = bothClosed(t,
+    [{ risk: 'The figures are unlabelled.', tag: 'later', step: 'publish', change: 'publishing labels each figure' }],
+    [{ risk: 'The figures are unlabelled.', tag: 'open', change: 'label each one before publishing' }]);
+  const { risks } = checkpointOf(run, 'review-approval');
+  assert.deepEqual(risks.later, [], 'the later step read it again and found nothing settles it');
+  assert.deepEqual(risks.open, [{ risk: 'The figures are unlabelled.', change: 'label each one before publishing', node: 'review' }]);
+});
+
+test('checkpoint: a later item whose step has already run replaces nothing', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: true } } }, node_summaries: { draft: { summary: 'Drafted the document.', risks: [{ risk: 'The figures are unlabelled.', tag: 'open', change: 'label each one' }] } } });
+  write(run, { nodes: { figures: { status: 'completed' } }, node_summaries: { figures: { summary: 'Drew the figures.', risks: [{ risk: 'The figures are unlabelled.', tag: 'later', step: 'review' }] } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
+  const { risks } = checkpointOf(run, 'review-approval');
+  assert.deepEqual(risks.later, [], 'the review has run, and nothing says it settled the matter');
+  assert.deepEqual(risks.open, [{ risk: 'The figures are unlabelled.', change: 'label each one', node: 'draft' }], 'so it is shown open, once');
 });
 
 test('dashboard: a later item is projected with its step and the step\'s title', t => {
