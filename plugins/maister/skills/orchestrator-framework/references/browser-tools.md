@@ -79,7 +79,8 @@ pixel ratio 1.
 
 A tool that refuses `file://` addresses is given the page through the studio's local server:
 the server's address followed by the path the plan names for the page. The turn starts the server
-for it and stops it afterwards, as `started-processes.md` says.
+for it, or reuses the one already running for the folder, and stops it afterwards only when its own
+start answered `reused: false`, as `started-processes.md` says.
 
 Never look for screenshots by searching a folder or by a broad glob: only the path the tool
 reported, or the one the step chose, is the file.
