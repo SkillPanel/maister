@@ -169,14 +169,16 @@ These labels and separators are the only text the verb adds. Everything else com
   `Recommended:` followed by `<title> — <reason>`, closed by a stop only when the reason has none.
 - The last option is `More details`, with the description
   "Shows every alternative in full, then asks this again. Nothing is recorded." Choosing it shows
-  the write-up and asks the same area again; it is never recorded as an answer.
+  the write-up and asks the same area again; it is never recorded as an answer. The one form
+  without it is the `rich` profile of an area that offers `Investigate first`, below.
 
 **The previews** (the `rich` profile). An alternative's preview is its title, its description, a
 `**Pros**` list and a `**Cons**` list; the recommended one adds `**Why recommended**:` followed by
-the reason. The More details preview is the write-up, cut to the preview budget and closed with
-`Choose this to see the rest.`
+the reason. The More details preview, where the option is listed, is the write-up, cut to the
+preview budget and closed with `Choose this to see the rest.`
 
-**The write-up** — what More details shows, and what a cockpit question carries as its details:
+**The write-up** — what More details or a typed "details" shows, and what a cockpit question
+carries as its details:
 the area name in bold, the question, the `Why it matters:` line and, when set, the `Depends on:`
 line; then each alternative in rank order — its title in bold, followed by `(Recommended)` on the
 recommended one, its description, then `Pros:` and `Cons:` as lists. It ends with `Recommended:`
@@ -195,9 +197,11 @@ Checks what you name, or what is least certain here, in the code and the docs, t
 - In the plain profile it is an option before More details, the question says what it does in
   the line `Investigate first — <description>` before `Recommended:`, and the form the `--ask`
   call carries gains an optional text property titled `What to check`.
-- In the `rich` profile it is an option before More details, its description also its preview,
-  when the area has two alternatives. With three or more it is the last name on the
-  `Also offered, not listed:` line.
+- In the `rich` profile it is the last option, always, after at most three alternatives, its
+  description also its preview. It takes the slot More details has without it, so that form
+  lists no More details: the question's last line is `Type "details" for the full context.`,
+  below the `Also offered, not listed:` line when there is one, and the output's `details` is
+  `typed`, where every other form's is `option`.
 - In a cockpit's question set it is each entry's last option, and `allow_other` is written true.
   The entry's `why` is the area's own.
 

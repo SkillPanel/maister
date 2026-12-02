@@ -60,9 +60,9 @@ header, its `why`, and every option's label and description leave three things o
 - **No workflow word**, by engine § *Speaking to the user*: a phase by its title, never an id, a
   code or a state key.
 
-Two lines are the exception, and only in a terminal picker whose slots are full: the typed
-"details" (*More details*, below) and the line that names the options left out. Neither is ever
-part of a set that suspends.
+Two lines are the exception, and only in a terminal picker whose slots are full or kept for
+choices: the typed "details" (*More details*, below) and the line that names the options left
+out. Neither is ever part of a set that suspends.
 
 **Each option opens with what sets it apart.** An option's label, and its description when it
 has one, starts with the words that tell it from the question's other options, before any
@@ -92,10 +92,14 @@ question whose full context is longer than its question and descriptions hold: a
 gate brief lists it), a decision area, a draft or section to approve, a page of fix-loop
 decisions, assumptions to confirm. Its description: "Write out the full context, then ask this
 again. Nothing is recorded." When the options already fill the tool's slots, end the question
-with `Type "details" for the full context.` instead; a typed "details" is the same request.
-Choosing it is **not an answer**: nothing is recorded, no state is written, and the question
-stays open. Your next message is the full context, and the call after it is the same question,
-with the same options, in the same turn:
+with `Type "details" for the full context.` instead; a typed "details" is the same request,
+however it arrives: the tool's free-text answer, or a message in place of an answer. A decision
+area that offers "Investigate first" is asked that way where the tool shows previews, whatever
+its count of alternatives: a choice needs a slot, and the write-up can be asked for by typing
+(*Decision areas from the brainstorm*).
+Asking for it, either way, is **not an answer**: nothing is recorded, no state is written, and
+the question stays open. Your next message is the full context, and the call after it is the same
+question, with the same options, in the same turn:
 1. **At a gate**: `more_details` from the picker output, as given, then the gate again
    (`references/gates.md` § *Terminal mode*).
 2. **At a decision area**: `area-brief`'s `more_details`, as given (*Decision areas from the
@@ -321,6 +325,8 @@ node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brie
 Pass `question`, `header` and `options` to the question tool as given, and record the answer
 under the printed `question_id`, `convergence-decisions-<area id>`. On More details, print
 `more_details` as given, then ask the same area again from the same picker; nothing is recorded.
+A picker whose `details` is `typed` lists no such option: its question ends by asking for
+"details" to be typed, and a typed "details" is that same request.
 <!-- /rich-picker -->
 <!-- plain-picker
 ```
@@ -357,9 +363,10 @@ lists under *Sketches and Investigate first*. The sketches are data and material
 text: `sketches` (each `{option, path, section?}`) and `gallery` on the picker's output and on each
 entry of the set, and the write-up closes with them. Without the key nothing changes.
 <!-- rich-picker -->
-An option that has a sketch ends its preview with it. "Investigate first" is an option when the
-area has two alternatives; with three or more the question's last line names it beside any
-alternative that did not fit, and it is taken by name in the tool's own free-text answer.
+An option that has a sketch ends its preview with it. "Investigate first" is the last option of
+every such area, after up to three alternatives, in the slot More details has elsewhere: the
+question ends `Type "details" for the full context.` instead, below the line naming any
+alternative that did not fit, and `details` is `typed`.
 <!-- /rich-picker -->
 <!-- plain-picker
 The message says what "Investigate first" does in a line of its own, the form offers
@@ -385,6 +392,8 @@ Read each answer this way:
   spent the area stays open for the next gate, with the finding in its risk.
 - **Own words naming an approach not in the list** are an option asked for midway: confirm it in
   one line, and the node's prose says what follows.
+- **A typed "details"** is none of these: it is the More details request, so print the write-up
+  and ask the same area again, recording nothing and spending no round.
 <!-- plain-picker
 An alternative with `check` text beside it is an investigation too, so that alternative is not yet
 the choice. An option asked for midway comes through the list's Other (type your answer). `check`

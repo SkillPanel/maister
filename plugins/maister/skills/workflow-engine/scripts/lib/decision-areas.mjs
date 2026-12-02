@@ -50,9 +50,11 @@
  * here reads a page; with nothing passed, each renderer returns what it always
  * did. With it, each form offers "Investigate first" as a choice of its own and
  * carries the sketches as data (`sketches`, `gallery`), an option's preview and
- * the write-up's closing block. No path and no instruction for answering ever
- * joins the question, its why or a label: those are read by a person who may
- * not be at a terminal.
+ * the write-up's closing block. In the `rich` profile that choice takes the
+ * slot More details has without it, and the write-up is asked for by typing
+ * "details". No path ever joins the question, its why or a label, and no
+ * instruction for answering but the two lines a terminal picker may close on:
+ * those are read by a person who may not be at a terminal.
  *
  * `sketchFolder` is the one reader of a mockup folder's sketches: the area
  * brief finds each alternative's page through it, and a gate that closes the
@@ -129,6 +131,8 @@ const MORE_DETAILS_LABEL = 'More details';
 const MORE_DETAILS_DESCRIPTION = 'Shows every alternative in full, then asks this again. Nothing is recorded.';
 const NOT_LISTED = 'Also offered, not listed:';
 const NOT_LISTED_END = '; name one to choose it.';
+/** The `rich` profile's last line when no option asks for the write-up: the engine's sentence for a question whose slots are taken. */
+const CONTEXT_TYPED = 'Type "details" for the full context.';
 const PREVIEW_PROS = '**Pros**';
 const PREVIEW_CONS = '**Cons**';
 const WHY_RECOMMENDED = '**Why recommended**:';
@@ -150,7 +154,7 @@ export const CHECK_TITLE = 'What to check';
  */
 export const FIXED_LABELS = [
   WHY_LABEL, DEPENDS_LABEL, PRO_LABEL, CON_LABEL, RECOMMENDED_LABEL, RECOMMENDED_MARK.trim(),
-  MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, PREVIEW_PROS, PREVIEW_CONS,
+  MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, CONTEXT_TYPED, PREVIEW_PROS, PREVIEW_CONS,
   WHY_RECOMMENDED, PROS_LABEL, CONS_LABEL, DETAILS_CUT, AREA_SEPARATOR, DASH, DOT,
   SKETCH_LABEL, SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
   TECHNICAL_NOTE,
@@ -555,10 +559,13 @@ function preview(alternative, reason, sketch = null) {
  * more_details, question_id, errors, warnings}`. `more_details` is the
  * write-up, unclipped and with its markdown, in both profiles. With `added`,
  * the opt-in, the picker offers "Investigate first": in the plain profile as
- * an option with its own line in the question, and in the `rich` one as an
- * option when a slot is free, else named in the question's last line beside
- * the alternatives that did not fit. The sketches come as `sketches` and
- * `gallery`, and in the `rich` profile as the last line of an option's preview.
+ * an option with its own line in the question, before More details, and in
+ * the `rich` one as the last option, always, in the slot More details has
+ * without the opt-in. There the write-up is asked for by typing: the question
+ * closes on `Type "details" for the full context.` and `details` is `typed`,
+ * where it is `option` in every other form. The sketches come as `sketches`
+ * and `gallery`, and in the `rich` profile as the last line of an option's
+ * preview.
  */
 export function areaPicker(area, areas, profile = 'rich', added = null) {
   const recommended = recommendedOf(area);
@@ -584,12 +591,11 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
   } else {
     const shown = all.slice(0, RICH_CAP);
     const left = all.slice(RICH_CAP).map(alternative => alternative.title);
-    // The tool lists four options and More details takes one: "Investigate
-    // first" is an option while the alternatives leave a slot, and a named
-    // choice once they do not.
-    const slot = Boolean(added) && all.length < RICH_CAP;
-    if (added && !slot) left.push(INVESTIGATE_FIRST_LABEL);
     if (left.length) lines.push(`${NOT_LISTED} ${left.join(', ')}${NOT_LISTED_END}`);
+    // The tool lists four options, and the alternatives take three. The
+    // fourth is More details, or "Investigate first" when the area offers it:
+    // a choice needs a slot, and the write-up can be asked for by typing.
+    if (added) lines.push(CONTEXT_TYPED);
     question = lines.join('\n');
     header = clipHeader(area.area);
     const sketchOf = alternative => (added?.pages ?? []).find(page => page.option === alternative.id) ?? null;
@@ -603,23 +609,22 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
         preview: preview(alternative, reason, sketchOf(alternative)),
       };
     });
-    if (slot) {
-      options.push({
+    options.push(added
+      ? {
         id: INVESTIGATE_FIRST_ID,
         label: INVESTIGATE_FIRST_LABEL,
         description: INVESTIGATE_DESCRIPTION,
         recommended: false,
         preview: INVESTIGATE_DESCRIPTION,
+      }
+      : {
+        id: MORE_DETAILS_ID,
+        label: MORE_DETAILS_LABEL,
+        description: MORE_DETAILS_DESCRIPTION,
+        recommended: false,
+        details: true,
+        preview: detailsPreview(more_details),
       });
-    }
-    options.push({
-      id: MORE_DETAILS_ID,
-      label: MORE_DETAILS_LABEL,
-      description: MORE_DETAILS_DESCRIPTION,
-      recommended: false,
-      details: true,
-      preview: detailsPreview(more_details),
-    });
   }
   return {
     ok: true,
@@ -627,7 +632,7 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     question,
     header,
     options,
-    details: 'option',
+    details: profile !== 'plain' && added ? 'typed' : 'option',
     more_details,
     question_id: `${QUESTION_PREFIX}${area.id}`,
     ...sketchKeys(added),
@@ -637,8 +642,8 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
 }
 
 /**
- * The area's full write-up — what More details shows and what a driven
- * question carries as `details`. Markdown, blocks apart by a blank line, never
+ * The area's full write-up — what More details, or a typed "details", shows
+ * and what a driven question carries as `details`. Markdown, blocks apart by a blank line, never
  * clipped: the area, its question, why and dependencies; each alternative in
  * rank order with its description, pros and cons; then the recommendation, and
  * last the area's sketches and gallery as a block of their own when `added`

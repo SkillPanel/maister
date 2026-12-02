@@ -366,8 +366,7 @@ Read each answer one of three ways, in session and under a driver:
 
 <!-- rich-picker -->
 An option asked for midway comes through the question tool's own free-text answer,
-which takes no option slot; so does an investigation on an area whose alternatives
-fill the slots.
+which takes no option slot. "Investigate first" is always a listed option.
 <!-- /rich-picker -->
 <!-- plain-picker
 An alternative with `check` text beside it is an investigation too, so that
