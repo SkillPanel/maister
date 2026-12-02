@@ -658,6 +658,41 @@ test('the capture verb is published from the declarations the script runs: real 
   assert.deepEqual(JSON.parse(check.stdout).not_pictured.map(each => each.reason), ['no-browser-tool', 'no-browser-tool']);
 });
 
+test('the shell verb and the viewer\'s two paths are published as additions: a real run prints no key the file does not declare, and its refusal in the published words', t => {
+  const studio = INTERFACE.mockup_studio;
+  assert.deepEqual(studio.layout.viewer.shell, 'index.html');
+  assert.deepEqual(studio.layout.viewer.data, 'viewer-data.js');
+  assert.equal(typeof studio.layout.viewer.note, 'string');
+  assert.equal(studio.layout.versions.files.gallery, 'versions/<version>/index.html', 'the gallery\'s path does not move');
+  const verbSpec = studio.verbs.shell;
+  assert.deepEqual(verbSpec.flags, ['task-path', 'subdir']);
+  assert.deepEqual(verbSpec.switches, []);
+  assert.deepEqual(Object.keys(verbSpec.refusals), ['shell-folder-unknown']);
+  assert.deepEqual(verbSpec.other_refusals, ['index-locked', 'index-malformed', 'folder-unwritable']);
+  assert.equal(Object.hasOwn(studio, 'viewer_data'), false, 'the data file\'s keys are the shell\'s own and are not published');
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-shell-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const call = args => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, {}, root);
+
+  const unknown = call(['shell']);
+  assert.equal(unknown.code, 1);
+  assert.deepEqual(JSON.parse(unknown.stdout), {
+    ok: false, code: 'shell-folder-unknown', message: verbSpec.refusals['shell-folder-unknown'].replace('<folder>', path.join(task, 'analysis', 'mockups')),
+  });
+
+  const started = JSON.parse(call(['begin']).stdout);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }],
+  }));
+  assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
+  const shell = call(['shell']);
+  assert.equal(shell.code, 0, shell.stdout + shell.stderr);
+  assert.deepEqual(departures(JSON.parse(shell.stdout), { type: 'object', keys: verbSpec.result }, 'shell'), []);
+});
+
 test('a risk item is declared: the checkpoint\'s groups with the later one, and the summary\'s tags and keys', () => {
   const risks = INTERFACE.checkpoint.keys.gate.risks.keys;
   assert.deepEqual(Object.keys(risks).sort(), ['followup', 'later', 'open', 'resolved', 'stop', 'tradeoff']);

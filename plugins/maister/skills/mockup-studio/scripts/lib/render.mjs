@@ -13,13 +13,13 @@
  * A link to another screen is a plain link to its sibling `<slug>.html` page,
  * which resolves the same inside its version folder and in its flat copy one
  * level up. The gallery is one self-contained page: inline CSS, nothing loaded
- * from outside, each card linking a sibling page. A card's preview is the
- * screen alone, unframed: its own css and html in a private frame (`srcdoc`,
- * `sandbox` with scripts off).
+ * from outside. After a publish it hands over to the shell at its version with
+ * one inline script; with scripts off, and in a preview, it is a plain list of
+ * the version's screens, each a link to its sibling page.
  *
  * A phone screen is one another screen of the version names as its `phone`.
- * Its page holds the container to `PHONE_WIDTH`, centred, and its gallery card
- * frames it at that width and carries a mark; every other screen is drawn at
+ * Its page holds the container to `PHONE_WIDTH`, centred; in the gallery it is
+ * the "Phone" link of the screen that names it. Every other screen is drawn at
  * the app's own width.
  *
  * A written version's page is its `scope.md` rendered: self-contained like the
@@ -47,6 +47,11 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+/** A value as JSON that is safe inside a `<script>` element: no `<` can close it. */
+export function scriptJson(value) {
+  return JSON.stringify(value ?? []).replace(/</g, '\\u003c');
+}
+
 /**
  * One screen's page. `screens` is the version's `[{slug, title, phone?}]`, to
  * tell a phone screen, whose `<body>` carries the class the template holds the
@@ -68,52 +73,40 @@ header { padding: 1rem 1.5rem; background: #fff; border-bottom: 1px solid #ddd; 
 header h1 { margin: 0 0 0.25rem; font-size: 1.2rem; }
 header p { margin: 0.25rem 0 0; color: #555; font-size: 0.9rem; white-space: pre-wrap; }
 header a { color: #0066cc; font-size: 0.85rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem; padding: 1.5rem; }
-.card { display: block; background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; overflow: hidden; text-decoration: none; color: inherit; }
-.card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-.card-title { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 600; font-size: 0.9rem; border-bottom: 1px solid #eee; background: #fafafa; }
-.changed { font-size: 0.75rem; font-weight: 600; color: #fff; background: #2563eb; border-radius: 3px; padding: 0.1rem 0.4rem; }
-.unbased { font-size: 0.75rem; font-weight: 600; color: #7c2d12; background: #ffedd5; border-radius: 3px; padding: 0.1rem 0.4rem; }
-.marks { display: flex; gap: 0.35rem; align-items: flex-start; flex-shrink: 0; }
-.preview { height: 230px; overflow: hidden; background: #fff; }
-.preview iframe { width: 1280px; height: 820px; border: 0; transform: scale(0.27); transform-origin: top left; pointer-events: none; }
-.preview.phone { background: #f5f5f5; }
-.preview.phone iframe { width: ${PHONE_WIDTH}px; height: 844px; margin-left: calc(50% - ${Math.round(PHONE_WIDTH * 0.27 / 2)}px); background: #fff; }
-.phone-mark { font-size: 0.75rem; font-weight: 600; color: #3730a3; background: #e0e7ff; border-radius: 3px; padding: 0.1rem 0.4rem; }
 `;
 
-/** The screen's own document, as a card's private frame shows it: no studio chrome, no annotations. */
-function bareScreen(screen) {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}${screen.css ?? ''}</style></head><body>${screen.html ?? ''}</body></html>`;
-}
+const LIST_CSS = `
+main.screens { max-width: 860px; padding: 1rem 1.5rem; }
+.screens ul { margin: 0; padding-left: 1.25rem; }
+.screens li { margin: 0.35rem 0; }
+.screens a { color: #0066cc; }
+`;
 
-/** The marks beside a card's title: a phone screen, a changed screen, and one that changes an existing screen it was not drawn from. */
-function marks(screen, phone) {
-  const found = [
-    phone ? '<span class="phone-mark">Phone</span>' : '',
-    screen.existing && !screen.base ? '<span class="unbased">Not from the current screen</span>' : '',
-    screen.changed ? '<span class="changed">Changed</span>' : '',
+/** A screen's line in the plain list: its link, then what marks it, a phone version as a link of its own. */
+function screenItem(screen) {
+  const marks = [
+    screen.changed ? 'Changed' : '',
+    screen.phone ? `<a href="${escapeHtml(screen.phone)}.html">Phone</a>` : '',
+    screen.existing && !screen.base ? 'Not from the current screen' : '',
   ].filter(Boolean);
-  return found.length > 1 ? `<span class="marks">${found.join('')}</span>` : found.join('');
+  return `<li><a href="${escapeHtml(screen.slug)}.html">${escapeHtml(screen.title)}</a>${marks.length ? ` — ${marks.join(' · ')}` : ''}</li>`;
 }
 
 /**
  * The version's gallery, `versions/<version>/index.html`. `bases` are the
- * references the version keeps a copy of, `[{base, name}]`: the header links
- * each one, so a screen is read beside the screen it changes. A phone screen
- * is a card of its own, in the version's order, framed at a phone's width.
+ * references the version keeps a copy of, `[{base, name}]`, each linked under
+ * "Current screens:". With `handOver` (a publish, never a preview) one inline
+ * script replaces the address with the shell's at this version, so Back does
+ * not return here; with scripts off, the page is a plain list of the
+ * version's screens, each a link to its page, a phone version reached by its
+ * screen's "Phone" link. No frame, no preview, no link to another version.
  */
-export function renderGallery({ version, note, parent, screens, bases = [] }) {
+export function renderGallery({ version, note, screens, bases = [], handOver = false }) {
   const changedCount = screens.filter(screen => screen.changed).length;
-  const parentLink = parent ? `<a href="../${parent}/index.html">Previous version: ${escapeHtml(parent)}</a>` : '';
-  const current = bases.map(each => `<a href="base/${each.base}.html">${escapeHtml(each.name)}</a>`).join(', ');
+  const shell = `../../index.html#${version}`;
+  const current = bases.map(each => `<a href="base/${escapeHtml(each.base)}.html">${escapeHtml(each.name)}</a>`).join(', ');
   const phones = phoneSlugs(screens);
-  const cards = screens.map(screen => [
-    `<a class="card" href="${screen.slug}.html">`,
-    `<div class="card-title"><span>${escapeHtml(screen.title)}</span>${marks(screen, phones.has(screen.slug))}</div>`,
-    `<div class="preview${phones.has(screen.slug) ? ' phone' : ''}"><iframe srcdoc="${escapeHtml(bareScreen(screen))}" sandbox="" loading="lazy" tabindex="-1" title="${escapeHtml(screen.title)}"></iframe></div>`,
-    '</a>',
-  ].join(''));
+  const items = screens.filter(screen => !phones.has(screen.slug)).map(screenItem);
   return [
     '<!DOCTYPE html>',
     '<html lang="en">',
@@ -121,16 +114,17 @@ export function renderGallery({ version, note, parent, screens, bases = [] }) {
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<title>Mockups ${escapeHtml(version)}</title>`,
-    `<style>${GALLERY_CSS}</style>`,
+    handOver ? `<script>location.replace(${scriptJson(shell)});</script>` : '',
+    `<style>${GALLERY_CSS}${LIST_CSS}</style>`,
     '</head>',
     '<body>',
     '<header>',
     `<h1>Mockups ${escapeHtml(version)} — ${changedCount} of ${screens.length} screens changed</h1>`,
     note ? `<p>${escapeHtml(note)}</p>` : '',
-    parentLink ? `<p>${parentLink}</p>` : '',
+    `<p><a href="${escapeHtml(shell)}">Open all versions</a></p>`,
     current ? `<p>Current screens: ${current}</p>` : '',
     '</header>',
-    `<main class="grid">${cards.join('\n')}</main>`,
+    `<main class="screens"><ul>\n${items.join('\n')}\n</ul></main>`,
     '</body>',
     '</html>',
     '',
@@ -154,6 +148,28 @@ export function mockupsJson(screens) {
     })),
   };
 }
+
+/** The written scope page's base styles, as that page has always carried them. */
+const SCOPE_BASE_CSS = `
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f5f5f5; color: #222; }
+header { padding: 1rem 1.5rem; background: #fff; border-bottom: 1px solid #ddd; }
+header h1 { margin: 0 0 0.25rem; font-size: 1.2rem; }
+header p { margin: 0.25rem 0 0; color: #555; font-size: 0.9rem; white-space: pre-wrap; }
+header a { color: #0066cc; font-size: 0.85rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem; padding: 1.5rem; }
+.card { display: block; background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; overflow: hidden; text-decoration: none; color: inherit; }
+.card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.card-title { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 600; font-size: 0.9rem; border-bottom: 1px solid #eee; background: #fafafa; }
+.changed { font-size: 0.75rem; font-weight: 600; color: #fff; background: #2563eb; border-radius: 3px; padding: 0.1rem 0.4rem; }
+.unbased { font-size: 0.75rem; font-weight: 600; color: #7c2d12; background: #ffedd5; border-radius: 3px; padding: 0.1rem 0.4rem; }
+.marks { display: flex; gap: 0.35rem; align-items: flex-start; flex-shrink: 0; }
+.preview { height: 230px; overflow: hidden; background: #fff; }
+.preview iframe { width: 1280px; height: 820px; border: 0; transform: scale(0.27); transform-origin: top left; pointer-events: none; }
+.preview.phone { background: #f5f5f5; }
+.preview.phone iframe { width: ${PHONE_WIDTH}px; height: 844px; margin-left: calc(50% - ${Math.round(PHONE_WIDTH * 0.27 / 2)}px); background: #fff; }
+.phone-mark { font-size: 0.75rem; font-weight: 600; color: #3730a3; background: #e0e7ff; border-radius: 3px; padding: 0.1rem 0.4rem; }
+`;
 
 const SCOPE_CSS = `
 main.scope { max-width: 860px; margin: 0 auto; padding: 1.5rem; }
@@ -236,7 +252,7 @@ export function renderScope({ version, note, parent, parentFormat, parentPage, e
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<title>Written scope ${escapeHtml(version)}</title>`,
-    `<style>${GALLERY_CSS}${SCOPE_CSS}</style>`,
+    `<style>${SCOPE_BASE_CSS}${SCOPE_CSS}</style>`,
     '</head>',
     '<body>',
     '<header>',

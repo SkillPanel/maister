@@ -2773,6 +2773,11 @@
           "versions/<version>/.turn.json",
           "versions/<version>/.frames.json"
         ]
+      },
+      "viewer": {
+        "data": "viewer-data.js",
+        "note": "Both files are written at every publish and by the shell verb, whatever the version's format; a preview writes neither. The data file's keys are the shell's own and are not published.",
+        "shell": "index.html"
       }
     },
     "manifest": {
@@ -3350,6 +3355,47 @@
           "retake",
           "no-browser-tool"
         ]
+      },
+      "shell": {
+        "flags": [
+          "task-path",
+          "subdir"
+        ],
+        "other_refusals": [
+          "index-locked",
+          "index-malformed",
+          "folder-unwritable"
+        ],
+        "refusals": {
+          "shell-folder-unknown": "<folder> has no versions/index.json, so no turn has published into it. Nothing was written; pass the task folder and --subdir of a mockups folder, or publish a first version with a turn."
+        },
+        "result": {
+          "data": {
+            "required": true,
+            "type": "string"
+          },
+          "latest": {
+            "required": true,
+            "type": "string|null"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "root": {
+            "required": true,
+            "type": "string"
+          },
+          "shell": {
+            "required": true,
+            "type": "string"
+          },
+          "versions": {
+            "required": true,
+            "type": "integer"
+          }
+        },
+        "switches": []
       }
     },
     "versions_index": {

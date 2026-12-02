@@ -202,6 +202,11 @@ export const LAYOUT = {
     mockups_json: '.mockups.json',
     scope: 'scope.md',
   },
+  viewer: {
+    shell: 'index.html',
+    data: 'viewer-data.js',
+    note: 'Both files are written at every publish and by the shell verb, whatever the version\'s format; a preview writes neither. The data file\'s keys are the shell\'s own and are not published.',
+  },
   index_rows: '<task_path>/analysis/design-context/INDEX.md',
   note: 'No per-turn design-context/design-resources.md is written: the manifest\'s grounding_digest and grounding_stale record what a turn grounded on, and the grounding pack holds the resolved values.',
   scope_note: 'A written version (format scope) holds scope.md and its rendered index.html, with screens empty and no pages or .mockups.json; one written without Node holds scope.md alone.',
@@ -454,6 +459,11 @@ const PICTURE = { slug: text, width: count, file: text };
  * `<versions>` and `<slugs>` comma-joined, `none` when empty; `<kind>` is
  * `an ascii version` or `a written scope`; `<unknown>` the unknown names,
  * comma-joined.
+ *
+ * `shell` writes the viewer's data and then its shell into the root of a
+ * mockups folder some turn has published into (`LAYOUT.viewer`), under the
+ * folder's lock, and nothing else. In its refusal `<folder>` is the absolute
+ * mockups folder.
  */
 export const SCRIPT_VERBS = {
   capture: {
@@ -493,6 +503,59 @@ export const SCRIPT_VERBS = {
       },
     },
   },
+  shell: {
+    flags: ['task-path', 'subdir'],
+    switches: [],
+    refusals: {
+      'shell-folder-unknown': '<folder> has no versions/index.json, so no turn has published into it. Nothing was written; pass the task folder and --subdir of a mockups folder, or publish a first version with a turn.',
+    },
+    other_refusals: ['index-locked', 'index-malformed', 'folder-unwritable'],
+    result: {
+      ok: flag,
+      root: text,
+      shell: text,
+      data: text,
+      latest: nullableText,
+      versions: count,
+    },
+  },
+};
+
+/**
+ * One version of the viewer's data, in the versions index's order. `format`
+ * is the entry's, else the manifest's, else `html`; `readable` is false only
+ * for an html version whose manifest cannot be read. Another format names its
+ * own `document` from the folder's root. A readable html version carries its
+ * manifest as it is on disk and the exceptions found when the data was
+ * written: the screens whose page was not there, whether the working
+ * prototype was not there, the references kept under `base/`, and the changed
+ * screens the version built on does not list.
+ */
+const VIEWER_VERSION = {
+  version: text,
+  created: text,
+  note: text,
+  parent: nullableText,
+  format: { type: 'string', required: true, values: FORMATS },
+  changed: count,
+  readable: flag,
+  document: optionalText,
+  manifest: { type: 'object', required: false },
+  missing_pages: strings(false),
+  prototype_missing: { type: 'boolean', required: false },
+  kept_bases: strings(false),
+  new_screens: strings(false),
+};
+
+/**
+ * The viewer's data, `LAYOUT.viewer.data`: one statement assigning this value
+ * to `window.MAISTER_MOCKUPS`. The shell's own shape, like the input files':
+ * the shell and its data are always written together, so it is not published.
+ */
+export const VIEWER_DATA = {
+  written: text,
+  latest: nullableText,
+  versions: { type: 'array', required: true, items: { type: 'object', keys: VIEWER_VERSION } },
 };
 
 /**

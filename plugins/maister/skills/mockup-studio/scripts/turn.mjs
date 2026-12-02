@@ -60,8 +60,11 @@
  * only and keeps the input files. Otherwise, holding the lock
  * `versions/.lock`, it writes in this order: the pages, gallery, manifest and
  * `.mockups.json`; the index entry (with its `format`) and `latest`; the flat
- * latest view; the INDEX rows (with `--index`); the run record (with
- * `--record`); then it deletes the input files. It prints the turn result plus
+ * latest view; the viewer's data and then its shell in the folder's root
+ * (`LAYOUT.viewer`, whatever the format; a preview writes neither); the INDEX
+ * rows (with `--index`); the run record (with `--record`); then it deletes the
+ * input files. A published html version's gallery hands over to the shell at
+ * that version; a preview's does not. It prints the turn result plus
  * `values`, the run record ready to record: lists comma-joined, `notes_count`
  * a decimal string. Entries already in the index are never rewritten.
  *
@@ -197,6 +200,16 @@
  * flags, switches, refusal texts and printed keys are `SCRIPT_VERBS.capture`
  * in `lib/shapes.mjs`.
  *
+ *   node <path to this file> shell --task-path=<dir> [--subdir=<rel>]
+ *
+ * `shell` gives a mockups folder the viewer a publish writes, for a folder
+ * whose versions were drawn before it existed: holding `versions/.lock`, it
+ * writes the data file and then the shell (`lib/viewer-data.mjs`) and nothing
+ * else, and prints `{ok, root, shell, data, latest, versions}`, `versions` the
+ * number of versions the data lists. A folder with no `versions/index.json` is
+ * refused `shell-folder-unknown`. The flags, the refusal text and the printed
+ * keys are `SCRIPT_VERBS.shell`.
+ *
  * Every file is written whole, through a temp and a rename
  * (`lib/canonical.mjs`), but for a picture `capture` copies byte for byte. The scripts return codes only and never command
  * text; the notes a person reads are written by the skill.
@@ -220,6 +233,7 @@
  *   ground-status  grounding-malformed, base-unknown
  *   capture        capture-version-unknown, capture-not-html, capture-undeclared,
  *                  capture-screen-unknown, index-malformed, folder-unwritable
+ *   shell          shell-folder-unknown, index-locked, index-malformed, folder-unwritable
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
 
@@ -240,8 +254,9 @@ import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { checkCaptures, planCaptures } from './lib/captures.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
+import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
-  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, departures,
+  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
@@ -252,6 +267,7 @@ import { checkScope, parseScope } from './lib/written-scope.mjs';
 const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
 const DEFAULT_SUBDIR = 'analysis/mockups';
 const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'template.html');
+const SHELL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'shell.html');
 
 const VERBS = {
   begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing'], switches: [] },
@@ -261,6 +277,7 @@ const VERBS = {
   'ground-add': { values: ['pack', 'root'], switches: [] },
   'ground-status': { values: ['pack', 'root', 'state', 'existing'], switches: [] },
   capture: { values: SCRIPT_VERBS.capture.flags, switches: SCRIPT_VERBS.capture.switches },
+  shell: { values: SCRIPT_VERBS.shell.flags, switches: SCRIPT_VERBS.shell.switches },
 };
 const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-add', 'ground-status'];
 
@@ -872,7 +889,7 @@ function writeVersion(work, { preview }) {
     }
     for (const [slug, text] of pages) put(path.join(versionDir, `${slug}.html`), text);
     put(path.join(versionDir, 'index.html'), renderGallery({
-      version: manifest.version, note: manifest.note, parent: manifest.parent, screens: resolved, bases: work.kept,
+      version: manifest.version, note: manifest.note, screens: resolved, bases: work.kept, handOver: !preview,
     }));
   }
   keepBases(versionDir, work.kept);
@@ -923,27 +940,45 @@ function previousSlugs(where, latest) {
   }
 }
 
-function publish(flags, where, subdir, work) {
-  const { versionDir } = work;
-  const { version } = work.manifest;
-  let release;
+/**
+ * Take the folder's lock, `versions/.lock`; returns its release. `held` and
+ * `unwritable` finish the two refusals' messages for the caller: what was not
+ * written and what to run again.
+ */
+function lockFolder(where, { held, unwritable }) {
   try {
-    release = claimLock(where.lock, { code: 'index-locked', unwritable: 'folder-unwritable' });
+    return claimLock(where.lock, { code: 'index-locked', unwritable: 'folder-unwritable' });
   } catch (err) {
     if (err instanceof Refusal && err.code === 'index-locked') {
-      throw new Refusal('index-locked',
-        `${where.lock} is held, so another turn is publishing into this folder. Nothing was written and the input file is kept; run finish again in a moment (a lock older than a minute is a crashed turn's leftover and is reclaimed).`);
+      throw new Refusal('index-locked', `${where.lock} is held, so another turn is publishing into this folder. ${held}`);
     }
     // The lock primitive maps its directory creation but lets the lock file's
     // own open fail raw (a read-only versions folder gives EACCES), so every
     // other fault taking the lock is a write fault here, never exit 2.
     const reason = err instanceof Refusal ? err.message.replace(/^[a-z-]+: /, '') : err.message;
     if ((err instanceof Refusal && err.code === 'folder-unwritable') || (!(err instanceof Refusal) && typeof err.code === 'string')) {
-      throw new Refusal('folder-unwritable',
-        `${where.lock} could not be taken: ${reason}. Nothing was published and the input file is kept; make the folder writable and run finish again.`);
+      throw new Refusal('folder-unwritable', `${where.lock} could not be taken: ${reason}. ${unwritable}`);
     }
     throw err;
   }
+}
+
+/** The viewer's data and then its shell, in the folder's root (`LAYOUT.viewer`); the caller holds the lock. */
+function writeViewer(where) {
+  const data = viewerData(where);
+  const files = { data: path.join(where.root, LAYOUT.viewer.data), shell: path.join(where.root, LAYOUT.viewer.shell) };
+  put(files.data, viewerDataScript(data));
+  put(files.shell, fs.readFileSync(SHELL, 'utf8'));
+  return { ...files, data_value: data };
+}
+
+function publish(flags, where, subdir, work) {
+  const { versionDir } = work;
+  const { version } = work.manifest;
+  const release = lockFolder(where, {
+    held: 'Nothing was written and the input file is kept; run finish again in a moment (a lock older than a minute is a crashed turn\'s leftover and is reclaimed).',
+    unwritable: 'Nothing was published and the input file is kept; make the folder writable and run finish again.',
+  });
 
   const landed = [];
   let indexLanded = false;
@@ -977,6 +1012,9 @@ function publish(flags, where, subdir, work) {
       unlinkIfPresent(path.join(where.root, 'scope.md'));
     }
     landed.push('the flat latest view');
+
+    writeViewer(where);
+    landed.push('the shell and its data');
 
     if (flags.index !== undefined) {
       const file = path.resolve(flags['task-path'], relativeInside(flags.index, 'index'));
@@ -1464,6 +1502,30 @@ function capture(flags) {
     : checkCaptures(where, { ...options, noBrowserTool: Boolean(flags['no-browser-tool']) });
 }
 
+// ---------------------------------------------------------------- shell
+
+/**
+ * The viewer for a mockups folder some turn has published into: its data and
+ * then its shell, under the folder's lock, and nothing else. A missing index
+ * would read as an empty list, so it is checked first.
+ */
+function shell(flags) {
+  const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
+  if (!fs.statSync(where.index, { throwIfNoEntry: false })?.isFile()) {
+    throw new Refusal('shell-folder-unknown', SCRIPT_VERBS.shell.refusals['shell-folder-unknown'].replace('<folder>', where.root));
+  }
+  const release = lockFolder(where, {
+    held: 'Nothing was written; run shell again in a moment (a lock older than a minute is a crashed turn\'s leftover and is reclaimed).',
+    unwritable: 'Nothing was written; make the folder writable and run shell again.',
+  });
+  try {
+    const written = writeViewer(where);
+    return { ok: true, root: where.root, shell: written.shell, data: written.data, latest: written.data_value.latest, versions: written.data_value.versions.length };
+  } finally {
+    release();
+  }
+}
+
 // ---------------------------------------------------------------- main
 
 async function main() {
@@ -1472,11 +1534,11 @@ async function main() {
     parsed = parseArgs(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
+    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture|shell --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
     return EXIT.INTERNAL;
   }
   try {
-    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, capture };
+    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, capture, shell };
     const result = await handlers[parsed.verb](parsed.flags);
     process.stdout.write(json(result));
     if (parsed.verb === 'finish') openGallery(parsed.flags, result);

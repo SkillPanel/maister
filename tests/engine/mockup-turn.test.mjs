@@ -310,8 +310,8 @@ test('pages and the gallery escape titles and keep replacement patterns in conte
   assert.doesNotMatch(gallery, /<script>alert/);
   assert.match(gallery, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(gallery, /a &lt;b&gt;note&lt;\/b&gt;/);
-  assert.match(gallery, /href="\.\.\/v001\/index\.html"/, 'the parent gallery is linked');
-  assert.match(gallery, /href="odd\.html"/);
+  assert.doesNotMatch(gallery, /\.\.\/v001\//, 'no other version is linked');
+  assert.match(gallery, /<li><a href="odd\.html">&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/a> — Changed<\/li>/, 'the screen is a plain link in the list, its title escaped');
   assert.doesNotMatch(gallery, /<link\b|<script\b[^>]*\bsrc=/, 'the gallery loads nothing from outside');
 
   const page = fs.readFileSync(path.join(where.versions, 'v002', 'odd.html'), 'utf8');
@@ -374,28 +374,24 @@ test('a page holds the screen alone: both anchors, nothing around the container 
   assert.ok(page.includes('<div id="mockup-content"><header class="app">a</header></div>'));
 });
 
-// A gallery card shows the screen alone: its own markup in a private frame, never the studio page with its bars.
-test('a gallery card frames nothing around the screen: its own html and css, scripts off', t => {
+// A version's gallery hands over to the shell; with scripts off it is a plain list of links, nothing framed.
+test('a published gallery hands over to the shell at its version, and with scripts off lists each screen as a plain link', t => {
   const where = project(t);
   wholeTurn(where, { screens: [
     { slug: 'list', title: 'List', html: '<header class="app">Todos & "more"</header><main>list</main>', css: '.app{color:red}', annotations: [{ selector: '.app', note: 'the app bar' }] },
     { slug: 'empty', title: 'Empty', html: '<p>nothing</p>' },
   ] });
   const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
-  const frames = [...gallery.matchAll(/<iframe\b[^>]*>/g)].map(match => match[0]);
-  assert.equal(frames.length, 2);
-  for (const frame of frames) {
-    assert.doesNotMatch(frame, /\ssrc=/, 'a card never loads the studio page');
-    assert.match(frame, /\ssandbox=""/, 'no script runs in a card');
-    const srcdoc = frame.match(/\ssrcdoc="([^"]*)"/);
-    assert.ok(srcdoc, frame);
-    const doc = srcdoc[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-    assert.doesNotMatch(doc, /mockup-container|annotation-toggle|screen-nav|annotation-tooltip/, 'no studio chrome in a card');
-  }
-  const first = frames[0].match(/\ssrcdoc="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  assert.ok(first.includes('<style>html,body{margin:0}.app{color:red}</style>'), first);
-  assert.ok(first.includes('<header class="app">Todos & "more"</header><main>list</main>'), first);
-  assert.match(gallery, /<a class="card" href="list\.html">/, 'the card still opens the screen\'s page');
+  const scripts = [...gallery.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length, 1, 'one inline script, the hand-over');
+  assert.equal(scripts[0][1], '', 'it loads nothing');
+  assert.equal(scripts[0][2], 'location.replace("../../index.html#v001");');
+  assert.doesNotMatch(gallery, /<iframe\b|srcdoc|Todos|app bar/, 'no frame and no screen markup in the gallery');
+  assert.match(gallery, /<a href="\.\.\/\.\.\/index\.html#v001">Open all versions<\/a>/);
+  assert.deepEqual([...gallery.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(match => match[1]), [
+    '<a href="list.html">List</a> — Changed',
+    '<a href="empty.html">Empty</a> — Changed',
+  ]);
 });
 
 test('the flat view is refreshed from the published version, dropping its removed pages and keeping imported ones', t => {
@@ -859,7 +855,7 @@ test('a first written round publishes scope.md as the version, its rendered page
   assert.deepEqual([index.versions[0].format, index.versions[0].changed], ['scope', []]);
 
   assert.deepEqual(tree(dir), ['index.html', 'manifest.json', 'scope.md'], 'no .mockups.json, no pages, the input file consumed');
-  assert.deepEqual(tree(where.out).filter(rel => !rel.startsWith('versions/')), ['scope.md'], 'the flat view holds scope.md only');
+  assert.deepEqual(tree(where.out).filter(rel => !rel.startsWith('versions/')), ['index.html', 'scope.md', 'viewer-data.js'], 'the flat view holds scope.md only, beside the shell and its data');
   assert.equal(fs.readFileSync(path.join(where.out, 'scope.md'), 'utf8'), FIRST_SCOPE);
 
   assert.deepEqual([finished.format, finished.fidelity, finished.screens, finished.changed], ['scope', 'sketch', [], []]);
@@ -1254,7 +1250,8 @@ test('finish warns on a screen that changes an existing screen and names no base
     assert.equal(Object.hasOwn(written, 'warnings'), false, 'a warning is printed, never recorded');
     assert.deepEqual(written.degraded, ['reference-missing']);
     const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
-    assert.equal(gallery.split('<span class="unbased">Not from the current screen</span>').length - 1, 1, 'the gallery marks that one screen');
+    assert.equal(gallery.split('Not from the current screen').length - 1, 1, 'the gallery marks that one screen');
+    assert.match(gallery, /<li><a href="goal\.html">[^<]*<\/a> — Changed · Not from the current screen<\/li>/);
     assert.doesNotMatch(gallery, /Current screens:/);
   });
 
@@ -1375,9 +1372,9 @@ test('finish --pack keeps a copy of the reference each screen was built from, ca
     assert.deepEqual(manifest.screens, [{ slug: 'goal', title: 'Goal on the form', changed: true, existing: 'New outcome', base: 'new-outcome', ...pictured('goal') }]);
     const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
     assert.match(gallery, /<p>Current screens: <a href="base\/new-outcome\.html">New outcome<\/a><\/p>/);
-    assert.doesNotMatch(gallery, /class="unbased">/);
+    assert.doesNotMatch(gallery, /Not from the current screen/);
     assert.equal(fs.existsSync(path.join(where.out, 'base')), false, 'the flat view holds the screens only');
-    assert.deepEqual(tree(where.out).filter(file => !file.startsWith('versions/')), ['.mockups.json', 'goal.html']);
+    assert.deepEqual(tree(where.out).filter(file => !file.startsWith('versions/')), ['.mockups.json', 'goal.html', 'index.html', 'viewer-data.js'], 'the screens, the shell and its data');
   });
 
   await t.test('a carried screen keeps its base and its copy, whatever the pack holds by then', () => {
@@ -1453,7 +1450,7 @@ test('a screen the pack has no reference for is added and then drawn from; left 
     assert.deepEqual(finished.json.degraded, ['reference-missing']);
     assert.equal(Object.hasOwn(finished.json, 'warnings'), false, 'the turn recorded it, so there is nothing to warn of');
     assert.equal(fs.existsSync(path.join(where.versions, 'v001', 'base')), false);
-    assert.match(fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8'), /class="unbased">Not from the current screen</);
+    assert.match(fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8'), / — Changed · Not from the current screen<\/li>/);
   });
 });
 
@@ -1555,23 +1552,11 @@ test('the gallery frames a phone screen at a phone\'s width with its mark, and i
   wholeTurn(where, { screens: [inbox(), inboxPhone(), settings] });
   const dir = path.join(where.versions, 'v001');
   const gallery = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-  const cards = [...gallery.matchAll(/<a class="card" href="([a-z-]+)\.html">([\s\S]*?)<\/a>/g)].map(match => ({
-    slug: match[1],
-    phone: /<div class="preview phone">/.test(match[2]),
-    plain: /<div class="preview">/.test(match[2]),
-    mark: /<span class="phone-mark">Phone<\/span>/.test(match[2]),
-  }));
-  assert.deepEqual(cards, [
-    { slug: 'inbox', phone: false, plain: true, mark: false },
-    { slug: 'inbox-phone', phone: true, plain: false, mark: true },
-    { slug: 'settings', phone: false, plain: true, mark: false },
-  ], 'a card of its own, in the version\'s order');
-  assert.match(gallery, /\.preview iframe \{ width: 1280px;/);
-  assert.match(gallery, /\.preview\.phone iframe \{ width: 390px; height: 844px;/);
-  assert.match(gallery, /<span class="marks"><span class="phone-mark">Phone<\/span><span class="changed">Changed<\/span><\/span>/);
-  const frame = gallery.match(/<div class="preview phone">(<iframe\b[^>]*>)/)[1];
-  assert.match(frame, /\ssandbox=""/, 'no script runs in a phone card either');
-  assert.match(frame, /inbox, stacked/, 'the frame holds the phone screen\'s own markup');
+  const items = [...gallery.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(match => match[1]);
+  assert.deepEqual(items.map(item => item.match(/^<a href="([a-z-]+)\.html">/)[1]), ['inbox', 'settings'], 'the version\'s screens in order; the phone version is no line of its own');
+  assert.match(items[0], / — Changed · <a href="inbox-phone\.html">Phone<\/a>$/, '"Phone" links the screen\'s phone version');
+  assert.doesNotMatch(items[1], /Phone/);
+  assert.doesNotMatch(gallery, /<iframe\b/, 'nothing is framed');
 
   const phonePage = fs.readFileSync(path.join(dir, 'inbox-phone.html'), 'utf8');
   assert.match(phonePage, /<body class="phone">\s*<div id="still"><\/div>/);
@@ -1623,4 +1608,6 @@ test('a phone screen of an existing screen names the same reference, and the ver
   ]);
   const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
   assert.equal(gallery.split('href="base/new-outcome.html"').length - 1, 1, 'the current screen is linked once');
+  assert.match(gallery, /<p>Current screens: <a href="base\/new-outcome\.html">New outcome<\/a><\/p>/);
+  assert.doesNotMatch(gallery, /Not from the current screen/, 'both screens were drawn from it');
 });
