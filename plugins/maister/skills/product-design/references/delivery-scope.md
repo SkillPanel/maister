@@ -77,6 +77,16 @@ out with why. A statement that is shorter than what was agreed for its member is
 and a scope with no exclusion after a design that agreed some has dropped them. The title carries
 none of this: it names the change, and a point that appears only there is a dropped point too.
 
+## In a summary
+
+Where a step or a checkpoint tells a reader about the scope, it says what the scope lists and
+what it was written from: "The delivery scope lists the two repositories this change touches,
+`api` before `web`, written from what the design agreed; `mobile` is left out." To the reader a
+member is a repository, and a scope with one member is "this repository alone". The file's path
+and the word "member" stay out of that sentence (the workflow engine's
+`references/node-summaries.md` § *In the reader's words*); the file is among the step's
+`artifacts`.
+
 ## Approval
 
 The scope is approved with the product brief, which carries it as a layer in plain sentences —

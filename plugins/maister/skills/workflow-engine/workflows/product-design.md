@@ -639,9 +639,11 @@ adopted once `direction-approval` continued.
 block.
 
 **Summary.** The `headline` names what was designed. `summary` is the gate's preview, a
-line per layer: it gives the delivery scope in a sentence — *"two members in scope,
-`api` before `web`; `mobile` left out"* — and the check's result, how many agreed points
-the scope carries and each one still missing. When the state records `screens` skipped,
+line per layer: it gives the delivery scope in a sentence, what it lists and what it was
+written from, never its file — *"The delivery scope lists the two repositories this change
+touches, `api` before `web`, written from what the design agreed; `mobile` is left out"* —
+and the check's result, how many agreed points the scope carries and each one still
+missing. When the state records `screens` skipped,
 `summary` also says no screens were drawn, so both revises read as rewriting the brief,
 with `change-screens-and-brief` rewriting the specification first when one was written.
 `recommends` the `change-brief` revise when the check found a point missing, the reason

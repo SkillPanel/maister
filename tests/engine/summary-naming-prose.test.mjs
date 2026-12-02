@@ -67,3 +67,19 @@ test('the rule is written once', () => {
     .map(file => path.relative(PLUGIN, file).split(path.sep).join('/'));
   assert.deepEqual(holders, ['skills/workflow-engine/references/node-summaries.md']);
 });
+
+test('the delivery scope reference gives the words a summary uses for the scope', () => {
+  const reference = read(path.join(PLUGIN, 'skills/product-design/references/delivery-scope.md'));
+  const words = flat(section(reference, 'In a summary'));
+  assert.ok(words.includes('it says what the scope lists and what it was written from: "The delivery scope lists the two repositories this change touches, `api` before `web`, written from what the design agreed; `mobile` is left out."'), words);
+  assert.ok(words.includes('To the reader a member is a repository, and a scope with one member is "this repository alone".'), words);
+  assert.ok(words.includes('The file\'s path and the word "member" stay out of that sentence'), words);
+  assert.ok(words.includes(`the workflow engine's ${POINTER}`), 'the reference points at the rule');
+});
+
+test('product design\'s brief step summarises the delivery scope in those words', () => {
+  const summary = summaryOf('product-design.md', 'brief');
+  assert.ok(summary.includes('it gives the delivery scope in a sentence, what it lists and what it was written from, never its file — *"The delivery scope lists the two repositories this change touches, `api` before `web`, written from what the design agreed; `mobile` is left out"*'), summary);
+  assert.doesNotMatch(summary, /members in scope/);
+  assert.doesNotMatch(summary, /delivery-scope\.yml/);
+});
