@@ -419,8 +419,8 @@ report what it inferred.
 
 ## Browser tools
 
-Three steps use a browser: development's browser checks, the user guide's screenshots, and looking
-at the HTML mockup gallery. Maister ships no browser tool. A step uses whichever one your session
+Four steps use a browser: development's browser checks, the user guide's screenshots, the mockup
+turn's look at its HTML pages, and the pictures it takes of a mockup version. Maister ships no browser tool. A step uses whichever one your session
 has, in this order:
 
 1. `playwright-cli`
@@ -443,8 +443,8 @@ On GitHub Copilot CLI, use `playwright-cli`: it runs through the shell, which ev
 
 A browser step needs to load a page, click and type, read the page, run a script in it and take
 screenshots. One tool serves a whole step, and the step's report names which. Screenshots go into
-the run's `verification/screenshots/` and `documentation/screenshots/`. A browser step leaves
-nothing else in the project.
+the run's `verification/screenshots/` and `documentation/screenshots/`, and a mockup version's
+pictures into its `captures/` folder. A browser step leaves nothing else in the project.
 
 **With no browser tool**, the run says so where it would offer a browser step, names the tools that
 would add one, and recommends the way on without a browser:
@@ -453,6 +453,6 @@ would add one, and recommends the way on without a browser:
 |---|---|
 | Browser checks | Recommends continuing without them. Chosen anyway, the step reports that it could not run, as a follow-up rather than a defect of the change. |
 | User guide | Recommends leaving it off. On, the guide is written without screenshots and says so. |
-| Mockup gallery | HTML mockups still render: the gallery opens in your default browser when you are at the terminal, and its path is named either way. ASCII mockups are the alternative. |
+| Mockup look and pictures | HTML mockups still render: the look is skipped, no pictures are taken and the version is published and says so; the gallery opens in your default browser when you are at the terminal, and its path is named either way. ASCII mockups are the alternative. |
 
 A missing browser tool never fails a run.

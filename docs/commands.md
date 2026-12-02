@@ -264,6 +264,7 @@ the version folder, the gallery and the grounding pack are explained in [Mockups
 |------|-------------|
 | `--turn "<note>"` | Draw one version from the note. A bare `/maister:mockup-studio "<note>"` is read the same way |
 | `--ground` | Rebuild the grounding pack from scratch, and touch no task folder |
+| `--capture` | Take the pictures of one published HTML version, by default the latest, and read them as a last look; it changes no page. Takes `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>`, `--screens=<slug>,<slug>` and `--retake` (take the named screens' pictures again whether or not their files are there). A call carries one of `--turn`, `--ground` and `--capture` |
 | `--task=<dir>` | Draw the next version in `<dir>/<subdir>/`. On a mockup studio folder (under `.maister/tasks/mockup-studio/`) the turn is a new recorded run; on another workflow's task folder it is drawn there with no run record |
 | `--subdir=<rel>` | The folder under the task folder that holds the versions (default `analysis/mockups`) |
 | `--against=<vNNN>` | Build on that version instead of the latest |
@@ -271,8 +272,8 @@ the version folder, the gallery and the grounding pack are explained in [Mockups
 | `--fidelity=<sketch\|prototype>` | `sketch` (default) draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only) |
 | `--format=<html\|ascii\|scope>` | Overrides `mockup_format` in `.maister/config.yml` for one turn; without either, `html`. `scope` writes a written scope instead of screens, and is never the project default |
 
-Any other flag is named as not taken and the turn runs without it. A call with no note and no
-`--ground` draws nothing and shows the command to use. Run from inside a task folder that already
+Any other flag is named as not taken and the call runs without it. A call with no note and no
+`--ground` or `--capture` draws nothing and shows the command to use. Run from inside a task folder that already
 holds versions, `--turn` works as if `--task` named that folder.
 
 The same turn runs as a workflow with `/maister:run mockup-studio`, taking the inputs `note`,

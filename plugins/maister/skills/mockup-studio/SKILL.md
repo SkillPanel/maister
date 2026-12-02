@@ -311,9 +311,45 @@ The steps say what each one does; the references say how.
    one. Never under a cockpit or dispatch driver. The script reads that and does this, so no step
    here or in a caller opens it again (`references/turn-contract.md` § *Layout*). Opening is best effort: a
    failed open changes nothing and is not degradation, and the close still names the path.
-7. **Stop the viewer** if step 5 started one, close the browser step 5 opened through the shell
+7. **The pictures and the last look** — HTML versions only, prototypes included (a scene is
+   pictured from its still page, never the working prototype); never for an ASCII or a written
+   turn. Run
+   `turn.mjs capture --plan --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`. It
+   copies the picture of each unchanged screen from the version built on and lists in `take` each
+   picture still to be taken, with its `width`, `window_height`, `address`, `served` and `file`.
+   - With a browser tool, take each listed picture: open the line's `address` alone in a window
+     `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to
+     the line's `file`. A tool that refuses `file://` addresses is given the local server's address
+     followed by the line's `served` (`references/visual-companion.md`); a tool that reports where
+     it saved a file has that file copied to the line's `file`.
+   - Then run `turn.mjs capture --check` with the same flags, with `--no-browser-tool` when the
+     session has none. Its `not_pictured` lines give each screen left without a picture and the
+     reason.
+   - Then read the pictures just taken as the turn's last look: every one in a turn with a few,
+     and in a turn with many at least one per distinct `base` among the changed screens.
+   - Nothing is fixed here: a published version is never changed. A fault the look finds is said
+     in the close, and the next turn fixes it.
+8. **Stop the viewer** if step 5 started one, close the browser step 5 opened through the shell
    (`browser-tools.md`, *A step closes the browser it opened*), and return. A turn that ends before
-   this step, on a refusal or a failed step, does both first all the same.
+   this step, on a refusal or a failed step, does both first all the same. A server or a browser
+   step 7 started is stopped or closed the same way.
+
+**The pictures lines of the closing words.** After `finish`'s result, in every entry — a terminal
+turn's closing message, and in node mode or an inline call the text handed back beside the result
+— the close carries these lines in this order. They never go into `notes`, the turn result, the
+node's values or `turn-result.json`:
+
+1. "Pictures of `<version>`: `<taken>` taken, `<copied>` copied." and, when any, "Not pictured:
+   `<slug>` (`<reason>`), `<slug>` (`<reason>`)."
+2. With no browser tool: "No browser tool in this session: the pictures of `<n>` screens were not
+   taken." For one screen: "No browser tool in this session: the picture of 1 screen was not
+   taken." The version is published either way and is not marked as degraded.
+3. "Last look at the pictures: `<n>` read, nothing to fix." or "Last look at the pictures:
+   `<slug>`: `<what is wrong>`. A published version is never changed, so the next turn fixes it."
+   followed by the next-turn command the close already ends with.
+
+A refusal from the pictures step never fails the turn: the version is published, and the close
+carries the refusal's message in place of line 1.
 
 ### What a turn returns
 
@@ -357,6 +393,8 @@ turn writes by hand, in the shapes `references/turn-contract.md` § *The files a
 - add the degraded code `no-node` and the note "Node is unavailable: the version's bookkeeping was
   written by hand and no script checked it".
 
+That path takes no pictures: it writes ASCII or a written scope.
+
 ---
 
 ## Terminal entries
@@ -369,10 +407,13 @@ turn writes by hand, in the shapes `references/turn-contract.md` § *The files a
 | `--turn "<note>"` from inside a task directory whose `<subdir>/versions/index.json` exists | The same as `--task=<that directory>`: a recorded turn N+1 for a `mockup-studio` record folder, an inline turn for any other |
 | `/maister:mockup-studio "<text>"` | Read as `--turn "<text>"` |
 | `/maister:mockup-studio --ground` | Rebuilds the grounding pack from scratch, whatever its status: it clears the pack's generated files, harvests every value again from the sources and writes each file new, never by editing the old pack's files (`references/grounding-pack.md` § *Building afresh*), and touches no task folder. The build runs in a fresh agent: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints, and a prompt that carries only the absolute pack path (`<project root>/<grounding>`), the project root and the plugin root — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself. From the agent's result it closes with the digest, what was recorded, and the commit note; when the agent reports a failure, the close says the pack may be left cleared or partly built, and is restored from version control or by running `--ground` again. A workflow step that runs it (development's finalization) takes that close as its result and handles the commit itself |
+| `/maister:mockup-studio --capture` | Runs the pictures step (step 7) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` (default: the latest), `--screens=<slug>,<slug>` and `--retake` (with `--screens`, to take the named pictures again whether or not their files are there): the plan call, each picture taken with the session's browser tool, the check call, then the pictures lines of the closing words as its close. It changes no page and no manifest |
 
-The flags are `--format` (`html`, `ascii` or `scope`), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`. Any other
-flag is named as not taken, in one line, and the turn runs without it. A call with no note and no
-`--ground` draws nothing: say a note is needed and show the command.
+The flags of `--turn` are `--format` (`html`, `ascii` or `scope`), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`. Any other
+flag is named as not taken, in one line, and the turn runs without it. Each other entry takes the flags in its row and names any other flag as not taken. A call with no note and no
+`--ground` or `--capture` draws nothing: say a note is needed and show the command.
+
+`--task` may be left out of `--capture` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground` and `--capture` are one entry each: a call that carries two says so in one line and runs nothing.
 
 **The closing message** of a terminal turn names the version, the changed screens (the changed sections, for a written scope), the notes and
 the path to `versions/vNNN/index.html` (for ASCII, `ascii-mockups.md`; for a written scope made
@@ -422,7 +463,7 @@ pack is never repeated without that check: the person may have committed it sinc
 ## Running the scripts
 
 The scripts are `<plugin root>/skills/mockup-studio/scripts/turn.mjs` (`begin`, `finish`,
-`ground-status`, `ground-clear`, `ground-seal`, `ground-add`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
+`ground-status`, `ground-clear`, `ground-seal`, `ground-add`, `capture`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
 and `<plugin root>/skills/mockup-studio/server/index.mjs` (`start`, `stop`). The plugin root is
 this plugin's own directory — the one holding `.claude-plugin/plugin.json`, two levels above the
 base directory the loader shows for this skill. Run each script by that absolute path, never

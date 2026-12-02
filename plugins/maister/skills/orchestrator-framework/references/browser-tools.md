@@ -2,8 +2,8 @@
 
 The plugin ships no browser tool. Driving a browser is the user's choice: a step that needs one
 uses whatever the session has, and a session with none is told so and carries on without it.
-This file is the one place that says how; the browser checks, the user guide and the mockup
-gallery point here.
+This file is the one place that says how; the browser checks, the user guide, the mockup gallery and
+the pictures of a mockup version, beside the gallery, point here.
 
 ## What a step needs
 
@@ -72,13 +72,22 @@ there one of two ways:
   rename it); without an `import_command`, copy it. A file the import lists under `skipped` is a
   missing screenshot.
 
+A mockup picture goes to the path the plan names, the line's `file`, whichever way the tool saves;
+a tool that reports a path has that one file copied there. The pictures step is a browser step like
+the others: it takes each picture of a version's pages alone, at the width the plan names and at
+pixel ratio 1.
+
+A tool that refuses `file://` addresses is given the page through the studio's local server:
+the server's address followed by the path the plan names for the page. The turn starts the server
+for it and stops it afterwards, as `started-processes.md` says.
+
 Never look for screenshots by searching a folder or by a broad glob: only the path the tool
 reported, or the one the step chose, is the file.
 
 ## When there is none
 
 A session with no browser tool is not a failure of the run. Where a browser step would be
-offered — the browser checks, a user guide with screenshots, the HTML mockup gallery — say so
+offered — the browser checks, a user guide with screenshots, the HTML mockup look and pictures — say so
 plainly before the choice, in this shape:
 
 > No browser tool in this session, so <the step> cannot drive a browser. Any one of these adds
@@ -91,6 +100,6 @@ The browser-less path, per step:
 |---|---|
 | Browser checks | Recommend continuing without them. Chosen anyway, the step reports that it could not run, as a follow-up rather than a defect of the change |
 | User guide | Recommend leaving it off. On, the guide is written without screenshots and says so |
-| Mockup gallery | HTML mockups still render: the turn opens the gallery in the user's default browser when they are at the terminal, and names its path either way. ASCII mockups in the terminal are the alternative |
+| Mockup look and pictures | HTML mockups still render: the look is skipped, no pictures are taken and the version is published and says so; the turn opens the gallery in the user's default browser when they are at the terminal, and names its path either way. ASCII mockups in the terminal are the alternative |
 
 A question that carries the warning offers real choices: each one changes what the run does next.

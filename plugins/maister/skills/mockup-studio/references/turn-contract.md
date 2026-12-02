@@ -64,6 +64,26 @@ version writes one row, `scope:<version>` of Type `scope`, described by the scop
 
 ---
 
+## Who reads the pictures
+
+A turn's pictures step (`turn.mjs capture`, planned and checked, run after publishing) takes the
+screens' pictures into `versions/vNNN/captures/`: a desktop drawing at 1280 wide and a phone
+drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB. A screen the
+step could not picture is reported with one of six reasons: `missing`, `not-png`, `wrong-width`,
+`too-tall`, `too-large` or `no-browser-tool`. The pictures are not part of the turn's result, and
+the manifest declares them without saying whether a file is there. No step of another workflow is
+rewired by this table.
+
+| Reader | Reads | When | Reads today |
+|---|---|---|---|
+| The turn's last look | The pictures it has just taken | At the end of the turn, after publishing | yes |
+| The shell's start view | The first picture each card's screen declares | When a version is opened, and when a served shell learns the file has arrived | yes |
+| Any other viewer of the folder | The file each screen's `captures` names | When it draws the screen; a file that is not there means not pictured yet | by its own build |
+| A check that sets a built screen beside its mockup | The picture of each final screen at its width | During verification | not yet |
+| A before and after comparison | A screen's picture in a version and in the version built on | When a revise is reviewed | not yet |
+
+---
+
 ## The input file, `vNNN/.turn.json`
 
 Written by the model with its file tool, read by `finish` from that one place — never a link, never

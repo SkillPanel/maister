@@ -45,6 +45,7 @@ versions/
     manifest.json       # the note, the version it built on, its screens, notes lines, reuse hints and areas
     index.html          # the version's gallery: open this file
     <screen>.html       # one page per screen
+    captures/           # one picture per screen, <screen>-<width>.png
     prototype.html      # prototype fidelity only
     scope.md            # a written scope only; index.html renders it
   v002/
@@ -79,6 +80,38 @@ version. A phone screen is not listed: it belongs to the screen that names it.
 **An older version** keeps the pages it was drawn with, which can hold the old title bar, toggle and
 tabs around the screen; the manifest of a version drawn before these keys simply lacks them.
 
+## The pictures
+
+After a turn publishes an HTML version, it takes a picture of each screen it changed, copies the
+pictures of the screens it did not change from the version it built on, and reads the new pictures
+as its last look at the result. The pictures sit in the version's `captures/` folder, named
+`<screen>-<width>.png`; a prototype's scenes are pictured from their still pages. A published
+version is never changed, so a fault the look finds is said in the closing message and the next
+turn fixes it.
+
+- **Size.** A desktop drawing is pictured at 1280 wide and a phone drawing at 390, each as a PNG at
+  a pixel ratio of 1, at most 6,000 pixels tall and at most 2 MB. A picture that is not a PNG, has
+  another width, is too tall or is too large is removed.
+- **Not pictured.** A screen can end with no picture, for one of six reasons: `missing` (no file was
+  written), `not-png`, `wrong-width`, `too-tall`, `too-large` or `no-browser-tool` (the session had
+  none). The closing message names each such screen and its reason.
+- **With no browser tool**, the version is still published, the message says "No browser tool in
+  this session" and how many screens were not pictured, and the version is not marked as degraded.
+  Which browser tools Maister can use is in [Configuration](configuration.md).
+- **Taking them again.** `/maister:mockup-studio --capture` runs the same step for a published HTML
+  version, by default the latest; `--screens=<slug>,<slug>` limits it to those screens and
+  `--retake` takes the named ones again even where a file is already there.
+
+Who reads the pictures:
+
+| Reader | Reads | When | Reads today |
+|---|---|---|---|
+| The turn's last look | The pictures it has just taken | At the end of the turn, after publishing | yes |
+| The shell's start view | The first picture each card's screen declares | When a version is opened, and when a served shell learns the file has arrived | yes |
+| Any other viewer of the folder | The file each screen's `captures` names | When it draws the screen; a file that is not there means not pictured yet | by its own build |
+| A check that sets a built screen beside its mockup | The picture of each final screen at its width | During verification | not yet |
+| A before and after comparison | A screen's picture in a version and in the version built on | When a revise is reviewed | not yet |
+
 ## HTML, ASCII or a written scope
 
 Mockups come in three kinds:
@@ -107,8 +140,9 @@ Node), and `index.html` otherwise.
 
 **Looking at the gallery needs no browser tool.** The gallery is a file: open it in any browser.
 A browser tool in the session is only used for the turn's own look pass, where it opens the new
-pages, fixes what looks wrong and looks once more. Without one, the pages are still written, just
-not looked at by the turn, and the closing message says so. Which browser tools Maister can use is
+pages, fixes what looks wrong and looks once more, and to take the version's pictures. Without one,
+the pages are still written, just not looked at and not pictured by the turn, and the closing
+message says so. Which browser tools Maister can use is
 in [Configuration](configuration.md).
 
 ## The grounding pack

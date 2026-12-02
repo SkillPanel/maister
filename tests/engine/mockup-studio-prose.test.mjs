@@ -334,3 +334,78 @@ test('the guides that read a mockups folder name the manifest, the flat pages an
   assert.match(proto, /kept in `\.mockups\.json` as sent and drawn nowhere, and a scene has no notes line/);
   assert.match(proto, /each rendered as a bare page that holds its motion still at `#still`/);
 });
+
+// The pictures step: step 7 of the turn, its closing words, its command entry
+// and the places that say who reads what it takes.
+
+const flat = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+
+test('step 7 plans, takes each picture at the line\'s size, checks, looks once and fixes nothing in a published version', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const step = skill.slice(skill.indexOf('7. **The pictures and the last look**'), skill.indexOf('8. **Stop the viewer**'));
+  assert.ok(step.length > 200, 'step 7 sits between finish and stopping');
+  assert.match(step, /HTML versions only, prototypes included/);
+  assert.match(step, /turn\.mjs capture --plan --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>/);
+  assert.match(step, /open the line's `address` alone in a window `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to the line's `file`/);
+  assert.match(step, /A tool that refuses `file:\/\/` addresses is given the local server's address followed by the line's `served`/);
+  assert.match(step, /a tool that reports where it saved a file has that file copied to the line's `file`/);
+  assert.match(step, /turn\.mjs capture --check[^.]*with `--no-browser-tool` when the session has none/);
+  assert.match(step, /every one in a turn with a few, and in a turn with many at least one per distinct `base` among the changed screens/);
+  assert.match(step, /Nothing is fixed here: a published version is never changed/);
+  assert.match(step, /With a browser tool, take each listed picture/);
+  const dropped = skill.slice(skill.indexOf('8. **Stop the viewer**'), skill.indexOf('### What a turn returns'));
+  assert.match(dropped, /A server or a browser step 7 started is stopped or closed the same way/);
+});
+
+test('the closing words carry three lines in order, say the no-browser-tool sentences and stay out of every record', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const close = skill.slice(skill.indexOf('**The pictures lines of the closing words.**'), skill.indexOf('### What a turn returns'));
+  assert.ok(close.length > 200, 'the closing words are written after step 8');
+  const one = close.indexOf('"Pictures of `<version>`: `<taken>` taken, `<copied>` copied."');
+  const two = close.indexOf('"No browser tool in this session: the pictures of `<n>` screens were not taken."');
+  const three = close.indexOf('"Last look at the pictures: `<n>` read, nothing to fix."');
+  assert.ok(one >= 0 && two > one && three > two, 'the three lines come in order');
+  assert.match(close, /"Not pictured: `<slug>` \(`<reason>`\), `<slug>` \(`<reason>`\)\."/);
+  assert.match(close, /"No browser tool in this session: the picture of 1 screen was not taken\."/);
+  assert.match(close, /"Last look at the pictures: `<slug>`: `<what is wrong>`\. A published version is never changed, so the next turn fixes it\."/);
+  assert.match(close, /never go into `notes`, the turn result, the node's values or `turn-result\.json`/);
+  assert.match(close, /The version is published either way and is not marked as degraded/);
+  assert.match(close, /A refusal from the pictures step never fails the turn: the version is published, and the close carries the refusal's message in place of line 1/);
+  assert.match(skill, /That path takes no pictures: it writes ASCII or a written scope/);
+});
+
+test('the capture entry has its flags, takes no other and is one entry per call', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const entries = skill.slice(skill.indexOf('## Terminal entries'), skill.indexOf('### Folder rules'));
+  assert.match(entries, /\| `\/maister:mockup-studio --capture` \| Runs the pictures step \(step 7\) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` \(default: the latest\), `--screens=<slug>,<slug>` and `--retake`/);
+  assert.match(entries, /The flags of `--turn` are `--format` \(`html`, `ascii` or `scope`\), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`/);
+  assert.match(entries, /Each other entry takes the flags in its row and names any other flag as not taken/);
+  assert.match(entries, /`--turn` \(or bare text\), `--ground` and `--capture` are one entry each: a call that carries two says so in one line and runs nothing/);
+  assert.match(entries, /`--task` may be left out of `--capture` inside a task directory whose `<subdir>\/versions\/index\.json` exists/);
+});
+
+test('the contract holds the readers table and the guides name the pictures lines and the file:// rule', () => {
+  const contract = flat('skills/mockup-studio/references/turn-contract.md');
+  const table = contract.slice(contract.indexOf('## Who reads the pictures'));
+  assert.match(table, /\| Reader \| Reads \| When \| Reads today \|/);
+  for (const reader of ['The turn\'s last look', 'The shell\'s start view', 'Any other viewer of the folder', 'A check that sets a built screen beside its mockup', 'A before and after comparison']) {
+    assert.ok(table.includes(`| ${reader} |`), `the table has the row ${reader}`);
+  }
+  assert.match(table, /\| The turn's last look \| The pictures it has just taken \| At the end of the turn, after publishing \| yes \|/);
+  assert.match(table, /\| A before and after comparison \| A screen's picture in a version and in the version built on \| When a revise is reviewed \| not yet \|/);
+
+  const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
+  assert.match(studio, /text carries the pictures lines/);
+  assert.match(studio, /a screen not pictured or a fault the last look saw goes in `risks` as a follow-up/);
+
+  const tools = flat('skills/orchestrator-framework/references/browser-tools.md');
+  assert.match(tools, /the pictures of a mockup version, beside the gallery/);
+  assert.match(tools, /A mockup picture goes to the path the plan names/);
+  assert.match(tools, /A tool that refuses `file:\/\/` addresses is given the page through the studio's local server/);
+  assert.match(tools, /no pictures are taken and the version is published and says so/);
+  const step = flat('skills/mockup-studio/SKILL.md');
+  const seven = step.slice(step.indexOf('7. **The pictures and the last look**'), step.indexOf('8. **Stop the viewer**'));
+  for (const text of [seven, studio, table]) {
+    assert.ok(!/playwright|claude in chrome|\.playwright-mcp/i.test(text), 'the new prose names no browser tool, server or output folder');
+  }
+});
