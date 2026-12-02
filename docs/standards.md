@@ -190,6 +190,20 @@ candidates in their task folders has the ones still open moved into the folder t
 or `/maister:standards-update` looks for candidates. Expired, added and dismissed ones are left
 out and counted in one line; the old files stay as a record, each marked as moved.
 
+**What a closed candidate records.** A candidate you added records the file and the rule it went
+into and who added it; one you dismissed records your reason and your name; a merged one records
+the candidate it joined. So the list of closed candidates says what became of each lesson, not
+only that it is closed. A candidate added before this was recorded keeps the day alone.
+
+**Decisions and edits made elsewhere.** A tool that already holds a person's decisions (which
+candidates to add, which to dismiss and why) or their exact edits to rule text can hand them over
+as files, with nothing asked again. Decisions are checked against the candidate list first: one
+that names a candidate the list does not hold, or one already added or merged, is set aside with
+the reason, and the rest stand. An edit names the rule it changes and the text its author read.
+It is written word for word, and refused when the rule no longer reads as that text, so an edit
+made from an old copy never overwrites a newer rule. One refused edit does not hold back the
+others, and an edit can add a rule or retire one as well as reword it.
+
 **The same lesson from two branches.** Runs on separate branches can each note the same lesson
 before either is merged, so it is filed twice, each seen in one run. The next run's finalization
 notices candidates that teach one lesson and merges them, and `/maister:standards-update` offers to

@@ -33,7 +33,14 @@
  *   (`lib/interface-shapes.mjs`), and what each built-in's definition says;
  * - `subagents.handed_in`: the variable a session's starter hands a ladder in
  *   by, what the ladder holds and the record the freeze keeps of it
- *   (`lib/interface-shapes.mjs`).
+ *   (`lib/interface-shapes.mjs`);
+ * - `candidate_store`: the standard candidate store's folder, a candidate
+ *   file's keys and the closing record each state leaves, the queue's document
+ *   with and without its closed list, every verb of the store's script with its
+ *   flags and refusals, the decisions file and the report on it, and under
+ *   `rule_edits` the standards script's edits verb with its file, report and
+ *   refusals (the plugin's `lib/standards-shapes.mjs`, which both scripts take
+ *   them from).
  *
  * The version. `interface_version` is `MAJOR.MINOR`, worked out against the
  * file it replaces (`--baseline`, by default the file on disk): nothing changed
@@ -118,6 +125,7 @@ export async function describe(root) {
   const display = await load('lib/display.mjs');
   const { SUBJECT_KINDS } = await load('lib/gate-subject.mjs');
   const studio = await load('../../mockup-studio/scripts/lib/shapes.mjs');
+  const standards = await import(pathToFileURL(path.join(root, 'lib/standards-shapes.mjs')).href);
   const { verbs, runners } = verbTable(fs.readFileSync(path.join(root, ENGINE, 'workflow.mjs'), 'utf8'));
   const refusals = refusalsByVerb(path.join(root, ENGINE), verbs, runners);
   const { readDefinition } = await load('lib/definition.mjs');
@@ -184,6 +192,7 @@ export async function describe(root) {
       formats: studio.FORMATS,
       fidelities: studio.FIDELITIES,
     },
+    candidate_store: candidateStore(standards),
     update_branch: {
       result: {
         version: shapes.UPDATE_BRANCH_RESULT_VERSION,
@@ -208,6 +217,49 @@ export async function describe(root) {
       builtins: Object.fromEntries(builtins.map(name => [name, declarationsOf(path.join(workflows, `${name}.yml`), shapes.WORKFLOW_DECLARATIONS, readDefinition)])),
     },
   });
+}
+
+/**
+ * The candidate store's section: the store's own shapes and its script's
+ * verbs, and under `rule_edits` the edits verb, which is the standards
+ * script's and writes rules, not the store.
+ */
+function candidateStore(shapes) {
+  const verbs = Object.fromEntries(Object.entries(shapes.CANDIDATE_VERBS).map(([verb, spec]) => [verb, { flags: spec.flags, refusals: { ...spec.refusals } }]));
+  Object.assign(verbs.decisions, {
+    file: { version: shapes.FILE_VERSION, keys: declared(shapes.DECISIONS_FILE) },
+    report: declared(shapes.DECISIONS_REPORT),
+    invalid: { ...shapes.DECISIONS_INVALID },
+    left_out: { ...shapes.DECISIONS_LEFT_OUT },
+  });
+  return {
+    location: shapes.STORE_LOCATION,
+    script: shapes.STORE_SCRIPT,
+    states: shapes.STATES,
+    reported_states: shapes.REPORTED_STATES,
+    record: declared(shapes.RECORD),
+    sighting: declared(shapes.SIGHTING),
+    closed: Object.fromEntries(Object.entries(shapes.CLOSED).map(([state, shape]) => [state, declared(shape)])),
+    queue: {
+      closed_flag: shapes.CLOSED_FLAG,
+      document: declared(shapes.QUEUE_DOCUMENT),
+      document_with_closed: declared(shapes.QUEUE_DOCUMENT_WITH_CLOSED),
+      entry: declared(shapes.QUEUE_ENTRY),
+      closed_counts: declared(shapes.CLOSED_COUNTS),
+      closed_entry: declared(shapes.CLOSED_ENTRY),
+      closing_record: declared(shapes.CLOSING_RECORD),
+    },
+    verbs,
+    rule_edits: {
+      script: shapes.EDITS_SCRIPT,
+      verb: shapes.EDITS_VERB,
+      flags: shapes.EDITS_FLAGS,
+      file: { version: shapes.FILE_VERSION, keys: declared(shapes.EDITS_FILE), kinds: shapes.EDIT_KINDS },
+      report: declared(shapes.EDITS_REPORT),
+      invalid: { ...shapes.EDITS_INVALID },
+      refusals: { ...shapes.EDITS_REFUSED },
+    },
+  };
 }
 
 /**

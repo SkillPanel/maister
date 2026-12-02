@@ -30,6 +30,983 @@
     "user-docs-generator",
     "verification-runner"
   ],
+  "candidate_store": {
+    "closed": {
+      "applied": {
+        "by": {
+          "required": false,
+          "type": "string"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "file": {
+          "required": false,
+          "type": "string"
+        },
+        "rule": {
+          "required": false,
+          "type": "string"
+        }
+      },
+      "dismissed": {
+        "by": {
+          "required": true,
+          "type": "string"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "reason": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "merged": {
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "into": {
+          "required": true,
+          "type": "string"
+        }
+      }
+    },
+    "location": ".maister/standard-candidates",
+    "queue": {
+      "closed_counts": {
+        "applied": {
+          "required": true,
+          "type": "integer"
+        },
+        "dismissed": {
+          "required": true,
+          "type": "integer"
+        },
+        "expired": {
+          "required": true,
+          "type": "integer"
+        },
+        "merged": {
+          "required": true,
+          "type": "integer"
+        }
+      },
+      "closed_entry": {
+        "action": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "new",
+            "extend"
+          ]
+        },
+        "caught_by": {
+          "required": true,
+          "type": "string|null"
+        },
+        "closed": {
+          "required": true,
+          "see": "closing_record",
+          "type": "object"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "destination": {
+          "required": true,
+          "type": "string"
+        },
+        "dir": {
+          "required": true,
+          "type": "string"
+        },
+        "extends": {
+          "required": true,
+          "type": "string|null"
+        },
+        "id": {
+          "required": true,
+          "type": "string"
+        },
+        "label": {
+          "required": true,
+          "type": "string"
+        },
+        "rule": {
+          "required": true,
+          "type": "string"
+        },
+        "run": {
+          "required": true,
+          "type": "string"
+        },
+        "seen_in": {
+          "items": {
+            "type": "string"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "state": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "applied",
+            "dismissed",
+            "merged",
+            "expired"
+          ]
+        }
+      },
+      "closed_flag": "--closed",
+      "closing_record": {
+        "by": {
+          "required": true,
+          "type": "string|null"
+        },
+        "date": {
+          "required": true,
+          "type": "string|null"
+        },
+        "file": {
+          "required": true,
+          "type": "string|null"
+        },
+        "into": {
+          "required": true,
+          "type": "string|null"
+        },
+        "reason": {
+          "required": true,
+          "type": "string|null"
+        },
+        "rule": {
+          "required": true,
+          "type": "string|null"
+        }
+      },
+      "document": {
+        "closed": {
+          "required": true,
+          "see": "closed_counts",
+          "type": "object"
+        },
+        "problems": {
+          "items": {
+            "keys": {
+              "message": {
+                "required": true,
+                "type": "string"
+              },
+              "path": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "queue": {
+          "items": {
+            "see": "entry",
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        }
+      },
+      "document_with_closed": {
+        "closed": {
+          "required": true,
+          "see": "closed_counts",
+          "type": "object"
+        },
+        "closed_candidates": {
+          "items": {
+            "see": "closed_entry",
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "keys": {
+              "message": {
+                "required": true,
+                "type": "string"
+              },
+              "path": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "queue": {
+          "items": {
+            "see": "entry",
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        }
+      },
+      "entry": {
+        "action": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "new",
+            "extend"
+          ]
+        },
+        "caught_by": {
+          "required": true,
+          "type": "string|null"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "destination": {
+          "required": true,
+          "type": "string"
+        },
+        "dir": {
+          "required": true,
+          "type": "string"
+        },
+        "extends": {
+          "required": true,
+          "type": "string|null"
+        },
+        "id": {
+          "required": true,
+          "type": "string"
+        },
+        "label": {
+          "required": true,
+          "type": "string"
+        },
+        "reason": {
+          "required": true,
+          "type": "string|null"
+        },
+        "recommended": {
+          "required": true,
+          "type": "boolean"
+        },
+        "rule": {
+          "required": true,
+          "type": "string"
+        },
+        "run": {
+          "required": true,
+          "type": "string"
+        },
+        "seen_in": {
+          "items": {
+            "type": "string"
+          },
+          "required": true,
+          "type": "array"
+        }
+      }
+    },
+    "record": {
+      "action": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "new",
+          "extend"
+        ]
+      },
+      "caught_by": {
+        "required": true,
+        "type": "string|null"
+      },
+      "closed": {
+        "required": true,
+        "see": "closed",
+        "type": "object|null"
+      },
+      "destination": {
+        "required": true,
+        "type": "string"
+      },
+      "extends": {
+        "required": true,
+        "type": "string|null"
+      },
+      "guards": {
+        "required": true,
+        "type": "string|null",
+        "values": [
+          "security",
+          "data-loss",
+          null
+        ]
+      },
+      "id": {
+        "required": true,
+        "type": "string"
+      },
+      "label": {
+        "required": true,
+        "type": "string"
+      },
+      "line": {
+        "required": true,
+        "type": "string"
+      },
+      "seen_in": {
+        "items": {
+          "keys": {
+            "date": {
+              "required": true,
+              "type": "string"
+            },
+            "evidence": {
+              "required": true,
+              "type": "string"
+            },
+            "run": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "state": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "open",
+          "applied",
+          "dismissed",
+          "merged"
+        ]
+      }
+    },
+    "reported_states": [
+      "open",
+      "applied",
+      "dismissed",
+      "merged",
+      "expired"
+    ],
+    "rule_edits": {
+      "file": {
+        "keys": {
+          "edits": {
+            "items": {
+              "keys": {
+                "base": {
+                  "required": false,
+                  "type": "string|null"
+                },
+                "by": {
+                  "required": true,
+                  "type": "string"
+                },
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": false,
+                  "type": "string"
+                },
+                "rule": {
+                  "required": true,
+                  "type": "string"
+                },
+                "text": {
+                  "required": false,
+                  "type": "string|null"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "version": {
+            "required": true,
+            "type": "integer",
+            "values": [
+              1
+            ]
+          }
+        },
+        "kinds": [
+          "replace",
+          "add",
+          "retire"
+        ],
+        "version": 1
+      },
+      "flags": [
+        "edits",
+        "check",
+        "out",
+        "root"
+      ],
+      "invalid": {
+        "edit-duplicate-rule": "edits <n> and <m> both edit <rule> in <file>",
+        "edit-file-outside": "edit <n>'s file <file> is not a path from the project root inside .maister/docs/",
+        "edit-missing-field": "edit <n> has no <fields>",
+        "edit-no-text": "edit <n> has neither base nor text",
+        "edit-not-an-object": "edit <n> is not an object",
+        "edit-text-not-a-rule": "edit <n>'s <key> is not one rule: it opens with its ### line and holds no other #, ## or ### heading",
+        "edit-unknown-key": "edit <n> has an unknown key <key>; the keys are file, rule, base, text, by and reason",
+        "edits-bad-version": "<path>: version is <value>, and version 1 is the one read",
+        "edits-not-a-list": "<path>: edits is not a list",
+        "edits-unknown-key": "<path>: unknown key <key>; the keys are version and edits",
+        "edits-unreadable": "<path>: could not read the edits: <error>"
+      },
+      "refusals": {
+        "edit-base-moved": "<file> \"<rule>\": the rule no longer reads as the base text the edit was made from; nothing of this edit was written",
+        "edit-file-missing": "<file> is not a file in the project",
+        "edit-rule-ambiguous": "<file> holds more than one rule headed <rule>",
+        "edit-rule-exists": "<file> already holds a rule headed <heading>",
+        "edit-rule-missing": "<file> holds no rule headed <rule>"
+      },
+      "report": {
+        "applied": {
+          "items": {
+            "keys": {
+              "by": {
+                "required": true,
+                "type": "string"
+              },
+              "file": {
+                "required": true,
+                "type": "string"
+              },
+              "heading": {
+                "required": true,
+                "type": "string|null"
+              },
+              "index": {
+                "required": true,
+                "type": "integer"
+              },
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "replace",
+                  "add",
+                  "retire"
+                ]
+              },
+              "rule": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "check": {
+          "required": true,
+          "type": "boolean"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "invalid": {
+          "items": {
+            "keys": {
+              "code": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "edits-unreadable",
+                  "edits-bad-version",
+                  "edits-not-a-list",
+                  "edits-unknown-key",
+                  "edit-not-an-object",
+                  "edit-unknown-key",
+                  "edit-missing-field",
+                  "edit-no-text",
+                  "edit-text-not-a-rule",
+                  "edit-file-outside",
+                  "edit-duplicate-rule"
+                ]
+              },
+              "index": {
+                "required": true,
+                "type": "integer|null"
+              },
+              "message": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "ok": {
+          "required": true,
+          "type": "boolean"
+        },
+        "refused": {
+          "items": {
+            "keys": {
+              "by": {
+                "required": true,
+                "type": "string"
+              },
+              "code": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "edit-base-moved",
+                  "edit-rule-missing",
+                  "edit-rule-ambiguous",
+                  "edit-rule-exists",
+                  "edit-file-missing"
+                ]
+              },
+              "current": {
+                "required": true,
+                "type": "string|null"
+              },
+              "file": {
+                "required": true,
+                "type": "string"
+              },
+              "index": {
+                "required": true,
+                "type": "integer"
+              },
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "replace",
+                  "add",
+                  "retire"
+                ]
+              },
+              "message": {
+                "required": true,
+                "type": "string"
+              },
+              "rule": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        }
+      },
+      "script": "skills/docs-manager/scripts/standards.mjs",
+      "verb": "edits"
+    },
+    "script": "skills/standards-update/scripts/candidates.mjs",
+    "sighting": {
+      "date": {
+        "required": true,
+        "type": "string"
+      },
+      "evidence": {
+        "required": true,
+        "type": "string"
+      },
+      "run": {
+        "required": true,
+        "type": "string"
+      }
+    },
+    "states": [
+      "open",
+      "applied",
+      "dismissed",
+      "merged"
+    ],
+    "verbs": {
+      "applied": {
+        "flags": [
+          "id",
+          "file",
+          "rule",
+          "by",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "file-missing": "<file> is not a file in the project",
+          "file-outside": "--file takes a path from the project root inside the project, not <value>",
+          "merged": "<id> is merged into <into>",
+          "not-in-store": "<id> is not a candidate in the store",
+          "rule-missing": "<file> holds no rule headed <rule>"
+        }
+      },
+      "close": {
+        "flags": [
+          "run",
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      },
+      "decisions": {
+        "file": {
+          "keys": {
+            "decisions": {
+              "items": {
+                "keys": {
+                  "by": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "decision": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "apply",
+                      "dismiss"
+                    ]
+                  },
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "required": false,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "version": {
+              "required": true,
+              "type": "integer",
+              "values": [
+                1
+              ]
+            }
+          },
+          "version": 1
+        },
+        "flags": [
+          "decisions",
+          "out",
+          "tasks",
+          "today"
+        ],
+        "invalid": {
+          "decision-bad-decision": "decision <n>'s decision is <value>, not apply or dismiss",
+          "decision-duplicate-id": "decisions <n> and <m> both name <id>",
+          "decision-missing-field": "decision <n> has no <fields>",
+          "decision-no-reason": "decision <n> dismisses <id> without a reason",
+          "decision-not-an-object": "decision <n> is not an object",
+          "decision-unknown-key": "decision <n> has an unknown key <key>; the keys are id, decision, by and reason",
+          "decisions-bad-version": "<path>: version is <value>, and version 1 is the one read",
+          "decisions-not-a-list": "<path>: decisions is not a list",
+          "decisions-unknown-key": "<path>: unknown key <key>; the keys are version and decisions",
+          "decisions-unreadable": "<path>: could not read the decisions: <error>"
+        },
+        "left_out": {
+          "already-applied": "<id> is already applied",
+          "already-dismissed": "<id> is already dismissed",
+          "merged": "<id> is merged into <into>",
+          "unknown-id": "<id> is not a candidate in the store"
+        },
+        "refusals": {},
+        "report": {
+          "apply": {
+            "items": {
+              "keys": {
+                "action": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "new",
+                    "extend"
+                  ]
+                },
+                "by": {
+                  "required": true,
+                  "type": "string"
+                },
+                "destination": {
+                  "required": true,
+                  "type": "string"
+                },
+                "extends": {
+                  "required": true,
+                  "type": "string|null"
+                },
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "label": {
+                  "required": true,
+                  "type": "string"
+                },
+                "line": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string|null"
+                },
+                "rule": {
+                  "required": true,
+                  "type": "string"
+                },
+                "seen_in": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "required": true,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "dismiss": {
+            "items": {
+              "keys": {
+                "by": {
+                  "required": true,
+                  "type": "string"
+                },
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "label": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "invalid": {
+            "items": {
+              "keys": {
+                "code": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "decisions-unreadable",
+                    "decisions-bad-version",
+                    "decisions-not-a-list",
+                    "decisions-unknown-key",
+                    "decision-not-an-object",
+                    "decision-unknown-key",
+                    "decision-missing-field",
+                    "decision-bad-decision",
+                    "decision-no-reason",
+                    "decision-duplicate-id"
+                  ]
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer|null"
+                },
+                "message": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "left_out": {
+            "items": {
+              "keys": {
+                "code": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "unknown-id",
+                    "merged",
+                    "already-applied",
+                    "already-dismissed"
+                  ]
+                },
+                "decision": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "apply",
+                    "dismiss"
+                  ]
+                },
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "message": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "keys": {
+                "message": {
+                  "required": true,
+                  "type": "string"
+                },
+                "path": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          }
+        }
+      },
+      "dismiss": {
+        "flags": [
+          "id",
+          "run",
+          "all",
+          "reason",
+          "by",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "already-applied": "<id> is already applied",
+          "merged": "<id> is merged into <into>",
+          "not-in-store": "<id> is not a candidate in the store"
+        }
+      },
+      "file": {
+        "flags": [
+          "run",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "run-file-unreadable": "could not read the candidates: <error>"
+        }
+      },
+      "import": {
+        "flags": [
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      },
+      "latest": {
+        "flags": [
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      },
+      "merge": {
+        "flags": [
+          "into",
+          "id",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "already-applied": "<id> is already applied",
+          "dismissed": "<id> is dismissed",
+          "merge-into-itself": "<id> cannot be merged into itself",
+          "merge-target-closed": "<closed>, so nothing can be merged into it",
+          "merged": "<id> is merged into <into>",
+          "not-in-store": "<id> is not a candidate in the store"
+        }
+      },
+      "queue": {
+        "flags": [
+          "tasks",
+          "skip",
+          "today",
+          "json",
+          "closed"
+        ],
+        "refusals": {}
+      },
+      "show": {
+        "flags": [
+          "run",
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      }
+    }
+  },
   "checkpoint": {
     "keys": {
       "gate": {
@@ -1550,7 +2527,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.19",
+  "interface_version": "2.20",
   "mcp": {
     "servers": [],
     "tools": [
