@@ -89,16 +89,22 @@ If no test command can be identified, report failure with guidance.
 
 ### Phase 2: Run Full Test Suite
 
-1. **Execute the test command** using Bash tool
+1. **Execute the test command** in the foreground, as one call, with the call's timeout set to the longest the shell tool takes: named on the call, never left to the tool's default, which is shorter than most full suites. *Waiting for the suite*, below, says why.
 2. **Capture complete output** including:
    - Total tests, passing, failing, errors, skipped
    - Individual test names and results
    - Error messages and stack traces for failures
 3. **Handle execution issues**:
-   - Timeout: Report partial results + timeout notice
+   - Cut off at the timeout: go on as *Waiting for the suite* says
    - Command not found: Report with suggestions
    - Compilation errors: Report as critical
 4. **Leave nothing running.** A test or check command is a process you started: when you end it on a timeout, or it leaves a dev server, a watcher or a container behind, stop that before you return, on a failure path too, as `<plugin root>/skills/orchestrator-framework/references/started-processes.md` says, and name in your results file and your reply anything you could not stop. Never stop a process you did not start.
+
+**Waiting for the suite.** While the suite or a check runs you have nothing else to do, so wait inside the call that runs it. A command started in the background, a monitor, a pause or a look at the log each returns at once, and every call after it is a turn spent asking whether the run is done: a run that waits that way takes several times the turns of one that does not.
+<!-- claude-code -->
+On Claude Code the longest timeout is `timeout: 600000`, ten minutes, and the default is two. A monitor does not hold you until its event arrives.
+<!-- /claude-code -->
+Only a suite the foreground call could not finish, cut off at that longest timeout, is started again, once, in the background, its output to a file in the scratch folder. Wait for it with one foreground command at a time that returns only when the suite's process has exited (a loop that checks the process and sleeps a few seconds between checks), each at the longest timeout, and read the file once, when it has. A suite whose output file did not grow during a whole wait is hung: stop it, and report partial results and the timeout.
 
 ---
 
@@ -220,7 +226,7 @@ Unrelated failures are more important than related failures — they indicate th
 - `false`: Logic errors, architecture issues, flaky tests, environment-specific
 
 ### Timeout Handling
-If tests take >5 minutes, report partial results and note the timeout. Don't retry automatically.
+A suite cut off at the longest timeout is run once more, as *Waiting for the suite* says. A hung one is stopped and reported with partial results and a note of the timeout. Nothing else is retried automatically.
 
 ---
 
