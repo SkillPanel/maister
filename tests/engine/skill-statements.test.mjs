@@ -306,8 +306,9 @@ test('The ready set says an engine-recorded skip needs no summary and a judged o
 test('Starting a run batches its first calls and skips the checks a hand-over already made', () => {
   const text = collapse(skill());
   assert.ok(text.includes('`validate --short --definition=<path> [--overlay=<path>…] [--profile=<name>]` and `resolve --short` with the same flags in one message'));
-  assert.ok(text.includes('in one `reference` call and `references/gates.md` § *Before every gate — the gate brief* in a second, now'));
-  assert.ok(text.includes('references/gates.md` § *Before every gate — the gate brief*'));
+  // The first reads are two literal commands, the summary sections in one and the gate brief's in the other.
+  const read = 'node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference';
+  assert.ok(text.includes(`${read} --at="references/node-summaries.md § Who settled a decision" --at="references/node-summaries.md § What a risk is" ${read} --at="references/gates.md § Before every gate — the gate brief"`));
   assert.ok(text.includes('A run `/maister:run` hands over with the located definition, overlays, profile and a passed validation gets no second `locate` or `validate`.'));
   // The hand-over carries each of those values.
   const handOver = collapse(fs.readFileSync(path.join(ENGINE_DIR, '..', 'run', 'SKILL.md'), 'utf8'));
