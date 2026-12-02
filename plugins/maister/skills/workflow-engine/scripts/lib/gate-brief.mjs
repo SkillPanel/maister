@@ -1103,6 +1103,9 @@ function reviewFiles(doc, runDir, ids, byId) {
 /** Between the names of the sketches one ASCII document holds, in its label. */
 const SKETCH_JOIN = '; ';
 
+/** What the label of a chosen sketch's phone version adds to that sketch's own. */
+const PHONE_LABEL = ' (phone)';
+
 /**
  * The sketches a gate asks about when a step it closes asked decision areas
  * with sketches — a step whose `with:` names a producer's `decision_areas` and
@@ -1115,11 +1118,15 @@ const SKETCH_JOIN = '; ';
  *   by id or title) names that alternative's sketch;
  * - a choice outside the area's list is an approach asked for midway: the
  *   page drawn for it, found by the slug the run's context block records under
- *   `midway_options`, the latest one drawn for the area;
+ *   `midway_options`, the latest one drawn for the area, and named by its
+ *   screen's title in the mockup manifest — the step's own words for the
+ *   approach only when the manifest names no such screen;
  * - an area with no choice yet keeps every sketch of it: the choice is still
  *   to make at this gate.
  *
- * Sketches in the flat ASCII document share one entry, its label their names.
+ * A chosen sketch whose screen names a phone version in the manifest is
+ * followed by that page, labelled as the sketch is with `PHONE_LABEL` after
+ * it. Sketches in the flat ASCII document share one entry, its label their names.
  * Null — the review list then stays as the files registered — when the areas
  * file does not load, the step recorded no `decision_areas`, or no such page
  * is on disk.
@@ -1146,6 +1153,12 @@ function chosenSketches(doc, runDir, ids, byId) {
     const midway = CONTEXT_BLOCKS.flatMap(block => (isPlainObject(doc[block]) && Array.isArray(doc[block].midway_options) ? doc[block].midway_options : []))
       .filter(each => isPlainObject(each) && typeof each.slug === 'string');
     const pages = [];
+    // A chosen sketch, and after it the phone version its screen names when that page is drawn.
+    const choose = (slug, page) => {
+      const phone = held.screenOf(slug)?.phone ?? null;
+      const narrow = phone === null ? null : held.pageOf(phone);
+      pages.push(page, ...(narrow ? [{ ...narrow, label: `${page.label}${PHONE_LABEL}` }] : []));
+    };
     for (const area of areas) {
       const entry = recorded.find(each => same(each.area, area.id) || same(each.area, area.area));
       const chosen = typeof entry?.chosen_approach === 'string' && entry.chosen_approach.trim() !== '' ? entry.chosen_approach.trim() : null;
@@ -1153,11 +1166,15 @@ function chosenSketches(doc, runDir, ids, byId) {
       const alternative = chosen === null ? null : area.alternatives.find(each => same(each.id, chosen) || same(each.title, chosen)) ?? null;
       // No choice yet: the area's sketches are what the person still chooses between.
       if (chosen === null) pages.push(...drawn);
-      else if (alternative !== null) pages.push(...drawn.filter(page => page.option === alternative.id));
+      else if (alternative !== null) for (const page of drawn.filter(each => each.option === alternative.id)) choose(`${area.id}-${alternative.id}`, page);
       else {
-        const page = midway.filter(each => same(each.area, area.id) || same(each.area, area.area) || each.slug.startsWith(`${area.id}-`))
-          .map(each => held.pageOf(each.slug)).filter(Boolean).at(-1);
-        if (page) pages.push({ ...page, label: `${area.area}: ${chosen}` });
+        const asked = midway.filter(each => same(each.area, area.id) || same(each.area, area.area) || each.slug.startsWith(`${area.id}-`))
+          .map(each => ({ slug: each.slug, page: held.pageOf(each.slug) })).filter(each => each.page !== null).at(-1);
+        if (!asked) continue;
+        // The screen's title is the approach's name; one that already opens with its area is not given it twice.
+        const title = held.screenOf(asked.slug)?.title ?? null;
+        const named = title !== null && title.toLowerCase().startsWith(`${area.area.trim().toLowerCase()}:`);
+        choose(asked.slug, { ...asked.page, label: named ? title : `${area.area}: ${title ?? chosen}` });
       }
     }
     if (!pages.length) continue;

@@ -315,8 +315,11 @@ link to the path. Absent, no subject is named. The request carries it inside
 entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the
 three-file cap: the alternative the step's `decision_areas` records for the area, the page drawn
 for an approach asked for midway, and every sketch of an area with no choice yet, since that
-choice is still to make. The areas are read from the step's summary, or from its node entry when
-a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
+choice is still to make. An approach asked for midway is named by its screen's title in the
+mockup manifest, and by the step's own words for it only when the manifest names no such screen.
+A chosen sketch whose screen names a phone version there is followed by that page, labelled
+`<area>: <alternative> (phone)`. The areas are read from the step's summary, or from its node
+entry when a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
 drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
 holds the sketches nobody chose too. When the areas file does not load, the step recorded no
 areas or no such page is on disk, the list and the subject stay as the steps registered them.
