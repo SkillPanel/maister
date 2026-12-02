@@ -215,7 +215,8 @@ const STEP_ONE_ENGINE = 'node <plugin root>/skills/workflow-engine/scripts/workf
  * the literal calls and nothing to compose.
  */
 function stepOneCommands(root) {
-  const skill = fs.readFileSync(path.join(root, 'skills/workflow-engine/SKILL.md'), 'utf8');
+  // A checkout may give the skill CRLF line endings; the block is read by its lines either way.
+  const skill = fs.readFileSync(path.join(root, 'skills/workflow-engine/SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
   const section = skill.slice(skill.indexOf('### Step 1: '), skill.indexOf('### Step 2: '));
   const fenced = /```\n([^]*?)\n```/.exec(section);
   assert.ok(fenced, `Step 1 prints its commands in a code block:\n${section}`);
