@@ -260,8 +260,8 @@ test('a gate the walk does not skip ends the hand-off as write-state --next ends
   const announced = 'next: confirm (Confirm the probe) — its brief follows';
   assert.equal(closing(result), announced);
   assert.doesNotMatch(result.stdout, /run node-brief for it/);
-  const question = JSON.parse(result.stdout.slice(result.stdout.lastIndexOf('\n\n') + 2));
-  assert.ok(question.options, 'the last block is the question the host\'s tool takes');
+  const [question] = JSON.parse(result.stdout.slice(result.stdout.lastIndexOf('\n\n') + 2)).questions;
+  assert.ok(question.options.length >= 2, 'the last block is the question the host\'s tool takes');
 
   // The same adoption sent as a separate write with --next prints the same brief.
   const { child } = bySteps;
