@@ -6,7 +6,7 @@ import path from 'node:path';
 import { freeze, readState, run as runScript, scratch, suspendingEngine, write } from '../helpers.mjs';
 import { Refusal, flow, quotedText, scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
-import { unansweredRequests } from '../../plugins/maister/lib/state-scan.mjs';
+import { scanState, unansweredRequests } from '../../plugins/maister/lib/state-scan.mjs';
 
 // The text of a question — the question itself, its why, an option's label and
 // description — is whatever a person or a model wrote, and it lands in a file
@@ -98,6 +98,30 @@ test('the strict form passes one whole flow collection through and quotes text t
     assert.equal(parse(`label: ${spelled}\noptions:\n  - {id: a, label: ${spelled}}\n`).label, text, text);
     assert.equal(parse(`options:\n  - ${flow({ id: 'a', label: text }, 'options.a')}\n`).options[0].label, text, text);
   }
+});
+
+// The one-line reader hands a nested collection back as its text, quotes and
+// all, so a collection whose values are quoted is written again as it stood;
+// a quote that delimits no value is still what the strict form refuses.
+test('the strict form passes a collection of quoted values through, and refuses a quote that delimits no value', () => {
+  const refused = text => assert.throws(() => scalar(text, 'x'), error => error instanceof Refusal && error.code === 'value-not-flow-safe', text);
+  for (const collection of [
+    '["two words", "three more words"]',
+    '{why: "the reviewer asked", pages: 3}',
+    '[["a b"], {k: ["c d"]}]',
+    '["a \\u0022quoted\\u0022 word", bare]',
+    '["ends in a backslash\\\\", "b"]',
+    '["a" , "b"]',
+  ]) {
+    assert.equal(scalar(collection, 'x'), collection, collection);
+    const entry = flow({ kind: 'task', held: collection, after: 'kept' }, 'nodes.a');
+    assert.equal(scanState(`workflow:\n  nodes:\n    a: ${entry}\n`).nodes.a.held, collection, 'the one-line reader hands it back whole');
+    assert.equal(scanState(`workflow:\n  nodes:\n    a: ${entry}\n`).nodes.a.after, 'kept', 'and the keys after it');
+  }
+  assert.deepEqual(parse('held: ["two words", "three more words"]\n').held, ['two words', 'three more words']);
+  for (const text of ['[a"b, c]', '["a"b]', '["never closed, b]', '["a\\", b]', '[a "b"]', 'say "hi"', '{k: "v"} and more']) refused(text);
+  // A line break is refused whatever holds it.
+  refused('["two\nlines"]');
 });
 
 // ---------------------------------------------------------------------------

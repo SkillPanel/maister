@@ -1064,6 +1064,22 @@ test('direction-approval: a run that recorded the direction\'s keys on the conve
   assert.deepEqual(reviewed(checkpointOf(both, 'direction-approval')).sketches.map(each => each.label)[0], 'Storage: Hosted calendar API');
 });
 
+test('direction-approval: revise-direction resets a convergence whose node entry holds the trade-offs as sentences', t => {
+  const run = atSketchedDirection(t, { areas: null, entry: DIRECTION });
+  const result = revise(run, 'direction-approval', 'revise-direction', 'Sharing screen: put sharing on the calendar header');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, REVISED('direction-approval', 'convergence', ['convergence', 'direction-approval']));
+  const entry = readState(run).workflow.nodes.convergence;
+  assert.deepEqual([entry.status, entry.attempt, entry.trade_offs_accepted], ['pending', 2, DIRECTION.trade_offs_accepted]);
+
+  // The re-run closes as the guide has it, and the gate is asked again.
+  const { decision_areas: areas, ...rest } = DIRECTION;
+  const again = areas.map(each => (each.area === 'sharing-screen' ? { ...each, chosen_approach: 'inline-toggle' } : each));
+  walk(run, { nodes: { convergence: { status: 'running' } } });
+  walk(run, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence: { summary: 'The same database, shared from the calendar header.', ...rest, decision_areas: again } } });
+  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => each.label), ['Storage: Same database', 'Sharing screen: Inline toggle']);
+});
+
 test('brief-approval: change-screens-and-brief resets a skipped specification and skips it again, and re-runs a written one with the rest', t => {
   const stretch = ['specification', 'screens', 'brief', 'brief-approval'];
   const closeBehind = run => {
