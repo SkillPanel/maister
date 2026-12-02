@@ -174,6 +174,36 @@ test('the check removes a picture that fails, names each reason in order, and co
   assert.equal(noTool.json.taken, 1);
 });
 
+test('a directory where a picture should be is named as not a PNG and left, the other pictures are still checked, and the plan lists it to take', t => {
+  const where = project(t);
+  publish(where, { screens: ['kept', 'folder', 'text', 'good'].map(slug => screen(slug)) });
+  put(picture(where, 'v001', 'kept-1280.png'), png(1280, 500));
+  put(picture(where, 'v001', 'folder-1280.png'), png(1280, 500));
+  publish(where, { against: 'v001', screens: ['text', 'good'].map(slug => screen(slug, { html: `<main>${slug} again</main>` })) });
+  // `folder` is unchanged and its picture is in v001: the plan would copy it, were the directory not in the way.
+  fs.mkdirSync(picture(where, 'v002', 'folder-1280.png'), { recursive: true });
+  put(picture(where, 'v002', 'text-1280.png'), Buffer.from('not a picture'));
+  put(picture(where, 'v002', 'good-1280.png'), png(1280, 800));
+
+  const planned = turn(where, 'capture', ['--plan']);
+  assert.equal(planned.code, 0, planned.stdout + planned.stderr);
+  assert.deepEqual(planned.json.take.map(each => [each.slug, each.width]), [['folder', 1280]], 'the directory is a picture to take');
+  assert.deepEqual(planned.json.copied.map(each => each.slug), ['kept']);
+  assert.equal(planned.json.present, 2, 'the two files, not the directory');
+
+  const checked = turn(where, 'capture', ['--check']);
+  assert.equal(checked.code, 0, checked.stdout + checked.stderr);
+  assert.deepEqual(checked.json.not_pictured, [
+    { slug: 'folder', width: 1280, file: 'captures/folder-1280.png', reason: 'not-png' },
+    { slug: 'text', width: 1280, file: 'captures/text-1280.png', reason: 'not-png' },
+  ]);
+  assert.deepEqual([checked.json.taken, checked.json.copied], [1, 1]);
+  assert.deepEqual(fs.readdirSync(capturesOf(where, 'v002')).sort(), ['folder-1280.png', 'good-1280.png', 'kept-1280.png'], 'the failing file is removed, the directory is left');
+  assert.equal(fs.statSync(picture(where, 'v002', 'folder-1280.png')).isDirectory(), true);
+
+  assert.deepEqual(turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=folder']).json.not_pictured.map(each => each.reason), ['not-png'], 'something is there, so the reason is not the missing one');
+});
+
 test('each refusal says what is wrong in its declared words, exits 1 and writes nothing', t => {
   const where = project(t);
   const folder = where.mockups;

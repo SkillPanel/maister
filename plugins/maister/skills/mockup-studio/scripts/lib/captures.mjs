@@ -92,10 +92,12 @@ function resolve(where, { version: given, screens: named }) {
   return { version, dir, parent, parentDir: parent === null ? null : where.dir(parent), pictures, captures: path.join(dir, CAPTURES) };
 }
 
-/** What is at `file`: `'none'`, `'file'` (a regular file) or `'other'`; a link is never followed. */
+/** What is at `file`: `'none'`, `'file'` (a regular file), `'directory'` or `'other'`; a link is never followed. */
 function kindAt(file) {
   try {
-    return fs.lstatSync(file).isFile() ? 'file' : 'other';
+    const stat = fs.lstatSync(file);
+    if (stat.isFile()) return 'file';
+    return stat.isDirectory() ? 'directory' : 'other';
   } catch (err) {
     if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return 'none';
     throw new Refusal('folder-unwritable', `${file} could not be read: ${err.message}`);
@@ -123,12 +125,13 @@ export function planCaptures(where, options) {
   const take = [];
   let present = 0;
   for (const picture of target.pictures) {
-    const there = kindAt(picture.file) !== 'none';
-    if (options.retake) {
+    const kind = kindAt(picture.file);
+    // A directory is no picture and the check cannot remove one, so it is listed to take, never counted or copied over.
+    if (options.retake || kind === 'directory') {
       take.push(picture);
       continue;
     }
-    if (there) {
+    if (kind !== 'none') {
       present += 1;
       continue;
     }
@@ -184,7 +187,7 @@ function head(file) {
 function fault(picture, noBrowserTool) {
   const kind = kindAt(picture.file);
   if (kind === 'none') return noBrowserTool ? 'no-browser-tool' : 'missing';
-  if (kind === 'other') return 'not-png';
+  if (kind !== 'file') return 'not-png';
   const { bytes, size } = head(picture.file);
   const header = pngSize(bytes);
   if (header === null) return 'not-png';
@@ -216,7 +219,8 @@ export function checkCaptures(where, options) {
       else taken += 1;
       continue;
     }
-    if (reason !== 'missing' && reason !== 'no-browser-tool') {
+    // A directory where a picture should be is named and left in place: removing one is not the check's to do.
+    if (reason !== 'missing' && reason !== 'no-browser-tool' && kindAt(picture.file) !== 'directory') {
       try {
         fs.unlinkSync(picture.file);
       } catch (err) {
