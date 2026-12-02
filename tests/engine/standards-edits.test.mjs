@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { DOCS_ROOT, EDITS_ROOT, pathFromRoot } from '../../plugins/maister/lib/standards-shapes.mjs';
 import { ROOT, run } from '../helpers.mjs';
 
 // Exact edits to rules: a caller hands in an edits file, and the standards
@@ -297,4 +298,15 @@ test('edits: the flags are checked as the script\'s others are, and --root names
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).files, [ERRORS]);
   assert.equal(read(root, ERRORS).includes('### Logging'), false);
+});
+
+test('a path from the project root: forward slashes, no drive, no leading slash, no step out', () => {
+  assert.deepEqual(pathFromRoot(ERRORS), ['.maister', 'docs', 'standards', 'global', 'errors.md']);
+  assert.deepEqual(pathFromRoot('CONTRIBUTING.md'), ['CONTRIBUTING.md']);
+  for (const outside of ['/etc/passwd', 'C:/docs/a.md', 'c:a.md', '.maister\\docs\\a.md', '../a.md', '.maister/docs/../../a.md',
+    './a.md', '.maister//a.md', '.maister/docs/', '', null, undefined, 3]) {
+    assert.equal(pathFromRoot(outside), null, String(outside));
+  }
+  assert.equal(EDITS_ROOT, DOCS_ROOT, 'an edit sits in the project\'s docs, one spelling of the folder');
+  assert.equal(DOCS_ROOT, '.maister/docs/');
 });

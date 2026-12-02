@@ -225,7 +225,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { headingOf, isBlank, normalise, oneRule, parseSections, trimBlank } from '../../../lib/rule-sections.mjs';
-import { EDIT, EDITS_FLAGS, EDITS_INVALID, EDITS_REFUSED, EDITS_ROOT, EDITS_VERB, EDIT_KINDS, heldToShape, say } from '../../../lib/standards-shapes.mjs';
+import { EDIT, EDITS_FLAGS, EDITS_INVALID, EDITS_REFUSED, EDITS_ROOT, EDITS_VERB, EDIT_KINDS, heldToShape, pathFromRoot, say } from '../../../lib/standards-shapes.mjs';
 import { FIELDS, projectProfile } from '../../workflow-engine/scripts/lib/project-profile.mjs';
 
 const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
@@ -1011,7 +1011,7 @@ const isMap = value => value !== null && typeof value === 'object' && !Array.isA
 
 /** Whether `file` is a path from the project root inside the docs folder: forward slashes, no step out. */
 function insideDocs(file) {
-  return file.startsWith(EDITS_ROOT) && !file.includes('\\') && file.split('/').every(part => part !== '' && part !== '.' && part !== '..');
+  return file.startsWith(EDITS_ROOT) && pathFromRoot(file) !== null;
 }
 
 /** A rules file as the edits work on it: its text in LF and the line ending it is written back with; null when it is no file. */
