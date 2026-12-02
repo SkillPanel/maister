@@ -31,12 +31,14 @@ function constant(name) {
 
 const PURE = ['plural', 'formatLabel', 'latestEntry', 'drawable', 'screensOf', 'phoneScreen', 'buildList', 'navRows', 'findRow',
   'readPlace', 'writePlace', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'summaryLine', 'stepRow',
-  'startBands', 'pageTitle', 'noMatch'];
+  'startBands', 'pageTitle', 'noMatch', 'compareOffer', 'compareStart', 'compareToggle', 'compareTitle', 'compareStep', 'paneOf',
+  'notesFor', 'sceneOf', 'sceneCrumb', 'pickerRows', 'pickTarget', 'liveAddress', 'liveAnswer', 'liveVerdict', 'readyVersion',
+  'readyText', 'arrivedPictures', 'served'];
 
 /** The page's pure functions, run in a context of their own with no document. */
 function shell() {
   const context = vm.createContext({});
-  const source = [constant('WIDTHS'), ...PURE.map(lift), `this.api = { ${PURE.join(', ')} };`].join('\n');
+  const source = [constant('WIDTHS'), constant('COMPARE_MAX'), ...PURE.map(lift), `this.api = { ${PURE.join(', ')} };`].join('\n');
   vm.runInContext(source, context);
   // Values made inside the context have its own prototypes; compare them as plain data.
   return Object.fromEntries(PURE.map(name => [name, (...args) => {
@@ -286,6 +288,166 @@ test('the words of the list, the start view and one screen are in the page', () 
     'Not pictured yet', 'Desktop', 'Phone', 'Fit', '100%', 'Compare', 'Notes', 'Light or dark', 'Show the list',
     "This screen's page is missing from the version folder.",
     'This version cannot be read.', "'ASCII'", "'Written scope'",
+  ];
+  for (const each of words) assert.ok(html.includes(each), each);
+});
+
+/** An area of four options, for the three-at-a-time rule. */
+function fourOptions() {
+  const entry = grouped();
+  entry.manifest.areas[0].options.push(
+    { id: 'cards', title: 'Cards', screens: ['settings'] },
+    { id: 'loose', title: 'Loose', screens: ['loose-phone'] },
+  );
+  return entry;
+}
+
+test('compare: offered for an area of two or more options, by "Add a screen" elsewhere, three at a time, a fourth turning the oldest off', () => {
+  const { buildList, compareOffer, compareStart, compareToggle, compareTitle, compareStep, paneOf } = shell();
+  const list = buildList(grouped());
+  const inbox = compareOffer(list, 'inbox-single-open');
+  assert.equal(inbox.kind, 'area');
+  assert.equal(compareTitle(inbox), 'Compare: Inbox layout');
+  assert.deepEqual(inbox.options.map(option => [option.key, option.title, option.slugs]), [
+    ['inbox-two-panes', 'Two panes', ['inbox-two-panes']], ['inbox-single', 'Single list', ['inbox-single', 'inbox-single-open']],
+  ]);
+  assert.deepEqual(compareStart(inbox, 'inbox-single-open'), ['inbox-two-panes', 'inbox-single'], 'two or three options are all shown');
+  assert.equal(compareOffer(list, 'empty-checklist'), null, 'an area with one option: not offered');
+  assert.equal(compareOffer(list, 'nowhere'), null);
+  const other = compareOffer(list, 'settings');
+  assert.equal(other.kind, 'pick');
+  assert.equal(compareTitle(other), 'Compare: Other screens');
+  assert.deepEqual(compareStart(other, 'settings'), ['settings'], 'it opens with the screen in view');
+  assert.ok(other.options.some(option => option.key === 'inbox-single-open'), '"Add a screen" picks from the whole list');
+  assert.equal(compareTitle(compareOffer(buildList(older()), 'who')), 'Compare: Screens');
+  const four = compareOffer(buildList(fourOptions()), 'settings');
+  assert.deepEqual(compareStart(four, 'settings'), ['inbox-two-panes', 'settings', 'loose-phone'], 'the option in view and the ones after it, in list order');
+  assert.deepEqual(compareToggle(['inbox-two-panes', 'inbox-single', 'settings'], 'loose-phone'), ['inbox-single', 'settings', 'loose-phone'], 'a fourth turns the oldest off');
+  assert.deepEqual(compareToggle(['inbox-two-panes', 'settings'], 'settings'), ['inbox-two-panes']);
+  assert.deepEqual(compareToggle(['settings'], 'settings'), ['settings'], 'the last one stays on');
+  assert.equal(compareStep('Inbox layout', 1, 3), 'Inbox layout · 2 of 3');
+  // A pane: the option's screen at its step, the phone version or "No phone version", a scene as its still frame.
+  const several = inbox.options[1];
+  assert.equal(paneOf(grouped(), several, 1, false).address.slug, 'inbox-single-open');
+  assert.equal(paneOf(grouped(), several, 5, false).address.slug, 'inbox-single-open', 'the step stays inside the option');
+  assert.equal(paneOf(grouped(), inbox.options[0], 0, true).address.width, 390);
+  assert.deepEqual(paneOf(grouped(), several, 0, true), { slug: 'inbox-single', index: 0, count: 2, address: null, noPhone: true });
+  assert.equal(paneOf(grouped(), { key: 'flow-start', slugs: ['flow-start'] }, 0, false).address.scripts, false);
+});
+
+test('the notes panel: changed or new, the notes line and behaviour, "Changes" with its link and its line, about the version', () => {
+  const { notesFor } = shell();
+  const entry = grouped();
+  entry.kept_bases = ['inbox'];
+  entry.manifest.reuse = ['The list row from the inbox'];
+  Object.assign(entry.manifest.screens[0], { behaviour: ['Choosing a row opens it'], existing: 'Inbox', base: 'inbox' });
+  Object.assign(entry.manifest.screens[2], { existing: 'Inbox' });
+  Object.assign(entry.manifest.screens[3], { existing: 'Inbox', base: 'gone' });
+  const changed = notesFor(entry, 'inbox-two-panes');
+  assert.equal(changed.status, 'Changed in v003');
+  assert.equal(changed.notes, 'The list on the left.');
+  assert.deepEqual(changed.behaviour, ['Choosing a row opens it']);
+  assert.deepEqual(changed.changes, { name: 'Inbox', href: 'versions/v003/base/inbox.html', notCurrent: false });
+  assert.equal(changed.empty, false);
+  assert.deepEqual(changed.about, { title: 'About v003', note: 'Inbox and empty state', reuse: ['The list row from the inbox'] });
+  assert.equal(notesFor(entry, 'empty-checklist').status, 'New in v003', 'a slug in new_screens is new');
+  assert.deepEqual(notesFor(entry, 'inbox-single').changes, { name: 'Inbox', href: null, notCurrent: true }, '`existing` and no `base`');
+  assert.deepEqual(notesFor(entry, 'inbox-single-open').changes, { name: 'Inbox', href: null, notCurrent: false }, 'a base the version keeps no copy of');
+  const plain = notesFor(older(), 'list-filter');
+  assert.equal(plain.status, 'Changed in v002');
+  assert.equal(plain.empty, true, 'no notes line and no behaviour: "No notes for this screen."');
+  assert.equal(plain.changes, null);
+  assert.deepEqual(plain.about.reuse, []);
+  assert.equal(notesFor(older(), 'who').status, null);
+});
+
+test('a prototype scene: Live frames its working page with scripts on, Still its page; a missing prototype opens the still frame', () => {
+  const { framedAddress, sceneOf, sceneCrumb } = shell();
+  const entry = grouped();
+  assert.deepEqual(framedAddress(entry, 'flow-start', { live: true }), { slug: 'flow-start', src: 'versions/v003/prototype.html#start', scripts: true, missing: false, width: 1280 });
+  assert.equal(framedAddress(entry, 'flow-start', { live: false }).src, 'versions/v003/flow-start.html');
+  assert.equal(framedAddress(entry, 'inbox-single', { live: true }).scripts, false, 'a still screen stays still');
+  assert.deepEqual(sceneOf(entry, 'flow-start', true), { scene: true, live: true, prototypeMissing: false });
+  assert.deepEqual(sceneOf(entry, 'inbox-single', true), { scene: false, live: false, prototypeMissing: false });
+  entry.prototype_missing = true;
+  assert.deepEqual(framedAddress(entry, 'flow-start', { live: true }), { slug: 'flow-start', src: 'versions/v003/flow-start.html', scripts: false, missing: false, width: 1280 });
+  assert.deepEqual(sceneOf(entry, 'flow-start', true), { scene: true, live: false, prototypeMissing: true });
+  assert.equal(sceneCrumb('Empty'), 'Prototype · from Empty');
+});
+
+test('the version picker: newest first, the count or the format, the version in view, the unreadable one; where a pick goes', () => {
+  const { pickerRows, pickTarget } = shell();
+  const all = data();
+  all.versions.push({ version: 'v004', created: '', note: 'Broken', parent: 'v003', format: 'html', changed: 1, readable: false },
+    { version: 'v005', created: '', note: 'Scope', parent: 'v004', format: 'scope', changed: 0, readable: true, document: 'versions/v005/index.html' });
+  // The index order is oldest first (here v002, v001, v003, v004, v005); the picker lists it reversed.
+  assert.deepEqual(pickerRows(all, 'v003'), [
+    { version: 'v005', note: 'Scope', tag: 'Written scope', readable: true, on: false },
+    { version: 'v004', note: 'This version cannot be read.', tag: '', readable: false, on: false },
+    { version: 'v003', note: 'Inbox and empty state', tag: '2 changed', readable: true, on: true },
+    { version: 'v001', note: 'Sketch', tag: 'ASCII', readable: true, on: false },
+    { version: 'v002', note: 'First draw', tag: '1 changed', readable: true, on: false },
+  ]);
+  assert.deepEqual(pickTarget(all, 'v002', 'list-filter', true), { place: { version: 'v002', screen: 'list-filter', phone: false, notes: true } });
+  assert.deepEqual(pickTarget(all, 'v002', 'inbox-two-panes', false), { place: { version: 'v002', screen: null, phone: false, notes: false } }, 'no screen of that slug: its start view');
+  assert.deepEqual(pickTarget(all, 'v001', 'who', false), { document: 'versions/v001/ascii-mockups.md' });
+  assert.deepEqual(pickTarget(all, 'v005', null, false), { document: 'versions/v005/index.html' });
+  assert.equal(pickTarget(all, 'v004', null, false), null, 'an unreadable version opens nothing');
+  assert.equal(pickTarget(all, 'v009', null, false), null);
+});
+
+test('live reload: the interval address, what a first answer decides, the ready version and the pictures that arrived', () => {
+  const { liveAddress, liveAnswer, liveVerdict, readyVersion, readyText, arrivedPictures, served } = shell();
+  assert.equal(constant('LIVE_INTERVAL_MS'), 'const LIVE_INTERVAL_MS = 3000;\n', 'asked every 3 seconds, one constant');
+  assert.equal(served('http:'), true);
+  assert.equal(served('file:'), false, 'opened from a plain file the page asks nothing');
+  // The one request the page makes is the interval request, made only when served.
+  assert.deepEqual([...html.matchAll(/\bfetch\(/g)].length, 1);
+  assert.match(html, /if \(served\(location\.protocol\) && typeof fetch === 'function'\) ask\(\);/);
+  // An empty folder, or no data file, asks `live` alone under the same rules, and shows the ready line for a first version.
+  assert.match(lift('start'), /drawVoid\(\);[\s\S]*?startAsking\(\);\n\s*return;/, 'the empty folder asks too');
+  const bare = { latest: 'v001', version: null, captures: [] };
+  assert.equal(liveVerdict(false, bare), 'apply');
+  assert.equal(readyVersion({ written: 'now', latest: null, versions: [] }, bare), 'v001', 'a first version in an empty folder');
+  assert.equal(readyVersion(undefined, bare), 'v001', 'no data file');
+  assert.equal(readyVersion(undefined, { latest: null, version: null, captures: [] }), null, 'still nothing published');
+  assert.deepEqual(arrivedPictures({ version: 'v001', format: 'ascii' }, bare), [], 'no pictures without a version in view');
+  assert.doesNotMatch(html, /XMLHttpRequest|EventSource|WebSocket|sendBeacon/);
+  assert.equal(liveAddress('v003'), 'live/v003');
+  assert.equal(liveAddress(null), 'live');
+  const good = { latest: 'v004', version: 'v003', captures: ['inbox-single-1280.png'] };
+  assert.equal(liveAnswer(good), true);
+  assert.equal(liveAnswer({ latest: null, version: null, captures: [] }), true);
+  assert.equal(liveAnswer({ latest: 'v004', captures: [] }), false, 'a key missing');
+  assert.equal(liveAnswer(null), false);
+  assert.equal(liveVerdict(false, null), 'stop', 'a first answer that fails ends the asking');
+  assert.equal(liveVerdict(false, { latest: 'v004' }), 'stop', 'a first answer that lacks a key ends the asking');
+  assert.equal(liveVerdict(true, null), 'skip', 'after a first answer that held, a failure changes nothing');
+  assert.equal(liveVerdict(false, good), 'apply');
+  assert.equal(readyVersion(data(), good), 'v004');
+  assert.equal(readyVersion(data(), { latest: 'v003', version: 'v003', captures: [] }), null, 'the same latest');
+  assert.equal(readyVersion(data(), { latest: null, version: null, captures: [] }), null);
+  assert.equal(readyText('v004'), 'v004 is ready');
+  assert.deepEqual(arrivedPictures(grouped(), good), ['versions/v003/captures/inbox-single-1280.png']);
+  assert.deepEqual(arrivedPictures(grouped(), { latest: 'v003', version: 'v002', captures: ['inbox-single-1280.png'] }), [], 'pictures of another version');
+});
+
+test('every sentence the shell shows is in the page, spelled as the specification spells it', () => {
+  const words = [
+    'Mockups', 'This page needs scripts. Each version lists its screens at versions/vNNN/index.html.',
+    'Filter', 'Changed', 'Screens', 'Other screens', '</kbd> fold', '</kbd> move', '</kbd> keys',
+    'No screen matches “', 'Clear filter', 'No versions in this folder yet.',
+    "'area', 'areas'", "'option', 'options'", "'screen', 'screens'", "' changed'", "' · '",
+    'Not pictured yet',
+    'Desktop', 'Phone', 'Fit', '100%', 'Compare', 'Notes', 'Light or dark', 'Show the list',
+    "'fitted'", "'100%'", "This screen's page is missing from the version folder.",
+    "'Compare: '", 'Esc', 'No phone version', 'Add a screen', 'Previous screen', 'Next screen',
+    "'Changed in '", "'New in '", 'Behaviour', 'Changes', 'Not from the current screen', "'About '", 'Reuse', 'No notes for this screen.',
+    'Live', 'Still', 'Back to this scene', "'Prototype · from '", 'The working prototype is missing from this version.',
+    "'ASCII'", "'Written scope'", 'This version cannot be read.',
+    "' is ready'", '>Show<',
+    'Back to the list', 'More', 'Versions', "' of '", 'Previous option', 'Next option',
+    'Keys', 'Next and previous screen', 'Fold or unfold the list', 'Desktop or phone', 'Fit or 100%', 'This list', 'Close',
   ];
   for (const each of words) assert.ok(html.includes(each), each);
 });
