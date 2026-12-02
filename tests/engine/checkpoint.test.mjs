@@ -639,12 +639,14 @@ const SPEC_GLANCE = [
 
 /**
  * The glance as the rich preview shows it: markdown, so a line after a bullet
- * stands apart from it.
+ * stands apart from it. It closes with why the option is recommended: the
+ * description carries the reason, and no description shows beside a preview.
  */
 const SPEC_PREVIEW = [
   ...SPEC_GLANCE.slice(0, 7), '',
   ...SPEC_GLANCE.slice(7, 11), '',
   SPEC_GLANCE.at(-1),
+  `Why recommended: ${PLANNING_REASON}.`,
 ];
 
 test('rich: the specification gate renders as designed — a one-line ask, the glance focused, open risks ahead of decisions', t => {
@@ -660,6 +662,7 @@ test('rich: the specification gate renders as designed — a one-line ask, the g
   assert.equal(focused.preview, SPEC_PREVIEW.join('\n'));
   assert.ok(focused.preview.length <= FOCUS_BUDGET && focused.preview.split('\n').length <= FOCUS_LINES);
   assert.doesNotMatch(focused.preview, /breaking changes|formula guard|→/, 'no trade-off at the glance, and no risk\'s change');
+  for (const other of [revise, stop]) assert.doesNotMatch(other.preview, /Why recommended/, 'only the recommended option says why');
   assert.equal(revise.preview, [
     'Re-runs: Specification and Specification audit, then asks this checkpoint again.',
     'Suggested notes:',
@@ -749,8 +752,9 @@ test('rich: the research convergence gate recommending no design goes on to what
   assert.equal(glance[1], 'Found: Converged on nine areas.');
   assert.match(glance[2], /^Next: Final summary \(skipping .*High-level design.*\)$/);
   assert.ok(glance.includes('- Ship every change together as one 2.0.0 release — solution convergence'));
-  assert.equal(glance.at(-1), 'You made 10 choices, all as recommended.');
-  assert.equal(glance.at(-2), '', 'the user\'s choices stand apart from the last decision');
+  assert.equal(glance.at(-1), 'Why recommended: Design declined when the run started.', 'the reason the description carries closes the preview');
+  assert.equal(glance.at(-2), 'You made 10 choices, all as recommended.');
+  assert.equal(glance.at(-3), '', 'the user\'s choices stand apart from the last decision');
   assert.ok(glance.indexOf('- The path-closure projection has not been run') < glance.indexOf('- Ship every change together as one 2.0.0 release — solution convergence'),
     'the open risk comes ahead of the decision');
   // The recommended continue is the one that finishes without the design, and says where it leads.

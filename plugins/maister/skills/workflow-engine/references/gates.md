@@ -390,7 +390,8 @@ questions.
    Pass each option's `description`, and each option's `preview` as that option's preview, as
    given. Each continue option's preview is the glance; revise, stop and More details preview what
    choosing them does. Claude Code shows a preview beside the options while that option is
-   focused, and shows no descriptions once any option has a preview.
+   focused, and shows no descriptions once any option has a preview, so the recommended
+   option's preview ends with the reason its description carries (`Why recommended: …`).
 
    > **SELF-CHECK before the `AskUserQuestion` call** (the gate SELF-CHECK): is the question the
    > one line given, and is every option's preview passed as given, unshortened? Is what you wrote

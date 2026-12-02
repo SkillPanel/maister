@@ -2076,11 +2076,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       const { work, history, suggestions } = revise.get(id);
       const reruns = work.map(each => ({ node: each, title: title(each) }));
       // The reason a closing node advised this revise rides on its
-      // consequence, so either picker shows why it is the one marked.
+      // consequence and on the option, as a continue's does, so every surface
+      // shows why it is the one marked.
       const why = base.recommended && advised?.option === id ? advised.reason : null;
       return [{
         ...base,
         consequence: `Re-runs ${andList(reruns.map(each => each.title))} with your note, then asks this again.${history}${rejectsHeld(held, work)}${why ? ` ${sentenceOf(why)}` : ''}`,
+        ...(why ? { reason: why } : {}),
         reruns,
         revision: { n: revisions.revision, max: REVISION_CEILING },
         suggestions,

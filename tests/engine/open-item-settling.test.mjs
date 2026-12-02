@@ -133,6 +133,30 @@ test('glance: what a later step handles is one counted line after the open risks
   }
 });
 
+test('glance: the count of what a later step handles takes no open risk\'s place when the glance is full', t => {
+  // Done, Next, the stories and one open risk fill the glance to a line short of its limit.
+  const stories = Array.from({ length: 9 }, (_, index) => `Story ${index + 1}: a reader finds chapter ${index + 1} from the contents page`);
+  const draft = risks => {
+    const run = scratch(t);
+    freeze(run, { definition: REVISE });
+    write(run, {
+      nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+      node_summaries: { draft: { summary: 'Drafted the document.', stories, risks } },
+    });
+    write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
+    return pickerOf(run, 'review-approval', 'rich').options[0].preview.split('\n');
+  };
+  const open = { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' };
+  const full = draft([open]);
+  assert.equal(full.length, 15, full.join('\n'));
+  assert.ok(full.includes('- The tone is uneven.'));
+
+  const counted = draft([open, { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish' }]);
+  assert.deepEqual(counted.slice(-4), ['Open risks:', '- The tone is uneven.', '', '1 handled by a later step, under More details.'],
+    'the line is added to what the glance held, never traded for an item of it');
+  assert.deepEqual(counted.slice(0, -2), full);
+});
+
 test('checkpoint: a later item whose step has finished or was skipped by the gate reads open', t => {
   const run = atReviewApproval(t, [
     { risk: 'The review checks the citations.', tag: 'later', step: 'review' },

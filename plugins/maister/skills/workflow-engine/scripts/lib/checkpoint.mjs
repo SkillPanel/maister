@@ -26,7 +26,8 @@
  *   and then the fixes before the risks; *Done*, *Found* and *Next* are never
  *   cut while the preview fits `PREVIEW_BUDGET`. Revise and stop preview what
  *   choosing them does; More details previews the full brief, risks grouped
- *   by tag.
+ *   by tag. The recommended option's preview ends with the reason the closing
+ *   step gave for it.
  * - **plain** (a picker that shows labels only): the same selection carried in
  *   the question, the ask last so it stays on screen, and each option's title
  *   carrying its consequence after a dash.
@@ -47,7 +48,11 @@ import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { classWords, hostLabel } from './items.mjs';
 
-/** Most lines, and characters, of the continue option's preview. */
+/**
+ * Most lines, and characters, of the continue option's preview — before the
+ * count of what a later step handles and the line saying why the option is
+ * recommended, which are added to it (`glance`).
+ */
 export const FOCUS_LINES = 16;
 export const FOCUS_BUDGET = 1600;
 
@@ -87,6 +92,9 @@ const FIXED_HEADING = 'Fixed by the run';
 
 /** The heading over the risks a later step of the run settles, and how a glance counts them. */
 const LATER_HEADING = 'Handled by a later step';
+
+/** How the recommended option's preview closes: the reason the closing step gave for it. */
+const WHY_RECOMMENDED = 'Why recommended: ';
 
 /** How a risk that recommends stopping opens, wherever risks are listed. */
 const STOP_MARK = 'Recommends stopping: ';
@@ -490,8 +498,13 @@ function laterLine(checkpoint) {
  * The stories to confirm, listed after the held choices, are what going on
  * confirms, so they outlast all of that: only stories that still run past `cap`
  * give way from the end, down to one and a count.
+ *
+ * `closing` is one more line drawn last — a preview's own, such as why its
+ * option is recommended. It and the count of what a later step handles are
+ * never given up, and no item gives way to them: the limits grow by their
+ * room.
  */
-function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUDGET, cap = Infinity, markdown = false, ways = waysOf(checkpoint), approving = false }) {
+function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUDGET, cap = Infinity, markdown = false, ways = waysOf(checkpoint), approving = false, closing = '' }) {
   const items = decided(checkpoint);
   const held = heldOf(checkpoint);
   const fixes = checkpoint.fixes ?? [];
@@ -549,6 +562,7 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
     }
     if (choices) out.push(choices);
     if (hosted) out.push(hosted);
+    if (closing) out.push(closing);
     // A line straight after a bullet continues that bullet where the preview is
     // read as markdown, so the decisions' heading read as part of the last risk
     // or fix and the user's own choices as part of the last decision; a blank
@@ -558,7 +572,15 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
   };
   let out = draw();
   const size = () => out.join('\n').length;
-  const fits = () => out.length <= lines && size() <= budget;
+  // The count of what a later step handles and a preview's closing line are
+  // added to what the glance holds, never traded for an item of it: the limits
+  // grow by the room the two take, a line each and the blank line that may set
+  // it apart, short of what a preview may hold.
+  const added = [handled, closing].filter(Boolean);
+  const apart = markdown ? 2 : 1;
+  const most = lines + added.length * apart;
+  const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + apart, 0), Math.max(budget, cap));
+  const fits = () => out.length <= most && size() <= room;
   while (!fits() && view.shown > 0) {
     view.shown--;
     out = draw();
@@ -611,6 +633,17 @@ function waysOf(checkpoint) {
 /** The option the checkpoint recommends. */
 function recommendedOption(checkpoint) {
   return checkpoint.options.find(option => option.recommended) ?? null;
+}
+
+/**
+ * Why `option` is the one recommended, as the last line of its preview: the
+ * reason the closing step gave, which otherwise sits in the option's
+ * description alone — and a picker that shows previews shows no description.
+ * '' for an option that is not recommended or carries no reason of a step's.
+ */
+function whyLine(option) {
+  const reason = option.recommended && typeof option.reason === 'string' ? option.reason.trim() : '';
+  return reason ? `${WHY_RECOMMENDED}${sentenceOf(reason)}` : '';
 }
 
 /** The reason Stop is recommended, or ''. */
@@ -667,16 +700,20 @@ function rerunsLine(option) {
 /**
  * The revise option's preview: what re-runs, then the notes it suggests, each
  * whole — a note is what the re-run is told, and the preview has the room.
+ * `why`, the line saying why the revise is recommended, comes last, apart from
+ * the notes by a blank line; the notes give up the two lines it takes.
  */
-function reviseLines(option) {
+function reviseLines(option, why = '') {
   const out = [rerunsLine(option)];
   const suggestions = option.suggestions ?? [];
   if (suggestions.length) {
     out.push('Suggested notes:');
-    out.push(...suggestions.slice(0, REVISE_LINES - 2).map(each => `- ${each.note}`));
+    out.push(...suggestions.slice(0, REVISE_LINES - 2 - (why ? 2 : 0)).map(each => `- ${each.note}`));
+    if (why) out.push('');
   } else {
     out.push('No suggested notes: you type what should change.');
   }
+  if (why) out.push(why);
   return out;
 }
 
@@ -995,13 +1032,15 @@ function answerFields(option, profile) {
 /**
  * The picker for a tool that shows option previews. The question is the
  * one-line ask; every option carries a preview, because once one does the tool
- * shows no option's description.
+ * shows no option's description. So the recommended option's preview ends with
+ * the reason its description carries (`whyLine`); a recommended stop opens
+ * with its own instead.
  */
 export function richPicker(checkpoint) {
   const options = ordered(checkpoint).map(option => {
     let lines;
-    if (option.effect === 'continue') lines = glance(checkpoint, { companion: 'beside', cap: PREVIEW_BUDGET, markdown: true, ways: option.next !== undefined ? [option] : [], approving: true });
-    else if (option.effect === 'revise') lines = reviseLines(option);
+    if (option.effect === 'continue') lines = glance(checkpoint, { companion: 'beside', cap: PREVIEW_BUDGET, markdown: true, ways: option.next !== undefined ? [option] : [], approving: true, closing: whyLine(option) });
+    else if (option.effect === 'revise') lines = reviseLines(option, whyLine(option));
     else lines = stopLines(checkpoint, option);
     return {
       id: option.id,
