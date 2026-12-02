@@ -163,7 +163,8 @@ test('a turn that changes an existing screen rebuilds a pack stale for it, start
   assert.match(skill, /A missing page is never a reason to draw a screen from its name alone/);
   assert.match(skill, /\*\*A screen that changes an existing screen starts from that screen\.\*\*/);
   assert.match(skill, /with only the change the note or the option asks for: the same frame, the same sections in the same order, the same copy and states, and nothing else added, moved or left out/);
-  assert.match(skill, /compare the frame, the sections and their order\. Whatever the real screen has that the sketch lacks, other than what the change itself removes, is put back before `finish`/);
+  assert.match(skill, /take a screenshot of each and compare the frame, the sections and their order\./);
+  assert.match(skill, /Whatever the real screen has that the sketch lacks, other than what the change itself removes, is put back before `finish`/);
   assert.match(skill, /\*\*A screen built from a reference is compared with it whether or not a browser looked\.\*\*/);
   assert.match(skill, /\| `reference-missing` \| a screen changes an existing screen and was drawn without a current reference of it/);
   for (const code of DEGRADED_REASONS) assert.ok(skill.includes(`| \`${code}\` |`), `the degradation table has a row for ${code}`);
@@ -210,6 +211,24 @@ test('the existing list a caller passes is a minimum, and an existing screen an 
   assert.match(contract, /`\{code: "existing-missing", screens: \[<slug>, …\], references: \[\{screen: <slug>, reference: <reference slug>\}, …\]\}`/);
   assert.match(contract, /The match is that fold alone, never a likeness\. It records nothing and refuses nothing/);
   assert.match(read('agents/ascii-mockup-generator.md'), /An existing screen is a screen of its own in the document, whole: never a fragment of it under another screen\./);
+});
+
+// The look pass has a floor a turn of any size can keep, and its notes say what
+// was opened, never more: one pair per distinct base, counts and slugs, and
+// "compared" only for a screen that was.
+
+test('the look pass keeps one pair per distinct base, and its notes say what was opened and call a screen compared only when it was', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Finish.**'));
+  assert.ok(look.length > 0, 'step 5 is found');
+  assert.match(look, /look at `versions\/vNNN\/index\.html`, the gallery, always, and at the changed `versions\/vNNN\/<slug>\.html` pages: every one in a turn with a few, and in a turn with many at least those the floor below names/);
+  assert.match(look, /\*\*The floor, whatever the turn's size, is one such pair for each distinct `base` among the changed screens\*\*; a turn with a few screens opens every pair/);
+  assert.match(look, /is put back before `finish`, in every changed screen built from that base/);
+  assert.ok(!look.includes('for each changed screen with a `base`'), 'the pass no longer asks for a pair per changed screen');
+  assert.match(look, /The notes record what was opened, as counts and slugs, and what was fixed: the gallery, how many of the changed pages and which, and the base copies by their slugs, "base copies opened: none" when none was/);
+  assert.match(look, /A screen whose pair a browser did not open is compared the same way, after it is drawn\./);
+  assert.match(look, /\*\*The notes call a screen compared only when it was\*\*: its base copy was opened beside it, or its markup was read beside the reference page after it was drawn\. Reading the reference before drawing is not a comparison\./);
+  assert.match(look, /Of any other screen built from a reference the notes say, by its slug, that it was not compared, and they never say of a set of screens that it was compared with its references when only some were\./);
 });
 
 // A screen's phone version is a screen of its own that its screen names. The
