@@ -431,13 +431,50 @@ test('live reload: the interval address, what a first answer decides, the ready 
   // Another folder's server on the same address: its answer ends the asking, and nothing of it is applied.
   const other = { folder: 'bbbb', latest: 'v009', version: 'v003', captures: ['inbox-single-1280.png'] };
   assert.equal(liveVerdict('aaaa', other), 'stop');
-  assert.match(lift('ask'), /if \(verdict === 'stop'\) return;[\s\S]*?state\.liveHeld = answer\.folder;\n\s*applyLive\(answer\);/, 'the first answer\'s folder is kept, and a stop applies nothing');
+  assert.match(lift('ask'), /if \(verdict === 'stop'\) \{[\s\S]*?return;\n\s*\}[\s\S]*?state\.liveHeld = answer\.folder;\n\s*applyLive\(answer\);/, 'the first answer\'s folder is kept, and a stop applies nothing');
   assert.equal(readyVersion(data(), good), 'v004');
   assert.equal(readyVersion(data(), { latest: 'v003', version: 'v003', captures: [] }), null, 'the same latest');
   assert.equal(readyVersion(data(), { latest: null, version: null, captures: [] }), null);
   assert.equal(readyText('v004'), 'v004 is ready');
   assert.deepEqual(arrivedPictures(grouped(), good), ['versions/v003/captures/inbox-single-1280.png']);
   assert.deepEqual(arrivedPictures(grouped(), { folder: 'aaaa', latest: 'v003', version: 'v002', captures: ['inbox-single-1280.png'] }), [], 'pictures of another version');
+});
+
+/** `ask` run once against one answer, with the page's drawing replaced by a record of what was drawn. */
+async function askOnce(state, answer) {
+  const drawn = [];
+  const context = vm.createContext({
+    state,
+    fetch: () => Promise.resolve({ ok: true, json: () => answer }),
+    setTimeout: () => drawn.push('asks again'),
+    applyLive: () => drawn.push('applies'),
+    ...Object.fromEntries(['drawBar', 'drawNotice', 'drawMenu', 'layoutFrame'].map(name => [name, () => drawn.push(name)])),
+  });
+  vm.runInContext([constant('LIVE_INTERVAL_MS'), ...['liveAddress', 'liveAnswer', 'liveVerdict', 'clearReady', 'ask'].map(lift), 'ask();'].join('\n'), context);
+  await new Promise(resolve => setImmediate(resolve));
+  return drawn;
+}
+
+test('another folder\'s answer takes away a ready line already shown, so Show cannot load that folder', async () => {
+  const other = { folder: 'bbbb', latest: 'v009', version: 'v003', captures: [] };
+  const place = { version: 'v003' };
+
+  const shown = { place, ready: 'v004', liveHeld: 'aaaa' };
+  assert.deepEqual(await askOnce(shown, other), ['drawNotice', 'drawBar', 'drawMenu', 'layoutFrame'], 'the line, the bar\'s dot and the menu are drawn again, and the asking ends');
+  assert.equal(shown.ready, null);
+  assert.equal(shown.liveHeld, 'aaaa', 'the folder held is not replaced');
+
+  const empty = { place: null, ready: 'v001', liveHeld: 'aaaa' };
+  assert.deepEqual(await askOnce(empty, other), ['drawNotice'], 'with no version in view only the line is drawn');
+  assert.equal(empty.ready, null);
+
+  assert.deepEqual(await askOnce({ place, ready: null, liveHeld: 'aaaa' }, other), [], 'no line shown: nothing is drawn');
+
+  // The same folder's answer, and a failure after one that held, leave the line as it is.
+  const same = { place, ready: 'v004', liveHeld: 'aaaa' };
+  assert.deepEqual(await askOnce(same, { ...other, folder: 'aaaa' }), ['applies', 'asks again']);
+  assert.deepEqual(await askOnce(same, null), ['asks again']);
+  assert.equal(same.ready, 'v004');
 });
 
 test('every sentence the shell shows is in the page, spelled as the specification spells it', () => {

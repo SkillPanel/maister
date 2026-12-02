@@ -1431,7 +1431,8 @@ function onClick(event) {
  * ends the asking for this page load. After one that held, a failure changes
  * nothing and the asking goes on, so a server started again is picked up.
  * An answer for another folder, from a server that took the same address
- * since, ends the asking and changes nothing on the page.
+ * since, ends the asking and shows nothing of it; a ready line already on
+ * the page is taken away, since "Show" would load that other folder.
  */
 function ask() {
   fetch(liveAddress(state.place ? state.place.version : null), { cache: 'no-store' })
@@ -1439,13 +1440,27 @@ function ask() {
     .catch(() => null)
     .then(answer => {
       const verdict = liveVerdict(state.liveHeld, answer);
-      if (verdict === 'stop') return;
+      if (verdict === 'stop') {
+        if (state.liveHeld) clearReady();
+        return;
+      }
       if (verdict === 'apply') {
         state.liveHeld = answer.folder;
         applyLive(answer);
       }
       setTimeout(ask, LIVE_INTERVAL_MS);
     });
+}
+
+/** The ready line, its button and the picker's dot taken away, when one is shown. */
+function clearReady() {
+  if (!state.ready) return;
+  state.ready = null;
+  drawNotice();
+  if (!state.place) return;
+  drawBar();
+  drawMenu();
+  layoutFrame();
 }
 
 /** What an answer changes: the ready line and the picker's dot; a picture a card is waiting for, shown in place. Nobody's place moves. */
