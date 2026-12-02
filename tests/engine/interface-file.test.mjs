@@ -544,8 +544,8 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.21, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
-  assert.equal(INTERFACE.interface_version, '2.21');
+test('the file is at interface version 2.22, one minor step over the published 2.21, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
+  assert.equal(INTERFACE.interface_version, '2.22');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
@@ -561,6 +561,49 @@ test('the file is at interface version 2.21, one minor step over the published b
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
   assert.ok(verbs.resolve.flags.includes('short'), 'resolve takes --short');
   assert.ok(verbs.validate.flags.includes('short'), 'validate takes --short');
+});
+
+test('the file declares the manifest keys a viewer reads first, the pictures\' path and the capture constants, all as additions', async () => {
+  const studio = INTERFACE.mockup_studio;
+  const optional = { type: 'string', required: false };
+  const strings = { type: 'array', required: false, items: { type: 'string' } };
+  assert.deepEqual(studio.manifest.areas, {
+    type: 'array',
+    required: false,
+    items: {
+      type: 'object',
+      keys: {
+        id: { type: 'string', required: true },
+        title: { type: 'string', required: true },
+        options: {
+          type: 'array',
+          required: true,
+          items: {
+            type: 'object',
+            keys: { id: { type: 'string', required: true }, title: { type: 'string', required: true }, screens: { type: 'array', required: true, items: { type: 'string' } } },
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(studio.manifest.reuse, strings);
+  const screen = studio.manifest.screens.items.keys;
+  assert.deepEqual([screen.page, screen.notes], [optional, optional]);
+  assert.deepEqual(screen.captures, {
+    type: 'array',
+    required: false,
+    items: { type: 'object', keys: { width: { type: 'integer', required: true }, file: { type: 'string', required: true } } },
+  });
+  assert.equal(screen.live.required, false, 'live stays the one key that tells a prototype scene from a still frame');
+  assert.equal(studio.manifest.note.required, true, 'the version-level note stays as it was');
+  assert.equal(studio.layout.versions.files.captures, 'versions/<version>/captures/<slug>-<width>.png');
+  assert.equal(studio.layout.versions.files.pages, 'versions/<version>/<slug>.html', 'no existing path moves');
+  assert.deepEqual(studio.capture, {
+    desktop_width: 1280, phone_width: 390, max_height: 6000, max_bytes: 2097152, pixel_ratio: 1, still_fragment: 'still',
+  });
+  const { CAPTURE, PHONE_WIDTH } = await import(SHAPES_URL);
+  assert.deepEqual(studio.capture, CAPTURE, 'published from the constants the scripts use');
+  assert.equal(CAPTURE.phone_width, PHONE_WIDTH);
 });
 
 test('a risk item is declared: the checkpoint\'s groups with the later one, and the summary\'s tags and keys', () => {

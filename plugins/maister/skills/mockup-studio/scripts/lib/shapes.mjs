@@ -58,6 +58,21 @@ export const SLUG_PATTERN = '^[a-z0-9]+(-[a-z0-9]+)*$';
 /** The width, in CSS pixels, a screen's phone version is drawn at and framed to. */
 export const PHONE_WIDTH = 390;
 
+/**
+ * How a screen is pictured: the width a desktop drawing is pictured and framed
+ * at, the phone width (`PHONE_WIDTH`), the tallest and the largest picture
+ * kept (in pixels, and 2 MB as bytes), the device pixel ratio a picture is
+ * taken at, and the fragment that holds a page's motion still.
+ */
+export const CAPTURE = {
+  desktop_width: 1280,
+  phone_width: PHONE_WIDTH,
+  max_height: 6000,
+  max_bytes: 2 * 1024 * 1024,
+  pixel_ratio: 1,
+  still_fragment: 'still',
+};
+
 const text = { type: 'string', required: true };
 const optionalText = { type: 'string', required: false };
 const nullableText = { type: 'string|null', required: true };
@@ -165,6 +180,7 @@ export const LAYOUT = {
       mockups_json: 'versions/<version>/.mockups.json',
       scope: 'versions/<version>/scope.md',
       base: 'versions/<version>/base/<reference>.html',
+      captures: 'versions/<version>/captures/<slug>-<width>.png',
     },
     transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
   },
@@ -207,6 +223,14 @@ export const VERSIONS_INDEX_KEYS = {
  * no `base` was drawn without the current screen. `phone` names the screen's
  * phone version: the slug of another screen of the same version, drawn at
  * `PHONE_WIDTH`. A screen without it has no phone design.
+ *
+ * On an html version every screen names its bare page in `page` (`<slug>.html`
+ * in the version folder; its presence means the page is bare) and its picture
+ * in `captures`: one entry, at `CAPTURE.phone_width` when another screen of the
+ * version names it as `phone`, else at `CAPTURE.desktop_width`, the file
+ * `captures/<slug>-<width>.png`. The manifest never says whether the file
+ * exists. An ascii version carries neither. `notes` is the screen's one notes
+ * line, carried with an unchanged screen.
  */
 const MANIFEST_SCREEN = {
   slug: text,
@@ -217,7 +241,23 @@ const MANIFEST_SCREEN = {
   existing: optionalText,
   base: optionalText,
   phone: optionalText,
+  page: optionalText,
+  notes: optionalText,
+  captures: { type: 'array', required: false, items: { type: 'object', keys: { width: count, file: text } } },
 };
+
+/**
+ * One decision area of a version: its id and title, and its options, each
+ * with its id, its title and the slugs of its desktop screens in order. The
+ * ids are the decision areas' own; nothing marks an option as recommended or
+ * chosen.
+ */
+const AREA = {
+  id: text,
+  title: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: { id: text, title: text, screens: strings(true) } } },
+};
+const areas = { type: 'array', required: false, items: { type: 'object', keys: AREA } };
 
 /** One section of a written version: its slug, its heading, how many items it holds and how many carry each mark. */
 const MANIFEST_SECTION = {
@@ -229,7 +269,12 @@ const MANIFEST_SECTION = {
   changed: count,
 };
 
-/** `versions/<version>/manifest.json`. A written version has `screens` empty and its `sections` listed. */
+/**
+ * `versions/<version>/manifest.json`. A written version has `screens` empty and its `sections` listed.
+ * `areas` holds the decision areas the turn was handed, in their order, and is
+ * never carried to the next version; `reuse` holds the version's reuse hints,
+ * a line each, carried from the version built on when the turn sends none.
+ */
 export const MANIFEST_KEYS = {
   version: text,
   created: text,
@@ -243,6 +288,8 @@ export const MANIFEST_KEYS = {
   grounding_digest: nullableText,
   grounding_stale: flag,
   degraded: reasons(false),
+  areas,
+  reuse: strings(false),
 };
 
 /** One screen of `.mockups.json`; `id` is the slug. */
@@ -302,7 +349,8 @@ export const GROUNDING_KEYS = {
  * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
  * A screen that changes a screen the product has names it in `existing` and
  * the reference it started from in `base`; a new screen carries neither. A
- * screen with a phone version names that screen's slug in `phone`.
+ * screen with a phone version names that screen's slug in `phone`, and a
+ * screen's notes line goes in `notes`.
  */
 const TURN_SCREEN = {
   slug: optionalText,
@@ -310,6 +358,7 @@ const TURN_SCREEN = {
   existing: optionalText,
   base: optionalText,
   phone: optionalText,
+  notes: optionalText,
   html: optionalText,
   css: optionalText,
   annotations: { type: 'array', required: false },
@@ -322,7 +371,8 @@ const TURN_SCREEN = {
  * `versions/<version>/.turn.json`. `screens` is required for sketch and ascii
  * fidelity and absent for prototype, whose scenes come from `.frames.json`.
  * `against` is the version `begin` returned; absent, `finish` builds on the
- * latest.
+ * latest. `areas` and `reuse` become the manifest's; the top-level `notes`
+ * are the lines a person reads.
  */
 export const TURN_FILE = {
   note: text,
@@ -336,6 +386,8 @@ export const TURN_FILE = {
   degraded: reasons(false),
   notes: strings(false),
   prototype: optionalText,
+  areas,
+  reuse: strings(false),
 };
 
 /** `versions/<version>/.frames.json`, written by `frames.mjs export`: one screen per scene. */

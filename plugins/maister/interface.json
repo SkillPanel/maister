@@ -2527,7 +2527,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.21",
+  "interface_version": "2.22",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2537,6 +2537,14 @@
     ]
   },
   "mockup_studio": {
+    "capture": {
+      "desktop_width": 1280,
+      "max_bytes": 2097152,
+      "max_height": 6000,
+      "phone_width": 390,
+      "pixel_ratio": 1,
+      "still_fragment": "still"
+    },
     "degraded_reasons": [
       "no-node",
       "render-touches-dom",
@@ -2737,6 +2745,7 @@
         "files": {
           "ascii": "versions/<version>/ascii-mockups.md",
           "base": "versions/<version>/base/<reference>.html",
+          "captures": "versions/<version>/captures/<slug>-<width>.png",
           "gallery": "versions/<version>/index.html",
           "manifest": "versions/<version>/manifest.json",
           "mockups_json": "versions/<version>/.mockups.json",
@@ -2753,6 +2762,47 @@
       }
     },
     "manifest": {
+      "areas": {
+        "items": {
+          "keys": {
+            "id": {
+              "required": true,
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "keys": {
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "screens": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": true,
+                    "type": "array"
+                  },
+                  "title": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "title": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
       "created": {
         "required": true,
         "type": "string"
@@ -2809,6 +2859,13 @@
         "required": false,
         "type": "string"
       },
+      "reuse": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "screens": {
         "items": {
           "keys": {
@@ -2823,6 +2880,23 @@
               "required": false,
               "type": "array"
             },
+            "captures": {
+              "items": {
+                "keys": {
+                  "file": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "width": {
+                    "required": true,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
+            },
             "changed": {
               "required": true,
               "type": "boolean"
@@ -2832,6 +2906,14 @@
               "type": "string"
             },
             "live": {
+              "required": false,
+              "type": "string"
+            },
+            "notes": {
+              "required": false,
+              "type": "string"
+            },
+            "page": {
               "required": false,
               "type": "string"
             },

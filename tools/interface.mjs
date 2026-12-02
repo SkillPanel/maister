@@ -200,6 +200,7 @@ export async function describe(root) {
       degraded_reasons: studio.DEGRADED_REASONS,
       formats: studio.FORMATS,
       fidelities: studio.FIDELITIES,
+      capture: { ...studio.CAPTURE },
     },
     candidate_store: candidateStore(standards),
     update_branch: {

@@ -61,6 +61,9 @@ function wholeTurn(where, body, { begin = [], finish = [] } = {}) {
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
+/** The bare page and the one picture every screen of an html version names in its manifest. */
+const pictured = (slug, width = 1280) => ({ page: `${slug}.html`, captures: [{ width, file: `captures/${slug}-${width}.png` }] });
+
 /** Every file under `dir`, as sorted relative paths. */
 function tree(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -1424,7 +1427,7 @@ test('finish --pack keeps a copy of the reference each screen was built from, ca
     assert.equal(fs.readFileSync(copy('v001', 'new-outcome'), 'utf8'), referenceText('New outcome'));
     const manifest = readJson(path.join(where.versions, 'v001', 'manifest.json'));
     assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }), []);
-    assert.deepEqual(manifest.screens, [{ slug: 'goal', title: 'Goal on the form', changed: true, existing: 'New outcome', base: 'new-outcome' }]);
+    assert.deepEqual(manifest.screens, [{ slug: 'goal', title: 'Goal on the form', changed: true, existing: 'New outcome', base: 'new-outcome', ...pictured('goal') }]);
     const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
     assert.match(gallery, /<p>Current screens: <a href="base\/new-outcome\.html">New outcome<\/a><\/p>/);
     assert.doesNotMatch(gallery, /class="unbased">/);
@@ -1438,7 +1441,7 @@ test('finish --pack keeps a copy of the reference each screen was built from, ca
     assert.deepEqual(next.screens, ['goal', 'who']);
     assert.equal(fs.readFileSync(copy('v002', 'new-outcome'), 'utf8'), referenceText('New outcome'));
     const manifest = readJson(path.join(where.versions, 'v002', 'manifest.json'));
-    assert.deepEqual(manifest.screens[0], { slug: 'goal', title: 'Goal on the form', changed: false, existing: 'New outcome', base: 'new-outcome' });
+    assert.deepEqual(manifest.screens[0], { slug: 'goal', title: 'Goal on the form', changed: false, existing: 'New outcome', base: 'new-outcome', ...pictured('goal') });
   });
 
   await t.test('a base the pack does not record, one whose page is gone and one that is no slug are refused, the input kept', () => {
@@ -1524,9 +1527,9 @@ test('a screen names its phone version in the manifest, begin prints it, and a l
   const manifest = readJson(path.join(where.versions, 'v001', 'manifest.json'));
   assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }), []);
   assert.deepEqual(manifest.screens, [
-    { slug: 'inbox', title: 'Inbox', changed: true, phone: 'inbox-phone' },
-    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: true },
-    { slug: 'settings', title: 'Settings', changed: true },
+    { slug: 'inbox', title: 'Inbox', changed: true, phone: 'inbox-phone', ...pictured('inbox') },
+    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: true, ...pictured('inbox-phone', 390) },
+    { slug: 'settings', title: 'Settings', changed: true, ...pictured('settings') },
   ]);
   assert.equal(Object.hasOwn(manifest.screens[2], 'phone'), false, 'a screen with no phone design carries no key');
   assert.deepEqual(readJson(path.join(where.versions, 'v001', '.mockups.json')).mockups.map(each => Object.keys(each).sort().join()), Array(3).fill('annotations,css,html,id,title'));
@@ -1542,8 +1545,8 @@ test('a screen names its phone version in the manifest, begin prints it, and a l
   assert.equal(second.code, 0, second.stdout + second.stderr);
   assert.deepEqual(second.json.changed, ['settings']);
   assert.deepEqual(readJson(path.join(where.versions, 'v002', 'manifest.json')).screens.slice(0, 2), [
-    { slug: 'inbox', title: 'Inbox', changed: false, phone: 'inbox-phone' },
-    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: false },
+    { slug: 'inbox', title: 'Inbox', changed: false, phone: 'inbox-phone', ...pictured('inbox') },
+    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: false, ...pictured('inbox-phone', 390) },
   ]);
 });
 
@@ -1553,8 +1556,8 @@ test('a carried screen whose phone screen the turn drops loses the key, and a se
   const dropped = wholeTurn(where, { screens: [], drop: ['inbox-phone'] });
   assert.deepEqual(dropped.screens, ['inbox', 'settings']);
   assert.deepEqual(readJson(path.join(where.versions, 'v002', 'manifest.json')).screens, [
-    { slug: 'inbox', title: 'Inbox', changed: false },
-    { slug: 'settings', title: 'Settings', changed: false },
+    { slug: 'inbox', title: 'Inbox', changed: false, ...pictured('inbox') },
+    { slug: 'settings', title: 'Settings', changed: false, ...pictured('settings') },
   ]);
 
   // A sent screen replaces the carried one whole: left out, the key goes; a new phone screen is named in the same turn.
@@ -1670,8 +1673,8 @@ test('a phone screen of an existing screen names the same reference, and the ver
   assert.deepEqual([Object.hasOwn(result, 'warnings'), Object.hasOwn(result, 'degraded')], [false, false]);
   assert.deepEqual(fs.readdirSync(path.join(where.versions, 'v001', 'base')), ['new-outcome.html']);
   assert.deepEqual(readJson(path.join(where.versions, 'v001', 'manifest.json')).screens, [
-    { slug: 'inbox', title: 'Inbox', changed: true, ...from, phone: 'inbox-phone' },
-    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: true, ...from },
+    { slug: 'inbox', title: 'Inbox', changed: true, ...from, phone: 'inbox-phone', ...pictured('inbox') },
+    { slug: 'inbox-phone', title: 'Inbox on a phone', changed: true, ...from, ...pictured('inbox-phone', 390) },
   ]);
   const gallery = fs.readFileSync(path.join(where.versions, 'v001', 'index.html'), 'utf8');
   assert.equal(gallery.split('href="base/new-outcome.html"').length - 1, 1, 'the current screen is linked once');
