@@ -467,3 +467,14 @@ test('an interval request counts as activity for the idle timer', { skip: busy(1
   assert.ok(alive(pid), 'the server exited while the interval request kept asking');
   assert.ok(await until(() => !alive(pid)), 'the idle server did not exit once the asking stopped');
 });
+
+test('the shell\'s data file is served as a script at the own address', { skip: busy(1) }, async t => {
+  const { root } = folder(t);
+  fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html><title>shell</title>');
+  fs.writeFileSync(path.join(root, 'viewer-data.js'), 'window.MAISTER_MOCKUPS = {"latest":null,"versions":[]};\n');
+  const { json } = start(root);
+  const data = await request(json.port, { target: '/viewer-data.js' });
+  assert.equal(data.status, 200);
+  assert.match(data.headers['content-type'], /^text\/javascript/);
+  assert.match(data.body, /^window\.MAISTER_MOCKUPS = /);
+});

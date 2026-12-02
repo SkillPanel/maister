@@ -186,3 +186,12 @@ test('areas that name a screen the version lacks, a phone version, a screen twic
     });
   }
 });
+
+test('the version-level note stays the one line the turn sent, beside screens that carry notes of their own', t => {
+  const where = project(t);
+  const { manifest } = wholeTurn(where, { note: 'Inbox and empty state', screens: [screen('inbox', { notes: 'Bulk actions sit above the list.' }), screen('empty')] });
+  conforms(manifest);
+  assert.equal(manifest.note, 'Inbox and empty state', 'the version note is the sent text, not a screen\'s line');
+  assert.deepEqual(manifest.screens.map(each => Object.hasOwn(each, 'note')), [false, false], 'a screen has notes, never a note');
+  assert.equal(manifest.screens[0].notes, 'Bulk actions sit above the list.');
+});

@@ -906,3 +906,29 @@ test('the file declares the standards a step and its task groups applied, from t
     fs.rmSync(scratched.root, { recursive: true, force: true });
   }
 });
+
+test('a manifest a real turn writes with notes, reuse, areas, a phone version and a prototype scene departs from nothing the file declares', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-manifest-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const turn = args => {
+    const result = run(path.join(STUDIO, 'turn.mjs'), args, undefined, {}, root);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const started = turn(['begin', `--task-path=${task}`]);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+    reuse: ['The row is the shared table row.'],
+    areas: [{ id: 'layout', title: 'Layout', options: [{ id: 'list', title: 'One list', screens: ['inbox'] }] }],
+    screens: [
+      { slug: 'inbox', title: 'Inbox', html: '<p>inbox</p>', notes: 'Bulk actions above the list.', phone: 'inbox-phone' },
+      { slug: 'inbox-phone', title: 'Inbox on a phone', html: '<p>inbox</p>' },
+    ],
+  }));
+  turn(['finish', `--task-path=${task}`, `--version=${started.version}`]);
+  const manifest = JSON.parse(fs.readFileSync(path.join(started.version_dir, 'manifest.json'), 'utf8'));
+  for (const key of ['areas', 'reuse']) assert.ok(Object.hasOwn(manifest, key), `the manifest carries ${key}`);
+  assert.deepEqual(departures(manifest, { type: 'object', keys: INTERFACE.mockup_studio.manifest }, 'manifest'), []);
+});

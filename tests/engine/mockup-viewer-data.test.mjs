@@ -219,3 +219,17 @@ test('the shell verb prints where it wrote, takes the folder\'s lock and refuses
   assert.equal(fs.existsSync(path.join(where.mockups, 'viewer-data.js')), false, 'nothing is written while the lock is held');
   assert.ok(SCRIPT_VERBS.shell.other_refusals.includes('index-locked'));
 });
+
+test('the data survives text that would end a script or a line, and the shell reads the global and the file the data file is written under', t => {
+  const where = project(t);
+  const awkward = 'Close </script> and "quote" and a back\\slash';
+  publish(where, { note: awkward, screens: [screen('inbox', { title: awkward, notes: awkward })] });
+  const data = readData(where);
+  assert.equal(data.versions[0].note, awkward);
+  assert.equal(data.versions[0].manifest.screens[0].title, awkward);
+  assert.equal(data.versions[0].manifest.screens[0].notes, awkward);
+
+  const shellPage = fs.readFileSync(SHELL_ASSET, 'utf8');
+  assert.match(shellPage, /<script src="viewer-data\.js"><\/script>/, 'the shell loads the data file by the name the verb writes');
+  assert.match(shellPage, /window\.MAISTER_MOCKUPS\b/, 'the shell reads the global the data file assigns');
+});

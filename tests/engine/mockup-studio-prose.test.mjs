@@ -487,3 +487,22 @@ test('the docs describe the shell, its address, the entries and a folder of olde
   assert.match(commands, /\| `--view --stop` \|/);
   assert.match(commands, /A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing/);
 });
+
+test('the studio\'s shipped text names no issue, no paid edition or companion product and predicts no time', () => {
+  const files = [...filesUnder(path.join(PLUGIN, 'skills/mockup-studio')), path.join(ROOT, 'docs/mockups.md')];
+  const patterns = [
+    /\b(issue|pull request|PR) ?#\d+/i,
+    /\bGH-\d+/,
+    /\b(pro edition|paid edition|maister-hq|maister-pro)\b/i,
+    /\b(usually|typically|roughly|takes?|within|about) (about )?(\d+|a few|few) (seconds?|minutes?|hours?)\b/i,
+  ];
+  const found = [];
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const pattern of patterns) {
+      const match = pattern.exec(text);
+      if (match) found.push(`${path.relative(ROOT, file)}: ${match[0]}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
