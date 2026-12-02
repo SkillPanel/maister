@@ -83,7 +83,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `prior-context` prints and leave out each decision or risk an earlier node already holds,
     including an artifact's own Key Decisions that carry an earlier choice forward. A node that
     builds on an earlier answer says so in `summary`; a node that settles an earlier risk
-    retags it `resolved` on the node that raised it.
+    retags it `resolved` on the node that raised it. The one item repeated is an earlier
+    `open` risk a later step settles (`references/node-summaries.md` § *What a risk is*).
   - **Only `open` and `stop` risks become a revise's suggested notes**, so give each its
     `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
     all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
@@ -253,7 +254,8 @@ decisions and risks pooled and tagged with the node that recorded them. A `stop`
 of them makes the stop option the recommended one. One exception: when a node the gate needs
 asked the decision areas of a node behind it, that node's `open` risks are left out. They were
 written before any answer, and the asking node's own risks, written after the answers, say what
-is still open. A summary further back never stands in for
+is still open. A matter one node left `open` and a later one tags `later` in the same words is
+shown once, as the later node reads it (`references/node-summaries.md` § *What a risk is*). A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.

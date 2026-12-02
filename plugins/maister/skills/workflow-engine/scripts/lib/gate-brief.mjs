@@ -822,7 +822,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         work,
         history: revisedSoFar(derived.revision),
         description: `Re-run ${andList(work.map(id => titleOf(titles, id)))} with your note, then ask again.${revisedSoFar(derived.revision)}`,
-        suggestions: [...choosing, ...suggestionsFor(sources, [...work].reverse())].slice(0, SUGGESTIONS_MAX),
+        suggestions: [...choosing, ...suggestionsFor(sources, [...work].reverse(), recorded)].slice(0, SUGGESTIONS_MAX),
       };
     }),
   };
@@ -1344,7 +1344,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
       work,
       history: `${revisedSoFar(revision)}${earlier}`,
       description: `Re-run ${names} with your note, then ask again.${revisedSoFar(revision)}${earlier}`,
-      suggestions: suggestionsFor(sources, [...work].reverse(), Object.keys(targets).filter(other => other !== id)),
+      suggestions: suggestionsFor(sources, [...work].reverse(), recorded, Object.keys(targets).filter(other => other !== id)),
     };
   });
   return { revision, spent: revision > REVISION_CEILING, options: revise };
@@ -1784,7 +1784,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
-function suggestionsFor(sources, stretch, others = []) {
+function suggestionsFor(sources, stretch, recorded, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
@@ -1796,9 +1796,12 @@ function suggestionsFor(sources, stretch, others = []) {
   const key = text => text.replace(/\s+/g, ' ').replace(/\.$/, '').trim().toLowerCase();
   const seen = new Set();
   const entries = stretch.map(id => summaryOf(sources, id)).filter(Boolean);
+  // A matter a later step of the stretch says a step still to run settles is
+  // no longer open, as the brief reads it (`latestReading`).
+  const reread = rereadBy(entries.map(entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) })), Object.keys(recorded));
   // Only what is still open is a change to ask for: a trade-off was chosen, a
   // follow-up is for later, and neither is what a revise is for.
-  const risks = entries.flatMap(entry => entry.risks.map(riskOf).filter(Boolean));
+  const risks = entries.flatMap((entry, index) => entry.risks.filter((_item, position) => !reread[index].has(position)).map(riskOf).filter(Boolean));
   for (const risk of [...risks.filter(each => each.tag === 'stop'), ...risks.filter(each => each.tag === 'open')]) {
     // An item that names another revise of this gate is that one's to offer.
     if (risk.option && others.includes(risk.option)) continue;
@@ -2507,6 +2510,9 @@ export function closingCandidates(recorded, byId, gate) {
  * its risks after the answers, so the producer's `open` risks, written before
  * any answer, are not pooled. Its trade-offs, follow-ups, stops and settled
  * items are.
+ *
+ * A matter two of them record in the same words, one as `open` and one as
+ * `later`, is read as the later step reads it (`latestReading`).
  */
 function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = false, byId = null) {
   const sources = summarySources(doc);
@@ -2522,7 +2528,7 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
-  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)];
+  const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], order);
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -2533,6 +2539,42 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
     risks: distinct(entries.flatMap(entry => entry.risks)),
     stories: distinct(entries.flatMap(entry => entry.stories ?? [])),
   };
+}
+
+/**
+ * `entries` with one reading of each matter two steps tagged apart: an `open`
+ * or a `later` risk is left out of its entry when a step after it in `order`,
+ * the frozen order, records a risk in the same words under the other of the
+ * two tags. The later step read the matter again — a step still to run settles
+ * it, or nothing does after all — so its reading stands, and the matter is
+ * never shown both as waiting on the person and as handled.
+ *
+ * The words are the risk's own text, compared by `itemKey`; the `change` is
+ * each item's own. An item reworded matches nothing, and both stay: the person
+ * sees one item too many, never one too few. A `later` item whose step is no
+ * longer ahead already reads `open` here (`laterWhileAhead`), so it replaces
+ * nothing.
+ */
+function latestReading(entries, order) {
+  const reread = rereadBy(entries, order);
+  return entries.map((entry, index) => (reread[index].size
+    ? { ...entry, risks: entry.risks.filter((_item, position) => !reread[index].has(position)) } : entry));
+}
+
+/**
+ * For each of `entries`, the positions in its `risks` of the items a later
+ * step read again (`latestReading`): a set per entry, empty for most.
+ */
+function rereadBy(entries, order) {
+  const read = entries.map(entry => entry.risks.map(item => {
+    const risk = riskOf(item);
+    const key = risk && (risk.tag === 'open' || risk.tag === 'later') ? itemKey(risk.risk) : '';
+    return key ? { key, tag: risk.tag } : null;
+  }));
+  const at = index => order.indexOf(entries[index].id);
+  const again = (own, index) => read.some((risks, other) => at(other) > at(index)
+    && risks.some(each => each !== null && each.key === own.key && each.tag !== own.tag));
+  return read.map((risks, index) => new Set(risks.flatMap((own, position) => (own !== null && again(own, index) ? [position] : []))));
 }
 
 /**

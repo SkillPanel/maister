@@ -35,7 +35,7 @@ a person's answer — recorded with the question it answered, never credited to 
 writer stamps who answered (`answered_by`, `via`). A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
-recorded stays there, never restated.
+recorded stays there, never restated, but for the one a later step settles (§ *What a risk is*).
 
 **The run settles only what the sort settles** (`references/in-node-questions.md`, *A fact is
 what no answer would change*): a `by: run` item is a fact or housekeeping, and its `rationale`
@@ -71,6 +71,14 @@ step, a step of another run, a checkpoint or a step that does not run after this
 with a `note:` line saying which, and a gate reads the item as `open` once its step has finished
 or been skipped, since nothing settled it. Work settled after the run is a `followup`, never
 `later`. The tag is written typed: no string prefix reads as it.
+
+**A `later` risk may take the place of an earlier step's `open` one.** A step that finds a later
+step settles a matter an earlier step of the same stretch left `open` repeats that item's `risk`
+word for word, tagged `later` with its `step` and its own `change`. The checkpoint then shows the
+matter once, as handled later. The rule runs both ways: of the same words recorded `open` by one
+step and `later` by another, the later step's reading stands. Only spacing, case and closing
+punctuation are ignored, so a reworded item is a second item: both are shown, and the open one
+stays among what the person weighs.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
 the gate after this step that settles it, and `note`, the note that option would send, written
