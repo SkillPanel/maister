@@ -100,6 +100,39 @@ test('checkpoint: later items are grouped apart with the step and its title, and
   assert.match(oneline.stdout, /later \(publish\): The figures are unlabelled\. → label each one/);
 });
 
+function pickerOf(run, node, profile) {
+  const result = verb(['gate-brief', `--state=${run.state}`, `--node=${node}`, '--json', `--picker=${profile}`]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('glance: what a later step handles is one counted line after the open risks, never a list, on both pickers', t => {
+  const one = atReviewApproval(t, [
+    { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish', change: 'label each one' },
+    { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' },
+  ]);
+  const preview = pickerOf(one, 'review-approval', 'rich').options[0].preview.split('\n');
+  // Read as markdown, so the line after a bullet stands apart from it.
+  assert.deepEqual(preview.slice(preview.indexOf('Open risks:')), ['Open risks:', '- The tone is uneven.', '', '1 handled by a later step, under More details.']);
+  assert.ok(!preview.join('\n').includes('figures are unlabelled'), 'the item itself stays in the full brief');
+  const question = pickerOf(one, 'review-approval', 'plain').question.split('\n');
+  assert.deepEqual(question.slice(question.indexOf('Open risks:'), -1), ['Open risks:', '- The tone is uneven.', '1 handled by a later step, under More details.']);
+
+  const two = atReviewApproval(t, [
+    { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish' },
+    { risk: 'The summary may run long.', tag: 'later', step: 'side-note' },
+  ]);
+  const alone = pickerOf(two, 'review-approval', 'rich').options[0].preview.split('\n');
+  assert.ok(alone.includes('2 handled by a later step, under More details.'), alone.join('\n'));
+  assert.ok(!alone.some(line => line.startsWith('Open risks')), 'with nothing open, the count stands alone');
+
+  const none = atReviewApproval(t, [{ risk: 'The tone is uneven.', tag: 'open' }]);
+  for (const profile of ['rich', 'plain']) {
+    const picker = pickerOf(none, 'review-approval', profile);
+    assert.doesNotMatch(`${picker.question}\n${picker.options[0].preview ?? ''}`, /handled by a later step/);
+  }
+});
+
 test('checkpoint: a later item whose step has finished or was skipped by the gate reads open', t => {
   const run = atReviewApproval(t, [
     { risk: 'The review checks the citations.', tag: 'later', step: 'review' },

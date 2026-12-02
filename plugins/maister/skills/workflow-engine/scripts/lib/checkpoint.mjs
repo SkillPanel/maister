@@ -17,9 +17,10 @@
  * - **rich** (a picker that shows option previews): the question is the one-line
  *   ask; the continue option's preview is the checkpoint at a glance — *Done*,
  *   *Found* (the closed step's summary), *Next*, *Review*, up to three risks
- *   still open, a stop first, how many fixes the run applied with up to three
- *   of them, up to three decisions the run made and one counted line for the
- *   user's own choices — within `FOCUS_LINES` lines and `FOCUS_BUDGET`
+ *   still open, a stop first, one counted line for what a later step handles,
+ *   how many fixes the run applied with up to three of them, up to three
+ *   decisions the run made and one counted line for the user's own choices —
+ *   within `FOCUS_LINES` lines and `FOCUS_BUDGET`
  *   characters. Every item is shown whole, never cut mid-word: when the room
  *   runs short, whole items give way from the end to a count, the decisions
  *   and then the fixes before the risks; *Done*, *Found* and *Next* are never
@@ -83,6 +84,9 @@ export const STORIES_HEADING = 'Stories to confirm';
 
 /** The heading over the fixes, which the run applied without asking and decided nothing by. */
 const FIXED_HEADING = 'Fixed by the run';
+
+/** The heading over the risks a later step of the run settles, and how a glance counts them. */
+const LATER_HEADING = 'Handled by a later step';
 
 /** How a risk that recommends stopping opens, wherever risks are listed. */
 const STOP_MARK = 'Recommends stopping: ';
@@ -453,10 +457,21 @@ function openRisks(checkpoint) {
 }
 
 /**
+ * What a later step of the run settles, in one line a glance carries: how
+ * many, and where they are listed. '' when there is none. A count and never a
+ * list: nothing here waits on the person, who is still told it is there.
+ */
+function laterLine(checkpoint) {
+  const count = (checkpoint.risks?.later ?? []).length;
+  return count ? `${count} ${LATER_HEADING.toLowerCase()}, under More details.` : '';
+}
+
+/**
  * The checkpoint at a glance, as lines: *Done*, *Found* — what the closed step
  * found, its summary (`foundOf`) — *Next*, one line for each of `ways` when
  * there are several, named by its label — *Review*, the risks still open — a
- * stop first — how many fixes the run applied and up to three of them, the
+ * stop first — how many a later step handles (`laterLine`), how many fixes the
+ * run applied and up to three of them, the
  * decisions the run made and the user's own choices counted. An open risk is
  * what the user weighs before going on, so it comes ahead of the fixes and the
  * decisions and outlasts them; a fix changed the work without the user
@@ -487,6 +502,7 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
   const review = reviewText(checkpoint.review, companion);
   const choices = choicesLine(checkpoint);
   const hosted = hostLine(checkpoint);
+  const handled = laterLine(checkpoint);
   const found = foundOf(checkpoint);
   const stories = storiesOf(checkpoint);
   const view = { held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
@@ -516,6 +532,7 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
     } else if (risks.length) {
       out.push(`Open risks: ${risks.length}, under More details.`);
     }
+    if (handled) out.push(handled);
     if (view.fixes > 0) {
       const rest = fixes.length - view.fixes;
       out.push(`${FIXED_HEADING}: ${fixes.length}${rest > 0 ? ` (+${rest} more under More details)` : ''}`);
@@ -752,7 +769,7 @@ export function moreDetails(checkpoint) {
   if (open.length) blocks.push(['**Open**', ...open.map(riskLine)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
   if (risks.later?.length) {
-    blocks.push(['**Handled by a later step**', ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
+    blocks.push([`**${LATER_HEADING}**`, ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
   }
   if (risks.tradeoff?.length) blocks.push(['**Trade-offs accepted**', ...risks.tradeoff.map(riskLine)].join('\n'));
   if (risks.followup?.length) blocks.push(['**Follow-ups**', ...risks.followup.map(riskLine)].join('\n'));
