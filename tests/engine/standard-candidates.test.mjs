@@ -99,7 +99,14 @@ test('the candidate description lives in one reference that every other step poi
     '`.maister/standard-candidates/`', '`*.json merge=union`', 'meant to be committed with the standards', '`{run, date, evidence}`', '`store`',
     'folds in alone and the same way', '`folded: {expired, closed}`', 'never under `standards/`',
     '`dropped`', '**Keep at most five new lessons.**', '`guards`', '`caught_by`', '`dismissed`', '`{reason, by, date}`', '**expired**', '`{queue, closed, problems}`',
-    '**merged**', '`{into, date}`', '`merges`', 'a merge pair', '`{applied, dismissed, expired, merged}`']) {
+    '**merged**', '`{into, date}`', '`merges`', 'a merge pair', '`{applied, dismissed, expired, merged}`',
+    '`applied --id=<id>… --file=<path> [--rule=<heading>]', 'each key only when given and before `date`', 'reads as all three unknown',
+    '**`--json --closed`** adds one key, `closed_candidates`', '`{date, reason, by, into, file, rule}`', '`--closed` without `--json` is a usage error',
+    '## A decisions file', '`candidates.mjs decisions --decisions=<file>`', '`{"version": 1, "decisions": [{id, decision, by, reason}]}`',
+    '`{index, code, message}`', '`{index, id, decision, code, message}`', '`{ok, apply, dismiss, left_out, invalid, problems}`',
+    '`decisions-unreadable`', '`decisions-bad-version`', '`decisions-not-a-list`', '`decisions-unknown-key`', '`decision-not-an-object`',
+    '`decision-unknown-key`', '`decision-missing-field`', '`decision-bad-decision`', '`decision-no-reason`', '`decision-duplicate-id`',
+    '`unknown-id`', '`already-applied`', '`already-dismissed`', '`lib/standards-shapes.mjs` at the plugin root']) {
     assert.ok(reference.includes(field), `the file shape names ${field}`);
   }
   const pointers = {
@@ -127,7 +134,9 @@ test('standards-update, given nothing, offers the latest run\'s candidates throu
   const skill = fs.readFileSync(path.join(PLUGIN_DIR, 'skills/standards-update/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.ok(skill.includes('## Candidates from a Workflow Run'));
   assert.ok(skill.includes('`node <plugin root>/skills/standards-update/scripts/candidates.mjs latest`'), 'the lookup runs the script');
-  assert.ok(skill.includes('`node <plugin root>/skills/standards-update/scripts/candidates.mjs applied --id=<id>` with its store id'), 'each applied candidate is recorded');
+  assert.ok(skill.includes('`node <plugin root>/skills/standards-update/scripts/candidates.mjs applied --id=<id> --file=<path> --rule=<heading> --by=<name>` with its store id'), 'each applied candidate is recorded, with where it went and who applied it');
+  assert.ok(skill.includes('`<path>` the file it was written into, from the project root with forward slashes'), 'the file is named from the project root');
+  assert.ok(skill.includes('no `--rule` for a project document with no rule'), 'a document with no rule takes no heading');
   assert.ok(skill.includes('one multi-select AskUserQuestion. The question names the run'), 'one multi-select naming the run');
   assert.ok(skill.includes('other runs hold candidates too'), 'the others are mentioned');
   assert.ok(skill.includes('When none is, the question says no candidate has been seen in two runs yet or guards security or data loss'), 'none qualifying is said');
@@ -196,7 +205,7 @@ function storeId(run, localId, label) {
 
 /** The day the fixtures' runs are judged on, unless a test names another: inside every 2026-01 run's window. */
 const TODAY = '--today=2026-01-10';
-const DATED = ['file', 'import', 'latest', 'show', 'queue', 'dismiss', 'applied', 'close', 'merge'];
+const DATED = ['file', 'import', 'latest', 'show', 'queue', 'dismiss', 'applied', 'close', 'merge', 'decisions'];
 
 function script(where, args) {
   const dated = DATED.includes(args[0]) && !args.some(arg => arg.startsWith('--today=')) ? [...args, TODAY] : args;
@@ -678,6 +687,211 @@ test('applied and dismiss close candidates by their store ids: the record, the r
   assert.deepEqual(script(where, ['queue', '--json']).report.closed, { applied: 1, dismissed: 2, expired: 0, merged: 0 });
 });
 
+/** A standards file in the project, by its path from the root. */
+function standard(where, file, text) {
+  const full = path.join(where.root, ...file.split('/'));
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, text);
+  return file;
+}
+
+test('applied records the file and rule a lesson went into and who applied it, only what was given, and the bare form writes the day alone', t => {
+  const where = project(t);
+  const { filed: [a, b, c, d] } = filedRun(where, 'development', '2026-01-05-first', { candidates: [candidate('a'), candidate('b'), candidate('c'), candidate('d')] });
+  const errors = standard(where, '.maister/docs/standards/global/errors.md', '## Errors\n\n### Retry  cap\n\nRetry three times.\n\n```\n### Not a rule\n```\n');
+  standard(where, '.maister/docs/project/decisions.md', '# Decisions\n\nWe chose Postgres.\n');
+
+  const bare = script(where, ['applied', `--id=${a}`]);
+  assert.deepEqual(bare.report, { ok: true, applied: [a], left: 3 });
+  assert.ok(storeText(where, a).includes('\n  "state": "applied",\n  "closed": {"date":"2026-01-10"},\n'), 'the bare form writes the day alone, byte for byte');
+
+  const full = script(where, ['applied', `--id=${b}`, `--file=${errors}`, '--rule= Retry cap ', '--by= Ola Nowak ']);
+  assert.equal(full.code, 0, full.stderr);
+  assert.deepEqual(full.report, { ok: true, applied: [b], left: 2 });
+  assert.ok(storeText(where, b).includes('\n  "closed": {"file":".maister/docs/standards/global/errors.md","rule":"Retry cap","by":"Ola Nowak","date":"2026-01-10"},\n'), 'file, rule, by, then the day, on one line');
+
+  const fileOnly = script(where, ['applied', `--id=${c}`, `--id=${d}`, '--file=.maister/docs/project/decisions.md']);
+  assert.deepEqual(fileOnly.report, { ok: true, applied: [c, d], left: 0 });
+  for (const id of [c, d]) assert.deepEqual(record(where, id).closed, { file: '.maister/docs/project/decisions.md', date: '2026-01-10' }, 'several ids take the same file, and a key not given is not written');
+
+  const before = snapshotStore(where);
+  const again = script(where, ['applied', `--id=${a}`, `--file=${errors}`, '--rule=Retry cap', '--by=Dana', '--today=2026-01-12']);
+  assert.equal(again.code, 0);
+  assert.deepEqual(snapshotStore(where), before, 'an applied candidate keeps the record it has');
+});
+
+test('applied refuses a file outside the project, a file that is not there and a heading the file does not hold, and records nothing', t => {
+  const where = project(t);
+  const { filed: [a] } = filedRun(where, 'development', '2026-01-05-first', { candidates: [candidate('a')] });
+  const errors = standard(where, '.maister/docs/standards/global/errors.md', '## Errors\n\n### Retries\n\nRetry.\n\n```\n### Fenced\n```\n');
+  const before = snapshotStore(where);
+  for (const [args, message] of [
+    [['--file=../outside.md'], '--file takes a path from the project root inside the project, not ../outside.md'],
+    [[`--file=${path.join(where.root, errors)}`], `--file takes a path from the project root inside the project, not ${path.join(where.root, errors)}`],
+    [['--file=.maister\\docs\\standards\\global\\errors.md'], '--file takes a path from the project root inside the project, not .maister\\docs\\standards\\global\\errors.md'],
+    [['--file=./README.md'], '--file takes a path from the project root inside the project, not ./README.md'],
+    [['--file=.maister/docs/standards/global/missing.md'], '.maister/docs/standards/global/missing.md is not a file in the project'],
+    [['--file=.maister/docs/standards/global'], '.maister/docs/standards/global is not a file in the project'],
+    [[`--file=${errors}`, '--rule=Timeouts'], `${errors} holds no rule headed Timeouts`],
+    [[`--file=${errors}`, '--rule=Fenced'], `${errors} holds no rule headed Fenced`],
+  ]) {
+    const refused = script(where, ['applied', `--id=${a}`, ...args]);
+    assert.equal(refused.code, 1, args.join(' '));
+    assert.deepEqual(refused.report, { ok: false, refused: [message] });
+  }
+  assert.deepEqual(snapshotStore(where), before, 'a refusal records nothing');
+  assert.equal(record(where, a).state, 'open');
+});
+
+test('queue --json --closed lists every closed candidate with its closing record, and without the flag the output is what it was', t => {
+  const where = project(t);
+  const first = filedRun(where, 'development', '2026-01-05-first', { candidates: [candidate('a'), candidate('b'), candidate('c'), candidate('d'), candidate('e')] });
+  const [a, b, c, d, e] = first.filed;
+  const second = filedRun(where, 'development', '2026-01-06-second', { candidates: [candidate('f', { caught_by: 'the lint rule' })], attached: [{ id: a, evidence: 'group 2' }] });
+  const [f] = second.filed;
+  const errors = standard(where, '.maister/docs/standards/global/errors.md', '### Retries\n\nRetry.\n');
+
+  const open = script(where, ['queue', '--json']).stdout;
+  assert.equal(script(where, ['queue', '--json', '--closed']).stdout, open.replace(/\n}\n$/, ',\n  "closed_candidates": []\n}\n'), 'with nothing closed the flag adds one empty list and changes nothing else');
+
+  script(where, ['applied', `--id=${a}`, `--file=${errors}`, '--rule=Retries', '--by=Ola']);
+  script(where, ['applied', `--id=${b}`]);
+  script(where, ['dismiss', `--id=${c}`, '--reason=not a rule here', '--by=Dana']);
+  script(where, ['merge', `--into=${e}`, `--id=${d}`]);
+  script(where, ['applied', `--id=${f}`, '--by=Ola']);
+
+  const plain = script(where, ['queue', '--json']);
+  assert.deepEqual(Object.keys(plain.report), ['queue', 'closed', 'problems'], 'the default document holds its three keys, in their order');
+  const withClosed = script(where, ['queue', '--json', '--closed']);
+  assert.equal(withClosed.code, 0, withClosed.stderr);
+  assert.deepEqual(Object.keys(withClosed.report), ['queue', 'closed', 'problems', 'closed_candidates']);
+  const { closed_candidates: closed, ...rest } = withClosed.report;
+  assert.equal(`${JSON.stringify(rest, null, 2)}\n`, plain.stdout, 'the three keys read as they do without the flag');
+  assert.deepEqual(rest.closed, { applied: 3, dismissed: 1, expired: 0, merged: 1 });
+
+  const none = { date: null, reason: null, by: null, into: null, file: null, rule: null };
+  assert.deepEqual(closed.map(each => [each.id, each.state, each.closed]), [
+    [a, 'applied', { ...none, date: '2026-01-10', by: 'Ola', file: errors, rule: 'Retries' }],
+    [b, 'applied', { ...none, date: '2026-01-10' }],
+    [c, 'dismissed', { ...none, date: '2026-01-10', reason: 'not a rule here', by: 'Dana' }],
+    [d, 'merged', { ...none, date: '2026-01-10', into: e }],
+    [f, 'applied', { ...none, date: '2026-01-10', by: 'Ola' }],
+  ], 'oldest filing run first, each run\'s by id; a record written before the file and rule were kept reads them as null');
+  assert.deepEqual(closed[0], {
+    run: 'development/2026-01-05-first', dir: first.dir, date: '2026-01-05', id: a, label: 'Label a', rule: 'Rule a', action: 'new', extends: null,
+    destination: 'standards/global/conventions.md', seen_in: ['development/2026-01-05-first', 'development/2026-01-06-second'], caught_by: null,
+    state: 'applied', closed: { date: '2026-01-10', reason: null, by: 'Ola', into: null, file: errors, rule: 'Retries' },
+  });
+  assert.equal(closed.at(-1).caught_by, 'the lint rule');
+  for (const each of closed) assert.deepEqual(Object.keys(each.closed), ['date', 'reason', 'by', 'into', 'file', 'rule'], 'every key of the closing record, in one order');
+
+  const expired = script(where, ['queue', '--json', '--closed', '--today=2026-03-01']).report;
+  assert.deepEqual(expired.queue.map(each => each.id), [], 'the merge target, seen in one run, has expired');
+  assert.deepEqual(expired.closed_candidates.filter(each => each.state === 'expired').map(each => [each.id, each.closed]), [[e, none]], 'an expired candidate stores no record');
+
+  const skipped = script(where, ['queue', '--json', '--closed', `--skip=${second.dir}`]).report;
+  assert.deepEqual(skipped.closed_candidates.map(each => each.id).includes(f), false, '--skip leaves a run\'s closed candidates out too');
+  assert.deepEqual(skipped.closed_candidates[0].seen_in, ['development/2026-01-05-first'], 'and its sightings uncounted');
+});
+
+/** A decisions file in the project root; its path as a caller would give it. */
+function decisionsFile(where, doc, name = 'decisions.json') {
+  fs.writeFileSync(path.join(where.root, name), typeof doc === 'string' ? doc : JSON.stringify(doc));
+  return name;
+}
+
+test('decisions: a file checked against the store lists what to apply and dismiss, leaves out what the store judges differently, and closes nothing', t => {
+  const where = project(t);
+  const first = filedRun(where, 'development', '2026-01-05-first', { candidates: [candidate('a', { action: 'extend', extends: 'standards/global/errors.md § Retries' }), candidate('b'), candidate('c'), candidate('d'), candidate('e')] });
+  const [a, b, c, d, e] = first.filed;
+  filedRun(where, 'development', '2026-01-06-second', { attached: [{ id: a, evidence: 'group 2' }] });
+  const { filed: [old] } = filedRun(where, 'development', '2025-11-01-old', { candidates: [candidate('old')] });
+  script(where, ['applied', `--id=${b}`]);
+  script(where, ['dismiss', `--id=${c}`, '--reason=not here', '--by=Dana']);
+  script(where, ['merge', `--into=${e}`, `--id=${d}`]);
+  const before = snapshotStore(where);
+
+  const given = decisionsFile(where, { version: 1, decisions: [
+    { id: a, decision: 'apply', by: ' Ola ' },
+    { id: b, decision: 'apply', by: 'Ola', reason: 'again' },
+    { id: b + '-x', decision: 'dismiss', by: 'Ola', reason: 'gone' },
+    { id: c, decision: 'apply', by: 'Ola', reason: ' worth keeping after all ' },
+    { id: d, decision: 'dismiss', by: 'Ola', reason: 'a duplicate' },
+    { id: e, decision: 'dismiss', by: 'Ola', reason: ' covered by review ' },
+    { id: old, decision: 'apply', by: 'Ola' },
+  ] });
+  const out = path.join(where.root, 'reports', 'deep', 'decisions-report.json');
+  const checked = script(where, ['decisions', `--decisions=${given}`, `--out=${out}`]);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.equal(fs.readFileSync(out, 'utf8'), checked.stdout, '--out holds what stdout printed, its folder made');
+  assert.deepEqual(Object.keys(checked.report), ['ok', 'apply', 'dismiss', 'left_out', 'invalid', 'problems']);
+  assert.equal(checked.report.ok, true);
+  assert.deepEqual(checked.report.apply, [
+    { index: 1, id: a, by: 'Ola', reason: null, label: 'Label a', line: '- Rule a — why: it broke; where: project; shown by: group 1', rule: 'Rule a', action: 'extend', extends: 'standards/global/errors.md § Retries', destination: 'standards/global/conventions.md', seen_in: ['development/2026-01-05-first', 'development/2026-01-06-second'] },
+    { index: 4, id: c, by: 'Ola', reason: 'worth keeping after all', label: 'Label c', line: '- Rule c — why: it broke; where: project; shown by: group 1', rule: 'Rule c', action: 'new', extends: null, destination: 'standards/global/conventions.md', seen_in: ['development/2026-01-05-first'] },
+    { index: 7, id: old, by: 'Ola', reason: null, label: 'Label old', line: '- Rule old — why: it broke; where: project; shown by: group 1', rule: 'Rule old', action: 'new', extends: null, destination: 'standards/global/conventions.md', seen_in: ['development/2025-11-01-old'] },
+  ], 'an open lesson, a dismissed one taken back and an expired one are each listed to apply');
+  assert.deepEqual(checked.report.dismiss, [{ index: 6, id: e, by: 'Ola', reason: 'covered by review', label: 'Label e' }]);
+  assert.deepEqual(checked.report.left_out, [
+    { index: 2, id: b, decision: 'apply', code: 'already-applied', message: `${b} is already applied` },
+    { index: 3, id: `${b}-x`, decision: 'dismiss', code: 'unknown-id', message: `${b}-x is not a candidate in the store` },
+    { index: 5, id: d, decision: 'dismiss', code: 'merged', message: `${d} is merged into ${e}` },
+  ]);
+  assert.deepEqual([checked.report.invalid, checked.report.problems], [[], []]);
+  assert.deepEqual(snapshotStore(where), before, 'the check closes nothing and writes nothing to the store');
+
+  const twice = script(where, ['decisions', `--decisions=${decisionsFile(where, { version: 1, decisions: [{ id: c, decision: 'dismiss', by: 'Ola', reason: 'still not' }, { id: b, decision: 'dismiss', by: 'Ola', reason: 'undo' }] }, 'again.json')}`]);
+  assert.deepEqual(twice.report.left_out.map(each => [each.index, each.code, each.message]), [[1, 'already-dismissed', `${c} is already dismissed`], [2, 'already-applied', `${b} is already applied`]]);
+  assert.deepEqual([twice.code, twice.report.ok, twice.report.dismiss], [0, true, []], 'left out, never refused');
+
+  const empty = script(where, ['decisions', `--decisions=${decisionsFile(where, { version: 1, decisions: [] }, 'empty.json')}`]);
+  assert.deepEqual(empty.report, { ok: true, apply: [], dismiss: [], left_out: [], invalid: [], problems: [] });
+});
+
+test('decisions: a file that cannot be read as one is refused whole, every departure named with its code', t => {
+  const where = project(t);
+  const { filed: [a] } = filedRun(where, 'development', '2026-01-05-first', { candidates: [candidate('a')] });
+  const refused = (doc, name = 'bad.json') => {
+    const result = script(where, ['decisions', `--decisions=${decisionsFile(where, doc, name)}`]);
+    assert.equal(result.code, 1, JSON.stringify(doc));
+    assert.deepEqual([result.report.ok, result.report.apply, result.report.dismiss, result.report.left_out], [false, [], [], []], 'nothing of an invalid file is taken');
+    return result.report.invalid;
+  };
+  const missing = script(where, ['decisions', '--decisions=nowhere.json']);
+  assert.equal(missing.code, 1);
+  assert.deepEqual(missing.report.invalid.map(each => [each.index, each.code]), [[null, 'decisions-unreadable']]);
+  assert.match(missing.report.invalid[0].message, /^nowhere\.json: could not read the decisions: ENOENT/);
+  assert.match(refused('{ not json')[0].message, /^bad\.json: could not read the decisions: /);
+  assert.deepEqual(refused('[1]'), [{ index: null, code: 'decisions-unreadable', message: 'bad.json: could not read the decisions: it holds no JSON object' }]);
+
+  assert.deepEqual(refused({ version: 2, decisions: [], extra: true }), [
+    { index: null, code: 'decisions-bad-version', message: 'bad.json: version is 2, and version 1 is the one read' },
+    { index: null, code: 'decisions-unknown-key', message: 'bad.json: unknown key extra; the keys are version and decisions' },
+  ]);
+  assert.deepEqual(refused({ decisions: {} }), [
+    { index: null, code: 'decisions-bad-version', message: 'bad.json: version is missing, and version 1 is the one read' },
+    { index: null, code: 'decisions-not-a-list', message: 'bad.json: decisions is not a list' },
+  ]);
+  assert.deepEqual(refused({ version: 1, decisions: [
+    'apply it',
+    { id: a, decision: 'apply', by: 'Ola', person: 'Ola' },
+    { id: ' ', decision: 'apply' },
+    { id: a, decision: 'keep', by: 'Ola' },
+    { id: 'other', decision: 'dismiss', by: 'Ola', reason: ' ' },
+    { id: a, decision: 'dismiss', by: 'Ola', reason: 'twice' },
+    { id: 'third', decision: 'dismiss', by: 'Ola', reason: 7 },
+  ] }), [
+    { index: 1, code: 'decision-not-an-object', message: 'decision 1 is not an object' },
+    { index: 2, code: 'decision-unknown-key', message: 'decision 2 has an unknown key person; the keys are id, decision, by and reason' },
+    { index: 3, code: 'decision-missing-field', message: 'decision 3 has no id, by' },
+    { index: 4, code: 'decision-bad-decision', message: 'decision 4\'s decision is keep, not apply or dismiss' },
+    { index: 5, code: 'decision-no-reason', message: 'decision 5 dismisses other without a reason' },
+    { index: 6, code: 'decision-duplicate-id', message: `decisions 4 and 6 both name ${a}` },
+    { index: 7, code: 'decision-no-reason', message: 'decision 7 dismisses third without a reason' },
+  ]);
+  assert.equal(record(where, a).state, 'open');
+});
+
 test('expired: one run alone and more than 30 days past its sighting; a later sighting keeps an old candidate open; nothing written', t => {
   const where = project(t);
   const { filed: [lonely] } = filedRun(where, 'development', '2026-01-05-lonely', { candidates: [candidate('a')] });
@@ -898,6 +1112,9 @@ test('usage: a missing or misused flag is a usage error, exit 2', t => {
     ['dismiss', '--id=b', '--all', '--run=x', '--reason=x', '--by=Dana'], ['dismiss', '--all', '--reason=x', '--by=Dana'], ['dismiss', '--run=x', '--id=b', '--reason=x', '--by=Dana'],
     ['latest', '--today=2026-02-30'], ['queue', '--today=yesterday'],
     ['merge'], ['merge', '--id=a'], ['merge', '--into=a'], ['merge', '--into=a', '--id=b', '--run=x'], ['applied', '--into=a', '--id=b'],
+    ['applied', '--id=a', '--rule=Retries'], ['applied', '--id=a', '--file= '], ['applied', '--id=a', '--reason=x'], ['applied', '--id=a', '--closed'],
+    ['queue', '--closed'], ['latest', '--closed'], ['queue', '--json=yes'], ['queue', '--file=x'],
+    ['decisions'], ['decisions', '--out=x'], ['decisions', '--decisions=x', '--id=a'], ['decisions', '--decisions=x', '--json'], ['dismiss', '--id=b', '--reason=x', '--by=Dana', '--file=x'],
   ]) {
     const usage = script(where, args);
     assert.equal(usage.code, 2, args.join(' '));

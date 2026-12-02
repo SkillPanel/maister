@@ -544,8 +544,8 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.19, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
-  assert.equal(INTERFACE.interface_version, '2.19');
+test('the file is at interface version 2.20, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
+  assert.equal(INTERFACE.interface_version, '2.20');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
@@ -601,4 +601,109 @@ test('a gate request whose checkpoint holds a later item and an open one naming 
 test('the display keys a definition may carry are listed, the part ask among them, with the one reference it takes', () => {
   assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks']);
   assert.equal(INTERFACE.grammar.part_reference, '${inputs.part}');
+});
+
+// ---------------------------------------------------------------------------
+// the candidate store's section
+// ---------------------------------------------------------------------------
+
+const STORE = INTERFACE.candidate_store;
+const CANDIDATES_SCRIPT = path.join(SOURCE, STORE.script);
+
+/** A declaration of the store's section, each `see` it holds replaced by the keys it names in `block`. */
+function resolved(declaration, block) {
+  const out = { ...declaration };
+  if (out.see && block[out.see]) {
+    out.keys = block[out.see];
+    delete out.see;
+  }
+  if (out.keys) out.keys = Object.fromEntries(Object.entries(out.keys).map(([key, each]) => [key, resolved(each, block)]));
+  if (out.items) out.items = resolved(out.items, block);
+  return out;
+}
+
+const heldTo = (value, keys, block, label) => departures(value, resolved({ type: 'object', keys }, block), label);
+
+test('the candidate store\'s section is the shapes module its script reads: its verbs, flags, refusal texts and file shapes', async () => {
+  const shapes = await import(pathToFileURL(path.join(SOURCE, 'lib/standards-shapes.mjs')).href);
+  assert.deepEqual(Object.keys(STORE).sort(), ['closed', 'location', 'queue', 'record', 'reported_states', 'script', 'sighting', 'states', 'verbs']);
+  assert.equal(STORE.location, '.maister/standard-candidates');
+  assert.deepEqual([STORE.states, STORE.reported_states], [['open', 'applied', 'dismissed', 'merged'], ['open', 'applied', 'dismissed', 'merged', 'expired']]);
+  assert.deepEqual(Object.keys(STORE.verbs).sort(), ['applied', 'close', 'decisions', 'dismiss', 'file', 'import', 'latest', 'merge', 'queue', 'show']);
+  for (const [verb, spec] of Object.entries(shapes.CANDIDATE_VERBS)) {
+    assert.deepEqual([STORE.verbs[verb].flags, STORE.verbs[verb].refusals], [spec.flags, spec.refusals], verb);
+  }
+  assert.deepEqual(STORE.verbs.applied.flags, ['id', 'file', 'rule', 'by', 'tasks', 'today']);
+  assert.deepEqual(STORE.verbs.queue.flags, ['tasks', 'skip', 'today', 'json', 'closed']);
+  assert.equal(STORE.queue.closed_flag, '--closed');
+  assert.deepEqual(Object.keys(STORE.closed.applied).sort(), ['by', 'date', 'file', 'rule']);
+  assert.deepEqual([STORE.closed.applied.file, STORE.closed.applied.rule, STORE.closed.applied.by, STORE.closed.applied.date].map(each => each.required), [false, false, false, true], 'a record from before the file and rule were kept still reads');
+  assert.deepEqual(Object.keys(STORE.queue.entry).length, 13);
+  assert.deepEqual(Object.keys(STORE.queue.document).sort(), ['closed', 'problems', 'queue']);
+  assert.deepEqual(Object.keys(STORE.queue.document_with_closed).sort(), ['closed', 'closed_candidates', 'problems', 'queue']);
+  assert.deepEqual(Object.keys(STORE.queue.closing_record).sort(), ['by', 'date', 'file', 'into', 'reason', 'rule']);
+  assert.deepEqual(STORE.verbs.decisions.invalid, shapes.DECISIONS_INVALID);
+  assert.deepEqual(STORE.verbs.decisions.left_out, shapes.DECISIONS_LEFT_OUT);
+  assert.deepEqual(STORE.verbs.decisions.file.keys.decisions.items.keys.decision.values, ['apply', 'dismiss']);
+  assert.ok(fs.readFileSync(CANDIDATES_SCRIPT, 'utf8').includes("from '../../../lib/standards-shapes.mjs'"), 'the script takes its shapes from the module');
+});
+
+test('what the store\'s script really writes and prints departs from nothing the file declares', t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-store-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const call = (script, args, expected = 0) => {
+    const result = run(script, args, undefined, {}, root);
+    assert.equal(result.code, expected, `${args.join(' ')}\n${result.stdout}${result.stderr}`);
+    return JSON.parse(result.stdout);
+  };
+  const today = '--today=2026-01-10';
+  const candidate = id => ({ id, label: `Label ${id}`, line: `- Rule ${id} — why: it broke`, destination: 'standards/global/errors.md', evidence: 'group 1', guards: id === 'a' ? 'security' : undefined });
+  const runDir = name => path.join(root, '.maister', 'tasks', 'development', name);
+  const fileRun = (name, doc) => {
+    fs.mkdirSync(runDir(name), { recursive: true });
+    fs.writeFileSync(path.join(runDir(name), 'standard-candidates.json'), JSON.stringify({ version: 3, candidates: [], ...doc }));
+    return call(CANDIDATES_SCRIPT, ['file', `--run=${runDir(name)}`, today]).filed;
+  };
+  const [a, b, c, d, e] = fileRun('2026-01-05-first', { candidates: ['a', 'b', 'c', 'd', 'e'].map(candidate) });
+  fileRun('2026-01-06-second', { attached: [{ id: a, evidence: 'group 2' }] });
+  const [old] = fileRun('2025-11-01-old', { candidates: [candidate('old')] });
+  const rules = '.maister/docs/standards/global/errors.md';
+  fs.mkdirSync(path.join(root, '.maister/docs/standards/global'), { recursive: true });
+  fs.writeFileSync(path.join(root, rules), '## Errors\n\n### Retries\n\nRetry three times.\n\n### Logging\n\nLog once.\n');
+
+  // The decisions file and its report, before anything is closed and for a file that is not one.
+  const decisionsDoc = { version: 1, decisions: [{ id: a, decision: 'apply', by: 'Ola' }, { id: b, decision: 'dismiss', by: 'Ola', reason: 'not a rule here' }, { id: 'unknown', decision: 'apply', by: 'Ola' }] };
+  fs.writeFileSync(path.join(root, 'decisions.json'), JSON.stringify(decisionsDoc));
+  const decisions = STORE.verbs.decisions;
+  assert.deepEqual(heldTo(decisionsDoc, decisions.file.keys, {}, 'decisions file'), []);
+  const decided = call(CANDIDATES_SCRIPT, ['decisions', '--decisions=decisions.json', today]);
+  assert.deepEqual([decided.apply.length, decided.dismiss.length, decided.left_out.length], [1, 1, 1]);
+  assert.deepEqual(heldTo(decided, decisions.report, {}, 'decisions report'), []);
+  fs.writeFileSync(path.join(root, 'bad.json'), JSON.stringify({ version: 3, decisions: [{ id: a }, 'x'] }));
+  const undecided = call(CANDIDATES_SCRIPT, ['decisions', '--decisions=bad.json', today], 1);
+  assert.deepEqual(heldTo(undecided, decisions.report, {}, 'refused decisions report'), []);
+  for (const each of undecided.invalid) assert.ok(Object.hasOwn(decisions.invalid, each.code), `${each.code} is a declared code`);
+
+  // Every state closed, then the store's files and the queue's two documents.
+  call(CANDIDATES_SCRIPT, ['applied', `--id=${a}`, `--file=${rules}`, '--rule=Retries', '--by=Ola', today]);
+  call(CANDIDATES_SCRIPT, ['applied', `--id=${b}`, today]);
+  call(CANDIDATES_SCRIPT, ['dismiss', `--id=${c}`, '--reason=not a rule here', '--by=Dana', today]);
+  call(CANDIDATES_SCRIPT, ['merge', `--into=${e}`, `--id=${d}`, today]);
+  const states = {};
+  for (const id of [a, b, c, d, e, old]) {
+    const record = JSON.parse(fs.readFileSync(path.join(root, STORE.location, `${id}.json`), 'utf8'));
+    assert.deepEqual(heldTo(record, STORE.record, {}, `${id}.json`), []);
+    assert.deepEqual(Object.keys(record).sort(), Object.keys(STORE.record).sort(), 'a file holds every declared key and no other');
+    if (record.state === 'open') assert.equal(record.closed, null);
+    else assert.deepEqual(heldTo(record.closed, STORE.closed[record.state], {}, `${id}.json closed`), []);
+    states[record.state] = (states[record.state] ?? 0) + 1;
+  }
+  assert.deepEqual(states, { applied: 2, dismissed: 1, merged: 1, open: 2 });
+  const plain = call(CANDIDATES_SCRIPT, ['queue', '--json', today]);
+  assert.deepEqual(heldTo(plain, STORE.queue.document, STORE.queue, 'queue --json'), []);
+  assert.equal(plain.queue.length, 1);
+  const withClosed = call(CANDIDATES_SCRIPT, ['queue', '--json', '--closed', today]);
+  assert.deepEqual(heldTo(withClosed, STORE.queue.document_with_closed, STORE.queue, 'queue --json --closed'), []);
+  assert.deepEqual(withClosed.closed_candidates.map(each => each.state).sort(), ['applied', 'applied', 'dismissed', 'expired', 'merged']);
+  assert.notDeepEqual(heldTo(withClosed, STORE.queue.document, STORE.queue, 'queue --json'), [], 'the default document declares no closed list');
 });

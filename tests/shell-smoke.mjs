@@ -16,7 +16,8 @@
  * fallback at a node that declares no decision areas, `gate-brief --json` at
  * the gate, the dashboard projection, `resume-check`, the documentation
  * check (`docs-manager/scripts/docs-check.mjs`), the standard candidate
- * store (`standards-update/scripts/candidates.mjs`), and standards
+ * store (`standards-update/scripts/candidates.mjs`) with its closed list and
+ * its decisions check, and standards
  * discovery's findings check and external sources check
  * (`standards-discover/scripts/`), the standards groups resolver
  * (`docs-manager/scripts/standards.mjs`), and `project-profile` with its profile
@@ -327,6 +328,33 @@ try {
       && fs.existsSync(path.join(project, '.maister', 'standard-candidates', '.gitattributes'))
       && closeLines.code === 0 && closeLines.stdout.startsWith('Standard candidates of development/2026-01-06-filed run')
       && closeLines.stdout.includes('Atomic writes → standards/global/files.md'), show(closeLines));
+
+  // A lesson recorded with the file and rule it went into, the closed list read
+  // back and a decisions file checked: the rules file, the heading, the person
+  // and the handed-in file hold a space.
+  const rulesFile = '.maister/docs/ops notes/files.md';
+  const rulesPath = path.join(project, ...rulesFile.split('/'));
+  fs.writeFileSync(rulesPath, '## Files\n\n### Atomic writes\n\nWrite files whole.\n');
+  const filedId = json(filed.stdout)?.filed?.[0];
+  const placedLesson = call('applied', [`--id=${filedId}`, flag('file', rulesFile), flag('rule', 'Atomic writes'), flag('by', 'A Person'), today], null, candidatesLookup);
+  const closedList = json(call('queue', ['--json', '--closed', today], null, candidatesLookup).stdout);
+  const placedRecord = closedList?.closed_candidates?.find(each => each.id === filedId)?.closed;
+  check('applied records the file, the rule and the person, each holding a space, and queue --json --closed lists the record',
+    placedLesson.code === 0 && placedRecord?.file === rulesFile && placedRecord.rule === 'Atomic writes' && placedRecord.by === 'A Person'
+      && Array.isArray(closedList.queue) && closedList.closed?.applied >= 2, show(placedLesson));
+  const handedIn = path.join(project, 'handed in');
+  fs.mkdirSync(handedIn, { recursive: true });
+  const decisionsFile = path.join(handedIn, 'decisions.json');
+  const decisionsOut = path.join(handedIn, 'decisions report.json');
+  fs.writeFileSync(decisionsFile, JSON.stringify({ version: 1, decisions: [
+    { id: filedId, decision: 'apply', by: 'A Person' },
+    { id: 'no-such-id', decision: 'dismiss', by: 'A Person', reason: 'not a rule here' },
+  ] }));
+  const decided = call('decisions', [flag('decisions', decisionsFile), flag('out', decisionsOut), today], null, candidatesLookup);
+  const decidedReport = json(decided.stdout);
+  check('the decisions check reads a file under a path holding a space, leaves out what the store judges differently and writes its report',
+    decided.code === 0 && decidedReport?.ok === true && decidedReport.left_out.map(each => each.code).join() === 'already-applied,unknown-id'
+      && fs.existsSync(decisionsOut) && JSON.stringify(json(fs.readFileSync(decisionsOut, 'utf8'))) === JSON.stringify(decidedReport), show(decided));
 
   // --- the standards groups resolver ------------------------------------------
   // Run from the project root as init runs it, with the project's own standards
