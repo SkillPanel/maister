@@ -186,7 +186,9 @@ explainer off." or "The explainer writer failed twice: <reason>.". When step 5 d
 confidence medium, two sources disagree on performance". In `summary`, the top
 findings in plain words with what each means for the question, and how many
 sources fed them. In `decisions`, the methodology and any scope boundary step 1
-drew, `by: run`. In `risks`, each gap the synthesis documented: `open` when the
+drew, `by: run`, each with its reason as `rationale`, and nothing else: a
+recommendation of the report is a finding, in `summary`, never in `decisions`,
+where it would read as decided before the operator chose. In `risks`, each gap the synthesis documented: `open` when the
 operator could close it, its `change` the evidence or scope that would ("benchmark
 the adapter on the production data set"); `followup` when it lies outside the
 question.
@@ -479,7 +481,10 @@ findings, each worded to hand to the designer as it stands ("Keep zero runtime
 dependencies"). After Part B's second failure: *"High-level design failed twice:
 <cause>. Try again?"* — *"Try once more (Recommended)"*, saying why it may work
 now, or *"Skip the design"*, *"finish with the research and the chosen
-approach"*.
+approach"*. Offer as a constraint only what is a choice by the fact-or-choice
+test (engine `references/in-node-questions.md`, *A fact is what no answer would
+change*): one the research already settles goes to the designer as settled,
+never offered.
 
 **With question sets** (clarification, `design-constraints`): asked through the cockpit, in
 this node's first request.
@@ -510,8 +515,9 @@ recorded". In `summary`, the Part C executive summary. In `decisions`, the key
 design decisions, `by: run` — only what this node settled; the constraints
 answer is the operator's. In `risks`, a decision the designer could not settle
 without an answer `open`, with the `change` that answer would make; a
-consequence the design accepts on purpose `tradeoff`; work it names for later
-`followup`.
+consequence the design accepts on purpose `tradeoff`; a point a later step of
+this run settles `later`, naming that step; work it names for after the run
+`followup` (the engine's `references/node-summaries.md` § *Lifting an artifact's summary block*).
 
 **Re-run.** Keep the Part A answer unless the note changes a constraint, and do
 not ask it again. In Part B, hand the designer the note and both existing

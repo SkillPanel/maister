@@ -97,6 +97,7 @@ companion's `# Title` line (§ 11).
 | `titles` | Node id → a one-line title; a node without one is shown as its id in sentence case, a known acronym in capitals. A gate's title is also the question its brief asks when its `ask` asks to continue ("Approve the specification?"), so give every gate its own; without one the brief asks the lead of the `ask` |
 | `option_labels` | Gate id → option id → a one-line label the operator picks; an option without one is shown as its id in sentence case. A continue option labelled `Continue` alone — or with no label, an option id of `continue` — is completed with where the run actually goes once guards are read ("Continue to implementation planning", "Finish the run"), so a gate whose next step a guard decides never names two destinations. In a run another run started, the end of this run is named by the parent's next step ("Continue to release notes"), and a stop labelled `Stop here` names the parent it also stops. The recorded answer is still the option id. Each label opens with what sets it apart from the gate's other options (`references/in-node-questions.md`, *Each option opens with what sets it apart*) |
 | `headers` | Gate id → a one-line chip of at most 12 characters shown above the gate's question; without one, the title of the node the gate closes when it fits |
+| `part_asks` | Gate id → the question the gate asks, in place of its own, a run given a `part` input (§ 8.1): one line that names the part as `${inputs.part}` and holds no other reference. A definition with a part ask declares the `part` input |
 
 <!-- vocabulary: ICON_HINTS -->
 | Icon hint | Reads as |
@@ -110,8 +111,8 @@ companion's `# Title` line (§ 11).
 | `done` | Closing out |
 
 A hint or a title for a node the graph does not carry warns rather than errors, and so does a
-label or a header for a node that is not a gate, or a label for an option its gate does not
-offer. `display:` is outside the recorded identity, so retitling a node or relabelling an option
+label, a header or a part ask for a node that is not a gate, or a label for an option its gate
+does not offer. `display:` is outside the recorded identity, so retitling a node or relabelling an option
 never invalidates a frozen run. Overlays and profiles may carry their own `display:` block; the
 later one wins, key by key, and option labels option by option.
 
@@ -210,7 +211,7 @@ state, which is why the set is closed. An `id:` written inside a node is refused
 | `with` | task | Free-form context handed to whatever runs the node; may interpolate (§ 9) |
 | `outputs` | task | The artifacts and values the node declares (§ 8.2). A gate may not carry it |
 | `type` | gate | `gate` — the only node type; everything else is a task node |
-| `ask` | gate | The question the gate asks, shown as written: a `${…}` in it is refused. A task node may not carry it |
+| `ask` | gate | The question the gate asks, shown as written: a `${…}` in it is refused (a question that names the run's part is a part ask, § 3.1). A task node may not carry it |
 | `options` | gate | The gate's answers and their effects (§ 6). A task node may not carry it |
 | `on` | both | Which endings of the node's needs let it run (§ 7) |
 | `dir` | task | A member repository this node dispatches into, which makes the definition a chain; may interpolate |
@@ -393,7 +394,7 @@ clears them. The brief walks each continue on its own answer, so each option nam
 and the closing node may say which one it recommends and why (`references/gates.md` § *Before every gate — the gate brief*). `sets` is part of
 the graph's identity, its keys in sorted order, so adopting it moves the definition's hash.
 
-A question is shown as written, so a value from earlier in the run does not go into `ask`; a node the gate needs names it in its summary. The
+A question is shown as written, so a value from earlier in the run does not go into `ask`; a node the gate needs names it in its summary. The one value a question may carry is the name of the part the run builds, through the gate's part ask (§ 3.1). The
 gate brief — the closing node's summary, decisions, risks and a recommended option — is rendered
 beside the question by the engine; the node prose feeds it through its summary (`references/gates.md` § *Before every gate — the gate brief*).
 
@@ -499,6 +500,11 @@ These four are the whole set; any other attribute is an error.
 An input named `embedded` has one meaning: the engine sets it when this workflow runs as a child
 (§ 13.1). An operator never passes it.
 
+An input named `part` has one meaning too: the name, as a person knows it, of the part of a
+larger delivery this run builds. Whoever starts the run as that part passes it, and a gate with a
+part ask (§ 3.1) then names the part in its question. A run given none asks every gate's own
+question.
+
 ### 8.2 Node outputs
 
 <!-- vocabulary: OUTPUT_KINDS -->
@@ -545,7 +551,7 @@ definition only and is part of the recorded identity: adding one changes the def
 ## 9. Interpolation
 
 `${…}` is substituted in two keys only — `with` and `dir` — however deeply nested inside
-`with`. A gate's `ask` is shown as written, and `validate` refuses a reference there. Every reference is one of:
+`with`. A gate's `ask` is shown as written, and `validate` refuses a reference there; a part ask (§ 3.1) takes `${inputs.part}` alone, filled in when the gate is asked. Every reference is one of:
 
 | Reference | Is |
 |---|---|
@@ -756,6 +762,15 @@ it sets an effort; `effort: inherit` sends none. `dispatch-model` prints what an
 error is refused whole and the shipped defaults apply; its findings are warnings, never errors,
 because a refused block stops no run. The block is no graph data, so it moves no hash.
 
+A ladder handed to the session outranks all three. Whatever starts a session may set
+`MAISTER_SUBAGENTS` to a JSON object holding `tiers` and `agents`, in the shape of those keys of
+the project's block, or to the path of a file holding one. Its entries win over a profile's, an
+overlay's and the project's; a rung it names is the shipped cell with its own laid over, and a
+rung it leaves out stays the project's. It is judged on its own, so an error in it refuses it
+alone and the project's settings apply, and an error in the project's block leaves it standing.
+The freeze records it, applied or refused (`references/writing-state.md` § *Project
+configuration*).
+
 **Identity.** An overlay and an eject that declare the same graph hash the same, because the
 recorded identity covers the resolved nodes and the exposed outputs and nothing about where they
 came from. The node ids an overlay attaches to are therefore its contract with the base: validate
@@ -862,10 +877,10 @@ Warnings never block, and each one is worth reading:
 | `brief-delegates-not-direct:<path>:<node>` | `delegates` on a node that is not a `direct:` step: an `agent:` or `skill:` step already names what runs it, so nothing is printed or held for it |
 | `brief-retired-key:<path>:<node>` | A `summary_keys` entry: the phase-summary mirror it named is retired and nothing reads it; remove the key |
 | `orphan-prose-section:<companion>:<name>` | A `` ## `name` `` heading outside a fence that no node of the definition or overlay beside it finds its section by (§ 11) — a renamed node or a mistyped `direct:` target; rename the heading to the name, or delete the section. A node an overlay or profile disables still counts |
-| `subagents-error:<file>:<path>` | A `subagents` block the engine cannot apply — a `claude` cell or a pinned `model` that is not `haiku`, `sonnet`, `opus`, `fable` or `inherit`, a Claude Code alias in a `copilot` cell, an unknown tier or preset, an effort outside `low` … `max` and `inherit`, `allowed` outside the ladder, a `tier` or a `ceiling` that is neither a rung nor a rung per host, `tiers` in an overlay or profile, or a value of the wrong shape; the whole block is refused and the shipped defaults apply |
+| `subagents-error:<file>:<path>` | A `subagents` block the engine cannot apply — a `claude` cell or a pinned `model` that is not `haiku`, `sonnet`, `opus`, `fable` or `inherit`, a Claude Code alias in a `copilot` cell, an unknown tier or preset, an effort outside `low` … `max` and `inherit`, `allowed` outside the ladder, a `tier` or a `ceiling` that is neither a rung nor a rung per host, `tiers` in an overlay or profile, or a value of the wrong shape; the whole block is refused and the shipped defaults apply. A finding whose `<file>` reads `MAISTER_SUBAGENTS` is about the ladder handed to the session — one of the same faults, a `preset`, or, with no `<path>`, a value that is not JSON or a path that cannot be read; the handed-in ladder is refused whole and the project's settings apply |
 | `subagents-unknown-agent:<file>:<path>` | An agent no tier provides; the built-in `Explore`, `general-purpose` and `Plan` are known in any case |
 | `subagents-premium-model:<file>:<path>` | A `copilot` cell naming a model Copilot bills above one request, without `premium: true` beside it |
-| `subagents-unknown-key:<file>:<path>` | A key the `subagents` block does not take at that level; it is ignored |
+| `subagents-unknown-key:<file>:<path>` | A key the `subagents` block does not take at that level; it is ignored. A handed-in ladder takes `tiers` and `agents` only |
 | `reserved-key:<key>` | A reserved key (§ 10), parsed and ignored |
 | `newer-format` | A version above 1: only the structure and the cycle check ran |
 

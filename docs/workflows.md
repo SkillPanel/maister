@@ -21,6 +21,15 @@ command stops before it creates anything and says why. Each run gets a task dire
 [Getting started](getting-started.md); every flag is in [Commands](commands.md); the task directory
 layout is in [Configuration](configuration.md).
 
+**What a step asks.** Before a step asks anything, it sorts its questions. One that the code, the
+docs, a project standard or an earlier answer already settles is not asked: the step takes the
+answer, and the next checkpoint lists it under "Decided by the run", with what settles it under
+More details. To change one, send the step back from that checkpoint with a note naming it. A
+choice that changes what the product does, or who may do it, is asked. A choice that only shapes
+how it is built, and that no standard or existing code decides, is asked too, and says that it is
+a technical choice. A step's own recommendation is never listed as decided: it stays a
+recommendation until you choose. This holds whoever approves the run's checkpoints.
+
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The
 run carries on from where it stopped. There is no way to start a run part way through:
@@ -85,8 +94,9 @@ Always asked:
 - **Implementation plan** — continue to the implementation, revise the plan, or stop. With
   `--publish`, continuing also approves publishing (below).
 - **Implementation** — continue or stop.
-- **Verification** — *Continue to the browser checks* or *Continue without browser checks*; or
-  stop. `--e2e` / `--no-e2e` set which continue is recommended.
+- **Verification** — *Continue to the browser checks* or *Continue without browser checks*;
+  *Fix the findings first*, which sends the run back to fix what you name and verify the change
+  again; or stop. `--e2e` / `--no-e2e` set which continue is recommended.
 
 Asked when their step ran: **Failing test** (continue or stop), **UI mockups** (continue, revise
 the mockups, or stop), **Browser checks** (continue or stop), **User documentation** (continue or stop).
@@ -286,9 +296,9 @@ a "Not sure yet" that does not block. From then on it asks one question per deci
 three checkpoints.
 
 Options differ in what a person sees and does, never in schema or API. An area whose options look
-different is sketched first, one small page per option. Answer an area with an option, or in your own
-words: start with "Check" and what to look at, and the run checks it from the code or the docs and
-asks that area again; name an approach that is not listed, and it becomes the choice.
+different is sketched first, one small page per option. Answer an area with an option, or choose
+"Investigate first": the run checks what you name, or what is least certain, from the code or the
+docs and asks that area again. Name an approach that is not listed, and it becomes the choice.
 
 For a single bounded design question, `/maister:quick-design` is lighter: it runs in the session,
 asks one question set and writes a one-page `decision.md` under `.maister/tasks/design/` (see

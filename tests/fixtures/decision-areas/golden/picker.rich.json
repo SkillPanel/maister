@@ -1,7 +1,7 @@
 {
   "ok": true,
   "picker": "rich",
-  "question": "Storage: Where do shared calendars live?\nWhy it matters: It fixes what a later migration costs.\nHosted calendar API — Pro: Sharing built in · Con: A vendor holds the data\nSame database — Pro: No new service · Con: Couples the schemas\nOwn service — Pro: Scales alone · Con: One more deploy\nDocument store — Pro: One read per calendar · Con: A second database\nAlso considered — type one to choose it: Document store.",
+  "question": "Storage: Where do shared calendars live?\nWhy it matters: It fixes what a later migration costs.\nHosted calendar API — Pro: Sharing built in · Con: A vendor holds the data\nSame database — Pro: No new service · Con: Couples the schemas\nOwn service — Pro: Scales alone · Con: One more deploy\nDocument store — Pro: One read per calendar · Con: A second database\nAlso offered, not listed: Document store; name one to choose it.",
   "header": "Storage",
   "options": [
     {

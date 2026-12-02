@@ -11,12 +11,19 @@
  * every section here is read from the code that defines it:
  *
  * - `gate_request` and `checkpoint`: the declared shapes the builders are held
- *   to (`lib/interface-shapes.mjs`), and the subject kinds (`lib/gate-subject.mjs`);
+ *   to and the aliases a request's keys are read under (`lib/interface-shapes.mjs`),
+ *   and the subject kinds (`lib/gate-subject.mjs`);
  * - `state`: the writer's own vocabulary and schema version (`lib/state.mjs`),
- *   and the in-node question triage and the summary keys only the classing
- *   write records (`lib/interface-shapes.mjs`);
+ *   and the in-node question triage, a gate's triage, the summary key a
+ *   step proposes a gate's family under, the summary keys only the classing
+ *   write records, the summary keys that say which standards a step and its
+ *   task groups applied — with the table's heading, its cap and the notes of
+ *   reading it — and a summary's risk item with its tags
+ *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `grammar.guard_operators`: the operators a `when` guard joins its
- *   references with (`lib/graph.mjs`);
+ *   references with (`lib/graph.mjs`); `grammar.display_keys`, what a
+ *   definition's `display:` block may carry, and `grammar.part_reference`, the
+ *   one reference a part ask takes (`lib/display.mjs`);
  * - `engine.verbs`: the verb table in `workflow.mjs`, each verb's flags as it
  *   declares them, and its refusals found by following the verb's handler
  *   through every function it can reach (`refusalsByVerb`);
@@ -25,7 +32,17 @@
  * - `update_branch.result`: the result file `update-branch` leaves
  *   (`lib/interface-shapes.mjs`);
  * - `workflow_declarations`: what a definition may declare about itself
- *   (`lib/interface-shapes.mjs`), and what each built-in's definition says.
+ *   (`lib/interface-shapes.mjs`), and what each built-in's definition says;
+ * - `subagents.handed_in`: the variable a session's starter hands a ladder in
+ *   by, what the ladder holds and the record the freeze keeps of it
+ *   (`lib/interface-shapes.mjs`);
+ * - `candidate_store`: the standard candidate store's folder, a candidate
+ *   file's keys and the closing record each state leaves, the queue's document
+ *   with and without its closed list, every verb of the store's script with its
+ *   flags and refusals, the decisions file and the report on it, and under
+ *   `rule_edits` the standards script's edits verb with its file, report and
+ *   refusals (the plugin's `lib/standards-shapes.mjs`, which both scripts take
+ *   them from).
  *
  * The version. `interface_version` is `MAJOR.MINOR`, worked out against the
  * file it replaces (`--baseline`, by default the file on disk): nothing changed
@@ -106,8 +123,11 @@ export async function describe(root) {
   const shapes = await load('lib/interface-shapes.mjs');
   const state = await load('lib/state.mjs');
   const graph = await load('lib/graph.mjs');
+  const items = await load('lib/items.mjs');
+  const display = await load('lib/display.mjs');
   const { SUBJECT_KINDS } = await load('lib/gate-subject.mjs');
   const studio = await load('../../mockup-studio/scripts/lib/shapes.mjs');
+  const standards = await import(pathToFileURL(path.join(root, 'lib/standards-shapes.mjs')).href);
   const { verbs, runners } = verbTable(fs.readFileSync(path.join(root, ENGINE, 'workflow.mjs'), 'utf8'));
   const refusals = refusalsByVerb(path.join(root, ENGINE), verbs, runners);
   const { readDefinition } = await load('lib/definition.mjs');
@@ -115,7 +135,7 @@ export async function describe(root) {
   const builtins = names(workflows, entry => entry.isFile() && entry.name.endsWith('.yml'), name => name.slice(0, -4));
 
   return sorted({
-    gate_request: { keys: declared(shapes.GATE_REQUEST) },
+    gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES } },
     checkpoint: {
       version: shapes.CHECKPOINT_VERSION,
       kinds: Object.values(shapes.CHECKPOINT_KIND),
@@ -136,10 +156,22 @@ export async function describe(root) {
       pending_gate_optional_keys: state.PENDING_OPTIONAL_KEYS,
       parent_keys: state.PARENT_KEYS,
       question_triage: { keys: declared(shapes.QUESTION_TRIAGE) },
+      gate_triage: { keys: declared(shapes.GATE_TRIAGE) },
+      summary_gate_keys: declared(shapes.SUMMARY_GATE_KEYS),
       summary_writer_keys: declared(shapes.SUMMARY_WRITER_KEYS),
+      summary_standards: {
+        section: shapes.STANDARDS_SECTION,
+        cap: shapes.STANDARDS_CAP,
+        keys: declared(shapes.SUMMARY_STANDARDS_KEYS),
+        writer_keys: shapes.SUMMARY_STANDARDS_WRITER_KEYS,
+        notes: shapes.STANDARD_NOTES,
+      },
+      summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
     },
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,
+      display_keys: graph.DISPLAY_KEYS,
+      part_reference: display.PART_REFERENCE,
     },
     engine: {
       verbs: Object.fromEntries(Object.entries(verbs).map(([verb, { flags }]) => [verb, { flags, refusals: refusals[verb] }])),
@@ -169,6 +201,7 @@ export async function describe(root) {
       formats: studio.FORMATS,
       fidelities: studio.FIDELITIES,
     },
+    candidate_store: candidateStore(standards),
     update_branch: {
       result: {
         version: shapes.UPDATE_BRANCH_RESULT_VERSION,
@@ -179,12 +212,63 @@ export async function describe(root) {
         keys: declared(shapes.UPDATE_BRANCH_RESULT),
       },
     },
+    subagents: {
+      handed_in: {
+        variable: shapes.HANDED_IN_VARIABLE,
+        state_key: shapes.HANDED_IN_STATE_KEY,
+        keys: declared(shapes.HANDED_IN_LADDER),
+        record: declared(shapes.HANDED_IN_RECORD),
+      },
+    },
     workflows: builtins,
     workflow_declarations: {
       keys: declared(shapes.WORKFLOW_DECLARATIONS),
       builtins: Object.fromEntries(builtins.map(name => [name, declarationsOf(path.join(workflows, `${name}.yml`), shapes.WORKFLOW_DECLARATIONS, readDefinition)])),
     },
   });
+}
+
+/**
+ * The candidate store's section: the store's own shapes and its script's
+ * verbs, and under `rule_edits` the edits verb, which is the standards
+ * script's and writes rules, not the store.
+ */
+function candidateStore(shapes) {
+  const verbs = Object.fromEntries(Object.entries(shapes.CANDIDATE_VERBS).map(([verb, spec]) => [verb, { flags: spec.flags, refusals: { ...spec.refusals } }]));
+  Object.assign(verbs.decisions, {
+    file: { version: shapes.FILE_VERSION, keys: declared(shapes.DECISIONS_FILE) },
+    report: declared(shapes.DECISIONS_REPORT),
+    invalid: { ...shapes.DECISIONS_INVALID },
+    left_out: { ...shapes.DECISIONS_LEFT_OUT },
+  });
+  return {
+    location: shapes.STORE_LOCATION,
+    script: shapes.STORE_SCRIPT,
+    states: shapes.STATES,
+    reported_states: shapes.REPORTED_STATES,
+    record: declared(shapes.RECORD),
+    sighting: declared(shapes.SIGHTING),
+    closed: Object.fromEntries(Object.entries(shapes.CLOSED).map(([state, shape]) => [state, declared(shape)])),
+    queue: {
+      closed_flag: shapes.CLOSED_FLAG,
+      document: declared(shapes.QUEUE_DOCUMENT),
+      document_with_closed: declared(shapes.QUEUE_DOCUMENT_WITH_CLOSED),
+      entry: declared(shapes.QUEUE_ENTRY),
+      closed_counts: declared(shapes.CLOSED_COUNTS),
+      closed_entry: declared(shapes.CLOSED_ENTRY),
+      closing_record: declared(shapes.CLOSING_RECORD),
+    },
+    verbs,
+    rule_edits: {
+      script: shapes.EDITS_SCRIPT,
+      verb: shapes.EDITS_VERB,
+      flags: shapes.EDITS_FLAGS,
+      file: { version: shapes.FILE_VERSION, keys: declared(shapes.EDITS_FILE), kinds: shapes.EDIT_KINDS },
+      report: declared(shapes.EDITS_REPORT),
+      invalid: { ...shapes.EDITS_INVALID },
+      refusals: { ...shapes.EDITS_REFUSED },
+    },
+  };
 }
 
 /**

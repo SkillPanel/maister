@@ -70,10 +70,27 @@ test('problem checkpoint: the glance shows the findings, both risks and three de
     '',
     'Decided by the run (+2 more under More details):',
     ...decisions.slice(0, 3).map(each => `- ${each.decision} — problem and personas`),
+    '',
+    // The reason the problem step gave for the outcome it recommends closes the preview.
+    `Why recommended: ${PROBLEM.recommends.reason}`,
   ].join('\n'));
   const lines = preview.split('\n');
   assert.ok(lines.length <= FOCUS_LINES && preview.length <= FOCUS_BUDGET, `${lines.length} lines, ${preview.length} characters`);
   assert.doesNotMatch(preview, /…/, 'nothing is cut');
+});
+
+test('problem checkpoint: the reason closes the preview however much gives way above it', t => {
+  for (const size of [15, 40, 90]) {
+    const problem = {
+      ...PROBLEM,
+      risks: Array.from({ length: 3 }, (_, index) => ({ risk: words(`risk${index}-`, size), tag: 'open' })),
+      decisions: Array.from({ length: 5 }, (_, index) => ({ ...PROBLEM.decisions[0], decision: words(`decision${index}-`, size) })),
+    };
+    const preview = pickerOf(atProblemGate(t, INTAKE, problem), 'rich').options[0].preview;
+    assert.equal(preview.split('\n').at(-1), `Why recommended: ${PROBLEM.recommends.reason}`, `at ${size} words an item`);
+    assert.ok(preview.length <= PREVIEW_BUDGET, `${preview.length} characters at ${size} words an item`);
+    assert.doesNotMatch(preview, /…/, 'whole items gave way, and nothing was cut');
+  }
 });
 
 test('problem checkpoint: the problem closes beside the intake that leads', t => {

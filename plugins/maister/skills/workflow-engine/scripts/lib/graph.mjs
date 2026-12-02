@@ -60,7 +60,7 @@ import { fileURLToPath } from 'node:url';
 
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { isArtifactKey, isMarkdown } from './companions.mjs';
-import { HEADER_MAX, ICON_HINTS, isHeader, isTitle } from './display.mjs';
+import { HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isTitle } from './display.mjs';
 
 /**
  * The picker option that asks for the whole brief, beside a gate's own options.
@@ -208,7 +208,7 @@ const TUNABLE = ['with', 'provider'];
 const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
-const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers'];
+export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks'];
 
 /**
  * The keys of one node's entry in the top-level `brief:` block: what the node's
@@ -349,6 +349,7 @@ const WARN = {
   labelUnknownNode: (path, node) => `option-label-unknown-node:${path}:${node}`,
   labelUnknownOption: (path, node) => `option-label-unknown-option:${path}:${node}`,
   headerUnknownNode: (path, node) => `header-unknown-node:${path}:${node}`,
+  partAskUnknownNode: (path, node) => `part-ask-unknown-node:${path}:${node}`,
   companionUnknownNode: (path, node) => `html-companion-unknown-node:${path}:${node}`,
   companionUnknownArtifact: (path, node) => `html-companion-unknown-artifact:${path}:${node}`,
   companionNotMarkdown: (path, node) => `html-companion-not-markdown:${path}:${node}`,
@@ -2257,6 +2258,20 @@ function checkDisplayValues(display, file, prefix, errors) {
       }
     }
   }
+  // A part ask is the one question that carries a value of the run: the name
+  // of the part it builds, and nothing else, which would reach the person as typed.
+  const partAsks = display.part_asks;
+  if (partAsks !== undefined && partAsks !== null && !isMap(partAsks)) {
+    fail(errors, file, `${at}.part_asks`,
+      `display.part_asks is a mapping of gate id to the question asked of a run given a part; ${describe(partAsks)} is not`);
+  } else {
+    for (const [gate, ask] of Object.entries(partAsks ?? {})) {
+      if (isPartAsk(ask)) continue;
+      fail(errors, file, `${at}.part_asks.${gate}`,
+        `a part ask is a question on one line that names the part as ${PART_REFERENCE} and holds no other reference; `
+        + `${typeof ask === 'string' ? JSON.stringify(ask) : describe(ask)} is not`, gate);
+    }
+  }
   const headers = display.headers;
   if (headers !== undefined && headers !== null && !isMap(headers)) {
     fail(errors, file, `${at}.headers`,
@@ -2313,6 +2328,22 @@ function checkDisplayNodes({ prefix, block }, nodes, warnings) {
       if (!gateOf(gate)) warnings.push(WARN.headerUnknownNode(`${prefix}display.headers.${gate}`, gate));
     }
   }
+  if (isMap(block.part_asks)) {
+    for (const gate of Object.keys(block.part_asks)) {
+      if (!gateOf(gate)) warnings.push(WARN.partAskUnknownNode(`${prefix}display.part_asks.${gate}`, gate));
+    }
+  }
+}
+
+/**
+ * A part ask names the run's part, so the definition declares the input that
+ * carries it: without one no run could ever be asked the question.
+ */
+function checkPartInput({ prefix, block }, inputs, file, errors) {
+  if (!isMap(block) || !isMap(block.part_asks) || !Object.keys(block.part_asks).length) return;
+  if (isMap(inputs) && isMap(inputs.part) && inputs.part.type === 'string') return;
+  fail(errors, file, `${prefix}display.part_asks`,
+    'part_asks words a question for a run given a part, and this definition declares no string input named part: declare part: {type: string, required: false} under inputs');
 }
 
 /**
@@ -2708,6 +2739,7 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
   checkOutputs(outputs, nodes, file, errors, removed, warnings);
   checkDisplayValues(displays[0].block, file, '', errors);
   for (const display of displays) checkDisplayNodes(display, nodes, warnings);
+  for (const display of displays) checkPartInput(display, inputs, file, errors);
   checkCompanionValues(companions[0].block, file, '', errors);
   for (const block of companions) checkCompanionNodes(block, nodes, removed, warnings);
   checkBriefValues(briefs[0].block, file, '', errors, { layered: false });

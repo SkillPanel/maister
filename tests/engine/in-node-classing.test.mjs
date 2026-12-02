@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { FIXTURES, ROOT, freezePatch, readDashboard, readState, run as runScript, scratch, sharedPlugin, sibling, publishOutbox, verb } from '../helpers.mjs';
-import { atClose, gateBrief, heldApprovalBefore, skippedAgain } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { atClose, gateBrief, heldApprovalBefore, skippedAgain, withOptionEffects } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { checkpointOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 import { provenGraph } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
@@ -1458,6 +1458,14 @@ test('held-approval: with a question held with no choice it offers no continue â
   assert.equal(outstandingHeld(readState(run)).length, 1);
 });
 
+test('held-approval: a request sent as a document gets continue, revise and stop on the checkpoint\'s options', t => {
+  const run = heldClosing(t, { owners: ['closing'] });
+  const request = JSON.parse(heldBrief(run, '--request').stdout);
+  assert.deepEqual(request.options.map(each => [each.id, each.effect]), [['continue', 'continue'], ['revise-closing', 'revise'], ['stop', 'stop']]);
+  const sent = { ...request, options: request.options.map(({ effect, ...rest }) => rest) };
+  assert.deepEqual(withOptionEffects({ state: run.state, request: sent }).options, request.options);
+});
+
 test('held-approval: with a question held with no choice and its revises spent, it offers stop alone, recommended', t => {
   const run = heldClosing(t, { owners: [] });
   assert.equal(askLine(classing(QUESTIONS.engine, run, [], { node: 'closing', questions: [{ ...unrecommended('closing-choice'), triage: APPROVE_TRIAGE }] }).stdout), 'ask: none');
@@ -2130,6 +2138,15 @@ test('held revise: a checkpoint with no revise of its own offers one per step ho
   const plain = heldBeforeCheck(t, []);
   assert.deepEqual(JSON.parse(gateBriefOf(plain, 'check', '--checkpoint').stdout).options.map(each => each.id), ['go-on', 'halt']);
   refused(checkRevise(plain, 'revise-first', 'Use B'), 'revise-option-unknown');
+});
+
+test('held revise: a request sent as a document gets revise on each held-choice revise, beside the gate\'s own effects', t => {
+  const run = heldBeforeCheck(t, ['first', 'second']);
+  const request = JSON.parse(gateBriefOf(run, 'check', '--request').stdout);
+  const sent = { ...request, options: request.options.map(({ effect, ...rest }) => rest) };
+  const filled = withOptionEffects({ state: run.state, request: sent });
+  assert.deepEqual(filled.options.map(each => [each.id, each.effect]), [['go-on', 'continue'], ['revise-first', 'revise'], ['revise-second', 'revise'], ['halt', 'stop']]);
+  assert.deepEqual(filled.options, request.options);
 });
 
 test('held revise: sending one step back rejects its choice without approving the rest, in session', t => {

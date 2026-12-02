@@ -203,13 +203,15 @@ const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 // moves one of these is a change to the graph, not to the block. Development's,
 // research's and product design's moved with the optional context input their
 // first nodes take, research's again when its outputs gained the explainer
-// page, and development's and performance's when the specification audit moved
-// ahead of the one specification approval.
+// page, development's and performance's when the specification audit moved
+// ahead of the one specification approval, development's, performance's
+// and migration's when each declared what a run hands back, and development's
+// when its verification gate gained the way back into the fixes.
 const BASELINE_HASHES = {
-  development: 'sha256:e0219aa6c15534d7e0cb8a117943c6eec8036a5ee06d89f0b83ac5cede1056d4',
+  development: 'sha256:75d23dbd6f811df3cb0c8441b4bb97b8969ca1ba34b362be46a782c4c6caf868',
   research: 'sha256:6d352a1b4abd26a4b844c31bfdfb744c9f3bc7ecdd3510d545e7a34480fa9bc6',
-  performance: 'sha256:a046a78f69c9d80b90e910c614c9b380f1d8114875a6b27d0371b275ec785a68',
-  migration: 'sha256:04f475d1cb380017e6a30a1038448b5af8fb5ecb874ce98b5e67ed5d4ebc1546',
+  performance: 'sha256:eaf4ba3248b39c1908d866dfe705642464e6e4397e106ab9502beb9f44056bea',
+  migration: 'sha256:089952cd4362d4beedfcc8ba01d4766ec9316b79f3545aed9ce11af4b4b2b9d1',
   'product-design': 'sha256:8636c7ae25a08e83388772286b7b2fca0f10fb4180db57ee4e45912e61dd2131',
 };
 

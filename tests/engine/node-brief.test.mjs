@@ -71,7 +71,9 @@ const COMPANION_WRITER = 'companion writer: maister:html-companion-writer, model
 const STYLE_GUIDE = path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/references/html-report-style.md');
 
 /** The closing patch skeleton a step's brief prints, its node entry and any summary keys beyond the four every step has. */
-const SUMMARY_KEYS = '"headline": "<one sentence, at most 220 characters>", "summary": "<what was found and what it means>", "decisions": [{"decision": "<…>", "by": "operator|run|audit|default"}], "risks": [{"risk": "<…>", "tag": "open|tradeoff|followup|stop|resolved"}]';
+const SUMMARY_KEYS = '"headline": "<one sentence, at most 220 characters>", "summary": "<what was found and what it means>", "decisions": [{"decision": "<…>", "by": "operator|run|audit|default"}], "risks": [{"risk": "<…>", "tag": "open|tradeoff|followup|stop|resolved|later"}]';
+/** The steps after a step, which a `later` risk of it may name. */
+const laterSteps = (...ids) => `later steps: ${ids.join(', ')} — the step a later risk names`;
 const closing = (node, entry = '"status": "completed"', extra = '') => 'closing patch (fill each <…>; never re-send workflow): '
   + `{"nodes": {"${node}": {${entry}}}, "node_summaries": {"${node}": {${SUMMARY_KEYS}${extra}}}}`;
 
@@ -123,6 +125,7 @@ test('node-brief: a step of a fresh development run — the lines that always pr
     row('feeds a checkpoint'),
     LATER,
     closing('gap-analysis', '"status": "completed", "values": {"has_reproducible_defect": true|false, "mockups_needed": true|false, "risk_level": "high|medium|low"}'),
+    laterSteps('tdd-red', 'ui-mockups', 'specification', 'spec-audit', 'planning', 'implementation', 'tdd-green', 'verification-options', 'verification', 'e2e-verification', 'user-docs', 'finalization'),
     RULES,
   ]);
   assert.ok(slice.trim().length > 0 && !slice.startsWith('\n'), 'the section follows the one blank line');
@@ -216,6 +219,7 @@ test('node-brief: the exact brief of a step with brief: data, a renamed section 
     LATER,
     `see: ${path.join(DEFINITIONS, 'node-brief.md')} § Embedded mode`,
     closing('draft', undefined, ', "absent": {"extras": "<reason, only when not written>"}, "recommends": {"option": "continue-to-audit|continue-to-wrap-up", "reason": "<one line>"}'),
+    laterSteps('audit', 'wrap-up'),
     RULES,
     '',
     '**Does.** Write the notes from the scope. As a child run, *Embedded mode* applies.',
@@ -354,7 +358,7 @@ test('node-brief: a gate points at gate-brief unless its section carries an exce
     row('gate'),
     RULES,
     '',
-    `ask it: gate-brief --state=${sample.state} --node=approval --json --picker=rich`,
+    `ask it: gate-brief --state=${sample.state} --node=approval --ask --picker=rich`,
     '',
   ].join('\n'));
 
@@ -369,7 +373,7 @@ test('node-brief: a gate points at gate-brief unless its section carries an exce
     row('gate'),
     RULES,
     '',
-    `ask it: gate-brief --state=${sample.state} --node=audit-approval --json --picker=rich`,
+    `ask it: gate-brief --state=${sample.state} --node=audit-approval --ask --picker=rich`,
     '',
     '**Exception.** Ask it even when the audit found nothing, so the operator sees the audit ran.',
     '',
@@ -618,7 +622,7 @@ test('node-brief: a path holding a space is quoted on the rules line and in the 
   const gate = render({ state: sample.state, node: 'approval', rules: `${rules} § Node conventions` });
   assert.equal(gate.ok, true);
   assert.match(gate.text, new RegExp(`^rules: '${rules.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' § Node conventions$`, 'm'));
-  assert.ok(gate.text.split('\n').includes(`ask it: gate-brief --state='${path.resolve(sample.state)}' --node=approval --json --picker=rich`), gate.text);
+  assert.ok(gate.text.split('\n').includes(`ask it: gate-brief --state='${path.resolve(sample.state)}' --node=approval --ask --picker=rich`), gate.text);
 
   // A path without one stays bare, as the built-in pointer prints.
   assert.match(nodeBrief(scratchRun(t).state, 'draft').stdout, new RegExp(`^${RULES.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
@@ -686,7 +690,7 @@ test('node-brief: asked in session on Copilot, a step that asks names the questi
   const patch = path.join(dev.dir, '.state-patch.json');
   const askWith = node => 'ask with: write each question set to ' + patch + ' as the in-node questions reference shapes it, then run node '
     + copilotEngine + ' gate-brief --state=' + path.resolve(dev.state) + ' --node=' + node + ' --ask --patch-file=' + patch
-    + ' and pass its output to the question tool unchanged — never compose the form yourself';
+    + ' and pass the question it prints to the question tool whole, its requestedSchema\'s type and required included — never compose the form yourself';
 
   for (const node of ['gap-analysis', 'verification-options']) {
     const lines = nodeBrief(dev.state, node, copilotEngine).stdout.split('\n');
@@ -1031,7 +1035,7 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
 test('node-brief: the ask it line is the whole call — the rich profile on Claude Code, the question tool\'s arguments on Copilot, the request under a driver', t => {
   const sample = sampleRun(t);
   const askIt = (text) => text.split('\n').find(line => line.startsWith('ask it: '));
-  assert.equal(askIt(nodeBrief(sample.state, 'approval').stdout), `ask it: gate-brief --state=${sample.state} --node=approval --json --picker=rich`);
+  assert.equal(askIt(nodeBrief(sample.state, 'approval').stdout), `ask it: gate-brief --state=${sample.state} --node=approval --ask --picker=rich`);
   const variant = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
   assert.equal(askIt(nodeBrief(sample.state, 'approval', variant).stdout), `ask it: gate-brief --state=${sample.state} --node=approval --ask`);
   for (const driver of [{ kind: 'cockpit', features: ['question-sets'] }, { kind: 'dispatch' }]) {
@@ -1164,42 +1168,53 @@ for (const [name, treeOf] of CONTINUE_TREES) {
 
 // A due gate asked in session prints its question last: the `question:`,
 // `ask again:` and `details:` lines stand where `ask it:` stood, any exception
-// text follows them, then a blank line and the question — the `rich` profile's
-// JSON without `more_details` on Claude Code, the `gate-brief --ask` call on
-// Copilot, which is also written to `.ask.json` with the note before it retired.
+// text follows them, then a blank line and the question — the question tool's
+// arguments on both hosts, as `gate-brief --ask` prints them: under the `rich`
+// profile on Claude Code, with a line for what each answer means between the
+// `question:` line and `ask again:`; on Copilot also written to `.ask.json`
+// with the note before it retired.
 // The panel is published on both. A gate not yet due, a driven gate and a gate
 // under drift keep the `ask it:` line; a question that cannot be built keeps it
 // too, with one warning.
 
 const FOLD_TREES = [['source', 'claude', () => path.join(ROOT, 'plugins', 'maister')], ['variant', 'copilot', () => variantRoot()]];
 const engineOf = tree => path.join(tree, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs');
-const QUESTION_LINE = 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt';
+// Each host's line; Copilot's names the schema keys a session must keep.
+const QUESTION_LINES = {
+  claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
+  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+};
 const UNBUILT = 'warning: node-brief-question-unbuilt: gate-brief-value-missing: the question could not be built; ask it with the ask it line';
 
-/** The three lines a folded gate prints in place of its `ask it:` line. */
-function foldedLines(state, node, host) {
+/** The flags that print each host's question as its tool's arguments. */
+const ASK_FLAGS = { claude: '--ask --picker=rich', copilot: '--ask' };
+
+/** The lines a folded gate prints in place of its `ask it:` line: the three, and between them what each answer means where the call carries no ids. */
+function foldedLines(state, node, host, answers = []) {
   const target = `--state=${state} --node=${node}`;
-  return [QUESTION_LINE, `ask again: gate-brief ${target} ${host === 'copilot' ? '--ask' : '--json --picker=rich'}`, `details: gate-brief ${target} --details`];
+  return [QUESTION_LINES[host], ...answers, `ask again: gate-brief ${target} ${ASK_FLAGS[host]}`, `details: gate-brief ${target} --details`];
 }
 
 /** The brief's last block: everything after its last blank line. */
 const lastBlock = text => text.slice(text.lastIndexOf('\n\n') + 2);
 
-/** The question a host's tool takes, as the gate-brief verb prints it for the folded brief to match. */
+/**
+ * The question a host's tool takes, as the gate-brief verb prints it for the
+ * folded brief to match: `{block, answers}`, the call below the verb's blank
+ * line and the lines between its `question:` line and that blank.
+ */
 function verbQuestion(engine, state, node, host) {
-  if (host === 'copilot') {
-    const asked = run(engine, ['gate-brief', `--state=${state}`, `--node=${node}`, '--ask']);
-    assert.equal(asked.code, 0, asked.stderr);
-    return asked.stdout;
-  }
-  const json = run(engine, ['gate-brief', `--state=${state}`, `--node=${node}`, '--json', '--picker=rich']);
-  assert.equal(json.code, 0, json.stderr);
-  const { more_details: _details, ...question } = JSON.parse(json.stdout);
-  return `${JSON.stringify(question, null, 2)}\n`;
+  const asked = run(engine, ['gate-brief', `--state=${state}`, `--node=${node}`, ...ASK_FLAGS[host].split(' ')]);
+  assert.equal(asked.code, 0, asked.stderr);
+  // The verb prints the brief's own question line above its call; the block is the call.
+  const at = asked.stdout.indexOf('\n\n');
+  const [line, ...answers] = asked.stdout.slice(0, at).split('\n');
+  assert.equal(line, QUESTION_LINES[host], asked.stdout);
+  return { block: asked.stdout.slice(at + 2), answers };
 }
 
 for (const [name, host, treeOf] of FOLD_TREES) {
-  test(`node-brief (${name}): a due gate asked in session prints the three lines, then its question as the last block, and publishes the panel`, t => {
+  test(`node-brief (${name}): a due gate asked in session prints its lines, then its question as the last block, and publishes the panel`, t => {
     const engine = engineOf(treeOf());
     const due = skipGuardRun(t, false);
     const panel = path.join(due.dir, 'display', 'next.json');
@@ -1212,9 +1227,13 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const lines = brief.stdout.split('\n');
     assert.ok(!lines.some(line => line.startsWith('ask it: ')), 'no ask it line');
     const rules = lines.findIndex(line => line.startsWith('rules: '));
-    assert.deepEqual(lines.slice(rules + 1, rules + 5), ['', ...foldedLines(due.state, 'review-approval', host)]);
     const block = lastBlock(brief.stdout);
-    assert.equal(brief.stdout, `${lines.slice(0, rules + 5).join('\n')}\n\n${block}`, 'the question follows the three lines after one blank line');
+    // The verb's own print of the same gate, on a run of its own: on Copilot a second call would retire the note checked below.
+    const fresh = skipGuardRun(t, false);
+    const asked = verbQuestion(engine, fresh.state, 'review-approval', host);
+    const folded = ['', ...foldedLines(due.state, 'review-approval', host, asked.answers.map(line => line.replaceAll(fresh.state, due.state)))];
+    assert.deepEqual(lines.slice(rules + 1, rules + 1 + folded.length), folded);
+    assert.equal(brief.stdout, `${lines.slice(0, rules + 1 + folded.length).join('\n')}\n\n${block}`, 'the question follows the lines after one blank line');
     assert.equal(JSON.parse(fs.readFileSync(panel, 'utf8')).node, 'review-approval', 'the panel is published');
 
     if (host === 'copilot') {
@@ -1223,10 +1242,15 @@ for (const [name, host, treeOf] of FOLD_TREES) {
       assert.equal(fs.existsSync(path.join(due.dir, '.ask.result.used.json')), true);
     } else {
       assert.equal(fs.existsSync(path.join(due.dir, '.ask.json')), false, 'Claude Code keeps no record');
-      assert.ok(!('more_details' in JSON.parse(block)), 'no more_details');
-      assert.ok(JSON.parse(block).options.find(option => option.id === 'more-details').preview, 'More details keeps its preview');
+      const call = JSON.parse(block);
+      assert.deepEqual(Object.keys(call), ['questions'], 'the block is the question tool\'s arguments and nothing else');
+      const [question] = call.questions;
+      assert.deepEqual(Object.keys(question), ['question', 'header', 'multiSelect', 'options']);
+      for (const option of question.options) assert.deepEqual(Object.keys(option), ['label', 'description', 'preview']);
+      assert.equal(question.options.at(-1).label, 'More details', 'More details keeps its slot and its preview');
+      assert.equal(asked.answers.length, question.options.length, 'one answer line an option');
     }
-    assert.equal(block, verbQuestion(engine, due.state, 'review-approval', host), 'the block is what gate-brief prints');
+    assert.equal(block, asked.block.replaceAll(fresh.state, due.state), 'the block is what gate-brief prints');
   });
 
   test(`node-brief (${name}): an exception's text sits between the three lines and the question`, t => {
@@ -1240,14 +1264,15 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const brief = nodeBrief(sample.state, 'audit-approval', engine);
     assert.equal(brief.code, 0, brief.stderr);
     const block = lastBlock(brief.stdout);
+    const asked = verbQuestion(engine, sample.state, 'audit-approval', host);
     assert.ok(brief.stdout.endsWith([
-      ...foldedLines(sample.state, 'audit-approval', host),
+      ...foldedLines(sample.state, 'audit-approval', host, asked.answers),
       '',
       '**Exception.** Ask it even when the audit found nothing, so the operator sees the audit ran.',
       '',
       block,
     ].join('\n')), brief.stdout);
-    assert.equal(block, verbQuestion(engine, sample.state, 'audit-approval', host));
+    assert.equal(block, asked.block);
   });
 
   test(`node-brief (${name}): a second brief of the same due gate prints the question again${host === 'copilot' ? ', writing a fresh record and retiring the note' : ''}`, t => {
@@ -1264,7 +1289,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const second = nodeBrief(due.state, 'review-approval', engine);
     assert.equal(second.code, 0, second.stderr);
     assert.equal(fromHeader(second.stdout).join('\n'), fromHeader(first.stdout).join('\n'));
-    assert.ok(second.stdout.split('\n').includes(QUESTION_LINE));
+    assert.ok(second.stdout.split('\n').includes(QUESTION_LINES[host]));
     if (host === 'copilot') {
       assert.equal(fs.readFileSync(record, 'utf8'), lastBlock(second.stdout), 'a fresh record');
       assert.equal(fs.existsSync(path.join(due.dir, '.ask.result.json')), false, 'the note is retired again');
@@ -1273,7 +1298,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
 
   test(`node-brief (${name}): a gate not yet due, a driven gate and a gate under drift keep the ask it line word for word, and write no question`, t => {
     const engine = engineOf(treeOf());
-    const call = host === 'copilot' ? '--ask' : '--json --picker=rich';
+    const call = ASK_FLAGS[host];
     /** The brief's lines after its `rules:` line: today's are a blank, the call, and the end. */
     const tail = text => {
       const lines = text.split('\n');
@@ -1321,8 +1346,8 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const brief = nodeBrief(unread.state, 'findings-approval', engine);
     assert.equal(brief.code, 0, brief.stderr);
     assert.equal(brief.stderr, `${UNBUILT}\n`);
-    assert.ok(brief.stdout.endsWith(`\n\nask it: gate-brief --state=${unread.state} --node=findings-approval ${host === 'copilot' ? '--ask' : '--json --picker=rich'}\n`), brief.stdout);
-    assert.ok(!brief.stdout.split('\n').includes(QUESTION_LINE));
+    assert.ok(brief.stdout.endsWith(`\n\nask it: gate-brief --state=${unread.state} --node=findings-approval ${ASK_FLAGS[host]}\n`), brief.stdout);
+    assert.ok(!brief.stdout.split('\n').includes(QUESTION_LINES[host]));
     assert.equal(fs.existsSync(path.join(unread.dir, '.ask.json')), false);
     assert.equal(fs.existsSync(path.join(unread.dir, 'display', 'next.json')), false);
   });
@@ -1330,6 +1355,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
   test(`node-brief (${name}): one constant switches each host back — the exported foldedAsk gives the ask it line word for word where the host's entry is false`, async t => {
     const lib = await import(pathToFileURL(path.join(treeOf(), 'skills', 'workflow-engine', 'scripts', 'lib', 'node-brief.mjs')).href);
     assert.deepEqual(lib.FOLDED_QUESTION, { claude: true, copilot: true });
+    assert.deepEqual(lib.QUESTION_LINE, QUESTION_LINES, 'Claude Code\'s line names the previews, and Copilot\'s type and required');
     const early = skipGuardRun(t, false);
     // Today's line, as a gate that is not yet due prints it.
     const askIt = nodeBrief(early.state, 'findings-approval', engineOf(treeOf())).stdout.split('\n').find(line => line.startsWith('ask it: '));
@@ -1337,6 +1363,8 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     assert.deepEqual(lib.foldedAsk({ ...args, folded: { ...lib.FOLDED_QUESTION, [host]: false } }), { lines: [askIt], block: null });
     assert.deepEqual(lib.foldedAsk({ ...args, question: null }), { lines: [askIt], block: null }, 'no question built');
     assert.deepEqual(lib.foldedAsk(args), { lines: foldedLines(early.state, 'findings-approval', host), block: '{\n  "q": 1\n}' });
+    assert.deepEqual(lib.foldedAsk({ ...args, answers: ['answer "Go on": record go-on'] }).lines, foldedLines(early.state, 'findings-approval', host, ['answer "Go on": record go-on']),
+      'what each answer means sits between the question line and ask again');
   });
 }
 
@@ -1348,9 +1376,9 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const brief = nodeBrief(ended.state, 'review-approval', engine);
     assert.equal(brief.code, 0, brief.stderr);
     const lines = brief.stdout.split('\n');
-    const call = host === 'copilot' ? '--ask' : '--json --picker=rich';
+    const call = ASK_FLAGS[host];
     assert.ok(lines.includes(`ask it: gate-brief --state=${ended.state} --node=review-approval ${call}`), brief.stdout);
-    assert.ok(!lines.includes(QUESTION_LINE));
+    assert.ok(!lines.includes(QUESTION_LINES[host]));
     assert.equal(fs.existsSync(path.join(ended.dir, '.ask.json')), false, 'no question record');
     assert.equal(fs.existsSync(path.join(ended.dir, 'display', 'next.json')), false, 'no panel');
   });

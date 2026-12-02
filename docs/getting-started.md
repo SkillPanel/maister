@@ -135,7 +135,7 @@ text.
   does, or an alternative's pros and cons. On Copilot CLI, which shows no previews, the detail is in
   the question.
 - **More details** writes the full context out and asks the same question again; it records
-  nothing. When every option slot is taken, type *details* instead.
+  nothing. When a question does not list it, type *details* instead.
 - **Independent questions come in pages of up to four**, such as assumptions to confirm or issues to
   decide.
 - **Design decisions come one area at a time**, each with every alternative, its pros and cons and

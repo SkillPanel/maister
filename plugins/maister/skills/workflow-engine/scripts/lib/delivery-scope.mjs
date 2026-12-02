@@ -22,6 +22,12 @@
  * Which nodes are held to it, and when a missing file is sanctioned, is
  * `heldScopePath`'s to say.
  *
+ * A member's `title` is optional: a file without one holds the shape, and one
+ * that carries it is held to a one-line string like any other. Its length is
+ * guidance and never a problem: `scopeNotes` gives a line for a title that
+ * runs long, which the closing write prints as a note beside a write that
+ * landed.
+ *
  * Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
@@ -38,7 +44,10 @@ export const DELIVERY_SCOPE_CODE = 'delivery-scope-invalid';
 /** The workspace manifest, under the project root. */
 const MANIFEST = ['.maister', 'umbrella.yml'];
 
-const MEMBER_FORM = '{name, statement, depends_on}';
+const MEMBER_FORM = '{name, title, statement, depends_on}';
+
+/** The length a title is written to. Guidance: a longer one is noted, never refused. */
+const TITLE_GUIDE = 60;
 const OUT_FORM = '{name, reason}';
 
 /**
@@ -86,6 +95,7 @@ export function scopeProblems({ file, projectRoot = null }) {
     }
     const name = lineOf(entry, 'name', at, 'the member\'s name', problems);
     const label = name === null ? at : `${at} (${name})`;
+    if (Object.hasOwn(entry, 'title')) lineOf(entry, 'title', label, 'the change\'s short name', problems);
     lineOf(entry, 'statement', label, 'the work in that member, in one line', problems);
     let needs = [];
     if (!Object.hasOwn(entry, 'depends_on')) {
@@ -145,6 +155,32 @@ export function scopeProblems({ file, projectRoot = null }) {
     }
   }
   return problems;
+}
+
+/**
+ * What to say about a scope that holds its shape, one line each: a member whose
+ * `title` runs past the length a title is written to. Never a problem, so a
+ * file that does not read, or an entry off the shape, gives no line here —
+ * `scopeProblems` has its say on those.
+ */
+export function scopeNotes({ file }) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  const { doc } = parseDefinition(text, file);
+  if (!isMap(doc) || !Array.isArray(doc.members)) return [];
+  const notes = [];
+  for (const [index, entry] of doc.members.entries()) {
+    if (!isMap(entry) || typeof entry.title !== 'string') continue;
+    const length = [...entry.title].length;
+    if (length <= TITLE_GUIDE) continue;
+    const at = typeof entry.name === 'string' && entry.name.trim() !== '' ? `members[${index}] (${entry.name})` : `members[${index}]`;
+    notes.push(`${at}.title runs to ${length} characters; a title names the change in about ${TITLE_GUIDE}, and statement holds the rest`);
+  }
+  return notes;
 }
 
 /** The problem lines joined into one refusal message, each line opening with the code. */

@@ -42,14 +42,21 @@ export const FORMATS = ['html', 'ascii', 'scope'];
 export const FIDELITIES = ['sketch', 'prototype'];
 
 /** Why a version holds less than the note asked for. A closed set: the manifest's `degraded` names only these. */
-export const DEGRADED_REASONS = ['no-node', 'render-touches-dom', 'render-failed', 'grounding-unavailable', 'incomplete'];
+export const DEGRADED_REASONS = ['no-node', 'render-touches-dom', 'render-failed', 'grounding-unavailable', 'incomplete', 'reference-missing'];
 
-/** What a grounding source is. */
-export const SOURCE_KINDS = ['theme', 'tokens', 'lockfile', 'shell', 'i18n'];
+/**
+ * What a grounding source is. A `screen` source backs one or more of the
+ * pack's reference pages, which name it; every other kind backs the pack as a
+ * whole.
+ */
+export const SOURCE_KINDS = ['theme', 'tokens', 'lockfile', 'shell', 'i18n', 'screen'];
 
 /** A version id, and a screen slug, as patterns (strings, so the declarations stay plain data). */
 export const VERSION_PATTERN = '^v\\d{3,}$';
 export const SLUG_PATTERN = '^[a-z0-9]+(-[a-z0-9]+)*$';
+
+/** The width, in CSS pixels, a screen's phone version is drawn at and framed to. */
+export const PHONE_WIDTH = 390;
 
 const text = { type: 'string', required: true };
 const optionalText = { type: 'string', required: false };
@@ -157,6 +164,7 @@ export const LAYOUT = {
       prototype: 'versions/<version>/prototype.html',
       mockups_json: 'versions/<version>/.mockups.json',
       scope: 'versions/<version>/scope.md',
+      base: 'versions/<version>/base/<reference>.html',
     },
     transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
   },
@@ -192,13 +200,23 @@ export const VERSIONS_INDEX_KEYS = {
   bookmarked: optionalText,
 };
 
-/** One screen of a version's manifest. */
+/**
+ * One screen of a version's manifest. `existing` names the product's screen it
+ * changes, and `base` the grounding pack's reference it was built from, whose
+ * page the version keeps at `base/<base>.html`; a screen with `existing` and
+ * no `base` was drawn without the current screen. `phone` names the screen's
+ * phone version: the slug of another screen of the same version, drawn at
+ * `PHONE_WIDTH`. A screen without it has no phone design.
+ */
 const MANIFEST_SCREEN = {
   slug: text,
   title: text,
   changed: flag,
   live: optionalText,
   behaviour: strings(false),
+  existing: optionalText,
+  base: optionalText,
+  phone: optionalText,
 };
 
 /** One section of a written version: its slug, its heading, how many items it holds and how many carry each mark. */
@@ -251,12 +269,28 @@ const GROUNDING_SOURCE = {
   version: optionalText,
 };
 
-/** `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex. */
+/**
+ * One reference page of the pack, `reference/<slug>.html`: the existing screen
+ * it pictures, by the name the product shows, and the source files that
+ * produce that screen, each one of the recorded `sources`.
+ */
+const GROUNDING_REFERENCE = {
+  slug: text,
+  title: text,
+  sources: strings(true),
+};
+
+/**
+ * `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex.
+ * `references` is written by every seal; a pack sealed before the key existed
+ * has none, which reads as no reference recorded.
+ */
 export const GROUNDING_KEYS = {
   schema_version: { type: 'integer', required: true },
   built: text,
   sources: { type: 'array', required: true, items: { type: 'object', keys: GROUNDING_SOURCE } },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text, hash: text } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
   digest: text,
 };
 
@@ -264,10 +298,18 @@ export const GROUNDING_KEYS = {
 // tool, a script reads and deletes them, and no reader outside the skill sees
 // them. They are declared here so the scripts check them against one shape.
 
-/** One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh. */
+/**
+ * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
+ * A screen that changes a screen the product has names it in `existing` and
+ * the reference it started from in `base`; a new screen carries neither. A
+ * screen with a phone version names that screen's slug in `phone`.
+ */
 const TURN_SCREEN = {
   slug: optionalText,
   title: text,
+  existing: optionalText,
+  base: optionalText,
+  phone: optionalText,
   html: optionalText,
   css: optionalText,
   annotations: { type: 'array', required: false },
@@ -315,7 +357,11 @@ export const FRAMES_FILE = {
   },
 };
 
-/** `<pack>/.sources.json`, read by `ground-seal`: what to hash. */
+/**
+ * `<pack>/.sources.json`, read by `ground-seal`: what to hash, and which
+ * reference page each screen's sources back. A reference's source that
+ * `sources` does not list is hashed as a `screen` source.
+ */
 export const SOURCES_FILE = {
   sources: {
     type: 'array',
@@ -323,7 +369,11 @@ export const SOURCES_FILE = {
     items: { type: 'object', keys: { path: text, kind: { type: 'string', required: true, values: SOURCE_KINDS }, package: optionalText } },
   },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
 };
+
+/** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
+export const REFERENCE_FILE = GROUNDING_REFERENCE;
 
 /**
  * Where `value` departs from `declaration`: a key the declaration does not

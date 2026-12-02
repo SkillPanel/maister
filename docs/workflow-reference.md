@@ -32,6 +32,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 | `user_docs` | string | no |  |
 | `sequential` | bool | no | `false` |
 | `publish` | bool | no | `false` |
+| `part` | string | no |  |
 
 ### Steps and checkpoints
 
@@ -94,7 +95,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 
-**`planning-approval-publish`** asks: "Implementation plan complete. Continue to implementation, then push the branch and open a pull request?"
+**`planning-approval-publish`** asks: "Plan ready. Build it and push the branch?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it and push ${inputs.part}'s branch?"
 
 - `continue-to-implementation`: continue; grants `push`, `pr-create`
 - `revise-plan`: revise: sends the run back to `planning`
@@ -109,6 +110,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 
 - `continue-past-verification`: continue; sets `browser_tests_enabled: false`
 - `continue-to-browser-checks`: continue; sets `browser_tests_enabled: true`
+- `fix-findings`: revise: sends the run back to `verification`
 - `stop-development`: stop: ends the run
 
 **`e2e-approval`** asks: "E2E verification complete. Continue?"
@@ -139,9 +141,20 @@ Artifact paths are relative to the run's task directory.
 | `tdd-green` | `green_gate`: `implementation/tdd-green-gate.md` |  |
 | `verification-options` |  | `user_docs_enabled` (bool) |
 | `verification` | `report`: `verification/implementation-verification.md` |  |
-| `e2e-verification` | `e2e`: `verification/e2e-verification-report.md`<br>`fidelity`: `verification/visual-fidelity.md` |  |
+| `e2e-verification` | `e2e`: `verification/e2e-verification-report.md`<br>`fidelity`: `verification/visual-fidelity.md`<br>`screenshots`: `verification/screenshots` |  |
 | `user-docs` | `guide`: `documentation/user-guide.md` |  |
 | `finalization` | `explainer`: `verification/change-explainer.html` |  |
+
+### What a run hands back
+
+What a parent run, or a workflow that starts this one, can read once it ends.
+
+| Output | Kind | From |
+|---|---|---|
+| `work_log` | artifact | `implementation.artifacts.work_log` |
+| `verification_report` | artifact | `verification.artifacts.report` |
+| `e2e_report` | artifact | `e2e-verification.artifacts.e2e` |
+| `screenshots` | artifact | `e2e-verification.artifacts.screenshots` |
 
 ## research
 
@@ -309,6 +322,15 @@ Artifact paths are relative to the run's task directory.
 | `verification` | `report`: `verification/implementation-verification.md` |  |
 | `finalization` | `explainer`: `verification/performance-explainer.html` |  |
 
+### What a run hands back
+
+What a parent run, or a workflow that starts this one, can read once it ends.
+
+| Output | Kind | From |
+|---|---|---|
+| `work_log` | artifact | `implementation.artifacts.work_log` |
+| `verification_report` | artifact | `verification.artifacts.report` |
+
 ## migration
 
 Moves code from one technology, platform or architecture pattern to another: it analyses the current state, plans an incremental migration with a rollback path, implements it and verifies compatibility. Use it for a framework or library upgrade, a platform change, a data or schema migration, or a move to a new architectural pattern.
@@ -393,6 +415,15 @@ Artifact paths are relative to the run's task directory.
 | `execution` | `work_log`: `implementation/work-log.md` |  |
 | `verification` | `compatibility`: `verification/compatibility-test-results.md`<br>`report`: `verification/implementation-verification.md` | `issues_to_resolve` (bool) |
 | `documentation` | `guide`: `documentation/migration-guide.md` |  |
+
+### What a run hands back
+
+What a parent run, or a workflow that starts this one, can read once it ends.
+
+| Output | Kind | From |
+|---|---|---|
+| `work_log` | artifact | `execution.artifacts.work_log` |
+| `verification_report` | artifact | `verification.artifacts.report` |
 
 ## product-design
 

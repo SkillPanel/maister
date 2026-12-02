@@ -11,6 +11,10 @@ once, and write `decision.md`. No engine run, no state file, no phases.
 
 ## Rules
 
+- **Ask only choices.** A decision area is a choice by the fact-or-choice test (the workflow
+  engine's `references/in-node-questions.md`, *A fact is what no answer would change*): a point
+  the code, the docs or a decision already taken settles goes under what is known, with its
+  source, and never into the question set.
 - **Never block on a gap.** A point you cannot settle from the question, the code or the docs
   becomes an "unknown, to check" line in the decision. Do not stop to ask about it.
 - **Say when it's too small.** When the question needs research first (evidence you cannot read
@@ -71,7 +75,10 @@ one sketch turn in this session — never through the workflow, and with no run 
 screen per option, so the options can be compared side by side in one gallery — not a design pass.
 Pass `task_path` the task directory (step 6), `output_subdir: mockups`, `fidelity: sketch`,
 `emit_index_rows: false`, `format` from `.maister/config.yml`'s `mockup_format` (default `html`; `mockup_format` takes `html` or `ascii`, any other value is `html`, and quick design passes the replaced value to the turn's `notes`),
-`scope` the options' slugs, and as `brief` the options and what each one changes on screen. No
+`scope` the options' slugs, and as `brief` the options and what each one changes on screen. When an
+option changes a screen the product already has, pass `existing` too, as the mockup-studio skill's
+*Turn inputs* says: that screen's name with the options that change it, so each is drawn from the
+current screen. No
 `record`: quick-design keeps no run record. Each option is one screen, its slug the option's slug
 (its name in kebab case) and its title the option's name, with the area added when two areas share
 an option name. The turn grounds itself as the mockup-studio skill's step 2 says: when the

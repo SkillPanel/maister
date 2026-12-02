@@ -18,6 +18,11 @@
  * `sandbox` with scripts off), never the studio page with its title bar, tabs
  * and notes around it.
  *
+ * A phone screen is one another screen of the version names as its `phone`.
+ * Its page holds the container to `PHONE_WIDTH`, centred, and its gallery card
+ * frames it at that width and carries a mark; every other screen is drawn at
+ * the app's own width.
+ *
  * A written version's page is its `scope.md` rendered: self-contained like the
  * gallery and on its base styles, with no script, every text escaped and no
  * markdown formatting read. Each section is anchored by its slug; marked items
@@ -27,7 +32,12 @@
  * Pure: no I/O. Zero dependencies, Node >= 20.
  */
 
-const PLACEHOLDER = /\{\{(TITLE|NAV|CONTENT|ANNOTATIONS)\}\}/g;
+import { PHONE_WIDTH } from './shapes.mjs';
+
+const PLACEHOLDER = /\{\{(TITLE|BODY|NAV|CONTENT|ANNOTATIONS)\}\}/g;
+
+/** The slugs of the version's phone screens: those another screen names as its `phone`. */
+const phoneSlugs = screens => new Set(screens.map(screen => screen.phone).filter(Boolean));
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -52,10 +62,15 @@ function nav(screens, current) {
   return `<nav class="screen-nav"><div class="nav-screens">${links.join('')}</div></nav>`;
 }
 
-/** One screen's page. `screens` is the version's `[{slug, title}]`, for the navigation. */
+/**
+ * One screen's page. `screens` is the version's `[{slug, title, phone?}]`, for
+ * the navigation and to tell a phone screen, whose `<body>` carries the class
+ * the template holds the container to a phone's width by.
+ */
 export function renderPage(template, screen, screens) {
   const values = {
     TITLE: escapeHtml(screen.title),
+    BODY: phoneSlugs(screens).has(screen.slug) ? ' class="phone"' : '',
     NAV: nav(screens, screen.slug),
     CONTENT: `<style>${screen.css ?? ''}</style>\n<div id="mockup-content">${screen.html ?? ''}</div>`,
     ANNOTATIONS: scriptJson(screen.annotations ?? []),
@@ -75,8 +90,13 @@ header a { color: #0066cc; font-size: 0.85rem; }
 .card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
 .card-title { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 600; font-size: 0.9rem; border-bottom: 1px solid #eee; background: #fafafa; }
 .changed { font-size: 0.75rem; font-weight: 600; color: #fff; background: #2563eb; border-radius: 3px; padding: 0.1rem 0.4rem; }
+.unbased { font-size: 0.75rem; font-weight: 600; color: #7c2d12; background: #ffedd5; border-radius: 3px; padding: 0.1rem 0.4rem; }
+.marks { display: flex; gap: 0.35rem; align-items: flex-start; flex-shrink: 0; }
 .preview { height: 230px; overflow: hidden; background: #fff; }
 .preview iframe { width: 1280px; height: 820px; border: 0; transform: scale(0.27); transform-origin: top left; pointer-events: none; }
+.preview.phone { background: #f5f5f5; }
+.preview.phone iframe { width: ${PHONE_WIDTH}px; height: 844px; margin-left: calc(50% - ${Math.round(PHONE_WIDTH * 0.27 / 2)}px); background: #fff; }
+.phone-mark { font-size: 0.75rem; font-weight: 600; color: #3730a3; background: #e0e7ff; border-radius: 3px; padding: 0.1rem 0.4rem; }
 `;
 
 /** The screen's own document, as a card's private frame shows it: no studio chrome, no annotations. */
@@ -84,14 +104,31 @@ function bareScreen(screen) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}${screen.css ?? ''}</style></head><body>${screen.html ?? ''}</body></html>`;
 }
 
-/** The version's gallery, `versions/<version>/index.html`. */
-export function renderGallery({ version, note, parent, screens }) {
+/** The marks beside a card's title: a phone screen, a changed screen, and one that changes an existing screen it was not drawn from. */
+function marks(screen, phone) {
+  const found = [
+    phone ? '<span class="phone-mark">Phone</span>' : '',
+    screen.existing && !screen.base ? '<span class="unbased">Not from the current screen</span>' : '',
+    screen.changed ? '<span class="changed">Changed</span>' : '',
+  ].filter(Boolean);
+  return found.length > 1 ? `<span class="marks">${found.join('')}</span>` : found.join('');
+}
+
+/**
+ * The version's gallery, `versions/<version>/index.html`. `bases` are the
+ * references the version keeps a copy of, `[{base, name}]`: the header links
+ * each one, so a screen is read beside the screen it changes. A phone screen
+ * is a card of its own, in the version's order, framed at a phone's width.
+ */
+export function renderGallery({ version, note, parent, screens, bases = [] }) {
   const changedCount = screens.filter(screen => screen.changed).length;
   const parentLink = parent ? `<a href="../${parent}/index.html">Previous version: ${escapeHtml(parent)}</a>` : '';
+  const current = bases.map(each => `<a href="base/${each.base}.html">${escapeHtml(each.name)}</a>`).join(', ');
+  const phones = phoneSlugs(screens);
   const cards = screens.map(screen => [
     `<a class="card" href="${screen.slug}.html">`,
-    `<div class="card-title"><span>${escapeHtml(screen.title)}</span>${screen.changed ? '<span class="changed">Changed</span>' : ''}</div>`,
-    `<div class="preview"><iframe srcdoc="${escapeHtml(bareScreen(screen))}" sandbox="" loading="lazy" tabindex="-1" title="${escapeHtml(screen.title)}"></iframe></div>`,
+    `<div class="card-title"><span>${escapeHtml(screen.title)}</span>${marks(screen, phones.has(screen.slug))}</div>`,
+    `<div class="preview${phones.has(screen.slug) ? ' phone' : ''}"><iframe srcdoc="${escapeHtml(bareScreen(screen))}" sandbox="" loading="lazy" tabindex="-1" title="${escapeHtml(screen.title)}"></iframe></div>`,
     '</a>',
   ].join(''));
   return [
@@ -108,6 +145,7 @@ export function renderGallery({ version, note, parent, screens }) {
     `<h1>Mockups ${escapeHtml(version)} — ${changedCount} of ${screens.length} screens changed</h1>`,
     note ? `<p>${escapeHtml(note)}</p>` : '',
     parentLink ? `<p>${parentLink}</p>` : '',
+    current ? `<p>Current screens: ${current}</p>` : '',
     '</header>',
     `<main class="grid">${cards.join('\n')}</main>`,
     '</body>',

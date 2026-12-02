@@ -202,6 +202,39 @@ test('a reset node written again keeps its attempt an integer', t => {
   assert.equal(readState(run).workflow.nodes.draft.attempt, 2);
 });
 
+// A step may record more on its entry than the keys the engine names: a list
+// of sentences, a map holding one. The one-line reader hands such a collection
+// back as its text, and every later write of the entry spells it as it stood.
+const SENTENCES = {
+  trade_offs: ['The intro repeats the title', 'Two figures, not three'],
+  context: { why: 'The reviewer asked for it', pages: 3 },
+};
+const SENTENCES_ON_THE_LINE = ', trade_offs: ["The intro repeats the title", "Two figures, not three"], context: {why: "The reviewer asked for it", pages: 3}}';
+
+test('a node whose entry holds quoted sentences is written again, reset by a revise and run a second time', t => {
+  const run = atGate(t);
+  write(run, { nodes: { draft: SENTENCES } });
+  assert.ok(nodeLine(run, 'draft').endsWith(SENTENCES_ON_THE_LINE), nodeLine(run, 'draft'));
+
+  // An ordinary write of the same entry, which re-serialises the line.
+  const again = verb(['write-state', `--state=${run.state}`], { nodes: { draft: { status: 'completed' } } });
+  assert.equal(again.code, 0, again.stderr);
+  assert.ok(nodeLine(run, 'draft').endsWith(SENTENCES_ON_THE_LINE));
+
+  const result = revise(run);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^revised: review-approval reruns=draft revision=1\/10 reset=draft,figures,review,review-approval$/m);
+  const reset = readState(run).workflow.nodes.draft;
+  assert.deepEqual([reset.status, reset.attempt, reset.trade_offs, reset.context], ['pending', 2, SENTENCES.trade_offs, SENTENCES.context]);
+  assert.ok(nodeLine(run, 'draft').endsWith(SENTENCES_ON_THE_LINE), 'the reset moves nothing else on the line');
+
+  // The second attempt: started, then closed with one sentence changed.
+  write(run, { nodes: { draft: { status: 'running' } } });
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: true }, trade_offs: ['The intro is one line now'] } } });
+  const closed = readState(run).workflow.nodes.draft;
+  assert.deepEqual([closed.status, closed.trade_offs, closed.context], ['completed', ['The intro is one line now'], SENTENCES.context]);
+});
+
 test('a second revise counts on from the first, and its attempt stays an integer too', t => {
   const run = atGate(t);
   revise(run);

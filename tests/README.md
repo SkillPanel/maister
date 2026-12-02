@@ -20,6 +20,8 @@ control characters through `write-state`, and reads them back with the engine's 
   a directory artifact, a three-option gate and the artifacts of a sub-run.
   `finding-review.yml` has a `review` node whose prose declares `review-findings`, read by
   `finding-decisions.test.mjs`, and a gate whose two continues each set two values.
+  `head-gate.yml` opens on a gate that needs no step, the checkpoint a driven session composes its
+  request for; `gate-request-effect.test.mjs` sends that request and reads each option's effect.
 - `fixtures/custom-workflow/` — a workflow no built-in is named after, as a user authors it into their
   project's `.maister/workflows/`: `release-audit.yml` (a fan-out, a guard, a gate of its own, a sub-run,
   a file and a directory artifact, an `on: failure` node), its child `audit-child.yml`, and
@@ -43,7 +45,8 @@ control characters through `write-state`, and reads them back with the engine's 
   drawn — which `product-design.test.mjs` replays onto the shipped `product-design.yml` beside partial
   runs it walks to each of that workflow's gates. It carries no phase-summary mirror: each step's values sit
   on its `node_summaries` entry. Its `outputs/delivery-scope.yml` is kept whole: it is the
-  single-repository scope, read beside `fixtures/delivery-scope/workspace.yml`, a workspace's.
+  single-repository scope, written without a member title, read beside
+  `fixtures/delivery-scope/workspace.yml`, a workspace's, whose members carry one.
   `delivery-scope.test.mjs` checks both against the engine's scope check, with
   `fixtures/delivery-scope/umbrella.yml` as the workspace manifest and `map-form.yml` as the
   lists-written-as-maps shape the check refuses.

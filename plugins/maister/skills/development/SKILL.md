@@ -16,7 +16,8 @@ This workflow runs on the workflow engine, which interprets its definition,
 
 **Hand the run over before Initialization.** Invoke the `maister:workflow-engine` skill with the
 Skill tool, naming the workflow `builtin:development` and passing the task description, the resume
-target and the invocation's flags. The description goes last, word for word as the person typed
+target and the invocation's flags. The description is also the definition's required `task_description`
+input, sent under the run's inputs in the same words. The description goes last, word for word as the person typed
 it, on the lines after a `task:` line: every line break, quote and backslash kept, never joined
 onto one line, reworded or put in quotes. The engine owns the run from there: it probes for Node 20,
 which this workflow requires, freezes the graph, runs the nodes and asks every gate.
@@ -31,7 +32,9 @@ before the next call, check that you did (engine Step 4).
   are `browser_tests: yes` and `browser_tests: no`; `--user-docs` and `--no-user-docs` are
   `user_docs: yes` and `user_docs: no`; `--sequential` is `sequential: true`; `--publish` is
   `publish: true`, which makes the plan checkpoint the one whose continue also pushes the branch
-  and opens a pull request when the run finishes. A flag that was not
+  and opens a pull request when the run finishes; `--part=NAME` is `part`, the name of the part
+  this run builds when it is one part of a larger delivery, which that checkpoint's question
+  then names. A flag that was not
   passed supplies no input, and the step that owns the choice asks it. The browser checks are
   decided at the gate before them, which is always asked, so `browser_tests` sets which continue
   that gate recommends rather than skipping a question. Every specification is audited before

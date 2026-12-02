@@ -189,6 +189,9 @@ function isolated(env) {
   delete childEnv.CLAUDE_PID;
   // The freeze reads the subagent depth from it; a test that wants one names its own.
   delete childEnv.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH;
+  // A suite run from a session that was handed a ladder would freeze it into
+  // every scratch run; a test that wants one names its own.
+  delete childEnv.MAISTER_SUBAGENTS;
   return Object.assign(childEnv, env);
 }
 
@@ -243,6 +246,58 @@ export function scratchPlugin(t, { policy } = {}) {
   const { root, engine } = copyPlugin(policy);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return engine;
+}
+
+/** The time the stand-in request writer stamps on the pending marker. */
+const STAND_IN_SINCE = '2026-01-05T09:00:00Z';
+
+/**
+ * A request writer for an edition that ships none: it writes the document it
+ * is handed as JSON and sets the pending marker through the state writer, so
+ * what lands in the request file is what the verb handed its writer.
+ */
+const STAND_IN_WRITER = `import fs from 'node:fs';
+import path from 'node:path';
+import { writeState, pendingMarker } from './state.mjs';
+import { parse } from './state-read.mjs';
+
+export function gateRequest({ state, request }) {
+  const gates = path.join(path.dirname(path.resolve(state)), 'gates');
+  fs.mkdirSync(gates, { recursive: true });
+  fs.writeFileSync(path.join(gates, request.node + '.request.yml'), JSON.stringify(request, null, 2) + '\\n');
+  fs.writeFileSync(path.join(gates, 'index.yml'), 'gates: [' + request.node + ']\\n');
+  const doc = parse(fs.readFileSync(state, 'utf8'));
+  const marker = writeState({ state, patch: {
+    orchestrator: { gate_pending: pendingMarker({ node: request.node, since: '${STAND_IN_SINCE}', doc, session: null }) },
+    nodes: { [request.node]: { status: 'suspended' } },
+  } });
+  if (!marker.ok) return { ok: false, changed: [], errors: marker.errors };
+  return { ok: true, changed: ['gates/' + request.node + '.request.yml', 'gates/index.yml', 'orchestrator-state.yml'], errors: [] };
+}
+`;
+
+/**
+ * A scratch plugin whose engine can suspend a driven run: the request writer
+ * the plugin carries, else the stand-in. Returns the copy's `workflow.mjs`.
+ */
+export function suspendingEngine(t, options = {}) {
+  const engine = scratchPlugin(t, options);
+  const module = path.join(path.dirname(engine), 'lib/gate.mjs');
+  if (!fs.existsSync(module)) fs.writeFileSync(module, STAND_IN_WRITER);
+  return engine;
+}
+
+/**
+ * The request `gate-request` left for `node`, as plain objects: the stand-in
+ * writes it as JSON, an edition's own writer as the state reader's YAML.
+ */
+export function landedRequest(run, node) {
+  const text = fs.readFileSync(path.join(run.dir, 'gates', `${node}.request.yml`), 'utf8');
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(JSON.stringify(parse(text)));
+  }
 }
 
 /** The scratch copies `sharedPlugin` made in this file, by policy key. */

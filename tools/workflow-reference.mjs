@@ -138,7 +138,9 @@ function section(name, doc, graph) {
   if (gates.length) {
     lines.push('### Checkpoint answers', '');
     for (const gate of gates) {
-      lines.push(`**${code(gate.id)}** asks: ${gate.ask ? `"${clean(gate.ask)}"` : '(no question text)'}`, '');
+      const partAsk = doc.display?.part_asks?.[gate.id];
+      const asPart = typeof partAsk === 'string' ? `; of a run given a ${code('part')}: "${clean(partAsk)}"` : '';
+      lines.push(`**${code(gate.id)}** asks: ${gate.ask ? `"${clean(gate.ask)}"` : '(no question text)'}${asPart}`, '');
       for (const [option, spec] of Object.entries(gate.options ?? {})) {
         lines.push(`- ${code(option)}: ${effect(spec)}`);
       }

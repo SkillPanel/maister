@@ -51,6 +51,8 @@ copilot plugin install maister@maister-plugins
 
 Commands are typed the same way as on Claude Code: `/maister:init`, `/maister:development`. [Maister on GitHub Copilot CLI](docs/copilot.md) covers the rest, including the one-time reinstall if you used the earlier `maister-copilot` plugin.
 
+Copilot asks before the workflow engine's `node` commands; [Approving the engine's commands](docs/copilot.md#approving-the-engines-commands) shows how to keep a run flowing.
+
 </details>
 
 ## What a run looks like

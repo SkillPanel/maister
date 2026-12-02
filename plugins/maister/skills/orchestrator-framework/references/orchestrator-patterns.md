@@ -41,18 +41,20 @@ Workflow artifacts accumulate deep detail for subagent context — but the human
 - [decision] — [one-line rationale]
 
 ## Open Questions / Risks
-- [question or risk the user should know about] → [what would change, when there is a fix to offer]
+- [what could go wrong and for whom, in one plain sentence; the technical detail after it] → [what would change, when there is a fix to offer]
 ```
 
 **Rules**:
 - TL;DR is hard-capped at 5 lines. It states conclusions, not process ("Auth via middleware on 3 routes; no schema changes" — not "This document analyzes..."), in the user's words rather than state keys or internal flags.
 - List Key Decisions and Open Questions / Risks most important first, each led by a short sentence that stands on its own: a gate question shows only the first three of each, by that sentence alone.
 - These lines reach the user at a gate, so they follow the workflow engine's *Speaking to the user*.
+- A risk's lead sentence says what could go wrong and for whom, and its technical detail comes after: the workflow engine's `references/node-summaries.md` § *In the reader's words* holds the rule.
 - A risk or open question that waits on a choice is written to the person reading the gate — "you have not yet chosen between…", "confirm at this checkpoint" — and never names a role (owner, lead, operator, reviewer) as the one who decides: who is asked is decided outside the run, so a named role can send the reader to someone else.
-- Write a risk the user could act on as `<risk> → <what would change>`: it is lifted as an `open` risk whose `change` is the part after the arrow, and a revise at the gate offers that change. A trade-off already accepted or a follow-up outside this run says so in its text, so it is lifted with that tag instead.
+- Write a risk the user could act on as `<risk> → <what would change>`: it is lifted as an `open` risk whose `change` is the part after the arrow, and a revise at the gate offers that change. A trade-off already accepted or a follow-up outside this run says so in its text, so it is lifted with that tag instead. So does a point a later step of the same run settles: after the arrow, say which step and what it does (`→ the specification validates the limit`), and it is lifted as handled later, asking nothing of the reader now.
 - Omit `Key Decisions` / `Open Questions / Risks` sections entirely when empty — never write "None".
 - Full detail follows below the block, unchanged. The block is a lens, not a replacement.
 - A reviewer's own grading notes (why it rated a finding medium) belong in the body, not in Key Decisions.
+- Key Decisions holds only what the writer settled, each with what settles it as its rationale: a file, a project standard, a document, an earlier answer. A recommendation or a conclusion goes in the TL;DR and the body, and a choice that waits on a person under Open Questions / Risks: the block is lifted as decisions of the run, so a recommendation written there would read as decided.
 - Applies to every artifact-writing subagent and skill. Orchestrators MUST include the contract in every artifact-writing prompt (the `summary contract:` line of `run-context`).
 - The step that ran the writer lifts the block into its `node_summaries` entry as the workflow engine's `references/node-summaries.md` says. What each risk tag means is its § *What a risk is*, and each decision's `by` its § *Who settled a decision*.
 

@@ -24,7 +24,11 @@ index refresh to `docs-operator`. Never write implementation code, run a group's
 the plan's steps yourself: a group nobody implemented is a group that did not happen. **Every
 agent call you make carries the `model` and `effort` a `dispatch-model` line for that agent
 printed just before it** — the implementers and the suite runner alike, never a model copied
-from another call or an effort left out.
+from another call or an effort left out. **You start no process, and stop none of your agents':**
+each stops what it started before it returns
+(`<plugin root>/skills/orchestrator-framework/references/started-processes.md`), and one a
+group or the suite runner names as not stopped goes under the closing entry's Known open
+problems, with its pid and port.
 
 The same procedure runs in the main session when a run keeps its waves there (the hand-off's
 inline path, § *In the main session* below), so it is written once, here.
@@ -183,7 +187,11 @@ Without waiting for its siblings:
 -->
   Members back together are
   recorded together: one call with `--groups=<id>,<id>` and one `## Group <id>` part each. A
-  `warning: plan-sync-missed` is already in the work log; add nothing.
+  `warning: plan-sync-missed` is already in the work log; add nothing. The verb also reads each
+  group's report at its recorded output for the table of the standards it applied and records
+  them in the run's state, so you copy no list anywhere: a `warning:` line about that table
+  (`standards-…`, `standard-…`) is the record's own note, never a reason to send the group back
+  or to edit its report.
 
 A member that returns failed waits until the whole wave is back. Never cancel a sibling: a peer
 may still produce valid work.
@@ -302,7 +310,7 @@ and the requirements: tests first (N.1), then the steps, then this group's tests
 standard applied by source; report each failure with its root cause; **never mark checkboxes**.
 
 The implementer returns its *Group N Execution Report*: status (SUCCESS, PARTIAL, FAILED), the
-steps completed, the standards applied by source, visual compliance per reference when it had
+steps completed, the standards applied as a table of file and rule, visual compliance per reference when it had
 any, the test command and result, the files modified, Docs Changed, Standard Candidates, notes.
 
 ## Work-log entries

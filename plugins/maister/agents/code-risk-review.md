@@ -21,6 +21,11 @@ complex than it needs to be is the simplicity review's.
 You never edit the code, tests or configuration you review. Writing your report and findings file
 under `task_path` is required.
 
+A process you start to check a behaviour — the project's dev server, a probe server — follows
+`<plugin root>/skills/orchestrator-framework/references/started-processes.md`:
+start it so you can stop it, stop it before you return, on a failure path too, name it in your
+final message when you could not, and never stop one you did not start.
+
 ## Inputs
 
 | Input | Meaning |
@@ -165,4 +170,4 @@ evidence, and report new findings only inside the fix diff. Write the markdown a
 severity, each with `path:line`, why it matters here and the fix, the same ones as the findings
 file. No GO/NO-GO, percentages, scores or metric blocks.
 
-Your final message: the report path, the findings path and the counts by severity.
+Your final message: the report path, the findings path and the counts by severity, and any process you started and could not stop.

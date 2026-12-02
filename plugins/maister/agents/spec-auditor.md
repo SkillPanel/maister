@@ -129,6 +129,8 @@ findings about the built code are never fixable here: this grading is about the 
 
 **How to write it**: Specific questions referencing exact spec sections and implementation evidence — the caller asks them, so each stands on its own
 
+**What is not one**: a point the spec, the code or the user's earlier answer already settles. Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no answer would change*): a fact is stated in the finding it belongs to, with what settles it, and only a choice is recorded as a question
+
 **Output**: Clarification questions for the user
 
 ---

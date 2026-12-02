@@ -144,6 +144,8 @@ Examine git history, file system, and dependency versions to classify project ma
 
 Report every signal below, found or not, from file presence and manifests. Signals describe the repository as a whole, and the caller decides which standards follow from them. React Native, Expo and Flutter apps are native mobile, never web UI.
 
+Report the signals and stop there: the caller runs the standards group resolver with them, so the analysis needs no run of it. If you do run the resolver, or any other plugin script that prints JSON, read its JSON output as printed, whole — never through `head`, grep, `Select-String` or another filter, which differ by shell.
+
 | Signal | Found when (examples) |
 |---|---|
 | `web-ui` | react-dom, Next, Nuxt, Angular, Vue, Svelte, or Vite with an `index.html`. Never from React Native, Expo or `react-native-web`, which an Expo template carries beside react-dom |

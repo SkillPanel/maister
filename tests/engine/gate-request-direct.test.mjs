@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, delegating, freeze, maskRoot, run as runScript, scratch, scratchPlugin, sibling, verb, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, delegating, freeze, maskRoot, run as runScript, scratch, sibling, suspendingEngine, verb, write as writeState } from '../helpers.mjs';
 
 // `gate-request --node` builds the driven request itself, as `gate-brief
 // --request` prints it, and writes it in the same call, so the request never
@@ -22,35 +22,6 @@ import { ENGINE_DIR, FIXTURES, delegating, freeze, maskRoot, run as runScript, s
 const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
 const DISPATCH = { kind: 'dispatch', cwd: '/work' };
 const COCKPIT = { kind: 'cockpit', cwd: '/work', features: ['question-sets'] };
-const SINCE = '2026-01-05T09:00:00Z';
-
-const STAND_IN = `import fs from 'node:fs';
-import path from 'node:path';
-import { writeState, pendingMarker } from './state.mjs';
-import { parse } from './state-read.mjs';
-
-export function gateRequest({ state, request }) {
-  const gates = path.join(path.dirname(path.resolve(state)), 'gates');
-  fs.mkdirSync(gates, { recursive: true });
-  fs.writeFileSync(path.join(gates, request.node + '.request.yml'), JSON.stringify(request, null, 2) + '\\n');
-  fs.writeFileSync(path.join(gates, 'index.yml'), 'gates: [' + request.node + ']\\n');
-  const doc = parse(fs.readFileSync(state, 'utf8'));
-  const marker = writeState({ state, patch: {
-    orchestrator: { gate_pending: pendingMarker({ node: request.node, since: '${SINCE}', doc, session: null }) },
-    nodes: { [request.node]: { status: 'suspended' } },
-  } });
-  if (!marker.ok) return { ok: false, changed: [], errors: marker.errors };
-  return { ok: true, changed: ['gates/' + request.node + '.request.yml', 'gates/index.yml', 'orchestrator-state.yml'], errors: [] };
-}
-`;
-
-/** A scratch plugin whose engine can suspend: its own request writer, else the stand-in. */
-function suspendingEngine(t) {
-  const engine = scratchPlugin(t);
-  const module = path.join(path.dirname(engine), 'lib/gate.mjs');
-  if (!fs.existsSync(module)) fs.writeFileSync(module, STAND_IN);
-  return engine;
-}
 
 const write = (run, patch) => writeState(run, delegating(patch));
 

@@ -37,9 +37,9 @@ const stepOf = (run, extra) => {
 };
 const record = (run, result) => verb(['runner-result', `--state=${run.state}`, `--node=${NODE}`], result);
 
-/** What the runner writes at a cycle's entry. */
-const cycleEntry = (run, cycle, { node = NODE, attempt = 1 } = {}) => write(run, {
-  verification_context: { cycle, snapshot: `tree-${cycle}`, node, attempt, last_status: null, issues_found: [] },
+/** What the runner writes at a cycle's entry; the write records the attempt its node is on. */
+const cycleEntry = (run, cycle, { node = NODE } = {}) => write(run, {
+  verification_context: { cycle, snapshot: `tree-${cycle}`, node, last_status: null, issues_found: [] },
 });
 
 /** A findings list as the runner writes it for a decision. */
@@ -248,7 +248,14 @@ test('a migration-style hand-over: another node\'s cycle is continued, not resta
 
 test('a new attempt of the same node starts a fresh cycle', t => {
   const run = verifying(t);
-  cycleEntry(run, 2, { attempt: 0 });
+  cycleEntry(run, 2);
+  assert.equal(readState(run).verification_context.attempt, 1);
+  // A gate's revise sent the node back: it is on its next attempt, and the
+  // block still names the attempt that wrote it.
+  const text = fs.readFileSync(run.state, 'utf8');
+  const moved = text.replace(/^( {4}review: \{kind: [a-z]+, status: running)/m, '$1, attempt: 2');
+  assert.notEqual(moved, text);
+  fs.writeFileSync(run.state, moved);
   assert.deepEqual(stepOf(run), { next: 'dispatch', resume: 'fresh' });
 });
 

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
-import { HEADER_MAX, displayOf, headerOf, humanize, labelOf, sentence, titleOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { HEADER_MAX, displayOf, headerOf, humanize, labelOf, partAskOf, sentence, titleOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { resolve } from '../../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
 import { ENGINE_DIR, FIXTURES, SAMPLE, verb } from '../helpers.mjs';
 
@@ -204,6 +204,71 @@ test('a label or a header for a node that is not a gate, or for an option the ga
     'option-label-unknown-node:display.option_labels.analysis:analysis',
     'option-label-unknown-node:display.option_labels.ghost:ghost',
     'option-label-unknown-option:display.option_labels.approval.rescan:approval',
+  ]);
+});
+
+// ---------------------------------------------------------------------------
+// part asks: the question a gate asks a run that is one part of a delivery
+// ---------------------------------------------------------------------------
+
+/** The sample with a `part` input declared and `lines` appended to its `display:` block. */
+function sampleWithPart(t, lines) {
+  const file = sampleWithDisplay(t, lines);
+  const input = '  ticket: {type: string, required: false, tracker_key: true}\n';
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.includes(input));
+  fs.writeFileSync(file, text.replace(input, `${input}  part: {type: string, required: false}\n`));
+  return file;
+}
+
+test('partAskOf: the gate\'s part ask with the part\'s name filled in, and null without a part or a part ask', () => {
+  const display = displayOf({ definition: { display: { part_asks: {
+    approval: "${inputs.part}'s scope is ready. Build ${inputs.part}?",
+    plain: 'Scope ready. Continue?',
+    other: '${inputs.part} of ${inputs.ticket} is ready?',
+  } } } });
+  assert.deepEqual({ ...display.part_asks }, { approval: "${inputs.part}'s scope is ready. Build ${inputs.part}?" }, 'an ask without the name, or with another reference, never reaches a reader');
+  assert.equal(partAskOf(display, 'approval', 'map'), "map's scope is ready. Build map?");
+  assert.equal(partAskOf(display, 'approval', ' the\n map '), "the map's scope is ready. Build the map?", 'the name on one line, trimmed');
+  for (const part of [undefined, null, '', '  ', 3]) assert.equal(partAskOf(display, 'approval', part), null);
+  assert.equal(partAskOf(display, 'elsewhere', 'map'), null);
+  assert.equal(partAskOf(displayOf(), 'approval', 'map'), null);
+});
+
+test('a part ask for a gate validates cleanly in a definition that declares the part input', t => {
+  const definition = sampleWithPart(t, ['part_asks:', '  approval: "${inputs.part}\'s scope is ready. Build it?"']);
+  const { code, report } = validate([`--definition=${definition}`]);
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.deepEqual(report.warnings, []);
+});
+
+for (const [label, lines, where] of [
+  ['a part ask that does not name the part', ['part_asks:', '  approval: "Scope ready. Build it?"'], 'display.part_asks.approval'],
+  ['a part ask holding another reference', ['part_asks:', '  approval: "${inputs.part} of ${inputs.ticket} is ready?"'], 'display.part_asks.approval'],
+  ['a part ask on two lines', ['part_asks:', '  approval: "${inputs.part}\\nis ready?"'], 'display.part_asks.approval'],
+  ['a part_asks block that is not a mapping', ['part_asks: [a]'], 'display.part_asks'],
+]) {
+  test(`validate rejects ${label} with a located error`, t => {
+    const { code, report } = validate([`--definition=${sampleWithPart(t, lines)}`]);
+    assert.equal(code, 1);
+    assert.deepEqual(report.errors.map(error => error.path), [where]);
+  });
+}
+
+test('validate rejects a part ask in a definition that declares no part input, and says what to declare', t => {
+  const { code, report } = validate([`--definition=${sampleWithDisplay(t, ['part_asks:', '  approval: "${inputs.part} is ready?"'])}`]);
+  assert.equal(code, 1);
+  assert.deepEqual(report.errors.map(error => [error.path, error.message]), [['display.part_asks',
+    'part_asks words a question for a run given a part, and this definition declares no string input named part: declare part: {type: string, required: false} under inputs']]);
+});
+
+test('a part ask for a node that is not a gate warns and does not fail', t => {
+  const definition = sampleWithPart(t, ['part_asks:', '  analysis: "${inputs.part} is analysed?"', '  ghost: "${inputs.part} is gone?"']);
+  const { code, report } = validate([`--definition=${definition}`]);
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.deepEqual(report.warnings.sort(), [
+    'part-ask-unknown-node:display.part_asks.analysis:analysis',
+    'part-ask-unknown-node:display.part_asks.ghost:ghost',
   ]);
 });
 

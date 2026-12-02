@@ -68,6 +68,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -166,6 +167,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -299,6 +301,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -405,6 +408,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -515,6 +519,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -633,6 +638,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -669,7 +675,7 @@
       "planning-approval-publish": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve implementation plan and publish?",
+          "ask": "Plan ready. Build it and push the branch?",
           "closed": [
             {
               "headline": "Done.",
@@ -756,6 +762,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -787,7 +794,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve implementation plan and publish?"
+        "question": "Plan ready. Build it and push the branch?"
       },
       "specification-approval": {
         "checkpoint": {
@@ -884,6 +891,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -990,6 +998,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1105,6 +1114,24 @@
               }
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-findings",
+              "label": "Fix the findings first",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -1130,6 +1157,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1151,6 +1179,14 @@
             "effect": "continue",
             "id": "continue-past-verification",
             "label": "Continue without browser checks"
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-findings",
+            "label": "Fix the findings first",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -1239,6 +1275,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1337,6 +1374,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1470,6 +1508,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1576,6 +1615,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1686,6 +1726,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1804,6 +1845,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1840,7 +1882,7 @@
       "planning-approval-publish": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve implementation plan and publish?",
+          "ask": "Plan ready. Build it and push the branch?",
           "closed": [
             {
               "headline": "Done.",
@@ -1927,6 +1969,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -1958,7 +2001,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve implementation plan and publish?"
+        "question": "Plan ready. Build it and push the branch?"
       },
       "specification-approval": {
         "checkpoint": {
@@ -2055,6 +2098,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -2161,6 +2205,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -2276,6 +2321,24 @@
               }
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-findings",
+              "label": "Fix the findings first",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -2301,6 +2364,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -2322,6 +2386,14 @@
             "effect": "continue",
             "id": "continue-past-verification",
             "label": "Continue without browser checks"
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-findings",
+            "label": "Fix the findings first",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -2490,7 +2562,7 @@
           {
             "description": "Runs implementation next.",
             "id": "continue-to-implementation",
-            "label": "Continue to the implementation — also pushes the branch and opens the pull request where one is owed (Recommended)"
+            "label": "Continue to the implementation — also pushes the branch and opens a pull request when the run is set to open one (Recommended)"
           },
           {
             "description": "Re-runs Implementation planning with your note, then asks this again.",
@@ -2508,7 +2580,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve implementation plan and publish?"
+        "question": "Plan ready. Build it and push the branch?"
       },
       "specification-approval": {
         "header": "Spec",
@@ -2571,17 +2643,17 @@
             "label": "Continue without browser checks"
           },
           {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "id": "fix-findings",
+            "label": "Fix the findings first"
+          },
+          {
             "description": "Ends the run here.",
             "id": "stop-development",
             "label": "Stop here"
-          },
-          {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
-            "id": "more-details",
-            "label": "More details"
           }
         ],
-        "question": "Approve verification?"
+        "question": "Approve verification? Type \"details\" for the full brief."
       }
     },
     "reached": [
@@ -2661,6 +2733,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -2783,6 +2856,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -2901,6 +2975,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3007,6 +3082,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3117,6 +3193,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3228,6 +3305,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3331,6 +3409,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3453,6 +3532,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3571,6 +3651,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3677,6 +3758,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3787,6 +3869,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -3898,6 +3981,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4195,6 +4279,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4295,6 +4380,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4405,6 +4491,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4533,6 +4620,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4639,6 +4727,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4772,6 +4861,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4872,6 +4962,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -4982,6 +5073,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -5110,6 +5202,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -5216,6 +5309,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -5510,6 +5604,7 @@
           ],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -5663,6 +5758,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -5834,6 +5930,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -6017,6 +6114,7 @@
           ],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -6170,6 +6268,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -6341,6 +6440,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -6606,6 +6706,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -6730,6 +6831,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -6848,6 +6950,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -7037,6 +7140,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -7213,6 +7317,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -7337,6 +7442,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -7455,6 +7561,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],
@@ -7644,6 +7751,7 @@
           "review": [],
           "risks": {
             "followup": [],
+            "later": [],
             "open": [],
             "resolved": [],
             "stop": [],

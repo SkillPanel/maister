@@ -49,6 +49,11 @@
  *   questions and still has the hash the freeze recorded. The node proposes a
  *   family per question from it (the in-node questions reference); an id with
  *   nothing to choose prints nothing.
+ * - A `gate families (<gate>):` line under a `feeds:` line whose gate's policy
+ *   row lets a proposal choose — two or more families, each at least as strict
+ *   as the first, with its description — and only under the policy the freeze
+ *   recorded. The step proposes one in its summary's `gate_family`, and the
+ *   closing patch then shows the key.
  * - An `ask with:` line under the `asks` line only for a run asked in session
  *   on Copilot, whose question tool takes a message and a form: it names the
  *   one command that builds the form, with the run's real paths, at the point
@@ -172,22 +177,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
-import { attemptOf, companionsOfRun, explainerState, htmlOutput, projectRootOf, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { STYLE_GUIDE, explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { CHOICE_WORDS, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
-import { CLASSES, ceilingOf, loadPolicy, questionFamilies } from './policy.mjs';
+import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
+import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, oneLine } from './items.mjs';
+import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
-import { recordAsk } from './ask-record.mjs';
+import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
+import { answerLines, callOf } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -368,7 +374,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
       const question = FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
         ? foldedQuestion({ state, node, doc, runDir, host, warnings })
         : null;
-      const ask = foldedAsk({ host, state, node, askIt, question });
+      const ask = foldedAsk({ host, state, node, askIt, question: question?.text ?? null, answers: question?.answers });
       // An exception still asks the gate: the call comes first, the exception after it.
       lines.push(...ask.lines);
       if (/^\*\*Exception\.\*\*/m.test(printed ?? '')) lines.push('', printed);
@@ -562,8 +568,9 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
   if (!written.ok) return { refused: written.errors.map(error => error.code).join(', ') };
   const name = typeof doc.workflow?.name === 'string' ? doc.workflow.name : '<workflow>';
   const next = written.next === undefined ? []
-    : written.next.id === null ? ['next: none — write the closing patch with task.status, then run run-complete']
-      : [`next: ${written.next.id} (${written.next.title}) — run node-brief for it`];
+    : written.next.unanswered ? [written.next.unanswered.line]
+      : written.next.id === null ? ['next: none — write the closing patch with task.status, then run run-complete']
+        : [`next: ${written.next.id} (${written.next.title}) — run node-brief for it`];
   return {
     lines: [
       `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
@@ -581,14 +588,17 @@ function lowered(text) {
 /**
  * The gate's `ask it:` line: the whole call. A driver that suspends on its
  * gates takes `gate-request`; a run asked in session takes `gate-brief` in the
- * form the shipped host's question tool takes — the `rich` profile's JSON on
- * Claude Code, the question tool's arguments on Copilot.
+ * form the shipped host's question tool takes: its arguments, under the `rich`
+ * profile on Claude Code.
  */
 function askItLine(state, node, doc) {
-  const target = `--state=${quoted(path.resolve(state))} --node=${node}`;
+  const target = gateTarget(state, node);
   if (!isTerminalDriver(doc)) return `ask it: gate-request ${target}`;
-  return `ask it: gate-brief ${target} ${shippedHost() === 'copilot' ? '--ask' : '--json --picker=rich'}`;
+  return `ask it: gate-brief ${target} ${ASK_FORM[shippedHost()] ?? ASK_FORM.claude}`;
 }
+
+/** The flags that print each host's question as its tool's arguments. */
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
@@ -597,25 +607,28 @@ function askItLine(state, node, doc) {
  */
 export const FOLDED_QUESTION = { claude: true, copilot: true };
 
-/** The `rules:` pointer the `gate-brief --json` result carries, as the entry script spells it. */
-const GATE_BRIEF_RULES = `${GATES_FILE} § Before every gate — the gate brief`;
+/** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
+export { QUESTION_LINE };
 
 /**
  * The lines a gate's call takes, and the question printed last: `{lines,
  * block}`. Pure: `question` is the question's text as `foldedQuestion` built
- * it, or null when none was built, and `folded` is the per-host switch. Where
- * the host's entry is false or no question came, `lines` is today's `ask it:`
- * line alone and `block` null; otherwise `lines` is the `question:`, `ask
- * again:` and `details:` lines and `block` the question, its trailing newline
- * dropped, for the brief to print after a blank line as its last block.
+ * it, or null when none was built, `answers` the lines saying what each
+ * answer means where the host's call does not carry the ids, and `folded` the
+ * per-host switch. Where the host's entry is false or no question came,
+ * `lines` is today's `ask it:` line alone and `block` null; otherwise `lines`
+ * is the `question:` line, the answers, and the `ask again:` and `details:`
+ * lines, and `block` the question, its trailing newline dropped, for the
+ * brief to print after a blank line as its last block.
  */
-export function foldedAsk({ host, state, node, askIt, question, folded = FOLDED_QUESTION }) {
+export function foldedAsk({ host, state, node, askIt, question, answers = [], folded = FOLDED_QUESTION }) {
   if (folded[host] !== true || typeof question !== 'string') return { lines: [askIt], block: null };
-  const target = `--state=${quoted(path.resolve(state))} --node=${node}`;
+  const target = gateTarget(state, node);
   return {
     lines: [
-      'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
-      `ask again: gate-brief ${target} ${host === 'copilot' ? '--ask' : '--json --picker=rich'}`,
+      QUESTION_LINE[host] ?? QUESTION_LINE.claude,
+      ...answers,
+      `ask again: gate-brief ${target} ${ASK_FORM[host] ?? ASK_FORM.claude}`,
       `details: gate-brief ${target} --details`,
     ],
     block: question.replace(/\n$/, ''),
@@ -624,12 +637,14 @@ export function foldedAsk({ host, state, node, askIt, question, folded = FOLDED_
 
 /**
  * The question of a due gate asked in session, as the host's question tool
- * takes it, or null with one warning when it cannot be built. On Claude Code,
- * the `gate-brief --json --picker=rich` result without `more_details`; on
- * Copilot, the `gate-brief --ask` call, its record written beside the state
- * and the previous answer's note retired. Either way the panel is published,
- * as the verb's own forms publish it. Nothing is written for a question that
- * is not built.
+ * takes it — `{text, answers}` — or null with one warning when it cannot be
+ * built: the call `gate-brief --ask` prints for the host, under the `rich`
+ * profile on Claude Code, where `answers` are the lines saying what each
+ * answer means, since that tool's arguments carry no ids. On Copilot the
+ * call's record is written beside the state and the previous answer's note
+ * retired; Claude Code has no hook to hand a record to, so none is kept.
+ * Either way the panel is published, as the verb's own forms publish it.
+ * Nothing is written for a question that is not built.
  */
 function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const copilot = host === 'copilot';
@@ -641,9 +656,11 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     return null;
   }
   if (panel) warnings.push(...publishNext({ runDir, panel }).map(each => `${each.code}: ${each.file}: ${each.message}`));
-  if (copilot) return recordAsk({ runDir, call: ask ?? picker.form });
-  const shown = (notes || []).map(note => note.message ?? note);
-  return JSON.stringify({ ok: true, ...picker, errors: [], warnings: shown, rules: GATE_BRIEF_RULES }, null, 2);
+  if (copilot) return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers: [] };
+  // What the verb prints as warnings beside its call: a page to regenerate before asking.
+  warnings.push(...(notes || []).map(note => note.message ?? note));
+  const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
+  return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall }) };
 }
 
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
@@ -749,8 +766,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   }
 
   const fed = gatesFed(node, context);
+  const proposable = gateFamilyLines(context, fed);
   if (fed.length) {
-    lines.push(...fed.map(feedLine));
+    lines.push(...fed.flatMap(each => [feedLine(each), ...(proposable.get(each.id) ?? [])]));
     keys.push('feeds a checkpoint');
   }
 
@@ -772,11 +790,25 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   if (later.length && table !== null) lines.push(`convention (${later.join(', ')}): see rules`);
 
   if (section !== null) lines.push(...seeLines(section));
-  if (known && scheme !== 'workflow' && !dispatched) lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc)));
+  if (known && scheme !== 'workflow' && !dispatched) {
+    lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc), proposable.size > 0));
+    const after = laterSteps(node, context.recorded);
+    if (after.length) lines.push(`later steps: ${after.join(', ')} — the step a later risk names`);
+  }
   const closeOut = closeOutLine(node, context);
   if (closeOut) lines.push(closeOut);
   lines.push(`rules: ${rules}`);
   return lines;
+}
+
+/**
+ * The task steps that run after `node`, reached through `needs`, in frozen
+ * order: the ids a `later` risk of this step may name as its `step`.
+ */
+function laterSteps(node, recorded) {
+  const ids = frozenIds(recorded);
+  const after = downstreamOf(ids.map(id => ({ id, needs: entryOf(recorded, id).needs })), node);
+  return ids.filter(id => after.has(id) && entryOf(recorded, id).kind !== 'gate');
 }
 
 /** The line on a node recorded `waiting`: its child or its dispatch is still out. */
@@ -826,12 +858,13 @@ function closeOutLine(node, { doc, runDir }) {
 /**
  * The step's closing write with its exact keys, each value a placeholder to
  * fill: `nodes` and `node_summaries` at the top level, the declared values
- * typed, `absent` only for an artifact `brief:` lets go unwritten and
- * `recommends` only where `brief:` maps one onto a gate the step feeds. Printed
+ * typed, `absent` only for an artifact `brief:` lets go unwritten,
+ * `recommends` only where `brief:` maps one onto a gate the step feeds and
+ * `gate_family` only where a `gate families` line was printed. Printed
  * because a closing write guessed from memory is what the writer refused most:
  * a summary key misspelt, a context block or a re-sent `workflow` beside it.
  */
-function closingLine(node, values, brief, continues, delegates, closes) {
+function closingLine(node, values, brief, continues, delegates, closes, proposes = false) {
   const typed = Object.entries(values).map(([key, type]) => `${JSON.stringify(key)}: ${placeholderOf(type)}`);
   const status = `"status": "completed"${typed.length ? `, "values": {${typed.join(', ')}}` : ''}`;
   const summary = [
@@ -845,6 +878,7 @@ function closingLine(node, values, brief, continues, delegates, closes) {
   if (isPlainObject(brief.recommends) && continues.size) {
     summary.push(`"recommends": {"option": "${[...continues].join('|')}", "reason": "<one line>"}`);
   }
+  if (proposes) summary.push(`"${GATE_FAMILY}": "<a family of the gate families line, only when the checkpoint decides more than the step settled>"`);
   if (delegates.length) summary.push(`"delegated": [${delegates.map(agent => JSON.stringify(agent)).join(', ')}]`);
   const id = JSON.stringify(node);
   const task = closes ? ', "task": {"status": "completed"}' : '';
@@ -941,10 +975,24 @@ function placeholderOf(type) {
   return `"<${typeof type === 'string' ? type : 'value'}>"`;
 }
 
-/** `when: <guard> — now <true | false | not yet decidable>`, by `gate-brief`'s rule. */
-function whenLine(when, { byId, recorded, status, inputs, defaults }) {
+/**
+ * `when: <guard> — now <true | false | not yet decidable>`, by `gate-brief`'s
+ * rule. A guard that cannot be read because a gate recorded `completed` holds
+ * no value for it, with no answer of its current attempt in the gate's summary
+ * (`currentAnswer`), is not waiting on
+ * anything: the answer was recorded where nothing reads it, or not at all. The
+ * line then names the gate and the write that records its answer, which is
+ * what settles the guard.
+ */
+function whenLine(when, { byId, recorded, status, inputs, defaults, doc }) {
   const read = evaluate(when, { byId, recorded, status, inputs, defaults });
-  return `when: ${when} — now ${read.ok ? String(read.value) : 'not yet decidable'}`;
+  if (read.ok) return `when: ${when} — now ${String(read.value)}`;
+  const gate = read.unanswered;
+  const summaries = isPlainObject(doc?.node_summaries) ? doc.node_summaries : {};
+  const summary = typeof gate === 'string' && Object.hasOwn(summaries, gate) && isPlainObject(summaries[gate]) ? summaries[gate] : {};
+  if (typeof gate !== 'string' || currentAnswer(summary.decisions) !== null) return `when: ${when} — now not yet decidable`;
+  return `when: ${when} — now not yet decidable: ${gate} is recorded completed with no answer, so it holds no value. `
+    + `Record its answer through write-state — ${answerPatch(gate)} — and brief this node again`;
 }
 
 /**
@@ -1028,7 +1076,7 @@ function askLines(origin, resolved, { doc, state, runDir }, node) {
   if (!ids.length) return [];
   const clarifications = declaredClarificationIds(origin, sectionNameOf(resolved));
   const families = [...familyLines(doc, ids, node), ...readerLines(doc, ids, clarifications, node)];
-  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families];
+  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, technicalLine(node, doc)];
   if (!canAsk(doc)) return [`asks (nobody can be asked): ${ids.join(', ')} — the Without line of each applies${asksTail('When nobody can be asked')}`, ...families];
   const lines = [`asks (in session): ${ids.join(', ')}${asksTail('In-node questions')}`, ...families];
   if (runHost(doc) === 'copilot') lines.push(askWithLine(state, runDir, node));
@@ -1100,6 +1148,18 @@ function readerLines(doc, ids, clarifications, node) {
   });
 }
 
+/**
+ * The `technical:` line, printed where a question's addressee routes it — a
+ * driver that carries question sets: the mark is kept only with the second
+ * reader's agreement, so the line names the reader's call as the `families`
+ * line does, and where the rule is written.
+ */
+function technicalLine(node, doc) {
+  return `technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
+    + 'dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step\'s person '
+    + '(print reference --at="references/in-node-questions.md § A technical choice")';
+}
+
 /** The agent whose verdict a proposal below a row's first family needs. */
 const QUESTION_READER = 'question-reader';
 
@@ -1109,7 +1169,7 @@ const QUESTION_READER = 'question-reader';
  */
 function askWithLine(state, runDir, node) {
   const patch = quoted(path.join(runDir, '.state-patch.json'));
-  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass its output to the question tool unchanged — never compose the form yourself`;
+  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }
 
 /**
@@ -1129,6 +1189,27 @@ function gatesFed(node, { byId, recorded }) {
     });
   }
   return fed;
+}
+
+/**
+ * The `gate families (<gate>): <name> — <description>; …` line of each gate in
+ * `fed` whose policy row offers a proposal a choice (`gateFamilies`), by gate
+ * id: only under the policy the freeze recorded, since under any other the
+ * gate is classed by nothing and there is nothing to propose.
+ */
+function gateFamilyLines({ doc, runDir }, fed) {
+  const lines = new Map();
+  if (!fed.length) return lines;
+  const { policy, hash } = loadPolicy();
+  if (!isPlainObject(doc.orchestrator) || doc.orchestrator.policy_hash !== hash) return lines;
+  const workflow = policyWorkflowOf(doc, runDir);
+  for (const { id } of fed) {
+    const offered = gateFamilies({ policy, workflow, id });
+    if (offered.length < 2) continue;
+    const list = offered.map(({ name, description }) => `${name} — ${oneLine(description)}`).join('; ');
+    lines.set(id, [`gate families (${id}): ${list} — the first applies unless the summary's ${GATE_FAMILY} names another`]);
+  }
+  return lines;
 }
 
 function feedLine({ id, continues, revises }) {

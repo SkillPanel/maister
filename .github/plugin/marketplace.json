@@ -1,22 +1,22 @@
 {
-  "name": "maister-plugins",
+  "name": "maister-plugins-beta",
   "owner": {
     "name": "Skillpanel",
     "email": "marek@skillpanel.com"
   },
   "metadata": {
     "description": "Structured, standards-aware development workflows for GitHub Copilot CLI",
-    "version": "3.0.0"
+    "version": "3.0.1-beta.8"
   },
   "plugins": [
     {
       "name": "maister",
       "description": "Structured, standards-aware development workflows for GitHub Copilot CLI",
-      "version": "3.0.0",
+      "version": "3.0.1-beta.8",
       "source": {
         "source": "github",
         "repo": "SkillPanel/maister",
-        "ref": "dist/stable",
+        "ref": "dist/beta",
         "path": "copilot"
       },
       "category": "development",

@@ -98,11 +98,11 @@ turn draws from the same values:
 
 | File | Holds |
 |---|---|
-| `tokens.md` | The resolved values: colours with their token names, font families and sizes, spacing, radii, shadows, and what a primary button, a card or an input look like, by the class or component name your code uses |
+| `tokens.md` | The resolved values: colours with their token names, font families and sizes, spacing, radii, shadows, and what a primary button, a card or an input look like, by the class or component name your code uses; and how your product lays out by width (its breakpoints, and what the shell does on a phone) |
 | `shell.html` | Your app shell as one still page (header, navigation, sidebar, content frame); every screen is drawn inside it |
 | `strings/` | Copy from your i18n strings, so screens show realistic text rather than placeholder |
-| `reference/` | Two or three existing screens drawn as still pages, to match density and layout |
-| `grounding.json` | What the pack was built from, so a turn can tell when it has gone stale |
+| `reference/` | Existing screens drawn as still pages, one per screen, each recorded with the source files that produce it. A mockup that changes one of these screens starts from its page |
+| `grounding.json` | What the pack was built from, and which files back which reference page, so a turn can tell when it has gone stale and for which screens |
 
 Images such as logos and screenshots stay where they are; the pack records them by path. The pack
 is meant to be committed with the project.
@@ -110,7 +110,28 @@ is meant to be committed with the project.
 **When it is built.** The first turn in a project builds the pack when it is missing, whatever the
 project looks like (a project with little UI gets a pack with what there is), and its notes ask you
 to commit it. After that, a turn uses the pack as it is. When one of the files the pack was built
-from has changed, the turn still uses it and says it is stale.
+from has changed, the turn still uses it and says it is stale, with one exception: a turn that
+changes a screen you already have rebuilds the pack first when the changed file is one of that
+screen's own, your app shell or your theme. A change to your strings alone, or to another screen's
+files, does not start a rebuild.
+
+**Mockups of a screen you already have.** A mockup that changes an existing screen is that screen
+with only the change added: the same frame, the same sections in the same order, the same copy. The
+turn starts from the screen's reference page in the pack, keeps a copy of that page in the version
+(`versions/vNNN/base/`), links it from the gallery as the current screen, and compares the two
+before it finishes. When the pack has no page for the screen yet, the turn reads the screen's source
+files, draws the page and adds it to the pack, and its notes ask you to commit it. When the screen
+cannot be found or drawn from its files, the version says so: it records `reference-missing`, the
+notes name the screen, and the gallery marks it "Not from the current screen", so a made-up screen
+is never passed off as your product.
+
+**Phone versions.** A screen can have a phone version: a second screen drawn at 390 wide, with your
+app shell as it looks at that width and the same sections and copy as the screen it belongs to. A
+turn draws one for each screen it draws when you ask for a phone, mobile or responsive layout, or
+when the pack records your product as responsive and you did not ask for the desktop layout alone.
+The gallery shows it as a card of its own, marked "Phone" and framed at phone width, its page keeps
+that width in any window, and the version's `manifest.json` names it under its screen as `phone`.
+A screen without one simply has no phone design.
 
 **Rebuilding it.** `/maister:mockup-studio --ground` rebuilds the pack from scratch, whatever its
 state: it harvests every value again from your theme, shell and string files and writes each file

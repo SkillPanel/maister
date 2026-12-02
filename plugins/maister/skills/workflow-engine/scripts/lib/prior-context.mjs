@@ -45,7 +45,7 @@ import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
 // A revise the run is in the middle of is found the way `resume-check` finds it.
 import { openRevision } from './revise.mjs';
-import { PROVENANCE_KEYS, decisionOf, riskOf, riskText } from './items.mjs';
+import { PROVENANCE_KEYS, decisionOf, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // The run block an artifact writer's prompt opens with, so that one call
 // fetches both passages and the two can never be pasted out of order.
@@ -298,7 +298,7 @@ const RECORD_ONLY = new Set(['at', 'via', 'triage', 'assumption', 'reversal', 'n
 function listItemText(field, item) {
   if (field === 'risks' && isPlainObject(item)) {
     const risk = riskOf(item);
-    if (risk) return `${risk.tag}: ${riskText(risk)}`;
+    if (risk) return `${riskTagText(risk)}: ${riskText(risk)}`;
   }
   if (field === 'decisions' && isPlainObject(item)) {
     return itemText(Object.fromEntries(Object.entries(item).filter(([key]) => !RECORD_ONLY.has(key))));

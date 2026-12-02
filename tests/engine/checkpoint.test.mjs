@@ -437,9 +437,9 @@ test('checkpoint: a step is named without an article, whatever its title\'s shap
   walkTo(t, run, DEVELOPMENT, 'implementation-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
     },
-    node_summaries: { implementation: { status: 'completed', summary: 'Every group is done.' } },
+    node_summaries: { 'specification-approval': { decisions: [{ option: 'continue-to-planning' }] }, implementation: { status: 'completed', summary: 'Every group is done.' } },
   });
   // "Choosing the checks" opens with a gerund: an article in front read "the choosing the checks".
   const rich = pickerOf(run, 'implementation-approval', 'rich');
@@ -477,11 +477,11 @@ function atVerificationGateRecommending(t, option, reason) {
       'tdd-red-approval': { status: 'skipped' },
       'ui-mockups': { status: 'skipped' },
       'mockup-approval': { status: 'skipped' },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
       'tdd-green': { status: 'skipped' },
       'verification-options': { status: 'completed', values: { user_docs_enabled: true } },
     },
-    node_summaries: { verification: { status: 'completed', summary: 'Verified: every check passes.', recommends: { option, reason } } },
+    node_summaries: { 'specification-approval': { decisions: [{ option: 'continue-to-planning' }] }, verification: { status: 'completed', summary: 'Verified: every check passes.', recommends: { option, reason } } },
   });
   // The full suite ran, so nothing holds the recommendation back.
   write(run, { verification_context: { node: 'verification', attempt: 1, suite_run: 'passed' } });
@@ -492,9 +492,9 @@ test('checkpoint: the gate that decides the browser checks names them in each co
   const run = atVerificationGateRecommending(t, 'continue-to-browser-checks', 'Asked for when the run started');
   const ask = 'Approve verification?';
   const rich = pickerOf(run, 'verification-approval', 'rich');
-  assert.equal(rich.question, ask, 'two continues and a stop leave a slot for More details');
-  assert.equal(rich.details, 'option');
-  assert.deepEqual(rich.options.map(option => option.id), ['continue-to-browser-checks', 'continue-past-verification', 'stop-development', 'more-details']);
+  assert.equal(rich.question, `${ask} Type "details" for the full brief.`, 'two continues, the fix and a stop fill the picker, so More details is typed');
+  assert.equal(rich.details, 'typed');
+  assert.deepEqual(rich.options.map(option => option.id), ['continue-to-browser-checks', 'continue-past-verification', 'fix-findings', 'stop-development']);
   assert.equal(rich.options[0].label, 'Continue to the browser checks (Recommended)');
   assert.equal(rich.options[0].description, 'Runs browser checks next. Asked for when the run started.');
   assert.match(rich.options[0].preview, /^Next: Browser checks$/m);
@@ -639,12 +639,14 @@ const SPEC_GLANCE = [
 
 /**
  * The glance as the rich preview shows it: markdown, so a line after a bullet
- * stands apart from it.
+ * stands apart from it. It closes with why the option is recommended: the
+ * description carries the reason, and no description shows beside a preview.
  */
 const SPEC_PREVIEW = [
   ...SPEC_GLANCE.slice(0, 7), '',
   ...SPEC_GLANCE.slice(7, 11), '',
   SPEC_GLANCE.at(-1),
+  `Why recommended: ${PLANNING_REASON}.`,
 ];
 
 test('rich: the specification gate renders as designed — a one-line ask, the glance focused, open risks ahead of decisions', t => {
@@ -660,6 +662,7 @@ test('rich: the specification gate renders as designed — a one-line ask, the g
   assert.equal(focused.preview, SPEC_PREVIEW.join('\n'));
   assert.ok(focused.preview.length <= FOCUS_BUDGET && focused.preview.split('\n').length <= FOCUS_LINES);
   assert.doesNotMatch(focused.preview, /breaking changes|formula guard|→/, 'no trade-off at the glance, and no risk\'s change');
+  for (const other of [revise, stop]) assert.doesNotMatch(other.preview, /Why recommended/, 'only the recommended option says why');
   assert.equal(revise.preview, [
     'Re-runs: Specification and Specification audit, then asks this checkpoint again.',
     'Suggested notes:',
@@ -715,6 +718,7 @@ test('rich and plain: a gate with two continues gives each its own Next, named b
   assert.deepEqual(plain.options.map(option => option.label), [
     `Continue to the browser checks — ${reason} (Recommended)`,
     'Continue without browser checks',
+    'Fix the findings first — re-runs verification with your note',
     'Stop here — keeps everything written so far',
     'More details',
   ]);
@@ -748,8 +752,9 @@ test('rich: the research convergence gate recommending no design goes on to what
   assert.equal(glance[1], 'Found: Converged on nine areas.');
   assert.match(glance[2], /^Next: Final summary \(skipping .*High-level design.*\)$/);
   assert.ok(glance.includes('- Ship every change together as one 2.0.0 release — solution convergence'));
-  assert.equal(glance.at(-1), 'You made 10 choices, all as recommended.');
-  assert.equal(glance.at(-2), '', 'the user\'s choices stand apart from the last decision');
+  assert.equal(glance.at(-1), 'Why recommended: Design declined when the run started.', 'the reason the description carries closes the preview');
+  assert.equal(glance.at(-2), 'You made 10 choices, all as recommended.');
+  assert.equal(glance.at(-3), '', 'the user\'s choices stand apart from the last decision');
   assert.ok(glance.indexOf('- The path-closure projection has not been run') < glance.indexOf('- Ship every change together as one 2.0.0 release — solution convergence'),
     'the open risk comes ahead of the decision');
   // The recommended continue is the one that finishes without the design, and says where it leads.
@@ -835,11 +840,12 @@ test('glance: each decision the run made names the step that settled it, never "
   walkTo(t, run, DEVELOPMENT, 'verification-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
       'tdd-green': { status: 'skipped' },
       'verification-options': { status: 'completed', values: { user_docs_enabled: false } },
     },
     node_summaries: {
+      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
       'verification-options': {
         status: 'completed', summary: 'Completeness, tests and all four reviews.',
         decisions: [{ decision: 'Browser checks are off: the change has no screen', by: 'run' }],
@@ -868,9 +874,10 @@ test('glance: a plan decision names the planning step on every surface, never th
   walkTo(t, run, DEVELOPMENT, 'planning-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
     },
     node_summaries: {
+      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
       planning: {
         status: 'completed', headline: 'Three task groups, run one after another.', summary: 'Planned.',
         decisions: [{ decision: 'No parallel waves: every group edits the store module', by: 'run' }],
@@ -1170,11 +1177,12 @@ function atVerificationGate(t, verification) {
   walkTo(t, run, DEVELOPMENT, 'verification-approval', [], { task_description: 'Tag the notes' }, {
     nodes: {
       'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false } },
-      'specification-approval': { status: 'completed', decisions: [{ option: 'continue-to-planning' }] },
+      'specification-approval': { status: 'completed' },
       'tdd-green': { status: 'skipped' },
       'verification-options': { status: 'completed', values: { user_docs_enabled: false } },
     },
     node_summaries: {
+      'specification-approval': { decisions: [{ option: 'continue-to-planning' }] },
       verification: {
         status: 'completed', headline: 'Verification passes after two fixes.', summary: 'Verified: two issues found, both fixed.',
         ...verification,

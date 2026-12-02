@@ -56,7 +56,9 @@ CONTRIBUTING.md                   # Contributor loop (make targets); license inb
 `plugins/maister/interface.json` matches a fresh generation from its code; CI also fails when
 `make build` leaves the tree changed. The interface file's gate-request and checkpoint keys come from
 `skills/workflow-engine/scripts/lib/interface-shapes.mjs`, which the request builders use too; a
-key added to a request is declared there, or `tests/engine/interface-file.test.mjs` fails. `make test` covers the engine's verbs
+key added to a request is declared there, or `tests/engine/interface-file.test.mjs` fails. Its
+`candidate_store` block comes from `plugins/maister/lib/standards-shapes.mjs`, which the candidate
+store's script and the standards script's `edits` verb take their keys, flags and refusal texts from. `make test` covers the engine's verbs
 behaviourally: the freeze, state writes and refusals, the dashboard projection, gates, sub-runs,
 `run-complete` and `sync-plan`, each run as a subprocess against a scratch copy of
 `tests/fixtures/`. A change under

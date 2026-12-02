@@ -7,6 +7,8 @@ import path from 'node:path';
 import { ENGINE_DIR, FIXTURES, briefOf, freeze, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
 import { scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { FOCUS_BUDGET, FOCUS_LINES, PREVIEW_BUDGET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { NOTHING_YET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { ASK_RECORD, NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 
 // A built-in step that declares delegates completes only with them listed;
 // every write here sends them as a session that dispatched them would.
@@ -233,9 +235,10 @@ test('gate-brief --json: a built-in gate reads its labels and header from the de
   assert.deepEqual(result.options.map(option => [option.id, option.label]), [
     ['continue-to-browser-checks', 'Continue to the browser checks (Recommended)'],
     ['continue-past-verification', 'Continue without browser checks'],
+    ['fix-findings', 'Fix the findings first'],
     ['stop-development', 'Stop here'],
-    ['more-details', 'More details'],
   ]);
+  assert.equal(result.details, 'typed', 'four options of its own fill the picker');
   assert.equal(result.options[0].description, 'Runs browser checks next.');
   assert.match(result.options[0].preview, /^Next: Browser checks$/m);
   assert.equal(result.options[1].description, 'Skips browser checks; runs user documentation next.');
@@ -259,8 +262,8 @@ test('gate-brief --json: an overlay relabels an option and sets the header, and 
   assert.deepEqual(result.options.map(option => [option.id, option.label]), [
     ['continue-to-browser-checks', 'Continue to the browser checks (Recommended)'],
     ['continue-past-verification', 'Ship it'],
+    ['fix-findings', 'Fix the findings first'],
     ['stop-development', 'Stop here'],
-    ['more-details', 'More details'],
   ]);
 });
 
@@ -593,24 +596,54 @@ test('refusal: an unreadable definition and no summary anywhere names no write',
   assert.match(result.stderr, /say nothing of this refusal to the person/);
 });
 
-test('refusal: a checkpoint whose needs name no step, with no summary before it, says so rather than that the definition cannot be read', t => {
-  const run = atApproval(t, null);
-  // The freeze recorded the gate's needs as empty: a checkpoint asked before any step it closes.
+/** `run` with the gate's frozen needs emptied: a checkpoint asked before any step it closes. */
+function closingNoStep(run) {
   const text = fs.readFileSync(run.state, 'utf8');
   const frozen = text.replace(/^(\s+approval: \{[^}\n]*needs: )\[[^\]]*\]/m, '$1[]');
   assert.notEqual(frozen, text, 'the fixture records the gate\'s needs');
   fs.writeFileSync(run.state, frozen);
+  return run;
+}
+
+test('gate-brief: a checkpoint whose needs name no step, with no summary before it, is briefed from an empty stretch', t => {
+  const run = closingNoStep(atApproval(t, null));
+  const result = brief(run, 'approval');
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /gate-brief-no-graph|gate-brief-needs-unknown/);
+  assert.match(result.stdout, new RegExp(`^${NOTHING_YET.replace(/[.]/g, '\\.')}$`, 'm'), 'its Done line says there is nothing to report');
+  assert.match(result.stdout, /^Next: \S/m);
+  assert.match(oneline(run, 'approval').stdout, / · Recommended: continue · /, 'the continue is recommended, as at any gate no step names one for');
+
+  const { options } = picker(run, 'approval');
+  assert.deepEqual(options.filter(option => option.recommended).map(option => option.id), ['continue']);
+});
+
+test('gate-brief: the request of a checkpoint that closes no step carries one recommended option and a reason that claims no checked work', t => {
+  const run = closingNoStep(atApproval(t, null));
+  const printed = verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--request']);
+  assert.equal(printed.code, 0, printed.stderr);
+  const request = JSON.parse(printed.stdout);
+  assert.deepEqual(request.options.filter(option => option.recommended).map(option => option.id), ['continue']);
+  assert.ok(request.options.every(option => ['continue', 'revise', 'stop'].includes(option.effect)));
+  const { checkpoint } = request.context;
+  assert.equal(checkpoint.recommended.option, 'continue');
+  assert.match(checkpoint.recommended.reason, /^nothing has run yet, so nothing stands against \S/);
+  assert.doesNotMatch(checkpoint.recommended.reason, /nothing open/, 'no work was checked, so the reason does not say any was');
+  assert.equal(checkpoint.headline, NOTHING_YET);
+  assert.deepEqual(checkpoint.closed.map(each => each.node), ['approval']);
+});
+
+test('refusal: a checkpoint that closes no step is refused only when its definition cannot be read, with nothing to offer', t => {
+  const run = closingNoStep(atApproval(t, null));
+  loseDefinition(run);
   const result = brief(run, 'approval');
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /^gate-brief-no-graph: this gate closes no step/);
-  assert.doesNotMatch(result.stderr, /cannot be read/);
+  assert.match(result.stderr, /^gate-brief-no-graph: this gate closes no step, no node before it carries a summary, and the definition that holds its options cannot be read/);
   assert.match(result.stderr, /ask the gate with its ask: alone/);
-  assert.match(result.stderr, /names that step in its needs:/);
-  const patch = JSON.parse(result.stderr.match(/(\{"node_summaries":.*?\}\]\}\}\})/m)[1]);
+  const patch = JSON.parse(result.stderr.match(/(\{"node_summaries":.*\})$/m)[1]);
   const [risk] = patch.node_summaries.approval.risks;
   assert.equal(risk.tag, 'followup');
-  assert.match(risk.risk, /closes no step/);
-  assert.doesNotMatch(risk.risk, /definition could not be read|gate-brief|no-graph|refus/);
+  assert.doesNotMatch(risk.risk, /gate-brief|no-graph|refus/);
 });
 
 test('refusal: no-graph names the followup risk that records it, and the writer takes it on the gate still to be asked', t => {
@@ -1241,6 +1274,178 @@ for (const [count, open] of [
   });
 }
 
+// `--ask` under the `rich` profile prints the call of a question tool that
+// shows a preview beside each option: the tool's arguments and nothing else,
+// below the lines that say what each answer means. A session handed the
+// picker's data instead picked the fields to pass itself and left the
+// previews out.
+
+/** `gate-brief --ask --picker=rich` at the review gate: the lines above the blank line, the call below it, both parsed. */
+function richAsk(run, extra = []) {
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--ask', '--picker=rich', ...extra]);
+  assert.equal(result.code, 0, result.stderr);
+  const at = result.stdout.indexOf('\n\n');
+  const lines = result.stdout.slice(0, at).split('\n');
+  const rest = result.stdout.slice(at + 2);
+  return { stdout: result.stdout, lines, rest, call: rest.startsWith('{') ? JSON.parse(rest) : null };
+}
+
+test('gate-brief --ask under the rich profile prints the question tool\'s arguments and nothing else, every preview whole', t => {
+  const run = atReview(t);
+  const shown = picker(run, 'review-approval');
+  const { lines, rest, call } = richAsk(run);
+  assert.deepEqual(Object.keys(call), ['questions']);
+  assert.equal(call.questions.length, 1);
+  const [question] = call.questions;
+  assert.deepEqual(Object.keys(question), ['question', 'header', 'multiSelect', 'options']);
+  assert.equal(question.question, shown.question);
+  assert.equal(question.header, shown.header);
+  assert.equal(question.multiSelect, false);
+  assert.deepEqual(question.options, shown.options.map(({ label, description, preview }) => ({ label, description, preview })),
+    'each option is its label, its description and its preview, as the picker holds them');
+  assert.ok(question.options.every(option => typeof option.preview === 'string' && option.preview !== ''), 'every option carries a preview');
+  assert.equal(rest, `${JSON.stringify(call, null, 2)}\n`, 'the block is the call and nothing after it');
+  assert.equal(fs.existsSync(path.join(run.dir, ASK_RECORD)), false, 'no record: this profile\'s host has no hook to hand one to');
+  assert.equal(lines[0], QUESTION_LINE.claude);
+  assert.match(lines[0], /the question tool's arguments, whole: pass them exactly as printed, each option's preview included/);
+});
+
+test('gate-brief --ask under the rich profile says what each answer means, one line an option', t => {
+  const run = atReview(t);
+  const { lines } = richAsk(run);
+  const state = path.resolve(run.state);
+  const patch = option => `{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "${option}"}]}}}`;
+  assert.deepEqual(lines.slice(1), [
+    `answer "Publish (Recommended)": record it through write-state --next: ${patch('publish-draft')}`,
+    `answer "Send back with notes": ask its note before anything is written, as this prints it — gate-brief --state=${state} --node=review-approval --ask --picker=rich --note=send-back`,
+    `answer "Abandon": record it through write-state --next: ${patch('abandon')}`,
+    'answer "More details": never recorded — write out what the details: call prints, then ask this again',
+  ]);
+});
+
+/** The patch an `answer "<label>":` line of `lines` spells after its command, parsed. */
+function answerWrite(lines, label) {
+  const opening = `answer ${JSON.stringify(label)}: record it through write-state --next: `;
+  const line = lines.find(each => each.startsWith(opening));
+  assert.ok(line, `no write on the answer line of ${label}:\n${lines.join('\n')}`);
+  return JSON.parse(line.slice(opening.length));
+}
+
+test('the write an answer line prints, sent as printed, records that answer: a continue and a stop', t => {
+  for (const [label, option, next] of [
+    ['Publish (Recommended)', 'publish-draft', /^next: publish \(/m],
+    ['Abandon', 'abandon', /^next: none — review-approval was answered with a stop: /m],
+  ]) {
+    const run = atReview(t);
+    const landed = verb(['write-state', `--state=${run.state}`, '--next'], answerWrite(richAsk(run).lines, label));
+    assert.equal(landed.code, 0, landed.stderr);
+    assert.doesNotMatch(landed.stderr, /^warning: gate-answer-missing:/m);
+    const state = readState(run);
+    assert.equal(state.workflow.nodes['review-approval'].status, 'completed');
+    const [answer] = state.node_summaries['review-approval'].decisions;
+    assert.deepEqual([answer.option, answer.by], [option, 'operator'], 'the id is recorded as the option, by the operator');
+    assert.match(landed.stdout, next);
+  }
+});
+
+test('gate-brief --ask: the plain profile named is the plain call, and --picker beside another form is refused', t => {
+  const run = atReview(t);
+  const bare = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--ask']);
+  const named = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--ask', '--picker=plain']);
+  assert.equal(named.code, 0, named.stderr);
+  assert.equal(named.stdout, bare.stdout);
+  assert.deepEqual(Object.keys(JSON.parse(named.stdout)), ['message', 'requestedSchema']);
+  const refused = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--oneline', '--picker=rich']);
+  assert.equal(refused.code, 2, refused.stdout);
+  assert.match(refused.stderr, /gate-brief takes --picker only with --json or --ask/);
+});
+
+test('a revise\'s note under the rich profile is the question tool\'s arguments when two suggestions or more fill a picker', t => {
+  const run = atReview(t);
+  const { lines, call } = richAsk(run, ['--note=send-back']);
+  assert.deepEqual(call, {
+    questions: [{
+      question: 'What should change? Re-runs: Draft, Figures and Review, then asks this checkpoint again.',
+      header: 'Revise',
+      multiSelect: true,
+      options: [
+        { label: 'section 2 contradicts the summary', description: 'Address it in the re-run' },
+        { label: 'the intro repeats the title', description: 'Address it in the re-run' },
+      ],
+    }],
+  });
+  assert.deepEqual(lines, [
+    NOTE_LINE.call,
+    'note "section 2 contradicts the summary": Address this in the re-run: section 2 contradicts the summary',
+    'note "the intro repeats the title": Address this in the re-run: the intro repeats the title',
+    'the note: the notes of the options chosen, joined by "; ", then any text typed; nothing chosen and nothing typed is no note',
+    sendLine(run),
+  ]);
+});
+
+/** The `send it:` line of a note call: the `gate-revise` call the note goes in, and its patch. */
+const sendLine = run => `send it: gate-revise --state=${path.resolve(run.state)} --node=review-approval --option=send-back: {"note": "<the note>"}`;
+
+test('the call a note\'s send line spells, run with the note in its patch, sends the run back', t => {
+  const run = atReview(t);
+  const line = richAsk(run, ['--note=send-back']).lines.at(-1);
+  assert.equal(line, sendLine(run));
+  const [, call, patch] = /^send it: (gate-revise .*): (\{.*\})$/.exec(line);
+  const note = JSON.parse(patch.replace('<the note>', 'Tighten the intro'));
+  const result = verb(call.split(' '), note);
+  assert.equal(result.code, 0, result.stderr);
+  const state = readState(run);
+  assert.equal(state.workflow.nodes['review-approval'].attempt, 2);
+  const [revise] = state.node_summaries['review-approval'].decisions;
+  assert.deepEqual([revise.option, revise.note, revise.attempt], ['send-back', 'Tighten the intro', 1]);
+});
+
+test('a revise\'s note with fewer than two suggestions is words to send, never a call with an empty option list', t => {
+  const none = atReview(t, { review: { risks: [] }, draft: { risks: [] } });
+  const typed = richAsk(none, ['--note=send-back']);
+  assert.equal(typed.call, null, 'no call: the tool lists two options at the least');
+  assert.deepEqual(typed.lines, [NOTE_LINE.text, sendLine(none)]);
+  assert.match(typed.lines[0], /send it as your message, word for word, and end the turn: no question tool call, which lists two options or more, and no options of your own/);
+  assert.equal(typed.rest, 'What should change? Re-runs: Draft, Figures and Review, then asks this checkpoint again. Type the change.\n');
+
+  const one = atReview(t, { review: { risks: [{ risk: 'section 2 is thin', tag: 'open', change: 'expand section 2' }] }, draft: { risks: [] } });
+  const named = richAsk(one, ['--note=send-back']);
+  assert.equal(named.call, null);
+  assert.deepEqual(named.lines, [`${NOTE_LINE.text}; a reply of "yes" sends: section 2 is thin — expand section 2`, sendLine(one)]);
+  assert.match(named.rest, /^What should change\? .*Type "yes" to send it, or type your own change\.\n$/);
+
+  for (const each of [typed, named, richAsk(none), richAsk(one)]) assert.doesNotMatch(each.stdout, /"options": \[\]/);
+});
+
+test('a gate the changed workflow no longer holds prints its question as words under the rich profile, never a call with no options', t => {
+  const run = scratch(t);
+  const definition = path.join(run.root, 'revise.yml');
+  for (const file of fs.readdirSync(path.dirname(REVISE)).filter(name => /^revise\./.test(name))) fs.copyFileSync(path.join(path.dirname(REVISE), file), path.join(run.root, file));
+  freeze(run, { definition });
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted the guide.' } } });
+  write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
+  fs.writeFileSync(definition, fs.readFileSync(definition, 'utf8').replaceAll('review-approval', 'review-gone'));
+  assert.deepEqual(picker(run, 'review-approval').options, [], 'the definition holds no option for the gate');
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--ask', '--picker=rich']);
+  assert.equal(result.code, 0, result.stderr);
+  const [line, blank, question, ...rest] = result.stdout.split('\n');
+  assert.equal(line, NO_OPTIONS_LINE);
+  assert.match(line, /no option is printed: ask it with the question tool, the gate's own option ids as its options and More details after them$/);
+  assert.equal(blank, '');
+  assert.equal(question, picker(run, 'review-approval').question);
+  assert.deepEqual(rest, ['']);
+  assert.doesNotMatch(result.stdout, /"options"/);
+});
+
+test('a note asked under the rich profile for an option that is no revise is refused, as under the plain one', t => {
+  const run = atReview(t);
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--ask', '--picker=rich', '--note=abandon']);
+  assert.equal(result.code, 1, result.stdout);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /^gate-brief-note-not-revise: --note=abandon is not a revise option this gate offers \(send-back\)/);
+});
+
 test('a risk that recommends stopping is the first suggestion, before the open ones', t => {
   const run = atReview(t, {
     draft: { risks: ['recommend stop: the guide documents a removed command'] },
@@ -1550,11 +1755,85 @@ test('Review line: a step that registered only its folder is named by it, so the
   ]);
 });
 
-test('Review line: a step that registered nothing is named by its declared folder', t => {
+test('Review line: a declared folder holding one file is named as that file', t => {
   const run = mockupsRun(t, 1, 'nothing');
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/mockups/screen-1.html')}`);
   const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']).stdout);
-  assert.deepEqual(checkpoint.review.map(each => [each.path, each.label]),
-    [['analysis/spec.md', 'Specification'], ['analysis/mockups/', '1 file']]);
+  assert.deepEqual(checkpoint.review, [
+    { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
+    { path: 'analysis/mockups/screen-1.html', label: null, html: null, role: null },
+  ]);
+  assert.equal(picker(run, 'approval').code, 0);
+  const panel = JSON.parse(fs.readFileSync(path.join(run.dir, 'display/next.json'), 'utf8'));
+  assert.deepEqual(panel.parts.find(each => each.key === 'review').files.map(file => file.label), ['spec.md', 'screen-1.html']);
+});
+
+/**
+ * A run at a gate closing a specification and a step whose summary registers the folder
+ * `analysis/work-context` as `artifact` says, holding the files `held` names.
+ */
+function contextRun(t, held, artifact = {}) {
+  const run = mockupsRun(t, 0, 'nothing');
+  for (const file of held) onDisk(run, `analysis/work-context/${file}`);
+  write(run, { node_summaries: { mockups: { artifacts: [{ path: 'analysis/work-context', ...artifact }] } } });
+  return run;
+}
+
+const reviewOf = run => JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']).stdout).review;
+
+test('Review line: a registered folder holding one file is that file, with its page, its registered label and its role', t => {
+  const run = contextRun(t, ['context.md'], { label: 'Context pack', role: 'review' });
+  // Bookkeeping beside the document is not a second file.
+  onDisk(run, 'analysis/work-context/.manifest.json', '{}\n');
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/context.md', label: 'Context pack', html: null, role: 'review' });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context/context.md')}`);
+});
+
+test('Review line: the one file a folder holds is named where it lies, a level deeper too', t => {
+  const run = contextRun(t, ['pack/context.md']);
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/pack/context.md', label: null, html: null, role: null });
+});
+
+test('Review line: a folder and its sub-folder holding the same one file name it once', t => {
+  const run = contextRun(t, ['pack/context.md']);
+  write(run, { node_summaries: { mockups: { artifacts: [
+    { path: 'analysis/work-context', label: 'Context pack' }, { path: 'analysis/work-context/pack', label: 'Pack' },
+  ] } } });
+  assert.deepEqual(reviewOf(run), [
+    { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
+    { path: 'analysis/work-context/pack/context.md', label: 'Context pack', html: null, role: null },
+  ]);
+});
+
+test('Review line: a document and its page alone in a folder are that document, with its page', t => {
+  const run = contextRun(t, ['context.md', 'context.html'], { role: 'review' });
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/context.md', label: null, html: 'analysis/work-context/context.html', role: 'review' });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context/context.md')} (HTML: context.html)`);
+});
+
+test('Review line: a document beside another document\'s page is two files, named by the folder', t => {
+  const run = contextRun(t, ['context.md', 'notes.html']);
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/', label: '2 files', html: null, role: null });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context')}/`);
+});
+
+test('Review line: a one-file folder registered with a page elsewhere names the file with that page', t => {
+  const run = contextRun(t, ['context.md'], { html: 'outputs/context.html', role: 'review' });
+  onDisk(run, 'outputs/context.html', '<p>page</p>\n');
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/context.md', label: null, html: 'outputs/context.html', role: 'review' });
+  assert.equal(lastLine(brief(run, 'approval').stdout),
+    `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context/context.md')} (HTML: ${fromRoot(run, 'outputs/context.html')})`);
+});
+
+test('Review line: a one-file folder registered as evidence or a log is not named', t => {
+  for (const role of ['evidence', 'log']) {
+    const run = contextRun(t, ['context.md'], { role });
+    assert.deepEqual(reviewOf(run).map(each => each.path), ['analysis/spec.md'], role);
+  }
 });
 
 /**
@@ -1616,6 +1895,7 @@ test('Review line: an empty folder is not named', t => {
   fs.mkdirSync(path.join(run.dir, 'analysis/mockups'), { recursive: true });
   onDisk(run, 'analysis/mockups/.mockups.json', '{}\n');
   assert.equal(lastLine(brief(run, 'approval').stdout), `Review: ${fromRoot(run, 'analysis/spec.md')}`);
+  assert.deepEqual(reviewOf(run).map(each => each.path), ['analysis/spec.md']);
 });
 
 test('Review line: a folder holding a file the list names is not named beside it', t => {
@@ -1627,6 +1907,24 @@ test('Review line: a folder holding a file the list names is not named beside it
   assert.equal(lastLine(brief(run, 'approval').stdout), `Review: ${[
     'analysis/spec.md', 'analysis/mockups/screen-1.html',
   ].map(file => fromRoot(run, file)).join(', ')}`);
+});
+
+test('Review line: the one file of a folder, also registered on its own, is named once and as it was registered', t => {
+  const own = { path: 'analysis/mockups/screen-1.html', label: 'Screen 1', role: 'review' };
+  const folder = { path: 'analysis/mockups', label: 'Screens', role: 'primary' };
+  for (const artifacts of [[own, folder], [folder, own]]) {
+    const run = mockupsRun(t, 1, 'nothing');
+    write(run, { node_summaries: { mockups: { artifacts } } });
+    assert.deepEqual(reviewOf(run), [
+      { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
+      { path: 'analysis/mockups/screen-1.html', label: 'Screen 1', html: null, role: 'review' },
+    ]);
+  }
+});
+
+test('Review line: a registered folder holding two files stays one folder entry', t => {
+  const run = mockupsRun(t, 2, 'folder');
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/mockups/', label: '2 files', html: null, role: 'review' });
 });
 
 test('checkpoint: a step the definition gives no title reads in sentence case, a known acronym in capitals', t => {
@@ -1884,7 +2182,7 @@ test('picker: the driven form offers no More details', t => {
 // grants: what answering an option authorises, on every surface
 // ---------------------------------------------------------------------------
 
-const GRANTED = 'also pushes the branch and opens the pull request where one is owed';
+const GRANTED = 'also pushes the branch and opens a pull request when the run is set to open one';
 
 /** A run paused at a gate whose continue option grants the push and the pull request. */
 function atGrantingGate(t, grants = '[pr-create, push]') {
@@ -1949,8 +2247,8 @@ test('grants: the one-line summary follows the grants — the push alone promise
   assert.match(pushOnly.stdout, / · continue-past-analysis also pushes the branch · Recommended: /);
   assert.doesNotMatch(pushOnly.stdout, /pull request/);
   const both = gateForm(atGrantingGate(t), 'approval', '--request');
-  assert.match(both.context.summary, /continue-past-analysis also pushes the branch and opens the pull request where one is owed · /);
-  assert.doesNotMatch(both.context.summary, /opens the pull request ·/, 'never a pull request promised outright');
+  assert.match(both.context.summary, /continue-past-analysis also pushes the branch and opens a pull request when the run is set to open one · /);
+  assert.doesNotMatch(both.context.summary, /opens (?:a|the) pull request ·/, 'never a pull request promised outright');
 });
 
 test('grants: the driven request carries them in its checkpoint only', t => {
@@ -2032,6 +2330,9 @@ test('gate-brief: the closing node\'s recommends picks the continue, and its rea
   assert.equal(rich.options[0].description, 'Skips specification audit; runs planning next. The change is two lines.');
   assert.match(rich.options[0].preview, /^Done: Wrote the specification\.\nNext: Planning \(skipping Specification audit\)/);
   assert.match(rich.options[1].preview, /\nNext: Specification audit/, 'each continue previews its own next');
+  // A picker with previews shows no description, so the recommended option's preview ends with the reason.
+  assert.match(rich.options[0].preview, /\nWhy recommended: The change is two lines\.$/);
+  for (const option of rich.options.slice(1)) assert.doesNotMatch(option.preview, /Why recommended/, `${option.id} is not the one recommended`);
   // Four options fill the picker, so the full brief is asked for by typing.
   assert.equal(rich.options.length, 4);
   assert.equal(rich.details, 'typed');
@@ -2041,6 +2342,30 @@ test('gate-brief: the closing node\'s recommends picks the continue, and its rea
   assert.equal(plain.options[0].label, 'Continue to planning, skip the audit — the change is two lines (Recommended)');
   assert.match(plain.question, /Next \(continue to planning, skip the audit\): Planning \(skipping Specification audit\)\nNext \(continue to the specification audit\): Specification audit/,
     'the Next lines in the options\' order, the recommended continue first');
+  assert.doesNotMatch(plain.question, /Why recommended/, 'the title carries the reason there, so the question does not repeat it');
+
+  // A recommendation the engine worked out carries no reason of a step's, and its preview adds none.
+  const unreasoned = picker(atOptionalGate(t), 'specification-approval');
+  assert.equal(unreasoned.options[0].recommended, true);
+  for (const option of unreasoned.options) assert.doesNotMatch(option.preview, /Why recommended/);
+});
+
+test('gate-brief --ask under the rich profile carries the recommended option\'s preview whole, the reason for it last', t => {
+  const run = atOptionalGate(t, { recommends: { option: 'continue-to-planning', reason: 'the change is two lines' } });
+  const shown = picker(run, 'specification-approval');
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=specification-approval', '--ask', '--picker=rich']);
+  assert.equal(result.code, 0, result.stderr);
+  const at = result.stdout.indexOf('\n\n');
+  const [question] = JSON.parse(result.stdout.slice(at + 2)).questions;
+  assert.deepEqual(question.options.map(option => option.preview), shown.options.map(option => option.preview), 'each preview as the picker builds it');
+  assert.match(question.options[0].preview, /\nWhy recommended: The change is two lines\.$/);
+  for (const option of question.options.slice(1)) assert.doesNotMatch(option.preview, /Why recommended/);
+  // Four options fill the picker: the full brief is asked for by typing, so no answer line is More details'.
+  assert.equal(question.options.length, 4);
+  assert.match(question.question, /Type "details" for the full brief\.$/);
+  const answers = result.stdout.slice(0, at).split('\n').slice(1);
+  assert.deepEqual(answers.map(line => line.slice(0, line.indexOf('": ') + 2)), shown.options.map(option => `answer ${JSON.stringify(option.label)}:`));
+  assert.ok(answers.every(line => !line.includes('never recorded')), 'every option is an answer');
 });
 
 test('gate-brief: a recommends naming no continue of this gate is passed over, and a stop risk still wins', t => {
@@ -2072,6 +2397,14 @@ test('gate-brief: a closing node that recommends its revise has it recommended, 
 
   const rich = picker(run, 'specification-approval');
   assert.equal(rich.options[0].id, 'revise-specification', 'the recommended revise is listed first');
+  // The reason rides on the revise as it does on a continue, and closes its preview after the notes.
+  assert.equal(revise.reason, 'two agreed points are missing: null on a miss and the expiry exclusion');
+  const lines = rich.options[0].preview.split('\n');
+  assert.deepEqual(lines.slice(-2), ['', 'Why recommended: Two agreed points are missing: null on a miss and the expiry exclusion.']);
+  assert.ok(lines.at(-3).startsWith('- '), 'the notes come before it');
+  assert.ok(lines.length <= 8, rich.options[0].preview);
+  for (const option of rich.options.slice(1)) assert.doesNotMatch(option.preview, /Why recommended/);
+  assert.match(rich.more_details, /^Recommended \(revise the specification\): Two agreed points are missing: null on a miss and the expiry exclusion\.$/m);
 
   const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=specification-approval', '--request']).stdout);
   assert.deepEqual(request.options.filter(option => option.recommended).map(option => option.id), ['revise-specification']);

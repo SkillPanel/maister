@@ -26,6 +26,11 @@ standards that govern the change, to `code-risk-review`; needless complexity to
 reviewer's report or findings file yourself, however small the change: a findings file that no
 reviewer wrote is a verdict nobody reached.
 
+**You start no process, and stop none of your agents'.** Each agent you send stops what it
+started before it returns and names in its reply any it could not stop
+(`<plugin root>/skills/orchestrator-framework/references/started-processes.md`). Never stop
+one yourself: carry each one named into the report (step 11).
+
 The same procedure runs in the main session when a run keeps its loop there (the hand-off's
 inline path, § *In the main session* below), so it is written once, here.
 
@@ -44,6 +49,7 @@ Your prompt carries:
 | `findings_file` | Where a decision's findings go: `verification/verification-findings.json`, or `verification/issue-resolution-findings.json` |
 | `work_log` | `true` when each fix is also logged in `implementation/work-log.md` |
 | `hold` | Finding categories you never fix (migration: `data-integrity`) |
+| `note` | The person's note from the gate after this node, when they sent the run back to fix something first; absent otherwise |
 
 Every state write follows the engine's invocation contract
 (`<plugin root>/skills/workflow-engine/SKILL.md` § *The invocation contract*): write the patch to
@@ -61,7 +67,12 @@ stop. Do no review yourself.
 ## Where to start
 
 - `resume: fresh` — a full verification as cycle 1, or the next cycle number when the run's
-  `verification/` already holds briefs (`review-brief` picks the number).
+  `verification/` already holds briefs (`review-brief` picks the number). With a `note`, the
+  person asked at the gate for a fix before going on: first apply what the note names as a fix
+  pass of chosen fixes (§ *The fix pass*) — a person chose them, so a risky one is applied and
+  none is asked about — then run the full cycle, its cycle entry write setting
+  `reverify_count: 0`: the budget of automatic re-checks is counted per attempt, and this is a
+  new one.
 - `resume: auto` — continue from the files. Read `verification_context` and
   `verification/findings.json`. When the recorded cycle has a verdict (`last_status` set) and
   `fixes: on`, go to the fix pass on those findings; otherwise run that cycle again from its
@@ -98,11 +109,12 @@ reviewers' shared contract is
    the default branch and `HEAD`. Any other refusal: say so in the report and run the cycle
    without a brief. **Every reviewer prompt carries `review_brief: <the printed path>`.**
 3. **Cycle entry write.** `verification_context` with `cycle` and `snapshot` copied from the
-   brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `attempt` (the
-   node's `attempt` in `workflow.nodes`, 1 when unset), `last_status: null`,
-   `issues_found: []` and `suite_run: not_run`. This clears the previous cycle's picture so the
+   brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `last_status: null`,
+   `issues_found: []` and `suite_run: not_run`. Never send `attempt`: the write records the
+   attempt the node is on beside `node`. This clears the previous cycle's picture so the
    dashboard never shows a pre-fix verdict, or a suite run of an earlier cycle, as current. `verification_context` merges key by key: this write never touches
-   `fixes_applied`, `decisions_made` or `reverify_count`.
+   `fixes_applied`, `decisions_made` or `reverify_count`, but for the `reverify_count: 0` of a
+   fresh start that carries a note (§ *Where to start*).
 4. **Model and effort.** Run `node <plugin_root>/skills/workflow-engine/scripts/workflow.mjs
    dispatch-model --agent=<every agent this cycle sends> --host=claude --state=<state>
    --node=<node>` once, and give each call the `model` and `effort` its line
@@ -178,7 +190,9 @@ reviewers' shared contract is
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
     `findings.json` numbers, recommendations and the checklist. After any fix, a **Fix &
     Re-Verification History** section: each issue → fix → re-check outcome with its one-line
-    evidence. Re-check notes stay side files; they never replace the canonical report.
+    evidence. Re-check notes stay side files; they never replace the canonical report. A process an
+    agent's reply named as started and not stopped is one line under Open Questions / Risks: what
+    it runs, its pid and port, and which agent left it.
 12. **Cycle record write.** `verification_context` with `last_status` the verdict and
     `reviews.done` as returned. `issues_found` and `suite_run` are not copied: the merge recorded
     them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.
@@ -223,7 +237,10 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
 
 **Hand back a decision** when one of these holds — an issue that needs a person (`fixable: false`),
 a risky fix, the budget spent with a fixable warning or critical issue open, or no progress. First finish every fix
-and re-check you can make without asking. Then write `findings_file` in the shape
+and re-check you can make without asking. What goes back is a choice by the fact-or-choice test
+(`<plugin_root>/skills/workflow-engine/references/in-node-questions.md`, *A fact is what no
+answer would change*): a point the specification, a project standard or the person's earlier
+answer already settles is applied as settled and named in the report, never asked again. Then write `findings_file` in the shape
 `finding-brief` takes (`<plugin_root>/skills/workflow-engine/references/in-node-questions.md`
 § *Findings that need a decision*): one finding per issue still needing a person, `id` its
 kebab-case `name`, most severe first, the proposed fix as its first option; issues with one root

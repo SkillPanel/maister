@@ -43,13 +43,14 @@ particular. After the skill returns, ask the round below inline.
 - **Profiling data** — one tab, asked while `analysis/user-profiling-data/` is
   empty: "Do you have profiling data — flame graphs, APM screenshots, slow-query
   logs — for the bottleneck analysis?", with **"No, analyse the code alone
-  (Recommended): the code shows the hotspots"** and **"Yes, I'll add files to
-  `analysis/user-profiling-data/`"**, its description giving the folder's path
-  from the project root.
+  (Recommended): the code shows the hotspots"** and **"Yes, I have files to
+  add"**, its description saying the analysis waits while they are added. The
+  folder's path is never in the question or a label.
   When the folder already holds files, the tab is not asked: say in one line
   that they will be used.
 
-When the answer is "Yes", say where the folder is and wait for the user to say
+When the answer is "Yes", say where the folder is, by its path from the project
+root, and wait for the user to say
 the files are there before this node completes.
 
 Before treating an answer as settled, apply the fact-or-choice test (engine `references/in-node-questions.md`, *A fact is what no answer would change*).
@@ -106,7 +107,8 @@ was incorporated, and the top one or two findings in plain words — **findings
 belong here, never in `risks`**. Spell out the analyzer's ids (B1, B2…) and
 priority codes (P0 critical, P1 high, P2 medium, P3 low) at first use, and
 name a bottleneck by what it is ("one database call per order"), never by its
-id alone. The ranking choices are `by: run` decisions; `risks` holds only what
+id alone. The ranking is a finding and stays in `summary`, never in `decisions`:
+which bottlenecks to fix is chosen at the specification. `risks` holds only what
 the analysis could not settle, each `open` with its `change`. The
 entry carries the bottleneck list and
 `user_data_incorporated`.
@@ -127,7 +129,11 @@ task's size, with the performance task type, the `with:` values and the
 `prior-context --node=specification` output, on the model and effort the
 brief's `delegates:` line prints; the closing write lists it under `delegated`.
 
-**Asks.** Part A is **one page of three tabs**:
+**Asks.** Before asking, apply the fact-or-choice test (engine
+`references/in-node-questions.md`, *A fact is what no answer would change*): a
+priority, a constraint or a target the analysis or an earlier answer already
+settles is recorded with what settles it, never asked. Part A is **one page of
+three tabs**:
 
 - **Priorities** — the question lists every critical (P0) and high (P1)
   bottleneck in its own text, one line each, named by what it is with its

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ROOT } from '../helpers.mjs';
+import { DEGRADED_REASONS } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 
 // The mockup studio's prose promises that no lint sees: the turn never asks
 // and carries no gate rule, the retired discovery routine and companion keys
@@ -144,4 +145,123 @@ test('a close names the grounding pack uncommitted only after git status lists a
   assert.match(read('skills/mockup-studio/SKILL.md'), /never repeated without that check/);
   assert.match(read('skills/workflow-engine/workflows/mockup-studio.md'), check);
   assert.match(read('skills/mockup-studio/references/grounding-pack.md'), /only while `git status --porcelain -- <grounding>` still lists a path under the pack/);
+});
+
+// A mockup of a screen the product already has starts from that screen: the
+// turn rebuilds a pack stale for it, adds a missing reference, draws from the
+// reference and compares against it. Each rule is written once.
+
+test('a turn that changes an existing screen rebuilds a pack stale for it, starts from its reference and compares against it', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /with `--existing=<names>`, the existing screens the turn changes, comma-separated, when step 1 found any/);
+  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is rebuilt before anything is drawn\. Dispatch the builder as the `--ground` entry below does, its prompt adding only `screens`/);
+  assert.match(skill, /Only the case above rebuilds an existing pack/);
+  assert.match(skill, /A session that cannot dispatch an agent never rebuilds in its own place/);
+  assert.ok(!skill.includes('A turn never rebuilds an existing pack'), 'the old rule is gone');
+  assert.match(skill, /\*\*Every existing screen the turn changes gets a reference before it is drawn\.\*\*/);
+  assert.match(skill, /A missing page is never a reason to draw a screen from its name alone/);
+  assert.match(skill, /\*\*A screen that changes an existing screen starts from that screen\.\*\*/);
+  assert.match(skill, /with only the change the note or the option asks for: the same frame, the same sections in the same order, the same copy and states, and nothing else added, moved or left out/);
+  assert.match(skill, /take a screenshot of each and compare the frame, the sections and their order\./);
+  assert.match(skill, /Whatever the real screen has that the sketch lacks, other than what the change itself removes, is put back before `finish`/);
+  assert.match(skill, /\*\*A screen built from a reference is compared with it whether or not a browser looked\.\*\*/);
+  assert.match(skill, /\| `reference-missing` \| a screen changes an existing screen and was drawn without a current reference of it/);
+  for (const code of DEGRADED_REASONS) assert.ok(skill.includes(`| \`${code}\` |`), `the degradation table has a row for ${code}`);
+  assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: a screen with no reference is recorded, never asked about');
+
+  const pack = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(pack, /A turn rebuilds an existing pack in one case only: the pack is stale for an existing screen the turn changes/);
+  assert.match(pack, /the `shell`, `theme`, `tokens` and `lockfile` sources back every screen/);
+  assert.match(pack, /A changed string catalogue alone, or a source only other screens' references list, is stale for none of them/);
+  assert.match(pack, /No recorded hash is taken again, so adding never makes a stale pack read fresh/);
+  assert.match(pack, /A session that cannot dispatch an agent does not rebuild in its own place/);
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  for (const code of ['reference-file-missing', 'reference-file-malformed', 'pack-unsealed', 'source-changed']) {
+    assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`ground-add\` \\|`), `the refusal table has ${code}`);
+  }
+  assert.match(read('agents/ascii-mockup-generator.md'), /\*\*A screen that changes an existing screen starts from that screen\.\*\* Read its reference page from References/);
+  assert.match(read('agents/grounding-pack-builder.md'), /Draw a page for every reference `grounding\.json` records whose screen the project still has, under the slug it had, and for every screen your prompt names/);
+});
+
+// The `existing` a caller passes is a minimum. A caller names one screen per
+// decision area, so an option that also reaches a second screen is the turn's
+// to find, and that screen is a page of its own with its own reference. The
+// rule is written in the skill; the workflow's three passes point at it, and
+// `finish` warns of a page named as a reference that records none.
+
+test('the existing list a caller passes is a minimum, and an existing screen an option also changes is a page of its own', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  assert.ok(!skill.includes('the `existing` input, or, without it,'), 'a passed list no longer switches the turn\'s own reading off');
+  assert.match(skill, /the `existing` input, and with it each screen the product already has that the note, the brief and the context say a page of this turn changes or draws, even in part\. \*\*The input is a minimum, never the whole list\*\*/);
+  assert.match(skill, /\| `existing` \|[^|]*A minimum, never the whole list: the turn adds every other existing screen its pages draw \(step 1\) \|/);
+  assert.match(skill, /\*\*A page shows one screen, and a page that draws an existing screen records it\.\*\* A page that draws a screen the product has, even in part, records that screen's `existing` and `base`/);
+  assert.match(skill, /an existing screen an option also changes is a page of its own, under the option's slug followed by the screen's, drawn from its reference as above: never a fragment of it under another screen's page/);
+  assert.match(skill, /`existing-missing`: each screen it names is titled or named as a reference of the pack and records no `existing`, so it gets its `existing` and that reference as its `base`/);
+
+  const design = read('skills/workflow-engine/workflows/product-design.md');
+  assert.match(design, /The list is a minimum, as the studio's step 1 says: an option whose text also changes another screen the product has gets that screen passed too/);
+  assert.match(design, /and any other screen the product has that the approach changes: a minimum, as in `sketches`/);
+  assert.match(design, /That list is a minimum too: a final screen that changes a screen no area names, one a chosen option also reaches, is passed by the name the product shows for it/);
+  assert.equal(design.split('never the whole list').length - 1, 0, 'the workflow points at the rule and does not restate it');
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /`\{code: "existing-missing", screens: \[<slug>, …\], references: \[\{screen: <slug>, reference: <reference slug>\}, …\]\}`/);
+  assert.match(contract, /The match is that fold alone, never a likeness\. It records nothing and refuses nothing/);
+  assert.match(read('agents/ascii-mockup-generator.md'), /An existing screen is a screen of its own in the document, whole: never a fragment of it under another screen\./);
+});
+
+// The look pass has a floor a turn of any size can keep, and its notes say what
+// was opened, never more: one pair per distinct base, counts and slugs, and
+// "compared" only for a screen that was.
+
+test('the look pass keeps one pair per distinct base, and its notes say what was opened and call a screen compared only when it was', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Finish.**'));
+  assert.ok(look.length > 0, 'step 5 is found');
+  assert.match(look, /look at `versions\/vNNN\/index\.html`, the gallery, always, and at the changed `versions\/vNNN\/<slug>\.html` pages: every one in a turn with a few, and in a turn with many at least those the floor below names/);
+  assert.match(look, /\*\*The floor, whatever the turn's size, is one such pair for each distinct `base` among the changed screens\*\*; a turn with a few screens opens every pair/);
+  assert.match(look, /is put back before `finish`, in every changed screen built from that base/);
+  assert.ok(!look.includes('for each changed screen with a `base`'), 'the pass no longer asks for a pair per changed screen');
+  assert.match(look, /The notes record what was opened, as counts and slugs, and what was fixed: the gallery, how many of the changed pages and which, and the base copies by their slugs, "base copies opened: none" when none was/);
+  assert.match(look, /A screen whose pair a browser did not open is compared the same way, after it is drawn\./);
+  assert.match(look, /\*\*The notes call a screen compared only when it was\*\*: its base copy was opened beside it, or its markup was read beside the reference page after it was drawn\. Reading the reference before drawing is not a comparison\./);
+  assert.match(look, /Of any other screen built from a reference the notes say, by its slug, that it was not compared, and they never say of a set of screens that it was compared with its references when only some were\./);
+});
+
+// A screen's phone version is a screen of its own that its screen names. The
+// key is specified in the contract, the skill says when one is drawn, and the
+// pack's record of the layout is what tells a turn the product is responsive.
+
+test('a phone version is drawn on a request or for a responsive product, as a screen of its own from the same reference', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /\*\*A phone version is a screen of its own\.\*\* A screen the turn sends gets one when the request asks for a phone, mobile or responsive layout \(the note, the brief or the context\), or when the pack records the product as responsive/);
+  assert.match(skill, /and the request does not ask for the desktop layout alone\. Otherwise none is drawn, and a screen carried over is never given one/);
+  assert.match(skill, /The phone screen is drawn at 390 wide, with the shell as the product shows it at that width, under its own slug and a title that says what it is, and its screen names that slug in `phone`/);
+  assert.match(skill, /\*\*A phone screen of an existing screen starts from the same reference\*\* as its screen, and records the same `existing` and `base`/);
+  assert.match(skill, /A phone screen is compared on its sections and their order alone/);
+  assert.equal(skill.split('phone-unknown').length - 1, 0, 'the refusal is written once, in the contract');
+  assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: whether to draw a phone version is read, never asked');
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /A screen is `\{slug\?, title, existing\?, base\?, phone\?, html\?/);
+  assert.match(contract, /\*\*A screen with a phone version\*\* names it in `phone`: the slug of another screen of the same version, drawn at 390 wide/);
+  assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
+  assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
+  assert.match(contract, /The key is the same in an ASCII version\. A written version has no screens, so a `phone` is ignored with them, and a prototype's scenes name none/);
+  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?\}`/);
+  assert.match(contract, /\| `phone-unknown` \| `finish` \| A sent screen's `phone` names the screen itself, or a slug the version does not hold/);
+  assert.match(contract, /\| `slug-invalid` \| `finish` \| A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug/);
+  assert.match(contract, /opened at `#mockup-container` it shows the screen alone, without the viewer's title bar and tabs, with no script/);
+
+  const pack = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(pack, /\*\*Responsive layout\*\* — written in `tokens\.md` under a `## Responsive` heading, from the theme and shell sources: the breakpoints by name and width, and what the shell does under the narrowest one/);
+  assert.match(pack, /The product is responsive when `tokens\.md` records breakpoints under its `## Responsive` heading; a pack with no such heading, or one that records a fixed layout, says it is not/);
+
+  const agent = read('agents/ascii-mockup-generator.md');
+  assert.match(agent, /\*\*A phone version is a screen of its own\.\*\* For each screen Phone versions names, draw a second screen in a frame about 40 columns wide/);
+  assert.match(agent, /A screen with a phone version carries `phone`, the slug of that screen/);
 });

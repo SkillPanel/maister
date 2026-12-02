@@ -23,6 +23,11 @@
  * is the nearest node recorded before the gate that carries one, and a warning
  * says so. Only when no node carries a summary does it refuse.
  *
+ * A gate that closes no step — its needs name none, as the gate a run opens
+ * with — is briefed like any other, from an empty stretch: its *Done* line is
+ * `NOTHING_YET`, it recommends the continue any gate without a named one
+ * does, and the reason says nothing has run yet.
+ *
  * The refusals, split by who can fix them. Three are fixed by a state write, and
  * their message carries the patch: `gate-brief-no-summary`,
  * `gate-brief-value-missing` and `gate-guard-false` (the gate's guard reads
@@ -34,11 +39,11 @@
  * every form, and by `gate-request` too), `gate-brief-unknown-node`,
  * `gate-brief-not-a-gate` and `gate-brief-reask-not-revise` (the invocation is
  * wrong), `state-unreadable`, and
- * `gate-brief-no-graph` (nothing the gate closes — its needs name no step, or
- * neither the definition nor the freeze says what they are — and no summary to
- * fall back on: the gate is asked with its `ask:` alone, the refusal kept out of the
- * question, and the patch it carries records it on the gate as a `followup`
- * risk, which fixes nothing in the brief). A question set a node asks inside itself has four more, none
+ * `gate-brief-no-graph` (the definition does not read, so the gate has no
+ * options to offer, and no summary to fall back on: the gate is asked with
+ * its `ask:` alone, the refusal kept out of the question, and the patch it
+ * carries records it on the gate as a `followup` risk, which fixes nothing in
+ * the brief). A question set a node asks inside itself has four more, none
  * fixed by a write: `gate-brief-questions-unsupported` (the driver carries no
  * question sets), `gate-brief-not-askable` (a gate, or a node not running —
  * a waiting dispatch excepted, which asks what its partial close-out holds),
@@ -122,25 +127,25 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
-import { displayOf, headerOf, humanize, labelOf, titleOf } from './display.mjs';
-import { SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
-import { BY_CONFIG, artifactOf, classWords, decisionOf, decisionText, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskText } from './items.mjs';
+import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
-import { areasProducer } from './decision-areas.mjs';
-import { ROUNDS_MAX, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
+import { ROUNDS_MAX, addressed, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
-import { checkCites, checkEvidence, citesKey, evidenceKey } from './evidence.mjs';
+import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectKey, subjectOf } from './gate-subject.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION } from './interface-shapes.mjs';
+import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
-import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
 const NEWER_FORMAT = 'newer-format';
@@ -171,8 +176,11 @@ const NEXT_UNKNOWN = 'Next: unknown — the definition changed since the freeze'
  * words: the refusal itself never reaches the question, only the run's record.
  */
 export const NO_GRAPH_RISK = 'Asked without its checkpoint summary: the workflow definition could not be read and no earlier step recorded one';
-/** The same, for a checkpoint whose needs name no step: it closes nothing, and nothing before it recorded a summary. */
-export const NO_NEEDS_RISK = 'Asked without its checkpoint summary: the checkpoint closes no step and no earlier step recorded one';
+/**
+ * What a checkpoint that closes no step reports as done: its needs name none
+ * and nothing before it recorded a summary, as the gate a run opens with.
+ */
+export const NOTHING_YET = 'Nothing to report yet: this checkpoint is asked before the steps it starts.';
 const RECOMMENDED_UNKNOWN = 'the continue option';
 
 /**
@@ -301,6 +309,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const held = heldOf(doc, current.display.titles);
   const { direct: candidates, stretch } = closingCandidates(recorded, byId, node);
   let closing;
+  // Whether the gate closes no step and reports none: the recommendation's
+  // reason then says nothing has run, never that work was checked.
+  let unreported = false;
   if (candidates.length) {
     // A gate asked while choices are held is briefed even when every node it
     // closes was skipped: the held choices are what it asks about.
@@ -312,29 +323,36 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         warnings);
     }
   } else {
-    // Neither the definition nor the freeze says what this gate closes. The
-    // nearest node recorded before it that carries a summary is the best guess
-    // there is, and the warning says it is one.
+    // Nothing names a step this gate closes: its needs are empty, or neither
+    // the definition nor the freeze says what they are. The nearest node
+    // recorded before it that carries a summary is the best guess there is,
+    // and the warning says it is one.
     closing = closingNode(doc, Object.keys(recorded).slice(0, Object.keys(recorded).indexOf(node)).reverse());
-    if (!closing) {
-      // Two causes leave the gate nothing to brief from. Its needs are known —
-      // frozen, or in a definition that still reads — and name no step: a
-      // checkpoint asked before any step it closes. Or neither source says.
-      const needsKnown = Array.isArray(entryOf(recorded, node).needs) || byId.has(node);
+    const needsKnown = Array.isArray(entryOf(recorded, node).needs) || byId.has(node);
+    const asks = byId.get(node)?.type === 'gate' && isPlainObject(byId.get(node).options);
+    if (!closing && needsKnown && asks) {
+      // Its needs are known — frozen, or in a definition that still reads —
+      // and name no step: a checkpoint asked before any step it closes, as the
+      // gate a run opens with. It has nothing to report and everything else a
+      // gate has, so it is briefed like any other, from an empty stretch.
+      closing = nothingYet(node);
+      unreported = true;
+    } else if (!closing) {
+      // Nothing to brief from and no options to offer: the definition does
+      // not read, and either the freeze recorded no needs or they name none.
       const cause = needsKnown
-        ? 'this gate closes no step — its needs name none, as a checkpoint asked before any step does — and no node before it carries a summary'
+        ? 'this gate closes no step, no node before it carries a summary, and the definition that holds its options cannot be read'
         : 'the definition cannot be read, the freeze recorded no needs for this gate, and no node before it carries a summary';
-      const risk = needsKnown ? NO_NEEDS_RISK : NO_GRAPH_RISK;
       return refuse('gate-brief-no-graph',
         `${cause}; no state write fixes this — ask the gate with its ask: alone and its own options, say nothing of this refusal to the person, `
-        + `and record it on the gate as one followup risk through write-state: {"node_summaries":{"${node}":{"risks":[{"risk":"${risk}","tag":"followup"}]}}}`
-        + (needsKnown ? '. A checkpoint meant to report a step names that step in its needs: in the workflow definition' : ''),
+        + `and record it on the gate as one followup risk through write-state: {"node_summaries":{"${node}":{"risks":[{"risk":"${NO_GRAPH_RISK}","tag":"followup"}]}}}`,
         warnings);
+    } else {
+      warnings.push({
+        code: 'gate-brief-needs-unknown',
+        message: `gate-brief-needs-unknown: what this gate closes is unknown, so the summary is ${closing.id}'s, the nearest node before it that carries one`,
+      });
     }
-    warnings.push({
-      code: 'gate-brief-needs-unknown',
-      message: `gate-brief-needs-unknown: what this gate closes is unknown, so the summary is ${closing.id}'s, the nearest node before it that carries one`,
-    });
   }
 
   // A delivery scope this gate would approve holds its shape, read again here:
@@ -480,7 +498,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
   let built = null;
   const checkpointOf = () => (built ??= buildCheckpoint({
-    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld,
+    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld, unreported,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
   }));
@@ -633,17 +651,25 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   // Options of one question that open alike are asked as written, with a
   // warning: wording is guidance, never a refusal.
   const warnings = sharedOpenings(set.questions).map(message => ({ code: 'option-openings-shared', message }));
-  // Each question's evidence and cites checked against the disk: a path or a
-  // cite that cannot be kept is dropped with a warning, and never keeps the
-  // question from being asked.
+  // A question marked for the technical person keeps the mark only where it
+  // may: a set a driver carries routes by it, so there it needs the reader's
+  // agreement; asked in session it only says what kind of choice this is.
+  const marked = addressed(set.questions, { routes: form !== 'ask' });
+  warnings.push(...marked.warnings.map(message => ({ code: 'question-addressee-dropped', message })));
+  set = { ...set, questions: marked.questions };
+  // Each question's evidence, cites and sketches checked against the disk: a
+  // path, a cite or a sketch that cannot be kept is dropped with a warning,
+  // and never keeps the question from being asked.
   set = {
     ...set,
-    questions: set.questions.map(({ evidence: raw, cites: rawCites, ...question }) => {
+    questions: set.questions.map(({ evidence: raw, cites: rawCites, sketches: rawSketches, gallery: rawGallery, ...question }) => {
       const checked = checkEvidence(raw, { runDir, where: question.id });
       warnings.push(...checked.warnings.map(message => ({ code: 'question-evidence-dropped', message })));
       const cited = checkCites(rawCites, { runDir, where: question.id });
       warnings.push(...cited.warnings.map(message => ({ code: 'question-cite-dropped', message })));
-      return { ...question, ...evidenceKey(checked.paths), ...citesKey(cited.cites) };
+      const drawn = checkSketches(rawSketches, rawGallery, { runDir, where: question.id, options: question.options.map(option => option.id) });
+      warnings.push(...drawn.warnings.map(message => ({ code: 'question-sketch-dropped', message })));
+      return { ...question, ...evidenceKey(checked.paths), ...citesKey(cited.cites), ...sketchKeys(drawn) };
     }),
   };
   const { display } = current;
@@ -796,7 +822,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         work,
         history: revisedSoFar(derived.revision),
         description: `Re-run ${andList(work.map(id => titleOf(titles, id)))} with your note, then ask again.${revisedSoFar(derived.revision)}`,
-        suggestions: [...choosing, ...suggestionsFor(sources, [...work].reverse())].slice(0, SUGGESTIONS_MAX),
+        suggestions: [...choosing, ...suggestionsFor(sources, [...work].reverse(), recorded)].slice(0, SUGGESTIONS_MAX),
       };
     }),
   };
@@ -943,7 +969,8 @@ const REVIEW_MAX = 3;
  * project root, so the user can open it as printed. The registered artifacts
  * of a node's summary come first; a node that registered none is read off the
  * declared outputs of the definition. A folder is named once, with a trailing
- * `/`, when none of its files is named on its own.
+ * `/`, when none of its files is named on its own; a folder holding one file
+ * is named as that file.
  */
 function reviewLine(doc, runDir, ids, byId) {
   const files = reviewFiles(doc, runDir, ids, byId);
@@ -972,12 +999,20 @@ function reviewLine(doc, runDir, ids, byId) {
  * registered only the folder is what its gate approves, and naming nothing
  * left the operator a specification to read and no prototypes. A folder with
  * no file in it is not named, and neither is one holding a file the list
- * already names — that file is the more precise pointer.
+ * already names — that file is the more precise pointer. A folder holding one
+ * file, or one markdown file and its page, is named as that file, with the
+ * file's own page and the label the folder was registered with, never a
+ * count: the document is what there is to open.
  *
  * When there are more files than the cap, a node's files inside one of its
  * declared output folders are named once, by that folder, with `folder: true`:
  * a step that drew four screens beside a specification otherwise lost two of
  * them to the cap, and every one of them is what the operator is asked about.
+ *
+ * A gate that closes a step which asked decision areas with sketches names the
+ * sketches chosen (`chosenSketches`), never the folder they were drawn in: the
+ * folder and its gallery give way, and one entry per chosen page follows the
+ * documents, outside the cap, labelled with its area and alternative.
  */
 function reviewFiles(doc, runDir, ids, byId) {
   const isFile = file => {
@@ -989,35 +1024,43 @@ function reviewFiles(doc, runDir, ids, byId) {
   };
   const sources = artifactSources(doc);
   const files = [];
+  const labelOf = label => (typeof label === 'string' && label !== '' ? label : null);
+  // A file's entry: the page it was registered with, else the one beside it.
+  const entryOf = (id, file, html, label, role) => {
+    const sibling = typeof html === 'string' && html !== '' ? path.resolve(runDir, html) : file.replace(/\.md$/, '.html');
+    const page = sibling !== file && isFile(sibling) ? sibling : null;
+    return {
+      id,
+      file,
+      html: page,
+      label: labelOf(label),
+      role: typeof role === 'string' ? role : null,
+      ...(page !== null && isStalePage(file, page) ? { stale: true } : {}),
+    };
+  };
   const add = (id, relative, html, label = null, role = null) => {
     if (typeof relative !== 'string' || relative === '' || relative.includes('${')) return;
     if (role === 'evidence' || role === 'log') return;
     const file = path.resolve(runDir, relative);
     if (files.some(each => each.file === file)) return;
     if (!isFile(file)) {
-      const count = filesIn(file);
-      if (count > 0) {
+      const held = filesIn(file);
+      const sole = soleOf(held);
+      if (held.length > 0) {
         files.push({
           id,
           file,
           html: null,
-          label: typeof label === 'string' && label !== '' ? label : `${count} file${count === 1 ? '' : 's'}`,
+          label: labelOf(label) ?? `${held.length} files`,
           role: typeof role === 'string' ? role : null,
           folder: true,
+          // A folder holding one document is named by that document, below.
+          ...(sole ? { only: () => entryOf(id, sole, html, label, role) } : {}),
         });
       }
       return;
     }
-    const sibling = typeof html === 'string' && html !== '' ? path.resolve(runDir, html) : file.replace(/\.md$/, '.html');
-    const page = sibling !== file && isFile(sibling) ? sibling : null;
-    files.push({
-      id,
-      file,
-      html: page,
-      label: typeof label === 'string' && label !== '' ? label : null,
-      role: typeof role === 'string' ? role : null,
-      ...(page !== null && isStalePage(file, page) ? { stale: true } : {}),
-    });
+    files.push(entryOf(id, file, html, label, role));
   };
   for (const id of ids) {
     const registered = sources.flatMap(source => source(id));
@@ -1031,7 +1074,18 @@ function reviewFiles(doc, runDir, ids, byId) {
   // A folder holding a file named on its own gives way to that file; the
   // folding below names the folder again when its files outnumber the list.
   const inside = (folder, file) => file.startsWith(`${folder}${path.sep}`);
-  const precise = files.filter(each => !each.folder || !files.some(other => !other.folder && inside(each.file, other.file)));
+  // The sketch folder gives way to the sketches chosen from it.
+  const chosen = chosenSketches(doc, runDir, ids, byId);
+  const documents = chosen === null ? files : files.filter(each => each.file !== chosen.folder && !inside(chosen.folder, each.file));
+  const named = documents.filter(each => !each.folder || !documents.some(other => !other.folder && inside(each.file, other.file)));
+  // A folder left holding one document is that document, as a file alone in
+  // its folder stays itself in the folding below; two folders holding the
+  // same one name it once.
+  const precise = [];
+  for (const { only, ...each } of named) {
+    const entry = only ? only() : each;
+    if (!precise.some(other => other.file === entry.file)) precise.push(entry);
+  }
   const listed = precise.length > REVIEW_MAX ? foldFolders(precise, runDir, byId) : precise;
   // When the cap bites, the deliverable wins: registration order put a brief
   // and a plan ahead of the report they led to. A file registered with no role
@@ -1039,31 +1093,145 @@ function reviewFiles(doc, runDir, ids, byId) {
   // page only when it is what the phase produced, so a closing write that sent
   // no roles still names its report.
   const rank = file => REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other;
-  return listed.map((file, index) => ({ file, index }))
+  const capped = listed.map((file, index) => ({ file, index }))
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .slice(0, REVIEW_MAX)
     .map(({ file: { id: _id, ...file } }) => file);
+  return chosen === null ? capped : [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
+}
+
+/** Between the names of the sketches one ASCII document holds, in its label. */
+const SKETCH_JOIN = '; ';
+
+/** What the label of a chosen sketch's phone version adds to that sketch's own. */
+const PHONE_LABEL = ' (phone)';
+
+/**
+ * The sketches a gate asks about when a step it closes asked decision areas
+ * with sketches — a step whose `with:` names a producer's `decision_areas` and
+ * a literal `sketches` folder — as `{folder, entries}`, or null. `folder` is
+ * that folder, absolute; `entries` are review entries, one per page, in the
+ * areas' order, each labelled `<area>: <alternative>`:
+ *
+ * - an area with a choice (`chosen_approach` on the step's `decision_areas`,
+ *   read by `recordedAreas`, the area matched by id or name, the alternative
+ *   by id or title) names that alternative's sketch;
+ * - a choice outside the area's list is an approach asked for midway: the
+ *   page drawn for it, found by the slug the run's context block records under
+ *   `midway_options`, the latest one drawn for the area, and named by its
+ *   screen's title in the mockup manifest — the step's own words for the
+ *   approach only when the manifest names no such screen;
+ * - an area with no choice yet keeps every sketch of it: the choice is still
+ *   to make at this gate.
+ *
+ * A chosen sketch whose screen names a phone version in the manifest is
+ * followed by that page, labelled as the sketch is with `PHONE_LABEL` after
+ * it. Sketches in the flat ASCII document share one entry, its label their names.
+ * Null — the review list then stays as the files registered — when the areas
+ * file does not load, the step recorded no `decision_areas`, or no such page
+ * is on disk.
+ */
+function chosenSketches(doc, runDir, ids, byId) {
+  const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+  for (const id of ids) {
+    const asking = byId.get(id);
+    const producer = areasProducer(asking);
+    const sketches = asking?.with?.sketches;
+    if (!producer || typeof sketches !== 'string' || sketches.includes('${') || !relativePath(sketches)) continue;
+    const declared = byId.get(producer)?.outputs?.artifacts;
+    const areasFile = isPlainObject(declared) ? declared.decision_areas : undefined;
+    if (typeof areasFile !== 'string' || areasFile.includes('${') || !relativePath(areasFile)) continue;
+    const recorded = recordedAreas(doc, id);
+    if (!recorded.length) continue;
+    const sources = Object.entries(declared).filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string').map(([, value]) => value.split(/[\\/]/).join('/'));
+    const { areas } = loadAreas({ file: path.join(runDir, ...areasFile.split(/[\\/]/)), taskDir: runDir, sources });
+    if (!areas) continue;
+
+    const folder = path.join(runDir, ...sketches.split('/'));
+    const root = projectRootOf(runDir);
+    const held = sketchFolder(folder, root);
+    const midway = CONTEXT_BLOCKS.flatMap(block => (isPlainObject(doc[block]) && Array.isArray(doc[block].midway_options) ? doc[block].midway_options : []))
+      .filter(each => isPlainObject(each) && typeof each.slug === 'string');
+    const pages = [];
+    // A chosen sketch, and after it the phone version its screen names when that page is drawn.
+    const choose = (slug, page) => {
+      const phone = held.screenOf(slug)?.phone ?? null;
+      const narrow = phone === null ? null : held.pageOf(phone);
+      pages.push(page, ...(narrow ? [{ ...narrow, label: `${page.label}${PHONE_LABEL}` }] : []));
+    };
+    for (const area of areas) {
+      const entry = recorded.find(each => same(each.area, area.id) || same(each.area, area.area));
+      const chosen = typeof entry?.chosen_approach === 'string' && entry.chosen_approach.trim() !== '' ? entry.chosen_approach.trim() : null;
+      const drawn = held.pagesOf(area).map(page => ({ ...page, label: `${area.area}: ${page.title}` }));
+      const alternative = chosen === null ? null : area.alternatives.find(each => same(each.id, chosen) || same(each.title, chosen)) ?? null;
+      // No choice yet: the area's sketches are what the person still chooses between.
+      if (chosen === null) pages.push(...drawn);
+      else if (alternative !== null) for (const page of drawn.filter(each => each.option === alternative.id)) choose(`${area.id}-${alternative.id}`, page);
+      else {
+        const asked = midway.filter(each => same(each.area, area.id) || same(each.area, area.area) || each.slug.startsWith(`${area.id}-`))
+          .map(each => ({ slug: each.slug, page: held.pageOf(each.slug) })).filter(each => each.page !== null).at(-1);
+        if (!asked) continue;
+        // The screen's title is the approach's name; one that already opens with its area is not given it twice.
+        const title = held.screenOf(asked.slug)?.title ?? null;
+        const named = title !== null && title.toLowerCase().startsWith(`${area.area.trim().toLowerCase()}:`);
+        choose(asked.slug, { ...asked.page, label: named ? title : `${area.area}: ${title ?? chosen}` });
+      }
+    }
+    if (!pages.length) continue;
+    const entries = [];
+    for (const page of pages) {
+      const file = path.resolve(root, page.path);
+      const shared = entries.find(each => each.file === file);
+      if (shared) shared.label = `${shared.label}${SKETCH_JOIN}${page.label}`;
+      else entries.push({ file, html: null, label: page.label, role: 'review' });
+    }
+    return { folder, entries };
+  }
+  return null;
 }
 
 /**
- * How many files a folder holds at any depth, leaving out hidden ones — a
- * manifest such as `.mockups.json` is bookkeeping, not something to review.
- * Zero for anything that is not a readable folder.
+ * The `decision_areas` the step `id` recorded, a list of maps, empty with
+ * none: from its summary, where a step records them, else from its node
+ * entry, where a run whose guide named that place holds them.
+ */
+function recordedAreas(doc, id) {
+  const held = from => (isPlainObject(from) && Object.hasOwn(from, id) && isPlainObject(from[id]) && Array.isArray(from[id].decision_areas)
+    ? from[id].decision_areas.filter(isPlainObject) : []);
+  const summarised = held(doc.node_summaries);
+  return summarised.length ? summarised : held(doc.workflow?.nodes);
+}
+
+/**
+ * The files a folder holds at any depth, by absolute path, leaving out hidden
+ * ones — a manifest such as `.mockups.json` is bookkeeping, not something to
+ * review. None for anything that is not a readable folder.
  */
 function filesIn(folder) {
   let entries;
   try {
     entries = fs.readdirSync(folder, { withFileTypes: true });
   } catch {
-    return 0;
+    return [];
   }
-  let count = 0;
+  const held = [];
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue;
-    if (entry.isFile()) count += 1;
-    else if (entry.isDirectory()) count += filesIn(path.join(folder, entry.name));
+    if (entry.isFile()) held.push(path.join(folder, entry.name));
+    else if (entry.isDirectory()) held.push(...filesIn(path.join(folder, entry.name)));
   }
-  return count;
+  return held;
+}
+
+/**
+ * The one document `held` comes to, or null: a single file, or a markdown file
+ * and its HTML page beside it — the page is the document again, not a second
+ * thing to review.
+ */
+function soleOf(held) {
+  if (held.length === 1) return held[0];
+  if (held.length !== 2) return null;
+  return held.find(file => file.endsWith('.md') && held.includes(file.replace(/\.md$/, '.html'))) ?? null;
 }
 
 /**
@@ -1193,7 +1361,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
       work,
       history: `${revisedSoFar(revision)}${earlier}`,
       description: `Re-run ${names} with your note, then ask again.${revisedSoFar(revision)}${earlier}`,
-      suggestions: suggestionsFor(sources, [...work].reverse()),
+      suggestions: suggestionsFor(sources, [...work].reverse(), recorded, Object.keys(targets).filter(other => other !== id)),
     };
   });
   return { revision, spent: revision > REVISION_CEILING, options: revise };
@@ -1481,6 +1649,106 @@ export function requestGuardRefusal({ state, node }) {
 }
 
 /**
+ * `request` with each option's `effect` — `continue`, `revise` or `stop` — set
+ * from the run's frozen definition, so a reader of a driven request finds what
+ * every option does in the request itself. A request the engine builds carries
+ * its effects already and comes back as it went in; a request a session
+ * composed and sent as a document, as it does for a checkpoint asked before
+ * any step, carries only the ids it knows.
+ *
+ * An option the definition gives an effect takes that one — filled where the
+ * request says none, replaced where it says another: an answer is folded by
+ * its option id, so what choosing it does is the definition's to say. An
+ * option it gives none is left as sent, for the request writer to judge. The
+ * filled key follows `label`, as the built request orders it; a key already
+ * there keeps its place. Never throws: a state or a request it cannot read is
+ * returned as sent.
+ */
+export function withOptionEffects({ state, request }) {
+  if (!isPlainObject(request) || typeof request.node !== 'string' || !Array.isArray(request.options)) return request;
+  let known;
+  try {
+    known = knownEffects(parse(fs.readFileSync(state, 'utf8')), state, request);
+  } catch {
+    return request;
+  }
+  if (known === null) return request;
+  const filled = options => (Array.isArray(options) ? options.map(option => withEffect(option, known)) : options);
+  return {
+    ...request,
+    options: filled(request.options),
+    ...(Array.isArray(request.questions)
+      ? { questions: request.questions.map(question => (isPlainObject(question) ? { ...question, options: filled(question.options) } : question)) }
+      : {}),
+  };
+}
+
+/**
+ * A request sent as a document, with each aliased key (`REQUEST_ALIASES`)
+ * under its declared name — on the request and on each question of its set —
+ * as `{request, notes}`, one note per alias read. Never throws: a document
+ * that is no object is returned as sent, for the request writer to refuse.
+ */
+export function withRequestKeys({ request }) {
+  const top = canonicalKeys(request);
+  const renamed = new Set(top.renamed);
+  let document = top.value;
+  if (isPlainObject(document) && Array.isArray(document.questions)) {
+    const questions = document.questions.map(question => {
+      const each = canonicalKeys(question);
+      for (const alias of each.renamed) renamed.add(alias);
+      return each.value;
+    });
+    if (questions.some((question, index) => question !== document.questions[index])) document = { ...document, questions };
+  }
+  return {
+    request: document,
+    notes: [...renamed].map(alias => `read the request key ${alias} as ${REQUEST_ALIASES[alias]}, the name a request carries it under`),
+  };
+}
+
+/**
+ * What says each option's effect for the node `request` names, as a function
+ * from an option id to its effect or null; null when nothing does. The closing
+ * checkpoint's options are derived from the run; a gate's are its
+ * definition's, then what the freeze recorded of them — a revise's target, a
+ * continue's values — where the definition no longer reads, then the revises
+ * it offers for held choices; every option of a node's question set continues
+ * the run.
+ */
+function knownEffects(doc, state, request) {
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  const from = effects => id => (Object.hasOwn(effects, id) && OPTION_EFFECTS.includes(effects[id]) ? effects[id] : null);
+  if (request.node === HELD_APPROVAL) {
+    const { options, revises } = heldApprovalOptions(doc);
+    return from(Object.fromEntries([...revises, ...options].map(option => [option.id, option.effect])));
+  }
+  if (!Object.hasOwn(recorded, request.node)) return null;
+  const entry = entryOf(recorded, request.node);
+  if (entry.kind !== 'gate') return request.kind === CHECKPOINT_KIND.question ? () => 'continue' : null;
+  const node = reread(doc, workflow, path.dirname(path.resolve(state))).graph?.nodes.find(each => each.id === request.node);
+  const own = node?.type === 'gate' && isPlainObject(node.options) ? node.options : {};
+  const frozen = (key, effect) => (isPlainObject(entry[key]) ? Object.keys(entry[key]).map(id => [id, effect]) : []);
+  return from(Object.fromEntries([
+    ...gateHeldRevises(doc, request.node, { offered: Object.keys(own) }).map(each => [each.id, 'revise']),
+    ...frozen('sets', 'continue'),
+    ...frozen('reruns', 'revise'),
+    ...Object.entries(own).map(([id, option]) => [id, isPlainObject(option) ? option.effect : option]),
+  ]));
+}
+
+/** `option` carrying the effect `known` gives its id; as sent when it gives none or the option already says it. */
+function withEffect(option, known) {
+  if (!isPlainObject(option) || typeof option.id !== 'string') return option;
+  const effect = known(option.id);
+  if (effect === null || option.effect === effect) return option;
+  if (Object.hasOwn(option, 'effect')) return { ...option, effect };
+  const { id, label, ...rest } = option;
+  return { id, ...(Object.hasOwn(option, 'label') ? { label } : {}), effect, ...rest };
+}
+
+/**
  * The `gate-brief-already-answered` refusal for a gate the run recorded
  * `completed`, or null: a gate is asked once per attempt, and the ways to ask
  * it again — a revise's reset, a driven revise asked again for its note — set
@@ -1492,7 +1760,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
   if (entryOf(recorded, node).status !== 'completed') return null;
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   const summary = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node] : {};
-  const answer = gateAnswer(summary.decisions);
+  const answer = currentAnswer(summary.decisions);
   const due = dueNext({ doc, runDir });
   const next = due === null ? ''
     : due.id === null ? ' — next: none — write the closing patch with task.status, then run run-complete'
@@ -1533,7 +1801,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
-function suggestionsFor(sources, stretch) {
+function suggestionsFor(sources, stretch, recorded, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
@@ -1545,10 +1813,15 @@ function suggestionsFor(sources, stretch) {
   const key = text => text.replace(/\s+/g, ' ').replace(/\.$/, '').trim().toLowerCase();
   const seen = new Set();
   const entries = stretch.map(id => summaryOf(sources, id)).filter(Boolean);
+  // A matter a later step of the stretch says a step still to run settles is
+  // no longer open, as the brief reads it (`latestReading`).
+  const reread = rereadBy(entries.map(entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) })), Object.keys(recorded));
   // Only what is still open is a change to ask for: a trade-off was chosen, a
   // follow-up is for later, and neither is what a revise is for.
-  const risks = entries.flatMap(entry => entry.risks.map(riskOf).filter(Boolean));
+  const risks = entries.flatMap((entry, index) => entry.risks.filter((_item, position) => !reread[index].has(position)).map(riskOf).filter(Boolean));
   for (const risk of [...risks.filter(each => each.tag === 'stop'), ...risks.filter(each => each.tag === 'open')]) {
+    // An item that names another revise of this gate is that one's to offer.
+    if (risk.option && others.includes(risk.option)) continue;
     const keys = [`risk:${key(risk.risk)}`, ...(risk.change ? [`change:${key(risk.change)}`] : [])];
     if (keys.some(each => seen.has(each))) continue;
     for (const each of keys) seen.add(each);
@@ -1556,7 +1829,9 @@ function suggestionsFor(sources, stretch) {
     // A risk written with the change it needs carries its own fix; without
     // one, the note says what the rerun does with it rather than a bare
     // "Resolve:" the user cannot act on.
-    if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
+    // An item that carries the note its option would send is offered by it.
+    if (risk.note) add(short, risk.change ?? risk.note, risk.note);
+    else if (risk.change) add(short, risk.change, `${bare(short)} — ${risk.change}`);
     else add(short, 'Address it in the re-run', `Address this in the re-run: ${risk.risk}`);
   }
   return found.slice(0, SUGGESTIONS_MAX);
@@ -1646,7 +1921,7 @@ const KEEPS_MAX = 3;
  * counted rather than listed. A fix is kept apart from the decisions: the run
  * changed it without asking, and settled nothing by it.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, graph = null, defaults = {}, parent = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, unreported = false, graph = null, defaults = {}, parent = null }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -1682,13 +1957,18 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
 
   const reviewed = reviewFiles(doc, runDir, ids, byId);
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
+  // A subject that is the folder the chosen sketches came from is not named:
+  // the review list names what is asked about, and the folder holds the rest too.
+  const sketched = chosenSketches(doc, runDir, ids, byId);
+  const declaredSubject = subjectOf({ ids, byId, runDir });
+  const subject = declaredSubject !== null && sketched !== null && path.resolve(runDir, declaredSubject.path) === sketched.folder ? null : declaredSubject;
   const review = reviewed.map(each => ({ path: `${relative(each.file)}${each.folder ? '/' : ''}`, label: each.label, html: each.html ? relative(each.html) : null, role: each.role }));
 
   // Fixed, decided and open: the fixes in the order they were made, the rest
   // grouped by who settled them and by what they are.
   const fixes = [];
   const decisions = { run: [], audit: [], default: [], operator: { count: 0, actors: {}, not_recommended: [] } };
-  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [] };
+  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
   const seen = new Set();
   const once = (kind, text) => {
     const key = `${kind}:${itemKey(text)}`;
@@ -1753,7 +2033,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     for (const item of entry.risks) {
       const risk = riskOf(item);
       if (!risk || !once('risk', risk.risk)) continue;
-      risks[risk.tag].push(compact({ risk: risk.risk, change: risk.change ?? undefined, node: entry.id }));
+      risks[risk.tag].push(compact({
+        risk: risk.risk,
+        change: risk.change ?? undefined,
+        node: entry.id,
+        ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
+        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note } : {}),
+      }));
     }
   }
   if (!decisions.operator.count) delete decisions.operator.actors;
@@ -1807,11 +2093,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       const { work, history, suggestions } = revise.get(id);
       const reruns = work.map(each => ({ node: each, title: title(each) }));
       // The reason a closing node advised this revise rides on its
-      // consequence, so either picker shows why it is the one marked.
+      // consequence and on the option, as a continue's does, so every surface
+      // shows why it is the one marked.
       const why = base.recommended && advised?.option === id ? advised.reason : null;
       return [{
         ...base,
         consequence: `Re-runs ${andList(reruns.map(each => each.title))} with your note, then asks this again.${history}${rejectsHeld(held, work)}${why ? ` ${sentenceOf(why)}` : ''}`,
+        ...(why ? { reason: why } : {}),
         reruns,
         revision: { n: revisions.revision, max: REVISION_CEILING },
         suggestions,
@@ -1829,6 +2117,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     }];
   });
   listed.sort((a, b) => (EFFECT_ORDER[a.effect] ?? 2) - (EFFECT_ORDER[b.effect] ?? 2));
+  // An open item names the option that settles it only while this gate offers it.
+  for (const item of risks.open) {
+    if (item.option !== undefined && !listed.some(option => option.id === item.option)) delete item.option;
+  }
 
   const stopping = risks.stop.length > 0 && listed.some(option => option.recommended && option.effect === 'stop');
   let reason = null;
@@ -1844,7 +2136,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     const chosen = listed.find(option => option.recommended);
     const way = chosen?.next ?? next;
     const onto = way?.title ? lowered(way.title) : way?.end && !parent ? 'finishing the run' : 'going on';
-    if (risks.open.length === 1) reason = `the open item does not block ${onto}`;
+    if (unreported) reason = `nothing has run yet, so nothing stands against ${onto}`;
+    else if (risks.open.length === 1) reason = `the open item does not block ${onto}`;
     else if (risks.open.length) reason = `none of the ${risks.open.length} open items blocks ${onto}`;
     else if (way?.title) reason = `nothing open blocks ${onto}`;
     else reason = 'nothing open is left';
@@ -1856,11 +2149,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     kind: CHECKPOINT_KIND.gate,
     node,
     header: headerOf(display, node, closing.id),
-    ask: gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
+    // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
+    ask: partAskOf(display, node, inputsOf(doc).part)
+      ?? gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,
-    ...subjectKey(subjectOf({ ids, byId, runDir })),
+    ...subjectKey(subject),
     review,
     closed: closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     fixes,
@@ -1907,7 +2202,8 @@ function classOf(item) {
 
 /**
  * What the autonomy policy says of this gate: its `triage` (null when the
- * policy does not class it), the `approves` entries — one `{node, ref, class,
+ * policy does not class it), read with the family a step it closes proposed
+ * for it (`gateTriage`), the `approves` entries — one `{node, ref, class,
  * floor?}` per value key a continue sets, classed as the policy classes the
  * value or else as it classes the gate, in the options' order, each key once
  * — whether the policy is the one the run
@@ -1918,7 +2214,7 @@ function policyReading(doc, workflowName, node, options) {
   const { policy, hash, warnings } = loadPolicy();
   const recorded = isPlainObject(doc.orchestrator) ? doc.orchestrator.policy_hash : undefined;
   const ask = { policy, workflow: workflowName, id: node };
-  const gate = triageFor({ ...ask, kind: 'gate' });
+  const { triage: gate } = gateTriage({ doc, policy, workflow: workflowName, gate: node });
   const approves = [];
   const seen = new Set();
   for (const [, option] of continuesOf(options)) {
@@ -2233,6 +2529,9 @@ export function closingCandidates(recorded, byId, gate) {
  * its risks after the answers, so the producer's `open` risks, written before
  * any answer, are not pooled. Its trade-offs, follow-ups, stops and settled
  * items are.
+ *
+ * A matter two of them record in the same words, one as `open` and one as
+ * `later`, is read as the later step reads it (`latestReading`).
  */
 function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = false, byId = null) {
   const sources = summarySources(doc);
@@ -2240,13 +2539,15 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const sorted = ids => [...ids].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const skipped = id => (entryOf(recorded, id).status === 'skipped'
     ? { id, summary: SKIPPED, fixes: [], decisions: [], risks: [], skipped: true } : null);
-  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean);
+  // A `later` item stands only while its step is still to run.
+  const due = entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) });
+  const closing = sorted(direct).map(id => summaryOf(sources, id) ?? skipped(id)).filter(Boolean).map(due);
   const lead = closing.find(entry => !entry.skipped) ?? (skippedLeads ? closing[0] : undefined);
   if (!lead) return null;
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
-  const entries = [...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(answered)];
+  const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], order);
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -2257,6 +2558,42 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
     risks: distinct(entries.flatMap(entry => entry.risks)),
     stories: distinct(entries.flatMap(entry => entry.stories ?? [])),
   };
+}
+
+/**
+ * `entries` with one reading of each matter two steps tagged apart: an `open`
+ * or a `later` risk is left out of its entry when a step after it in `order`,
+ * the frozen order, records a risk in the same words under the other of the
+ * two tags. The later step read the matter again — a step still to run settles
+ * it, or nothing does after all — so its reading stands, and the matter is
+ * never shown both as waiting on the person and as handled.
+ *
+ * The words are the risk's own text, compared by `itemKey`; the `change` is
+ * each item's own. An item reworded matches nothing, and both stay: the person
+ * sees one item too many, never one too few. A `later` item whose step is no
+ * longer ahead already reads `open` here (`laterWhileAhead`), so it replaces
+ * nothing.
+ */
+function latestReading(entries, order) {
+  const reread = rereadBy(entries, order);
+  return entries.map((entry, index) => (reread[index].size
+    ? { ...entry, risks: entry.risks.filter((_item, position) => !reread[index].has(position)) } : entry));
+}
+
+/**
+ * For each of `entries`, the positions in its `risks` of the items a later
+ * step read again (`latestReading`): a set per entry, empty for most.
+ */
+function rereadBy(entries, order) {
+  const read = entries.map(entry => entry.risks.map(item => {
+    const risk = riskOf(item);
+    const key = risk && (risk.tag === 'open' || risk.tag === 'later') ? itemKey(risk.risk) : '';
+    return key ? { key, tag: risk.tag } : null;
+  }));
+  const at = index => order.indexOf(entries[index].id);
+  const again = (own, index) => read.some((risks, other) => at(other) > at(index)
+    && risks.some(each => each !== null && each.key === own.key && each.tag !== own.tag));
+  return read.map((risks, index) => new Set(risks.flatMap((own, position) => (own !== null && again(own, index) ? [position] : []))));
 }
 
 /**
@@ -2273,6 +2610,20 @@ function distinct(items, textOf = item => itemText(item, true)) {
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * A `later` risk as the gate reads it: itself while the step it names is still
+ * to run, and `open` once that step has finished or been skipped — or is no
+ * step of the run — since nothing settled it and nothing will.
+ */
+function laterWhileAhead(item, recorded) {
+  if (!isPlainObject(item) || item.tag !== 'later') return item;
+  const step = riskOf(item)?.step;
+  const status = step !== undefined && Object.hasOwn(recorded, step) ? entryOf(recorded, step).status ?? 'pending' : null;
+  if (status !== null && status !== 'completed' && status !== 'skipped') return item;
+  const { step: _step, ...rest } = item;
+  return { ...rest, tag: 'open' };
 }
 
 /**
@@ -2295,6 +2646,15 @@ function closingNode(doc, candidates) {
     if (found) return closingOf(found);
   }
   return null;
+}
+
+/**
+ * The empty stretch of a gate that closes no step, under the gate's own id:
+ * one section saying there is nothing to report, and nothing fixed, decided or
+ * open.
+ */
+function nothingYet(gate) {
+  return closingOf({ id: gate, summary: NOTHING_YET, headline: null, fixes: [], decisions: [], risks: [], stories: [] });
 }
 
 /** One node's summary as the renderer draws it: a single section, untitled. */
@@ -2613,9 +2973,13 @@ function evaluateReference(operand, when, { byId, recorded, status, inputs, defa
 
   // A gate's values are never written by hand: the writer records them from
   // the answer, so the fix is the answer recorded again, not a values patch.
+  // `unanswered` names the gate when it is recorded completed: the answer was
+  // given and its values were not recorded, which a brief says in so many
+  // words; a gate not yet answered is simply not decidable yet.
   if (entryOf(recorded, owner).kind === 'gate' || byId.get(owner)?.type === 'gate') {
     return {
       ok: false,
+      ...(status.get(owner) === 'completed' ? { unanswered: owner } : {}),
       errors: [{
         code: 'gate-brief-value-missing',
         message: `gate-brief-value-missing: the guard ${when} reads ${owner}.values.${key}, which the gate ${owner} never recorded; `
@@ -2831,6 +3195,34 @@ export function offPathReason({ doc, runDir, id }) {
   if (outstandingHeld(doc).length && guardReadsTask(byId.get(id), nodeKindIn(byId))) return null;
   const guard = evaluate(when, { byId, recorded, status, inputs: inputsOf(doc), defaults: current.defaults });
   return guard.ok && !guard.value ? when : null;
+}
+
+/**
+ * The gate whose missing answer leaves the guard of `id` — the node `dueNext`
+ * names — unreadable, or null. The guard reads a value of a gate recorded
+ * `completed` that holds none (`evaluate`'s `unanswered`), and that gate's
+ * summary holds no answer of the attempt it is on (`currentAnswer`): the
+ * answer was recorded where nothing reads it, or not at all, so whether `id`
+ * runs is not yet known. A gate that holds its answer and still no value, a
+ * guard the skip-guard rule or a held choice asks past, and anything under
+ * drift are the brief's to report, as `offPathReason` leaves them.
+ */
+export function unreadGuard({ doc, runDir, id }) {
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  const current = reread(doc, workflow, runDir);
+  if (current.drift || current.graph === null) return null;
+  const byId = new Map(current.graph.nodes.map(entry => [entry.id, entry]));
+  const when = byId.get(id)?.when;
+  if (typeof when !== 'string') return null;
+  if (skipGuardAsks(byId.get(id), nodeKindIn(byId))) return null;
+  if (outstandingHeld(doc).length && guardReadsTask(byId.get(id), nodeKindIn(byId))) return null;
+  const status = new Map(frozenIds(recorded).map(each => [each, entryOf(recorded, each).status ?? 'pending']));
+  const guard = evaluate(when, { byId, recorded, status, inputs: inputsOf(doc), defaults: current.defaults });
+  if (guard.ok || typeof guard.unanswered !== 'string') return null;
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const summary = Object.hasOwn(summaries, guard.unanswered) && isPlainObject(summaries[guard.unanswered]) ? summaries[guard.unanswered] : {};
+  return currentAnswer(summary.decisions) === null ? guard.unanswered : null;
 }
 
 /**
@@ -3202,7 +3594,7 @@ const DRIVEN = {
   held: entry => `${entry.class ? `${classWords(entry.class)}: ` : ''}${entry.question_id} → ${entry.decision}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
   risk: item => {
     const risk = riskOf(item);
-    return risk ? `${risk.tag}: ${riskText(risk)}` : '';
+    return risk ? `${riskTagText(risk)}: ${riskText(risk)}` : '';
   },
   fix: item => {
     const fix = fixOf(item);
@@ -3221,7 +3613,12 @@ const READABLE = {
     return kind ? `${text} (${classWords(kind)})` : text;
   },
   held: entry => `${entry.question ? `${entry.question}: ` : ''}${entry.decision}${entry.class ? ` (${classWords(entry.class)})` : ''}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
-  risk: headlineOf,
+  // A later item says so, or it would read as one waiting on the person.
+  risk: item => {
+    const text = headlineOf(item);
+    const risk = text === '' ? null : riskOf(item);
+    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : text;
+  },
   fix: item => {
     const fix = fixOf(item);
     return fix ? headline(fixText(fix)) : '';
