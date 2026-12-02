@@ -101,7 +101,7 @@ import { companionsOf, explainerOf, explainerOff, owedCompanions } from './compa
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
 import { checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -118,7 +118,7 @@ import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './de
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds } from './gate-brief.mjs';
+import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
@@ -5166,10 +5166,11 @@ function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, re
     if (entry.status === 'completed' && !answered.includes(id)) {
       // A continue the project's config took was held to the run's frozen
       // auto_continue before this check: no person is asked for it.
-      if (gateAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.by === BY_CONFIG) continue;
+      if (currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.by === BY_CONFIG) continue;
       // A person answered, but the write carries no answer item to hold it:
       // the shape is wrong, not the answer, so the refusal names the shape.
-      if (evidence.person && gateAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null) === null) throw answerItemMissing(id);
+      // An earlier attempt's revise still held there is no answer to this ask.
+      if (evidence.person && currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null) === null) throw answerItemMissing(id);
       throw needsPerson(`an answer at ${id}`);
     }
     if (entry.status !== 'skipped') continue;
@@ -6090,8 +6091,10 @@ function staleCheck(text, runDir, before) {
 /**
  * The write-state `next:` check: on a write that completed or skipped a node,
  * the node due next as `{id, title}`, `{id: null}` when only the closing patch
- * is left, or null — no node ended here, or nothing is due yet and the run is
- * not done (`dueNext`). Read from the committed text and the definition only.
+ * is left, `{id: null, unanswered}` when the step due waits on a gate's
+ * missing answer (`answeredNext`), or null — no node ended here, or nothing is
+ * due yet and the run is not done (`dueNext`). Read from the committed text
+ * and the definition only.
  *
  * It exists because the write that ends a node is the moment a session picks
  * the next one, and the ready-set rule it would otherwise apply by itself is
@@ -6108,10 +6111,31 @@ function nextCheck(text, runDir, before) {
       && (nodes[id].status === 'completed' || nodes[id].status === 'skipped') && before[id] !== nodes[id].status);
     if (!ended.length) return null;
     const stop = stopAnswered(doc, runDir, ended);
-    return stop === null ? dueNext({ doc, runDir }) : { id: null, stop };
+    return stop === null ? answeredNext({ doc, runDir }) : { id: null, stop };
   } catch {
     return null;
   }
+}
+
+/**
+ * The step due next (`dueNext`), unless its guard cannot be read because a
+ * gate recorded `completed` holds no answer (`unreadGuard`): then
+ * `{id: null, unanswered: {gate, step, line}}`, `step` the `{id, title}` held
+ * back and `line` the whole `next:` line, the one spelling every printer of it
+ * takes: no step named, the gate, the guard and the write that records the
+ * answer (`answerPatch`).
+ * No step is offered while that answer is missing — the guard would decide
+ * whether it runs at all — and the `next:` line names the answer and the
+ * write that records it instead. The walk after a closing write asks here too.
+ */
+export function answeredNext({ doc, runDir }) {
+  const due = dueNext({ doc, runDir });
+  if (due === null || due.id === null) return due;
+  const gate = unreadGuard({ doc, runDir, id: due.id });
+  if (gate === null) return due;
+  const line = `next: none yet — ${gate} is recorded completed with no answer, so the guard of ${due.id} (${due.title}) cannot be read: `
+    + `record its answer through write-state --next: ${answerPatch(gate)}`;
+  return { id: null, unanswered: { gate, step: due, line } };
 }
 
 /**
@@ -6134,7 +6158,7 @@ export function stopAnswered(doc, runDir, ended = null) {
   const byId = new Map(graph.nodes.map(node => [node.id, node]));
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   return gates.find(id => {
-    const option = gateAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.option;
+    const option = currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.option;
     const offered = byId.get(id)?.options;
     if (typeof option !== 'string' || !isPlainObject(offered) || !Object.hasOwn(offered, option)) return false;
     const effect = isPlainObject(offered[option]) ? offered[option].effect : offered[option];
@@ -6285,13 +6309,16 @@ function stampGateValues(doc, typed, patch, changed) {
 
 /**
  * `gate-answer-missing:<gate>` for each gate this write moves to `completed`
- * whose continue options set values while the run holds no answer for it:
- * `stampGateValues` then had nothing to record, and every guard that reads one
- * of those values cannot be read. A warning and never a refusal — the status
- * is written as sent, and the answer recorded afterwards settles it, since the
- * values of a completed gate are judged on every write. It names the write
- * that records the answer. A gate that sets nothing leaves no guard
- * unreadable and is not judged, nor is one the write does not move.
+ * whose continue options set values while the run holds no answer of the
+ * attempt the gate is on (`latestOption`): `stampGateValues` then had nothing
+ * to record, and every guard that reads one of those values cannot be read. A
+ * gate asked again after a revise still holds that revise among its decisions,
+ * which answered the earlier ask and is no answer to this one; the line says
+ * so. A warning and never a refusal — the status is written as sent, and the
+ * answer recorded afterwards settles it, since the values of a completed gate
+ * are judged on every write. It names the write that records the answer. A
+ * gate that sets nothing leaves no guard unreadable and is not judged, nor is
+ * one the write does not move.
  */
 function warnAnswerMissing(typed, nodes, before, writeWarnings) {
   const recorded = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
@@ -6301,7 +6328,11 @@ function warnAnswerMissing(typed, nodes, before, writeWarnings) {
     if (entry === null || entry.kind !== 'gate' || !isPlainObject(entry.sets) || latestOption(typed, id) !== null) continue;
     const code = `gate-answer-missing:${id}`;
     if (writeWarnings.some(each => each.startsWith(`${code} `))) continue;
-    writeWarnings.push(`${code} — it is recorded completed with no answer among node_summaries.${id}.decisions, so the values its answer sets `
+    // An answer the decisions do hold is an earlier attempt's: a revise the reset applied.
+    const held = gateAnswer(heldDecisions(typed, id)) === null
+      ? `no answer among node_summaries.${id}.decisions`
+      : `no answer of this attempt among node_summaries.${id}.decisions (the one held there answered an earlier ask)`;
+    writeWarnings.push(`${code} — it is recorded completed with ${held}, so the values its answer sets `
       + 'were not recorded and no guard that reads them can be read; the status was written as sent: record its answer through write-state — '
       + answerPatch(id));
   }
@@ -6328,7 +6359,7 @@ function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings
     if (!isPlainObject(entry) || entry.kind !== 'gate' || entry.status !== 'completed') continue;
     if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id]) || !Array.isArray(summaries[id].decisions)) continue;
     const decisions = summaries[id].decisions;
-    const answer = gateAnswer(decisions);
+    const answer = currentAnswer(decisions);
     if (answer === null) continue;
     const file = path.join('gates', `${id}${REQUEST_SUFFIX}`);
     let given;
@@ -6897,11 +6928,19 @@ function gateValues(entry, option) {
   return isPlainObject(set) ? { ...set } : undefined;
 }
 
-/** The option a gate's answer — its last decision carrying one — names, or null. */
+/**
+ * The option a gate's answer names, or null: the answer of the attempt the
+ * gate is on (`currentAnswer`), so a revise that sent the run back never
+ * stands in for the answer of the ask that followed it.
+ */
 function latestOption(typed, id) {
+  return currentAnswer(heldDecisions(typed, id))?.option ?? null;
+}
+
+/** A node's recorded decisions, or null when its summary holds none. */
+function heldDecisions(typed, id) {
   const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
-  const decisions = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].decisions : null;
-  return gateAnswer(decisions)?.option ?? null;
+  return Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].decisions : null;
 }
 
 /** A node status in the summary vocabulary, or undefined when it has none. */

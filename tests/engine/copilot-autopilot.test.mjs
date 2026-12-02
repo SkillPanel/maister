@@ -617,6 +617,30 @@ test('autopilot (variant): a send-back is accepted on a person\'s answer to its 
   assert.equal(fs.existsSync(path.join(runDir.dir, NOTE)), false, 'the send-back used the note');
 });
 
+test('autopilot (variant): at a checkpoint asked again after a send-back, a person\'s answer written with no option is refused for its shape too', t => {
+  const runDir = atCheckpoint(t);
+  noteWith(runDir.dir, { questions: ['note'], answers: 'Tighten the intro', typed: ['note'] });
+  assert.equal(run(variantEngine(), ['gate-revise', `--state=${runDir.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten the intro' }).code, 0);
+  reach(runDir, { nodes: { review: { status: 'completed' } } });
+  assert.equal(readState(runDir).workflow.nodes['review-approval'].attempt, 2);
+  // The person answers the second ask; the write holds the id under `decision`, and no option.
+  note(runDir.dir, 'person', ['decision']);
+  const before = fs.readFileSync(runDir.state, 'utf8');
+  const unoptioned = writeVia(variantEngine(), runDir, {
+    nodes: { 'review-approval': { status: 'completed' } },
+    node_summaries: { 'review-approval': { decisions: [{ decision: 'publish-draft', by: 'operator' }] } },
+  });
+  assert.equal(unoptioned.code, 1, unoptioned.stdout + unoptioned.stderr);
+  // The send-back still held on the gate answered the first ask: it is no answer to this one.
+  assert.match(unoptioned.stderr, /^state-summary-item-invalid: this write records review-approval completed with no answer/m);
+  assert.doesNotMatch(unoptioned.stderr, /state-answer-needs-person/);
+  assert.equal(fs.readFileSync(runDir.state, 'utf8'), before, 'nothing is written');
+
+  wrote(variantEngine(), runDir, CONTINUE);
+  const answers = readState(runDir).node_summaries['review-approval'].decisions.filter(item => typeof item.option === 'string');
+  assert.deepEqual(answers.map(item => [item.option, item.attempt]), [['send-back', 1], ['publish-draft', undefined]]);
+});
+
 test('retireNote clears only the note the write read: a later note the hook wrote meanwhile stays', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-retire-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -151,7 +151,7 @@ import { gateCard } from './dashboard.mjs';
 import { isDispatchedRun, isTerminalDriver } from './driver.mjs';
 import { atClose, heldApprovalBefore, unmetNeeds } from './gate-brief.mjs';
 import { REQUEST_SUFFIX } from './gate-index.mjs';
-import { gateAnswer } from './items.mjs';
+import { currentAnswer } from './items.mjs';
 import { HELD_APPROVAL, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 import { companionsOfRun, htmlOutput, missingCompanions, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
@@ -474,7 +474,7 @@ function requestAnswer(runDir, node) {
 function summaryAnswer(summary) {
   if (!isPlainObject(summary)) return null;
   const decisions = Array.isArray(summary.decisions) ? summary.decisions : [];
-  const answer = gateAnswer(decisions);
+  const answer = currentAnswer(decisions);
   for (const decision of answer ? [answer, ...[...decisions].reverse()] : [...decisions].reverse()) {
     if (!isPlainObject(decision)) continue;
     for (const key of ['answer', 'option', 'decision']) {

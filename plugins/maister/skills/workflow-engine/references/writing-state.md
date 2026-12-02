@@ -121,10 +121,12 @@ never refusals — the write lands and the exit code does not move:
 - **`provenance-unusable:<node>:<key>`** — an answer's provenance value holds a map key the state
   file cannot carry, so it was left off the decision; relay it, naming the request file it gives.
 - **`gate-answer-missing:<gate>`** — the write recorded `completed` on a gate whose continue options
-  set values while the run holds no answer for it, so no value was recorded and no guard that reads
-  one can be read. The status was written as sent: send the patch the line spells, the option the
-  person chose under `node_summaries.<gate>.decisions`, and the writer records the values. Never
-  record the steps behind it `skipped` by hand instead.
+  set values while the run holds no answer of the gate's current attempt, so no value was recorded
+  and no guard that reads one can be read. A revise that sent the run back answered the earlier
+  ask, never the one after it. The status was written as sent: send the patch the line spells, the
+  option the person chose under `node_summaries.<gate>.decisions`, and the writer records the
+  values. Until then no step is named next: the `next:` line reads `none yet` and spells the same
+  patch. Never record the steps behind it `skipped` by hand instead.
 - **`run-decision-unreasoned:<node>`** — the write recorded, on a step's summary, a `by: run`
   decision with no `rationale`: nothing says what settles it. The items were written as sent.
   Send the step's `decisions` again, each `by: run` item naming what settles it; a recommendation

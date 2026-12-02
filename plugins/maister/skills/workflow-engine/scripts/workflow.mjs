@@ -1020,6 +1020,8 @@ function printNext(next) {
 
 /** The `next:` line itself, as `printNext` prints it. */
 function nextLine(next) {
+  // A step held back by a gate's missing answer: the writer's own line, which names no step as next.
+  if (next.unanswered) return next.unanswered.line;
   return next.stop
     ? `next: none — ${next.stop} was answered with a stop: write the closing patch with task.status stopped and every node not yet run stopped, then run run-complete`
     : next.id === null

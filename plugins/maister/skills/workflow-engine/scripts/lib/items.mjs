@@ -278,6 +278,23 @@ export function gateAnswer(decisions) {
 }
 
 /**
+ * A gate's answer of the attempt it is on: the last item carrying a string
+ * `option` and no `attempt`, or null. A revise the reset applied carries the
+ * attempt it was given in and is history — the gate is asked again, and that
+ * decision answered the earlier ask. So a reader that asks whether a gate is
+ * answered now, or what its answer sets, asks here; `gateAnswer` is for the
+ * readers that look for the revise itself.
+ */
+export function currentAnswer(decisions) {
+  if (!Array.isArray(decisions)) return null;
+  for (let index = decisions.length - 1; index >= 0; index -= 1) {
+    const item = decisions[index];
+    if (isMap(item) && typeof item.option === 'string' && !Object.hasOwn(item, 'attempt')) return item;
+  }
+  return null;
+}
+
+/**
  * The one patch that records a checkpoint's answer, as a refusal, a warning or
  * a brief spells it: the gate `completed` and the chosen option's id as one
  * item of `node_summaries.<gate>.decisions`. `option` is the id when the
