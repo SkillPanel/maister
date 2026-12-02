@@ -35,8 +35,9 @@
  * `versions/index.json` (`ascii-mockups.md` for an ascii version, `scope.md` for
  * a scope version with no `index.html`; the format is the index entry's, else
  * the version's `manifest.json`, and unreadable counts as html), else 404;
- * `/live/<version>` and `/live` alone → the interval answer `{latest, version,
- * captures}`: `latest` the index's when it is a version id, else null (also
+ * `/live/<version>` and `/live` alone → the interval answer `{folder, latest,
+ * version, captures}`: `folder` a token that stands for the root, never its
+ * path; `latest` the index's when it is a version id, else null (also
  * when the index cannot be read); `version` the one named, null for `/live`
  * alone; `captures` the sorted names of the regular files named
  * `<slug>-<width>.png` in that version's `captures` folder, empty without one.
@@ -62,6 +63,7 @@
  * written; the server that could not record itself has already exited).
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -327,13 +329,24 @@ function inside(root, real) {
 }
 
 /**
+ * A token that stands for the folder served, so a page can tell one folder's
+ * answers from another's without being handed a path: the start of the
+ * SHA-256 of the root.
+ */
+function folderToken(root) {
+  return crypto.createHash('sha256').update(root).digest('hex').slice(0, 16);
+}
+
+/**
  * The interval answer for `live` alone (`version` null) or `live/<version>`,
  * or null when the version is no directory under `versions/` inside the root.
  * Only names are read; a picture whose link leads outside the root is left out.
+ * `folder` is the folder's token, the same in every answer for one root.
  */
 function liveAnswer(root, version) {
   const latest = latestVersion(root);
-  if (version === null) return { latest, version: null, captures: [] };
+  const folder = folderToken(root);
+  if (version === null) return { folder, latest, version: null, captures: [] };
   if (!VERSION.test(version)) return null;
   let dir;
   try {
@@ -358,7 +371,7 @@ function liveAnswer(root, version) {
       // a broken link or a file gone since the listing
     }
   }
-  return { latest, version, captures: captures.sort() };
+  return { folder, latest, version, captures: captures.sort() };
 }
 
 /** The file a request names, proved to sit under the root after links are followed. */

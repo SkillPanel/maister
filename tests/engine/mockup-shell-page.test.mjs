@@ -406,8 +406,8 @@ test('live reload: the interval address, what a first answer decides, the ready 
   assert.match(html, /if \(served\(location\.protocol\) && typeof fetch === 'function'\) ask\(\);/);
   // An empty folder, or no data file, asks `live` alone under the same rules, and shows the ready line for a first version.
   assert.match(lift('start'), /drawVoid\(\);[\s\S]*?startAsking\(\);\n\s*return;/, 'the empty folder asks too');
-  const bare = { latest: 'v001', version: null, captures: [] };
-  assert.equal(liveVerdict(false, bare), 'apply');
+  const bare = { folder: 'aaaa', latest: 'v001', version: null, captures: [] };
+  assert.equal(liveVerdict(null, bare), 'apply');
   assert.equal(readyVersion({ written: 'now', latest: null, versions: [] }, bare), 'v001', 'a first version in an empty folder');
   assert.equal(readyVersion(undefined, bare), 'v001', 'no data file');
   assert.equal(readyVersion(undefined, { latest: null, version: null, captures: [] }), null, 'still nothing published');
@@ -415,21 +415,29 @@ test('live reload: the interval address, what a first answer decides, the ready 
   assert.doesNotMatch(html, /XMLHttpRequest|EventSource|WebSocket|sendBeacon/);
   assert.equal(liveAddress('v003'), 'live/v003');
   assert.equal(liveAddress(null), 'live');
-  const good = { latest: 'v004', version: 'v003', captures: ['inbox-single-1280.png'] };
+  const good = { folder: 'aaaa', latest: 'v004', version: 'v003', captures: ['inbox-single-1280.png'] };
   assert.equal(liveAnswer(good), true);
-  assert.equal(liveAnswer({ latest: null, version: null, captures: [] }), true);
-  assert.equal(liveAnswer({ latest: 'v004', captures: [] }), false, 'a key missing');
+  assert.equal(liveAnswer({ folder: 'aaaa', latest: null, version: null, captures: [] }), true);
+  assert.equal(liveAnswer({ folder: 'aaaa', latest: 'v004', captures: [] }), false, 'a key missing');
+  assert.equal(liveAnswer({ latest: 'v004', version: 'v003', captures: [] }), false, 'no folder token');
+  assert.equal(liveAnswer({ folder: '', latest: 'v004', version: 'v003', captures: [] }), false, 'an empty folder token');
   assert.equal(liveAnswer(null), false);
-  assert.equal(liveVerdict(false, null), 'stop', 'a first answer that fails ends the asking');
-  assert.equal(liveVerdict(false, { latest: 'v004' }), 'stop', 'a first answer that lacks a key ends the asking');
-  assert.equal(liveVerdict(true, null), 'skip', 'after a first answer that held, a failure changes nothing');
-  assert.equal(liveVerdict(false, good), 'apply');
+  assert.equal(liveVerdict(null, null), 'stop', 'a first answer that fails ends the asking');
+  assert.equal(liveVerdict(null, { folder: 'aaaa', latest: 'v004' }), 'stop', 'a first answer that lacks a key ends the asking');
+  assert.equal(liveVerdict(null, { latest: 'v004', version: 'v003', captures: [] }), 'stop', 'a first answer that names no folder ends the asking');
+  assert.equal(liveVerdict('aaaa', null), 'skip', 'after a first answer that held, a failure changes nothing');
+  assert.equal(liveVerdict(null, good), 'apply');
+  assert.equal(liveVerdict('aaaa', good), 'apply', 'the same folder again');
+  // Another folder's server on the same address: its answer ends the asking, and nothing of it is applied.
+  const other = { folder: 'bbbb', latest: 'v009', version: 'v003', captures: ['inbox-single-1280.png'] };
+  assert.equal(liveVerdict('aaaa', other), 'stop');
+  assert.match(lift('ask'), /if \(verdict === 'stop'\) return;[\s\S]*?state\.liveHeld = answer\.folder;\n\s*applyLive\(answer\);/, 'the first answer\'s folder is kept, and a stop applies nothing');
   assert.equal(readyVersion(data(), good), 'v004');
   assert.equal(readyVersion(data(), { latest: 'v003', version: 'v003', captures: [] }), null, 'the same latest');
   assert.equal(readyVersion(data(), { latest: null, version: null, captures: [] }), null);
   assert.equal(readyText('v004'), 'v004 is ready');
   assert.deepEqual(arrivedPictures(grouped(), good), ['versions/v003/captures/inbox-single-1280.png']);
-  assert.deepEqual(arrivedPictures(grouped(), { latest: 'v003', version: 'v002', captures: ['inbox-single-1280.png'] }), [], 'pictures of another version');
+  assert.deepEqual(arrivedPictures(grouped(), { folder: 'aaaa', latest: 'v003', version: 'v002', captures: ['inbox-single-1280.png'] }), [], 'pictures of another version');
 });
 
 test('every sentence the shell shows is in the page, spelled as the specification spells it', () => {

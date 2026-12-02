@@ -652,17 +652,22 @@ function liveAddress(version) {
   return version ? 'live/' + encodeURIComponent(version) : 'live';
 }
 
-/** Whether an interval answer holds its three keys: `latest` and `version` (each a string or null) and `captures`. */
+/** Whether an interval answer holds its four keys: `folder` (the served folder's token), `latest` and `version` (each a string or null) and `captures`. */
 function liveAnswer(answer) {
   const textOrNull = value => value === null || typeof value === 'string';
-  return !!answer && typeof answer === 'object' && textOrNull(answer.latest) && textOrNull(answer.version)
+  return !!answer && typeof answer === 'object' && typeof answer.folder === 'string' && answer.folder !== ''
+    && textOrNull(answer.latest) && textOrNull(answer.version)
     && Array.isArray(answer.captures) && answer.captures.every(name => typeof name === 'string');
 }
 
-/** The first answer decides: one that fails or lacks a key ends the asking; after one that held, a failure changes nothing. */
+/**
+ * The first answer decides: one that fails or lacks a key ends the asking; after one that held, a failure changes nothing.
+ * `held` is the folder token of the first answer that held, or null before one. A later answer naming another
+ * folder ends the asking: another folder's server holds this address now, and nothing of it is shown.
+ */
 function liveVerdict(held, answer) {
-  if (liveAnswer(answer)) return 'apply';
-  return held ? 'skip' : 'stop';
+  if (!liveAnswer(answer)) return held ? 'skip' : 'stop';
+  return held && answer.folder !== held ? 'stop' : 'apply';
 }
 
 /** The newer version an answer names, when it differs from the one the data file was written with. */
@@ -723,7 +728,7 @@ const state = {
   menu: null,
   keysOpen: false,
   ready: null,
-  liveHeld: false,
+  liveHeld: null,
 };
 
 const STAGE_PAD_X = 18;
@@ -1425,6 +1430,8 @@ function onClick(event) {
  * LIVE_INTERVAL_MS. The first answer decides; one that fails or lacks a key
  * ends the asking for this page load. After one that held, a failure changes
  * nothing and the asking goes on, so a server started again is picked up.
+ * An answer for another folder, from a server that took the same address
+ * since, ends the asking and changes nothing on the page.
  */
 function ask() {
   fetch(liveAddress(state.place ? state.place.version : null), { cache: 'no-store' })
@@ -1434,7 +1441,7 @@ function ask() {
       const verdict = liveVerdict(state.liveHeld, answer);
       if (verdict === 'stop') return;
       if (verdict === 'apply') {
-        state.liveHeld = true;
+        state.liveHeld = answer.folder;
         applyLive(answer);
       }
       setTimeout(ask, LIVE_INTERVAL_MS);

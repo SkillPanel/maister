@@ -267,6 +267,13 @@ test('a live same-root server is reused, a stale pid file is replaced, a differe
   assert.ok(alive(firstPid), 'starting another root must not end the first server');
   assert.equal(readPid(root).pid, firstPid);
 
+  // Each folder's interval answer names its own folder, so a page can tell the two servers apart.
+  const here = JSON.parse((await request(first.json.port, { target: '/live' })).body).folder;
+  const there = JSON.parse((await request(second.json.port, { target: '/live' })).body).folder;
+  assert.match(here, /^[0-9a-f]{16}$/);
+  assert.match(there, /^[0-9a-f]{16}$/);
+  assert.notEqual(here, there);
+
   // Stale: a pid file naming a process that has exited is replaced.
   stop(other);
   const gone = spawnSync(process.execPath, ['-e', '']).pid;
@@ -385,7 +392,7 @@ test('the own address serves the folder\'s index.html when it holds one', { skip
   assert.equal((await request(json.port, { target: '/', host: 'evil.example' })).status, 403);
 });
 
-test('live/<version> and live answer latest, version and the sorted picture names only', { skip: busy(1) }, async t => {
+test('live/<version> and live answer the folder token, latest, version and the sorted picture names only', { skip: busy(1) }, async t => {
   const { base, root } = folder(t);
   const captures = path.join(root, 'versions', 'v001', 'captures');
   fs.mkdirSync(path.join(captures, 'dir-1280.png'), { recursive: true });
@@ -403,11 +410,15 @@ test('live/<version> and live answer latest, version and the sorted picture name
   assert.match(one.headers['content-type'], /^application\/json/);
   assert.equal(one.headers['cache-control'], 'no-store');
   const answer = JSON.parse(one.body);
-  assert.deepEqual(Object.keys(answer).sort(), ['captures', 'latest', 'version']);
-  assert.deepEqual(answer, { latest: 'v001', version: 'v001', captures: ['home-1280.png', 'inbox-zero-1280.png', 'settings-390.png'] });
+  assert.deepEqual(Object.keys(answer).sort(), ['captures', 'folder', 'latest', 'version']);
+  // The folder is named by a token, never by its path.
+  const token = answer.folder;
+  assert.match(token, /^[0-9a-f]{16}$/);
+  assert.ok(!one.body.includes(base) && !one.body.includes(path.basename(root)), 'the answer holds no path');
+  assert.deepEqual(answer, { folder: token, latest: 'v001', version: 'v001', captures: ['home-1280.png', 'inbox-zero-1280.png', 'settings-390.png'] });
 
-  assert.deepEqual(JSON.parse((await request(json.port, { target: '/live/v002' })).body), { latest: 'v001', version: 'v002', captures: [] });
-  assert.deepEqual(JSON.parse((await request(json.port, { target: '/live' })).body), { latest: 'v001', version: null, captures: [] });
+  assert.deepEqual(JSON.parse((await request(json.port, { target: '/live/v002' })).body), { folder: token, latest: 'v001', version: 'v002', captures: [] });
+  assert.deepEqual(JSON.parse((await request(json.port, { target: '/live' })).body), { folder: token, latest: 'v001', version: null, captures: [] });
   const head = await request(json.port, { method: 'HEAD', target: '/live/v001' });
   assert.equal(head.status, 200);
   assert.equal(head.body, '');
@@ -416,7 +427,9 @@ test('live/<version> and live answer latest, version and the sorted picture name
   fs.writeFileSync(path.join(root, 'versions', 'index.json'), '{not json');
   assert.equal(JSON.parse((await request(json.port, { target: '/live/v001' })).body).latest, null);
   fs.writeFileSync(path.join(root, 'versions', 'index.json'), JSON.stringify({ latest: '../v001', versions: [] }));
-  assert.equal(JSON.parse((await request(json.port, { target: '/live' })).body).latest, null);
+  const unread = JSON.parse((await request(json.port, { target: '/live' })).body);
+  assert.equal(unread.latest, null);
+  assert.equal(unread.folder, token, 'the token stays the same for one folder');
   fs.writeFileSync(path.join(root, 'versions', 'index.json'), '{not json');
   assert.deepEqual(fs.readdirSync(root, { recursive: true }).sort().filter(name => name !== PID_FILE), before.filter(name => name !== PID_FILE));
 });

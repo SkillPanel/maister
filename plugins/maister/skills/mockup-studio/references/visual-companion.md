@@ -57,9 +57,11 @@ made without Node), and otherwise to `versions/<latest>/index.html`; with no ver
 answers 404.
 
 **The interval answer.** A shell opened over HTTP asks `live/<version>` under the server's address,
-or `live` alone when no version is in view, and is answered `{latest, version, captures}`: the
-index's `latest`, the version named and the names of the picture files in its `captures` folder,
-names only, never contents. A name that is not a version id, a directory the root does not hold, a
+or `live` alone when no version is in view, and is answered `{folder, latest, version, captures}`: a
+token that stands for the folder served (never its path), the index's `latest`, the version named
+and the names of the picture files in its `captures` folder, names only, never contents. A shell
+keeps the first answer's `folder` and stops asking when a later answer names another, so a server
+for another folder that takes the same port changes nothing on an open page. A name that is not a version id, a directory the root does not hold, a
 link leading outside it or a further path part gets 404. A shell opened from a plain file asks
 nothing.
 
