@@ -4,19 +4,18 @@
  *
  * A page is `assets/template.html` filled in one pass with a function
  * replacer, so content holding `$&`, `$1` or a placeholder's own spelling is
- * written as it is. Titles and navigation are HTML-escaped; annotations go in
- * as JSON with every `<` written `<`, so no annotation can close the
- * script that holds it. The content is `<style>{css}</style>` and
- * `<div id="mockup-content">{html}</div>` inside `<main id="mockup-container">`
+ * written as it is. Titles are HTML-escaped. The page is the screen alone: no
+ * title bar, no navigation, no script. The content is `<style>{css}</style>`
+ * and `<div id="mockup-content">{html}</div>` inside `<main id="mockup-container">`
  * — the markup the end-to-end verifier takes a screen's html and css from.
+ * Annotations stay in `.mockups.json` as sent and are drawn nowhere.
  *
- * Navigation links only sibling `<slug>.html` pages and never the gallery, so
- * a page resolves the same inside its version folder and in its flat copy one
+ * A link to another screen is a plain link to its sibling `<slug>.html` page,
+ * which resolves the same inside its version folder and in its flat copy one
  * level up. The gallery is one self-contained page: inline CSS, nothing loaded
  * from outside, each card linking a sibling page. A card's preview is the
  * screen alone, unframed: its own css and html in a private frame (`srcdoc`,
- * `sandbox` with scripts off), never the studio page with its title bar, tabs
- * and notes around it.
+ * `sandbox` with scripts off).
  *
  * A phone screen is one another screen of the version names as its `phone`.
  * Its page holds the container to `PHONE_WIDTH`, centred, and its gallery card
@@ -34,7 +33,7 @@
 
 import { PHONE_WIDTH } from './shapes.mjs';
 
-const PLACEHOLDER = /\{\{(TITLE|BODY|NAV|CONTENT|ANNOTATIONS)\}\}/g;
+const PLACEHOLDER = /\{\{(TITLE|BODY|CONTENT)\}\}/g;
 
 /** The slugs of the version's phone screens: those another screen names as its `phone`. */
 const phoneSlugs = screens => new Set(screens.map(screen => screen.phone).filter(Boolean));
@@ -48,32 +47,16 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-/** JSON safe inside a `<script>` element. */
-export function scriptJson(value) {
-  return JSON.stringify(value ?? []).replace(/</g, '\\u003c');
-}
-
-function nav(screens, current) {
-  if (screens.length < 2) return '';
-  const links = screens.map(screen => {
-    const active = screen.slug === current ? ' active' : '';
-    return `<a class="nav-screen${active}" href="${screen.slug}.html">${escapeHtml(screen.title)}</a>`;
-  });
-  return `<nav class="screen-nav"><div class="nav-screens">${links.join('')}</div></nav>`;
-}
-
 /**
- * One screen's page. `screens` is the version's `[{slug, title, phone?}]`, for
- * the navigation and to tell a phone screen, whose `<body>` carries the class
- * the template holds the container to a phone's width by.
+ * One screen's page. `screens` is the version's `[{slug, title, phone?}]`, to
+ * tell a phone screen, whose `<body>` carries the class the template holds the
+ * container to a phone's width by.
  */
 export function renderPage(template, screen, screens) {
   const values = {
     TITLE: escapeHtml(screen.title),
     BODY: phoneSlugs(screens).has(screen.slug) ? ' class="phone"' : '',
-    NAV: nav(screens, screen.slug),
     CONTENT: `<style>${screen.css ?? ''}</style>\n<div id="mockup-content">${screen.html ?? ''}</div>`,
-    ANNOTATIONS: scriptJson(screen.annotations ?? []),
   };
   return template.replace(PLACEHOLDER, (_, key) => values[key]);
 }

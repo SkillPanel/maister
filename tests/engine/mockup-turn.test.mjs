@@ -317,35 +317,35 @@ test('pages and the gallery escape titles and keep replacement patterns in conte
   const page = fs.readFileSync(path.join(where.versions, 'v002', 'odd.html'), 'utf8');
   assert.doesNotMatch(page, /<script>alert/);
   assert.match(page, /<main id="mockup-container"><style>\.a::after\{content:"\$&"\}<\/style>\s*<div id="mockup-content"><p>costs \$& and \$1 and \$'<\/p><\/div>/);
-  assert.match(page, /\\u003c\/script>\\u003cscript>alert\(2\)\\u003c\/script>/, 'annotations write < as \\u003c');
-  assert.match(page, /href="home\.html"/, 'navigation links sibling pages only');
-  assert.doesNotMatch(page, /href="(?:\/|\.\.\/|index\.html)/, 'a page carries no gallery link');
+  assert.doesNotMatch(page, /alert\(2\)|<script\b/, 'a page draws no annotation and holds no script');
+  assert.match(page, /<title>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/title>/, 'the title is escaped');
+  assert.doesNotMatch(page, /href="/, 'a page carries no navigation and no gallery link');
   assert.doesNotMatch(page, /\{\{[A-Z]+\}\}/, 'no placeholder is left');
 
   const mockups = readJson(path.join(where.versions, 'v002', '.mockups.json'));
   assert.equal(mockups.mockups.find(each => each.id === 'odd').html, '<p>costs $& and $1 and $\'</p>');
+  assert.deepEqual(mockups.mockups.find(each => each.id === 'odd').annotations, [{ selector: 'p', note: '</script><script>alert(2)</script>' }], 'annotations are kept as sent');
 });
 
-// A screen carries the app's own frame. The viewer around it styles only its own title bar
-// and container, so the app's header and page width are never restyled into a second card.
-test('a page styles only the viewer\'s own header and container, never the screen\'s header or main', t => {
+// A screen carries the app's own frame. The page styles only its own container,
+// so the app's header and page width are never restyled into a second card.
+test('a page styles only its own container, never the screen\'s header or main, and holds no header or navigation rule', t => {
   const where = project(t);
   const html = '<header class="app-header"><h1>Todos</h1></header><main class="page"><section class="view">list</section></main>';
-  wholeTurn(where, { screens: [{ slug: 'list', title: 'List', html, css: '.app-header{background:#2e7d32}.page{max-width:640px}' }] });
+  wholeTurn(where, { screens: [{ slug: 'list', title: 'List', html, css: '.app-header{background:#2e7d32}.page{max-width:640px}' }, { slug: 'other', title: 'Other', html: '<p>o</p>' }] });
   const page = fs.readFileSync(path.join(where.versions, 'v001', 'list.html'), 'utf8');
   const viewer = page.slice(0, page.indexOf('</style>'));
   const selectors = [...viewer.matchAll(/^\s*([^{}@/*\n][^{}\n]*?)\s*\{/gm)].map(match => match[1].trim());
-  assert.ok(selectors.includes('body > header') && selectors.includes('#mockup-container'), selectors.join(' | '));
-  // An element selector for header or main is the viewer's own only when it is anchored on body.
+  assert.ok(selectors.includes('#mockup-container'), selectors.join(' | '));
+  assert.ok(!selectors.some(each => /(^|[\s>+~,])(header|nav)\b|screen-nav|nav-screen/.test(each.replace(/:has\([^)]*\)/g, ''))), `a header or navigation rule is left: ${selectors.join(' | ')}`);
+  // An element selector for header or main would reach the screen's own elements; a `:has()` only asks whether the screen holds one.
   const elementSelector = /(^|[\s>+~,])(header|main)\b(?![-\w])/;
-  // A `:has()` only asks whether the screen holds one; it styles neither.
   for (const selector of selectors.filter(each => elementSelector.test(each.replace(/:has\([^)]*\)/g, '')))) {
-    assert.ok(selector.startsWith('body > header'), `"${selector}" reaches the screen's own elements`);
+    assert.fail(`"${selector}" reaches the screen's own elements`);
   }
   assert.ok(page.includes(`<div id="mockup-content">${html}</div>`), 'the screen\'s frame is kept whole');
 
   // The container draws nothing around the screen, so its full-width header and its page background are the app's.
-  // Each is stated, not left out: the container is a <main>, so a screen's own main rule would reach it, and an id outranks that.
   const container = viewer.match(/^\s*#mockup-container\s*\{([^}]*)\}/m)[1];
   const declared = Object.fromEntries(container.split(';').map(each => each.split(':').map(part => part.trim())).filter(([key]) => key));
   assert.deepEqual(
@@ -355,78 +355,23 @@ test('a page styles only the viewer\'s own header and container, never the scree
   assert.match(page, /<main id="mockup-container">/, 'the verifier\'s anchor stays');
   // Only a fragment with no frame of its own keeps off the page's edge.
   assert.match(viewer, /#mockup-content:not\(:has\(header, main\)\)\s*\{\s*padding:/);
-  assert.match(page, /<body>\s*<header>\s*<h1>List<\/h1>/, 'the title bar stays');
+  assert.doesNotMatch(page, /<nav\b|annotation-|data-screen/, 'no chrome is left');
 });
 
-test('the screen tabs stay beside a screen that fills the page', t => {
-  const where = project(t);
-  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a bare fragment</p>' }, { slug: 'b', title: 'B', html: '<main>b</main>' }] });
-  const page = fs.readFileSync(path.join(where.versions, 'v001', 'a.html'), 'utf8');
-  assert.match(page, /<nav class="screen-nav">[\s\S]*href="b\.html"[\s\S]*<main id="mockup-container">/);
-  assert.ok(page.includes('<div id="mockup-content"><p>a bare fragment</p></div>'));
-});
-
-// A reader that frames a page at its container, where no script runs, gets the screen alone.
-test('a page opened at its container hides the viewer\'s title bar and screen tabs by a rule alone', t => {
+// A reader that frames a page at its container gets the screen alone: the page holds nothing else, and no script.
+test('a page holds the screen alone: both anchors, nothing around the container but the still element, no script', t => {
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<header class="app">a</header>' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
-  const page = fs.readFileSync(path.join(where.versions, 'v001', 'a.html'), 'utf8');
-  const sheet = page.slice(page.indexOf('<style>'), page.indexOf('</style>'));
-  const rule = sheet.match(/([^{}]*#mockup-container:target[^{}]*)\{([^}]*)\}/);
-  assert.ok(rule, 'the page\'s own stylesheet carries the rule, outside any script');
-  assert.deepEqual(
-    rule[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map(each => each.trim()),
-    ['body:has(#mockup-container:target) > header', 'body:has(#mockup-container:target) > .screen-nav'],
-  );
-  assert.equal(rule[2].trim(), 'display: none;');
-  assert.ok(!page.slice(page.indexOf('<script>')).includes(':target'), 'no script takes part');
-
-  // The rule names direct children of body, which is where the page puts both bars, and the container after them.
-  const body = page.slice(page.indexOf('<body>') + '<body>'.length, page.indexOf('<script>'));
-  const top = [...body.replace(/<main id="mockup-container">[\s\S]*<\/main>/, '<main id="mockup-container"></main>')
-    .replace(/<(header|nav)\b([^>]*)>[\s\S]*?<\/\1>/g, '<$1$2/>')
-    .matchAll(/<(\w+)([^>]*?)\/?>/g)].map(match => `${match[1]}${match[2]}`.trim());
-  assert.deepEqual(top, ['header', 'nav class="screen-nav"', 'main id="mockup-container"']);
-  // The screen's own header sits inside the container, which the rule does not reach.
-  assert.ok(page.includes('<div id="mockup-content"><header class="app">a</header></div>'));
-
-  // A version of one screen has no tabs; its page carries the same rule.
-  const alone = project(t);
-  wholeTurn(alone, { screens: [{ slug: 'only', title: 'Only', html: '<p>only</p>' }] });
-  const single = fs.readFileSync(path.join(alone.versions, 'v001', 'only.html'), 'utf8');
-  assert.match(single, /body:has\(#mockup-container:target\) > header,\s*body:has\(#mockup-container:target\) > \.screen-nav \{ display: none; \}/);
-  assert.doesNotMatch(single, /<nav class="screen-nav">/);
-});
-
-// An annotation's note sits beside or above what it describes, never on it, and inside the page's width.
-test('a page places each annotation clear of its target, inside the page width, and places them again when the layout moves', t => {
-  const where = project(t);
-  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p class="x">a</p>', annotations: [{ selector: '.x', note: 'a note' }] }] });
-  const page = fs.readFileSync(path.join(where.versions, 'v001', 'a.html'), 'utf8');
-  const source = page.match(/function placeTooltip\([\s\S]*?\n    \}\n/);
-  assert.ok(source, 'the page carries its placement function');
-  const placeTooltip = new Function(`${source[0]}; return placeTooltip;`)();
-  const view = { top: 0, width: 1000 };
-  const tip = { width: 200, height: 40 };
-  const cases = [
-    ['room above', { top: 200, left: 100, right: 300, bottom: 240 }, 'above'],
-    ['at the top, room to the right', { top: 10, left: 100, right: 300, bottom: 50 }, 'right'],
-    ['at the top, at the right edge', { top: 10, left: 900, right: 990, bottom: 40 }, 'left'],
-    ['at the top, the full width', { top: 10, left: 0, right: 1000, bottom: 60 }, 'below'],
-    ['above, at the right edge', { top: 300, left: 950, right: 990, bottom: 320 }, 'above'],
-    ['under the viewer\'s own bars', { top: 120, left: 0, right: 1000, bottom: 170 }, 'below', { top: 100, width: 1000 }],
-  ];
-  for (const [label, target, side, within = view] of cases) {
-    const placed = placeTooltip(target, tip, within);
-    assert.equal(placed.side, side, label);
-    const box = { top: placed.top, left: placed.left, right: placed.left + tip.width, bottom: placed.top + tip.height };
-    const overlaps = box.left < target.right && box.right > target.left && box.top < target.bottom && box.bottom > target.top;
-    assert.equal(overlaps, false, `${label}: the note covers its target`);
-    assert.ok(box.left >= 0 && box.right <= within.width, `${label}: the note leaves the page width`);
-    assert.ok(box.top >= within.top, `${label}: the note covers the viewer's own bars`);
+  for (const slug of ['a', 'b']) {
+    const page = fs.readFileSync(path.join(where.versions, 'v001', `${slug}.html`), 'utf8');
+    assert.doesNotMatch(page, /<script\b/i);
+    const body = page.slice(page.indexOf('<body>') + '<body>'.length, page.indexOf('</body>'));
+    const top = [...body.replace(/<main id="mockup-container">[\s\S]*<\/main>/, '<main id="mockup-container"></main>').matchAll(/<(\w+)([^>]*?)\/?>/g)].map(match => `${match[1]}${match[2]}`.trim());
+    assert.deepEqual(top, ['div id="still"', 'main id="mockup-container"'], 'the still element, then the container');
+    assert.match(page, /<div id="mockup-content">/);
   }
-  assert.match(page, /addEventListener\('resize'/, 'placed again when the window is resized');
-  assert.match(page, /addEventListener\('load'/, 'placed again once the page has loaded');
+  const page = fs.readFileSync(path.join(where.versions, 'v001', 'a.html'), 'utf8');
+  assert.ok(page.includes('<div id="mockup-content"><header class="app">a</header></div>'));
 });
 
 // A gallery card shows the screen alone: its own markup in a private frame, never the studio page with its bars.
@@ -1629,13 +1574,13 @@ test('the gallery frames a phone screen at a phone\'s width with its mark, and i
   assert.match(frame, /inbox, stacked/, 'the frame holds the phone screen\'s own markup');
 
   const phonePage = fs.readFileSync(path.join(dir, 'inbox-phone.html'), 'utf8');
-  assert.match(phonePage, /<body class="phone">\s*<header>/);
+  assert.match(phonePage, /<body class="phone">\s*<div id="still"><\/div>/);
   assert.match(phonePage, /body\.phone > #mockup-container \{ width: 390px; max-width: 100%; margin: 0 auto; \}/);
   assert.match(phonePage, /<main id="mockup-container">/, 'the container a reader frames is the same on a phone page');
-  assert.match(phonePage, /<nav class="screen-nav">/, 'a phone screen is a tab like any other');
+  assert.doesNotMatch(phonePage, /<nav\b/, 'a page carries no tabs');
   for (const slug of ['inbox', 'settings']) {
     const page = fs.readFileSync(path.join(dir, `${slug}.html`), 'utf8');
-    assert.match(page, /<body>\s*<header>/, `${slug} is drawn at the app's own width`);
+    assert.match(page, /<body>\s*<div id="still"><\/div>/, `${slug} is drawn at the app's own width`);
     assert.doesNotMatch(page, /\{\{[A-Z]+\}\}/, 'no placeholder is left');
   }
   assert.equal(fs.readFileSync(path.join(where.out, 'inbox-phone.html'), 'utf8'), phonePage, 'the flat copy is the same page');

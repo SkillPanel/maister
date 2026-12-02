@@ -836,8 +836,8 @@ function writeVersion(work, { preview }) {
   }
   if (manifest.format === 'html') {
     const template = fs.readFileSync(TEMPLATE, 'utf8');
-    const nav = resolved.map(({ slug, title, phone }) => ({ slug, title, phone }));
-    for (const screen of resolved) pages.set(screen.slug, renderPage(template, screen, nav));
+    const listed = resolved.map(({ slug, title, phone }) => ({ slug, title, phone }));
+    for (const screen of resolved) pages.set(screen.slug, renderPage(template, screen, listed));
     for (const name of fs.readdirSync(versionDir)) {
       const match = /^([a-z0-9-]+)\.html$/.exec(name);
       if (match && !['index', 'prototype'].includes(match[1]) && !pages.has(match[1])) unlinkIfPresent(path.join(versionDir, name));
