@@ -111,7 +111,7 @@ const CLOSING_LINE = 'next: none — write the closing patch with task.status, t
 
 /** The line a due gate asked in session prints first in place of its `ask it:` line, its question below. */
 const QUESTION_LINES = {
-  source: 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt',
+  source: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
   variant: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
 };
 const STOP_LINE = 'next: none — review-approval was answered with a stop: write the closing patch with task.status stopped'
@@ -711,14 +711,18 @@ for (const [name, treeOf] of TREES) {
     const asked = rooted(briefOf(tree, terminal.plain, 'approve'), terminal.plain);
     assert.equal(terminal.withNext.stdout, `${withoutNext(terminal.without.stdout, 'next: approve (Approve) — run node-brief for it')}\nnext: approve (Approve) — its brief follows\n\n${asked}`);
     // The question in place of the ask it line: the three lines, then the question as the last block.
-    const call = name === 'variant' ? '--ask' : '--json --picker=rich';
+    const call = name === 'variant' ? '--ask' : '--ask --picker=rich';
     const target = `--state=${rooted(terminal.walked.state, terminal.walked)} --node=approve`;
     const lines = terminal.withNext.stdout.split('\n');
     assert.ok(!lines.some(line => line.startsWith('ask it: ')), terminal.withNext.stdout);
     const at = lines.indexOf(QUESTION_LINES[name]);
-    assert.deepEqual(lines.slice(at, at + 4), [QUESTION_LINES[name], `ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} --details`, '']);
+    // On Claude Code a line for what each answer means sits between the question line and ask again.
+    const again = lines.indexOf(`ask again: gate-brief ${target} ${call}`, at);
+    assert.ok(at >= 0 && again > at, terminal.withNext.stdout);
+    assert.ok(lines.slice(at + 1, again).every(line => name === 'source' && line.startsWith('answer ')), terminal.withNext.stdout);
+    assert.deepEqual(lines.slice(again, again + 3), [`ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} --details`, '']);
     const question = JSON.parse(terminal.withNext.stdout.slice(terminal.withNext.stdout.lastIndexOf('\n\n') + 2));
-    assert.ok(name === 'variant' ? question.requestedSchema : question.options, 'the last block is the question the host\'s tool takes');
+    assert.ok(name === 'variant' ? question.requestedSchema : question.questions[0].options, 'the last block is the question the host\'s tool takes');
     if (name === 'variant') {
       const record = rooted(fs.readFileSync(path.join(terminal.walked.dir, '.ask.json'), 'utf8'), terminal.walked);
       assert.ok(terminal.withNext.stdout.endsWith(`\n\n${record}`), 'the record holds the printed bytes');

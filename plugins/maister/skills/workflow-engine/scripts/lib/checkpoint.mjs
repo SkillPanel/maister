@@ -1117,6 +1117,73 @@ export function noteForm(noteQuestion) {
 /** The one property of a note question's form. */
 export const NOTE_PROPERTY = 'note';
 
+/**
+ * A preview-showing picker as the asking tool's own arguments: one question,
+ * single choice, its options in order, each its label, its description and
+ * its preview — and nothing else. The picker's other fields (ids, what a
+ * revise re-runs, its note question) are what an answer is recorded with, and
+ * a session handed them beside the question picked the fields to pass itself,
+ * leaving the previews out. `answerLines` says them in words instead.
+ */
+export function callOf({ question, header, options }) {
+  return {
+    questions: [{
+      question,
+      ...(header ? { header } : {}),
+      multiSelect: false,
+      options: options.map(option => ({
+        label: option.label,
+        ...(option.description ? { description: option.description } : {}),
+        ...(option.preview ? { preview: option.preview } : {}),
+      })),
+    }],
+  };
+}
+
+/**
+ * What each answer to `callOf`'s question means, one line an option, in the
+ * call's order: the id a continue or a stop is recorded with, the call that
+ * prints a revise's note question (`noteCall(id)`), and that More details is
+ * never an answer.
+ */
+export function answerLines({ options }, noteCall) {
+  return options.map(option => {
+    const answer = `answer ${JSON.stringify(option.label)}:`;
+    if (option.details) return `${answer} never recorded — write out what the details: call prints, then ask this again`;
+    if (option.note_question) return `${answer} ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
+    return `${answer} record ${option.id}`;
+  });
+}
+
+/**
+ * A revise's note question for the preview-showing tool: `{call, lines}` when
+ * the suggestions fill a picker — the tool's arguments, any of the
+ * suggestions, none recommended, and the lines that give the note each label
+ * sends and how the note is put together — or `{text, yes}` with fewer than
+ * two, since the tool lists two options at the least and none are made up:
+ * the question to send as a message, and the one suggestion's note a reply of
+ * "yes" sends, or null.
+ */
+export function noteCallOf(option) {
+  const suggestions = option.suggestions ?? [];
+  const asked = option.note_question;
+  if (suggestions.length < PICKER_MIN) return { text: asked.question, yes: suggestions[0]?.note ?? null };
+  return {
+    call: {
+      questions: [{
+        question: asked.question,
+        header: asked.header,
+        multiSelect: true,
+        options: suggestions.map(each => ({ label: each.label, ...(each.description ? { description: each.description } : {}) })),
+      }],
+    },
+    lines: [
+      ...suggestions.map(each => `note ${JSON.stringify(each.label)}: ${each.note}`),
+      'the note: the notes of the options chosen, joined by "; ", then any text typed; nothing chosen and nothing typed is no note',
+    ],
+  };
+}
+
 /** An inline code span: a run of backticks, the code, and a run of the same length. */
 const CODE_SPAN = /(?<!`)(`+)([^`\n][^\n]*?)(?<!`)\1(?!`)/g;
 

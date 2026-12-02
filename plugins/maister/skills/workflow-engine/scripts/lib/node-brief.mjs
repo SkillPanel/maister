@@ -192,7 +192,8 @@ import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from '
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, gateAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
-import { QUESTION_LINE, recordAsk } from './ask-record.mjs';
+import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
+import { answerLines, callOf } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -373,7 +374,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
       const question = FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
         ? foldedQuestion({ state, node, doc, runDir, host, warnings })
         : null;
-      const ask = foldedAsk({ host, state, node, askIt, question });
+      const ask = foldedAsk({ host, state, node, askIt, question: question?.text ?? null, answers: question?.answers });
       // An exception still asks the gate: the call comes first, the exception after it.
       lines.push(...ask.lines);
       if (/^\*\*Exception\.\*\*/m.test(printed ?? '')) lines.push('', printed);
@@ -586,14 +587,17 @@ function lowered(text) {
 /**
  * The gate's `ask it:` line: the whole call. A driver that suspends on its
  * gates takes `gate-request`; a run asked in session takes `gate-brief` in the
- * form the shipped host's question tool takes — the `rich` profile's JSON on
- * Claude Code, the question tool's arguments on Copilot.
+ * form the shipped host's question tool takes: its arguments, under the `rich`
+ * profile on Claude Code.
  */
 function askItLine(state, node, doc) {
-  const target = `--state=${quoted(path.resolve(state))} --node=${node}`;
+  const target = gateTarget(state, node);
   if (!isTerminalDriver(doc)) return `ask it: gate-request ${target}`;
-  return `ask it: gate-brief ${target} ${shippedHost() === 'copilot' ? '--ask' : '--json --picker=rich'}`;
+  return `ask it: gate-brief ${target} ${ASK_FORM[shippedHost()] ?? ASK_FORM.claude}`;
 }
+
+/** The flags that print each host's question as its tool's arguments. */
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
@@ -602,28 +606,28 @@ function askItLine(state, node, doc) {
  */
 export const FOLDED_QUESTION = { claude: true, copilot: true };
 
-/** The `rules:` pointer the `gate-brief --json` result carries, as the entry script spells it. */
-const GATE_BRIEF_RULES = `${GATES_FILE} § Before every gate — the gate brief`;
-
 /** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
 export { QUESTION_LINE };
 
 /**
  * The lines a gate's call takes, and the question printed last: `{lines,
  * block}`. Pure: `question` is the question's text as `foldedQuestion` built
- * it, or null when none was built, and `folded` is the per-host switch. Where
- * the host's entry is false or no question came, `lines` is today's `ask it:`
- * line alone and `block` null; otherwise `lines` is the `question:`, `ask
- * again:` and `details:` lines and `block` the question, its trailing newline
- * dropped, for the brief to print after a blank line as its last block.
+ * it, or null when none was built, `answers` the lines saying what each
+ * answer means where the host's call does not carry the ids, and `folded` the
+ * per-host switch. Where the host's entry is false or no question came,
+ * `lines` is today's `ask it:` line alone and `block` null; otherwise `lines`
+ * is the `question:` line, the answers, and the `ask again:` and `details:`
+ * lines, and `block` the question, its trailing newline dropped, for the
+ * brief to print after a blank line as its last block.
  */
-export function foldedAsk({ host, state, node, askIt, question, folded = FOLDED_QUESTION }) {
+export function foldedAsk({ host, state, node, askIt, question, answers = [], folded = FOLDED_QUESTION }) {
   if (folded[host] !== true || typeof question !== 'string') return { lines: [askIt], block: null };
-  const target = `--state=${quoted(path.resolve(state))} --node=${node}`;
+  const target = gateTarget(state, node);
   return {
     lines: [
       QUESTION_LINE[host] ?? QUESTION_LINE.claude,
-      `ask again: gate-brief ${target} ${host === 'copilot' ? '--ask' : '--json --picker=rich'}`,
+      ...answers,
+      `ask again: gate-brief ${target} ${ASK_FORM[host] ?? ASK_FORM.claude}`,
       `details: gate-brief ${target} --details`,
     ],
     block: question.replace(/\n$/, ''),
@@ -632,12 +636,14 @@ export function foldedAsk({ host, state, node, askIt, question, folded = FOLDED_
 
 /**
  * The question of a due gate asked in session, as the host's question tool
- * takes it, or null with one warning when it cannot be built. On Claude Code,
- * the `gate-brief --json --picker=rich` result without `more_details`; on
- * Copilot, the `gate-brief --ask` call, its record written beside the state
- * and the previous answer's note retired. Either way the panel is published,
- * as the verb's own forms publish it. Nothing is written for a question that
- * is not built.
+ * takes it — `{text, answers}` — or null with one warning when it cannot be
+ * built: the call `gate-brief --ask` prints for the host, under the `rich`
+ * profile on Claude Code, where `answers` are the lines saying what each
+ * answer means, since that tool's arguments carry no ids. On Copilot the
+ * call's record is written beside the state and the previous answer's note
+ * retired; Claude Code has no hook to hand a record to, so none is kept.
+ * Either way the panel is published, as the verb's own forms publish it.
+ * Nothing is written for a question that is not built.
  */
 function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const copilot = host === 'copilot';
@@ -649,9 +655,11 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     return null;
   }
   if (panel) warnings.push(...publishNext({ runDir, panel }).map(each => `${each.code}: ${each.file}: ${each.message}`));
-  if (copilot) return recordAsk({ runDir, call: ask ?? picker.form });
-  const shown = (notes || []).map(note => note.message ?? note);
-  return JSON.stringify({ ok: true, ...picker, errors: [], warnings: shown, rules: GATE_BRIEF_RULES }, null, 2);
+  if (copilot) return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers: [] };
+  // What the verb prints as warnings beside its call: a page to regenerate before asking.
+  warnings.push(...(notes || []).map(note => note.message ?? note));
+  const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
+  return { text: askText(callOf(picker)), answers: answerLines(picker, noteCall) };
 }
 
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
