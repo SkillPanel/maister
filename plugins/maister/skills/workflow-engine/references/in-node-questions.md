@@ -152,7 +152,9 @@ fact. A question worded "should" is never a fact. A choice is asked, or classed 
 
 Test them in that order. A question a project standard or the existing code already decides is
 settled, with the standard or the file as its rationale, before it is weighed as a technical
-choice: only a question nothing decides is a choice of either kind.
+choice: only a question nothing decides is a choice of either kind. The existing code decides a
+question only for what it already builds: how an existing screen or command behaves is a reason,
+not an answer, for a new one.
 
 Sorting never lowers a class, and never turns a choice into a fact to shorten the list.
 
