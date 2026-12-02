@@ -13,13 +13,15 @@ Under `<task_path>/<output_subdir>/`:
 
 | Path | Written by | Holds |
 |---|---|---|
+| `index.html` | `finish`, `shell` | the shell, in the mockups folder's root: one page that lists every version and shows its screens; a preview writes neither it nor its data |
+| `viewer-data.js` | `finish`, `shell` | the shell's data, beside it: its keys are the shell's own and are not published; both files are written at every publish, whatever the version's format |
 | `versions/index.json` | `finish` | the published versions, oldest first, and `latest` |
 | `versions/.lock` | `finish` | held while publishing; a lock older than a minute is a crashed turn's and is reclaimed |
 | `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one |
 | `versions/vNNN/manifest.json` | `finish` | the version's note, parent, screens and grounding (and, for a written version, its sections) |
 | `versions/vNNN/<slug>.html` | `finish` | one page per screen (html); a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container, which holds every motion still when the address ends in `#still`; a link to another screen is a plain link to `<slug>.html`; a phone screen's page holds the screen to 390 wide |
 | `versions/vNNN/captures/<slug>-<width>.png` | the picture a screen's `captures` entry names | the screen's page as a picture at that width; the manifest never says whether the file exists |
-| `versions/vNNN/index.html` | `finish` | the version's self-contained gallery (html), a phone screen framed at 390 wide and marked, or its rendered page (written) |
+| `versions/vNNN/index.html` | `finish` | the version's gallery page (html): a plain list of links to its screens, with a hand-over to the shell at the version, or its rendered page (written) |
 | `versions/vNNN/scope.md` | the model | the written scope (written); kept, it is the version |
 | `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
 | `versions/vNNN/prototype.html` | the model | the working page (prototype fidelity, kept after a refusal too) |
@@ -45,6 +47,13 @@ publishes `scope.md` alone: the previous latest's pages, the flat `.mockups.json
 folder is touched, so pages a workflow's intake imported there stay. Sources never point into
 `versions/`.
 
+**The gallery page.** `versions/vNNN/index.html` of an html version stays the turn's `gallery`
+result. It is a plain page: the version's note, the link "Open all versions" to the shell at the
+version, the screens as a list of plain links to their pages, and one script, after a publish, that
+replaces the address with the shell's at the version — a hand-over to the shell at the version,
+over a plain list of links to its screens, for a person whose scripts run. A preview's page carries
+no script; the publish rewrites it with one.
+
 **Opening the gallery.** A publishing `finish` of an `html` version, once it has printed its result,
 opens `versions/vNNN/index.html` as a file in the default browser — a written version too, which has
 one — unless the run's driver rules it
@@ -61,6 +70,17 @@ previous latest version or the new one; those rows are replaced in place, and ev
 the text around the table are kept. `<subdir>/scope.md` is always a studio Source: a written latest
 version writes one row, `scope:<version>` of Type `scope`, described by the scope's `#` title
 ("Written scope" when it has none), in place of the screen rows, and a screens latest removes it.
+
+---
+
+## The `shell` verb
+
+`turn.mjs shell --task-path=<dir> [--subdir=<rel>]` writes `viewer-data.js` and then `index.html`
+into a folder that already holds `versions/index.json`, under the lock, and no other file: a folder
+of versions published earlier gets its shell from it. The result is `{ok, root, shell, data,
+latest, versions}`: the absolute folder, the two absolute paths, the index's `latest` and how many
+versions the data lists. Its own refusal is `shell-folder-unknown`; it also answers `index-locked`,
+`index-malformed` and `folder-unwritable`.
 
 ---
 
@@ -302,6 +322,7 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `phone-unknown` | `finish` | A sent screen's `phone` names the screen itself, or a slug the version does not hold once carry-over, `drop` and the sent screens are resolved. Nothing was written and the input is kept; send the phone screen in the same turn, name a screen the version holds, or leave `phone` out, and finish again |
 | `scope-empty` | `finish` | The written scope holds no item other than `[removed]` ones. Nothing was written and the input is kept; add at least one item to a `##` section, and finish again |
 | `scope-marks-invalid` | `finish` | The written scope breaks the check above: a duplicate heading or item, an empty item, a was line misplaced or missing, a mark with no earlier scope, or marks that do not match `against`'s stripped scope. The message names the first five problems and "(and N more)". Nothing was written and the files are kept; correct `scope.md` as the message says (or build on another version), and finish again |
+| `shell-folder-unknown` | `shell` | The folder has no `versions/index.json`, so no turn has published into it. Nothing was written; pass the task folder and `--subdir` of a mockups folder, or publish a first version with a turn |
 | `index-locked` | `finish` | Another turn is publishing into this folder. Nothing was written; run `finish` again in a moment |
 | `folder-unwritable` | `finish` | Before publishing: nothing was published and the input is kept; make the folder writable and finish again. **During publishing, the message lists what already landed; once the index entry has landed the version is published — never run `finish` for it again.** Fix the permissions and run the next turn, which rewrites the flat view and the rows |
 | `sources-file-missing` | `ground-seal` | No `.sources.json` in the pack folder; nothing was written. Write the list of sources and images there and seal again |

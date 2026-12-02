@@ -1,6 +1,6 @@
 ---
 name: maister:mockup-studio
-description: Draws one new version of a set of UI mockups per call — a turn — under a folder it is given, as HTML pages with a gallery, as terminal ASCII or as a written scope, bound to the project's design language through its grounding pack. Never asks a question, under any driver; run it again with the same folder for the next version, and every earlier version stays. Reachable as the `mockup-studio` workflow, from a workflow node (development's and product-design's mockup steps) or another skill (quick-design's sketches), and from the terminal with `--turn` and `--ground`.
+description: Draws one new version of a set of UI mockups per call — a turn — under a folder it is given, as HTML pages with a gallery, as terminal ASCII or as a written scope, bound to the project's design language through its grounding pack. Never asks a question, under any driver; run it again with the same folder for the next version, and every earlier version stays. Reachable as the `mockup-studio` workflow, from a workflow node (development's and product-design's mockup steps) or another skill (quick-design's sketches), and from the terminal with `--turn`, `--ground`, `--capture`, `--shell` and `--view`.
 user-invocable: true
 ---
 
@@ -13,7 +13,7 @@ another round runs another turn; a caller's own gate is where a person approves 
 
 The bookkeeping is code. The model writes one input file per turn, `vNNN/.turn.json` (and, for a
 prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
-gallery, write every manifest and index, and refresh the flat view. Every shape a script writes is
+gallery, write every manifest and index, refresh the flat view, and write the shell that lists every version with its data. Every shape a script writes is
 in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
 The skill runs in the main agent: it dispatches the ASCII agent and, to rebuild a stale grounding
@@ -256,7 +256,7 @@ The steps say what each one does; the references say how.
      shares the name, the notes say so;
    - look at the changed `versions/vNNN/<slug>.html` pages, each alone: every one in a turn with
      a few, and in a turn with many at least those the floor below names. Never open the gallery
-     page, which during a preview is a plain list with no hand-over. They are opened by path under the per-turn viewer (`references/visual-companion.md`) when the tool is
+     page, which during a preview is a plain list with no hand-over. They are opened by path under the per-turn local server (`references/visual-companion.md`) when the tool is
      `shell_browser`, which refuses `file://`, so start the viewer before its first call; another
      tool opens them by `file://` when it allows it, and otherwise under the viewer too. Never the
      viewer's own address, which serves the shell with the previous latest while this version is
@@ -296,8 +296,9 @@ The steps say what each one does; the references say how.
 6. **Finish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
    with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true,
    `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` when the turn
-   uses a pack. It publishes the version, refreshes the flat view,
-   writes the rows and the record, and prints the turn result with a `values` block. A `warnings`
+   uses a pack. It publishes the version, refreshes the flat view, writes the shell and its data,
+   `viewer-data.js` and `index.html`, in the folder's root, for every format; a preview writes
+   neither. It then writes the rows and the record, and prints the turn result with a `values` block. A `warnings`
    entry it still prints was not settled at the preview, and the close names its screens: for
    `base-missing`, screens that change an existing screen and name no reference, for which the
    version records `reference-missing`; for `existing-missing`, screens named as a reference of
@@ -310,7 +311,8 @@ The steps say what each one does; the references say how.
    browser, when a person is at the terminal: no run at all, or a run with no driver or a terminal
    one. Never under a cockpit or dispatch driver. The script reads that and does this, so no step
    here or in a caller opens it again (`references/turn-contract.md` § *Layout*). Opening is best effort: a
-   failed open changes nothing and is not degradation, and the close still names the path.
+   failed open changes nothing and is not degradation, and the close still names the path. That
+   page hands over to the shell at the version when scripts run, over a plain list of its screens.
 7. **The pictures and the last look** — HTML versions only, prototypes included (a scene is
    pictured from its still page, never the working prototype); never for an ASCII or a written
    turn. Run
@@ -330,7 +332,9 @@ The steps say what each one does; the references say how.
    - Nothing is fixed here: a published version is never changed. A fault the look finds is said
      in the close, and the next turn fixes it.
 8. **Stop the viewer** if step 5 started one, close the browser step 5 opened through the shell
-   (`browser-tools.md`, *A step closes the browser it opened*), and return. A turn that ends before
+   (`browser-tools.md`, *A step closes the browser it opened*), and return. The turn stops the
+   local server only when the turn's own `start` answered `reused: false`: a server that answered
+   `reused: true` is left running, since a person or another turn owns it. A turn that ends before
    this step, on a refusal or a failed step, does both first all the same. A server or a browser
    step 7 started is stopped or closed the same way.
 
@@ -371,7 +375,7 @@ waits. The codes are a closed set:
 | `render-failed` | any other `frames.mjs` refusal | as above |
 | `grounding-unavailable` | no usable pack, and building one was tried and failed | pages drawn from the codebase alone; a null grounding digest |
 | `incomplete` | not every screen the note asked for could be drawn | the screens that were drawn |
-| `reference-missing` | a screen changes an existing screen and was drawn without a current reference of it: the screen could not be found or harvested, or the pack was stale for it and could not be rebuilt | the screen as drawn, with `existing` and no `base`; the notes name it, and the gallery marks it as not from the current screen |
+| `reference-missing` | a screen changes an existing screen and was drawn without a current reference of it: the screen could not be found or harvested, or the pack was stale for it and could not be rebuilt | the screen as drawn, with `existing` and no `base`; the notes name it, and the notes panel of the shell says it is not from the current screen |
 
 ### The no-Node path
 
@@ -389,11 +393,14 @@ turn writes by hand, in the shapes `references/turn-contract.md` § *The files a
 - copy `ascii-mockups.md` to the flat `<output_subdir>/ascii-mockups.md` and remove a flat
   `scope.md` a written latest version left; for a written version copy
   `scope.md` flat and remove the flat `.mockups.json` and `ascii-mockups.md`. No `index.html` is
-  rendered: the viewer opens such a version at its `scope.md`;
+  rendered: the local server opens such a version at its `scope.md`;
 - add the degraded code `no-node` and the note "Node is unavailable: the version's bookkeeping was
   written by hand and no script checked it".
 
-That path takes no pictures: it writes ASCII or a written scope.
+That path takes no pictures: it writes ASCII or a written scope. Its close gains: "Node is
+unavailable, so the folder's shell was not refreshed and does not list `<version>`; run
+`/maister:mockup-studio --shell --task=<folder>` where Node runs."
+
 
 ---
 
@@ -408,12 +415,13 @@ That path takes no pictures: it writes ASCII or a written scope.
 | `/maister:mockup-studio "<text>"` | Read as `--turn "<text>"` |
 | `/maister:mockup-studio --ground` | Rebuilds the grounding pack from scratch, whatever its status: it clears the pack's generated files, harvests every value again from the sources and writes each file new, never by editing the old pack's files (`references/grounding-pack.md` § *Building afresh*), and touches no task folder. The build runs in a fresh agent: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints, and a prompt that carries only the absolute pack path (`<project root>/<grounding>`), the project root and the plugin root — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself. From the agent's result it closes with the digest, what was recorded, and the commit note; when the agent reports a failure, the close says the pack may be left cleared or partly built, and is restored from version control or by running `--ground` again. A workflow step that runs it (development's finalization) takes that close as its result and handles the commit itself |
 | `/maister:mockup-studio --capture` | Runs the pictures step (step 7) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` (default: the latest), `--screens=<slug>,<slug>` and `--retake` (with `--screens`, to take the named pictures again whether or not their files are there): the plan call, each picture taken with the session's browser tool, the check call, then the pictures lines of the closing words as its close. It changes no page and no manifest |
+| `/maister:mockup-studio --shell` | Runs the `shell` verb, `turn.mjs shell --task-path=<dir> --subdir=<rel>`, on a folder a turn has published into, with flags `--task=<dir>` and `--subdir=<rel>`: it writes the folder's `viewer-data.js` and `index.html` and no other file, which gives a folder of older versions its shell. The close is "Wrote the shell for `<folder>`: open `<folder>/<subdir>/index.html`." |
+| `/maister:mockup-studio --view` | Starts the local server for the folder, or reuses the one running for it (`references/visual-companion.md`), with flags `--task=<dir>`, `--subdir=<rel>` and `--stop`, and closes with its address; with `--stop`, ends it. The close is "The mockups of `<folder>` are served at `<url>`. The server ends by itself when idle; stop it with `/maister:mockup-studio --view --stop --task=<folder>`." When the folder holds no `index.html` it adds "This folder has no shell yet, so the address opens its latest version; run `/maister:mockup-studio --shell --task=<folder>` to add it." The close of `--view --stop` is "Stopped the local server for `<folder>`." or "No local server was running for `<folder>`." `--view` writes nothing but the server's own pid file |
 
 The flags of `--turn` are `--format` (`html`, `ascii` or `scope`), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`. Any other
-flag is named as not taken, in one line, and the turn runs without it. Each other entry takes the flags in its row and names any other flag as not taken. A call with no note and no
-`--ground` or `--capture` draws nothing: say a note is needed and show the command.
+flag is named as not taken, in one line, and the turn runs without it. Each other entry takes the flags in its row and names any other flag as not taken. A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing: say a note is needed and show the command.
 
-`--task` may be left out of `--capture` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground` and `--capture` are one entry each: a call that carries two says so in one line and runs nothing.
+`--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing. A refusal from the local server (`root-missing`, `ports-busy`, `folder-unwritable`) or from a verb is the close, in the refusal's own words.
 
 **The closing message** of a terminal turn names the version, the changed screens (the changed sections, for a written scope), the notes and
 the path to `versions/vNNN/index.html` (for ASCII, `ascii-mockups.md`; for a written scope made
@@ -463,7 +471,7 @@ pack is never repeated without that check: the person may have committed it sinc
 ## Running the scripts
 
 The scripts are `<plugin root>/skills/mockup-studio/scripts/turn.mjs` (`begin`, `finish`,
-`ground-status`, `ground-clear`, `ground-seal`, `ground-add`, `capture`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
+`ground-status`, `ground-clear`, `ground-seal`, `ground-add`, `capture`, `shell`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
 and `<plugin root>/skills/mockup-studio/server/index.mjs` (`start`, `stop`). The plugin root is
 this plugin's own directory — the one holding `.claude-plugin/plugin.json`, two levels above the
 base directory the loader shows for this skill. Run each script by that absolute path, never
@@ -485,4 +493,4 @@ Print a section of these with `node <plugin root>/skills/workflow-engine/scripts
 | `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
 | `grounding-pack.md` | Step 2 | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
 | `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |
-| `visual-companion.md` | Step 5, when `file://` is not available | *Starting and stopping*; *A viewer left behind* on a refusal | The per-turn read-only viewer: start, stop, reuse |
+| `visual-companion.md` | Step 5 or 7, when `file://` is not available; `--view` | *Starting and stopping*; *A viewer left behind* on a refusal | The read-only local server: who starts it, start, stop, reuse |

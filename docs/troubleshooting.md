@@ -105,7 +105,7 @@ enabled by managed settings can be changed only by the administrator who manages
 ## Browser steps are offered without the browser
 
 **Symptom.** Where a run would offer the browser checks, a user guide with screenshots or the
-HTML mockup gallery, it says there is no browser tool in the session and recommends going on
+looks and pictures of the HTML mockups, it says there is no browser tool in the session and recommends going on
 without it.
 
 **Cause.** Maister ships no browser tool. It uses whichever one the session has: `playwright-cli`,

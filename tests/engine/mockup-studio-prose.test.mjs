@@ -131,11 +131,13 @@ test('the turn contract refuses a written scope by its own rows and keeps the gr
   assert.ok(!skill.includes('Stripping rule'), 'SKILL.md does not restate the grammar');
 });
 
-test('the visual companion names the three start-page targets', () => {
-  const text = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/visual-companion.md'), 'utf8');
+test('the three targets for a folder with no shell, and the shell', () => {
+  const text = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/visual-companion.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(text, /versions\/<latest>\/ascii-mockups\.md/);
   assert.match(text, /versions\/<latest>\/scope\.md` when it has no `index\.html`/);
   assert.match(text, /and otherwise to `versions\/<latest>\/index\.html`/);
+  assert.match(text, /When the folder holds an `index\.html`, the local server answers its own address with that file, the shell/);
+  assert.match(text, /Only a folder with no shell is redirected by the latest version's format/);
 });
 
 test('a close names the grounding pack uncommitted only after git status lists a path under it', () => {
@@ -380,8 +382,8 @@ test('the capture entry has its flags, takes no other and is one entry per call'
   assert.match(entries, /\| `\/maister:mockup-studio --capture` \| Runs the pictures step \(step 7\) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` \(default: the latest\), `--screens=<slug>,<slug>` and `--retake`/);
   assert.match(entries, /The flags of `--turn` are `--format` \(`html`, `ascii` or `scope`\), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`/);
   assert.match(entries, /Each other entry takes the flags in its row and names any other flag as not taken/);
-  assert.match(entries, /`--turn` \(or bare text\), `--ground` and `--capture` are one entry each: a call that carries two says so in one line and runs nothing/);
-  assert.match(entries, /`--task` may be left out of `--capture` inside a task directory whose `<subdir>\/versions\/index\.json` exists/);
+  assert.match(entries, /`--turn` \(or bare text\), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing/);
+  assert.match(entries, /`--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>\/versions\/index\.json` exists/);
 });
 
 test('the contract holds the readers table and the guides name the pictures lines and the file:// rule', () => {
@@ -408,4 +410,80 @@ test('the contract holds the readers table and the guides name the pictures line
   for (const text of [seven, studio, table]) {
     assert.ok(!/playwright|claude in chrome|\.playwright-mcp/i.test(text), 'the new prose names no browser tool, server or output folder');
   }
+});
+
+// The shell's entries, the closes, the local server's stop rule and the docs.
+
+test('the shell and view entries have their flags, their closes and one entry per call', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const entries = skill.slice(skill.indexOf('## Terminal entries'), skill.indexOf('### Folder rules'));
+  assert.match(entries, /\| `\/maister:mockup-studio --shell` \| Runs the `shell` verb[^|]*with flags `--task=<dir>` and `--subdir=<rel>`/);
+  assert.match(entries, /The close is "Wrote the shell for `<folder>`: open `<folder>\/<subdir>\/index\.html`\."/);
+  assert.match(entries, /\| `\/maister:mockup-studio --view` \| Starts the local server for the folder, or reuses the one running for it[^|]*with flags `--task=<dir>`, `--subdir=<rel>` and `--stop`/);
+  assert.match(entries, /"The mockups of `<folder>` are served at `<url>`\. The server ends by itself when idle; stop it with `\/maister:mockup-studio --view --stop --task=<folder>`\."/);
+  assert.match(entries, /"This folder has no shell yet, so the address opens its latest version; run `\/maister:mockup-studio --shell --task=<folder>` to add it\."/);
+  assert.match(entries, /"Stopped the local server for `<folder>`\." or "No local server was running for `<folder>`\."/);
+  assert.match(entries, /`--view` writes nothing but the server's own pid file/);
+  assert.match(entries, /A refusal from the local server \(`root-missing`, `ports-busy`, `folder-unwritable`\) or from a verb is the close, in the refusal's own words/);
+  assert.match(entries, /A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing/);
+});
+
+test('step 6 hands the gallery page over to the shell and step 8 stops only a server the turn started', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const six = skill.slice(skill.indexOf('6. **Finish.**'), skill.indexOf('7. **The pictures and the last look**'));
+  assert.match(six, /writes the shell and its data, `viewer-data\.js` and `index\.html`, in the folder's root, for every format; a preview writes neither/);
+  assert.match(six, /That page hands over to the shell at the version when scripts run/);
+  const eight = skill.slice(skill.indexOf('8. **Stop the viewer**'), skill.indexOf('**The pictures lines of the closing words.**'));
+  assert.match(eight, /The turn stops the local server only when the turn's own `start` answered `reused: false`/);
+  assert.match(eight, /a server that answered `reused: true` is left running/);
+  assert.match(eight, /^8\. \*\*Stop the viewer\*\* if step 5 started one/);
+});
+
+test('the no-Node close names the shell verb and a missing reference is said by the notes panel', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /"Node is unavailable, so the folder's shell was not refreshed and does not list `<version>`; run `\/maister:mockup-studio --shell --task=<folder>` where Node runs\."/);
+  const row = skill.slice(skill.indexOf('| `reference-missing` |'), skill.indexOf('### The no-Node path'));
+  assert.match(row, /the notes name it, and the notes panel of the shell says it is not from the current screen/);
+  assert.ok(!/the gallery marks it/.test(skill), 'the gallery marks nothing');
+});
+
+test('the contract lists the shell, its data, the gallery as a hand-over and the shell verb with its refusal', () => {
+  const contract = flat('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /\| `index\.html` \| `finish`, `shell` \| the shell, in the mockups folder's root/);
+  assert.match(contract, /\| `viewer-data\.js` \| `finish`, `shell` \| the shell's data/);
+  assert.match(contract, /a hand-over to the shell at the version, over a plain list of links to its screens/);
+  assert.match(contract, /## The `shell` verb/);
+  assert.match(contract, /`turn\.mjs shell --task-path=<dir> \[--subdir=<rel>\]`/);
+  assert.match(contract, /\| `shell-folder-unknown` \| `shell` \|/);
+});
+
+test('the local server guidance names who starts it, reused, the shell at its address, the interval and the idle rule', () => {
+  const companion = flat('skills/mockup-studio/references/visual-companion.md');
+  assert.match(companion, /A turn starts it for its look or its pictures; a person starts it with `\/maister:mockup-studio --view`/);
+  assert.match(companion, /`\{ok, port, url, root, reused\}`/);
+  assert.match(companion, /A turn stops the server only when its own `start` answered `reused: false`/);
+  assert.match(companion, /`live\/<version>`/);
+  assert.match(companion, /Every request counts as activity, the interval request included, so an open shell keeps the server running/);
+  const processes = flat('skills/orchestrator-framework/references/started-processes.md');
+  const section = processes.slice(processes.indexOf('## The browser and the mockup viewer'));
+  assert.match(section, /A server a person started is not the turn's: `start` answers `reused: true` for it and the turn leaves it running/);
+  assert.match(section, /an open shell asks at an interval and each request counts as activity/);
+});
+
+test('the docs describe the shell, its address, the entries and a folder of older versions', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\s+/g, ' ');
+  const mockups = read('docs/mockups.md');
+  assert.match(mockups, /## The shell/);
+  assert.match(mockups, /#<version>\/<screen>\/phone\/notes/);
+  assert.match(mockups, /stores nothing/);
+  assert.match(mockups, /`viewer-data\.js`/);
+  assert.match(mockups, /hands over to the shell/);
+  assert.match(mockups, /`\/maister:mockup-studio --shell`/);
+  assert.match(mockups, /`\/maister:mockup-studio --view`/);
+  assert.match(mockups, /plugin 3\.0\.0 or earlier/);
+  const commands = read('docs/commands.md');
+  assert.match(commands, /\| `--shell` \|/);
+  assert.match(commands, /\| `--view` \|/);
+  assert.match(commands, /\| `--view --stop` \|/);
+  assert.match(commands, /A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing/);
 });

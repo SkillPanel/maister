@@ -15,7 +15,7 @@ For everyone who uses Maister: find the page for what you want to do. The [READM
 | Page | What it covers |
 |---|---|
 | [Standards](standards.md) | How Maister finds your team's conventions, where it keeps them and how workflows apply them |
-| [Mockups](mockups.md) | The mockup studio: versions, the gallery or ASCII, the grounding pack that keeps screens in your product's style |
+| [Mockups](mockups.md) | The mockup studio: versions, the shell or ASCII, the grounding pack that keeps screens in your product's style |
 | [Configuration](configuration.md) | `.maister/config.yml`, the task directory, the models subagents run on, the project profile, browser tools |
 | [Troubleshooting](troubleshooting.md) | Symptoms, their causes and the fix |
 | [Maister on GitHub Copilot CLI](copilot.md) | Installing, running and the differences on Copilot CLI |

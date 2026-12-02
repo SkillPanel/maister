@@ -39,15 +39,17 @@ the turn draws there with no record of its own: it belongs to that workflow's ta
 Under the folder, in `analysis/mockups/` unless `--subdir` says otherwise:
 
 ```
+index.html              # the shell: open this file
+viewer-data.js          # what the shell shows, written beside it
 versions/
   index.json            # the published versions, oldest first, and which is latest
   v001/
     manifest.json       # the note, the version it built on, its screens, notes lines, reuse hints and areas
-    index.html          # the version's gallery: open this file
+    index.html          # the version's gallery page, which hands over to the shell
     <screen>.html       # one page per screen
     captures/           # one picture per screen, <screen>-<width>.png
     prototype.html      # prototype fidelity only
-    scope.md            # a written scope only; index.html renders it
+    scope.md            # a written scope only; its index.html renders it
   v002/
     ...
 <screen>.html           # the latest version's pages
@@ -77,8 +79,66 @@ manifest groups the screens it draws under each area and option (`areas`), with 
 screens that draw each. A turn given none writes none; the list is never carried to the next
 version. A phone screen is not listed: it belongs to the screen that names it.
 
-**An older version** keeps the pages it was drawn with, which can hold the old title bar, toggle and
-tabs around the screen; the manifest of a version drawn before these keys simply lacks them.
+**An older version** keeps the pages it was drawn with. A version drawn by plugin 3.0.0 or earlier
+can show its old title bar, toggle and tabs inside the frame of the shell, because the shell shows
+each page as its files are; the manifest of a version drawn before these keys simply lacks them.
+
+## The shell
+
+Every turn that publishes writes the shell into the mockups folder's root, as `index.html` with
+`viewer-data.js` beside it, for every format. Open `index.html` in any browser: it lists every
+version of the folder and shows its screens, and it needs no server and no network. It stores
+nothing: no cookie, no local storage and no file.
+
+- **The list.** The areas of a design are headings and their options are rows; an option with
+  several screens shows them as indented rows. Screens that sit in no option come last under
+  "Other screens", and a version with no areas lists its screens under "Screens". A filter narrows
+  the list, and the list folds away to give the stage more room.
+- **The start view.** A version opens at a card for each screen, with its picture and its notes
+  line; a screen with no picture yet shows "Not pictured yet".
+- **A screen.** The screen's page is framed at 1280 wide for a desktop drawing and 390 for a phone
+  drawing, shown fitted to the room or at 100%. A screen with a phone version has a Phone side, so
+  a phone version is not a row of its own.
+- **Compare.** The options of one area side by side, and a screen added from the list; a screen
+  outside any option compares with the screens you add.
+- **The notes panel.** The screen's notes line, its behaviour lines and what changed in the
+  version, with the version's note and reuse hints. When the screen changes one the product
+  already has, the panel names it and links the kept copy of the current screen; a screen that
+  names the product's screen with no copy says "Not from the current screen".
+- **A prototype.** Each scene is shown Live, as the working prototype, or Still, as its page.
+- **The version picker.** Picking a version opens it at the screen of the same name when it has
+  one. An ASCII version or a written scope opens its document.
+- **Phone width.** The shell has a layout of its own on a narrow window, with a back button in
+  place of the list.
+
+**Keys.** `/` filters, `j` and `k` move to the next and previous screen, `[` folds the list, `p`
+swaps desktop and phone, `f` swaps fit and 100%, `c` compares, `n` opens the notes, `v` the
+versions, `t` swaps light and dark, `?` lists the keys and `Esc` closes whatever is open. A key does
+nothing while the filter holds the caret.
+
+**The address.** The shell's place is in the address after the `#`:
+`#<version>/<screen>/phone/notes`. The version is always there once one is in view; the screen when
+one is; `phone` when the Phone side is shown; `notes` when the panel is open. Copy the address to
+send a place to someone with the folder, and the browser's Back and Forward move through the
+versions and screens you visited. An empty or unknown address opens the latest version's start
+view. Compare, the fit choice, the filter, the folded list and light or dark are held while the page
+is open and nowhere else.
+
+**The gallery page.** `versions/vNNN/index.html` stays the page a turn opens for you at the
+terminal. It hands over to the shell at that version, so the browser's Back does not return to the
+hand-over. With scripts off, and in a preview, it is a plain list of the version's screens as links,
+each marked "Changed" when it changed, with "Phone" as a link to a screen's phone version, and a
+link "Open all versions".
+
+**Staying current.** Opened through the local server, which `/maister:mockup-studio --view` starts
+for a folder and `--view --stop` ends, the shell asks the server at an interval. When a turn
+publishes a new version it says "`<version>` is ready · Show" without moving you, and pictures
+that were not there yet appear as they arrive. The server ends by itself when idle, and an open
+shell keeps it running. Opened from a file, the shell asks nothing.
+
+**A folder of older versions.** A folder whose versions were published before the shell existed
+gets one with `/maister:mockup-studio --shell`: it writes `index.html` and `viewer-data.js` and
+changes nothing else. The next turn that publishes there writes them too.
 
 ## The pictures
 
@@ -117,8 +177,9 @@ Who reads the pictures:
 Mockups come in three kinds:
 
 - **HTML** (the default): one page per screen and a gallery page per version. When you run a turn
-  in your terminal, it opens that version's gallery, `versions/vNNN/index.html`, in your default
-  browser. The closing message names the path too, so you can open it by hand.
+  in your terminal, it opens that version's gallery page, `versions/vNNN/index.html`, in your
+  default browser, and that page hands over to the shell at the version. The closing message names
+  the path too, so you can open it by hand.
 - **ASCII**: the screens as text in `ascii-mockups.md`, readable in the terminal. ASCII shows layout
   and placement, nothing about style.
 - **Written scope**: no screens, only text. The version is `versions/vNNN/scope.md`: a title, `##`
@@ -134,11 +195,12 @@ Set the project's default with `mockup_format` in `.maister/config.yml` (`html` 
 ask for a written scope. Every workflow step that
 draws mockups reads the same setting.
 
-When the studio's viewer is running, its start page opens the latest version: `ascii-mockups.md` for
-an ASCII version, `scope.md` for a written scope that has no `index.html` (one written without
-Node), and `index.html` otherwise.
+When the local server is running for a folder that has a shell, its address opens the shell. For a
+folder with no shell it opens the latest version: `ascii-mockups.md` for an ASCII version,
+`scope.md` for a written scope that has no `index.html` (one written without Node), and
+`index.html` otherwise.
 
-**Looking at the gallery needs no browser tool.** The gallery is a file: open it in any browser.
+**Looking at the shell needs no browser tool.** The shell and the gallery page are files: open them in any browser.
 A browser tool in the session is only used for the turn's own look pass, where it opens the new
 pages, fixes what looks wrong and looks once more, and to take the version's pictures. Without one,
 the pages are still written, just not looked at and not pictured by the turn, and the closing
@@ -173,19 +235,19 @@ files, does not start a rebuild.
 **Mockups of a screen you already have.** A mockup that changes an existing screen is that screen
 with only the change added: the same frame, the same sections in the same order, the same copy. The
 turn starts from the screen's reference page in the pack, keeps a copy of that page in the version
-(`versions/vNNN/base/`), links it from the gallery as the current screen, and compares the two
+(`versions/vNNN/base/`), links it from the shell's notes panel as the current screen, and compares the two
 before it finishes. When the pack has no page for the screen yet, the turn reads the screen's source
 files, draws the page and adds it to the pack, and its notes ask you to commit it. When the screen
 cannot be found or drawn from its files, the version says so: it records `reference-missing`, the
-notes name the screen, and the gallery marks it "Not from the current screen", so a made-up screen
+notes name the screen, and the shell's notes panel says "Not from the current screen", so a made-up screen
 is never passed off as your product.
 
 **Phone versions.** A screen can have a phone version: a second screen drawn at 390 wide, with your
 app shell as it looks at that width and the same sections and copy as the screen it belongs to. A
 turn draws one for each screen it draws when you ask for a phone, mobile or responsive layout, or
 when the pack records your product as responsive and you did not ask for the desktop layout alone.
-The gallery shows it as a card of its own, marked "Phone" and framed at phone width, its page keeps
-that width in any window, and the version's `manifest.json` names it under its screen as `phone`.
+The shell shows it as the screen's Phone side, framed at phone width, its page keeps that width in
+any window, and the version's `manifest.json` names it under its screen as `phone`.
 A screen without one simply has no phone design.
 
 **Rebuilding it.** `/maister:mockup-studio --ground` rebuilds the pack from scratch, whatever its

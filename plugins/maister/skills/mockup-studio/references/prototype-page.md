@@ -10,7 +10,7 @@ flat pages, INDEX rows — so a prototype version reads like any other.
 ## What the page is
 
 - **One self-contained file.** Inline CSS and scripts, no external stylesheet, font, script or
-  image URL, and no network access of any kind: it opens the same from disk, from the viewer, and in
+  image URL, and no network access of any kind: it opens the same from disk, from the local server, and in
   a year.
 - **Plain JS state over realistic data.** One state object holds what the screen shows — a list of
   real-looking records, the current view, what is selected, what a form holds — and the copy comes
