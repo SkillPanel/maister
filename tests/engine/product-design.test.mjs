@@ -985,6 +985,43 @@ test('direction-approval: an area with no choice yet keeps every sketch of it, a
   ]);
 });
 
+test('direction-approval: a midway page recorded with the block named again inside context is listed all the same', t => {
+  const run = atSketchedDirection(t, {
+    files: { pages: [...STORAGE_PAGES, ...SCREEN_PAGES, 'storage-calendar-feed'] },
+    areas: [
+      { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'A calendar feed' },
+      { area: 'Access model', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
+      { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'dialog' },
+    ],
+  });
+  // The write as a session sent it: `context` is already the block, and the block's name is sent inside it.
+  const result = write(run, {
+    context: {
+      design_context: {
+        design_resources: [
+          { path: 'analysis/mockups/versions/v001/index.html', version: 'v001', kind: 'sketches' },
+          { path: 'analysis/mockups/versions/v002/index.html', version: 'v002', kind: 'sketches' },
+        ],
+        midway_options: [{ area: 'storage', slug: 'storage-calendar-feed', version: 'v002' }],
+      },
+    },
+  });
+  assert.match(result.stderr, /^note: wrote the keys sent under context\.design_context as design_context's own keys: context already writes this run's design_context; send them directly under context$/m);
+  assert.match(result.stdout, /^design_context\.design_resources\ndesign_context\.midway_options$/m);
+  const block = readState(run).design_context;
+  assert.deepEqual(block.midway_options, [{ area: 'storage', slug: 'storage-calendar-feed', version: 'v002' }]);
+  assert.equal(block.design_resources.length, 2);
+  assert.equal(Object.hasOwn(block, 'design_context'), false, 'nothing is stored a level too deep');
+
+  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]), [
+    [`${MOCKUPS}/storage-calendar-feed.html`, 'Storage: A calendar feed'],
+    [`${MOCKUPS}/sharing-screen-dialog.html`, 'Sharing screen: Share dialog'],
+  ]);
+  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.match(plain.stdout, /^Review: .*analysis\/mockups\/storage-calendar-feed\.html, \S*analysis\/mockups\/sharing-screen-dialog\.html$/m);
+});
+
 test('direction-approval: sketches drawn as ASCII share one entry, its label their names', t => {
   const run = atSketchedDirection(t, { areas: CHOSEN, files: { ascii: true, pages: ['storage-same-db', 'storage-hosted-api', 'sharing-screen-dialog'] } });
   const checkpoint = checkpointOf(run, 'direction-approval');

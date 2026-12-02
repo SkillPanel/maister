@@ -1378,6 +1378,67 @@ test('write-state: the run\'s own context block sent top-level is written as con
   assert.equal(state.workflow.nodes.analysis.status, 'running', 'the rest of the patch lands');
 });
 
+const NESTED_NOTE = block => new RegExp(`^note: wrote the keys sent under context\\.${block} as ${block}'s own keys: context already writes this run's ${block}; send them directly under context$`, 'm');
+
+test('write-state: the run\'s own context block named again inside context has its keys written as the block\'s, with a note', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { context: { task_context: { risk_level: 'low', scope: ['api', 'cli'] }, owner: 'dana' }, nodes: { analysis: { status: 'running' } } });
+  assert.match(result.stderr, NESTED_NOTE('task_context'));
+  const changed = result.stdout.trim().split('\n');
+  for (const key of ['task_context.risk_level', 'task_context.scope', 'task_context.owner']) assert.ok(changed.includes(key), `${key} in ${changed}`);
+  assert.ok(!changed.includes('task_context.task_context'), String(changed));
+  const state = readState(run);
+  assert.deepEqual(state.task_context, { owner: 'dana', risk_level: 'low', scope: ['api', 'cli'] }, 'the key sent beside it stays, and nothing is nested');
+  assert.equal(state.workflow.nodes.analysis.status, 'running', 'the rest of the patch lands');
+
+  // Sent as it should be, the write carries no such note.
+  assert.doesNotMatch(write(run, { context: { risk_level: 'high' } }).stderr, /own keys/);
+});
+
+test('write-state: the nested block is one rule for every run: a workflow of its own name, and the block sent top-level', t => {
+  const own = scratch(t);
+  const { patch } = freezePatch({ definition: DECLARED, inputs: { subject: 'acme-api' } });
+  // In the freeze write itself, where the name comes from the patch.
+  assert.match(write(own, { ...patch, context: { survey_context: { risk_level: 'low' } } }).stderr, NESTED_NOTE('survey_context'));
+  assert.deepEqual(readState(own).survey_context, { risk_level: 'low' });
+
+  const run = scratch(t);
+  freeze(run);
+  const both = write(run, { task_context: { task_context: { risk_level: 'low' } } });
+  assert.match(both.stderr, /^note: wrote the supplied task_context as context/m);
+  assert.match(both.stderr, NESTED_NOTE('task_context'));
+  assert.deepEqual(readState(run).task_context, { risk_level: 'low' });
+
+  // The retired mirror is dropped from the nested map as from any other.
+  const mirror = write(run, { context: { task_context: { phase_summaries: { analysis: {} }, scope: 'api' } } });
+  assert.match(mirror.stderr, /phase_summaries/);
+  assert.deepEqual(readState(run).task_context, { risk_level: 'low', scope: 'api' });
+});
+
+test('write-state: only a map under the run\'s own block name is taken as the block; anything else stays a key as sent', t => {
+  const run = scratch(t);
+  freeze(run);
+  // Another block's name is a key of this run's block, and a value that is no map is no block.
+  for (const context of [{ research_context: { research_type: 'technical' } }, { task_context: 'low' }, { task_context: ['low'] }]) {
+    const result = write(run, { context });
+    assert.doesNotMatch(result.stderr, /own keys/, JSON.stringify(context));
+    const [key, value] = Object.entries(context)[0];
+    assert.deepEqual(readState(run).task_context[key], value, JSON.stringify(context));
+  }
+  // Null clears the key, which is how a copy an earlier write nested is removed.
+  write(run, { context: { task_context: null } });
+  assert.equal(readState(run).task_context.task_context, null);
+});
+
+test('refusal: a context key sent both under context and under the block named inside it', t => {
+  const run = scratch(t);
+  freeze(run);
+  write(run, { context: { scope: 'api' } });
+  const result = refused(run, { context: { risk_level: 'high', task_context: { risk_level: 'low', scope: 'cli' } } });
+  assert.match(result.stderr, /^state-patch-invalid: the patch sends risk_level twice, under context and under context\.task_context, which names the same block\. Nothing was written\. Send each key once, directly under context$/m);
+});
+
 test('refusal: another workflow\'s context block, or one sent beside context, is still an unknown key', t => {
   const run = scratch(t);
   freeze(run);

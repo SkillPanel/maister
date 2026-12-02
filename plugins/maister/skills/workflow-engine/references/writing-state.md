@@ -49,8 +49,10 @@ able to write:
   underscores, so `acme-review` writes `acme_review_context`. Two built-ins keep older blocks:
   `development` writes `task_context` and `product-design` writes `design_context`. A workflow
   named `project` or `verification` would derive one of the shared blocks below, so its context
-  writes are refused with `state-context-block-unknown`. `node_summaries` is its own top-level
-  block, keyed by node id.
+  writes are refused with `state-context-block-unknown`. The keys under `context` are the
+  block's own keys: a step that records `design_context.midway_options` sends
+  `{"context": {"midway_options": …}}`, never the block's name inside `context`.
+  `node_summaries` is its own top-level block, keyed by node id.
   A built-in workflow's block holds a few keys that every reader takes in one shape:
   `research_reference`, `work_reference` and `architecture_reference` are each a mapping naming
   its source under `path`, `design_reference` is a mapping, and `architecture_decision` is one
@@ -143,7 +145,10 @@ back. An artifact `role` outside `primary`, `review`, `evidence` and `log` is dr
 note, and the artifact is listed with no role. Two more are corrected rather than dropped, each
 with its note: a `headline` that spans lines or runs past 220 characters is folded onto one line
 and cut at the last sentence that fits, and the run's own context block sent as a top-level key
-(`task_context` in a development run) is written as `context`. Correct the prose that sent it rather than re-sending.
+(`task_context` in a development run) is written as `context`. A third is the same block named
+again inside `context`, as a map: its keys are written as the block's own, since `context`
+already writes that block, and a key sent at both levels is refused (`state-patch-invalid`).
+Correct the prose that sent it rather than re-sending.
 A `later` risk whose `step` is not a task step that runs after the node is kept as `open`, with
 its note (`references/node-summaries.md` § *What a risk is*): send it again with the step
 corrected when a later step does settle it. An `open` risk's `option` that no checkpoint after
@@ -453,7 +458,7 @@ Exit `2` carries no code at all and has the table's last rows:
 | `state-on-behalf-of-not-operator` | A decision carries `on_behalf_of` but was recorded by `run`, `audit` or `default`, or has a shape that reads as the run's. `on_behalf_of` names the person a relaying side says gave an answer, so it belongs only on an answer a person gave. The message names the decision. Nothing was written. If a person gave the answer, send it as theirs, either `by: operator` or the answer shape, keeping `on_behalf_of`. If the run decided it, drop `on_behalf_of`. Never move a decision the run made over to the operator just to keep the name. |
 | `state-question-answer-invalid` | A node's `answer` block could not be folded into its decisions: the node's request file is missing or carries no question set, a question has no answer, an answer names an option the question does not offer, a list answers a single choice, own words answer a question that does not take them, or `answers` names a question the request does not hold. The message names each. Nothing was written — but the gate was already cleared, so the node is `running` and nothing is pending. Re-read the answer file and send its `answer` block again, whole and unchanged; a block retyped by hand is the usual cause. When the answer file itself holds the fault, record each question it cannot answer as `{decision: <its default>, by: default, question_id}`, with an `open` risk naming the answer that could not be read, and continue the node. Never ask the question again in this attempt. |
 | `state-workflow-without-task` | The freeze patch carried no `task` block. Add `task.title` and `task.description` to the freeze patch and send it again. |
-| `state-patch-invalid`, `state-patch-unknown-key`, `state-inline-collection`, `state-workflow-without-nodes`, `state-context-block-unknown` | The engine built a patch the writer will not apply. Stop with `RUN-FAILED: <code>` and report the writer's message verbatim. The run's own context block sent as a top-level key is not among them: it is written as `context`, with a `note:` line. |
+| `state-patch-invalid`, `state-patch-unknown-key`, `state-inline-collection`, `state-workflow-without-nodes`, `state-context-block-unknown` | The engine built a patch the writer will not apply. Stop with `RUN-FAILED: <code>` and report the writer's message verbatim. The run's own context block sent as a top-level key is not among them, nor is that block named again inside `context`: each is written where `context` writes, with a `note:` line. |
 | `edition-collision` | Two editions of this plugin are enabled in the session's settings — the settings files, plus the session's own `--settings` when `MAISTER_SESSION_SETTINGS` names it — so skills may load from either one. Nothing was written, and no write, whether a start or a resume, will land until one edition is disabled. Relay the message verbatim to the operator, since it names both editions, the command that disables each and how a session started with `--settings` makes that layer visible, and stop with `RUN-FAILED: edition-collision`. Don't retry within this session: the fix takes effect only after Claude Code restarts. |
 | `gate-request-unavailable` | This edition of the plugin carries no gate module, so a driven run cannot suspend at a gate. Nothing was written and the request in the patch file is kept. Stop with `RUN-FAILED: gate-request-unavailable` — never ask in session and never take a default answer. |
 | `gate-request-invalid` | The request document, or the question set `gate-request --node` built it from, breaks the request's shape; the message names the first fault: a key the request does not take, a node the frozen graph does not carry, a question set sent for a gate (a gate is asked with its own kind), a question id outside the id rule (`references/in-node-questions.md` § *When a question suspends*) or one two questions share, an option with no id or no label. Nothing was written and the patch file is kept. Correct that field in the document or the set and run `gate-request` again. Never ask in session instead, and never take a default answer. |
