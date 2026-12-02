@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockups</title>
+<!--
+  The mockup studio's shell: one self-contained page, copied to a mockups
+  folder's root as index.html beside viewer-data.js, which assigns the
+  folder's versions and their manifests to window.MAISTER_MOCKUPS. It works
+  from a plain file with no server, loads nothing else, and stores nothing: a
+  person's place is the address fragment, #<version>/<screen>/phone/notes.
+  Every value it draws comes from the data file; it never writes a file.
+  Maintained in plugins/maister/skills/mockup-studio/assets/shell.html.
+-->
+<script>
+document.documentElement.setAttribute('data-theme', window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<style>
+:root {
+  --bg: #fbfaff;
+  --surface: #ffffff;
+  --surface-2: #f3f0fa;
+  --surface-hover: #fcfbff;
+  --border: #e6e1f2;
+  --text: #24212c;
+  --dim: #645e73;
+  --faint: #8e879e;
+  --accent: #7036d6;
+  --accent-soft: #efe8fc;
+  --on-accent: #fbfaff;
+  --ok: #0f7a37;
+  --ok-soft: #ecfdf3;
+  --warn: #805818;
+  --warn-soft: #fbf3df;
+  --crit: #934638;
+  --crit-soft: #fbede9;
+  --info: #2563eb;
+  --info-soft: #eff6ff;
+  --stage: #ececee;
+  --shadow-raised: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  --shadow-deep: 0 12px 32px -6px rgba(36,33,44,.16), 0 2px 6px rgba(36,33,44,.06);
+  color-scheme: light;
+}
+/* The system's dark setting sets this attribute when the page opens; the switch sets it after. */
+:root[data-theme="dark"] {
+  --bg: #131118;
+  --surface: #1b1823;
+  --surface-2: #25212f;
+  --surface-hover: #211d2a;
+  --border: #342e42;
+  --text: #ece9f3;
+  --dim: #a9a2b9;
+  --faint: #7b748c;
+  --accent: #a98df5;
+  --accent-soft: #2c2348;
+  --on-accent: #131118;
+  --ok: #5fd08a;
+  --ok-soft: #12291c;
+  --warn: #e0b45c;
+  --warn-soft: #2e2410;
+  --crit: #f0998a;
+  --crit-soft: #34191a;
+  --info: #7aa7f7;
+  --info-soft: #17233b;
+  --stage: #0c0c0e;
+  --shadow-raised: 0 1px 2px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.4);
+  --shadow-deep: 0 12px 32px -6px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+kbd, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+kbd {
+  font-size: 11px;
+  line-height: 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 4px;
+  background: var(--surface-2);
+  color: var(--dim);
+}
+a { color: var(--accent); text-decoration: none; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.noscript, .void { max-width: 520px; margin: 80px auto; padding: 0 20px; color: var(--dim); font-size: 14px; line-height: 21px; }
+
+/* The two regions: the list, then the bar over the view. */
+.app { display: flex; height: 100vh; }
+.app.folded .side { display: none; }
+.side { width: 226px; flex: none; display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--border); }
+.filter { margin: 10px 10px 6px; display: flex; gap: 6px; align-items: center; }
+.filter .in { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.filter .in:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.filter input { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; line-height: 19px; outline: none; }
+.filter input::placeholder { color: var(--faint); }
+.pill { display: inline-block; flex: none; font-size: 12px; line-height: 16px; font-weight: 550; padding: 2px 6px; border: 0; border-radius: 5px; background: var(--surface-2); color: var(--dim); cursor: pointer; }
+.pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.pill:disabled { cursor: default; }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
+.over { margin: 0; font-size: 11px; line-height: 16px; font-weight: 650; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); padding: 10px 14px 2px; }
+.row { display: flex; align-items: center; gap: 7px; height: 30px; margin: 0 6px; padding: 0 9px; border-radius: 7px; color: var(--dim); font-size: 13px; transition: background-color 150ms; }
+.row:hover { background: var(--surface-hover); color: var(--text); }
+.row.sub { padding-left: 22px; }
+.row.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .play { font-size: 9px; color: var(--faint); flex: none; }
+.row.on .play { color: var(--accent); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--info); margin-left: auto; flex: none; }
+.nomatch { padding: 10px 14px; display: grid; gap: 8px; justify-items: start; color: var(--dim); font-size: 12.5px; line-height: 19px; }
+.nomatch p { margin: 0; }
+.keys { padding: 8px 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11.5px; line-height: 16px; white-space: nowrap; }
+.keys kbd + kbd { margin-left: 2px; }
+.keys .gap { display: inline-block; width: 10px; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bar { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 12.5px; white-space: nowrap; }
+.btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font-weight: 500; display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; line-height: 18px; cursor: pointer; transition: background-color 150ms; }
+.btn:hover { background: var(--surface-hover); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--dim); }
+.btn.quiet:hover { background: var(--surface-2); color: var(--text); }
+.btn.pressed { border-color: transparent; background: var(--surface-2); color: var(--text); }
+.btn.icon { padding: 4px 6px; }
+.btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.caret { color: var(--faint); }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 2px; }
+.seg button { padding: 3px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); line-height: 18px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-raised); }
+.crumb { color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb b { color: var(--text); font-weight: 600; }
+.sp { flex: 1; }
+
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.board { flex: 1; overflow: auto; padding: 4px 18px 18px; background: var(--bg); }
+.band .over { padding-left: 0; }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.card { width: 186px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-raised); overflow: hidden; color: var(--text); }
+.card:hover { border-color: var(--faint); }
+.card .pic { position: relative; height: 96px; display: flex; align-items: center; justify-content: center; background: var(--stage); border-bottom: 1px solid var(--border); overflow: hidden; }
+.card .pic-none { color: var(--faint); font-size: 11.5px; }
+.card .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; }
+.card .pic.ready img { opacity: 1; }
+.card .pic.ready .pic-none { visibility: hidden; }
+.card .t { display: flex; align-items: center; gap: 6px; padding: 7px 10px 0; font-weight: 600; font-size: 13px; }
+.card .t:last-child { padding-bottom: 9px; }
+.card .t .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .n { padding: 1px 10px 9px; color: var(--dim); font-size: 12px; line-height: 16px; }
+.lone { margin: 16px 0 0; color: var(--dim); font-size: 12.5px; line-height: 19px; }
+
+/* One screen: the page framed on the neutral stage, the size line in its corner. */
+.stage-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+.stage { flex: 1; min-width: 0; overflow: auto; background: var(--stage); padding: 16px 18px 0; }
+.stage.empty { display: flex; align-items: center; justify-content: center; padding: 20px; }
+.frame { margin: 0 auto; overflow: hidden; background: white; border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; box-shadow: var(--shadow-raised); }
+.frame iframe { display: block; border: 0; transform-origin: 0 0; background: white; }
+.size { position: absolute; right: 12px; bottom: 8px; font-size: 11.5px; line-height: 16px; color: var(--dim); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; }
+.missing { margin: 0; color: var(--dim); font-size: 14px; line-height: 21px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<noscript><p class="noscript">This page needs scripts. Each version lists its screens at versions/vNNN/index.html.</p></noscript>
+<p id="void" class="void" hidden>No versions in this folder yet.</p>
+<div id="app" class="app" hidden>
+  <aside class="side" id="side">
+    <div class="filter">
+      <label class="in"><input id="filter" type="text" placeholder="Filter" aria-label="Filter" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <button type="button" class="pill" id="changed" data-act="changed" aria-pressed="false">Changed <span id="changed-count">0</span></button>
+    </div>
+    <nav class="list" id="list" aria-label="Screens"></nav>
+    <div class="keys"><kbd>[</kbd> fold<span class="gap"></span><kbd>j</kbd><kbd>k</kbd> move<span class="gap"></span><kbd>?</kbd> keys</div>
+  </aside>
+  <main class="main">
+    <div class="bar" id="bar"></div>
+    <div class="view" id="view"></div>
+  </main>
+</div>
+<script src="viewer-data.js"></script>
+<script>
+'use strict';
+
+// ---- What the page knows, as pure functions over the data file. None touches the document. ----
+
+const WIDTHS = { desktop: 1280, phone: 390 };
+
+function plural(count, one, many) {
+  return count + ' ' + (count === 1 ? one : many);
+}
+
+/** The word a version picker row shows for a version that is not HTML. */
+function formatLabel(format) {
+  if (format === 'ascii') return 'ASCII';
+  if (format === 'scope') return 'Written scope';
+  return '';
+}
+
+/** The index's latest version, else the last one listed; null with no version or no data file. */
+function latestEntry(data) {
+  const versions = data && Array.isArray(data.versions) ? data.versions : [];
+  if (!versions.length) return null;
+  return versions.find(entry => entry.version === data.latest) || versions[versions.length - 1];
+}
+
+/** Whether the shell draws this version: an HTML version whose manifest was read. */
+function drawable(entry) {
+  return !!entry && entry.format === 'html' && entry.readable !== false && !!entry.manifest && Array.isArray(entry.manifest.screens);
+}
+
+function screensOf(entry) {
+  return drawable(entry) ? entry.manifest.screens.filter(screen => screen && typeof screen.slug === 'string') : [];
+}
+
+/** The screen a screen's `phone` names, when the version holds it. */
+function phoneScreen(entry, slug) {
+  const screens = screensOf(entry);
+  const screen = screens.find(each => each.slug === slug);
+  return screen && screen.phone ? screens.find(each => each.slug === screen.phone) || null : null;
+}
+
+/**
+ * The list: one group per area with a row per option, an option of several
+ * screens holding them as `children`; then the screens in no option under
+ * "Other screens", or every screen under "Screens" for a version with no
+ * areas. A phone version another screen names is no row: it is that row's
+ * `phone`. A row is changed when its screen or its phone version changed or is new.
+ */
+function buildList(entry) {
+  const screens = screensOf(entry);
+  const bySlug = new Map(screens.map(screen => [screen.slug, screen]));
+  const paired = new Set(screens.map(screen => screen.phone).filter(slug => slug && bySlug.has(slug)));
+  const fresh = new Set((entry && entry.new_screens) || []);
+  const changed = screen => !!screen && (screen.changed === true || fresh.has(screen.slug));
+  const row = (screen, extra) => Object.assign({
+    slug: screen.slug,
+    title: screen.title,
+    area: '',
+    option: '',
+    changed: changed(screen) || changed(bySlug.get(screen.phone)),
+    scene: !!screen.live,
+    phone: screen.phone && bySlug.has(screen.phone) ? screen.phone : null,
+    crumb: [screen.title],
+  }, extra);
+  const areas = drawable(entry) && Array.isArray(entry.manifest.areas) ? entry.manifest.areas : [];
+  const groups = [];
+  const placed = new Set();
+  for (const area of areas) {
+    const rows = [];
+    for (const option of area.options || []) {
+      const slugs = (option.screens || []).filter(slug => bySlug.has(slug) && !paired.has(slug));
+      if (!slugs.length) continue;
+      slugs.forEach(slug => placed.add(slug));
+      const where = { area: area.title, option: option.title };
+      if (slugs.length === 1) {
+        rows.push(row(bySlug.get(slugs[0]), Object.assign({ title: option.title, crumb: [area.title, option.title] }, where)));
+        continue;
+      }
+      const children = slugs.map(slug => row(bySlug.get(slug), Object.assign({ crumb: [area.title, option.title, bySlug.get(slug).title] }, where)));
+      rows.push(Object.assign({ slug: slugs[0], title: option.title, changed: children.some(child => child.changed), scene: false, phone: null, crumb: [area.title, option.title], children }, where));
+    }
+    if (rows.length) groups.push({ title: area.title, kind: 'area', rows });
+  }
+  const rest = screens.filter(screen => !placed.has(screen.slug) && !paired.has(screen.slug)).map(screen => row(screen));
+  if (rest.length) groups.push(areas.length ? { title: 'Other screens', kind: 'other', rows: rest } : { title: 'Screens', kind: 'screens', rows: rest });
+  return groups;
+}
+
+/** The rows a person moves through with j and k, in list order: an option of several screens counts as its screens. */
+function navRows(groups) {
+  const rows = [];
+  for (const group of groups) for (const row of group.rows) rows.push(...(row.children || [row]));
+  return rows;
+}
+
+function findRow(groups, slug) {
+  return navRows(groups).find(row => row.slug === slug) || null;
+}
+
+/**
+ * The place a fragment names, `#<version>/<screen>/phone/notes`, read by
+ * position. An empty or unknown version is the latest start view, an unknown
+ * screen its version's start view, `phone` without a phone version is
+ * dropped, any other part ignored. Null when there is no version at all.
+ */
+function readPlace(hash, data) {
+  const latest = latestEntry(data);
+  if (!latest) return null;
+  const parts = String(hash || '').replace(/^#/, '').split('/').map(part => {
+    try { return decodeURIComponent(part); } catch (error) { return part; }
+  });
+  const entry = data.versions.find(each => each.version === parts[0]);
+  const place = { version: (entry || latest).version, screen: null, phone: false, notes: false };
+  if (!entry || !parts[1]) return place;
+  const row = findRow(buildList(entry), parts[1]);
+  if (!row) return place;
+  const after = parts.slice(2, 4);
+  place.screen = row.slug;
+  place.phone = after.includes('phone') && !!row.phone;
+  place.notes = after.includes('notes');
+  return place;
+}
+
+function writePlace(place) {
+  const parts = [place.version];
+  if (place.screen) {
+    parts.push(place.screen);
+    if (place.phone) parts.push('phone');
+    if (place.notes) parts.push('notes');
+  }
+  return '#' + parts.map(encodeURIComponent).join('/');
+}
+
+/** How many distinct screens of the list changed or are new: the Changed pill's count. */
+function changedCount(groups) {
+  return new Set(navRows(groups).filter(row => row.changed).map(row => row.slug)).size;
+}
+
+/** The list narrowed to the rows whose title, option or area holds the text, and to changed rows when asked. */
+function filterList(groups, text, changedOnly) {
+  const query = String(text || '').trim().toLowerCase();
+  const keep = row => (!changedOnly || row.changed)
+    && (!query || [row.title, row.option, row.area].some(word => String(word || '').toLowerCase().includes(query)));
+  const kept = [];
+  for (const group of groups) {
+    const rows = [];
+    for (const row of group.rows) {
+      if (!row.children) {
+        if (keep(row)) rows.push(row);
+        continue;
+      }
+      const children = row.children.filter(keep);
+      if (children.length) rows.push(Object.assign({}, row, { children }));
+    }
+    if (rows.length) kept.push(Object.assign({}, group, { rows }));
+  }
+  return { groups: kept, count: changedCount(groups), empty: !kept.length };
+}
+
+/**
+ * What one screen frames: its bare page, or the older page at its content
+ * anchor; the page its `phone` names on the Phone side. Scripts are off. A
+ * page the data file recorded as missing is not framed. A phone drawing,
+ * one another screen names as its `phone`, is framed 390 wide, else 1280.
+ */
+function framedAddress(entry, slug, view) {
+  const screens = screensOf(entry);
+  const screen = screens.find(each => each.slug === slug);
+  if (!screen) return null;
+  const target = (view && view.phone && phoneScreen(entry, slug)) || screen;
+  const named = screens.some(each => each.phone === target.slug);
+  return {
+    slug: target.slug,
+    src: 'versions/' + entry.version + '/' + (target.page || target.slug + '.html#mockup-container'),
+    scripts: false,
+    missing: (entry.missing_pages || []).includes(target.slug),
+    width: named ? WIDTHS.phone : WIDTHS.desktop,
+  };
+}
+
+/** "Fit": the frame scaled down to the room there is, never up. */
+function fitScale(width, room) {
+  return room > 0 && width > 0 ? Math.min(1, room / width) : 1;
+}
+
+function sizeLine(width, fit) {
+  return width + ', ' + (fit ? 'fitted' : '100%');
+}
+
+/** The start view's bar: areas, options and changed, or screens and changed for a version with no areas. */
+function summaryLine(entry, groups) {
+  const areas = drawable(entry) && Array.isArray(entry.manifest.areas) ? entry.manifest.areas : [];
+  const changed = changedCount(groups) + ' changed';
+  if (!areas.length) return [plural(new Set(navRows(groups).map(row => row.slug)).size, 'screen', 'screens'), changed].join(' · ');
+  const options = areas.reduce((sum, area) => sum + (area.options || []).length, 0);
+  return [plural(areas.length, 'area', 'areas'), plural(options, 'option', 'options'), changed].join(' · ');
+}
+
+/** The row j (+1) or k (-1) opens: from the start view the first or the last; the ends stay. */
+function stepRow(rows, current, delta) {
+  if (!rows.length) return null;
+  const at = rows.findIndex(row => row.slug === current);
+  if (at < 0) return rows[delta > 0 ? 0 : rows.length - 1].slug;
+  return rows[Math.max(0, Math.min(rows.length - 1, at + delta))].slug;
+}
+
+/** The start view: a band per group and a card per row, its picture the first file the screen's `captures` names. */
+function startBands(entry, groups) {
+  const screens = screensOf(entry);
+  return groups.map(group => ({
+    title: group.title,
+    cards: group.rows.map(row => {
+      const screen = screens.find(each => each.slug === row.slug) || {};
+      const first = Array.isArray(screen.captures) && screen.captures[0] && screen.captures[0].file;
+      return { slug: row.slug, title: row.title, changed: row.changed, notes: screen.notes || '', picture: first ? 'versions/' + entry.version + '/' + first : null };
+    }),
+  }));
+}
+
+function pageTitle(version) {
+  return version ? 'Mockups ' + version : 'Mockups';
+}
+
+function noMatch(text) {
+  return 'No screen matches “' + text + '”.';
+}
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+// ---- The page: one state object, one render path. ----
+
+/**
+ * Held in memory only, for as long as the page is open: the place mirrors the
+ * address fragment; the filter, the fit choice, the folded list and the
+ * theme the switch chose are never written anywhere.
+ */
+const state = {
+  data: null,
+  place: null,
+  entry: null,
+  list: [],
+  filter: '',
+  changedOnly: false,
+  fit: true,
+  folded: false,
+  themeChosen: false,
+};
+
+const STAGE_PAD_X = 18;
+const STAGE_PAD_TOP = 16;
+const DOT = '<span class="dot" role="img" aria-label="Changed"></span>';
+const ICON_THEME = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11a5.5 5.5 0 0 0 0-11z" fill="currentColor"/></svg>';
+const ICON_LIST = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>';
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function render() {
+  state.place = readPlace(location.hash, state.data);
+  if (!state.place) {
+    drawVoid();
+    return;
+  }
+  state.entry = state.data.versions.find(entry => entry.version === state.place.version);
+  state.list = buildList(state.entry);
+  document.title = pageTitle(state.entry.version);
+  drawList();
+  drawBar();
+  drawView();
+}
+
+function drawVoid() {
+  document.title = pageTitle(null);
+  byId('app').hidden = true;
+  byId('void').hidden = false;
+}
+
+/** Moves to a place: a new version or screen adds a history entry, a change of side or of the panel replaces it. */
+function go(next, replace) {
+  const hash = writePlace(next);
+  if (hash === location.hash) {
+    render();
+  } else if (replace) {
+    history.replaceState(null, '', hash);
+    render();
+  } else {
+    location.hash = hash;
+  }
+}
+
+function placeOf(slug) {
+  return { version: state.place.version, screen: slug, phone: state.place.phone, notes: state.place.notes };
+}
+
+function drawList() {
+  const list = byId('list');
+  const result = filterList(state.list, state.filter, state.changedOnly);
+  const pill = byId('changed');
+  pill.setAttribute('aria-pressed', String(state.changedOnly));
+  pill.disabled = !result.count && !state.changedOnly;
+  byId('changed-count').textContent = String(result.count);
+  const focused = list.contains(document.activeElement);
+  if (result.empty && state.list.length) {
+    list.innerHTML = '<div class="nomatch"><p>' + esc(noMatch(state.filter.trim())) + '</p>'
+      + '<button type="button" class="btn" data-act="clear-filter">Clear filter</button></div>';
+    return;
+  }
+  list.innerHTML = result.groups.map(group => '<h2 class="over">' + esc(group.title) + '</h2>'
+    + group.rows.map(row => row.children
+      ? rowLink(row, 'opt') + row.children.map(child => rowLink(child, 'sub')).join('')
+      : rowLink(row, '')).join('')).join('');
+  const on = list.querySelector('.row.on');
+  if (on) {
+    on.scrollIntoView({ block: 'nearest' });
+    if (focused) on.focus({ preventScroll: true });
+  }
+}
+
+/** A row of the list; an option's own row opens its first screen and is never the current row. */
+function rowLink(row, kind) {
+  const on = kind !== 'opt' && state.place.screen === row.slug;
+  return '<a class="row' + (kind ? ' ' + kind : '') + (on ? ' on' : '') + '" href="' + esc(writePlace(placeOf(row.slug))) + '"'
+    + (on ? ' aria-current="page"' : '') + '>'
+    + (row.scene ? '<span class="play" aria-hidden="true">&#9654;</span>' : '')
+    + '<span class="label">' + esc(row.title) + '</span>' + (row.changed ? DOT : '') + '</a>';
+}
+
+function segment(label, choices) {
+  return '<span class="seg" role="group" aria-label="' + esc(label) + '">'
+    + choices.map(([act, text, on]) => '<button type="button" data-act="' + act + '" aria-pressed="' + on + '">' + esc(text) + '</button>').join('')
+    + '</span>';
+}
+
+function crumbHtml(parts) {
+  return parts.map((part, i) => i === parts.length - 1 ? '<b>' + esc(part) + '</b>' : esc(part) + ' &rsaquo; ').join('');
+}
+
+/** The bar, left to right: the version picker, the breadcrumb or the summary, the screen's controls, the switch. */
+function drawBar() {
+  const { place, entry } = state;
+  const parts = [];
+  if (state.folded) parts.push('<button type="button" class="btn quiet icon" data-act="unfold" title="Show the list" aria-label="Show the list">' + ICON_LIST + '</button>');
+  parts.push('<button type="button" class="btn" id="version-button" aria-haspopup="menu">' + esc(entry.version) + ' <span class="caret" aria-hidden="true">&#9662;</span></button>');
+  const row = place.screen ? findRow(state.list, place.screen) : null;
+  if (!row) {
+    parts.push('<span class="crumb">' + esc(drawable(entry) ? summaryLine(entry, state.list) : formatLabel(entry.format)) + '</span>', '<span class="sp"></span>');
+  } else {
+    parts.push('<span class="crumb">' + crumbHtml(row.crumb) + '</span>', '<span class="sp"></span>');
+    if (row.phone) parts.push(segment('Desktop or phone', [['desktop', 'Desktop', !place.phone], ['phone', 'Phone', place.phone]]));
+    parts.push(segment('Fit or 100%', [['fit', 'Fit', state.fit], ['full', '100%', !state.fit]]));
+    parts.push('<button type="button" class="btn quiet" id="compare-button">Compare</button>');
+    parts.push('<button type="button" class="btn ' + (place.notes ? 'pressed' : 'quiet') + '" id="notes-button" aria-pressed="' + place.notes + '">Notes</button>');
+  }
+  parts.push('<button type="button" class="btn quiet icon" data-act="theme" title="Light or dark" aria-label="Light or dark">' + ICON_THEME + '</button>');
+  byId('bar').innerHTML = parts.join('');
+}
+
+/** The view: the start view's cards, or one screen framed on the stage; a frame already showing the address is kept. */
+function drawView() {
+  const { place, entry } = state;
+  const view = byId('view');
+  if (!place.screen) {
+    view.innerHTML = drawable(entry) ? boardHtml(entry) : otherHtml(entry);
+    return;
+  }
+  const frame = framedAddress(entry, place.screen, { phone: place.phone });
+  if (frame.missing) {
+    view.innerHTML = '<div class="stage-wrap"><div class="stage empty"><p class="missing">'
+      + "This screen's page is missing from the version folder." + '</p></div></div>';
+    return;
+  }
+  const shown = view.querySelector('iframe');
+  if (!shown || shown.getAttribute('data-src') !== frame.src) {
+    const title = (screensOf(entry).find(screen => screen.slug === frame.slug) || {}).title || frame.slug;
+    view.innerHTML = '<div class="stage-wrap"><div class="stage" id="stage"><div class="frame" data-width="' + frame.width + '">'
+      + '<iframe sandbox="" title="' + esc(title) + '" src="' + esc(frame.src) + '" data-src="' + esc(frame.src) + '"></iframe>'
+      + '</div></div><span class="size" id="size"></span></div>';
+  }
+  byId('size').textContent = sizeLine(frame.width, state.fit);
+  layoutFrame();
+}
+
+function boardHtml(entry) {
+  return '<div class="board">' + startBands(entry, state.list).map(band => '<section class="band"><h2 class="over">' + esc(band.title) + '</h2>'
+    + '<div class="cards">' + band.cards.map(cardHtml).join('') + '</div></section>').join('') + '</div>';
+}
+
+/** A card: the picture loaded lazily, "Not pictured yet" in its place until the file loads; no picture declared, a plain card. */
+function cardHtml(card) {
+  const picture = card.picture
+    ? '<span class="pic"><span class="pic-none">Not pictured yet</span><img loading="lazy" alt="" src="' + esc(card.picture) + '"></span>'
+    : '';
+  return '<a class="card" href="' + esc(writePlace(placeOf(card.slug))) + '">' + picture
+    + '<span class="t"><span class="label">' + esc(card.title) + '</span>' + (card.changed ? DOT : '') + '</span>'
+    + (card.notes ? '<span class="n">' + esc(card.notes) + '</span>' : '') + '</a>';
+}
+
+/** A version the shell does not draw: another format opens its own document; an unreadable one opens nothing. */
+function otherHtml(entry) {
+  if (entry.readable === false) return '<div class="board"><p class="lone">This version cannot be read.</p></div>';
+  const label = formatLabel(entry.format);
+  if (!entry.document) return '<div class="board"></div>';
+  return '<div class="board"><section class="band"><h2 class="over">' + esc(label) + '</h2><div class="cards">'
+    + '<a class="card" href="' + esc(entry.document) + '"><span class="t"><span class="label">' + esc(entry.version) + '</span></span>'
+    + (entry.note ? '<span class="n">' + esc(entry.note) + '</span>' : '') + '</a></div></section></div>';
+}
+
+/** Sizes the frame to the stage: as tall as the stage allows, scaled to fit or at true size. */
+function layoutFrame() {
+  const stage = byId('stage');
+  if (!stage) return;
+  const frame = stage.querySelector('.frame');
+  const iframe = frame.querySelector('iframe');
+  const width = Number(frame.getAttribute('data-width'));
+  const scale = state.fit ? fitScale(width, stage.clientWidth - STAGE_PAD_X * 2 - 2) : 1;
+  const height = Math.max(0, stage.clientHeight - STAGE_PAD_TOP);
+  iframe.style.width = width + 'px';
+  iframe.style.height = Math.floor(height / scale) + 'px';
+  iframe.style.transform = scale === 1 ? '' : 'scale(' + scale + ')';
+  frame.style.width = Math.floor(width * scale) + 'px';
+  frame.style.height = height + 'px';
+}
+
+function fold(folded) {
+  state.folded = folded;
+  byId('app').classList.toggle('folded', folded);
+  drawBar();
+  layoutFrame();
+}
+
+function setFit(fit) {
+  state.fit = fit;
+  drawBar();
+  drawView();
+}
+
+function move(delta) {
+  const rows = navRows(filterList(state.list, state.filter, state.changedOnly).groups);
+  const next = stepRow(rows, state.place.screen, delta);
+  if (next && next !== state.place.screen) go(placeOf(next), false);
+}
+
+function toggleTheme() {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  state.themeChosen = true;
+}
+
+function focusFilter() {
+  if (state.folded) fold(false);
+  const input = byId('filter');
+  input.focus();
+  input.select();
+}
+
+function act(name) {
+  if (name === 'unfold') fold(false);
+  else if (name === 'theme') toggleTheme();
+  else if (name === 'fit') setFit(true);
+  else if (name === 'full') setFit(false);
+  else if (name === 'desktop') go(Object.assign({}, state.place, { phone: false }), true);
+  else if (name === 'phone') go(Object.assign({}, state.place, { phone: true }), true);
+  else if (name === 'changed') {
+    state.changedOnly = !state.changedOnly;
+    drawList();
+  } else if (name === 'clear-filter') {
+    state.filter = '';
+    byId('filter').value = '';
+    drawList();
+    byId('filter').focus();
+  }
+}
+
+function typing(target) {
+  return !!target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+}
+
+/** The keys: none but Esc while the filter holds the caret. */
+function onKey(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === 'Escape') {
+    if (typing(event.target)) event.target.blur();
+    return;
+  }
+  if (typing(event.target) || !state.place) return;
+  const keys = {
+    '/': focusFilter,
+    j: () => move(1),
+    k: () => move(-1),
+    '[': () => fold(!state.folded),
+    f: () => { if (state.place.screen) setFit(!state.fit); },
+    t: toggleTheme,
+  };
+  if (!keys[event.key]) return;
+  event.preventDefault();
+  keys[event.key]();
+}
+
+function start() {
+  state.data = window.MAISTER_MOCKUPS || null;
+  if (!latestEntry(state.data)) {
+    drawVoid();
+    return;
+  }
+  byId('app').hidden = false;
+  byId('filter').addEventListener('input', event => {
+    state.filter = event.target.value;
+    drawList();
+  });
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('click', event => {
+    const target = event.target.closest('[data-act]');
+    if (target) act(target.getAttribute('data-act'));
+  });
+  byId('view').addEventListener('load', event => {
+    if (event.target.tagName === 'IMG') event.target.parentNode.classList.add('ready');
+  }, true);
+  window.addEventListener('hashchange', render);
+  window.addEventListener('resize', layoutFrame);
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+      if (!state.themeChosen) document.documentElement.setAttribute('data-theme', event.matches ? 'dark' : 'light');
+    });
+  }
+  render();
+}
+
+start();
+</script>
+</body>
+</html>
