@@ -236,9 +236,9 @@ in one call, the one `section_call` names.
 
 ### Step 1: Read the node summary shape
 
-Print `references/node-summaries.md` § *Who settled a decision*, § *What a risk is* and
-`references/gates.md` § *Before every gate — the gate brief* now, in one `reference` call with one
-`--at` each: every closing write and every checkpoint depend on what each
+Print `references/node-summaries.md` § *Who settled a decision* and § *What a risk is* in one
+`reference` call and `references/gates.md` § *Before every gate — the gate brief* in a second,
+now: every closing write and every checkpoint depend on what each
 decision's `by` and each risk's tag mean. The summary contract reaches you through
 `run-context`, the companion lines through `write-state`, and the closing check through
 `run-complete`.

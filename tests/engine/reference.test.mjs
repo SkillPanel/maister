@@ -194,11 +194,35 @@ test('every pointer a brief, a hook or a skill step names prints under the cap, 
   assert.ok(largest < PRINT_MAX, `the largest print, ${at}, is ${largest} characters`);
 });
 
+/**
+ * The engine skill's first read, as its Step 1 words it, and the `--at`s of
+ * each call it names: the three sections together are past the cap, so one
+ * call holding all three is refused and prints nothing.
+ */
+const STEP_ONE_SENTENCE = 'Print `references/node-summaries.md` § *Who settled a decision* and § *What a risk is* in one `reference` call and `references/gates.md` § *Before every gate — the gate brief* in a second, now';
+const STEP_ONE_CALLS = [
+  ['references/node-summaries.md § Who settled a decision', 'references/node-summaries.md § What a risk is'],
+  ['references/gates.md § Before every gate — the gate brief'],
+];
+
+test('each call the engine skill\'s first read names prints whole, on both builds', () => {
+  const skill = fs.readFileSync(path.join(ENGINE_DIR, 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(skill.includes(STEP_ONE_SENTENCE), 'Step 1 names the two calls this test runs');
+  const variant = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  for (const ats of STEP_ONE_CALLS) {
+    for (const [build, engine] of [['source', ENGINE], ['Copilot build', variant]]) {
+      const text = printed(reference(ats, engine));
+      assert.ok(text.length < PRINT_MAX, `${ats.join(' + ')} (${build}): ${text.length} characters`);
+      for (const at of ats) assert.ok(text.includes(`§ ${at.split(' § ')[1]}`), `${at} (${build}) is in the print`);
+    }
+  }
+});
+
 test('the hooks and the engine skill point at reference, never at the read tool', () => {
   const skill = fs.readFileSync(path.join(ENGINE_DIR, 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.ok(skill.includes('**Print what a `rules:` line names** before acting, with the `reference` verb'));
   assert.ok(skill.includes('adding ` § <the code>` after a refusal for that code\'s row'));
-  assert.ok(skill.includes('Print `references/node-summaries.md` § *Who settled a decision*, § *What a risk is* and `references/gates.md` § *Before every gate — the gate brief* now'));
+  assert.ok(skill.includes(STEP_ONE_SENTENCE));
   assert.doesNotMatch(skill, /Read `references\/node-summaries\.md` whole now/);
   for (const hook of ['post-compact-reminder.mjs', 'skill-invocation-reminder.mjs']) {
     const text = fs.readFileSync(path.join(PLUGIN, 'hooks', hook), 'utf8');

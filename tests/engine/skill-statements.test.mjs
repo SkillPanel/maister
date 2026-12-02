@@ -306,7 +306,7 @@ test('The ready set says an engine-recorded skip needs no summary and a judged o
 test('Starting a run batches its first calls and skips the checks a hand-over already made', () => {
   const text = collapse(skill());
   assert.ok(text.includes('`validate --short --definition=<path> [--overlay=<path>…] [--profile=<name>]` and `resolve --short` with the same flags in one message'));
-  assert.ok(text.includes('in one `reference` call with one `--at` each'));
+  assert.ok(text.includes('in one `reference` call and `references/gates.md` § *Before every gate — the gate brief* in a second, now'));
   assert.ok(text.includes('references/gates.md` § *Before every gate — the gate brief*'));
   assert.ok(text.includes('A run `/maister:run` hands over with the located definition, overlays, profile and a passed validation gets no second `locate` or `validate`.'));
   // The hand-over carries each of those values.
