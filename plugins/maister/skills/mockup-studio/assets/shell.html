@@ -636,12 +636,16 @@ function notesFor(entry, slug) {
   return { status, notes, behaviour, changes, empty: !notes && !behaviour.length, about: { title: 'About ' + entry.version, note: entry.note || '', reuse } };
 }
 
-/** The version picker's rows, newest first: the id, the note in one line, and the count changed or the format. */
+/**
+ * The version picker's rows, newest first: the id, the note in one line, and
+ * the count changed or the format. The count is the list's own, the one the
+ * bar and the Changed pill show for that version.
+ */
 function pickerRows(data, current) {
   const versions = data && Array.isArray(data.versions) ? data.versions.slice().reverse() : [];
   return versions.map(entry => {
     const readable = entry.readable !== false;
-    const tag = !readable ? '' : entry.format === 'html' ? (entry.changed || 0) + ' changed' : formatLabel(entry.format);
+    const tag = !readable ? '' : entry.format === 'html' ? changedCount(buildList(entry)) + ' changed' : formatLabel(entry.format);
     return { version: entry.version, note: readable ? entry.note || '' : 'This version cannot be read.', tag, readable, on: entry.version === current };
   });
 }

@@ -573,7 +573,6 @@ const VIEWER_VERSION = {
   note: text,
   parent: nullableText,
   format: { type: 'string', required: true, values: FORMATS },
-  changed: count,
   readable: flag,
   document: optionalText,
   manifest: { type: 'object', required: false },

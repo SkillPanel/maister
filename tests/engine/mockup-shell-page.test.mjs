@@ -52,7 +52,7 @@ const screen = (slug, title, extra = {}) => ({ slug, title, changed: false, page
 /** A version drawn with areas: two areas, an option of two screens, a paired and an unpaired phone, a scene and a screen in no option. */
 function grouped() {
   return {
-    version: 'v003', created: '2026-12-01T10:00:00Z', note: 'Inbox and empty state', parent: 'v002', format: 'html', changed: 2, readable: true,
+    version: 'v003', created: '2026-12-01T10:00:00Z', note: 'Inbox and empty state', parent: 'v002', format: 'html', readable: true,
     missing_pages: ['empty-checklist'], prototype_missing: false, kept_bases: [], new_screens: ['empty-checklist'],
     manifest: {
       version: 'v003', format: 'html', fidelity: 'sketch',
@@ -82,7 +82,7 @@ function grouped() {
 /** A version drawn before the change: no areas, no `page`, no `captures`. */
 function older() {
   return {
-    version: 'v002', created: '2026-11-20T10:00:00Z', note: 'First draw', parent: null, format: 'html', changed: 1, readable: true,
+    version: 'v002', created: '2026-11-20T10:00:00Z', note: 'First draw', parent: null, format: 'html', readable: true,
     missing_pages: [], prototype_missing: false, kept_bases: [], new_screens: [],
     manifest: {
       version: 'v002', format: 'html', fidelity: 'sketch',
@@ -99,7 +99,7 @@ function older() {
 function data() {
   return { written: '2026-12-01T10:00:00Z', latest: 'v003', versions: [
     older(),
-    { version: 'v001', created: '2026-11-10T10:00:00Z', note: 'Sketch', parent: null, format: 'ascii', changed: 0, readable: true, document: 'versions/v001/ascii-mockups.md' },
+    { version: 'v001', created: '2026-11-10T10:00:00Z', note: 'Sketch', parent: null, format: 'ascii', readable: true, document: 'versions/v001/ascii-mockups.md' },
     grouped(),
   ] };
 }
@@ -381,8 +381,8 @@ test('a prototype scene: Live frames its working page with scripts on, Still its
 test('the version picker: newest first, the count or the format, the version in view, the unreadable one; where a pick goes', () => {
   const { pickerRows, pickTarget } = shell();
   const all = data();
-  all.versions.push({ version: 'v004', created: '', note: 'Broken', parent: 'v003', format: 'html', changed: 1, readable: false },
-    { version: 'v005', created: '', note: 'Scope', parent: 'v004', format: 'scope', changed: 0, readable: true, document: 'versions/v005/index.html' });
+  all.versions.push({ version: 'v004', created: '', note: 'Broken', parent: 'v003', format: 'html', readable: false },
+    { version: 'v005', created: '', note: 'Scope', parent: 'v004', format: 'scope', readable: true, document: 'versions/v005/index.html' });
   // The index order is oldest first (here v002, v001, v003, v004, v005); the picker lists it reversed.
   assert.deepEqual(pickerRows(all, 'v003'), [
     { version: 'v005', note: 'Scope', tag: 'Written scope', readable: true, on: false },
@@ -391,6 +391,19 @@ test('the version picker: newest first, the count or the format, the version in 
     { version: 'v001', note: 'Sketch', tag: 'ASCII', readable: true, on: false },
     { version: 'v002', note: 'First draw', tag: '1 changed', readable: true, on: false },
   ]);
+  // One count in both places: the picker's is the list's, the one the bar and the Changed pill show.
+  const { summaryLine, buildList, changedCount } = shell();
+  for (const entry of [grouped(), older()]) {
+    const tag = pickerRows(all, 'v003').find(row => row.version === entry.version).tag;
+    assert.equal(tag, `${changedCount(buildList(entry))} changed`, entry.version);
+    assert.ok(summaryLine(entry, buildList(entry)).endsWith(` · ${tag}`), `${entry.version}: the bar ends with the picker's count`);
+  }
+  // A screen and its phone version are one entry, however many of the two pages changed.
+  const paired = data();
+  paired.versions[0].manifest.screens[2].changed = true;
+  paired.versions[2].manifest.screens[1].changed = true;
+  assert.deepEqual(pickerRows(paired, 'v003').filter(row => row.readable && / changed$/.test(row.tag)).map(row => [row.version, row.tag]),
+    [['v003', '2 changed'], ['v002', '1 changed']], 'a changed phone page adds nothing to its screen\'s count');
   assert.deepEqual(pickTarget(all, 'v002', 'list-filter', true), { place: { version: 'v002', screen: 'list-filter', phone: false, notes: true } });
   assert.deepEqual(pickTarget(all, 'v002', 'inbox-two-panes', false), { place: { version: 'v002', screen: null, phone: false, notes: false } }, 'no screen of that slug: its start view');
   assert.deepEqual(pickTarget(all, 'v001', 'who', false), { document: 'versions/v001/ascii-mockups.md' });
