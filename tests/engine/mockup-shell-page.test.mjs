@@ -361,6 +361,26 @@ test('the notes panel: changed or new, the notes line and behaviour, "Changes" w
   assert.equal(notesFor(older(), 'who').status, null);
 });
 
+test('the notes panel on the Phone side: the phone version\'s own notes line when it has one, else the screen\'s', () => {
+  const { notesFor } = shell();
+  const entry = grouped();
+  assert.equal(notesFor(entry, 'inbox-two-panes', true).notes, 'The list on the left.', 'a phone version with no line of its own shows its screen\'s');
+  entry.manifest.screens[1].notes = 'The list alone; a message opens over it.';
+  const phone = notesFor(entry, 'inbox-two-panes', true);
+  assert.equal(phone.notes, 'The list alone; a message opens over it.');
+  assert.equal(phone.status, 'Changed in v003', 'the rest of the panel stays the screen\'s');
+  assert.equal(notesFor(entry, 'inbox-two-panes', false).notes, 'The list on the left.', 'the Desktop side keeps the screen\'s own line');
+  assert.equal(notesFor(entry, 'inbox-two-panes').notes, 'The list on the left.');
+  assert.equal(notesFor(entry, 'inbox-single', true).notes, '', 'a screen with no phone version has no other line');
+  // A line the phone version alone has is a line all the same: the panel is not empty on that side.
+  delete entry.manifest.screens[0].notes;
+  assert.equal(notesFor(entry, 'inbox-two-panes', true).empty, false);
+  assert.equal(notesFor(entry, 'inbox-two-panes', false).empty, true);
+  // The page hands the side over: the screen's switch, and in Compare the panes'.
+  assert.ok(html.includes('notesHtml(notesFor(state.entry, state.place.screen, state.place.phone))'));
+  assert.ok(html.includes('notesFor(state.entry, option.slugs[0], state.compare.phone)'));
+});
+
 test('a version with no note and no reuse hints has nothing about it: no heading and no empty block', () => {
   const { notesFor } = shell();
   const bare = older();

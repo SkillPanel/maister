@@ -104,7 +104,8 @@ nothing: no cookie, no local storage and no file.
 - **Compare.** The options of one area side by side, and a screen added from the list; a screen
   outside any option compares with the screens you add.
 - **The notes panel.** The screen's notes line, its behaviour lines and what changed in the
-  version, with the version's note and reuse hints. When the screen changes one the product
+  version, with the version's note and reuse hints. On the Phone side the line is the phone
+  version's own when it has one. When the screen changes one the product
   already has, the panel names it and links the kept copy of the current screen; a screen that
   names the product's screen with no copy says "Not from the current screen".
 - **A prototype.** Each scene is shown Live, as the working prototype, or Still, as its page.

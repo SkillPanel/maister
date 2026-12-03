@@ -628,18 +628,20 @@ function paneOf(entry, option, step, phone) {
 
 /**
  * The notes panel's content for one screen: "Changed in" or "New in" from
- * `changed` and `new_screens`; the notes line and the behaviour lines;
+ * `changed` and `new_screens`; the notes line, which on the Phone side is the
+ * phone version's own when it has one, and the behaviour lines;
  * "Changes" naming `existing`, a link to the kept copy when `kept_bases`
  * lists its `base`, "Not from the current screen" when it names no `base`;
  * and about the version, its note and its reuse hints: null for a version
  * with neither, which gets no heading.
  */
-function notesFor(entry, slug) {
+function notesFor(entry, slug, phone) {
   const screen = screensOf(entry).find(each => each.slug === slug) || {};
+  const narrow = phone ? phoneScreen(entry, slug) : null;
   const fresh = (entry.new_screens || []).includes(slug);
   const status = fresh ? 'New in ' + entry.version : screen.changed === true ? 'Changed in ' + entry.version : null;
   const behaviour = Array.isArray(screen.behaviour) ? screen.behaviour.filter(line => typeof line === 'string' && line) : [];
-  const notes = typeof screen.notes === 'string' ? screen.notes : '';
+  const notes = narrow && typeof narrow.notes === 'string' && narrow.notes ? narrow.notes : typeof screen.notes === 'string' ? screen.notes : '';
   const kept = (entry.kept_bases || []).includes(screen.base);
   const changes = screen.existing
     ? { name: screen.existing, href: screen.base && kept ? 'versions/' + entry.version + '/base/' + screen.base + '.html' : null, notCurrent: !screen.base }
@@ -1067,7 +1069,7 @@ function paneHtml({ option, pane }) {
     + (option.changed ? DOT : '') + '<span class="w"></span>' + steps + '</div>' + body + '</div>';
 }
 
-/** The notes panel, closed by default: about the screen in view, or in Compare each option's notes line. */
+/** The notes panel, closed by default: about the screen in view, or in Compare each option's notes line; on the Phone side, the phone version's line. */
 function drawPanel() {
   const slot = byId('panel-slot');
   if (!state.place.notes) {
@@ -1078,11 +1080,11 @@ function drawPanel() {
   let body;
   if (state.compare) {
     body = state.compare.offer.options.filter(option => state.compare.on.includes(option.key)).map(option => {
-      const notes = notesFor(state.entry, option.slugs[0]);
+      const notes = notesFor(state.entry, option.slugs[0], state.compare.phone);
       return '<div><h3>' + esc(option.title) + '</h3>' + (notes.notes ? '<p>' + esc(notes.notes) + '</p>' : '<p class="dim">No notes for this screen.</p>') + '</div>';
     }).join('');
   } else {
-    body = notesHtml(notesFor(state.entry, state.place.screen));
+    body = notesHtml(notesFor(state.entry, state.place.screen, state.place.phone));
   }
   slot.innerHTML = '<aside class="panel" aria-label="Notes">' + head + '<div class="panel-b">' + body + '</div></aside>';
 }
