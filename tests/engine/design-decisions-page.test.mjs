@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 
 import { FIXTURES, assertPlainPage, freezePatch, reach, readState, scratch, verb, write } from '../helpers.mjs';
 import { pageText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/pages.mjs';
-import { decisionOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { decisionOf, SOURCE_LABELS } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 
 // The design decisions' template: its views in order, the five cases of its
 // table, who chose in the run's own words, the "Why" row left out when nothing
@@ -98,33 +98,35 @@ test('the page shows the card and tiles, the ledger, the chosen direction, one r
 test('the ledger reads one row per area: the choice, as recommended or not, who chose, asked for midway, and the sketch or no sketch', () => {
   const page = body(draw());
   const ledger = /<div class="lrows dd-ledger">[^]*?<\/div><h2|<div class="lrows dd-ledger">[^]*?(?=<h2 class="t-sect" id="the-chosen)/.exec(page)[0];
-  assert.ok(ledger.includes('<a class="lrow" href="#dd-area-storage"><span class="id">1</span><div class="words dd-pair"><b>Storage</b><span>Same database</span></div><span class="go">›</span><div class="labels"><span class="pill ok">as recommended</span><span>you, in the terminal</span><span>sketch storage-same-db</span></div></a>'));
+  assert.ok(ledger.includes('<a class="lrow" href="#dd-area-storage"><span class="id">1</span><div class="words dd-pair"><b>Storage</b><span>Same database</span></div><span class="go">›</span><div class="labels"><span class="pill ok">as recommended</span><span>You, in the terminal</span><span>sketch storage-same-db</span></div></a>'));
   assert.ok(ledger.includes('<b>Access model</b><span>not chosen yet</span>'));
   assert.ok(ledger.includes('<span class="pill warn">not as recommended</span><span>Ola, in the terminal</span><span>sketch sharing-screen-dialog</span>'));
   const none = body(draw({ resources: [] }));
   assert.ok(none.includes('<span>no sketch</span>'));
 });
 
-test('who chose reads as the run records it: you, a named person, in the terminal, the run, the audit, a default, the project\'s configuration', () => {
+test('who chose reads in the dashboard\'s words: You, a named person, a relayed answer, in the terminal, Analysis, Audit, Default, Project config', () => {
   const words = (fields) => {
     const html = body(draw({ decisions: [operator('storage', { answer: 'Same database', chosen: ['same-db'], ...fields })] }));
     return /<a class="lrow" href="#dd-area-storage">[^]*?<\/a>/.exec(html)[0];
   };
-  assert.ok(words({}).includes('<span>you, in the terminal</span>'));
-  assert.ok(words({ via: undefined }).includes('<span>you, in the terminal</span>'));
-  assert.ok(words({ via: 'cockpit' }).includes('<span>you</span>'));
+  assert.ok(words({}).includes('<span>You, in the terminal</span>'));
+  assert.ok(words({ via: undefined }).includes('<span>You, in the terminal</span>'));
+  assert.ok(words({ via: 'cockpit' }).includes('<span>You</span>'));
   assert.ok(words({ via: 'cockpit', answered_by: 'Ola' }).includes('<span>Ola</span>'));
   assert.ok(words({ answered_by: 'Ola' }).includes('<span>Ola, in the terminal</span>'));
-  assert.ok(words({ by: 'run' }).includes('<span>the run</span>'));
-  assert.ok(words({ by: 'audit' }).includes('<span>the audit</span>'));
-  assert.ok(words({ by: 'default' }).includes('<span>a default</span>'));
-  assert.ok(words({ by: 'config' }).includes('<span>the project&#39;s configuration</span>'));
+  assert.ok(words({ via: 'cockpit', answered_by: 'Ola', on_behalf_of: 'Lee' }).includes('<span>Lee (via Ola)</span>'));
+  assert.ok(words({ answered_by: 'operator' }).includes('<span>You, in the terminal</span>'));
+  assert.ok(words({ by: 'run' }).includes('<span>Analysis</span>'));
+  assert.ok(words({ by: 'audit' }).includes('<span>Audit</span>'));
+  assert.ok(words({ by: 'default' }).includes('<span>Default</span>'));
+  assert.ok(words({ by: 'config' }).includes('<span>Project config</span>'));
 });
 
 test('a record shows the question and why it matters, "Chosen", "Why", "Accepted with it", "Sketch" and one closed row of the options not taken', () => {
   const page = body(draw());
   const record = /<h3 class="t-row dd-h3" id="dd-area-storage">[^]*?(?=<h3 class="t-row dd-h3" id="dd-area-access">)/.exec(page)[0];
-  inOrder(record, ['<p class="t-read"><b>Where do shared calendars live?</b></p>', '<p class="t-meta">It fixes what a later migration costs.</p>', '<div class="over">Chosen</div>', '<b>Same database</b> <code>same-db</code>', 'as recommended', 'chosen by you, in the terminal', '<div class="over">Why</div>', 'Reuses the <code>calendars</code> schema with no new service', '<div class="over">Accepted with it</div>', '<li>Couples the schemas</li>', '<div class="over">Sketch</div>', 'storage-same-db <span class="fs-nt">↗</span>', 'v002 · opens in the mockup viewer', '<b>Options not taken</b> <span class="t-meta">3 · Hosted calendar API · Own service · Document store</span>']);
+  inOrder(record, ['<p class="t-read"><b>Where do shared calendars live?</b></p>', '<p class="t-meta">It fixes what a later migration costs.</p>', '<div class="over">Chosen</div>', '<b>Same database</b> <code>same-db</code>', 'as recommended', 'chosen by You, in the terminal', '<div class="over">Why</div>', 'Reuses the <code>calendars</code> schema with no new service', '<div class="over">Accepted with it</div>', '<li>Couples the schemas</li>', '<div class="over">Sketch</div>', 'storage-same-db <span class="fs-nt">↗</span>', 'v002 · opens in the mockup viewer', '<b>Options not taken</b> <span class="t-meta">3 · Hosted calendar API · Own service · Document store</span>']);
   assert.match(record, /<details class="dd-folds dd-gap"><summary class="fold">/);
   assert.doesNotMatch(record.match(/<details class="dd-folds[^>]*>/)[0], / open/, 'the row is closed');
   assert.ok(record.includes('<b>Hosted calendar API</b> <code>hosted-api</code></div><div class="t-body"><span class="pill ok">Pro</span> Sharing built in</div><div class="t-body"><span class="pill crit">Con</span> A vendor holds the data</div>'));
@@ -197,7 +199,7 @@ test('case: an option asked for midway reads "asked for midway" in the ledger an
     decisions: [operator('storage', { answer: 'A calendar feed', as_recommended: false })],
     midway: [{ area: 'storage', slug: 'storage-calendar-feed', version: 'v002' }],
   }));
-  assert.ok(page.includes('<span class="pill warn">not as recommended</span><span>you, in the terminal</span><span class="pill acc">asked for midway</span><span>sketch storage-calendar-feed</span>'));
+  assert.ok(page.includes('<span class="pill warn">not as recommended</span><span>You, in the terminal</span><span class="pill acc">asked for midway</span><span>sketch storage-calendar-feed</span>'));
   const record = /<h3 class="t-row dd-h3" id="dd-area-storage">[^]*?(?=<h3 class="t-row dd-h3" id="dd-area-access">)/.exec(page)[0];
   assert.ok(record.includes('<span class="pill acc">asked for midway</span>'));
   assert.ok(record.includes('storage-calendar-feed <span class="fs-nt">↗</span>') && record.includes('v002 · opens in the mockup viewer · drawn midway'));
@@ -289,4 +291,13 @@ test('inside a run, the page is drawn from the areas file beside the document an
   fs.writeFileSync(path.join(analysis, 'alternatives.md'), `${source}\nchanged\n`);
   write(run, { node_summaries: { convergence: { summary: 'Chosen again.' } } });
   assert.ok(page().includes('Shown as written: this view needs a current decision areas file beside the document.'), 'a source whose hash moved is stale');
+});
+
+test('the dashboard\'s static copy of the source words equals the engine\'s map', () => {
+  const assets = path.join(FIXTURES, '..', '..', 'plugins', 'maister', 'skills', 'orchestrator-framework', 'assets');
+  const holder = ['dashboard.html', 'dashboard.js'].map(name => path.join(assets, name)).filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file, 'utf8')).find(code => /const SOURCE_LABEL = \{/.test(code));
+  assert.ok(holder, 'the dashboard\'s script holds the SOURCE_LABEL object');
+  const literal = /const SOURCE_LABEL = (\{[^}]*\})/.exec(holder)[1];
+  const copy = new Function(`return (${literal});`)();
+  assert.deepEqual(copy, SOURCE_LABELS);
 });

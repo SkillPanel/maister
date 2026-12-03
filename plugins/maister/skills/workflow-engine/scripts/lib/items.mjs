@@ -54,6 +54,12 @@ export const BY_CONFIG = 'config';
 /** Every source a reader knows a decision by: a step's four and the config's. */
 export const DECISION_SOURCES = [...DECISION_BY, BY_CONFIG];
 
+/**
+ * The words a reader sees for who made a decision, by the record's `by`. The dashboard keeps a static copy
+ * of this map, which a test holds equal; `operator` reads as the person's name where the record holds one.
+ */
+export const SOURCE_LABELS = { run: 'Analysis', audit: 'Audit', default: 'Default', operator: 'You', config: 'Project config' };
+
 /** What a host calls itself in an answer's `actor.id`, as a reader names it. */
 export const HOST_LABELS = { copilot: 'Copilot' };
 

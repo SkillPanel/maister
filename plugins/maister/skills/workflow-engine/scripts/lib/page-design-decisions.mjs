@@ -30,14 +30,11 @@ import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
 import { plainText, sameHeading } from './page.mjs';
 import { INVESTIGATE_FIRST_ID, QUESTION_PREFIX } from './decision-areas.mjs';
-import { attemptNumber } from './items.mjs';
+import { attemptNumber, SOURCE_LABELS } from './items.mjs';
 
 const DIRECTION = 'The chosen direction';
 const NEEDS_AREAS = 'a current decision areas file beside the document';
 const NEEDS_RECORD = "the run's record";
-
-/** The words the ledger and the records use for each source of a decision, as the record names it. */
-const SOURCE_WORDS = { run: 'the run', audit: 'the audit', default: 'a default', config: "the project's configuration" };
 
 /** What a risk's tag is called, in the order the page lists them; `tradeoff` is the accepted trade-offs' own list. */
 const TAGS = [
@@ -239,15 +236,15 @@ function drawn(slug, version, design, folder) {
   return { slug, version, href, picture };
 }
 
-/** Who chose, as the record names it. */
+/** Who chose, in the dashboard's words: a person's name where the record holds one, else the source's label. */
 function whoWords(item) {
-  if (item === null) return null;
-  if (item.by === 'operator') {
-    const person = text(item.answered_by);
-    const base = person ?? 'you';
-    return item.via === undefined || item.via === 'terminal' ? `${base}, in the terminal` : base;
-  }
-  return SOURCE_WORDS[item.by] ?? null;
+  if (item === null || !Object.hasOwn(SOURCE_LABELS, item.by)) return null;
+  if (item.by !== 'operator') return SOURCE_LABELS[item.by];
+  const answered = text(item.answered_by);
+  const named = answered && answered !== 'operator' ? answered : null;
+  const relayed = text(item.on_behalf_of);
+  const base = relayed ? `${relayed} (via ${named ?? 'operator'})` : named ?? SOURCE_LABELS.operator;
+  return item.via === undefined || item.via === 'terminal' ? `${base}, in the terminal` : base;
 }
 
 // ---------------------------------------------------------------- the views
