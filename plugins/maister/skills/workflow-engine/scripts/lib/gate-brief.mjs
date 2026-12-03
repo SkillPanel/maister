@@ -127,7 +127,7 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
-import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
+import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
@@ -2144,10 +2144,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   }
 
   const gates = order.filter(gateId);
+  // What kind of checkpoint the definition declares this gate to be: a label a reader routes by, read by nothing that classes the gate.
+  const gateKind = gateKindOf(display, node);
   return {
     version: CHECKPOINT_VERSION,
     kind: CHECKPOINT_KIND.gate,
     node,
+    ...(gateKind === null ? {} : { gate_kind: gateKind }),
     header: headerOf(display, node, closing.id),
     // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
     ask: partAskOf(display, node, inputsOf(doc).part)

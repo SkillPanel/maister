@@ -1255,7 +1255,8 @@ function withDetails(profile, question, options, more) {
  * checkpoint alone: the request's options keep their plain labels and their
  * keys, and a cockpit shows the grant from `checkpoint.grants` its own way.
  * `evidence`, when the checkpoint names any, repeats the files its
- * recommendation rests on. The writer adds the version, the time asked and
+ * recommendation rests on, and `gate_kind`, when the definition declares one,
+ * the kind of checkpoint the gate is. The writer adds the version, the time asked and
  * the empty answer — a caller that sent them would be refused.
  *
  * `reask` is the revise option an earlier request was answered with but no
@@ -1266,6 +1267,7 @@ export function requestOf(checkpoint, summary, reask = null) {
   return {
     node: checkpoint.node,
     kind: checkpoint.kind,
+    ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
     question: flowLine(reask === null ? checkpoint.ask : `${reaskLine(reask)} ${checkpoint.ask}`),
     context: {
       summary,

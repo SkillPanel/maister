@@ -14,7 +14,9 @@
  *   locate         optional --name, with it --overlay…, --profile   JSON on stdout
  *                  (one workflow found by the name it is run by, with the
  *                  --definition and --overlay values the three verbs above
- *                  take; without --name, the project's own workflows)
+ *                  take; without --name, the project's own workflows; with
+ *                  --state instead, the definition, overlays and profile
+ *                  that run recorded and the kind of each of its gates)
  *   write-state    --state, --patch-file (or the patch as JSON on stdin),
  *                  --host at the freeze (claude or copilot), optional
  *                  --no-open (the freeze opens the run's dashboard otherwise),
@@ -295,7 +297,7 @@ const VERBS = {
   // the verb lists every workflow the project itself can run by name. The
   // overlays and the profile a run would add take part only in whether the
   // named workflow is a chain, so they need the name.
-  locate: { module: 'locate.mjs', flags: ['name', 'overlay', 'profile'] },
+  locate: { module: 'locate.mjs', flags: ['name', 'overlay', 'profile', 'state'] },
   // The implementation phase's two bookkeeping moments, one call each. The
   // plan, as `sync-plan` takes it, because the executor also runs outside an
   // engine run; the work log and the state are found beside it. The entry file
@@ -458,7 +460,7 @@ const USAGE = {
   validate: '[--definition=<definition file>] [--overlay=<overlay file>…] [--profile=<name>] [--short], at least one of --definition and --overlay',
   resolve: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--short]',
   diagram: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--out=<file>]',
-  locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>]]',
+  locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
   'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
   'write-state': '--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<claude or copilot>, at the freeze] [--no-open] [--next]',
@@ -941,9 +943,11 @@ async function runLocate(flags) {
   if (!flags.name && ((flags.overlay || []).length || flags.profile)) {
     throw new UsageError('locate takes --overlay and --profile only with --name');
   }
+  // A run answers from what it recorded, so nothing else may be named beside it.
+  if (flags.state && flags.name) throw new UsageError('locate takes --state or --name, never both');
   const module = await loadModule(VERBS.locate.module);
   const find = entryOf(module, 'locate', VERBS.locate.module);
-  const result = find({ name: flags.name ?? null, overlays: flags.overlay || [], profile: flags.profile ?? null });
+  const result = find({ name: flags.name ?? null, overlays: flags.overlay || [], profile: flags.profile ?? null, state: flags.state ?? null });
   report(result);
   return result.ok ? EXIT.OK : EXIT.REJECTED;
 }
