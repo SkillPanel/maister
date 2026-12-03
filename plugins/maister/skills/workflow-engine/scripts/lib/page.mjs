@@ -96,7 +96,8 @@ export function utcText(stamp) {
  * The page's text. A `template` (see `page-specification.mjs`) keeps the
  * title, the line, the summary card and the foot, replaces the tiles and puts
  * its views where the sections would be: `template.clause(run)` is the words
- * its line gains, and `template.compose(context)` returns `{head, tiles,
+ * its line gains, and `template.compose(context)`, whose context holds the
+ * document's `markdown` as read beside its blocks, returns `{head, tiles,
  * views, consumed, rows, facts}` — parts before the summary card, the tiles in
  * place of the common ones, the views after them, the sections it drew itself,
  * the contents' rows in page order and, optionally, more `[key, value]` facts
@@ -119,7 +120,7 @@ export function drawPage({ file, markdown, run = null, template = null }) {
 
   const rowOf = section => ({ heading: section.heading, subs: headingsOf(section.blocks).filter(heading => heading.level === 3) });
   const summaryRow = summary.length ? { heading: summary[0].heading, subs: [] } : null;
-  const composed = template ? template.compose({ blocks, sections, preamble, summary, others, options, run, file: base, rowOf, summaryRow }) : null;
+  const composed = template ? template.compose({ blocks, markdown, sections, preamble, summary, others, options, run, file: base, rowOf, summaryRow }) : null;
   const shown = composed ? others.filter(section => !composed.consumed.has(section)) : others;
   const rows = [];
   if (composed) rows.push(...composed.rows);

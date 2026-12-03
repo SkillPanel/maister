@@ -45,7 +45,7 @@ const MOMENTS = {
 
 function draw(moment, run = RUN) {
   const { markdown, log } = MOMENTS[moment]();
-  return drawPage({ file: 'implementation-plan.md', markdown, run, template: implementationPlanTemplate({ markdown, log: () => log }) });
+  return drawPage({ file: 'implementation-plan.md', markdown, run, template: implementationPlanTemplate({ log: () => log }) });
 }
 
 const body = html => html.slice(html.indexOf('<body'), html.indexOf('<script>'));
@@ -110,14 +110,14 @@ test('files touched counts each entry once, a glob as one and "None" as nothing;
   assert.ok(shown.includes('<div class="over">Files 7</div>'));
   assert.ok(shown.includes('<li><details class="tg-more"><summary><span class="caret">▸</span> 2 more</summary><ul class="tg-files"><li><code>e.mjs</code></li><li><code>f.mjs</code></li></ul></details></li>'));
   const none = read('implementation-plan.md').replace('**Files to Modify:** tests/engine/**', '**Files to Modify:** None');
-  const page = body(drawPage({ file: 'implementation-plan.md', markdown: none, run: null, template: implementationPlanTemplate({ markdown: none }) }));
+  const page = body(drawPage({ file: 'implementation-plan.md', markdown: none, run: null, template: implementationPlanTemplate() }));
   assert.ok(page.includes('<b>17</b>files touched'));
   assert.ok(page.includes('<div class="over">Files</div><p class="t-meta">None</p>'));
 });
 
 test('dependencies that are not ids: no waves view, the groups in the plan\'s order under the one line', () => {
   const markdown = read('plan-all-previous.md');
-  const html = drawPage({ file: 'implementation-plan.md', markdown, run: RUN, template: implementationPlanTemplate({ markdown }) });
+  const html = drawPage({ file: 'implementation-plan.md', markdown, run: RUN, template: implementationPlanTemplate() });
   const shown = body(html);
   assert.doesNotMatch(shown, /id="pl-waves"/);
   assert.doesNotMatch(shown, /<b>\d+<\/b>waves/, 'no waves tile');
@@ -126,6 +126,21 @@ test('dependencies that are not ids: no waves view, the groups in the plan\'s or
   assert.deepEqual(open(shown), ['1', '2', '3']);
   assert.ok(shown.includes('<span>after All previous groups</span>'));
   assertPlainPage(html, ['Test review'], 'a plan whose last group waits for "All previous groups"');
+});
+
+test('the run\'s "in sequence" setting comes from the run\'s facts, through the template and through the run\'s own draw: each wave is one group', () => {
+  const said = 'The run goes in sequence, so each wave is one group.';
+  const { markdown, log } = MOMENTS.before();
+  const inSequence = { ...RUN, sequential: true };
+  for (const [how, html] of [['the template', draw('before', inSequence)], ['the draw', pageText({ file: 'implementation-plan.md', markdown, run: inSequence })]]) {
+    const shown = body(html);
+    assert.ok(shown.includes('<a href="#pl-waves"><b>7</b>waves</a>'), `${how}: seven groups, seven waves`);
+    assert.ok(shown.includes('<div class="t-sect">7 groups in 7 waves · 18 steps</div>\n<div class="t-meta">no group started</div>'), `${how}: no wave runs groups side by side`);
+    assert.ok(shown.includes(said), how);
+    assert.doesNotMatch(shown, /side by side<\/span>/, how);
+  }
+  assert.ok(log.length > 0);
+  assert.doesNotMatch(body(draw('before')), new RegExp(said), 'a run not in sequence keeps its four waves');
 });
 
 test('the page is picked by file name and reads the work log beside the plan; with no run it carries no progress to reread', t => {

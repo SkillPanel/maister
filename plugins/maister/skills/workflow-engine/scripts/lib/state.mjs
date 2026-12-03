@@ -1057,7 +1057,7 @@ function waitingSince(runDir, node) {
 function drawPagesOf(state, text, warnings) {
   try {
     const runDir = path.dirname(path.resolve(state));
-    const drawn = drawRunPages({ state, doc: parseState(text), runDir });
+    const drawn = drawRunPages({ doc: parseState(text), runDir });
     for (const page of drawn.pages) {
       if (page.status === 'undrawn') warnings.push({ file: page.page, code: PAGE_UNDRAWN, message: page.reason });
     }
@@ -1186,35 +1186,88 @@ function installViewer(state, text, changed, warnings) {
 /**
  * The dashboard's two files copied again into a run that is resumed, over the
  * files that are there, each only when its bytes differ from the plugin's own
- * copy: written beside it and renamed into place, so a link where a file was is
- * replaced and never written through. Returns `{written, warnings}`: the names
- * written, and one `{file, code, message}` per file that could not be, on the
- * projection's terms. The caller decides whether the run is one to write in.
+ * copy, and the two together or not at all: the page is no use without its
+ * script, and a run from before the script was a file of its own holds a page
+ * that works alone. Each file that differs is first written beside its place;
+ * only then is each renamed into place, the script before the page, so a link
+ * where a file was is replaced and never written through. When one cannot be
+ * put in place, the one already renamed is put back as it was (`putBack`) and
+ * the run keeps the dashboard it had. Returns `{written, warnings}`: the names
+ * written, and one `{file, code, message}` naming the file that stopped the
+ * copy, on the projection's terms. The caller decides whether the run is one
+ * to write in.
  */
 export function refreshViewer(runDir) {
-  const written = [];
-  const warnings = [];
-  for (const name of VIEWER_FILES) {
-    const target = path.join(runDir, name);
-    const tmp = `${target}.tmp`;
-    try {
+  const staged = [];
+  const placed = [];
+  let at = null;
+  try {
+    for (const name of [...VIEWER_FILES].reverse()) {
+      at = name;
+      const target = path.join(runDir, name);
       const source = fs.readFileSync(path.join(VIEWER_ASSETS, name));
-      let current = null;
-      try {
-        if (!fs.lstatSync(target).isSymbolicLink()) current = fs.readFileSync(target);
-      } catch {
-        current = null;
-      }
-      if (current !== null && current.equals(source)) continue;
-      fs.writeFileSync(tmp, source);
-      fs.renameSync(tmp, target);
-      written.push(name);
-    } catch (err) {
-      fs.rmSync(tmp, { force: true });
-      warnings.push({ file: name, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) });
+      const before = standingAt(target);
+      if (before.bytes && before.bytes.equals(source)) continue;
+      const entry = { name, target, tmp: `${target}.tmp`, before };
+      staged.push(entry);
+      fs.writeFileSync(entry.tmp, source);
     }
+    for (const entry of staged) {
+      at = entry.name;
+      fs.renameSync(entry.tmp, entry.target);
+      placed.push(entry);
+    }
+  } catch (err) {
+    for (const entry of placed) putBack(entry);
+    for (const entry of staged) {
+      try {
+        fs.rmSync(entry.tmp, { force: true });
+      } catch {
+        // What cannot be removed is left; the warning below is what is said.
+      }
+    }
+    return { written: [], warnings: [{ file: at, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) }] };
   }
-  return { written, warnings };
+  return { written: VIEWER_FILES.filter(name => staged.some(entry => entry.name === name)), warnings: [] };
+}
+
+/**
+ * What stands at `file`, kept so it can be put back: `{none: true}` for
+ * nothing, `{link}` for a link (never read through), `{bytes}` for a file,
+ * and `{}` for anything that cannot be read.
+ */
+function standingAt(file) {
+  let stat;
+  try {
+    stat = fs.lstatSync(file);
+  } catch (err) {
+    return err && err.code === 'ENOENT' ? { none: true } : {};
+  }
+  try {
+    return stat.isSymbolicLink() ? { link: fs.readlinkSync(file) } : { bytes: fs.readFileSync(file) };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Put back what stood where the refresh placed a file, when the other file
+ * could not follow: the file's bytes, the link, or nothing. What could not be
+ * read before is left as placed, and a failure here is left too: the caller's
+ * warning already says the copy did not land.
+ */
+function putBack({ target, tmp, before }) {
+  try {
+    if (before.bytes) {
+      fs.writeFileSync(tmp, before.bytes);
+      fs.renameSync(tmp, target);
+    } else if (before.none || before.link !== undefined) {
+      fs.rmSync(target, { force: true });
+      if (before.link !== undefined) fs.symlinkSync(before.link, target);
+    }
+  } catch {
+    // Left as it is.
+  }
 }
 
 /**

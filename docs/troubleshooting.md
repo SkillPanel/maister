@@ -139,7 +139,8 @@ so its pages stay as they were.
 
 **Symptom.** After you resume a run started on an earlier 3.x version, its dashboard and pages look
 different from before, and the session prints one line, for example "Pages drawn again: 6 document
-pages and the dashboard".
+pages, 1 explainer and the dashboard". The line counts document pages and explainers apart and
+names only what was written.
 
 **Cause.** A resume of a run that has not ended copies the current dashboard and its script into
 the run and draws every page again, so the run shows what the current plugin draws. The line is

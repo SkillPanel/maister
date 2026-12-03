@@ -2,7 +2,7 @@
  * The draw's one caller: the one module that reads a run's documents and
  * writes their pages.
  *
- * `drawRunPages({state, doc, runDir, only})` draws every page the run owes
+ * `drawRunPages({doc, runDir, only})` draws every page the run owes
  * whose markdown is on disk: the documents `owedPages` lists for the run
  * (`html_companions` of the frozen definition with the project configuration's
  * additions, less the pages the configuration turned off, less a sanctioned
@@ -14,7 +14,11 @@
  * (with the reason), with the document's shape departures, and each caller
  * names its own codes. Each declared explainer on disk that holds the two
  * marked places is filled again the same way (`fillExplainer`); one that holds
- * neither is left byte for byte and is not listed.
+ * neither is left byte for byte and is not listed. Each entry says its `kind`,
+ * `document` or `explainer`, so a caller can count the two apart.
+ *
+ * `pageCurrent({doc, runDir, file})` says, writing nothing, whether the page
+ * on disk for one document reads as the draw gives it now.
  *
  * `drawPages({state, file})` is the `draw-pages` verb's entry: it raises the
  * verb's seven refusals and returns the lines it prints.
@@ -63,7 +67,7 @@ export function pageText({ file, markdown, run }) {
   if (kind === 'spec' || kind === 'feature-spec') template = specificationTemplate(kind);
   else if (kind === 'design-decisions') template = designDecisionsTemplate();
   else if (kind === 'implementation-plan') {
-    template = implementationPlanTemplate({ markdown, log: () => readText(path.join(path.dirname(String(file)), WORK_LOG)), sequential: !!(run && run.sequential) });
+    template = implementationPlanTemplate({ log: () => readText(path.join(path.dirname(String(file)), WORK_LOG)) });
   }
   return drawPage({ file, markdown, run, template });
 }
@@ -106,8 +110,7 @@ function runPages(doc, runDir) {
 }
 
 /** Every page the run owes whose markdown is on disk, drawn; `only`, an absolute path, narrows it to one document. */
-export function drawRunPages({ state = null, doc, runDir, only = null }) {
-  void state;
+export function drawRunPages({ doc, runDir, only = null }) {
   const owed = runPages(doc, runDir);
   if (owed === null) return { off: true, pages: [] };
   const facts = runFacts(doc, runDir, owed);
@@ -116,12 +119,12 @@ export function drawRunPages({ state = null, doc, runDir, only = null }) {
     if (only !== null && entry.md !== path.resolve(only)) continue;
     if (!isFile(entry.md)) continue;
     const run = facts(entry);
-    pages.push(drawOne({ md: entry.md, html: entry.html, document: run.document, page: run.page, run }));
+    pages.push({ kind: 'document', ...drawOne({ md: entry.md, html: entry.html, document: run.document, page: run.page, run }) });
   }
   for (const file of explainersOf(doc, runDir)) {
     if (only !== null && file !== path.resolve(only)) continue;
     const filled = fillOne({ file, run: explainerRun(doc, runDir, file) });
-    if (filled !== null) pages.push({ ...filled, document: fromRun(runDir, file), page: fromRun(runDir, file) });
+    if (filled !== null) pages.push({ kind: 'explainer', ...filled, document: fromRun(runDir, file), page: fromRun(runDir, file) });
   }
   return { off: false, pages };
 }
@@ -187,6 +190,24 @@ export function owedPageOf({ doc, runDir, file }) {
   if (owed === null) return null;
   const entry = owed.find(page => page.md === path.resolve(file));
   return entry === undefined ? null : { md: entry.md, html: entry.html, run: runFacts(doc, runDir, owed)(entry) };
+}
+
+/**
+ * Whether the page on disk for the document at `file`, an absolute path, reads
+ * as the draw gives it now: false when its text differs or either file cannot
+ * be read or drawn, null when the run draws no page for it. Writes nothing. A
+ * page is written only when its text changed, so its age says nothing; this is
+ * how a checkpoint tells a page a failed draw left behind from one that needed
+ * no write.
+ */
+export function pageCurrent({ doc, runDir, file }) {
+  try {
+    const owed = owedPageOf({ doc, runDir, file });
+    if (owed === null) return null;
+    return fs.readFileSync(owed.html, 'utf8') === pageText({ file: owed.md, markdown: fs.readFileSync(owed.md, 'utf8'), run: owed.run });
+  } catch {
+    return false;
+  }
 }
 
 /** A function from one owed page to the run's facts its page is drawn with. */
@@ -486,7 +507,7 @@ export function drawPages({ state = null, file = null }) {
 
   if (file === null) return drawState({ state, doc, runDir });
   if (explainer) return drawExplainer({ file, doc, runDir });
-  return drawDocument({ state, file, markdown, doc, runDir });
+  return drawDocument({ file, markdown, doc, runDir });
 }
 
 /** `--state` alone: every page of the run, each with its departures after it. */
@@ -494,7 +515,7 @@ function drawState({ state, doc, runDir }) {
   if (!htmlOutput(doc)) return { ok: true, lines: [`pages-off: ${state}`], warnings: [] };
   const lines = [];
   const warnings = [];
-  for (const page of drawRunPages({ state, doc, runDir }).pages) {
+  for (const page of drawRunPages({ doc, runDir }).pages) {
     if (page.status === 'undrawn') {
       lines.push(`page-undrawn: ${page.page}`);
       warnings.push(`${page.page} could not be drawn (${page.reason}); the other pages were drawn`);
@@ -526,7 +547,7 @@ function drawExplainer({ file, doc, runDir }) {
  * `--file` on a markdown document: its departures first, then its page's line,
  * or `no-page:` with the reason when its run draws none for it.
  */
-function drawDocument({ state, file, markdown, doc, runDir }) {
+function drawDocument({ file, markdown, doc, runDir }) {
   const resolved = path.resolve(file);
   const shown = runDir === null ? file : fromRun(runDir, resolved);
   const lines = shapeOf(kindOf(file), readMarkdown(markdown)).map(departure => departureLine(shown, departure));
@@ -558,7 +579,7 @@ function drawDocument({ state, file, markdown, doc, runDir }) {
       : 'no step of the workflow declares a page for it';
     return { ok: true, lines: [...lines, `no-page: ${shown} — ${why}`], warnings: [] };
   }
-  const [page] = drawRunPages({ state, doc, runDir, only: resolved }).pages;
+  const [page] = drawRunPages({ doc, runDir, only: resolved }).pages;
   if (page.status === 'undrawn') {
     return refuse('draw-pages-page-unwritable', `${page.page} could not be written (${page.reason}). The document is unchanged; free the path and run the same command again.`);
   }

@@ -273,28 +273,37 @@ function redraw({ state, doc, dir, warnings }) {
     if (!htmlOutput(doc)) return null;
     const viewer = refreshViewer(dir);
     for (const { file, code, message } of viewer.warnings) warnings.push(`${file} was not copied (${code}: ${message}); the resume check is unaffected`);
-    const drawn = drawRunPages({ state, doc, runDir: dir });
-    let pages = 0;
+    const drawn = drawRunPages({ doc, runDir: dir });
+    let documents = 0;
+    let explainers = 0;
     for (const page of drawn.pages) {
-      if (page.status === 'drawn') pages += 1;
+      if (page.status === 'drawn' && page.kind === 'explainer') explainers += 1;
+      else if (page.status === 'drawn') documents += 1;
       else if (page.status === 'undrawn') warnings.push(`${page.page} was not drawn (${page.reason}); the resume check is unaffected`);
     }
-    if (viewer.written.length || pages || !dataListsPages(dir)) {
+    if (viewer.written.length || documents || explainers || !dataListsPages(dir)) {
       for (const { code, message } of projectRun({ state })) warnings.push(`dashboard-data.js was not written (${code}: ${message}); the resume check is unaffected`);
     }
-    return redrawnLine(pages, viewer.written.length > 0);
+    return redrawnLine({ documents, explainers, dashboard: viewer.written.length > 0 });
   } catch (err) {
     warnings.push(`the run's pages were not drawn again (${err && err.message ? err.message : String(err)}); the resume check is unaffected`);
     return null;
   }
 }
 
-/** The line a resume shows once when it wrote a page or the dashboard's files; null when it wrote neither. */
-export function redrawnLine(pages, dashboard) {
-  if (!pages && !dashboard) return null;
-  const counted = pages === 1 ? '1 document page' : `${pages} document pages`;
-  if (!pages) return 'Pages drawn again: the dashboard';
-  return dashboard ? `Pages drawn again: ${counted} and the dashboard` : `Pages drawn again: ${counted}`;
+/**
+ * The line a resume shows once when it wrote a page or the dashboard's files;
+ * null when it wrote none. Document pages and explainers are counted apart, so
+ * the line says what it counted, and a count of none is left out.
+ */
+export function redrawnLine({ documents = 0, explainers = 0, dashboard = false }) {
+  const parts = [
+    documents ? (documents === 1 ? '1 document page' : `${documents} document pages`) : null,
+    explainers ? (explainers === 1 ? '1 explainer' : `${explainers} explainers`) : null,
+    dashboard ? 'the dashboard' : null,
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return `Pages drawn again: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
 }
 
 /** Whether the dashboard's data on disk lists the run's pages; false when it cannot be read. */

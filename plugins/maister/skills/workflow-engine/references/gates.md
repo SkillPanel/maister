@@ -311,9 +311,12 @@ link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
 
 **A review file's page is the one the engine drew.** Each document in `review` names its page
-when one is on disk. The engine draws a declared document's page at every state write, so a
-drawn page is never marked stale; only a page the engine does not draw, older than its
-markdown, is marked stale, with a `companion-stale` warning.
+when one is on disk. The engine draws a declared document's page at every state write and
+writes it only when its text changed, so a drawn page older than its markdown is no fault. A
+page is marked stale, with a `companion-stale` warning, in two cases: one the engine does not
+draw that is older than its markdown, and a drawn one that is older and no longer reads as the
+draw gives it, which is what a draw that failed leaves behind (`references/writing-state.md` §
+*A missing page*).
 
 **A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
 `review` list, and so the request's `context.artifacts` and every `Review:` line, holds one

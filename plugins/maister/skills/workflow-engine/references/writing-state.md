@@ -281,7 +281,8 @@ plugin's viewer, the page `dashboard.html` and its script `dashboard.js`, into t
 and reports each it copied among the changed paths. Each file is copied only when the run
 directory holds nothing of that name: it never replaces a file or a link already there, and a copy
 that fails is a `viewer-uncopied` warning for that file. A resume of a run that has not ended copies
-both again, over the files that are there, each only when its bytes differ (*A missing page*).
+both again, over the files that are there, each only when its bytes differ, and the two together
+or not at all (*A missing page*).
 
 ## Recording an outcome — the detail
 
@@ -681,11 +682,14 @@ one that holds neither is left as it is.
 **A resume draws again.** `resume-check` on a run that has not ended, with HTML output on, copies
 `dashboard.html` and `dashboard.js` over the ones in the run when their bytes differ, draws every
 declared page, and projects `dashboard-data.js` again when either wrote a file or the data lists no
-pages. It never writes the state file. When it wrote anything its JSON carries `redrawn`, the one
-line a resume shows once (`Pages drawn again: <n> document pages and the dashboard`, or the
-dashboard or the pages alone); a second resume writes nothing and says nothing. A run that has
-ended — completed, failed or stopped — is read and never written: neither the resume nor
-`draw-pages` touches a file in it.
+pages. The two dashboard files are replaced together or not at all: the script goes in first, and
+when either cannot be put in place the run keeps the page and the script it had, under one
+`viewer-uncopied` warning naming the file that stopped the copy. It never writes the state file.
+When it wrote anything its JSON carries `redrawn`, the one line a resume shows once
+(`Pages drawn again: <n> document pages, <m> explainers and the dashboard`: document pages and
+filled explainers are counted apart, and a part with nothing written is left out); a second
+resume writes nothing and says nothing. A run that has ended — completed, failed or stopped — is
+read and never written: neither the resume nor `draw-pages` touches a file in it.
 
 **Registration.** A node's summary registers each page as `artifacts[].html` beside its `path`,
 so the dashboard links HTML first with md fallback (`html: null` when the run's HTML output is

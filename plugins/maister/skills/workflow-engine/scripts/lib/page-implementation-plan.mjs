@@ -21,9 +21,10 @@
  * script hides while it can read the run's data again; inside a run the body
  * carries `data-fam-progress` for that reread. Printed, every group is open.
  *
- * `implementationPlanTemplate({markdown, log, sequential})`: `markdown` the
- * plan's text, `log()` the work log's text or null, read by the caller so the
- * template stays pure, `sequential` the run's "in sequence" setting.
+ * `implementationPlanTemplate({log})`: `log()` the work log's text or null,
+ * read by the caller so the template stays pure. The plan's text and the run's
+ * "in sequence" setting (`run.sequential`) come with the context the common
+ * page hands every template.
  */
 
 import path from 'node:path';
@@ -51,10 +52,10 @@ const KEY = ['done', 'running', 'to_run', 'skipped', 'reverted'];
 const FILES_SHOWN = 5;
 
 /** The template for the implementation plan. */
-export function implementationPlanTemplate({ markdown = '', log = () => null, sequential = false } = {}) {
+export function implementationPlanTemplate({ log = () => null } = {}) {
   return {
     clause: () => '',
-    compose: context => compose(context, { markdown, log, sequential }),
+    compose: context => compose(context, log),
   };
 }
 
@@ -96,7 +97,8 @@ function wavesWords(numbers) {
 
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 
-function compose({ blocks, summary, others, preamble = [], options, run, summaryRow }, { markdown, log, sequential }) {
+function compose({ blocks, markdown = '', summary, others, preamble = [], options, run, summaryRow }, log) {
+  const sequential = !!(run && run.sequential);
   const plan = readPlanGroups(blocks);
   const consumed = new Set(summary);
   const rows = summaryRow ? [summaryRow] : [];

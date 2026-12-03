@@ -6,12 +6,15 @@ import { pathToFileURL } from 'node:url';
 
 import { FIXTURES, ROOT, freezePatch, scratch, snapshot, verb, write } from '../helpers.mjs';
 import { redrawnLine } from '../../plugins/maister/skills/workflow-engine/scripts/lib/resume-check.mjs';
+import { refreshViewer } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
 // A run that has not ended, resumed, has its pages drawn again: the dashboard's
 // two files copied over the ones there, every declared page drawn, the data
-// projected, and one line said once. A second resume says nothing. A run that
-// has ended — completed, failed or stopped — is never written to, neither by
-// the resume check nor by draw-pages.
+// projected, and one line said once, which counts document pages and
+// explainers apart. A second resume says nothing. The dashboard's two files
+// are replaced together or not at all. A run that has ended — completed,
+// failed or stopped — is never written to, neither by the resume check nor by
+// draw-pages.
 
 const PAGES = path.join(FIXTURES, 'pages');
 const ASSETS = path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/assets');
@@ -78,25 +81,62 @@ test('a second resume of the same run says nothing and writes nothing in it', t 
   assert.deepEqual(snapshot(run.dir), before);
 });
 
-test('a filled explainer is drawn again on resume and counted with the pages', t => {
+test('a filled explainer is drawn again on resume and counted on its own, apart from the document pages', t => {
   const run = olderRun(t, { name: '2026-01-05-marked' });
   fs.copyFileSync(path.join(PAGES, 'explainer/brief-explainer.html'), path.join(run.dir, 'analysis/brief-explainer.html'));
   const report = resume(run);
-  assert.equal(report.redrawn, 'Pages drawn again: 2 document pages and the dashboard');
+  assert.equal(report.redrawn, 'Pages drawn again: 1 document page, 1 explainer and the dashboard');
+  assert.ok(report.next.includes('; show Pages drawn again: 1 document page, 1 explainer and the dashboard once; '), report.next);
   assert.match(read(run, 'analysis/brief-explainer.html'), /data-fam-page="analysis\/brief-explainer\.html" data-fam-root="\.\."/);
 });
 
-test('a dashboard file that cannot be copied is a viewer-uncopied warning, and the other file and the pages are still written', t => {
+/** A folder that is not empty where `name` belongs in the run: no file can be renamed over it, on any system. */
+function block(run, name) {
+  fs.rmSync(path.join(run.dir, name), { force: true });
+  fs.mkdirSync(path.join(run.dir, name, 'kept'), { recursive: true });
+}
+
+/** The names in the run directory that a copy left half done would leave behind. */
+const leftovers = run => fs.readdirSync(run.dir).filter(name => name.endsWith('.tmp'));
+
+test('a script that cannot be copied is a viewer-uncopied warning and leaves the older page as it was; the pages are still drawn', t => {
   const run = olderRun(t, { name: '2026-01-05-blocked' });
-  // A folder holding a file where the script belongs: no file can be renamed over it, on any system.
-  fs.mkdirSync(path.join(run.dir, 'dashboard.js', 'kept'), { recursive: true });
+  const older = read(run, 'dashboard.html');
+  assert.notEqual(older, fs.readFileSync(path.join(ASSETS, 'dashboard.html'), 'utf8'), 'the run holds the older page, its script inside it');
+  block(run, 'dashboard.js');
   const result = verb(['resume-check', `--state=${run.state}`]);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stderr, /^warning: dashboard\.js was not copied \(viewer-uncopied: .+\); the resume check is unaffected$/m);
-  assert.equal(JSON.parse(result.stdout).redrawn, 'Pages drawn again: 1 document page and the dashboard');
-  assert.equal(read(run, 'dashboard.html'), fs.readFileSync(path.join(ASSETS, 'dashboard.html'), 'utf8'));
+  assert.doesNotMatch(result.stderr, /dashboard\.html was not copied/);
+  assert.equal(JSON.parse(result.stdout).redrawn, 'Pages drawn again: 1 document page', 'the line names no dashboard');
+  assert.equal(read(run, 'dashboard.html'), older, 'the page that worked alone is still the one there');
   assert.ok(fs.statSync(path.join(run.dir, 'dashboard.js')).isDirectory(), 'what was there is left as it was');
-  assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.js.tmp')), false, 'no temp file is left behind');
+  assert.deepEqual(leftovers(run), [], 'no temp file is left behind');
+});
+
+test('a page that cannot be copied leaves the script as it was: none where there was none, the older one where there was one', t => {
+  const run = olderRun(t, { name: '2026-01-05-page-blocked' });
+  block(run, 'dashboard.html');
+  let refreshed = refreshViewer(run.dir);
+  assert.deepEqual(refreshed.written, []);
+  assert.deepEqual(refreshed.warnings.map(({ file, code }) => ({ file, code })), [{ file: 'dashboard.html', code: 'viewer-uncopied' }]);
+  assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.js')), false, 'no script is left beside a page that is not its own');
+  assert.deepEqual(leftovers(run), []);
+
+  fs.writeFileSync(path.join(run.dir, 'dashboard.js'), '// an earlier script\n');
+  refreshed = refreshViewer(run.dir);
+  assert.deepEqual(refreshed.written, []);
+  assert.equal(refreshed.warnings.length, 1);
+  assert.equal(read(run, 'dashboard.js'), '// an earlier script\n', 'the script that was there is put back');
+  assert.ok(fs.statSync(path.join(run.dir, 'dashboard.html')).isDirectory());
+  assert.deepEqual(leftovers(run), []);
+
+  // Freed, both land in one go, and a second call writes nothing.
+  fs.rmdirSync(path.join(run.dir, 'dashboard.html', 'kept'));
+  fs.rmdirSync(path.join(run.dir, 'dashboard.html'));
+  assert.deepEqual(refreshViewer(run.dir), { written: ['dashboard.html', 'dashboard.js'], warnings: [] });
+  for (const name of ['dashboard.html', 'dashboard.js']) assert.equal(read(run, name), fs.readFileSync(path.join(ASSETS, name), 'utf8'));
+  assert.deepEqual(refreshViewer(run.dir), { written: [], warnings: [] });
 });
 
 test('with HTML output off the resume check writes nothing in the run and says nothing', t => {
@@ -125,11 +165,16 @@ for (const status of ['completed', 'failed', 'stopped']) {
   });
 }
 
-test('the line has four wordings, and none when nothing was written', () => {
-  assert.equal(redrawnLine(3, true), 'Pages drawn again: 3 document pages and the dashboard');
-  assert.equal(redrawnLine(0, true), 'Pages drawn again: the dashboard');
-  assert.equal(redrawnLine(3, false), 'Pages drawn again: 3 document pages');
-  assert.equal(redrawnLine(1, false), 'Pages drawn again: 1 document page');
-  assert.equal(redrawnLine(1, true), 'Pages drawn again: 1 document page and the dashboard');
-  assert.equal(redrawnLine(0, false), null);
+test('the line names document pages, explainers and the dashboard apart, leaves out a count of none, and is absent when nothing was written', () => {
+  const line = (documents, explainers, dashboard) => redrawnLine({ documents, explainers, dashboard });
+  assert.equal(line(3, 0, true), 'Pages drawn again: 3 document pages and the dashboard');
+  assert.equal(line(0, 0, true), 'Pages drawn again: the dashboard');
+  assert.equal(line(3, 0, false), 'Pages drawn again: 3 document pages');
+  assert.equal(line(1, 0, false), 'Pages drawn again: 1 document page');
+  assert.equal(line(1, 0, true), 'Pages drawn again: 1 document page and the dashboard');
+  assert.equal(line(6, 1, true), 'Pages drawn again: 6 document pages, 1 explainer and the dashboard');
+  assert.equal(line(1, 2, false), 'Pages drawn again: 1 document page and 2 explainers');
+  assert.equal(line(0, 1, true), 'Pages drawn again: 1 explainer and the dashboard');
+  assert.equal(line(0, 2, false), 'Pages drawn again: 2 explainers');
+  assert.equal(line(0, 0, false), null);
 });
