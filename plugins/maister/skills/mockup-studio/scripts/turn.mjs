@@ -209,8 +209,10 @@
  * `--check` holds each picture to its declared width, `CAPTURE.max_height`
  * and `CAPTURE.max_bytes`, and to showing something (one flat colour is
  * `blank`), removes a file that fails, and prints `{ok, call,
- * version, taken, copied, not_pictured: [{slug, width, file, reason}], close,
- * summary}`, the reason one of `NOT_PICTURED_REASONS`, `close` the pictures
+ * version, taken, copied, not_pictured: [{slug, width, file, reason}],
+ * removed: [{slug, width, file, reason}], close,
+ * summary}`, the reason one of `NOT_PICTURED_REASONS`, `removed` each file the
+ * check removed for failing, `close` the pictures
  * lines of the turn's closing words and `summary` the one line a step's
  * summary carries, both sentences built from `PICTURE_LINES`; with `--no-browser-tool` a picture that
  * is not there is `no-browser-tool` rather than `missing`. That switch is the

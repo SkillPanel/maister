@@ -92,7 +92,8 @@ drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB.
 step could not picture is reported with one of seven reasons: `missing`, `not-png`, `wrong-width`,
 `too-tall`, `too-large`, `blank` or `no-browser-tool`. `blank` is a picture that is one colour
 from corner to corner, which a page that never loaded gives: it is removed like any other that
-fails, and is said only of a PNG whose pixels the check can read (eight bits a sample, not
+fails, each file the check removed is listed in its `removed` with the reason and named in its
+`close`, and `blank` is said only of a PNG whose pixels the check can read (eight bits a sample, not
 interlaced), never of a browser's error page, which has marks. The last is the session's word, passed to the check
 as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
 a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and

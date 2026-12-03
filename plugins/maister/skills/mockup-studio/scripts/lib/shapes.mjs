@@ -89,7 +89,10 @@ export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-t
  * carry the check's own words and no reason of their own; `<name>` is a
  * placeholder the check fills. `counted` opens both printed keys. In `close`,
  * `not_pictured` follows when a screen has a reason other than
- * `no-browser-tool`, `<screens>` each `<slug> (<reason>)`, comma-joined, and
+ * `no-browser-tool`, `<screens>` each `<slug> (<reason>)`, comma-joined; then
+ * `removed` when the check removed a file, `<files>` each
+ * `versions/<version>/<file> (<reason>)`, comma-joined, the path from the
+ * mockups folder; and
  * then `no_browser_tool`, or `no_browser_tool_one` for one screen, when any has
  * that reason. `summary` is `counted` when every screen is pictured, else
  * `counted_not_pictured`, which names no screen: `<n>` the screens not
@@ -99,6 +102,7 @@ export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-t
 export const PICTURE_LINES = {
   counted: 'Pictures of <version>: <taken> taken, <copied> copied.',
   not_pictured: 'Not pictured: <screens>.',
+  removed: 'The check removed <files>: a picture that fails it is not kept.',
   no_browser_tool: 'No browser tool in this session: the pictures of <n> screens were not taken.',
   no_browser_tool_one: 'No browser tool in this session: the picture of 1 screen was not taken.',
   counted_not_pictured: 'Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).',
@@ -482,7 +486,11 @@ const PICTURE = { slug: text, width: count, file: text };
  * codes it also answers with, and the keys each call prints.
  *
  * `capture` pictures one published html version, with exactly one of `plan`
- * and `check`. The check's `close` and `summary` are sentences, built from
+ * and `check`. The check's `removed` lists each file it removed, with the
+ * reason: a picture that fails one of the last five reasons of
+ * `NOT_PICTURED_REASONS`, as `not_pictured` spells it. A picture that was
+ * never there, and a directory in a picture's place, are not in it. The
+ * check's `close` and `summary` are sentences, built from
  * `PICTURE_LINES`: the pictures lines of a turn's closing words, and the one
  * line a step's summary carries. In a refusal `<version>` is the id given, or `latest` when none
  * was given and the index names none; `<folder>` the absolute mockups folder;
@@ -531,6 +539,11 @@ export const SCRIPT_VERBS = {
       taken: count,
       copied: count,
       not_pictured: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },
+      },
+      removed: {
         type: 'array',
         required: true,
         items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },

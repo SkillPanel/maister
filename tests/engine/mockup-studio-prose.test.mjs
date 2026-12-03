@@ -382,6 +382,7 @@ test('the closing words carry three lines in order, say the no-browser-tool sent
   const three = close.indexOf('"Last look at the pictures: `<n>` read, nothing to fix."');
   assert.ok(one >= 0 && two > one && three > two, 'the three lines come in order');
   assert.match(close, /"Not pictured: `<slug>` \(`<reason>`\), `<slug>` \(`<reason>`\)\."/);
+  assert.match(close, /when the check removed a file, "The check removed `<path>` \(`<reason>`\): a picture that fails it is not kept\."/);
   assert.match(close, /"No browser tool in this session: the picture of 1 screen was not taken\."/);
   assert.match(close, /"Last look at the pictures: `<slug>`: `<what is wrong>`\. A published version is never changed, so the next turn fixes it\."/);
   assert.match(close, /never go into `notes`, the turn result, the node's values or `turn-result\.json`/);
@@ -508,6 +509,7 @@ test('the skill says a turn ends at the pictures check: at the start of the turn
   assert.ok(close.includes(`"${marked(PICTURE_LINES.no_browser_tool)}"`), 'line 2 is the no-browser-tool sentence');
   assert.ok(close.includes(`"${PICTURE_LINES.no_browser_tool_one}"`), 'and its form for one screen');
   assert.ok(close.includes(`"${PICTURE_LINES.not_pictured.replace('<screens>', '`<slug>` (`<reason>`), `<slug>` (`<reason>`)')}"`), 'the not pictured sentence names each screen with its reason');
+  assert.ok(close.includes(`"${PICTURE_LINES.removed.replace('<files>', '`<path>` (`<reason>`)')}"`), 'the removed sentence names the file with its reason');
   assert.ok(Object.hasOwn(SCRIPT_VERBS.capture.refusals, 'capture-browser-tool-found'), 'the refusal the skill names is one the check declares');
 
   const contract = flat('skills/mockup-studio/references/turn-contract.md');

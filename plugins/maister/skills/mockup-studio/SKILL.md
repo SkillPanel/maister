@@ -344,7 +344,8 @@ does next. A caller's step closes after it, never between the two.
      `begin` printed a null `shell_browser` and the session has no browser tool of its own: with a
      shell browser tool on the machine the check refuses the switch, `capture-browser-tool-found`.
      Its `not_pictured` lines give each screen left without a picture and the
-     reason. A picture that is `missing` while a browser tool is there was not taken: take it and
+     reason, and its `removed` lines each file the check itself removed for failing: a picture
+     gone after the check is in that list, and nothing else took it. A picture that is `missing` while a browser tool is there was not taken: take it and
      check once more, then go on with what the check says.
    - Then read the pictures just taken as the turn's last look: every one in a turn with a few,
      and in a turn with many at least one per distinct `base` among the changed screens.
@@ -363,7 +364,8 @@ turn's closing message, and in node mode or an inline call the text handed back 
 node's values or `turn-result.json`:
 
 1. "Pictures of `<version>`: `<taken>` taken, `<copied>` copied." and, when any, "Not pictured:
-   `<slug>` (`<reason>`), `<slug>` (`<reason>`)."
+   `<slug>` (`<reason>`), `<slug>` (`<reason>`)." and, when the check removed a file, "The check
+   removed `<path>` (`<reason>`): a picture that fails it is not kept."
 2. With no browser tool: "No browser tool in this session: the pictures of `<n>` screens were not
    taken." For one screen: "No browser tool in this session: the picture of 1 screen was not
    taken." The version is published either way and is not marked as degraded.

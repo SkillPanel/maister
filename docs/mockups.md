@@ -156,7 +156,8 @@ turn fixes it.
 
 - **Size.** A desktop drawing is pictured at 1280 wide and a phone drawing at 390, each as a PNG at
   a pixel ratio of 1, at most 6,000 pixels tall and at most 2 MB. A picture that is not a PNG, has
-  another width, is too tall, is too large or is one flat colour is removed.
+  another width, is too tall, is too large or is one flat colour is removed, and the closing
+  message says which file was removed and why.
 - **Not pictured.** A screen can end with no picture, for one of seven reasons: `missing` (no file was
   written), `not-png`, `wrong-width`, `too-tall`, `too-large`, `blank` (the picture is one colour
   from corner to corner, as when the page never loaded) or `no-browser-tool` (the session had
