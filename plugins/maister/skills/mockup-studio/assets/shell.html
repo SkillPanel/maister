@@ -620,7 +620,8 @@ function paneOf(entry, option, step, phone) {
  * `changed` and `new_screens`; the notes line and the behaviour lines;
  * "Changes" naming `existing`, a link to the kept copy when `kept_bases`
  * lists its `base`, "Not from the current screen" when it names no `base`;
- * and about the version, its note and its reuse hints.
+ * and about the version, its note and its reuse hints: null for a version
+ * with neither, which gets no heading.
  */
 function notesFor(entry, slug) {
   const screen = screensOf(entry).find(each => each.slug === slug) || {};
@@ -633,7 +634,9 @@ function notesFor(entry, slug) {
     ? { name: screen.existing, href: screen.base && kept ? 'versions/' + entry.version + '/base/' + screen.base + '.html' : null, notCurrent: !screen.base }
     : null;
   const reuse = drawable(entry) && Array.isArray(entry.manifest.reuse) ? entry.manifest.reuse : [];
-  return { status, notes, behaviour, changes, empty: !notes && !behaviour.length, about: { title: 'About ' + entry.version, note: entry.note || '', reuse } };
+  const note = typeof entry.note === 'string' ? entry.note.trim() : '';
+  const about = note || reuse.length ? { title: 'About ' + entry.version, note, reuse } : null;
+  return { status, notes, behaviour, changes, empty: !notes && !behaviour.length, about };
 }
 
 /**
@@ -1071,7 +1074,7 @@ function drawPanel() {
   slot.innerHTML = '<aside class="panel" aria-label="Notes">' + head + '<div class="panel-b">' + body + '</div></aside>';
 }
 
-/** The panel's order: changed or new, the notes line, "Behaviour", "Changes", then "About <version>" with its note and "Reuse". */
+/** The panel's order: changed or new, the notes line, "Behaviour", "Changes", then "About <version>" with its note and "Reuse" when the version has either. */
 function notesHtml(notes) {
   const parts = [];
   if (notes.status) parts.push('<p><span class="pill info"><i></i>' + esc(notes.status) + '</span></p>');
@@ -1085,10 +1088,12 @@ function notesHtml(notes) {
     parts.push('<div><div class="lab">Changes</div><p>' + name + '</p>' + (notes.changes.notCurrent ? '<p class="dim">Not from the current screen</p>' : '') + '</div>');
   }
   const about = notes.about;
-  parts.push('<details class="fold" open><summary class="lab">' + esc(about.title) + '</summary>'
-    + (about.note ? '<p>' + esc(about.note) + '</p>' : '')
-    + (about.reuse.length ? '<div class="lab reuse">Reuse</div><ul>' + about.reuse.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '')
-    + '</details>');
+  if (about) {
+    parts.push('<details class="fold" open><summary class="lab">' + esc(about.title) + '</summary>'
+      + (about.note ? '<p>' + esc(about.note) + '</p>' : '')
+      + (about.reuse.length ? '<div class="lab reuse">Reuse</div><ul>' + about.reuse.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '')
+      + '</details>');
+  }
   return parts.join('');
 }
 

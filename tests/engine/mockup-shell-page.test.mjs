@@ -357,8 +357,31 @@ test('the notes panel: changed or new, the notes line and behaviour, "Changes" w
   assert.equal(plain.status, 'Changed in v002');
   assert.equal(plain.empty, true, 'no notes line and no behaviour: "No notes for this screen."');
   assert.equal(plain.changes, null);
-  assert.deepEqual(plain.about.reuse, []);
+  assert.deepEqual(plain.about, { title: 'About v002', note: 'First draw', reuse: [] }, 'a note alone');
   assert.equal(notesFor(older(), 'who').status, null);
+});
+
+test('a version with no note and no reuse hints has nothing about it: no heading and no empty block', () => {
+  const { notesFor } = shell();
+  const bare = older();
+  bare.note = '';
+  assert.equal(notesFor(bare, 'list-filter').about, null);
+  bare.note = '  ';
+  assert.equal(notesFor(bare, 'list-filter').about, null, 'a note of spaces is no note');
+  delete bare.note;
+  assert.equal(notesFor(bare, 'list-filter').about, null);
+  bare.manifest.reuse = ['The filter chips from the list'];
+  assert.deepEqual(notesFor(bare, 'list-filter').about, { title: 'About v002', note: '', reuse: ['The filter chips from the list'] },
+    'reuse hints alone keep the heading they sit under');
+
+  // The panel's markup, from the page's own function.
+  const context = vm.createContext({});
+  vm.runInContext([lift('esc'), lift('notesHtml'), 'this.notesHtml = notesHtml;'].join('\n'), context);
+  const markup = about => context.notesHtml({ status: 'Changed in v002', notes: 'The list.', behaviour: [], changes: null, empty: false, about });
+  assert.equal(markup(null), '<p><span class="pill info"><i></i>Changed in v002</span></p><p>The list.</p>');
+  assert.ok(!markup(null).includes('About') && !markup(null).includes('<details'));
+  assert.ok(markup({ title: 'About v002', note: 'First draw', reuse: [] }).endsWith('<details class="fold" open><summary class="lab">About v002</summary><p>First draw</p></details>'));
+  assert.ok(markup({ title: 'About v002', note: '', reuse: ['A hint'] }).endsWith('<summary class="lab">About v002</summary><div class="lab reuse">Reuse</div><ul><li>A hint</li></ul></details>'));
 });
 
 test('a prototype scene: Live frames its working page with scripts on, Still its page; a missing prototype opens the still frame', () => {
