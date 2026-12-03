@@ -204,7 +204,12 @@ test('the check reports a picture that is one flat colour as blank, removes it a
     { slug: 'empty-too', width: 1280, file: 'captures/empty-too-1280.png', reason: 'blank' },
   ]);
   assert.equal(checked.json.taken, 2);
-  assert.deepEqual(checked.json.close, ['Pictures of v001: 2 taken, 0 copied.', 'Not pictured: empty (blank), empty-too (blank).']);
+  assert.deepEqual(checked.json.removed, checked.json.not_pictured, 'each blank file is named as removed, with its reason');
+  assert.deepEqual(checked.json.close, [
+    'Pictures of v001: 2 taken, 0 copied.',
+    'Not pictured: empty (blank), empty-too (blank).',
+    'The check removed versions/v001/captures/empty-1280.png (blank), versions/v001/captures/empty-too-1280.png (blank): a picture that fails it is not kept.',
+  ]);
   assert.equal(checked.json.summary, 'Pictures of v001: 2 taken, 0 copied, 2 not pictured (2 blank).');
   assert.deepEqual(fs.readdirSync(capturesOf(where, 'v001')).sort(), ['kept-1280.png', 'real-1280.png'], 'each blank file is removed');
 
@@ -300,9 +305,17 @@ test('the check removes a picture that fails, names each reason in order, and co
       { slug: 'tall', width: 1280, file: 'captures/tall-1280.png', reason: 'too-tall' },
       { slug: 'heavy', width: 1280, file: 'captures/heavy-1280.png', reason: 'too-large' },
     ],
+    // what the check itself took away: every failing file, never the picture that was not there
+    removed: [
+      { slug: 'text', width: 1280, file: 'captures/text-1280.png', reason: 'not-png' },
+      { slug: 'narrow', width: 1280, file: 'captures/narrow-1280.png', reason: 'wrong-width' },
+      { slug: 'tall', width: 1280, file: 'captures/tall-1280.png', reason: 'too-tall' },
+      { slug: 'heavy', width: 1280, file: 'captures/heavy-1280.png', reason: 'too-large' },
+    ],
     close: [
       'Pictures of v002: 1 taken, 1 copied.',
       'Not pictured: missing (missing), text (not-png), narrow (wrong-width), tall (too-tall), heavy (too-large).',
+      'The check removed versions/v002/captures/text-1280.png (not-png), versions/v002/captures/narrow-1280.png (wrong-width), versions/v002/captures/tall-1280.png (too-tall), versions/v002/captures/heavy-1280.png (too-large): a picture that fails it is not kept.',
     ],
     summary: 'Pictures of v002: 1 taken, 1 copied, 5 not pictured (1 missing, 1 not-png, 1 wrong-width, 1 too-tall, 1 too-large).',
   });
@@ -311,11 +324,13 @@ test('the check removes a picture that fails, names each reason in order, and co
   // a picture of an unchanged screen retaken with other bytes is taken, not copied
   put(picture(where, 'v002', 'kept-1280.png'), png(1280, 501));
   const retaken = turn(where, 'capture', ['--check', '--screens=kept,good']);
-  assert.deepEqual([retaken.json.taken, retaken.json.copied, retaken.json.not_pictured], [2, 0, []]);
+  assert.deepEqual([retaken.json.taken, retaken.json.copied, retaken.json.not_pictured, retaken.json.removed], [2, 0, [], []]);
+  assert.deepEqual(retaken.json.close, ['Pictures of v002: 2 taken, 0 copied.'], 'nothing removed, nothing said of it');
 
   const without = turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=missing,text,good'], noTool(t));
   assert.deepEqual(without.json.not_pictured.map(each => [each.slug, each.reason]), [['missing', 'no-browser-tool'], ['text', 'no-browser-tool']]);
   assert.equal(without.json.taken, 1);
+  assert.deepEqual(without.json.removed, [], 'a picture that is not there was not removed by this check');
 });
 
 test('a check told the session has no browser tool is refused when a shell browser tool is on the machine, and checks nothing', t => {
@@ -380,7 +395,9 @@ test('the check prints the pictures lines itself: the close\'s sentences and one
   put(picture(where, 'v001', 'inbox-1280.png'), png(1280, 800));
   put(picture(where, 'v001', 'settings-1280.png'), png(640, 800));
   assert.deepEqual(lines(['--no-browser-tool'], none), [
-    ['Pictures of v001: 1 taken, 0 copied.', 'Not pictured: settings (wrong-width).', 'No browser tool in this session: the picture of 1 screen was not taken.'],
+    ['Pictures of v001: 1 taken, 0 copied.', 'Not pictured: settings (wrong-width).',
+      'The check removed versions/v001/captures/settings-1280.png (wrong-width): a picture that fails it is not kept.',
+      'No browser tool in this session: the picture of 1 screen was not taken.'],
     'Pictures of v001: 1 taken, 0 copied, 2 not pictured (1 wrong-width, 1 no-browser-tool).',
   ]);
 
@@ -422,6 +439,8 @@ test('a directory where a picture should be is named as not a PNG and left, the 
     { slug: 'text', width: 1280, file: 'captures/text-1280.png', reason: 'not-png' },
   ]);
   assert.deepEqual([checked.json.taken, checked.json.copied], [1, 1]);
+  assert.deepEqual(checked.json.removed, [{ slug: 'text', width: 1280, file: 'captures/text-1280.png', reason: 'not-png' }], 'the directory was left, so it is not named as removed');
+  assert.equal(checked.json.close[2], 'The check removed versions/v002/captures/text-1280.png (not-png): a picture that fails it is not kept.');
   assert.deepEqual(fs.readdirSync(capturesOf(where, 'v002')).sort(), ['folder-1280.png', 'good-1280.png', 'kept-1280.png'], 'the failing file is removed, the directory is left');
   assert.equal(fs.statSync(picture(where, 'v002', 'folder-1280.png')).isDirectory(), true);
 
@@ -499,6 +518,7 @@ test('with no browser tool on the path, both calls answer, write only PNG files 
   const check = turn(where, 'capture', ['--check', '--no-browser-tool'], env);
   assert.equal(check.code, 0, check.stdout + check.stderr);
   assert.deepEqual(check.json.not_pictured, [{ slug: 'settings', width: 1280, file: 'captures/settings-1280.png', reason: 'no-browser-tool' }]);
+  assert.deepEqual(check.json.removed, []);
   assert.equal(check.json.copied, 1);
 
   const after = snapshot(where.task);

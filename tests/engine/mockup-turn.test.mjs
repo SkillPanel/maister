@@ -138,6 +138,31 @@ test('begin reports the shell browser tool the look pass can use, from PATH alon
   }
 });
 
+test('begin takes --record anywhere and asks for it only on a mockup-studio record folder', t => {
+  // Another workflow's task folder, a run's state in it or not: an inline turn, never refused.
+  const where = project(t);
+  fs.writeFileSync(path.join(where.task, 'orchestrator-state.yml'), 'version: 4\n');
+  const inline = turn(where, 'begin');
+  assert.equal(inline.code, 0, inline.stdout + inline.stderr);
+  assert.equal(turn(where, 'begin', [`--record=${path.join(where.task, 'turn-result.json')}`]).json.version, 'v002', 'the flag changes nothing there');
+  assert.equal(turn(where, 'begin', ['--record=turn-result.json']).code, 2, 'a relative --record is a usage error');
+
+  // A folder under tasks/mockup-studio/ that holds no run's state is no record folder.
+  const loose = path.join(where.root, '.maister', 'tasks', 'mockup-studio', '2026-01-02-loose');
+  fs.mkdirSync(loose, { recursive: true });
+  assert.equal(turn({ ...where, task: loose }, 'begin').code, 0);
+
+  // With a run's state it is one: refused with no record, by a relative task path too.
+  fs.writeFileSync(path.join(loose, 'orchestrator-state.yml'), 'version: 4\n');
+  const refused = turn({ ...where, task: '.maister/tasks/mockup-studio/2026-01-02-loose' }, 'begin');
+  assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+  assert.equal(refused.json.code, 'turn-unrecorded');
+  assert.match(refused.json.message, /^\.maister\/tasks\/mockup-studio\/2026-01-02-loose is a mockup-studio record folder, and this call names no run that records the turn \(--record\)/);
+  assert.match(refused.json.message, /Nothing was written\. A turn typed for this folder is a run of its own: start it through the workflow engine, as \/maister:mockup-studio --turn "<note>" --task=\.maister\/tasks\/mockup-studio\/2026-01-02-loose does/);
+  assert.deepEqual(fs.readdirSync(path.join(loose, SUBDIR, 'versions')), ['v001'], 'only the version begun before it was a record folder');
+  assert.equal(turn({ ...where, task: loose }, 'begin', [`--record=${path.join(loose, 'turn-result.json')}`]).json.version, 'v002', 'its own run\'s record');
+});
+
 test('begin allocates one version above the highest, defaults against to latest and refuses what it cannot allocate', async t => {
   const where = project(t);
 

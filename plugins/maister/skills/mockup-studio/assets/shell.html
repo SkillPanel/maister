@@ -437,6 +437,17 @@ function writePlace(place) {
   return '#' + parts.map(encodeURIComponent).join('/');
 }
 
+/**
+ * The side a screen opens at, `row` its row: the Phone side only when it has a
+ * phone version. From a screen that has both sides, the side in view; from the
+ * start view or a screen with one side, the Phone side at phone width, where a
+ * desktop drawing is too small to read, and the Desktop side on a wide window.
+ */
+function openSide(inView, onPhone, row, narrow) {
+  if (!row || !row.phone) return false;
+  return inView && inView.phone ? !!onPhone : !!narrow;
+}
+
 /** How many distinct screens of the list changed or are new: the Changed pill's count. */
 function changedCount(groups) {
   return new Set(navRows(groups).filter(row => row.changed).map(row => row.slug)).size;
@@ -617,31 +628,40 @@ function paneOf(entry, option, step, phone) {
 
 /**
  * The notes panel's content for one screen: "Changed in" or "New in" from
- * `changed` and `new_screens`; the notes line and the behaviour lines;
+ * `changed` and `new_screens`; the notes line, which on the Phone side is the
+ * phone version's own when it has one, and the behaviour lines;
  * "Changes" naming `existing`, a link to the kept copy when `kept_bases`
  * lists its `base`, "Not from the current screen" when it names no `base`;
- * and about the version, its note and its reuse hints.
+ * and about the version, its note and its reuse hints: null for a version
+ * with neither, which gets no heading.
  */
-function notesFor(entry, slug) {
+function notesFor(entry, slug, phone) {
   const screen = screensOf(entry).find(each => each.slug === slug) || {};
+  const narrow = phone ? phoneScreen(entry, slug) : null;
   const fresh = (entry.new_screens || []).includes(slug);
   const status = fresh ? 'New in ' + entry.version : screen.changed === true ? 'Changed in ' + entry.version : null;
   const behaviour = Array.isArray(screen.behaviour) ? screen.behaviour.filter(line => typeof line === 'string' && line) : [];
-  const notes = typeof screen.notes === 'string' ? screen.notes : '';
+  const notes = narrow && typeof narrow.notes === 'string' && narrow.notes ? narrow.notes : typeof screen.notes === 'string' ? screen.notes : '';
   const kept = (entry.kept_bases || []).includes(screen.base);
   const changes = screen.existing
     ? { name: screen.existing, href: screen.base && kept ? 'versions/' + entry.version + '/base/' + screen.base + '.html' : null, notCurrent: !screen.base }
     : null;
   const reuse = drawable(entry) && Array.isArray(entry.manifest.reuse) ? entry.manifest.reuse : [];
-  return { status, notes, behaviour, changes, empty: !notes && !behaviour.length, about: { title: 'About ' + entry.version, note: entry.note || '', reuse } };
+  const note = typeof entry.note === 'string' ? entry.note.trim() : '';
+  const about = note || reuse.length ? { title: 'About ' + entry.version, note, reuse } : null;
+  return { status, notes, behaviour, changes, empty: !notes && !behaviour.length, about };
 }
 
-/** The version picker's rows, newest first: the id, the note in one line, and the count changed or the format. */
+/**
+ * The version picker's rows, newest first: the id, the note in one line, and
+ * the count changed or the format. The count is the list's own, the one the
+ * bar and the Changed pill show for that version.
+ */
 function pickerRows(data, current) {
   const versions = data && Array.isArray(data.versions) ? data.versions.slice().reverse() : [];
   return versions.map(entry => {
     const readable = entry.readable !== false;
-    const tag = !readable ? '' : entry.format === 'html' ? (entry.changed || 0) + ' changed' : formatLabel(entry.format);
+    const tag = !readable ? '' : entry.format === 'html' ? changedCount(buildList(entry)) + ' changed' : formatLabel(entry.format);
     return { version: entry.version, note: readable ? entry.note || '' : 'This version cannot be read.', tag, readable, on: entry.version === current };
   });
 }
@@ -800,8 +820,10 @@ function go(next, replace) {
   }
 }
 
+/** The place a row, a card or a key opens a screen at, on the side `openSide` gives. */
 function placeOf(slug) {
-  return { version: state.place.version, screen: slug, phone: state.place.phone, notes: state.place.notes };
+  const inView = state.place.screen ? findRow(state.list, state.place.screen) : null;
+  return { version: state.place.version, screen: slug, phone: openSide(inView, state.place.phone, findRow(state.list, slug), state.narrow), notes: state.place.notes };
 }
 
 function drawList() {
@@ -1047,7 +1069,7 @@ function paneHtml({ option, pane }) {
     + (option.changed ? DOT : '') + '<span class="w"></span>' + steps + '</div>' + body + '</div>';
 }
 
-/** The notes panel, closed by default: about the screen in view, or in Compare each option's notes line. */
+/** The notes panel, closed by default: about the screen in view, or in Compare each option's notes line; on the Phone side, the phone version's line. */
 function drawPanel() {
   const slot = byId('panel-slot');
   if (!state.place.notes) {
@@ -1058,16 +1080,16 @@ function drawPanel() {
   let body;
   if (state.compare) {
     body = state.compare.offer.options.filter(option => state.compare.on.includes(option.key)).map(option => {
-      const notes = notesFor(state.entry, option.slugs[0]);
+      const notes = notesFor(state.entry, option.slugs[0], state.compare.phone);
       return '<div><h3>' + esc(option.title) + '</h3>' + (notes.notes ? '<p>' + esc(notes.notes) + '</p>' : '<p class="dim">No notes for this screen.</p>') + '</div>';
     }).join('');
   } else {
-    body = notesHtml(notesFor(state.entry, state.place.screen));
+    body = notesHtml(notesFor(state.entry, state.place.screen, state.place.phone));
   }
   slot.innerHTML = '<aside class="panel" aria-label="Notes">' + head + '<div class="panel-b">' + body + '</div></aside>';
 }
 
-/** The panel's order: changed or new, the notes line, "Behaviour", "Changes", then "About <version>" with its note and "Reuse". */
+/** The panel's order: changed or new, the notes line, "Behaviour", "Changes", then "About <version>" with its note and "Reuse" when the version has either. */
 function notesHtml(notes) {
   const parts = [];
   if (notes.status) parts.push('<p><span class="pill info"><i></i>' + esc(notes.status) + '</span></p>');
@@ -1081,10 +1103,12 @@ function notesHtml(notes) {
     parts.push('<div><div class="lab">Changes</div><p>' + name + '</p>' + (notes.changes.notCurrent ? '<p class="dim">Not from the current screen</p>' : '') + '</div>');
   }
   const about = notes.about;
-  parts.push('<details class="fold" open><summary class="lab">' + esc(about.title) + '</summary>'
-    + (about.note ? '<p>' + esc(about.note) + '</p>' : '')
-    + (about.reuse.length ? '<div class="lab reuse">Reuse</div><ul>' + about.reuse.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '')
-    + '</details>');
+  if (about) {
+    parts.push('<details class="fold" open><summary class="lab">' + esc(about.title) + '</summary>'
+      + (about.note ? '<p>' + esc(about.note) + '</p>' : '')
+      + (about.reuse.length ? '<div class="lab reuse">Reuse</div><ul>' + about.reuse.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '')
+      + '</details>');
+  }
   return parts.join('');
 }
 
@@ -1301,14 +1325,14 @@ function drawMenu() {
   menu.style.left = Math.round(Math.max(8, Math.min(left, window.innerWidth - menu.offsetWidth - 8))) + 'px';
 }
 
-/** A version picked: an HTML version at the screen of the same slug or its start view; another format leaves for its document. */
+/** A version picked: an HTML version at the screen of the same slug, on the side in view, or its start view; another format leaves for its document. */
 function pick(version) {
   const target = pickTarget(state.data, version, state.place.screen, state.place.notes);
   if (!target) return;
   state.menu = null;
   drawMenu();
   if (target.document) location.href = target.document;
-  else go(target.place, false);
+  else go(Object.assign({}, target.place, { phone: !!target.place.screen && state.place.phone }), false);
 }
 
 function showKeys(open) {
@@ -1536,6 +1560,8 @@ function start() {
     narrow.addEventListener('change', event => {
       state.narrow = event.matches;
       state.shown = '';
+      // The rows' links say which side a screen opens at, which the width decides.
+      drawList();
       drawBar();
       drawView();
       drawMenu();

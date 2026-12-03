@@ -30,7 +30,7 @@ function constant(name) {
 }
 
 const PURE = ['plural', 'formatLabel', 'latestEntry', 'drawable', 'screensOf', 'phoneScreen', 'buildList', 'navRows', 'findRow',
-  'readPlace', 'writePlace', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'stageLine', 'summaryLine', 'stepRow',
+  'readPlace', 'writePlace', 'openSide', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'stageLine', 'summaryLine', 'stepRow',
   'startBands', 'pageTitle', 'noMatch', 'compareOffer', 'compareStart', 'compareToggle', 'compareTitle', 'compareStep', 'paneOf',
   'notesFor', 'sceneOf', 'sceneCrumb', 'pickerRows', 'pickTarget', 'liveAddress', 'liveAnswer', 'liveVerdict', 'readyVersion',
   'readyText', 'arrivedPictures', 'served'];
@@ -52,7 +52,7 @@ const screen = (slug, title, extra = {}) => ({ slug, title, changed: false, page
 /** A version drawn with areas: two areas, an option of two screens, a paired and an unpaired phone, a scene and a screen in no option. */
 function grouped() {
   return {
-    version: 'v003', created: '2026-12-01T10:00:00Z', note: 'Inbox and empty state', parent: 'v002', format: 'html', changed: 2, readable: true,
+    version: 'v003', created: '2026-12-01T10:00:00Z', note: 'Inbox and empty state', parent: 'v002', format: 'html', readable: true,
     missing_pages: ['empty-checklist'], prototype_missing: false, kept_bases: [], new_screens: ['empty-checklist'],
     manifest: {
       version: 'v003', format: 'html', fidelity: 'sketch',
@@ -82,7 +82,7 @@ function grouped() {
 /** A version drawn before the change: no areas, no `page`, no `captures`. */
 function older() {
   return {
-    version: 'v002', created: '2026-11-20T10:00:00Z', note: 'First draw', parent: null, format: 'html', changed: 1, readable: true,
+    version: 'v002', created: '2026-11-20T10:00:00Z', note: 'First draw', parent: null, format: 'html', readable: true,
     missing_pages: [], prototype_missing: false, kept_bases: [], new_screens: [],
     manifest: {
       version: 'v002', format: 'html', fidelity: 'sketch',
@@ -99,7 +99,7 @@ function older() {
 function data() {
   return { written: '2026-12-01T10:00:00Z', latest: 'v003', versions: [
     older(),
-    { version: 'v001', created: '2026-11-10T10:00:00Z', note: 'Sketch', parent: null, format: 'ascii', changed: 0, readable: true, document: 'versions/v001/ascii-mockups.md' },
+    { version: 'v001', created: '2026-11-10T10:00:00Z', note: 'Sketch', parent: null, format: 'ascii', readable: true, document: 'versions/v001/ascii-mockups.md' },
     grouped(),
   ] };
 }
@@ -357,8 +357,51 @@ test('the notes panel: changed or new, the notes line and behaviour, "Changes" w
   assert.equal(plain.status, 'Changed in v002');
   assert.equal(plain.empty, true, 'no notes line and no behaviour: "No notes for this screen."');
   assert.equal(plain.changes, null);
-  assert.deepEqual(plain.about.reuse, []);
+  assert.deepEqual(plain.about, { title: 'About v002', note: 'First draw', reuse: [] }, 'a note alone');
   assert.equal(notesFor(older(), 'who').status, null);
+});
+
+test('the notes panel on the Phone side: the phone version\'s own notes line when it has one, else the screen\'s', () => {
+  const { notesFor } = shell();
+  const entry = grouped();
+  assert.equal(notesFor(entry, 'inbox-two-panes', true).notes, 'The list on the left.', 'a phone version with no line of its own shows its screen\'s');
+  entry.manifest.screens[1].notes = 'The list alone; a message opens over it.';
+  const phone = notesFor(entry, 'inbox-two-panes', true);
+  assert.equal(phone.notes, 'The list alone; a message opens over it.');
+  assert.equal(phone.status, 'Changed in v003', 'the rest of the panel stays the screen\'s');
+  assert.equal(notesFor(entry, 'inbox-two-panes', false).notes, 'The list on the left.', 'the Desktop side keeps the screen\'s own line');
+  assert.equal(notesFor(entry, 'inbox-two-panes').notes, 'The list on the left.');
+  assert.equal(notesFor(entry, 'inbox-single', true).notes, '', 'a screen with no phone version has no other line');
+  // A line the phone version alone has is a line all the same: the panel is not empty on that side.
+  delete entry.manifest.screens[0].notes;
+  assert.equal(notesFor(entry, 'inbox-two-panes', true).empty, false);
+  assert.equal(notesFor(entry, 'inbox-two-panes', false).empty, true);
+  // The page hands the side over: the screen's switch, and in Compare the panes'.
+  assert.ok(html.includes('notesHtml(notesFor(state.entry, state.place.screen, state.place.phone))'));
+  assert.ok(html.includes('notesFor(state.entry, option.slugs[0], state.compare.phone)'));
+});
+
+test('a version with no note and no reuse hints has nothing about it: no heading and no empty block', () => {
+  const { notesFor } = shell();
+  const bare = older();
+  bare.note = '';
+  assert.equal(notesFor(bare, 'list-filter').about, null);
+  bare.note = '  ';
+  assert.equal(notesFor(bare, 'list-filter').about, null, 'a note of spaces is no note');
+  delete bare.note;
+  assert.equal(notesFor(bare, 'list-filter').about, null);
+  bare.manifest.reuse = ['The filter chips from the list'];
+  assert.deepEqual(notesFor(bare, 'list-filter').about, { title: 'About v002', note: '', reuse: ['The filter chips from the list'] },
+    'reuse hints alone keep the heading they sit under');
+
+  // The panel's markup, from the page's own function.
+  const context = vm.createContext({});
+  vm.runInContext([lift('esc'), lift('notesHtml'), 'this.notesHtml = notesHtml;'].join('\n'), context);
+  const markup = about => context.notesHtml({ status: 'Changed in v002', notes: 'The list.', behaviour: [], changes: null, empty: false, about });
+  assert.equal(markup(null), '<p><span class="pill info"><i></i>Changed in v002</span></p><p>The list.</p>');
+  assert.ok(!markup(null).includes('About') && !markup(null).includes('<details'));
+  assert.ok(markup({ title: 'About v002', note: 'First draw', reuse: [] }).endsWith('<details class="fold" open><summary class="lab">About v002</summary><p>First draw</p></details>'));
+  assert.ok(markup({ title: 'About v002', note: '', reuse: ['A hint'] }).endsWith('<summary class="lab">About v002</summary><div class="lab reuse">Reuse</div><ul><li>A hint</li></ul></details>'));
 });
 
 test('a prototype scene: Live frames its working page with scripts on, Still its page; a missing prototype opens the still frame', () => {
@@ -381,8 +424,8 @@ test('a prototype scene: Live frames its working page with scripts on, Still its
 test('the version picker: newest first, the count or the format, the version in view, the unreadable one; where a pick goes', () => {
   const { pickerRows, pickTarget } = shell();
   const all = data();
-  all.versions.push({ version: 'v004', created: '', note: 'Broken', parent: 'v003', format: 'html', changed: 1, readable: false },
-    { version: 'v005', created: '', note: 'Scope', parent: 'v004', format: 'scope', changed: 0, readable: true, document: 'versions/v005/index.html' });
+  all.versions.push({ version: 'v004', created: '', note: 'Broken', parent: 'v003', format: 'html', readable: false },
+    { version: 'v005', created: '', note: 'Scope', parent: 'v004', format: 'scope', readable: true, document: 'versions/v005/index.html' });
   // The index order is oldest first (here v002, v001, v003, v004, v005); the picker lists it reversed.
   assert.deepEqual(pickerRows(all, 'v003'), [
     { version: 'v005', note: 'Scope', tag: 'Written scope', readable: true, on: false },
@@ -391,6 +434,19 @@ test('the version picker: newest first, the count or the format, the version in 
     { version: 'v001', note: 'Sketch', tag: 'ASCII', readable: true, on: false },
     { version: 'v002', note: 'First draw', tag: '1 changed', readable: true, on: false },
   ]);
+  // One count in both places: the picker's is the list's, the one the bar and the Changed pill show.
+  const { summaryLine, buildList, changedCount } = shell();
+  for (const entry of [grouped(), older()]) {
+    const tag = pickerRows(all, 'v003').find(row => row.version === entry.version).tag;
+    assert.equal(tag, `${changedCount(buildList(entry))} changed`, entry.version);
+    assert.ok(summaryLine(entry, buildList(entry)).endsWith(` · ${tag}`), `${entry.version}: the bar ends with the picker's count`);
+  }
+  // A screen and its phone version are one entry, however many of the two pages changed.
+  const paired = data();
+  paired.versions[0].manifest.screens[2].changed = true;
+  paired.versions[2].manifest.screens[1].changed = true;
+  assert.deepEqual(pickerRows(paired, 'v003').filter(row => row.readable && / changed$/.test(row.tag)).map(row => [row.version, row.tag]),
+    [['v003', '2 changed'], ['v002', '1 changed']], 'a changed phone page adds nothing to its screen\'s count');
   assert.deepEqual(pickTarget(all, 'v002', 'list-filter', true), { place: { version: 'v002', screen: 'list-filter', phone: false, notes: true } });
   assert.deepEqual(pickTarget(all, 'v002', 'inbox-two-panes', false), { place: { version: 'v002', screen: null, phone: false, notes: false } }, 'no screen of that slug: its start view');
   assert.deepEqual(pickTarget(all, 'v001', 'who', false), { document: 'versions/v001/ascii-mockups.md' });
@@ -467,6 +523,49 @@ test('a part of the address the place dropped leaves the address too, with no ne
   assert.deepEqual(renderAt('', data), [], 'a bare address still opens the latest version each time');
   assert.deepEqual(renderAt('#v009', data), [], 'an unknown version');
   assert.deepEqual(renderAt('#v003/nowhere/phone', data), [], 'an unknown screen');
+});
+
+/** The addresses the list's rows open, by slug, built by the page's own `rowLink` for a place and a window width. */
+function rowAddresses(entry, place, narrow) {
+  const { buildList, navRows } = shell();
+  const list = buildList(entry);
+  const context = vm.createContext({ state: { place, list, narrow } });
+  const source = [constant('DOT'), ...['esc', 'navRows', 'findRow', 'writePlace', 'openSide', 'placeOf', 'rowLink'].map(lift),
+    'this.rowLink = rowLink;'].join('\n');
+  vm.runInContext(source, context);
+  return Object.fromEntries(navRows(list).map(row => [row.slug, /href="([^"]*)"/.exec(context.rowLink(row, ''))[1]]));
+}
+
+test('at phone width a screen that has a phone version opens at it; the switch keeps the side it was put on', () => {
+  const { openSide } = shell();
+  const both = { slug: 'inbox-two-panes', phone: 'inbox-two-panes-phone' };
+  const one = { slug: 'inbox-single', phone: null };
+  // From the start view: the width decides.
+  assert.equal(openSide(null, false, both, true), true, 'at phone width, the phone version');
+  assert.equal(openSide(null, false, both, false), false, 'on a wide window, the desktop version, as before');
+  assert.equal(openSide(null, false, one, true), false, 'no phone version, no Phone side');
+  // From a screen with both sides: the side in view, at any width.
+  assert.equal(openSide(both, true, both, false), true);
+  assert.equal(openSide(both, false, both, true), false, 'the desktop side a person switched to is kept');
+  // From a screen with one side, nobody chose a side: the width decides again.
+  assert.equal(openSide(one, false, both, true), true);
+  assert.equal(openSide(one, false, both, false), false);
+  assert.equal(openSide(both, true, one, true), false);
+  assert.equal(openSide(null, false, null, true), false);
+
+  const start = { version: 'v003', screen: null, phone: false, notes: false };
+  const narrow = rowAddresses(grouped(), start, true);
+  assert.equal(narrow['inbox-two-panes'], '#v003/inbox-two-panes/phone', 'the address says the Phone side is shown');
+  assert.equal(narrow['inbox-single'], '#v003/inbox-single');
+  assert.equal(narrow['flow-start'], '#v003/flow-start');
+  const wide = rowAddresses(grouped(), start, false);
+  assert.equal(wide['inbox-two-panes'], '#v003/inbox-two-panes');
+  const switched = rowAddresses(grouped(), { version: 'v003', screen: 'inbox-two-panes', phone: false, notes: true }, true);
+  assert.equal(switched['inbox-two-panes'], '#v003/inbox-two-panes/notes', 'switched to Desktop at phone width: the address and the next move keep it');
+
+  // The width's listener draws the list again, and a version picked keeps the side in view.
+  assert.match(lift('start'), /state\.narrow = event\.matches;[\s\S]*?drawList\(\);/);
+  assert.match(lift('pick'), /go\(Object\.assign\(\{\}, target\.place, \{ phone: !!target\.place\.screen && state\.place\.phone \}\), false\);/);
 });
 
 /** `ask` run once against one answer, with the page's drawing replaced by a record of what was drawn. */

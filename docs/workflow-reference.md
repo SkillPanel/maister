@@ -526,6 +526,7 @@ Started with `/maister:mockup-studio`. Definition: `plugins/maister/skills/workf
 | `brief` | string | no |  |
 | `grounding` | path | no | `.maister/docs/design-context` |
 | `areas` | path | no |  |
+| `context` | path | no |  |
 
 ### Steps and checkpoints
 

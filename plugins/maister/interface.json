@@ -2527,7 +2527,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.22",
+  "interface_version": "2.23",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2683,6 +2683,12 @@
       "brief": {
         "input_type": "string",
         "maps_to": "brief",
+        "required": false,
+        "type": "string|null"
+      },
+      "context": {
+        "input_type": "path",
+        "maps_to": "context",
         "required": false,
         "type": "string|null"
       },
@@ -3250,6 +3256,40 @@
           "ok": {
             "required": true,
             "type": "boolean"
+          },
+          "removed": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "missing",
+                    "not-png",
+                    "wrong-width",
+                    "too-tall",
+                    "too-large",
+                    "blank",
+                    "no-browser-tool"
+                  ]
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
           },
           "summary": {
             "required": true,
