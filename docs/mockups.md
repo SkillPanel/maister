@@ -144,7 +144,9 @@ changes nothing else. The next turn that publishes there writes them too.
 
 After a turn publishes an HTML version, it takes a picture of each screen it changed, copies the
 pictures of the screens it did not change from the version it built on, and reads the new pictures
-as its last look at the result. The pictures sit in the version's `captures/` folder, named
+as its last look at the result. This is part of every turn, whether you run the studio yourself or
+a workflow step draws the screens: the step's summary says how many pictures were taken and copied
+and, for any screen left without one, how many and why, in the words of the turn's own check. The pictures sit in the version's `captures/` folder, named
 `<screen>-<width>.png`; a prototype's scenes are pictured from their still pages. A published
 version is never changed, so a fault the look finds is said in the closing message and the next
 turn fixes it.

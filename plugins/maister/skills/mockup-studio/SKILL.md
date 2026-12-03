@@ -87,6 +87,11 @@ open it by hand or to run again with `--format ascii`.
 
 The steps say what each one does; the references say how.
 
+**A turn that publishes an HTML version ends at `capture --check`, not at `finish`.** `finish`
+publishes the version; the pictures step (step 7) is still the turn's own work, in node mode, in
+an inline call and in a terminal turn alike, whatever the step or the skill that called the turn
+does next. A caller's step closes after it, never between the two.
+
 1. **Resolve** the target root `<task_path>/<output_subdir>`, the format and the fidelity, and
    capture the clock once (`date -u +"%Y-%m-%dT%H:%M:%SZ"`). Check that Node 20 or newer runs; when
    it does not, the turn takes *The no-Node path* below instead of steps 2–6. A written turn goes
@@ -293,12 +298,14 @@ The steps say what each one does; the references say how.
    drawing is not a comparison. Of any other screen built from a reference the notes say, by its
    slug, that it was not compared, and they never say of a set of screens that it was compared
    with its references when only some were.
-6. **Finish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
+6. **Publish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
    with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true,
    `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` when the turn
    uses a pack. It publishes the version, refreshes the flat view, writes the shell and its data,
    `viewer-data.js` and `index.html`, in the folder's root, for every format; a preview writes
-   neither. It then writes the rows and the record, and prints the turn result with a `values` block. A `warnings`
+   neither. It then writes the rows and the record, and prints the turn result with a `values` block.
+   Publishing an HTML version, it also prints `pictures.due`, the pictures the version declares:
+   the turn is not over, and step 7 comes next. A `warnings`
    entry it still prints was not settled at the preview, and the close names its screens: for
    `base-missing`, screens that change an existing screen and name no reference, for which the
    version records `reference-missing`; for `existing-missing`, screens named as a reference of
@@ -321,12 +328,18 @@ The steps say what each one does; the references say how.
    picture still to be taken, with its `width`, `window_height`, `address`, `served` and `file`.
    - With a browser tool, take each listed picture: open the line's `address` alone in a window
      `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to
-     the line's `file`. A tool that refuses `file://` addresses is given the local server's address
+     the line's `file`. Each line is taken at its own size: a phone screen's line is 390 wide, so
+     one window size never serves a whole plan. A `shell_browser` that `begin` printed is a
+     browser tool here as in step 5, whatever the session's tool list shows. The number of lines
+     is no reason to leave any: every listed picture is taken. A tool that refuses `file://` addresses is given the local server's address
      followed by the line's `served` (`references/visual-companion.md`); a tool that reports where
      it saved a file has that file copied to the line's `file`.
-   - Then run `turn.mjs capture --check` with the same flags, with `--no-browser-tool` when the
-     session has none. Its `not_pictured` lines give each screen left without a picture and the
-     reason.
+   - Then run `turn.mjs capture --check` with the same flags, with `--no-browser-tool` only when
+     `begin` printed a null `shell_browser` and the session has no browser tool of its own: with a
+     shell browser tool on the machine the check refuses the switch, `capture-browser-tool-found`.
+     Its `not_pictured` lines give each screen left without a picture and the
+     reason. A picture that is `missing` while a browser tool is there was not taken: take it and
+     check once more, then go on with what the check says.
    - Then read the pictures just taken as the turn's last look: every one in a turn with a few,
      and in a turn with many at least one per distinct `base` among the changed screens.
    - Nothing is fixed here: a published version is never changed. A fault the look finds is said
@@ -348,19 +361,30 @@ node's values or `turn-result.json`:
 2. With no browser tool: "No browser tool in this session: the pictures of `<n>` screens were not
    taken." For one screen: "No browser tool in this session: the picture of 1 screen was not
    taken." The version is published either way and is not marked as degraded.
+
+   **Lines 1 and 2 are the `close` the check printed, copied word for word.** The close gives no
+   other count and no other reason for a missing picture. What the session tried and saw, such
+   as a browser tool that timed out, may follow as a sentence of its own, never in place of the
+   check's reason.
 3. "Last look at the pictures: `<n>` read, nothing to fix." or "Last look at the pictures:
    `<slug>`: `<what is wrong>`. A published version is never changed, so the next turn fixes it."
    followed by the next-turn command the close already ends with.
 
 A refusal from the pictures step never fails the turn: the version is published, and the close
-carries the refusal's message in place of line 1.
+carries the refusal's message in place of line 1. `capture-browser-tool-found` is recovered first,
+as step 7 says: the pictures are taken, and the check is run again without the switch.
 
 ### What a turn returns
 
-The object `finish` prints, minus `ok` and `values`: `version`, `against`, `screens` and `changed`
+The object `finish` prints, minus `ok`, `values`, `warnings` and `pictures`: `version`, `against`, `screens` and `changed`
 (slug lists; for a written version `screens` is empty and `changed` holds the slugs of the sections that carry a mark), `notes`, `degraded` when there is any, `format`, `fidelity`, `gallery` (the version's
 `index.html` relative to `task_path`, null for ASCII), `task_path` and `output_subdir`. A caller
-puts these facts in its own summary. In node mode with `record` set, the `values` block goes to the
+puts these facts in its own summary.
+
+**For an HTML version the turn also returns the pictures line: the `summary` that
+`capture --check` printed**, the pictures as the check counted them and its reasons for any that
+are missing. A caller's summary carries that line as printed and gives no other reason for a missing
+picture; a turn handed back without it has not ended. In node mode with `record` set, the `values` block goes to the
 node unchanged for its completing write.
 
 ### Degradation

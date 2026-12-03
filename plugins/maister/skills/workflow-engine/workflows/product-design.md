@@ -311,6 +311,11 @@ document ("v001 of the sketches, one page per option; open
 analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
 returned is an `open` risk. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
 
 **Re-run.** One more turn against the folder's latest version.
 
@@ -450,6 +455,13 @@ beside `summary` and never on the node's entry under `nodes`: `selected_approach
 `alternatives_count`, `recommended` and `chosen_approach`. Every area is in
 `decision_areas`; a dropped area is a defect to resolve before completing.
 
+A midway draw is a turn like any other, and this step is the one that closes after it.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
+
 Last, say what `direction-approval` is asked for. The direction only records the
 answers when all five of these hold: every `decision_areas` entry has its
 `chosen_approach`; every area's decision is `by: operator`; no risk is `open` or
@@ -558,6 +570,11 @@ manifest.
 analysis/mockups/versions/v003/index.html"), since the gate question cannot carry the
 path. Each `degraded` reason the turn returned is an `open` risk. The node entry adds
 `mockup_references`, the flat pages of the version's screens.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
 
 **Re-run.** One more turn on the latest version, with the note. The earlier versions
 stay in the folder.

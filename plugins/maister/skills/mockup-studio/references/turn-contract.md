@@ -94,8 +94,13 @@ step could not picture is reported with one of six reasons: `missing`, `not-png`
 as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
 a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and
 removes nothing, and the same check without the switch gives a picture still not there as
-`missing`. The pictures are not part of the turn's result, and
-the manifest declares them without saying whether a file is there. No step of another workflow is
+`missing`. The pictures are not part of the result `finish` prints, and
+the manifest declares them without saying whether a file is there. What says them is printed:
+`finish`, publishing an html version, prints `pictures: {due}` beside its result, the pictures the
+version declares, so the publish itself says the turn still owes this step; and the check prints
+`close`, the sentences of the turn's closing words, and `summary`, one counted line that names no
+screen, which a step's summary carries as printed. A turn that published an html version ends at
+the check, wherever it runs. No step of another workflow is
 rewired by this table.
 
 | Reader | Reads | When | Reads today |

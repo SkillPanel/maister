@@ -283,6 +283,12 @@ what a revise would draw instead: the revise of `mockup-approval` is the way to
 change the screens. Record the format and fidelity actually written and the
 turn's notes. The entry carries the components designed, the screen and
 component counts and the index path.
+When the turn published an HTML version, the step closes only after the
+turn's `capture --check` has printed for that version: `summary` carries the
+check's `summary` line as printed, and when that line counts a screen as not
+pictured, one `followup` risk repeats it and names
+`/maister:mockup-studio --capture` as the way to take the pictures. No other
+reason is given for a missing picture.
 
 **Re-run.** One more turn, with the gate's revise note as its note, against the
 latest version. The earlier versions stay in the folder; the index rows come
