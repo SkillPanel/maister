@@ -17,11 +17,13 @@
  * wave that did not dispatch it.
  *
  * The order, and why a partial failure repairs itself. `groupDone` marks the
- * plan, syncs the plan's HTML companion, appends the work-log entry, then
- * re-projects the run's displays. Each step is idempotent on its own: marking
- * sets marks rather than flipping them, the sync is a projection, an entry
- * already in the log after its wave's start is not appended again, and the
- * re-projection is the empty state write the executor used to send. So a call
+ * plan, appends the work-log entry, draws the plan's page again, then
+ * re-projects the run's displays through the empty state write, which draws
+ * every page of the run again. Each step is idempotent on its own: marking
+ * sets marks rather than flipping them, a page is written only when its text
+ * changed, an entry already in the log after its wave's start is not appended
+ * again, and the re-projection is the empty state write the executor used to
+ * send. So a call
  * that stops part-way leaves files the same call finishes when it is run again,
  * and the refusal says so. The plan and the log are each written whole through
  * a temp twin and a rename, so neither is ever left half-written.
@@ -80,8 +82,8 @@ const STRAY_HEADING = /^#{1,2}\s/;
 const OPEN_BOX = /^([ \t]*-\s)\[ \]/gm;
 
 /**
- * Record groups the orchestrator accepted: tick their steps, sync the
- * companion, log one entry per group under its wave, re-project.
+ * Record groups the orchestrator accepted: tick their steps, log one entry per
+ * group under its wave, draw the plan's page again, re-project.
  *
  * `groups` are group ids as `--groups` wrote them; `entry` is the entry file's text.
  * Returns `{ok, groups: [{group, wave, marked, logged, standards}], sync,
@@ -136,7 +138,6 @@ export function groupDone({ plan, groups: given, entry }) {
   }
 
   const warnings = [];
-  const sync = syncCompanion(plan, warnings);
 
   // Then the log: one entry per group not already logged under its wave.
   let appended = logText.replace(/\s*$/, '\n');
@@ -144,10 +145,7 @@ export function groupDone({ plan, groups: given, entry }) {
   for (const group of groups) {
     const { wave } = waves.get(group);
     const logged = !alreadyLogged(logText, group, waves.get(group));
-    if (logged) {
-      const missed = sync.missing_groups?.includes(group) ? `\n\nHTML plan sync missed markers for Group ${group}.` : '';
-      appended += `\n## ${stamp()} - Group ${group} Complete (wave ${wave})\n\n${bodies.of.get(group)}${missed}\n`;
-    }
+    if (logged) appended += `\n## ${stamp()} - Group ${group} Complete (wave ${wave})\n\n${bodies.of.get(group)}\n`;
     outcome.push({ group: groupValue(group), wave, marked: counts.get(group), logged });
   }
   if (outcome.some(each => each.logged)) {
@@ -158,6 +156,10 @@ export function groupDone({ plan, groups: given, entry }) {
         + 'Run the same call again: the marks are kept as they are and the entry is appended once.');
     }
   }
+
+  // Then the plan's page, drawn again after the log, so the page a reader sees
+  // after the call holds the group's return.
+  const sync = syncCompanion(plan, warnings);
 
   // Then the standards each group's report names, in a run: the state write
   // below is the one that records them.
@@ -390,7 +392,7 @@ function replaceFile(file, text) {
   }
 }
 
-/** `sync-plan` over the whole plan; a failure is a warning, never a refusal. */
+/** `sync-plan` over the whole plan, the plan's page drawn again; a failure is a warning, never a refusal. */
 function syncCompanion(plan, warnings) {
   let sync;
   try {
@@ -399,9 +401,7 @@ function syncCompanion(plan, warnings) {
     sync = { ok: false, errors: [{ message: err.message }] };
   }
   if (!sync.ok) {
-    warnings.push(`plan-sync-failed: ${(sync.errors ?? []).map(error => error.message).join('; ')}; run sync-plan once the companion can be written`);
-  } else if (sync.missing_groups.length) {
-    warnings.push(`plan-sync-missed: the plan companion has no marker for Group ${sync.missing_groups.join(', ')}`);
+    warnings.push(`plan-sync-failed: ${(sync.errors ?? []).map(error => error.message).join('; ')}; run sync-plan once the page can be written`);
   }
   return sync;
 }

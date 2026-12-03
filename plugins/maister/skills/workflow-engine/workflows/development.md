@@ -543,8 +543,8 @@ returns. A summary whose `stopped` is set is a stop: record it as one.
 
 **After the skill returns**, run the engine's `sync-plan` verb once,
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs sync-plan --plan=<task path>/implementation/implementation-plan.md`
-— idempotent, a no-op without a companion, and it catches a wave whose sync
-was missed. Then record what landed:
+— idempotent: it draws the plan's page again from the plan, so the page shows
+every group's checkboxes as they stand. Then record what landed:
 the groups completed, the files changed and the incremental test results.
 
 **Summary.** The `headline` gives what landed and how the tests stand ("All
@@ -627,8 +627,8 @@ the same rule, recorded as `user_docs_enabled`.
 
 ## `verification`
 
-**Does.** Pass no style guide path: as a skill it resolves the guide itself and
-gates its own companion on the HTML output option.
+**Does.** Pass no style guide path: the verification report's page is drawn by
+the engine from its markdown.
 
 **The loop runs in the verifier's hand-off**: with `work_log: true`, it hands
 the cycles and the fix passes (`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints them) to the
@@ -637,7 +637,7 @@ here otherwise. Either way this node asks only the decisions the loop hands
 back, as below. What this node adds: **each fix is also logged in the work
 log.**
 
-> **GATE CHECK**: the canonical report and its companion must carry the *final*
+> **GATE CHECK**: the canonical report must carry the *final*
 > post-fix verdict before this node completes. A report still showing the
 > pre-fix state after fixes landed is a stale artifact. Recompile it rather than
 > leaving a side file to carry the truth.
@@ -751,9 +751,9 @@ corrupts both sessions.
 
 Read the verifier's structured result, never its prose: `verdict` is the
 verdict the summary reports; `status: failed`, with `verdict: null`, means the
-verification could not run, which is a finding (the budget below). Its
-`companion` is the page's own status: a `failed` one, or a `companion-missing:` line, is
-recovered as the engine's `references/writing-state.md` § *A missing or stale companion* says.
+verification could not run, which is a finding (the budget below). The engine
+draws its reports' pages; a `companion-missing:` line is recovered as the engine's
+`references/writing-state.md` § *A missing page* says.
 
 **Summary.** The `headline` gives the verdict and the scenario counts ("Browser
 checks pass: 9 of 10 scenarios, one failing on the empty board"). In `summary`,

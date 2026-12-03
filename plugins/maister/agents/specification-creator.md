@@ -53,7 +53,6 @@ The Task prompt MUST include:
 | `task_description` | User input | What needs to be built |
 | `requirements_path` | Orchestrator | Path to `analysis/requirements.md` |
 | `project_context_paths` | Orchestrator | Paths to INDEX.md and all project docs discovered from INDEX.md |
-| `html` | the `run-context` block pasted in the prompt | `html: <absolute path>`: write the companion(s) following that style guide. `html: off`: this run or this node owes none |
 
 **Accumulated Context** (Pattern 7):
 - `risk_level`: low/medium/high
@@ -181,16 +180,6 @@ Create `implementation/spec.md` using this template:
 - Reference specific file paths for reusable components
 - TL;DR is hard-capped at 5 lines; it states conclusions, not process
 
-### Phase 3.5: HTML Companion Report
-
-After writing spec.md, write `implementation/spec.html` — the user-facing companion (same content, visual structure):
-
-Your companion follows the `html:` line of the run context in your prompt. With a path, read that guide and write `implementation/spec.html`. With `off`, write only the markdown and return `companion: disabled`. With no `html:` line at all, write the markdown, return `companion: not-requested` and add a warning saying the run context was missing from the prompt — never read the absence as off. A companion that fails never fails the markdown: keep the md and return `companion: failed` with the reason in warnings. `html_path` is null unless the companion is written.
-
-1. **Follow the style guide**: self-contained single file, standard CSS block, no external resources, relative links only.
-2. **Lead with** the TL;DR block and scope in/out side-by-side; then requirements table (id, requirement, priority), user-story cards and assumptions, each marked confirmed or drafted, reusable-vs-new components table, visual-design references (link mockup files relatively when design-context exists), collapsed `<details>` for technical depth. Link to `spec.md` in the header.
-3. **Same content as the md** — restructure and visualize, never add findings or requirements absent from spec.md.
-
 ### Phase 4: Coverage
 
 Before returning, make sure every answer in requirements.md is reflected in the spec, every story id in its User stories section is in User Stories under that id and served by at least one core requirement, every numbered functional requirement in requirements.md is covered in spec.md under its number, and — when `analysis/design-context/INDEX.md` exists — every screen/component in it is referenced by ID with the binding-inputs sentence. Fix gaps in spec.md directly. A story or requirement the spec cannot cover goes into `warnings` with its id and the reason, never silently.
@@ -208,7 +197,6 @@ specification instead of writing a new one. Each fix names its finding and the c
 - A fix that turns out not to be one clear change — it would alter scope or behaviour, or
   contradict an answer recorded in `requirements.md` — is not applied; return it as not applied
   with the reason.
-- Regenerate the HTML companion when the run context's `html:` line is a path, so it matches the amended spec.
 - Return, per fix, whether it was applied and whether it changed a requirement (added, removed
   or reworded what the change must do, as opposed to a test case, a limit or wording that
   states an existing requirement more precisely).
@@ -251,7 +239,6 @@ Adapt specification depth and focus based on `task_characteristics` from the gap
 | File | Content |
 |------|---------|
 | `implementation/spec.md` | Complete specification document |
-| `implementation/spec.html` | Operator-facing HTML companion, when `html:` is a path |
 
 ### Structured Result (returned to orchestrator)
 
@@ -259,8 +246,6 @@ Adapt specification depth and focus based on `task_characteristics` from the gap
 status: "success" | "partial" | "failed"
 headline: "[...]"   # one sentence, at most 220 characters: what the spec commits to building; the node summary's headline
 spec_path: "implementation/spec.md"
-companion: "written" | "disabled" | "failed" | "not-requested"
-html_path: "implementation/spec.html"  # null unless companion is written
 
 summary:
   goal: "[1-sentence goal]"

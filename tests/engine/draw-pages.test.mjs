@@ -30,8 +30,10 @@ function pagesRun(t, { html = true, config = null } = {}) {
   const { patch } = freezePatch({ definition: DEFINITION, task: { title: 'Pages sample' }, orchestrator: { options: { html_output: html } } });
   const frozen = verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
   assert.equal(frozen.code, 0, frozen.stderr);
-  fs.cpSync(path.join(PAGES, 'run'), run.dir, { recursive: true });
+  // The brief completed before its documents are copied in: a state write
+  // draws every page whose markdown is on disk, and these tests are the verb's.
   write(run, { nodes: { brief: { status: 'completed' } } });
+  fs.cpSync(path.join(PAGES, 'run'), run.dir, { recursive: true });
   return run;
 }
 

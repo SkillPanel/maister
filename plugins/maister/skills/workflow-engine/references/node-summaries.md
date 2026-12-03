@@ -19,8 +19,8 @@ node_summaries:
     fixes_applied: []    # [{finding, change}] — what the phase fixed without asking
     risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    artifacts: []        # [{path, label, html}] — paths relative to task root; html is the optional companion
-                         #   page (references/writing-state.md § A missing or stale companion), null when absent
+    artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
+                         #   draws (references/writing-state.md § A missing page), null when absent
 ```
 
 `decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`.

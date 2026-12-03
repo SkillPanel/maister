@@ -207,6 +207,17 @@
   {
     "plan": "# Implementation Plan\n\n### Task Group 1: Parser\n**Dependencies:** None\n\n- [x] 1.0 Complete the parser layer\n  - [x] 1.1 Write the parser tests\n  - [x] 1.2 Implement the parser\n\n### Task Group 2: Writer\n**Dependencies:** 1\n\n- [x] 2.0 Complete the writer layer\n  - [x] 2.1 Write the writer tests\n  - [~] 2.2 SKIPPED: no fixture for the Windows path yet\n  - [x] 2.3 Implement the writer\n\n### Task Group 10: Documentation\n\n- [ ] 10.1 Document the parser\n- [x] 10.2 Document the writer\n\n### Acceptance Criteria\n\n- [ ] Not a step: a section that closes Task Group 10\n",
     "log": "# Work Log\n\n## <stamp> - Implementation Started\n\n**Total Steps**: 8\n\n## <stamp> - Wave 1 Started: Group 1\n\n## <stamp> - Group 1 Complete (wave 1)\n\n**Steps**: 1.1 through 1.2 completed\n\n## <stamp> - Wave 2 Started: Groups 2, 10\n\n## <stamp> - Group 2 Complete (wave 2)\n\nWriter done.\n\n## <stamp> - Group 10 Complete (wave 2)\n\nDocs done.\n\n## <stamp> - Group 10 Reverted (wave 2): docs build broke\n\n## <stamp> - Wave 3 Started: Groups 10 and 99 (retry)\n",
-    "html": "<html><body>\n<section data-group=\"1\" class=\"group done\"><ul>\n<li data-step=\"1.1\" class=\"step done\">a</li><li data-step=\"1.2\" class=\"step done\">b</li></ul></section>\n<section data-group=\"2\" class=\"group done card\"><ul>\n<li data-step=\"2.1\" class=\"step done\">a</li><li data-step=\"2.2\" class=\"done step\">b</li><li data-step=\"2.3\" class=\"step done\">c</li></ul></section>\n<section class=\"group todo\" data-group=\"10\"><ul>\n<li data-step=\"10.1\" class=\"step todo\">a</li><li data-step=\"10.2\" class=\"step done\">b</li></ul></section>\n</body></html>\n"
+    "marks": [
+      "done 1.0 Complete the parser layer ",
+      "done 1.1 Write the parser tests",
+      "done 1.2 Implement the parser",
+      "done 2.0 Complete the writer layer ",
+      "done 2.1 Write the writer tests",
+      "struck 2.2 SKIPPED: no fixture for the Windows path yet",
+      "done 2.3 Implement the writer",
+      "open 10.1 Document the parser",
+      "done 10.2 Document the writer",
+      "open Not a step: a section that closes Task Group 10"
+    ]
   }
 ]

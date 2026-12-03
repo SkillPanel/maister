@@ -39,28 +39,25 @@ test('the style guide holds the explainer page and heading anchors sections', ()
   assert.match(anchors, /`a--b`/);
 });
 
-test('hard rule 2 is unchanged and the explainer rule follows it', () => {
+test('the hard rules are the explainer\'s own: its sources rule second, and no rule for a page drawn from markdown', () => {
   const rules = section(read(GUIDE), 'Hard Rules');
   assert.ok(rules.includes(
-    '2. **Same content as the markdown** — the companion restructures and visualizes; it never contains findings, decisions, or requirements absent from the md.\n'
-    + '3. **An explainer never says what its sources do not** — every figure is one a source states, and every section links to the source section holding its evidence.\n'
-    + '4. **Relative links only**'));
-  assert.match(rules, /\n6\. \*\*Open with the summary\*\*/);
+    '2. **An explainer never says what its sources do not** — every figure is one a source states, and every section links to the source section holding its evidence.\n'
+    + '3. **Relative links only**'));
+  assert.doesNotMatch(rules, /Same content as the markdown|Open with the summary/);
 });
 
-test('the navigation section links an explainer only when its file is on disk', () => {
+test('the navigation section links only pages on disk, the explainer itself as plain text', () => {
   const nav = section(read(GUIDE), 'Cross-Report Navigation (required)');
-  assert.match(nav, /An explainer is linked only when its file is on disk/);
-  assert.match(nav, /never covers an explainer/);
-  assert.ok(nav.includes('`← Dashboard · Explainer · Report · Exploration · Design · Decision Log · md twin ↗`'));
+  assert.match(nav, /link only pages that exist on disk/);
+  assert.match(nav, /<span class="here">Explainer<\/span>/);
   assert.match(nav, /`report md ↗`/);
 });
 
-test('the two named writers and the framework table carry the new items', () => {
+test('the synthesizer writes no page, the page writer agent draws one, and the framework table carries the check script', () => {
   const synth = read('agents/research-synthesizer.md');
-  assert.match(synth, /Heading ids.*`##` and `###` heading.*GitHub-style slug/);
-  assert.match(synth, /only when `outputs\/research-explainer\.html` is on disk as the page is written/);
-  assert.match(read('agents/html-companion-writer.md'), /`##` and `###` heading of the md an element whose `id` is its GitHub-style slug/);
+  assert.doesNotMatch(synth, /research-report\.html|Heading ids/);
+  assert.match(read('agents/html-companion-writer.md'), /draw-pages --file=<md_path>/);
   assert.match(read('skills/orchestrator-framework/SKILL.md'), /\| `scripts\/check-explainer\.mjs` \|/);
 });
 

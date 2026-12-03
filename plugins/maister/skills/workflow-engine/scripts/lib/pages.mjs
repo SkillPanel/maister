@@ -72,17 +72,40 @@ export function drawRunPages({ state = null, doc, runDir, only = null }) {
   void state;
   const owed = runPages(doc, runDir);
   if (owed === null) return { off: true, pages: [] };
-  const documents = new Set(owed.map(page => fromRun(runDir, page.md)));
-  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
-  const { titles } = displayOfRun(doc, runDir);
-  const task = isPlainObject(doc.task) ? doc.task : {};
+  const facts = runFacts(doc, runDir, owed);
   const pages = [];
   for (const entry of owed) {
     if (only !== null && entry.md !== path.resolve(only)) continue;
     if (!isFile(entry.md)) continue;
+    const run = facts(entry);
+    pages.push(drawOne({ md: entry.md, html: entry.html, document: run.document, page: run.page, run }));
+  }
+  return { off: false, pages };
+}
+
+/**
+ * The page the run owes for the document at `file`, an absolute path, as
+ * `{md, html, run}` — the two files absolute, `run` the facts its page is
+ * drawn with — or null when the run draws no page for it: its HTML output is
+ * off, or no step declares one. The plan sync draws the plan's page by it.
+ */
+export function owedPageOf({ doc, runDir, file }) {
+  const owed = runPages(doc, runDir);
+  if (owed === null) return null;
+  const entry = owed.find(page => page.md === path.resolve(file));
+  return entry === undefined ? null : { md: entry.md, html: entry.html, run: runFacts(doc, runDir, owed)(entry) };
+}
+
+/** A function from one owed page to the run's facts its page is drawn with. */
+function runFacts(doc, runDir, owed) {
+  const documents = new Set(owed.map(page => fromRun(runDir, page.md)));
+  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  const { titles } = displayOfRun(doc, runDir);
+  const task = isPlainObject(doc.task) ? doc.task : {};
+  return entry => {
     const node = isPlainObject(nodes[entry.node]) ? nodes[entry.node] : {};
     const page = fromRun(runDir, entry.html);
-    const run = {
+    return {
       title: typeof task.title === 'string' ? task.title : '',
       phase: { title: titleOf(titles, entry.node), completed: node.status === 'completed' && typeof node.completed === 'string' ? node.completed : null },
       document: fromRun(runDir, entry.md),
@@ -90,9 +113,7 @@ export function drawRunPages({ state = null, doc, runDir, only = null }) {
       root: path.posix.relative(path.posix.dirname(page), '.') || '.',
       pages: documents,
     };
-    pages.push(drawOne({ md: entry.md, html: entry.html, document: run.document, page, run }));
-  }
-  return { off: false, pages };
+  };
 }
 
 /** One page drawn and written when its text changed: `{document, page, status, reason, departures}`. */

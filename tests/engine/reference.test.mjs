@@ -153,7 +153,7 @@ const POINTERS = [
   'references/writing-state.md § When a write is refused § gate-request-invalid',
   'references/verbs.md § Refusals § move-base-no-base',
   'references/writing-state.md § When `run-complete` refuses',
-  'references/writing-state.md § A missing or stale companion',
+  'references/writing-state.md § A missing page',
   'skills/orchestrator-framework/references/standards-compliance-checklist.md § Where the standards come from',
   'skills/orchestrator-framework/references/standards-compliance-checklist.md § Writing the checklist',
   'skills/orchestrator-framework/references/standards-compliance-checklist.md § When there are no standards',

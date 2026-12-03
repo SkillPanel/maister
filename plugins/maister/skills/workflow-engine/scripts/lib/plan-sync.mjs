@@ -1,50 +1,51 @@
 /**
- * The plan companion's progress markers, set from the markdown plan.
+ * The plan's page drawn again from the markdown plan.
  *
- * `implementation-plan.html` is the one HTML companion whose content changes
- * after it is written: the planner renders every task group and step with a
- * `todo` marker (`<section data-group="2" class="group todo">`,
- * `<li data-step="2.3" class="step todo">`) and the markers must follow the
- * checkboxes in `implementation-plan.md` as the executor ticks them. That used
- * to be a `sed -i ''` the model ran per group — BSD syntax that fails on GNU
- * sed, on Windows there is no sed at all, and the prose asked the model to
- * detect the platform on every wave. This module is the same edit as a
- * projection: read the plan, set every marker it names to what the plan says.
+ * `implementation-plan.html` is the one page whose content changes while its
+ * step's work goes on: the plan's checkboxes are ticked as each group returns,
+ * and the page shows them. The engine draws every page of a run at each state
+ * write, the plan's among them, so a wave start and a group return draw it
+ * through the write they end in. This verb draws the plan's page by itself,
+ * outside a write: the same page, by the same draw, written only when its
+ * text changed, so running it twice is the same as running it once.
  *
- * **A projection, not a flip.** Each marker is *set* to the plan's state rather
- * than moved from `todo` to `done`, so a group the executor reverts (its
- * checkboxes cleared) reads as outstanding again, and running the sync twice is
- * the same as running it once. The file is written only when a byte changes.
+ * **Which page.** In a run (the state file one level above `implementation/`),
+ * the page the run owes for the plan, drawn with the run's facts; none when
+ * the run's HTML output is off (`html-output-off`), or when the run declares
+ * no page for the plan or has ended (`no-companion`), since a finished run is
+ * never written to. With no run around the plan, the page beside it is drawn
+ * again from the markdown alone when it is there, and nothing is written when
+ * it is not (`no-companion`).
  *
- * **Exact anchoring.** A marker is found by its full quoted attribute value, so
- * group `1` never matches `data-group="11"` and step `1.1` never matches
- * `data-step="1.10"`. Other classes beside the marker are kept as they are.
- *
- * **Never a blocker.** No companion, or a run whose `html_output` is off, is a
- * no-op that says so. A plan id with no marker in the companion is reported,
- * not refused — an older or partly generated companion is a warning for the
- * caller to log, never a reason to stop a wave. A group's own `<id>.0` checkbox
- * is the one exception: the companion marks the group with `data-group="<id>"`,
- * so an `<id>.0` with no step marker of its own is not missing.
+ * **Never a blocker.** A skipped draw is a success that names its reason. The
+ * result keeps the keys it always had: `missing_groups` and `missing_steps`
+ * are always empty, since a drawn page holds every group and step.
  *
  * Group ids follow `group-id.mjs`: `3`, `2b.1`, `M.1`. A plan whose headings
- * name one group twice is refused rather than synced half one way.
+ * name one group twice is refused rather than drawn half one way.
  *
  * Refusal codes: `plan-unreadable`, `plan-duplicate-group`,
- * `companion-unreadable`, `companion-unwritable`.
+ * `companion-unreadable` (the page on disk cannot be read for the comparison),
+ * `companion-unwritable` (the page cannot be written, its temp file already
+ * there included).
  *
  * Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { commit } from '../../../../lib/canonical.mjs';
 // The group rule is the dashboard's: a `### Task Group <id>:` section is done when
 // it holds a checkbox and none of them is the empty one.
 import { CHECKBOX, SECTION_HEADING } from './dashboard.mjs';
 import { GROUP_HEADING, duplicateGroups, duplicateMessage, groupAlternation } from './group-id.mjs';
 import { isPlainObject, parse as parseState } from './state-read.mjs';
+import { htmlOutput } from './state.mjs';
+import { owedPageOf } from './pages.mjs';
+import { drawPage } from './page.mjs';
+import { RUN_ENDED } from './resume-check.mjs';
 
-/** The companion's name beside the plan — the planner's fixed artifact name. */
+/** The page's name beside the plan, when no run says where it is. */
 const COMPANION = 'implementation-plan.html';
 
 /** The state file one level above `implementation/`, when the plan belongs to a run. */
@@ -56,11 +57,8 @@ const STATE_FILE = 'orchestrator-state.yml';
  */
 const STEP = group => new RegExp(`${CHECKBOX.source}\\s*(${group}\\.\\d+)\\b`, 'gm');
 
-/** A group's own checkbox, `<id>.0`, which the planner writes above the group's steps. */
-const GROUP_CHECKBOX = group => new RegExp(`^${group}\\.0$`);
-
 /**
- * Set every marker in the plan's companion to the plan's checkbox state.
+ * Draw the plan's page again from the plan.
  *
  * Returns `{ok, companion, skipped?, written, groups_done, groups_todo,
  * missing_groups, missing_steps, errors}`.
@@ -72,56 +70,49 @@ export function syncPlan({ plan }) {
   } catch (err) {
     return refuse('plan-unreadable', `${plan} cannot be read: ${err.message}`);
   }
-
-  const companion = path.join(path.dirname(plan), COMPANION);
-  if (htmlOutputOff(path.join(path.dirname(plan), '..', STATE_FILE))) {
-    return noop(companion, 'html-output-off');
-  }
-  if (!fs.existsSync(companion)) return noop(companion, 'no-companion');
-
-  let html;
-  try {
-    html = fs.readFileSync(companion, 'utf8');
-  } catch (err) {
-    return refuse('companion-unreadable', `${companion} cannot be read: ${err.message}`);
-  }
-
-  const { groups, steps, duplicates, group } = readPlan(planText);
+  const { groups, duplicates } = readPlan(planText);
   if (duplicates.length) return refuse('plan-duplicate-group', duplicateMessage(plan, duplicates));
-  let next = html;
-  const missingGroups = [];
-  const missingSteps = [];
-  for (const [id, done] of groups) {
-    const set = setMarker(next, 'group', id, done);
-    if (set === null) missingGroups.push(id);
-    else next = set;
-  }
-  for (const [id, done] of steps) {
-    const set = setMarker(next, 'step', id, done);
-    if (set !== null) next = set;
-    else if (!GROUP_CHECKBOX(group).test(id)) missingSteps.push(id);
+
+  const beside = path.join(path.dirname(plan), COMPANION);
+  const run = runOf(path.join(path.dirname(plan), '..', STATE_FILE));
+  let target;
+  let draw;
+  if (run !== null) {
+    if (!htmlOutput(run.doc)) return noop(beside, 'html-output-off');
+    const owed = RUN_ENDED.has(run.doc.task?.status) ? null : owedPageOf({ doc: run.doc, runDir: run.runDir, file: plan });
+    if (owed === null) return noop(beside, 'no-companion');
+    target = owed.html;
+    draw = () => drawPage({ file: plan, markdown: fs.readFileSync(plan, 'utf8'), run: owed.run });
+  } else {
+    if (!fs.existsSync(beside)) return noop(beside, 'no-companion');
+    target = beside;
+    draw = () => drawPage({ file: plan, markdown: fs.readFileSync(plan, 'utf8'), run: null });
   }
 
-  const written = next !== html;
+  let current = null;
+  try {
+    current = fs.readFileSync(target, 'utf8');
+  } catch (err) {
+    if (err.code !== 'ENOENT') return refuse('companion-unreadable', `${target} cannot be read: ${err.message}`);
+  }
+  const text = draw();
+  const written = text !== current;
   if (written) {
-    const tmp = `${companion}.tmp`;
     try {
-      fs.writeFileSync(tmp, next, 'utf8');
-      fs.renameSync(tmp, companion);
+      commit({ target, text, tmp: `${target}.tmp`, codes: { unwritable: 'companion-unwritable', tempExists: 'companion-unwritable' } });
     } catch (err) {
-      fs.rmSync(tmp, { force: true });
-      return refuse('companion-unwritable', `${companion} could not be written: ${err.message}`);
+      return refuse('companion-unwritable', `${target} could not be written: ${err.message}`);
     }
   }
 
   return {
     ok: true,
-    companion,
+    companion: target,
     written,
     groups_done: [...groups].filter(([, done]) => done).map(([id]) => id),
     groups_todo: [...groups].filter(([, done]) => !done).map(([id]) => id),
-    missing_groups: missingGroups,
-    missing_steps: missingSteps,
+    missing_groups: [],
+    missing_steps: [],
     errors: [],
   };
 }
@@ -152,48 +143,19 @@ export function readPlan(text) {
 }
 
 /**
- * The companion with one marker set, or `null` when the marker is not there.
- *
- * A marker is the tag that carries the id's attribute: its `class` list holds
- * `todo` or `done`, which is the one token set. The list may carry other
- * classes in any order, and the attribute may stand on either side of it — a
- * planner that styled its groups `class="group todo card"` left every group
- * unmatched while the steps synced. The id is escaped and closed by its quote,
- * which is what keeps `1` from matching `11`. Every occurrence is set, so a
- * companion that repeats a marker cannot be left half-synced.
+ * The run the plan belongs to: `{doc, runDir}` for a state file the engine
+ * froze, or null — no state file (a standalone executor run), one this reader
+ * cannot parse, or one carrying no workflow block.
  */
-function setMarker(html, kind, id, done) {
-  const attribute = kind === 'group' ? 'data-group' : 'data-step';
-  const tag = new RegExp(`<[^<>]*\\s${attribute}="${id.replace(/\./g, '\\.')}"[^<>]*>`, 'g');
-  let found = false;
-  const updated = html.replace(tag, element => element.replace(/(\sclass=")([^"]*)(")/, (whole, open, list, close) => {
-    const classes = list.split(/\s+/);
-    const at = classes.findIndex(name => name === 'todo' || name === 'done');
-    if (at === -1) return whole;
-    found = true;
-    classes[at] = done ? 'done' : 'todo';
-    return `${open}${classes.join(' ')}${close}`;
-  }));
-  return found ? updated : null;
-}
-
-/**
- * Whether the run this plan belongs to has switched HTML companions off.
- *
- * Only an explicit `false` counts. No state file (a standalone executor run) or
- * one this reader cannot parse is not a reason to skip: the companion's own
- * presence is the other half of the gate, and a sync that silently stopped over
- * an unrelated parse problem is the stale companion this module exists to end.
- */
-function htmlOutputOff(stateFile) {
+function runOf(stateFile) {
   let doc;
   try {
     doc = parseState(fs.readFileSync(stateFile, 'utf8'));
   } catch {
-    return false;
+    return null;
   }
-  const options = isPlainObject(doc?.orchestrator) ? doc.orchestrator.options : null;
-  return isPlainObject(options) && options.html_output === false;
+  if (!isPlainObject(doc) || !isPlainObject(doc.workflow)) return null;
+  return { doc, runDir: path.dirname(path.resolve(stateFile)) };
 }
 
 function noop(companion, reason) {

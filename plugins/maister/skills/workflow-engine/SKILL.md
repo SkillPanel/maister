@@ -61,8 +61,8 @@ vocabulary is `references/writing-state.md` § *Recording an outcome — the det
 **Print what a `rules:` line names** before acting, with the `reference` verb:
 `--at="<its file> § <its heading>"`, adding ` § <the code>` after a refusal for that code's row.
 Print a step's `references/…` pointer the same way, never with the read tool: the plugin sits
-outside the project, and a host may stop the run to ask before that read. On a refusal or after
-`companion-` lines it holds the recovery.
+outside the project, and a host may stop the run to ask before that read. On a refusal or a
+`companion-missing:` line it holds the recovery.
 
 ---
 

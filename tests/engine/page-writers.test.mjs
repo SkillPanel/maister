@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ROOT } from '../helpers.mjs';
+
+// No agent and no guide writes or edits a document page: the engine draws
+// every declared page from its markdown. Each writer that used to write one
+// either says nothing of a page now, or runs `draw-pages` where it wants one
+// drawn at once.
+
+const PLUGIN = path.join(ROOT, 'plugins/maister');
+const read = relative => fs.readFileSync(path.join(PLUGIN, relative), 'utf8');
+
+/** Each sentence shape that tells a writer to write, edit or keep a document page in step. */
+const WRITES_A_PAGE = [
+  /\bwrite (?:the |its |their |both )?(?:html )?companions?\b/i,
+  /\bregenerate the html companion\b/i,
+  /^#{2,4} .*html companion reports?\b/im,
+  /\bcompanion writer:/i,
+  /\bthrough the companion writer\b/i,
+  /\bdata-(?:group|step)="/,
+  /\bprogress markers?\b/i,
+  /\bcompanion: "written"/,
+  /\bwrite the html page\b/i,
+  /\binsert the crumb\b/i,
+  /\blink the page from the suite\b/i,
+];
+
+/** The agents and guides whose page-writing steps this change took away, and whether each now runs `draw-pages`. */
+const WRITERS = [
+  ['agents/html-companion-writer.md', true],
+  ['agents/specification-creator.md', false],
+  ['agents/implementation-planner.md', false],
+  ['agents/solution-brainstormer.md', false],
+  ['agents/solution-designer.md', false],
+  ['agents/research-synthesizer.md', false],
+  ['agents/e2e-test-verifier.md', false],
+  ['agents/verification-runner.md', false],
+  ['agents/explainer-writer.md', false],
+  ['skills/implementation-verifier/SKILL.md', false],
+  ['skills/implementation-plan-executor/SKILL.md', false],
+  ['skills/init/SKILL.md', false],
+  ['skills/workflow-author/SKILL.md', false],
+  ['skills/workflow-engine/SKILL.md', false],
+  ['skills/orchestrator-framework/SKILL.md', false],
+  ['skills/workflow-engine/workflows/development.md', false],
+  ['skills/workflow-engine/workflows/performance.md', false],
+  ['skills/workflow-engine/workflows/migration.md', false],
+  ['skills/workflow-engine/workflows/research.md', true],
+  ['skills/workflow-engine/workflows/product-design.md', true],
+];
+
+const listed = (dir, keep) => fs.readdirSync(path.join(PLUGIN, dir)).filter(keep).map(name => `${dir}/${name}`);
+
+test('no agent and no workflow guide tells a writer to write or edit a document page', () => {
+  const files = [
+    ...listed('agents', name => name.endsWith('.md')),
+    ...listed('skills/workflow-engine/workflows', name => name.endsWith('.md')),
+  ];
+  for (const file of files) {
+    const text = read(file);
+    for (const shape of WRITES_A_PAGE) assert.doesNotMatch(text, shape, `${file} still tells a writer to write a page`);
+  }
+});
+
+test('each writer of the change says nothing of writing a page, and names draw-pages where it runs it', () => {
+  for (const [file, runs] of WRITERS) {
+    const text = read(file);
+    for (const shape of WRITES_A_PAGE) assert.doesNotMatch(text, shape, `${file} still tells a writer to write a page`);
+    if (runs) assert.match(text, /workflow\.mjs draw-pages --(?:file|state)=/, `${file} runs draw-pages by its whole call`);
+    else assert.doesNotMatch(text, /draw-pages --file/, `${file} runs no draw of its own yet`);
+  }
+});
+
+test('no writer takes a companion result key or the html input row any longer; the explainer writer keeps its row', () => {
+  for (const [file] of WRITERS.filter(([name]) => name.startsWith('agents/') && name !== 'agents/explainer-writer.md')) {
+    const text = read(file);
+    assert.doesNotMatch(text, /^companion: /m, `${file} returns no companion key`);
+    assert.doesNotMatch(text, /^\|\s*`html`\s*\|/m, `${file} takes no html input row`);
+  }
+  assert.match(read('agents/explainer-writer.md'), /^\|\s*`html`\s*\|[^\n]*run-context/m);
+  assert.match(read('agents/verification-runner.md'), /`html_path: null`/);
+});
+
+test('the page writer agent stays listed and draws its one page with draw-pages, returning the lines it printed', () => {
+  const text = read('agents/html-companion-writer.md');
+  assert.match(text, /^name: html-companion-writer$/m);
+  assert.ok(text.includes('`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<md_path>`'));
+  assert.match(text, /no-page:/);
+  assert.doesNotMatch(text, /html-report-style/, 'it reads no style guide');
+});
+
+test('the browser checks write each screenshot as a markdown picture, a mockup and implementation pair as a two-column table', () => {
+  const text = read('agents/e2e-test-verifier.md');
+  assert.match(text, /!\[\{what it shows\}\]\(screenshots\/\{filename\}\.png\)/);
+  assert.match(text, /\| Mockup \| Implementation \|\n\|---\|---\|\n\| !\[[^\]]+\]\(screenshots\/mockups\/[\w-]+\.png\) \| !\[[^\]]+\]\(screenshots\/[\w-]+\.png\) \|/);
+  assert.doesNotMatch(text, /<img\b/, 'no HTML picture is written by hand');
+});
+
+test('research draws the run\'s pages directly before the explainer writer at the foundation and the design, never at convergence', () => {
+  const text = read('skills/workflow-engine/workflows/research.md');
+  const section = id => {
+    const start = text.indexOf(`## \`${id}\``);
+    const end = text.indexOf('\n## `', start + 1);
+    return text.slice(start, end === -1 ? undefined : end);
+  };
+  for (const id of ['research-foundation', 'high-level-design']) {
+    const part = section(id);
+    const draw = part.indexOf('draw-pages --state=');
+    assert.ok(draw !== -1, `${id} draws the run's pages`);
+    assert.ok(draw < part.indexOf('maister:explainer-writer'), `${id} draws before the explainer writer`);
+  }
+  assert.doesNotMatch(section('solution-convergence'), /draw-pages/);
+  const brief = read('skills/workflow-engine/workflows/product-design.md');
+  assert.ok(brief.indexOf('draw-pages --state=') < brief.indexOf('**Write the product explainer**'), 'the brief\'s pages are drawn before its explainer');
+});

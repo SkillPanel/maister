@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, freeze, scratch, verb } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, freeze, freezePatch, scratch, verb, write } from '../helpers.mjs';
 
 function planned(t) {
   const run = scratch(t, { fixture: 'plan' });
@@ -17,14 +17,13 @@ function sync(run) {
   return { ...result, report: JSON.parse(result.stdout) };
 }
 
-/** Every `data-<kind>="<id>" class="<kind> <mark>"` in the companion, as {id: mark}. */
-function markers(run, kind) {
+/** Each checkbox the page shows, as {step id or text: mark}. */
+function marks(run) {
   const html = fs.readFileSync(run.companion, 'utf8');
-  const pattern = new RegExp(`data-${kind}="([\\d.]+)" class="${kind} (todo|done)"`, 'g');
-  return Object.fromEntries([...html.matchAll(pattern)].map(match => [match[1], match[2]]));
+  return Object.fromEntries([...html.matchAll(/data-mark="(\w+)">[^<]*<\/span>(\S+)/g)].map(match => [match[2], match[1]]));
 }
 
-test('sets every marker to the plan\'s state, in both directions', t => {
+test('draws the plan\'s page again from the plan, every checkbox as the plan has it, in both directions', t => {
   const run = planned(t);
   const { code, report } = sync(run);
   assert.equal(code, 0);
@@ -33,38 +32,11 @@ test('sets every marker to the plan\'s state, in both directions', t => {
   assert.deepEqual(report.groups_todo, ['11']);
   assert.deepEqual(report.missing_groups, []);
   assert.deepEqual(report.missing_steps, []);
-
-  // Group 11 was `done` in the companion and the plan says otherwise: a
-  // projection sets it back, where a flip from todo to done never would.
-  assert.deepEqual(markers(run, 'group'), { 1: 'done', 2: 'done', 11: 'todo' });
-  assert.deepEqual(markers(run, 'step'), {
-    '1.1': 'done', '1.2': 'done', '1.10': 'todo', '2.1': 'done', '2.2': 'done', '11.1': 'todo', '11.2': 'done',
+  assert.deepEqual(marks(run), {
+    '1.1': 'done', '1.2': 'done', '2.1': 'done', '2.2': 'struck', '11.1': 'open', '11.2': 'done', Not: 'open',
   });
-});
-
-test('anchoring is exact: group 1 never touches group 11, step 1.1 never touches step 1.10', t => {
-  const run = planned(t);
-  sync(run);
-  const html = fs.readFileSync(run.companion, 'utf8');
-  assert.match(html, /data-step="1\.10" class="step todo">A step the plan has since renumbered/);
-  assert.match(html, /data-group="11" class="group todo"/);
-});
-
-test('a marker whose class list carries other classes, in any order, is still set', t => {
-  const run = planned(t);
-  const html = fs.readFileSync(run.companion, 'utf8')
-    .replace('data-group="1" class="group todo"', 'data-group="1" class="group todo card"')
-    .replace('data-group="2" class="group todo"', 'class="card group todo" data-group="2"')
-    .replace('data-step="1.1" class="step todo"', 'data-step="1.1" class="step todo row"');
-  fs.writeFileSync(run.companion, html);
-  const { report } = sync(run);
-  assert.deepEqual(report.missing_groups, []);
-  assert.deepEqual(report.missing_steps, []);
-  const after = fs.readFileSync(run.companion, 'utf8');
-  assert.match(after, /data-group="1" class="group done card"/);
-  assert.match(after, /class="card group done" data-group="2"/);
-  assert.match(after, /data-step="1\.1" class="step done row"/);
-  assert.match(after, /data-group="11" class="group todo"/, 'group 11 is still set by its own id alone');
+  // The page the fixture held, with its hand-written markers, is gone.
+  assert.doesNotMatch(fs.readFileSync(run.companion, 'utf8'), /data-(?:group|step)="/);
 });
 
 test('idempotent: a second sync writes nothing and changes no byte', t => {
@@ -76,7 +48,7 @@ test('idempotent: a second sync writes nothing and changes no byte', t => {
   assert.equal(fs.readFileSync(run.companion, 'utf8'), first);
 });
 
-test('a reverted group reads as outstanding again', t => {
+test('a reverted group reads as outstanding again, and its page shows the box open', t => {
   const run = planned(t);
   sync(run);
   const plan = fs.readFileSync(run.plan, 'utf8').replace('- [x] 1.2 Implement the parser', '- [ ] 1.2 Implement the parser');
@@ -84,20 +56,10 @@ test('a reverted group reads as outstanding again', t => {
   const { report } = sync(run);
   assert.equal(report.written, true);
   assert.deepEqual(report.groups_todo, ['1', '11']);
-  assert.equal(markers(run, 'group')[1], 'todo');
-  assert.equal(markers(run, 'step')['1.2'], 'todo');
+  assert.equal(marks(run)['1.2'], 'open');
 });
 
-test('a plan group the companion has no marker for is reported, not refused', t => {
-  const run = planned(t);
-  fs.appendFileSync(run.plan, '\n### Task Group 3: Packaging\n\n- [x] 3.1 Package it\n');
-  const { code, report } = sync(run);
-  assert.equal(code, 0);
-  assert.deepEqual(report.missing_groups, ['3']);
-  assert.deepEqual(report.missing_steps, ['3.1']);
-});
-
-test('a group\'s own N.0 checkbox, as the planner writes it, is the group marker and never a missing step', t => {
+test('a group\'s own N.0 checkbox, as the planner writes it, settles the group', t => {
   const run = planned(t);
   fs.writeFileSync(run.plan, [
     '# Implementation Plan', '',
@@ -107,29 +69,44 @@ test('a group\'s own N.0 checkbox, as the planner writes it, is the group marker
     '  - [x] 1.2 Implement the parser', '',
     '### Task Group 2: Writer', '',
     '- [ ] 2.0 Complete the writer layer',
-    '  - [x] 2.1 Write the writer tests',
-    '  - [x] 2.2 Cover the Windows path', '',
-    '### Task Group 3: Packaging', '',
-    '- [ ] 3.0 Complete the packaging layer',
-    '  - [ ] 3.1 Package it', '',
+    '  - [x] 2.1 Write the writer tests', '',
   ].join('\n'));
   const { code, report } = sync(run);
   assert.equal(code, 0);
   assert.deepEqual(report.groups_done, ['1']);
-  assert.deepEqual(report.groups_todo, ['2', '3'], 'a group stays outstanding until its own checkbox is ticked too');
-  assert.deepEqual(report.missing_groups, ['3']);
-  assert.deepEqual(report.missing_steps, ['3.1'], 'no N.0 is reported; a step that really has no marker still is');
-  assert.deepEqual(markers(run, 'group'), { 1: 'done', 2: 'todo', 11: 'done' });
+  assert.deepEqual(report.groups_todo, ['2'], 'a group stays outstanding until its own checkbox is ticked too');
+  assert.deepEqual(report.missing_steps, []);
+  assert.equal(marks(run)['2.0'], 'open');
 });
 
-test('a companion that does mark N.0 as a step has that marker set too', t => {
+test('a plan with a group heading twice is refused, and its page is left as it was', t => {
   const run = planned(t);
-  fs.writeFileSync(run.plan, '### Task Group 1: Parser\n\n- [x] 1.0 Complete the parser layer\n  - [x] 1.1 Write the parser tests\n');
-  fs.writeFileSync(run.companion, fs.readFileSync(run.companion, 'utf8')
-    .replace('<li data-step="1.1"', '<li data-step="1.0" class="step todo">Complete the parser layer</li>\n    <li data-step="1.1"'));
-  const { report } = sync(run);
-  assert.deepEqual(report.missing_steps, []);
-  assert.equal(markers(run, 'step')['1.0'], 'done');
+  fs.appendFileSync(run.plan, '\n### Task Group 1: Parser again\n\n- [ ] 1.9 Twice\n');
+  const before = fs.readFileSync(run.companion, 'utf8');
+  const result = verb(['sync-plan', `--plan=${run.plan}`]);
+  assert.equal(result.code, 1);
+  assert.equal(JSON.parse(result.stdout).errors[0].code, 'plan-duplicate-group');
+  assert.equal(fs.readFileSync(run.companion, 'utf8'), before);
+});
+
+test('a page whose temp file is already there is refused as unwritable', t => {
+  const run = planned(t);
+  fs.writeFileSync(`${run.companion}.tmp`, '');
+  const result = verb(['sync-plan', `--plan=${run.plan}`]);
+  assert.equal(result.code, 1);
+  assert.equal(JSON.parse(result.stdout).errors[0].code, 'companion-unwritable');
+});
+
+test('in a run that declares the plan\'s page, the page is drawn even when none is on disk yet', t => {
+  const run = scratch(t, { type: 'plan-pages', name: '2026-01-05-plan-pages', fixture: 'plan' });
+  run.plan = path.join(run.dir, 'implementation/implementation-plan.md');
+  run.companion = path.join(run.dir, 'implementation/implementation-plan.html');
+  write(run, freezePatch({ definition: path.join(FIXTURES, 'pages/plan.yml'), task: { title: 'Plan sample' } }).patch);
+  fs.rmSync(run.companion);
+  const { code, report } = sync(run);
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.equal(report.written, true);
+  assert.equal(marks(run)['11.1'], 'open');
 });
 
 test('html_output: false in the run\'s state is a no-op that names its reason', t => {

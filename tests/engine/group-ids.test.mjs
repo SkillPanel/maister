@@ -55,9 +55,9 @@ const STAMP = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z';
 const read = file => fs.readFileSync(file, 'utf8');
 
 /** A frozen run holding `plan`, the work log and the companion beside it. */
-function planned(t, plan = PLAN) {
+function planned(t, plan = PLAN, definition = null) {
   const run = scratch(t);
-  freeze(run);
+  freeze(run, definition === null ? {} : { definition });
   return placed(run, path.join(run.dir, 'implementation'), plan);
 }
 
@@ -97,7 +97,8 @@ const states = run => progress(run).groups.map(({ group, state }) => [group, sta
 // ---------------------------------------------------------------------------
 
 test('a plan of 2b.1, M.1 and 10 goes through wave-start, group-done and sync-plan, in plan order', t => {
-  const run = planned(t);
+  // A run whose definition declares the plan's page, so each verb draws it.
+  const run = planned(t, PLAN, path.join(FIXTURES, 'pages/plan.yml'));
   assert.equal(waveStart(run, 0, '10').code, 2, 'a wave is still a whole number');
 
   const first = waveStart(run, 1, '2b.1,M.1');
@@ -133,8 +134,8 @@ test('a plan of 2b.1, M.1 and 10 goes through wave-start, group-done and sync-pl
   assert.deepEqual(sync.report.groups_done, ['2b.1', 'M.1', '10']);
   assert.deepEqual(sync.report.missing_steps, [], 'a 2b.1.0 group checkbox is the group marker, never a missing step');
   const html = read(run.html);
-  for (const marker of ['data-group="2b.1" class="group done"', 'data-step="2b.1.2" class="step done"', 'data-group="M.1" class="group done"', 'data-step="M.1.2" class="step done"', 'data-step="10.1" class="step done"']) {
-    assert.ok(html.includes(marker), marker);
+  for (const box of ['done">☑</span>2b.1.0', 'done">☑</span>2b.1.2', 'done">☑</span>M.1.1', 'struck">☒</span>M.1.2', 'done">☑</span>10.1']) {
+    assert.ok(html.includes(`data-mark="${box}`), box);
   }
 });
 
@@ -289,7 +290,8 @@ const WHOLE_HTML = `<html><body>
 /**
  * Every output of one pass over a whole-number plan, a standalone run (no
  * state beside it): each verb's exit code, stdout and stderr with the folder
- * masked, the dashboard's progress at each step, and the files at the end.
+ * masked, the dashboard's progress at each step, the plan and the log at the
+ * end, and the mark of each box on the plan's page.
  */
 function wholeNumberPass(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -321,7 +323,9 @@ function wholeNumberPass(dir) {
   fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace('- [x] 10.1', '- [ ] 10.1'));
   progress();
   call(['sync-plan', `--plan=${plan}`]);
-  out.push({ plan: fs.readFileSync(plan, 'utf8'), log: mask(fs.readFileSync(log, 'utf8')), html: fs.readFileSync(html, 'utf8') });
+  // The page is drawn whole by the engine; what the plan decides on it is each box's mark.
+  const marks = [...fs.readFileSync(html, 'utf8').matchAll(/data-mark="(\w+)">[^<]*<\/span>([^<]*)</g)].map(match => `${match[1]} ${match[2]}`);
+  out.push({ plan: fs.readFileSync(plan, 'utf8'), log: mask(fs.readFileSync(log, 'utf8')), marks });
   return out;
 }
 

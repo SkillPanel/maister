@@ -626,8 +626,9 @@ adopted once `direction-approval` continued.
    out with why. Each point missing is an `open` risk naming it, with the `change` that
    would carry it. A scope that drops one, or states no exclusion after a run that
    agreed some, is not ready to approve.
-5. **Write the HTML page `outputs/product-brief.html` before this node completes**,
-   through the companion writer when `html_output` is on; `brief-approval` reviews it.
+5. **Draw the run's pages**, `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --state=<task path>/orchestrator-state.yml`,
+   once the brief is written and before the explainer writer is dispatched, so the brief's
+   page exists and the suite the writer is given lists it; `brief-approval` reviews it.
 6. **Write the product explainer**, `outputs/product-explainer.html`, the page that
    goes to stakeholders, as the `writes an explainer` row says, when the brief's
    `explainer:` line names it: one page answering "What are we building, what did
@@ -658,8 +659,8 @@ their own entries, so an earlier step's risk is not restated here, in its words 
 others, and one this step settles is retagged `resolved` on that step's own entry. The
 node entry adds `brief_layers`.
 
-**Re-run.** Apply the note, check the scope again and rewrite the page and the
-explainer.
+**Re-run.** Apply the note, check the scope again, draw the run's pages again and
+rewrite the explainer.
 
 **Budget.** Re-assemble the brief and the scope from the documents on disk.
 

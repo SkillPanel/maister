@@ -122,6 +122,10 @@ import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds, unrea
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
+// The draw of a run's pages, after each write's commit; `pages.mjs` reads the
+// owed pages from this module, and the two only call into each other.
+import { drawRunPages } from './pages.mjs';
+import { RUN_ENDED } from './resume-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
 // same depth as the reader above, and `build.sh` copies both unmodified. The
@@ -546,13 +550,13 @@ const WORKFLOW_CONTEXT = {
  * classing write, `classQuestions`), lists the question ids still to ask, in
  * set order; `workflow.mjs` prints them on an `ask:` line.
  *
- * `companionMissing`, present only when it is not empty, lists `{node, path}`
- * for each HTML companion a node this write completed owes and that is not on
- * disk (`companionCheck`); `workflow.mjs` prints one `companion-missing:` line
- * for each. It is data about the run, never a refusal: the write landed.
- * `companionStale`, on the same terms, lists `{node, path}` for each companion
- * of a completed node that is older than its markdown, checked on every write
- * that completes a node (`staleCheck`); one `companion-stale:` line each.
+ * After the commit the write draws every page the run owes (`drawPagesOf`),
+ * unless the run had already ended before it; a page it could not draw is a
+ * warning. `companionMissing`, present only when it is not empty, lists
+ * `{node, path}` for each page a node this write completed owes and that the
+ * draw did not leave on disk (`companionCheck`); `workflow.mjs` prints one
+ * `companion-missing:` line for each. It is data about the run, never a
+ * refusal: the write landed.
  *
  * `next`, present only on a write that completed or skipped a node, is
  * `{id, title}` for the node due next or `{id: null}` when only the closing
@@ -607,6 +611,9 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // write completed from one completed earlier: the registration fix in
     // `apply` and the companion check below both judge only the former.
     const before = statusesOf(doc.text());
+    // Whether the run had already ended before this write: a finished run's
+    // pages are never drawn again, while the write that ends it still draws.
+    const endedBefore = runEnded(doc.text());
     // `asking`: the ids a classing write left to ask, null when the write sent no question set.
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
@@ -626,6 +633,11 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     commit(state, text);
     // Only once the write has landed: a refused write never retires a note.
     if (out.noteUse !== null) retireNote(path.dirname(path.resolve(state)), out.noteUse, out.evidence, warnings);
+    // The run's document pages, drawn from the state this write committed and
+    // so after the commit: a refused write draws nothing. A page that cannot
+    // be drawn is a warning, on the projection's terms, and the missing-page
+    // check below names it.
+    if (!endedBefore) drawPagesOf(state, text, warnings);
     // After the commit, and the asymmetry against `syncIndex` above is
     // deliberate: the index mirrors request files that are already on disk, so
     // publishing it early can never be wrong, while the dashboard is a projection
@@ -645,8 +657,6 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     if (out.asking !== null) result.asking = out.asking;
     const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
     if (companionMissing.length) result.companionMissing = companionMissing;
-    const companionStale = staleCheck(text, path.dirname(path.resolve(state)), before);
-    if (companionStale.length) result.companionStale = companionStale;
     const next = nextCheck(text, path.dirname(path.resolve(state)), before);
     if (next !== null) result.next = next;
     return result;
@@ -941,6 +951,37 @@ function project(state, text, now, changed, warnings) {
     const raw = err && err.message ? String(err.message) : String(err);
     const prefix = `${code}: `;
     warnings.push({ code, message: raw.startsWith(prefix) ? raw.slice(prefix.length) : raw });
+  }
+}
+
+/**
+ * Draw every page the run owes from the state this write just committed, on
+ * the projection's terms: a page that cannot be drawn is one warning naming
+ * it, and nothing here reaches `writeState`'s outer `catch`. Which pages, and
+ * how each is written only when its text changed, is `pages.mjs`'s to say.
+ */
+function drawPagesOf(state, text, warnings) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const drawn = drawRunPages({ state, doc: parseState(text), runDir });
+    for (const page of drawn.pages) {
+      if (page.status === 'undrawn') warnings.push({ file: page.page, code: PAGE_UNDRAWN, message: page.reason });
+    }
+  } catch (err) {
+    warnings.push({ file: 'the run\'s pages', code: PAGE_UNDRAWN, message: err && err.message ? String(err.message) : String(err) });
+  }
+}
+
+/** The warning code of a page a write could not draw. */
+const PAGE_UNDRAWN = 'page-undrawn';
+
+/** Whether the state text records the run as ended; false when it cannot be read. */
+function runEnded(text) {
+  try {
+    const task = parseState(text).task;
+    return isPlainObject(task) && RUN_ENDED.has(task.status);
+  } catch {
+    return false;
   }
 }
 
@@ -5700,13 +5741,15 @@ function runOf(doc, runDir) {
   }
   const workflow = isPlainObject(state.workflow) ? state.workflow : {};
   const root = projectRootOf(runDir);
+  const html = htmlOutput(state);
   return {
     runDir,
     root,
     where: whereOf({ state, runDir, root }),
     definition,
     nodes: isPlainObject(workflow.nodes) ? workflow.nodes : {},
-    html: htmlOutput(state),
+    html,
+    companions: html ? companionsOfRun(state, runDir) : null,
   };
 }
 
@@ -5724,9 +5767,11 @@ function runOf(doc, runDir) {
  *   that the summary does not already name, is appended as
  *   `{path, label: null, html}`, spelled relative to the run directory
  *   (`registeredPath`);
- * - every registered `.md` file with no `html` gains the sibling `.html` when
- *   that file exists and the run's `html_output` is not off. A directory has
- *   no companion.
+ * - every registered `.md` file with no `html` gains its page when the run's
+ *   `html_output` is not off: a document the node owes a page for gains it
+ *   whether or not the page is on disk yet, since the engine draws it right
+ *   after this write lands; any other `.md` gains the sibling `.html` only
+ *   when that file exists. A directory has no page.
  *
  * Nothing is removed and nothing the summary states is overwritten. An
  * interpolated path (`${...}`) is someone else's output, so it is not claimed.
@@ -5748,13 +5793,22 @@ function registerArtifacts(entry, nodeId, run) {
     && !relative.includes('${');
   const exists = relative => literal(relative)
     && (isFile(path.join(run.runDir, relative)) || isDirectory(path.join(run.runDir, relative)));
+  const registered = registeredPath(node, nodeId, run);
+  // The pages the engine draws for this node's documents, by the document's
+  // path as the summary spells it.
+  const drawn = new Map();
+  for (const owed of run.companions ? owedCompanions(run.companions, nodeId) : []) {
+    const md = registered(owed.md);
+    const html = registered(owed.html);
+    if (md !== null && html !== null) drawn.set(md, html);
+  }
   const companion = relative => {
     if (!run.html || !literal(relative) || !relative.endsWith('.md')) return null;
     if (isDirectory(path.join(run.runDir, relative))) return null;
+    if (drawn.has(relative) && isFile(path.join(run.runDir, relative))) return drawn.get(relative);
     const html = `${relative.slice(0, -'.md'.length)}.html`;
     return isFile(path.join(run.runDir, html)) ? html : null;
   };
-  const registered = registeredPath(node, nodeId, run);
 
   let touched = JSON.stringify(artifacts) !== JSON.stringify(listed);
   for (const declaredPath of declared) {
@@ -6031,16 +6085,16 @@ function statusesOf(text) {
 }
 
 /**
- * The write-state companion check: `{node, path}` for each HTML companion a
- * node this write completed owes and that is not on disk, read from the
- * committed text and the disk only, in `workflow.nodes` order. Nothing when
- * the run's `html_output` is off.
+ * The write-state missing-page check: `{node, path}` for each page a node
+ * this write completed owes and that is not on disk, read from the committed
+ * text and the disk only, in `workflow.nodes` order, after the write's draw.
+ * Nothing when the run's `html_output` is off.
  *
- * It exists because a companion is the one file a node can forget without any
- * reader noticing: the dashboard links what is there, and the markdown alone
- * reads as finished. The write is the moment the node is still the one running
- * and the companion is still cheap to write, so the writer names it there and
- * then, rather than leaving it for the close to find.
+ * The write draws every owed page whose markdown is on disk, so a page named
+ * here is one the draw could not leave there: its file could not be written.
+ * The write is the moment the node is still the one running, so the writer
+ * names it there and then, rather than leaving it for the close to find; the
+ * remedy is `draw-pages --state=<state>` once the path is free.
  *
  * Never a refusal and never a failure of the write: a definition that cannot
  * be read yields nothing.
@@ -6054,35 +6108,6 @@ function companionCheck(text, runDir, before) {
       && before[id] !== 'completed');
     if (!ids.length) return [];
     return missingCompanions({ companions: companionsOfRun(doc, runDir), nodes, ids, runDir, absences: sanctionedAbsences(doc) });
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The write-state staleness check: `{node, path}` for each HTML companion of a
- * completed node that is on disk and older than its markdown, in
- * `workflow.nodes` order — read only on a write that completes a node, and
- * then over every completed node of the run, not just the ones it completed.
- *
- * It exists because a page goes stale behind its own node's back: a later
- * step edits an earlier step's markdown — an audit applying its fixes to the
- * specification — and registers nothing of it, so nothing tied to the first
- * node's write would notice. The next write that completes a node is the
- * first moment after such an edit that the engine sees, and the page is still
- * cheap to regenerate before the checkpoint shows it.
- *
- * Never a refusal and never a failure of the write: a definition that cannot
- * be read yields nothing.
- */
-function staleCheck(text, runDir, before) {
-  try {
-    const doc = parseState(text);
-    if (!htmlOutput(doc)) return [];
-    const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
-    const completed = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed');
-    if (!completed.some(id => before[id] !== 'completed')) return [];
-    return staleCompanions({ companions: companionsOfRun(doc, runDir), nodes, ids: completed, runDir, absences: sanctionedAbsences(doc) });
   } catch {
     return [];
   }
@@ -6196,20 +6221,6 @@ export function missingCompanions({ companions, nodes, ids, runDir, absences }) 
     missing.push({ node: page.node, path: page.shown });
   }
   return missing;
-}
-
-/**
- * The HTML companions `ids` owe that are on disk and older than their
- * markdown, as `{node, path}` in `missingCompanions`' order and spelling: the
- * markdown was written again after its page, so the page shows what the
- * markdown no longer says. Same skips as `missingCompanions`.
- */
-export function staleCompanions({ companions, nodes, ids, runDir, absences }) {
-  const stale = [];
-  for (const page of owedPages({ companions, nodes, ids, runDir, absences })) {
-    if (isStalePage(page.md, page.html)) stale.push({ node: page.node, path: page.shown });
-  }
-  return stale;
 }
 
 /** Whether the page at `html` is on disk and older than the markdown at `md`. */

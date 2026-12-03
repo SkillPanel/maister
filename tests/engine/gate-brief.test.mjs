@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, briefOf, freeze, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
 import { scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { FOCUS_BUDGET, FOCUS_LINES, PREVIEW_BUDGET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { NOTHING_YET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
@@ -1613,6 +1613,24 @@ test('Review line: a page older than its markdown is marked stale, and every for
   const fresh = brief(run, 'approval');
   assert.equal(lastLine(fresh.stdout), `Review: ${fromRoot(run, 'analysis/report.md')} (HTML: report.html)`);
   assert.doesNotMatch(fresh.stderr, /companion-stale/);
+});
+
+test('Review line: a page the engine draws is never marked stale, even when its markdown reads newer', t => {
+  const run = scratch(t);
+  fs.mkdirSync(path.join(run.root, '.maister'), { recursive: true });
+  fs.writeFileSync(path.join(run.root, '.maister', 'config.yml'), 'workflows:\n  development:\n    html_companions:\n      analysis: [report]\n');
+  const { patch } = freezePatch({ orchestrator: { options: { html_output: true } } });
+  assert.equal(verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root }).code, 0);
+  onDisk(run, 'analysis/report.md');
+  writeState(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: SUMMARY } });
+  const page = path.join(run.dir, 'analysis/report.html');
+  assert.ok(fs.existsSync(page), 'the write drew the page');
+  const earlier = new Date(Date.now() - 60_000);
+  fs.utimesSync(page, earlier, earlier);
+  const text = brief(run, 'approval');
+  assert.equal(text.code, 0, text.stderr);
+  assert.equal(lastLine(text.stdout), `Review: ${fromRoot(run, 'analysis/report.md')} (HTML: report.html)`);
+  assert.doesNotMatch(text.stderr, /companion-stale/);
 });
 
 test('Review line: a companion kept elsewhere is named by its path from the project root', t => {

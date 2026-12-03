@@ -310,6 +310,11 @@ node declares with a literal path on disk is the subject. `path` is run-relative
 link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
 
+**A review file's page is the one the engine drew.** Each document in `review` names its page
+when one is on disk. The engine draws a declared document's page at every state write, so a
+drawn page is never marked stale; only a page the engine does not draw, older than its
+markdown, is marked stale, with a `companion-stale` warning.
+
 **A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
 `review` list, and so the request's `context.artifacts` and every `Review:` line, holds one
 entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the

@@ -122,15 +122,17 @@ test('run-context: with HTML output off every explainer is off, with that reason
   assert.equal(line(context(runDir, 'spec-audit'), 'explainer'), 'explainer: off — HTML output is off for this run.');
 });
 
-test('the config turns one explainer off and leaves the others; the step that owes a companion keeps its style guide', t => {
+test('the config turns one explainer off and leaves the others; a step with only a drawn page reads html off', t => {
   const { run: runDir, result } = frozen(t, { text: 'workflows:\n  development:\n    explainers:\n      spec-audit: false\n      finalization: true\n' });
   assert.equal(result.stderr, '');
   assert.deepEqual(readState(runDir).orchestrator.options.workflow_config, { explainers: { 'spec-audit': false, finalization: true } });
   const audit = context(runDir, 'spec-audit');
   assert.equal(line(audit, 'explainer'), "explainer: off — The project's config turns this explainer off.");
   assert.equal(line(audit, 'html'), 'html: off', 'the audit owes no other page');
-  assert.match(line(context(runDir, 'specification'), 'html'), STYLE, 'the spec companion is still owed');
+  assert.equal(line(context(runDir, 'specification'), 'html'), 'html: off', 'the engine draws the spec\'s page; no writer reads the guide');
+  assert.match(context(runDir, 'specification'), /implementation\/spec\.html$/m, 'the spec\'s page is still listed');
   assert.equal(line(context(runDir, 'finalization'), 'explainer'), 'explainer: verification/change-explainer.html');
+  assert.match(line(context(runDir, 'finalization'), 'html'), STYLE, 'the explainer\'s writer keeps its guide');
 });
 
 test('a closing step whose only page is turned off reads html off', t => {

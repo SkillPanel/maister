@@ -19,12 +19,8 @@
  *   once the node has a status other than `pending`.
  * - `recommends:` only for an input that is set; unset, the section decides
  *   and a line saying so adds nothing.
- * - An owed HTML page beside its markdown is named by its file name, and a
- *   `companion writer:` line follows the pages: the html-companion-writer call
- *   with its model and effort, for a page the step's work leaves unwritten,
- *   and under it the lines that call's prompt carries — the style guide's
- *   absolute path once and each owed page's markdown by its absolute path. A
- *   writer dispatched without them went looking for its style guide on disk.
+ * - A page the engine draws beside its markdown is named by its file name on
+ *   the document's `writes:` line; the step writes none of them.
  * - A step that declares an explainer page gets the `explainer:` line
  *   `run-context` prints — the page, or `off` with the reason to record — and,
  *   for a page to write, the explainer writer's call and the check script, and
@@ -183,7 +179,7 @@ import { titleOf } from './display.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
-import { STYLE_GUIDE, explainerLine } from './run-context.mjs';
+import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
@@ -254,7 +250,7 @@ const REFERENCE = /\$\{([^}]*)\}/g;
 const WHOLE = /^\$\{([^}]*)\}$/;
 
 const NOT_RECORDED = '(not recorded yet)';
-const OWED = 'HTML page owed:';
+const OWED = 'page drawn by the engine:';
 const NO_SECTION = 'section: none — the conventions above apply';
 const UNKNOWN_SECTION = 'section: unknown — the definition this run froze cannot be re-read';
 const GONE_SECTION = 'section: unknown — the node is not in the definition as it reads now';
@@ -745,7 +741,6 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
 
   const { lines: writes, pages } = writeLines(node, resolved, entry, brief, context, sources);
   if (writes.length) lines.push('writes:', ...writes);
-  if (pages.length) lines.push(...companionLines(node, context.doc, pages));
   const explainer = dispatched ? null : explainerState(context.doc, context.runDir, node, { nodes: { [node]: resolved } });
   if (explainer !== null) lines.push(...explainerLines(node, context.doc, explainer));
 
@@ -900,25 +895,6 @@ function closesRun(node, doc) {
 }
 
 /**
- * The `companion writer:` line: the html-companion-writer call for a page the
- * step owes, with the model and effort it carries, and under it the lines its
- * prompt carries — the style guide once, then each owed page's markdown.
- * Printed beside the owed pages, because a session that dispatched the writer
- * from memory left the model off and ran it on its own, and one that sent no
- * run context left the writer searching the disk for its style guide.
- */
-function companionLines(node, doc, pages) {
-  return [
-    `companion writer: ${dispatchName(COMPANION_WRITER)}, ${modelText(COMPANION_WRITER, node, doc)} — the call for each page owed above that is not on disk when the step's work is done, never on the session's model; its prompt carries the html line and that page's md_path line below, as printed`,
-    `- html: ${STYLE_GUIDE}`,
-    ...pages.map(page => `- md_path: ${page}`),
-  ];
-}
-
-/** The agent that writes an owed page a step did not write itself. */
-const COMPANION_WRITER = 'html-companion-writer';
-
-/**
  * The lines for the explainer page a step declares: the `explainer:` line
  * `run-context` prints too — the page, or `off` with the reason to record —
  * and, for a page to write, the explainer writer's call with its model and
@@ -998,9 +974,9 @@ function whenLine(when, { byId, recorded, status, inputs, defaults, doc }) {
 /**
  * One line per declared artifact: the path repository-root-relative, the page
  * it owes when HTML output is on, and the reason `brief:` gives when it may be
- * absent. Returns `{lines, pages}`, `pages` the markdown of each owed page as
- * the companion writer is handed it: absolute, since the writer never `cd`s,
- * and placed as any path is where it cannot be (a sub-run's not yet recorded).
+ * absent. Returns `{lines, pages}`, `pages` the markdown of each document the
+ * engine draws a page for: absolute, and placed as any path is where it cannot
+ * be (a sub-run's not yet recorded).
  */
 function writeLines(node, resolved, entry, brief, context, sources) {
   const artifacts = isPlainObject(resolved.outputs?.artifacts) ? resolved.outputs.artifacts : {};
@@ -1098,7 +1074,7 @@ const asksTail = section => ` — before the first, print reference --at="refere
  * classes nothing, so there is nothing to propose. A family below the first is
  * marked as needing the reader's agreement, and a line that offers one ends
  * with the reader's call — its dispatch name, model and effort, as the
- * `companion writer:` line prints the writer's, and the words that keep a
+ * `explainer writer:` line prints the writer's, and the words that keep a
  * question from being lowered (`CHOICE_WORDS`); a line with none ends as it
  * always did.
  */

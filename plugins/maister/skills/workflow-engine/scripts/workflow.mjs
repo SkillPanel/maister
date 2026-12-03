@@ -22,12 +22,10 @@
  *                                                             changed paths
  *                  (and, for a node's question set, a blank line and the
  *                  `ask:` line naming the ids still to ask, or `none`; then,
- *                  when a node it completed owes an HTML companion that is
- *                  not on disk, a blank line and one `companion-missing:
- *                  <node> <path>` line per file, followed on a write that
- *                  completes a node by one `companion-stale: <node> <path>`
- *                  line per companion of the run older than its markdown,
- *                  then the `rules:` line naming their recovery; last, on a
+ *                  when a node it completed owes a page the write's draw
+ *                  did not leave on disk, a blank line and one
+ *                  `companion-missing: <node> <path>` line per file, then
+ *                  the `rules:` line naming their recovery; last, on a
  *                  write that completed or skipped a node, a blank line and
  *                  `next: <id> (<title>) — run node-brief for it`, or
  *                  `next: none — …` when only the closing patch is left).
@@ -166,14 +164,17 @@
  *                  and no state
  *   wave-start     --plan, --wave, --groups                   JSON on stdout
  *                  (the wave's start heading appended to the work log beside
- *                  the plan, then the run's displays re-projected)
+ *                  the plan, then the run's displays re-projected and its
+ *                  pages drawn again)
  *   group-done     --plan, --groups, --entry-file             JSON on stdout
  *                  (accepted groups recorded in one call: their checkboxes
- *                  marked, the companion synced, one work-log entry each under
- *                  the wave that started it, the displays re-projected)
+ *                  marked, the plan's page drawn again, one work-log entry
+ *                  each under the wave that started it, the displays
+ *                  re-projected and every page of the run drawn again)
  *   sync-plan      --plan                                     JSON on stdout
- *                  (the plan companion's progress markers set from the
- *                  markdown plan's checkboxes; a no-op without a companion)
+ *                  (the plan's page drawn again from the markdown plan; a
+ *                  no-op with HTML output off, or with no run around the
+ *                  plan and no page beside it)
  *   draw-pages     --state, --file, or both                  one line per page
  *                  (each declared document's page drawn from its markdown,
  *                  written only when its text changed: page-drawn:,
@@ -412,8 +413,8 @@ const VERBS = {
   // so a document lands under the fixed name the steps after it read.
   import: { module: 'context-import.mjs', flags: ['state', 'to', 'from', 'as'] },
   // The plan, not the state file: the executor also runs outside an engine
-  // run, and the companion it keeps in step sits beside the plan either way.
-  // The run's `html_output` switch is looked up from there when a run exists.
+  // run, and the page it draws again sits beside the plan either way. The
+  // run's `html_output` switch is looked up from there when a run exists.
   'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },
   // A run's document pages drawn from their markdown, or one document's page:
   // `--state` names the run, `--file` the document, both the document in that
@@ -527,7 +528,7 @@ const RULES = {
   moveBaseRefused: ['references/verbs.md', 'Refusals'],
   completeRefused: ['references/writing-state.md', 'When `run-complete` refuses'],
   nodeBrief: ['references/node-conventions.md', 'Node conventions'],
-  companion: ['references/writing-state.md', 'A missing or stale companion'],
+  companion: ['references/writing-state.md', 'A missing page'],
 };
 
 /**
@@ -1184,18 +1185,15 @@ function reportWrite(result, input, rules) {
   if (result.ok && Array.isArray(result.asking)) {
     process.stdout.write(`\nask: ${result.asking.length ? result.asking.join(' ') : 'none'}\n`);
   }
-  // The HTML companions the nodes this write completed owe and did not write,
-  // then the run's companions older than their markdown, after one blank line,
-  // one per line, then the `rules:` line naming their recovery. On stdout and
-  // never stderr: the write landed, and each line asks for a file, not for a
-  // different write.
+  // The pages the nodes this write completed owe that its draw did not leave
+  // on disk, after one blank line, one per line, then the `rules:` line naming
+  // their recovery. On stdout and never stderr: the write landed, and each
+  // line asks for a page, not for a different write.
   const missing = result.ok && Array.isArray(result.companionMissing) ? result.companionMissing : [];
-  const stale = result.ok && Array.isArray(result.companionStale) ? result.companionStale : [];
-  if (missing.length || stale.length) {
+  if (missing.length) {
     process.stdout.write('\n');
     for (const { node, path: file } of missing) process.stdout.write(`companion-missing: ${node} ${file}\n`);
-    for (const { node, path: file } of stale) process.stdout.write(`companion-stale: ${node} ${file}\n`);
-    // The recovery, in the same paragraph: the lines name the pages, the section how to write them.
+    // The recovery, in the same paragraph: the lines name the pages, the section how to draw them.
     process.stdout.write(`rules: ${rulesOf('companion')}\n`);
   }
   // A warning is not a refusal and must not read like one: the refusal contract
@@ -1891,13 +1889,13 @@ async function publishPanel(state, panel) {
 }
 
 /**
- * Set the plan companion's progress markers from the markdown plan.
+ * Draw the plan's page again from the markdown plan.
  *
  * Reported like `validate` — the whole JSON result on stdout — because what a
  * caller needs back is data, not a list of files: whether anything was
- * written, and which of the plan's groups the companion carries no marker for,
- * so a miss is logged rather than silent. A no-op (no companion, or HTML
- * companions switched off for the run) is a success that names its reason.
+ * written and which groups the plan marks done. A no-op (HTML output off for
+ * the run, or no run around the plan and no page beside it) is a success that
+ * names its reason.
  */
 async function runSyncPlan(flags) {
   if (!flags.plan) throw new UsageError('sync-plan needs --plan');
