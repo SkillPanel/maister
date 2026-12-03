@@ -2162,6 +2162,10 @@ async function runDispatchModel(flags) {
   const module = await loadModule(VERBS['dispatch-model'].module);
   const subagents = await loadModule('subagents.mjs');
   if (!HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
+  const typedDeclaration = process.env[MAISTER_HOST];
+  if (typeof typedDeclaration === 'string' && typedDeclaration !== '' && declaredHost(process.env) === null) {
+    throw new UsageError(`${MAISTER_HOST} is ${hostsText()}, not "${typedDeclaration}"`);
+  }
   const agents = String(flags.agent ?? '').split(',').map(each => each.trim()).filter(Boolean);
   if (!agents.length) throw new UsageError('dispatch-model needs --agent, one name or several joined by commas');
   if (flags.tier !== undefined && !subagents.LADDER.includes(flags.tier)) {
@@ -2169,7 +2173,7 @@ async function runDispatchModel(flags) {
   }
   if (flags.node && !flags.state) throw new UsageError('dispatch-model takes --node only with --state: outside a run there is no node to scope by');
   const resolve = entryOf(module, 'dispatchModel', VERBS['dispatch-model'].module);
-  const result = resolve({ state: flags.state ?? null, agents, node: flags.node ?? null, tier: flags.tier ?? null, host: flags.host });
+  const result = resolve({ state: flags.state ?? null, agents, node: flags.node ?? null, tier: flags.tier ?? null, host: flags.host, declared: declaredHost(process.env) });
   if (!result.ok) {
     for (const error of result.errors) process.stderr.write(`${error.message}\n`);
     return EXIT.REJECTED;

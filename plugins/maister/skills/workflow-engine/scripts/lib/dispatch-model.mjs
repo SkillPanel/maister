@@ -41,7 +41,7 @@ import path from 'node:path';
 
 import { parse, isPlainObject } from './state-read.mjs';
 import { projectRoot } from './graph.mjs';
-import { projectRootOf } from './state.mjs';
+import { frozenOnCodex, projectRootOf } from './state.mjs';
 import { HANDED_IN_ENV, currentProjectBlock, frozenSubagents, modelShown, projectPart, readHandedIn, resolveAgent, rungsUsed, sameBlock } from './subagents.mjs';
 
 const CHANGED = "note: .maister/config.yml's subagents block changed since this run started; this run keeps the settings it froze, and the edits apply to the next run";
@@ -54,15 +54,23 @@ const HANDED = {
 };
 
 /**
- * Resolve each of `agents` for `host`. Returns `{ok, text, errors, warnings}`;
+ * Resolve each of `agents` for the host the lookup answers for: `host` as
+ * typed, unless the session declares one (`declared`, `MAISTER_HOST`), and
+ * with a state, `codex` when the run recorded Codex, which overrules both.
+ * Each overruled typed host adds one note; the run's wins when both apply.
+ * Returns `{ok, text, errors, warnings}`;
  * `text` ends with a newline.
  */
-export function dispatchModel({ state = null, agents, node = null, tier = null, host }) {
+export function dispatchModel({ state = null, agents, node = null, tier = null, host, declared = null }) {
   let block = null;
   let workflow = null;
   let used = null;
   const notes = [];
   const warnings = [];
+  let answerHost = declared ?? host;
+  let hostNote = declared !== null && declared !== host
+    ? `note: --host=${host} was overruled: this session declares ${declared} in MAISTER_HOST, so every line above is for ${declared}`
+    : null;
 
   if (state !== null) {
     let doc;
@@ -82,6 +90,12 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
         `${node} is not a node of this run. Name the node that dispatches, exactly as workflow.nodes spells it; no state write fixes this.`);
     }
     const options = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
+    if (frozenOnCodex(options.delegation)) {
+      answerHost = 'codex';
+      hostNote = host !== 'codex'
+        ? `note: --host=${host} was overruled: this run recorded codex as its host, so every line above is for codex`
+        : null;
+    }
     block = isPlainObject(options.subagents) ? options.subagents : null;
     workflow = typeof doc.workflow.name === 'string' ? doc.workflow.name : null;
     const runDir = path.dirname(path.resolve(state));
@@ -95,10 +109,12 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
     warnings.push(...frozen.warnings);
   }
 
+  if (hostNote !== null) notes.unshift(hostNote);
+
   const lines = [];
   const ignored = [];
   for (const agent of agents) {
-    const answer = resolveAgent(agent, { block, workflow, node, tier, host, used });
+    const answer = resolveAgent(agent, { block, workflow, node, tier, host: answerHost, used });
     lines.push(`${agent}: model ${modelShown(answer.model)}, effort ${answer.effort} — source: ${answer.source}`);
     if (answer.budget) notes.push(budgetNote(agent, answer.budget));
     if (answer.tierIgnored) ignored.push(agent);
