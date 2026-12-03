@@ -36,6 +36,10 @@
  * - `subagents.handed_in`: the variable a session's starter hands a ladder in
  *   by, what the ladder holds and the record the freeze keeps of it
  *   (`lib/interface-shapes.mjs`);
+ * - `mockup_studio`: the mockup studio's workflow, its layout, the shape of
+ *   every file a turn writes, the capture constants with the reasons a screen
+ *   is not pictured, and the script with the verbs a reader of a mockups
+ *   folder calls (`skills/mockup-studio/scripts/lib/shapes.mjs`);
  * - `candidate_store`: the standard candidate store's folder, a candidate
  *   file's keys and the closing record each state leaves, the queue's document
  *   with and without its closed list, every verb of the store's script with its
@@ -200,6 +204,9 @@ export async function describe(root) {
       degraded_reasons: studio.DEGRADED_REASONS,
       formats: studio.FORMATS,
       fidelities: studio.FIDELITIES,
+      capture: { ...studio.CAPTURE, not_pictured_reasons: studio.NOT_PICTURED_REASONS },
+      script: studio.TURN_SCRIPT,
+      verbs: scriptVerbs(studio.SCRIPT_VERBS),
     },
     candidate_store: candidateStore(standards),
     update_branch: {
@@ -226,6 +233,21 @@ export async function describe(root) {
       builtins: Object.fromEntries(builtins.map(name => [name, declarationsOf(path.join(workflows, `${name}.yml`), shapes.WORKFLOW_DECLARATIONS, readDefinition)])),
     },
   });
+}
+
+/**
+ * The mockup studio's script verbs: flags and switches as bare names, the
+ * refusals it owns (code to message), the existing codes it also answers with,
+ * and each printed result (`plan`, `check`, `result`) as a declaration.
+ */
+function scriptVerbs(verbs) {
+  return Object.fromEntries(Object.entries(verbs).map(([verb, { flags, switches, refusals, other_refusals: others, ...printed }]) => [verb, {
+    flags,
+    switches,
+    refusals: { ...refusals },
+    other_refusals: others,
+    ...Object.fromEntries(Object.entries(printed).map(([call, shape]) => [call, declared(shape)])),
+  }]));
 }
 
 /**

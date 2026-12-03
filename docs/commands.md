@@ -258,12 +258,16 @@ See [Notes for every workflow command](#notes-for-every-workflow-command).
 ### `/maister:mockup-studio ["<note>"] [flags]`
 
 Draws one new version of a set of UI mockups per call and never asks a question. What a turn is,
-the version folder, the gallery and the grounding pack are explained in [Mockups](mockups.md).
+the version folder, the shell and the grounding pack are explained in [Mockups](mockups.md).
 
 | Flag | Description |
 |------|-------------|
 | `--turn "<note>"` | Draw one version from the note. A bare `/maister:mockup-studio "<note>"` is read the same way |
 | `--ground` | Rebuild the grounding pack from scratch, and touch no task folder |
+| `--capture` | Take the pictures of one published HTML version, by default the latest, and read them as a last look; it changes no page. Takes `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>`, `--screens=<slug>,<slug>` and `--retake` (take the named screens' pictures again whether or not their files are there). A call carries one of `--turn`, `--ground`, `--capture`, `--shell` and `--view` |
+| `--shell` | Write the shell, `index.html` with `viewer-data.js`, for a folder a turn has published into, which gives a folder of older versions its shell; it writes no other file. Takes `--task=<dir>` and `--subdir=<rel>` |
+| `--view` | Start the local server for the folder, or reuse the one running for it, and say its address; the address opens the shell when the folder has one. It ends by itself when idle. Takes `--task=<dir>` and `--subdir=<rel>` |
+| `--view --stop` | End the local server for the folder |
 | `--task=<dir>` | Draw the next version in `<dir>/<subdir>/`. On a mockup studio folder (under `.maister/tasks/mockup-studio/`) the turn is a new recorded run; on another workflow's task folder it is drawn there with no run record |
 | `--subdir=<rel>` | The folder under the task folder that holds the versions (default `analysis/mockups`) |
 | `--against=<vNNN>` | Build on that version instead of the latest |
@@ -271,12 +275,11 @@ the version folder, the gallery and the grounding pack are explained in [Mockups
 | `--fidelity=<sketch\|prototype>` | `sketch` (default) draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only) |
 | `--format=<html\|ascii\|scope>` | Overrides `mockup_format` in `.maister/config.yml` for one turn; without either, `html`. `scope` writes a written scope instead of screens, and is never the project default |
 
-Any other flag is named as not taken and the turn runs without it. A call with no note and no
-`--ground` draws nothing and shows the command to use. Run from inside a task folder that already
+Any other flag is named as not taken and the call runs without it. A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing and shows the command to use. Run from inside a task folder that already
 holds versions, `--turn` works as if `--task` named that folder.
 
 The same turn runs as a workflow with `/maister:run mockup-studio`, taking the inputs `note`,
-`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief` and `grounding`.
+`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding` and `areas` (a decision areas file, to list the screens under its areas and options).
 
 **Task folder**: `.maister/tasks/mockup-studio/`
 

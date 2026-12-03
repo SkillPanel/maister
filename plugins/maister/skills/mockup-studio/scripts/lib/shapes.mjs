@@ -58,6 +58,32 @@ export const SLUG_PATTERN = '^[a-z0-9]+(-[a-z0-9]+)*$';
 /** The width, in CSS pixels, a screen's phone version is drawn at and framed to. */
 export const PHONE_WIDTH = 390;
 
+/**
+ * How a screen is pictured: the width a desktop drawing is pictured and framed
+ * at, the phone width (`PHONE_WIDTH`), the tallest and the largest picture
+ * kept (in pixels, and 2 MB as bytes), the device pixel ratio a picture is
+ * taken at, and the fragment that holds a page's motion still.
+ */
+export const CAPTURE = {
+  desktop_width: 1280,
+  phone_width: PHONE_WIDTH,
+  max_height: 6000,
+  max_bytes: 2 * 1024 * 1024,
+  pixel_ratio: 1,
+  still_fragment: 'still',
+};
+
+/**
+ * Why a screen's picture is not there after the check, in the order the check
+ * tests a file: no file (`missing`, or `no-browser-tool` when the session had
+ * none), not a PNG, not the declared width, taller than `max_height`, larger
+ * than `max_bytes`. A file that fails one of the last four is removed.
+ */
+export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool'];
+
+/** The studio's script, from the plugin root: the verbs below are its own. */
+export const TURN_SCRIPT = 'skills/mockup-studio/scripts/turn.mjs';
+
 const text = { type: 'string', required: true };
 const optionalText = { type: 'string', required: false };
 const nullableText = { type: 'string|null', required: true };
@@ -81,6 +107,7 @@ export const TURN_INPUTS = {
   format: { type: 'string|null', input_type: 'string', required: false, values: [...FORMATS, null], maps_to: 'format' },
   brief: { type: 'string|null', input_type: 'string', required: false, maps_to: 'brief' },
   grounding: { type: 'string', input_type: 'path', required: false, default: '.maister/docs/design-context', maps_to: 'grounding' },
+  areas: { type: 'string|null', input_type: 'path', required: false, maps_to: 'areas' },
 };
 
 /**
@@ -165,6 +192,7 @@ export const LAYOUT = {
       mockups_json: 'versions/<version>/.mockups.json',
       scope: 'versions/<version>/scope.md',
       base: 'versions/<version>/base/<reference>.html',
+      captures: 'versions/<version>/captures/<slug>-<width>.png',
     },
     transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
   },
@@ -173,6 +201,11 @@ export const LAYOUT = {
     ascii: 'ascii-mockups.md',
     mockups_json: '.mockups.json',
     scope: 'scope.md',
+  },
+  viewer: {
+    shell: 'index.html',
+    data: 'viewer-data.js',
+    note: 'Both files are written at every publish and by the shell verb, whatever the version\'s format; a preview writes neither. The data file\'s keys are the shell\'s own and are not published.',
   },
   index_rows: '<task_path>/analysis/design-context/INDEX.md',
   note: 'No per-turn design-context/design-resources.md is written: the manifest\'s grounding_digest and grounding_stale record what a turn grounded on, and the grounding pack holds the resolved values.',
@@ -207,6 +240,14 @@ export const VERSIONS_INDEX_KEYS = {
  * no `base` was drawn without the current screen. `phone` names the screen's
  * phone version: the slug of another screen of the same version, drawn at
  * `PHONE_WIDTH`. A screen without it has no phone design.
+ *
+ * On an html version every screen names its bare page in `page` (`<slug>.html`
+ * in the version folder; its presence means the page is bare) and its picture
+ * in `captures`: one entry, at `CAPTURE.phone_width` when another screen of the
+ * version names it as `phone`, else at `CAPTURE.desktop_width`, the file
+ * `captures/<slug>-<width>.png`. The manifest never says whether the file
+ * exists. An ascii version carries neither. `notes` is the screen's one notes
+ * line, carried with an unchanged screen.
  */
 const MANIFEST_SCREEN = {
   slug: text,
@@ -217,7 +258,23 @@ const MANIFEST_SCREEN = {
   existing: optionalText,
   base: optionalText,
   phone: optionalText,
+  page: optionalText,
+  notes: optionalText,
+  captures: { type: 'array', required: false, items: { type: 'object', keys: { width: count, file: text } } },
 };
+
+/**
+ * One decision area of a version: its id and title, and its options, each
+ * with its id, its title and the slugs of its desktop screens in order. The
+ * ids are the decision areas' own; nothing marks an option as recommended or
+ * chosen.
+ */
+const AREA = {
+  id: text,
+  title: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: { id: text, title: text, screens: strings(true) } } },
+};
+const areas = { type: 'array', required: false, items: { type: 'object', keys: AREA } };
 
 /** One section of a written version: its slug, its heading, how many items it holds and how many carry each mark. */
 const MANIFEST_SECTION = {
@@ -229,7 +286,12 @@ const MANIFEST_SECTION = {
   changed: count,
 };
 
-/** `versions/<version>/manifest.json`. A written version has `screens` empty and its `sections` listed. */
+/**
+ * `versions/<version>/manifest.json`. A written version has `screens` empty and its `sections` listed.
+ * `areas` holds the decision areas the turn was handed, in their order, and is
+ * never carried to the next version; `reuse` holds the version's reuse hints,
+ * a line each, carried from the version built on when the turn sends none.
+ */
 export const MANIFEST_KEYS = {
   version: text,
   created: text,
@@ -243,6 +305,8 @@ export const MANIFEST_KEYS = {
   grounding_digest: nullableText,
   grounding_stale: flag,
   degraded: reasons(false),
+  areas,
+  reuse: strings(false),
 };
 
 /** One screen of `.mockups.json`; `id` is the slug. */
@@ -302,7 +366,8 @@ export const GROUNDING_KEYS = {
  * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
  * A screen that changes a screen the product has names it in `existing` and
  * the reference it started from in `base`; a new screen carries neither. A
- * screen with a phone version names that screen's slug in `phone`.
+ * screen with a phone version names that screen's slug in `phone`, and a
+ * screen's notes line goes in `notes`.
  */
 const TURN_SCREEN = {
   slug: optionalText,
@@ -310,6 +375,7 @@ const TURN_SCREEN = {
   existing: optionalText,
   base: optionalText,
   phone: optionalText,
+  notes: optionalText,
   html: optionalText,
   css: optionalText,
   annotations: { type: 'array', required: false },
@@ -322,7 +388,8 @@ const TURN_SCREEN = {
  * `versions/<version>/.turn.json`. `screens` is required for sketch and ascii
  * fidelity and absent for prototype, whose scenes come from `.frames.json`.
  * `against` is the version `begin` returned; absent, `finish` builds on the
- * latest.
+ * latest. `areas` and `reuse` become the manifest's; the top-level `notes`
+ * are the lines a person reads.
  */
 export const TURN_FILE = {
   note: text,
@@ -336,6 +403,8 @@ export const TURN_FILE = {
   degraded: reasons(false),
   notes: strings(false),
   prototype: optionalText,
+  areas,
+  reuse: strings(false),
 };
 
 /** `versions/<version>/.frames.json`, written by `frames.mjs export`: one screen per scene. */
@@ -374,6 +443,120 @@ export const SOURCES_FILE = {
 
 /** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
 export const REFERENCE_FILE = GROUNDING_REFERENCE;
+
+/** One picture a capture call names: its screen, its declared width and its file as the manifest spells it. */
+const PICTURE = { slug: text, width: count, file: text };
+
+/**
+ * The verbs of `TURN_SCRIPT` that a reader of a mockups folder calls, each
+ * with its flags and switches as bare names, the refusals it owns (code to
+ * message; `<name>` is a placeholder the script fills), the studio's existing
+ * codes it also answers with, and the keys each call prints.
+ *
+ * `capture` pictures one published html version, with exactly one of `plan`
+ * and `check`. In a refusal `<version>` is the id given, or `latest` when none
+ * was given and the index names none; `<folder>` the absolute mockups folder;
+ * `<versions>` and `<slugs>` comma-joined, `none` when empty; `<kind>` is
+ * `an ascii version` or `a written scope`; `<unknown>` the unknown names,
+ * comma-joined.
+ *
+ * `shell` writes the viewer's data and then its shell into the root of a
+ * mockups folder some turn has published into (`LAYOUT.viewer`), under the
+ * folder's lock, and nothing else. In its refusal `<folder>` is the absolute
+ * mockups folder.
+ */
+export const SCRIPT_VERBS = {
+  capture: {
+    flags: ['task-path', 'subdir', 'version', 'screens'],
+    switches: ['plan', 'check', 'retake', 'no-browser-tool'],
+    refusals: {
+      'capture-version-unknown': '<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one.',
+      'capture-not-html': '<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.',
+      'capture-undeclared': 'The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.',
+      'capture-screen-unknown': '--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.',
+    },
+    other_refusals: ['index-malformed', 'folder-unwritable'],
+    plan: {
+      ok: flag,
+      call: { type: 'string', required: true, values: ['plan'] },
+      version: text,
+      parent: nullableText,
+      captures_dir: text,
+      copied: { type: 'array', required: true, items: { type: 'object', keys: PICTURE } },
+      take: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { slug: text, width: count, window_height: count, address: text, served: text, file: text } },
+      },
+      present: count,
+    },
+    check: {
+      ok: flag,
+      call: { type: 'string', required: true, values: ['check'] },
+      version: text,
+      taken: count,
+      copied: count,
+      not_pictured: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },
+      },
+    },
+  },
+  shell: {
+    flags: ['task-path', 'subdir'],
+    switches: [],
+    refusals: {
+      'shell-folder-unknown': '<folder> has no versions/index.json, so no turn has published into it. Nothing was written; pass the task folder and --subdir of a mockups folder, or publish a first version with a turn.',
+    },
+    other_refusals: ['index-locked', 'index-malformed', 'folder-unwritable'],
+    result: {
+      ok: flag,
+      root: text,
+      shell: text,
+      data: text,
+      latest: nullableText,
+      versions: count,
+    },
+  },
+};
+
+/**
+ * One version of the viewer's data, in the versions index's order. `format`
+ * is the entry's, else the manifest's, else `html`; `readable` is false only
+ * for an html version whose manifest cannot be read. Another format names its
+ * own `document` from the folder's root. A readable html version carries its
+ * manifest as it is on disk and the exceptions found when the data was
+ * written: the screens whose page was not there, whether the working
+ * prototype was not there, the references kept under `base/`, and the changed
+ * screens the version built on does not list.
+ */
+const VIEWER_VERSION = {
+  version: text,
+  created: text,
+  note: text,
+  parent: nullableText,
+  format: { type: 'string', required: true, values: FORMATS },
+  changed: count,
+  readable: flag,
+  document: optionalText,
+  manifest: { type: 'object', required: false },
+  missing_pages: strings(false),
+  prototype_missing: { type: 'boolean', required: false },
+  kept_bases: strings(false),
+  new_screens: strings(false),
+};
+
+/**
+ * The viewer's data, `LAYOUT.viewer.data`: one statement assigning this value
+ * to `window.MAISTER_MOCKUPS`. The shell's own shape, like the input files':
+ * the shell and its data are always written together, so it is not published.
+ */
+export const VIEWER_DATA = {
+  written: text,
+  latest: nullableText,
+  versions: { type: 'array', required: true, items: { type: 'object', keys: VIEWER_VERSION } },
+};
 
 /**
  * Where `value` departs from `declaration`: a key the declaration does not

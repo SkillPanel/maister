@@ -450,6 +450,12 @@ test('the inputs and values mockup-studio.yml declares equal the shapes module i
     assert.equal(carried.maps_to, spec.maps_to, name);
   }
   assert.equal(INTERFACE.mockup_studio.inputs.note.maps_to, 'turn.note');
+  // the areas input: a path the workflow takes, not required, no default, the turn's own `areas`
+  assert.equal(doc.inputs.areas.type, 'path');
+  assert.equal(doc.inputs.areas.required, false);
+  assert.equal(doc.inputs.areas.default, undefined);
+  assert.deepEqual(INTERFACE.mockup_studio.inputs.areas, { input_type: 'path', required: false, type: 'string|null', maps_to: 'areas' });
+  assert.equal(doc.nodes.turn.with.areas, '${inputs.areas}');
 });
 
 test('the files real turn.mjs runs write depart from nothing the file declares', t => {
@@ -544,8 +550,8 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.21, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
-  assert.equal(INTERFACE.interface_version, '2.21');
+test('the file is at interface version 2.22, one minor step over the published 2.21, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
+  assert.equal(INTERFACE.interface_version, '2.22');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
@@ -561,6 +567,130 @@ test('the file is at interface version 2.21, one minor step over the published b
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
   assert.ok(verbs.resolve.flags.includes('short'), 'resolve takes --short');
   assert.ok(verbs.validate.flags.includes('short'), 'validate takes --short');
+});
+
+test('the file declares the manifest keys a viewer reads first, the pictures\' path and the capture constants, all as additions', async () => {
+  const studio = INTERFACE.mockup_studio;
+  const optional = { type: 'string', required: false };
+  const strings = { type: 'array', required: false, items: { type: 'string' } };
+  assert.deepEqual(studio.manifest.areas, {
+    type: 'array',
+    required: false,
+    items: {
+      type: 'object',
+      keys: {
+        id: { type: 'string', required: true },
+        title: { type: 'string', required: true },
+        options: {
+          type: 'array',
+          required: true,
+          items: {
+            type: 'object',
+            keys: { id: { type: 'string', required: true }, title: { type: 'string', required: true }, screens: { type: 'array', required: true, items: { type: 'string' } } },
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(studio.manifest.reuse, strings);
+  const screen = studio.manifest.screens.items.keys;
+  assert.deepEqual([screen.page, screen.notes], [optional, optional]);
+  assert.deepEqual(screen.captures, {
+    type: 'array',
+    required: false,
+    items: { type: 'object', keys: { width: { type: 'integer', required: true }, file: { type: 'string', required: true } } },
+  });
+  assert.equal(screen.live.required, false, 'live stays the one key that tells a prototype scene from a still frame');
+  assert.equal(studio.manifest.note.required, true, 'the version-level note stays as it was');
+  assert.equal(studio.layout.versions.files.captures, 'versions/<version>/captures/<slug>-<width>.png');
+  assert.equal(studio.layout.versions.files.pages, 'versions/<version>/<slug>.html', 'no existing path moves');
+  const { not_pictured_reasons: reasons, ...constants } = studio.capture;
+  assert.deepEqual(constants, {
+    desktop_width: 1280, phone_width: 390, max_height: 6000, max_bytes: 2097152, pixel_ratio: 1, still_fragment: 'still',
+  });
+  const { CAPTURE, NOT_PICTURED_REASONS, PHONE_WIDTH } = await import(SHAPES_URL);
+  assert.deepEqual(constants, CAPTURE, 'published from the constants the scripts use');
+  assert.deepEqual(reasons, NOT_PICTURED_REASONS);
+  assert.equal(CAPTURE.phone_width, PHONE_WIDTH);
+});
+
+test('the capture verb is published from the declarations the script runs: real runs print no key the file does not declare, and its refusals in the published words', t => {
+  const studio = INTERFACE.mockup_studio;
+  assert.equal(studio.script, 'skills/mockup-studio/scripts/turn.mjs');
+  assert.ok(fs.existsSync(path.join(SOURCE, studio.script)));
+  assert.deepEqual(studio.capture.not_pictured_reasons, ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool']);
+  const verbSpec = studio.verbs.capture;
+  assert.deepEqual(verbSpec.flags, ['task-path', 'subdir', 'version', 'screens']);
+  assert.deepEqual(verbSpec.switches, ['plan', 'check', 'retake', 'no-browser-tool']);
+  assert.deepEqual(Object.keys(verbSpec.refusals).sort(), ['capture-not-html', 'capture-screen-unknown', 'capture-undeclared', 'capture-version-unknown']);
+  assert.deepEqual(verbSpec.other_refusals, ['index-malformed', 'folder-unwritable']);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-capture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const call = args => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, {}, root);
+  const fill = (code, values) => verbSpec.refusals[code].replace(/<([a-z]+)>/g, (whole, name) => values[name] ?? whole);
+
+  const none = call(['capture', '--plan']);
+  assert.equal(none.code, 1);
+  assert.deepEqual(JSON.parse(none.stdout), {
+    ok: false, code: 'capture-version-unknown',
+    message: fill('capture-version-unknown', { version: 'latest', folder: path.join(task, 'analysis', 'mockups'), versions: 'none' }),
+  });
+
+  const started = JSON.parse(call(['begin']).stdout);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+    screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', phone: 'home-phone' }, { slug: 'home-phone', title: 'Home', html: '<p>home</p>' }],
+  }));
+  assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
+  const unknown = call(['capture', '--check', '--screens=away']);
+  assert.deepEqual(JSON.parse(unknown.stdout).message, fill('capture-screen-unknown', { unknown: 'away', version: 'v001', slugs: 'home, home-phone' }));
+
+  const plan = call(['capture', '--plan']);
+  assert.equal(plan.code, 0, plan.stdout + plan.stderr);
+  const check = call(['capture', '--check', '--no-browser-tool']);
+  assert.equal(check.code, 0, check.stdout + check.stderr);
+  for (const [label, printed, keys] of [['plan', JSON.parse(plan.stdout), verbSpec.plan], ['check', JSON.parse(check.stdout), verbSpec.check]]) {
+    assert.deepEqual(departures(printed, { type: 'object', keys }, label), [], label);
+  }
+  assert.deepEqual(JSON.parse(check.stdout).not_pictured.map(each => each.reason), ['no-browser-tool', 'no-browser-tool']);
+});
+
+test('the shell verb and the viewer\'s two paths are published as additions: a real run prints no key the file does not declare, and its refusal in the published words', t => {
+  const studio = INTERFACE.mockup_studio;
+  assert.deepEqual(studio.layout.viewer.shell, 'index.html');
+  assert.deepEqual(studio.layout.viewer.data, 'viewer-data.js');
+  assert.equal(typeof studio.layout.viewer.note, 'string');
+  assert.equal(studio.layout.versions.files.gallery, 'versions/<version>/index.html', 'the gallery\'s path does not move');
+  const verbSpec = studio.verbs.shell;
+  assert.deepEqual(verbSpec.flags, ['task-path', 'subdir']);
+  assert.deepEqual(verbSpec.switches, []);
+  assert.deepEqual(Object.keys(verbSpec.refusals), ['shell-folder-unknown']);
+  assert.deepEqual(verbSpec.other_refusals, ['index-locked', 'index-malformed', 'folder-unwritable']);
+  assert.equal(Object.hasOwn(studio, 'viewer_data'), false, 'the data file\'s keys are the shell\'s own and are not published');
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-shell-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const call = args => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, {}, root);
+
+  const unknown = call(['shell']);
+  assert.equal(unknown.code, 1);
+  assert.deepEqual(JSON.parse(unknown.stdout), {
+    ok: false, code: 'shell-folder-unknown', message: verbSpec.refusals['shell-folder-unknown'].replace('<folder>', path.join(task, 'analysis', 'mockups')),
+  });
+
+  const started = JSON.parse(call(['begin']).stdout);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }],
+  }));
+  assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
+  const shell = call(['shell']);
+  assert.equal(shell.code, 0, shell.stdout + shell.stderr);
+  assert.deepEqual(departures(JSON.parse(shell.stdout), { type: 'object', keys: verbSpec.result }, 'shell'), []);
 });
 
 test('a risk item is declared: the checkpoint\'s groups with the later one, and the summary\'s tags and keys', () => {
@@ -775,4 +905,30 @@ test('the file declares the standards a step and its task groups applied, from t
   } finally {
     fs.rmSync(scratched.root, { recursive: true, force: true });
   }
+});
+
+test('a manifest a real turn writes with notes, reuse, areas, a phone version and a prototype scene departs from nothing the file declares', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-manifest-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const turn = args => {
+    const result = run(path.join(STUDIO, 'turn.mjs'), args, undefined, {}, root);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const started = turn(['begin', `--task-path=${task}`]);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+    reuse: ['The row is the shared table row.'],
+    areas: [{ id: 'layout', title: 'Layout', options: [{ id: 'list', title: 'One list', screens: ['inbox'] }] }],
+    screens: [
+      { slug: 'inbox', title: 'Inbox', html: '<p>inbox</p>', notes: 'Bulk actions above the list.', phone: 'inbox-phone' },
+      { slug: 'inbox-phone', title: 'Inbox on a phone', html: '<p>inbox</p>' },
+    ],
+  }));
+  turn(['finish', `--task-path=${task}`, `--version=${started.version}`]);
+  const manifest = JSON.parse(fs.readFileSync(path.join(started.version_dir, 'manifest.json'), 'utf8'));
+  for (const key of ['areas', 'reuse']) assert.ok(Object.hasOwn(manifest, key), `the manifest carries ${key}`);
+  assert.deepEqual(departures(manifest, { type: 'object', keys: INTERFACE.mockup_studio.manifest }, 'manifest'), []);
 });

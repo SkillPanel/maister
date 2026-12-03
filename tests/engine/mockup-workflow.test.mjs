@@ -48,6 +48,18 @@ test('freeze: a task_path naming another task folder is recorded as given and th
   assert.ok(brief.stdout.includes(`- task_path: ${other}`), brief.stdout);
 });
 
+test('freeze: an areas input is recorded as given and the turn brief prints it; absent, it prints null', t => {
+  const areas = 'analysis/decision-areas.json';
+  const run = frozen(t, { note: 'Draw the settings page', areas });
+  assert.equal(readState(run).orchestrator.options.inputs.areas, areas);
+  const brief = verb(['node-brief', `--state=${run.state}`, '--node=turn']);
+  assert.equal(brief.code, 0, brief.stderr);
+  assert.ok(brief.stdout.includes(`- areas: ${areas}`), brief.stdout);
+  const bare = verb(['node-brief', `--state=${frozen(t, { note: 'Draw the settings page' }).state}`, '--node=turn']);
+  assert.equal(bare.code, 0, bare.stderr);
+  assert.ok(bare.stdout.includes('- areas: null'), bare.stdout);
+});
+
 test('run-complete: the eight values and turn-result.json on disk end the run with the marker alone', t => {
   const run = frozen(t, { note: 'Draw the settings page' });
   fs.writeFileSync(path.join(run.dir, 'turn-result.json'), '{}\n');

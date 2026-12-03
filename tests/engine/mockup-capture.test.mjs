@@ -1,0 +1,289 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { ROOT, run, snapshot } from '../helpers.mjs';
+import { pngSize } from '../../plugins/maister/skills/mockup-studio/scripts/lib/png.mjs';
+
+// The pictures of a published mockup version: `turn.mjs capture --plan` copies
+// what an unchanged screen can take from the version built on and lists what a
+// browser tool is to take; `capture --check` holds each picture to its declared
+// width and limits and removes one that fails. Every call runs the real script
+// as a child process on a scratch project, the way the skill runs it.
+
+const TURN = path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/turn.mjs');
+
+function project(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-capture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const mockups = path.join(task, 'analysis', 'mockups');
+  return { root, task, mockups, versions: path.join(mockups, 'versions') };
+}
+
+function turn(where, verbName, args = [], env = {}) {
+  const result = run(TURN, [verbName, `--task-path=${where.task}`, ...args], undefined, env, where.root);
+  let json = null;
+  try {
+    json = JSON.parse(result.stdout);
+  } catch {
+    // no JSON: asserted by the test
+  }
+  return { ...result, json };
+}
+
+/** One published version: begin, the input file, finish. */
+function publish(where, body) {
+  const started = turn(where, 'begin');
+  assert.equal(started.code, 0, started.stdout + started.stderr);
+  const dir = started.json.version_dir;
+  if (body.format === 'ascii') fs.writeFileSync(path.join(dir, 'ascii-mockups.md'), '# Mockups\n');
+  fs.writeFileSync(path.join(dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body,
+  }));
+  const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  return started.json.version;
+}
+
+const screen = (slug, more = {}) => ({ slug, title: slug, html: `<main>${slug}</main>`, ...more });
+
+/** A PNG's signature and IHDR chunk for `width` by `height`, padded to `size` bytes. */
+function png(width, height, { size = 0, fill = 0 } = {}) {
+  const head = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head, 0);
+  head.writeUInt32BE(13, 8);
+  head.write('IHDR', 12, 'latin1');
+  head.writeUInt32BE(width, 16);
+  head.writeUInt32BE(height, 20);
+  head[24] = 8;
+  head[25] = 6;
+  return size > head.length ? Buffer.concat([head, Buffer.alloc(size - head.length, fill)]) : head;
+}
+
+const capturesOf = (where, version) => path.join(where.versions, version, 'captures');
+const picture = (where, version, name) => path.join(capturesOf(where, version), name);
+const put = (file, bytes) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, bytes);
+};
+
+/** PATH replaced whole, under every spelling the parent carries: no browser tool can be found on it. */
+const pathEnv = dir => Object.fromEntries([...Object.keys(process.env).filter(key => key.toUpperCase() === 'PATH'), 'PATH'].map(key => [key, dir]));
+
+test('the PNG reader takes width and height from the header, and nothing from a file that is not a PNG', () => {
+  assert.deepEqual(pngSize(png(1280, 900)), { width: 1280, height: 900 });
+  assert.deepEqual(pngSize(png(390, 6001, { size: 200 })), { width: 390, height: 6001 });
+  assert.equal(pngSize(Buffer.from('<html>not a picture</html>, long enough to hold a header')), null, 'no signature');
+  assert.equal(pngSize(png(1280, 900).subarray(0, 20)), null, 'a header cut short');
+  const noHeader = png(1280, 900);
+  noHeader.write('IDAT', 12, 'latin1');
+  assert.equal(pngSize(noHeader), null, 'a first chunk that is not the header');
+});
+
+test('the plan lists each picture to take, copies an unchanged screen\'s picture from the version built on, and --retake lists named ones again', t => {
+  const where = project(t);
+  publish(where, { screens: [screen('inbox', { phone: 'inbox-phone' }), screen('inbox-phone'), screen('settings')] });
+
+  const first = turn(where, 'capture', ['--plan']);
+  assert.equal(first.code, 0, first.stdout + first.stderr);
+  const v1 = path.join(where.versions, 'v001');
+  assert.deepEqual(first.json, {
+    ok: true,
+    call: 'plan',
+    version: 'v001',
+    parent: null,
+    captures_dir: path.join(v1, 'captures'),
+    copied: [],
+    take: [
+      { slug: 'inbox', width: 1280, window_height: 820, address: `${pathToFileURL(path.join(v1, 'inbox.html')).href}#still`, served: 'versions/v001/inbox.html#still', file: path.join(v1, 'captures', 'inbox-1280.png') },
+      { slug: 'inbox-phone', width: 390, window_height: 844, address: `${pathToFileURL(path.join(v1, 'inbox-phone.html')).href}#still`, served: 'versions/v001/inbox-phone.html#still', file: path.join(v1, 'captures', 'inbox-phone-390.png') },
+      { slug: 'settings', width: 1280, window_height: 820, address: `${pathToFileURL(path.join(v1, 'settings.html')).href}#still`, served: 'versions/v001/settings.html#still', file: path.join(v1, 'captures', 'settings-1280.png') },
+    ],
+    present: 0,
+  });
+  assert.ok(fs.statSync(capturesOf(where, 'v001')).isDirectory(), 'the plan makes the captures folder');
+  put(picture(where, 'v001', 'inbox-1280.png'), png(1280, 900));
+  put(picture(where, 'v001', 'inbox-phone-390.png'), png(390, 1200));
+  put(picture(where, 'v001', 'settings-1280.png'), png(1280, 700));
+
+  publish(where, { against: 'v001', screens: [screen('settings', { html: '<main>settings, redrawn</main>' })] });
+  const second = turn(where, 'capture', ['--plan']);
+  assert.equal(second.code, 0, second.stdout + second.stderr);
+  assert.equal(second.json.version, 'v002');
+  assert.equal(second.json.parent, 'v001');
+  assert.deepEqual(second.json.copied, [
+    { slug: 'inbox', width: 1280, file: 'captures/inbox-1280.png' },
+    { slug: 'inbox-phone', width: 390, file: 'captures/inbox-phone-390.png' },
+  ]);
+  assert.deepEqual(second.json.take.map(line => [line.slug, line.served]), [['settings', 'versions/v002/settings.html#still']]);
+  assert.equal(second.json.present, 0);
+  assert.deepEqual(fs.readFileSync(picture(where, 'v002', 'inbox-1280.png')), png(1280, 900), 'a plain byte copy');
+  assert.equal(fs.existsSync(picture(where, 'v002', 'settings-1280.png')), false, 'a changed screen is never copied');
+
+  const again = turn(where, 'capture', ['--plan']);
+  assert.deepEqual([again.json.copied, again.json.take.map(line => line.slug), again.json.present], [[], ['settings'], 2]);
+
+  const retake = turn(where, 'capture', ['--plan', '--retake', '--screens=inbox']);
+  assert.equal(retake.code, 0, retake.stdout + retake.stderr);
+  assert.deepEqual([retake.json.copied, retake.json.take.map(line => line.slug), retake.json.present], [[], ['inbox'], 0]);
+  assert.ok(fs.existsSync(picture(where, 'v002', 'inbox-1280.png')), 'a retaken picture stays until the tool writes over it');
+});
+
+test('the check removes a picture that fails, names each reason in order, and counts taken and copied pictures', t => {
+  const where = project(t);
+  publish(where, { screens: ['missing', 'text', 'narrow', 'tall', 'heavy', 'good', 'kept'].map(slug => screen(slug)) });
+  put(picture(where, 'v001', 'kept-1280.png'), png(1280, 500));
+  publish(where, { against: 'v001', screens: ['missing', 'text', 'narrow', 'tall', 'heavy', 'good'].map(slug => screen(slug, { html: `<main>${slug} again</main>` })) });
+  assert.equal(turn(where, 'capture', ['--plan']).json.copied.length, 1, 'kept is copied');
+  put(picture(where, 'v002', 'text-1280.png'), Buffer.from('<html>a page saved under the wrong name</html>'));
+  put(picture(where, 'v002', 'narrow-1280.png'), png(1000, 800));
+  put(picture(where, 'v002', 'tall-1280.png'), png(1280, 6001));
+  put(picture(where, 'v002', 'heavy-1280.png'), png(1280, 900, { size: 2 * 1024 * 1024 + 1 }));
+  put(picture(where, 'v002', 'good-1280.png'), png(1280, 6000, { size: 2 * 1024 * 1024 }));
+
+  const checked = turn(where, 'capture', ['--check']);
+  assert.equal(checked.code, 0, checked.stdout + checked.stderr);
+  assert.deepEqual(checked.json, {
+    ok: true,
+    call: 'check',
+    version: 'v002',
+    taken: 1,
+    copied: 1,
+    not_pictured: [
+      { slug: 'missing', width: 1280, file: 'captures/missing-1280.png', reason: 'missing' },
+      { slug: 'text', width: 1280, file: 'captures/text-1280.png', reason: 'not-png' },
+      { slug: 'narrow', width: 1280, file: 'captures/narrow-1280.png', reason: 'wrong-width' },
+      { slug: 'tall', width: 1280, file: 'captures/tall-1280.png', reason: 'too-tall' },
+      { slug: 'heavy', width: 1280, file: 'captures/heavy-1280.png', reason: 'too-large' },
+    ],
+  });
+  assert.deepEqual(fs.readdirSync(capturesOf(where, 'v002')).sort(), ['good-1280.png', 'kept-1280.png'], 'each failing file is removed');
+
+  // a picture of an unchanged screen retaken with other bytes is taken, not copied
+  put(picture(where, 'v002', 'kept-1280.png'), png(1280, 501));
+  const retaken = turn(where, 'capture', ['--check', '--screens=kept,good']);
+  assert.deepEqual([retaken.json.taken, retaken.json.copied, retaken.json.not_pictured], [2, 0, []]);
+
+  const noTool = turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=missing,text,good']);
+  assert.deepEqual(noTool.json.not_pictured.map(each => [each.slug, each.reason]), [['missing', 'no-browser-tool'], ['text', 'no-browser-tool']]);
+  assert.equal(noTool.json.taken, 1);
+});
+
+test('a directory where a picture should be is named as not a PNG and left, the other pictures are still checked, and the plan lists it to take', t => {
+  const where = project(t);
+  publish(where, { screens: ['kept', 'folder', 'text', 'good'].map(slug => screen(slug)) });
+  put(picture(where, 'v001', 'kept-1280.png'), png(1280, 500));
+  put(picture(where, 'v001', 'folder-1280.png'), png(1280, 500));
+  publish(where, { against: 'v001', screens: ['text', 'good'].map(slug => screen(slug, { html: `<main>${slug} again</main>` })) });
+  // `folder` is unchanged and its picture is in v001: the plan would copy it, were the directory not in the way.
+  fs.mkdirSync(picture(where, 'v002', 'folder-1280.png'), { recursive: true });
+  put(picture(where, 'v002', 'text-1280.png'), Buffer.from('not a picture'));
+  put(picture(where, 'v002', 'good-1280.png'), png(1280, 800));
+
+  const planned = turn(where, 'capture', ['--plan']);
+  assert.equal(planned.code, 0, planned.stdout + planned.stderr);
+  assert.deepEqual(planned.json.take.map(each => [each.slug, each.width]), [['folder', 1280]], 'the directory is a picture to take');
+  assert.deepEqual(planned.json.copied.map(each => each.slug), ['kept']);
+  assert.equal(planned.json.present, 2, 'the two files, not the directory');
+
+  const checked = turn(where, 'capture', ['--check']);
+  assert.equal(checked.code, 0, checked.stdout + checked.stderr);
+  assert.deepEqual(checked.json.not_pictured, [
+    { slug: 'folder', width: 1280, file: 'captures/folder-1280.png', reason: 'not-png' },
+    { slug: 'text', width: 1280, file: 'captures/text-1280.png', reason: 'not-png' },
+  ]);
+  assert.deepEqual([checked.json.taken, checked.json.copied], [1, 1]);
+  assert.deepEqual(fs.readdirSync(capturesOf(where, 'v002')).sort(), ['folder-1280.png', 'good-1280.png', 'kept-1280.png'], 'the failing file is removed, the directory is left');
+  assert.equal(fs.statSync(picture(where, 'v002', 'folder-1280.png')).isDirectory(), true);
+
+  assert.deepEqual(turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=folder']).json.not_pictured.map(each => each.reason), ['not-png'], 'something is there, so the reason is not the missing one');
+});
+
+test('each refusal says what is wrong in its declared words, exits 1 and writes nothing', t => {
+  const where = project(t);
+  const folder = where.mockups;
+  const refused = (args, code, message) => {
+    const before = fs.existsSync(where.task) ? snapshot(where.task) : {};
+    const result = turn(where, 'capture', args);
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.deepEqual(result.json, { ok: false, code, message });
+    assert.deepEqual(snapshot(where.task), before, 'nothing was written');
+  };
+  refused(['--plan'], 'capture-version-unknown',
+    `latest is not a published version of ${folder} (versions/index.json lists none). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one.`);
+
+  publish(where, { screens: [screen('inbox'), screen('settings')] });
+  publish(where, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
+  refused(['--check', '--version=v009'], 'capture-version-unknown',
+    `v009 is not a published version of ${folder} (versions/index.json lists v001, v002). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one.`);
+  refused(['--plan'], 'capture-not-html',
+    'v002 is an ascii version, so it has no pages to picture. Nothing was written; name an html version with --version.');
+  refused(['--plan', '--version=v001', '--screens=inbox,profile,billing'], 'capture-screen-unknown',
+    '--screens names profile, billing, which v001 does not hold (it holds inbox, settings). Nothing was written; name screens of that version, or leave --screens out to picture every screen.');
+
+  const file = path.join(where.versions, 'v001', 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const each of manifest.screens) delete each.captures;
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  refused(['--check', '--version=v001'], 'capture-undeclared',
+    'The manifest of v001 declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.');
+
+  const written = project(t);
+  const started = turn(written, 'begin');
+  fs.writeFileSync(path.join(started.json.version_dir, 'scope.md'), '# Inbox\n## In scope\n- Reply from the inbox\n');
+  fs.writeFileSync(path.join(started.json.version_dir, '.turn.json'), JSON.stringify({ note: 'a scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false } }));
+  assert.equal(turn(written, 'finish', [`--version=${started.json.version}`]).code, 0);
+  const scope = turn(written, 'capture', ['--plan']);
+  assert.deepEqual(scope.json, { ok: false, code: 'capture-not-html', message: 'v001 is a written scope, so it has no pages to picture. Nothing was written; name an html version with --version.' });
+});
+
+test('a call with neither or both calls, or a switch that belongs to the other call, is a usage error at exit 2', t => {
+  const where = project(t);
+  publish(where, { screens: [screen('inbox')] });
+  for (const args of [
+    [],
+    ['--plan', '--check'],
+    ['--check', '--retake', '--screens=inbox'],
+    ['--plan', '--retake'],
+    ['--plan', '--no-browser-tool'],
+    ['--plan', '--format=html'],
+  ]) {
+    const result = turn(where, 'capture', args);
+    assert.equal(result.code, 2, `${args.join(' ')}: ${result.stdout}`);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^turn: /);
+  }
+  assert.equal(fs.existsSync(capturesOf(where, 'v001')), false, 'a usage error writes nothing');
+});
+
+test('with no browser tool on the path, both calls answer, write only PNG files under captures/, and answer the same when run again', t => {
+  const where = project(t);
+  publish(where, { screens: [screen('inbox'), screen('settings')] });
+  put(picture(where, 'v001', 'inbox-1280.png'), png(1280, 900));
+  publish(where, { against: 'v001', screens: [screen('settings', { html: '<main>settings, redrawn</main>' })] });
+  const empty = fs.mkdtempSync(path.join(where.root, 'empty-bin-'));
+  const env = pathEnv(empty);
+  const before = snapshot(where.task);
+
+  const plan = turn(where, 'capture', ['--plan'], env);
+  assert.equal(plan.code, 0, plan.stdout + plan.stderr);
+  const check = turn(where, 'capture', ['--check', '--no-browser-tool'], env);
+  assert.equal(check.code, 0, check.stdout + check.stderr);
+  assert.deepEqual(check.json.not_pictured, [{ slug: 'settings', width: 1280, file: 'captures/settings-1280.png', reason: 'no-browser-tool' }]);
+  assert.equal(check.json.copied, 1);
+
+  const after = snapshot(where.task);
+  const added = Object.keys(after).filter(name => !Object.hasOwn(before, name));
+  assert.deepEqual(added, ['analysis/mockups/versions/v002/captures/inbox-1280.png']);
+  assert.deepEqual(Object.keys(before).filter(name => before[name] !== after[name]), [], 'no other file changed');
+
+  const planAgain = turn(where, 'capture', ['--plan'], env);
+  assert.deepEqual(turn(where, 'capture', ['--plan'], env).json, planAgain.json);
+  assert.deepEqual(turn(where, 'capture', ['--check', '--no-browser-tool'], env).json, check.json);
+  assert.deepEqual(snapshot(where.task), after, 'a call run again writes nothing new');
+});

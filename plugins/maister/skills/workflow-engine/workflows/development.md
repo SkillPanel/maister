@@ -30,8 +30,10 @@ run reads from.
    `analysis/design-context/`: a product-design task path, named in the
    description or supplied through the design input, whose brief is imported
    as `brief.md` and whose mockups under `mockups/` — its flat latest view
-   only (`analysis/mockups/*.html`, `analysis/mockups/.mockups.json` and
-   `analysis/mockups/ascii-mockups.md`), never its `versions/` folder; a
+   only: the page of each screen its flat `.mockups.json` lists, with that
+   `.mockups.json` and `analysis/mockups/ascii-mockups.md`; never another file
+   of that folder (its `index.html` and `viewer-data.js` are the folder's
+   shell, not screens) and never its `versions/` folder; a
    quick-design task path, `.maister/tasks/design/<YYYY-MM-DD-name>/`, named in
    the description or supplied through the design input, imported as the
    paragraph after this one says; inline mockup paths and design-tool links in

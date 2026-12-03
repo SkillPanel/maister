@@ -7,8 +7,9 @@ new version of a set of UI mockups in a single turn and asks nothing.
 
 ## `turn`
 
-**Does.** Invoke the skill with the `with:` values and `record` set to
-`<this run's task directory>/turn-result.json`, taken from `run-context`.
+**Does.** Invoke the skill with the `with:` values, `areas` among them, and
+`record` set to `<this run's task directory>/turn-result.json`, taken from
+`run-context`.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.
@@ -44,6 +45,10 @@ for example "v003 of analysis/mockups — 2 of 5 screens changed; open
 versions/v003/index.html", or, for a written version, "v004 of analysis/mockups — written
 scope, 2 of 4 sections changed; open versions/v004/index.html". Each `degraded` reason goes in `risks` as `open`.
 A `reference-missing` risk names each screen drawn without its current screen.
+The summary's text carries the pictures lines of the skill's closing words
+(taken, copied, not pictured and why, the last look), and a screen not pictured
+or a fault the last look saw goes in `risks` as a follow-up. Neither goes into
+the node's values or `turn-result.json`.
 The note to commit the grounding pack, and the note to run `--ground`, go in
 as `followup` — the commit note only when `git status --porcelain -- <grounding>`
 lists a path under the pack now, never carried over from an earlier turn.

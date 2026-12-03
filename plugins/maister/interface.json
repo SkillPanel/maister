@@ -2527,7 +2527,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.21",
+  "interface_version": "2.22",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2537,6 +2537,22 @@
     ]
   },
   "mockup_studio": {
+    "capture": {
+      "desktop_width": 1280,
+      "max_bytes": 2097152,
+      "max_height": 6000,
+      "not_pictured_reasons": [
+        "missing",
+        "not-png",
+        "wrong-width",
+        "too-tall",
+        "too-large",
+        "no-browser-tool"
+      ],
+      "phone_width": 390,
+      "pixel_ratio": 1,
+      "still_fragment": "still"
+    },
     "degraded_reasons": [
       "no-node",
       "render-touches-dom",
@@ -2657,6 +2673,12 @@
         "required": false,
         "type": "string|null"
       },
+      "areas": {
+        "input_type": "path",
+        "maps_to": "areas",
+        "required": false,
+        "type": "string|null"
+      },
       "brief": {
         "input_type": "string",
         "maps_to": "brief",
@@ -2737,6 +2759,7 @@
         "files": {
           "ascii": "versions/<version>/ascii-mockups.md",
           "base": "versions/<version>/base/<reference>.html",
+          "captures": "versions/<version>/captures/<slug>-<width>.png",
           "gallery": "versions/<version>/index.html",
           "manifest": "versions/<version>/manifest.json",
           "mockups_json": "versions/<version>/.mockups.json",
@@ -2750,9 +2773,55 @@
           "versions/<version>/.turn.json",
           "versions/<version>/.frames.json"
         ]
+      },
+      "viewer": {
+        "data": "viewer-data.js",
+        "note": "Both files are written at every publish and by the shell verb, whatever the version's format; a preview writes neither. The data file's keys are the shell's own and are not published.",
+        "shell": "index.html"
       }
     },
     "manifest": {
+      "areas": {
+        "items": {
+          "keys": {
+            "id": {
+              "required": true,
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "keys": {
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "screens": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": true,
+                    "type": "array"
+                  },
+                  "title": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "title": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
       "created": {
         "required": true,
         "type": "string"
@@ -2809,6 +2878,13 @@
         "required": false,
         "type": "string"
       },
+      "reuse": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "screens": {
         "items": {
           "keys": {
@@ -2823,6 +2899,23 @@
               "required": false,
               "type": "array"
             },
+            "captures": {
+              "items": {
+                "keys": {
+                  "file": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "width": {
+                    "required": true,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
+            },
             "changed": {
               "required": true,
               "type": "boolean"
@@ -2832,6 +2925,14 @@
               "type": "string"
             },
             "live": {
+              "required": false,
+              "type": "string"
+            },
+            "notes": {
+              "required": false,
+              "type": "string"
+            },
+            "page": {
               "required": false,
               "type": "string"
             },
@@ -3086,6 +3187,215 @@
           "type": "string",
           "value_type": "id"
         }
+      }
+    },
+    "script": "skills/mockup-studio/scripts/turn.mjs",
+    "verbs": {
+      "capture": {
+        "check": {
+          "call": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "check"
+            ]
+          },
+          "copied": {
+            "required": true,
+            "type": "integer"
+          },
+          "not_pictured": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "missing",
+                    "not-png",
+                    "wrong-width",
+                    "too-tall",
+                    "too-large",
+                    "no-browser-tool"
+                  ]
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "taken": {
+            "required": true,
+            "type": "integer"
+          },
+          "version": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "flags": [
+          "task-path",
+          "subdir",
+          "version",
+          "screens"
+        ],
+        "other_refusals": [
+          "index-malformed",
+          "folder-unwritable"
+        ],
+        "plan": {
+          "call": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "plan"
+            ]
+          },
+          "captures_dir": {
+            "required": true,
+            "type": "string"
+          },
+          "copied": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "parent": {
+            "required": true,
+            "type": "string|null"
+          },
+          "present": {
+            "required": true,
+            "type": "integer"
+          },
+          "take": {
+            "items": {
+              "keys": {
+                "address": {
+                  "required": true,
+                  "type": "string"
+                },
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "served": {
+                  "required": true,
+                  "type": "string"
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "window_height": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "version": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "refusals": {
+          "capture-not-html": "<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.",
+          "capture-screen-unknown": "--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.",
+          "capture-undeclared": "The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.",
+          "capture-version-unknown": "<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one."
+        },
+        "switches": [
+          "plan",
+          "check",
+          "retake",
+          "no-browser-tool"
+        ]
+      },
+      "shell": {
+        "flags": [
+          "task-path",
+          "subdir"
+        ],
+        "other_refusals": [
+          "index-locked",
+          "index-malformed",
+          "folder-unwritable"
+        ],
+        "refusals": {
+          "shell-folder-unknown": "<folder> has no versions/index.json, so no turn has published into it. Nothing was written; pass the task folder and --subdir of a mockups folder, or publish a first version with a turn."
+        },
+        "result": {
+          "data": {
+            "required": true,
+            "type": "string"
+          },
+          "latest": {
+            "required": true,
+            "type": "string|null"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "root": {
+            "required": true,
+            "type": "string"
+          },
+          "shell": {
+            "required": true,
+            "type": "string"
+          },
+          "versions": {
+            "required": true,
+            "type": "integer"
+          }
+        },
+        "switches": []
       }
     },
     "versions_index": {

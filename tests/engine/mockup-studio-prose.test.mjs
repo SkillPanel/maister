@@ -131,11 +131,13 @@ test('the turn contract refuses a written scope by its own rows and keeps the gr
   assert.ok(!skill.includes('Stripping rule'), 'SKILL.md does not restate the grammar');
 });
 
-test('the visual companion names the three start-page targets', () => {
-  const text = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/visual-companion.md'), 'utf8');
+test('the three targets for a folder with no shell, and the shell', () => {
+  const text = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/visual-companion.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(text, /versions\/<latest>\/ascii-mockups\.md/);
   assert.match(text, /versions\/<latest>\/scope\.md` when it has no `index\.html`/);
   assert.match(text, /and otherwise to `versions\/<latest>\/index\.html`/);
+  assert.match(text, /When the folder holds an `index\.html`, the local server answers its own address with that file, the shell/);
+  assert.match(text, /Only a folder with no shell is redirected by the latest version's format/);
 });
 
 test('a close names the grounding pack uncommitted only after git status lists a path under it', () => {
@@ -221,11 +223,14 @@ test('the look pass keeps one pair per distinct base, and its notes say what was
   const skill = fs.readFileSync(SKILL, 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
   const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Finish.**'));
   assert.ok(look.length > 0, 'step 5 is found');
-  assert.match(look, /look at `versions\/vNNN\/index\.html`, the gallery, always, and at the changed `versions\/vNNN\/<slug>\.html` pages: every one in a turn with a few, and in a turn with many at least those the floor below names/);
+  assert.match(look, /look at the changed `versions\/vNNN\/<slug>\.html` pages, each alone: every one in a turn with a few, and in a turn with many at least those the floor below names\. Never open the gallery page/);
   assert.match(look, /\*\*The floor, whatever the turn's size, is one such pair for each distinct `base` among the changed screens\*\*; a turn with a few screens opens every pair/);
   assert.match(look, /is put back before `finish`, in every changed screen built from that base/);
   assert.ok(!look.includes('for each changed screen with a `base`'), 'the pass no longer asks for a pair per changed screen');
-  assert.match(look, /The notes record what was opened, as counts and slugs, and what was fixed: the gallery, how many of the changed pages and which, and the base copies by their slugs, "base copies opened: none" when none was/);
+  assert.ok(!/look at `versions\/vNNN\/index\.html`/.test(look), 'the look never opens the gallery');
+  assert.match(look, /Never the viewer's own address, which serves the shell with the previous latest/);
+  assert.match(look, /"Looked at 3 of 22 changed pages \(list-star, list-pin, summary-count\); base copies opened: todos"/);
+  assert.match(look, /The notes record what was opened, as counts and slugs, and what was fixed: how many of the changed pages and which, and the base copies by their slugs, "base copies opened: none" when none was/);
   assert.match(look, /A screen whose pair a browser did not open is compared the same way, after it is drawn\./);
   assert.match(look, /\*\*The notes call a screen compared only when it was\*\*: its base copy was opened beside it, or its markup was read beside the reference page after it was drawn\. Reading the reference before drawing is not a comparison\./);
   assert.match(look, /Of any other screen built from a reference the notes say, by its slug, that it was not compared, and they never say of a set of screens that it was compared with its references when only some were\./);
@@ -252,10 +257,10 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
   assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
   assert.match(contract, /The key is the same in an ASCII version\. A written version has no screens, so a `phone` is ignored with them, and a prototype's scenes name none/);
-  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?\}`/);
+  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?, page\?, notes\?, captures\?\}`/);
   assert.match(contract, /\| `phone-unknown` \| `finish` \| A sent screen's `phone` names the screen itself, or a slug the version does not hold/);
   assert.match(contract, /\| `slug-invalid` \| `finish` \| A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug/);
-  assert.match(contract, /opened at `#mockup-container` it shows the screen alone, without the viewer's title bar and tabs, with no script/);
+  assert.match(contract, /a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container/);
 
   const pack = read('skills/mockup-studio/references/grounding-pack.md');
   assert.match(pack, /\*\*Responsive layout\*\* — written in `tokens\.md` under a `## Responsive` heading, from the theme and shell sources: the breakpoints by name and width, and what the shell does under the narrowest one/);
@@ -264,4 +269,240 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   const agent = read('agents/ascii-mockup-generator.md');
   assert.match(agent, /\*\*A phone version is a screen of its own\.\*\* For each screen Phone versions names, draw a second screen in a frame about 40 columns wide/);
   assert.match(agent, /A screen with a phone version carries `phone`, the slug of that screen/);
+});
+
+test('the skill says where a relative areas path is read from, how the turn matches a slug and what an unreadable file writes', () => {
+  const text = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  assert.match(text, /A relative `areas` is read from the project root; a caller's relative `decision_areas`, which is read as `areas` when `areas` is absent, from the task path/);
+  assert.match(text, /match the longest area id, then the longest alternative id of that area/);
+  assert.match(text, /matches no alternative is an option asked for midway/);
+  assert.match(text, /`recommendation` is never copied/);
+  assert.match(text, /The decision areas file `<path>` could not be read: the screens are listed ungrouped\./);
+  assert.match(text, /A file that is not there\*\* writes no `areas` and no note/);
+  assert.match(text, /Neither is degradation/);
+});
+
+test('the guides pass areas: the studio node and the midway draw of product design', () => {
+  const guides = path.join(PLUGIN, 'skills/workflow-engine/workflows');
+  const studio = fs.readFileSync(path.join(guides, 'mockup-studio.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(studio, /`with:` values, `areas` among them/);
+  const design = fs.readFileSync(path.join(guides, 'product-design.md'), 'utf8');
+  const midway = design.slice(design.indexOf('## `convergence`'));
+  assert.match(midway.replace(/\s+/g, ' '), /and `areas` the run's `analysis\/decision-areas\.json`/);
+});
+
+// The manifest and the bare page: the contract names the keys, the skill's
+// drawing step says where a notes line, a reuse hint and a link go, and the
+// guides that read the folder say which file they read.
+
+test('the contract names the manifest keys, the turn file keys and the captures path', () => {
+  const contract = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/turn-contract.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(contract, /\| `areas` \| list \| no \| the decision areas, as the turn file sends them/);
+  assert.match(contract, /\| `reuse` \| list of strings \| no \|/);
+  assert.match(contract, /`page` is `<slug>\.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `\{width, file\}`/);
+  assert.match(contract, /the file `captures\/<slug>-<width>\.png`/);
+  assert.match(contract, /\| `versions\/vNNN\/captures\/<slug>-<width>\.png` \|/);
+  assert.match(contract, /\| `areas` \| no \| the decision areas the screens answer/);
+  assert.match(contract, /\| `reuse` \| no \| the version's component-reuse hints/);
+  assert.match(contract, /\| `note` \| string \| yes \| `""` allowed; shown above the screens \|/);
+});
+
+test('the drawing step puts a notes line on the screen, reuse hints in the turn file and plain links between screens', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const drawing = skill.slice(skill.indexOf('4. **Draw the screens**'), skill.indexOf('5. **Look and fix**'));
+  assert.match(drawing, /\*\*A screen says what it shows in its `notes`\*\*, one line of plain text/);
+  assert.match(drawing, /Component-reuse hints go in the turn file's `reuse`, a line each, for the version as a whole; a turn that sends no `reuse` keeps the list `begin` printed/);
+  assert.match(drawing, /\*\*A clickable element that leads to another screen is a plain link\*\* to `<slug>\.html`/);
+  assert.match(drawing, /it writes each as a plain link in the markup it sends; a screen it does not send is carried as it is/);
+  assert.match(drawing, /uses none of the ids `still`, `mockup-container` and `mockup-content`/);
+  assert.ok(!drawing.includes('annotations for component reuse'), 'annotations are no longer the place for reuse hints');
+});
+
+test('the guides that read a mockups folder name the manifest, the flat pages and the older page', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\s+/g, ' ');
+  const design = read('skills/workflow-engine/workflows/product-design.md');
+  assert.match(design, /each screen's title, notes line \(`notes`\) and behaviour lines, and the version's reuse hints \(`reuse`\)/);
+  assert.match(design, /for a version drawn before those keys, the annotations in `analysis\/mockups\/\.mockups\.json`/);
+  const development = read('skills/workflow-engine/workflows/development.md');
+  assert.match(development, /the page of each screen its flat `\.mockups\.json` lists, with that `\.mockups\.json` and `analysis\/mockups\/ascii-mockups\.md`/);
+  assert.match(development, /its `index\.html` and `viewer-data\.js` are the folder's shell, not screens/);
+  const verifier = read('agents/e2e-test-verifier.md');
+  assert.match(verifier, /holds the screen alone when it was drawn since pages became bare, and the screen inside the studio's old title bar/);
+  assert.match(verifier, /an older page's script draws the tooltips and toggle/);
+  assert.ok(!verifier.includes("each card's private frame"), 'the verifier no longer points at the gallery cards');
+  const pack = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(pack, /is said in the screen's notes line or the turn's notes, with its reason/);
+  const proto = read('skills/mockup-studio/references/prototype-page.md');
+  assert.match(proto, /kept in `\.mockups\.json` as sent and drawn nowhere, and a scene has no notes line/);
+  assert.match(proto, /each rendered as a bare page that holds its motion still at `#still`/);
+});
+
+// The pictures step: step 7 of the turn, its closing words, its command entry
+// and the places that say who reads what it takes.
+
+const flat = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
+
+test('step 7 plans, takes each picture at the line\'s size, checks, looks once and fixes nothing in a published version', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const step = skill.slice(skill.indexOf('7. **The pictures and the last look**'), skill.indexOf('8. **Stop the viewer**'));
+  assert.ok(step.length > 200, 'step 7 sits between finish and stopping');
+  assert.match(step, /HTML versions only, prototypes included/);
+  assert.match(step, /turn\.mjs capture --plan --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>/);
+  assert.match(step, /open the line's `address` alone in a window `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to the line's `file`/);
+  assert.match(step, /A tool that refuses `file:\/\/` addresses is given the local server's address followed by the line's `served`/);
+  assert.match(step, /a tool that reports where it saved a file has that file copied to the line's `file`/);
+  assert.match(step, /turn\.mjs capture --check[^.]*with `--no-browser-tool` when the session has none/);
+  assert.match(step, /every one in a turn with a few, and in a turn with many at least one per distinct `base` among the changed screens/);
+  assert.match(step, /Nothing is fixed here: a published version is never changed/);
+  assert.match(step, /With a browser tool, take each listed picture/);
+  const dropped = skill.slice(skill.indexOf('8. **Stop the viewer**'), skill.indexOf('### What a turn returns'));
+  assert.match(dropped, /A server or a browser step 7 started is stopped or closed the same way/);
+});
+
+test('the closing words carry three lines in order, say the no-browser-tool sentences and stay out of every record', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const close = skill.slice(skill.indexOf('**The pictures lines of the closing words.**'), skill.indexOf('### What a turn returns'));
+  assert.ok(close.length > 200, 'the closing words are written after step 8');
+  const one = close.indexOf('"Pictures of `<version>`: `<taken>` taken, `<copied>` copied."');
+  const two = close.indexOf('"No browser tool in this session: the pictures of `<n>` screens were not taken."');
+  const three = close.indexOf('"Last look at the pictures: `<n>` read, nothing to fix."');
+  assert.ok(one >= 0 && two > one && three > two, 'the three lines come in order');
+  assert.match(close, /"Not pictured: `<slug>` \(`<reason>`\), `<slug>` \(`<reason>`\)\."/);
+  assert.match(close, /"No browser tool in this session: the picture of 1 screen was not taken\."/);
+  assert.match(close, /"Last look at the pictures: `<slug>`: `<what is wrong>`\. A published version is never changed, so the next turn fixes it\."/);
+  assert.match(close, /never go into `notes`, the turn result, the node's values or `turn-result\.json`/);
+  assert.match(close, /The version is published either way and is not marked as degraded/);
+  assert.match(close, /A refusal from the pictures step never fails the turn: the version is published, and the close carries the refusal's message in place of line 1/);
+  assert.match(skill, /That path takes no pictures: it writes ASCII or a written scope/);
+});
+
+test('the capture entry has its flags, takes no other and is one entry per call', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const entries = skill.slice(skill.indexOf('## Terminal entries'), skill.indexOf('### Folder rules'));
+  assert.match(entries, /\| `\/maister:mockup-studio --capture` \| Runs the pictures step \(step 7\) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` \(default: the latest\), `--screens=<slug>,<slug>` and `--retake`/);
+  assert.match(entries, /The flags of `--turn` are `--format` \(`html`, `ascii` or `scope`\), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`/);
+  assert.match(entries, /Each other entry takes the flags in its row and names any other flag as not taken/);
+  assert.match(entries, /`--turn` \(or bare text\), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing/);
+  assert.match(entries, /`--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>\/versions\/index\.json` exists/);
+});
+
+test('the contract holds the readers table and the guides name the pictures lines and the file:// rule', () => {
+  const contract = flat('skills/mockup-studio/references/turn-contract.md');
+  const table = contract.slice(contract.indexOf('## Who reads the pictures'));
+  assert.match(table, /\| Reader \| Reads \| When \| Reads today \|/);
+  for (const reader of ['The turn\'s last look', 'The shell\'s start view', 'Any other viewer of the folder', 'A check that sets a built screen beside its mockup', 'A before and after comparison']) {
+    assert.ok(table.includes(`| ${reader} |`), `the table has the row ${reader}`);
+  }
+  assert.match(table, /\| The turn's last look \| The pictures it has just taken \| At the end of the turn, after publishing \| yes \|/);
+  assert.match(table, /\| A before and after comparison \| A screen's picture in a version and in the version built on \| When a revise is reviewed \| not yet \|/);
+
+  const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
+  assert.match(studio, /text carries the pictures lines/);
+  assert.match(studio, /a screen not pictured or a fault the last look saw goes in `risks` as a follow-up/);
+
+  const tools = flat('skills/orchestrator-framework/references/browser-tools.md');
+  assert.match(tools, /the pictures of a mockup version, beside the gallery/);
+  assert.match(tools, /A mockup picture goes to the path the plan names/);
+  assert.match(tools, /A tool that refuses `file:\/\/` addresses is given the page through the studio's local server/);
+  assert.match(tools, /no pictures are taken and the version is published and says so/);
+  const step = flat('skills/mockup-studio/SKILL.md');
+  const seven = step.slice(step.indexOf('7. **The pictures and the last look**'), step.indexOf('8. **Stop the viewer**'));
+  for (const text of [seven, studio, table]) {
+    assert.ok(!/playwright|claude in chrome|\.playwright-mcp/i.test(text), 'the new prose names no browser tool, server or output folder');
+  }
+});
+
+// The shell's entries, the closes, the local server's stop rule and the docs.
+
+test('the shell and view entries have their flags, their closes and one entry per call', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const entries = skill.slice(skill.indexOf('## Terminal entries'), skill.indexOf('### Folder rules'));
+  assert.match(entries, /\| `\/maister:mockup-studio --shell` \| Runs the `shell` verb[^|]*with flags `--task=<dir>` and `--subdir=<rel>`/);
+  assert.match(entries, /The close is "Wrote the shell for `<folder>`: open `<folder>\/<subdir>\/index\.html`\."/);
+  assert.match(entries, /\| `\/maister:mockup-studio --view` \| Starts the local server for the folder, or reuses the one running for it[^|]*with flags `--task=<dir>`, `--subdir=<rel>` and `--stop`/);
+  assert.match(entries, /"The mockups of `<folder>` are served at `<url>`\. The server ends by itself when idle; stop it with `\/maister:mockup-studio --view --stop --task=<folder>`\."/);
+  assert.match(entries, /"This folder has no shell yet, so the address opens its latest version; run `\/maister:mockup-studio --shell --task=<folder>` to add it\."/);
+  assert.match(entries, /"Stopped the local server for `<folder>`\." or "No local server was running for `<folder>`\."/);
+  assert.match(entries, /`--view` writes nothing but the server's own pid file/);
+  assert.match(entries, /A refusal from the local server \(`root-missing`, `ports-busy`, `folder-unwritable`\) or from a verb is the close, in the refusal's own words/);
+  assert.match(entries, /A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing/);
+});
+
+test('step 6 hands the gallery page over to the shell and step 8 stops only a server the turn started', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const six = skill.slice(skill.indexOf('6. **Finish.**'), skill.indexOf('7. **The pictures and the last look**'));
+  assert.match(six, /writes the shell and its data, `viewer-data\.js` and `index\.html`, in the folder's root, for every format; a preview writes neither/);
+  assert.match(six, /That page hands over to the shell at the version when scripts run/);
+  const eight = skill.slice(skill.indexOf('8. **Stop the viewer**'), skill.indexOf('**The pictures lines of the closing words.**'));
+  assert.match(eight, /The turn stops the local server only when the turn's own `start` answered `reused: false`/);
+  assert.match(eight, /a server that answered `reused: true` is left running/);
+  assert.match(eight, /^8\. \*\*Stop the viewer\*\* if step 5 started one/);
+});
+
+test('the no-Node close names the shell verb and a missing reference is said by the notes panel', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /"Node is unavailable, so the folder's shell was not refreshed and does not list `<version>`; run `\/maister:mockup-studio --shell --task=<folder>` where Node runs\."/);
+  const row = skill.slice(skill.indexOf('| `reference-missing` |'), skill.indexOf('### The no-Node path'));
+  assert.match(row, /the notes name it, and the notes panel of the shell says it is not from the current screen/);
+  assert.ok(!/the gallery marks it/.test(skill), 'the gallery marks nothing');
+});
+
+test('the contract lists the shell, its data, the gallery as a hand-over and the shell verb with its refusal', () => {
+  const contract = flat('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /\| `index\.html` \| `finish`, `shell` \| the shell, in the mockups folder's root/);
+  assert.match(contract, /\| `viewer-data\.js` \| `finish`, `shell` \| the shell's data/);
+  assert.match(contract, /a hand-over to the shell at the version, over a plain list of links to its screens/);
+  assert.match(contract, /## The `shell` verb/);
+  assert.match(contract, /`turn\.mjs shell --task-path=<dir> \[--subdir=<rel>\]`/);
+  assert.match(contract, /\| `shell-folder-unknown` \| `shell` \|/);
+});
+
+test('the local server guidance names who starts it, reused, the shell at its address, the interval and the idle rule', () => {
+  const companion = flat('skills/mockup-studio/references/visual-companion.md');
+  assert.match(companion, /A turn starts it for its look or its pictures; a person starts it with `\/maister:mockup-studio --view`/);
+  assert.match(companion, /`\{ok, port, url, root, reused\}`/);
+  assert.match(companion, /A turn stops the server only when its own `start` answered `reused: false`/);
+  assert.match(companion, /`live\/<version>`/);
+  assert.match(companion, /Every request counts as activity, the interval request included, so an open shell keeps the server running/);
+  const processes = flat('skills/orchestrator-framework/references/started-processes.md');
+  const section = processes.slice(processes.indexOf('## The browser and the mockup viewer'));
+  assert.match(section, /A server a person started is not the turn's: `start` answers `reused: true` for it and the turn leaves it running/);
+  assert.match(section, /an open shell asks at an interval and each request counts as activity/);
+});
+
+test('the docs describe the shell, its address, the entries and a folder of older versions', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\s+/g, ' ');
+  const mockups = read('docs/mockups.md');
+  assert.match(mockups, /## The shell/);
+  assert.match(mockups, /#<version>\/<screen>\/phone\/notes/);
+  assert.match(mockups, /stores nothing/);
+  assert.match(mockups, /`viewer-data\.js`/);
+  assert.match(mockups, /hands over to the shell/);
+  assert.match(mockups, /`\/maister:mockup-studio --shell`/);
+  assert.match(mockups, /`\/maister:mockup-studio --view`/);
+  assert.match(mockups, /plugin 3\.0\.0 or earlier/);
+  const commands = read('docs/commands.md');
+  assert.match(commands, /\| `--shell` \|/);
+  assert.match(commands, /\| `--view` \|/);
+  assert.match(commands, /\| `--view --stop` \|/);
+  assert.match(commands, /A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing/);
+});
+
+test('the studio\'s shipped text names no issue, no paid edition or companion product and predicts no time', () => {
+  const files = [...filesUnder(path.join(PLUGIN, 'skills/mockup-studio')), path.join(ROOT, 'docs/mockups.md')];
+  const patterns = [
+    /\b(issue|pull request|PR) ?#\d+/i,
+    /\bGH-\d+/,
+    /\b(pro edition|paid edition|maister-hq|maister-pro)\b/i,
+    /\b(usually|typically|roughly|takes?|within|about) (about )?(\d+|a few|few) (seconds?|minutes?|hours?)\b/i,
+  ];
+  const found = [];
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const pattern of patterns) {
+      const match = pattern.exec(text);
+      if (match) found.push(`${path.relative(ROOT, file)}: ${match[0]}`);
+    }
+  }
+  assert.deepEqual(found, []);
 });
