@@ -450,9 +450,12 @@ flag is named as not taken, in one line, and the turn runs without it. Each othe
 
 `--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing. A refusal from the local server (`root-missing`, `ports-busy`, `folder-unwritable`) or from a verb is the close, in the refusal's own words.
 
-**The closing message** of a terminal turn names the version, the changed screens (the changed sections, for a written scope), the notes and
-the path to `versions/vNNN/index.html` (for ASCII, `ascii-mockups.md`; for a written scope made
-without Node, `scope.md`). It ends with the exact next
+**The closing message** of a terminal turn opens with the version and what it holds: how many
+screens, and which changed, by their titles (the changed sections, for a written scope). Then come
+the notes, and only then the page to open, by its path from the project root:
+`versions/vNNN/index.html` under the folder (for ASCII, `ascii-mockups.md`; for a written scope made
+without Node, `scope.md`). The folder is never what the message opens with: the workflow engine's
+`references/node-summaries.md` § *In the reader's words* holds the rule. It ends with the exact next
 command, `/maister:mockup-studio --turn "<note>" --task=<folder>`, with `<folder>` the task folder
 relative to the project root and `--subdir=<output_subdir>` added when it is not
 `analysis/mockups` — because a bare second `--turn` from the project root starts a new run at
