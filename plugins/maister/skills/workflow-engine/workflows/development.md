@@ -522,7 +522,7 @@ carries and how many waves they run in ("Four task groups, 23 steps, in three
 waves"). In `summary`, the groups in a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
-`tradeoff`. The entry carries the task-group count as `task_groups`.
+`tradeoff`. The entry carries the task-group count as `task_group_count`.
 
 **Re-run.** Regroup, split or reorder what the note names and keep the rest,
 and check coverage again, `implementation/visual-coverage.md` included when a

@@ -160,6 +160,16 @@ test('a step with no task groups: a list a patch sends is dropped with a note, a
   }
 });
 
+test('a count of task groups is kept under its own name, and one sent as task_groups is dropped like the list', t => {
+  const run = implemented(t, null);
+  const sent = write(run, closing({ task_groups: 4, task_group_count: 4 }));
+  assert.match(sent.stderr, /^note: ignored the supplied node_summaries\.implement\.task_groups; the writer records it from each group return, so no patch sets it$/m);
+  assert.doesNotMatch(sent.stderr, /task_group_count/);
+  const summary = readState(run).node_summaries.implement;
+  assert.equal(summary.task_group_count, 4);
+  assert.equal(Object.hasOwn(summary, 'task_groups'), false);
+});
+
 test('a step with no task groups: a file that cannot be used records null with its warning, and null clears the record', t => {
   const run = implemented(t, null);
   const missing = write(run, closing({ standards_from: REPORT }));

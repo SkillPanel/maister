@@ -386,7 +386,7 @@ companion: "written" | "disabled" | "failed" | "not-requested"
 html_path: "implementation/implementation-plan.html"  # null unless companion is written
 
 summary:
-  task_groups: [count]
+  task_group_count: [count]
   total_steps: [count]
   expected_tests: [range, e.g., "16-34"]
   has_testing_group: true | false
