@@ -443,6 +443,32 @@ test('live reload: the interval address, what a first answer decides, the ready 
   assert.deepEqual(arrivedPictures(grouped(), { folder: 'aaaa', latest: 'v003', version: 'v002', captures: ['inbox-single-1280.png'] }), [], 'pictures of another version');
 });
 
+/** `render` run once at an address, with the page's drawing left out; returns the addresses it put in place of that one. */
+function renderAt(hash, data) {
+  const replaced = [];
+  const context = vm.createContext({
+    state: { data, place: null, compare: null, epoch: 0 },
+    location: { hash },
+    history: { replaceState: (state, title, address) => replaced.push(address) },
+    document: {},
+    byId: () => ({ classList: { toggle() {} } }),
+    ...Object.fromEntries(['drawVoid', 'drawList', 'drawBar', 'drawNotice', 'drawView', 'drawMenu'].map(name => [name, () => {}])),
+  });
+  const pure = ['latestEntry', 'drawable', 'screensOf', 'phoneScreen', 'buildList', 'navRows', 'findRow', 'readPlace', 'writePlace', 'pageTitle'];
+  vm.runInContext([...pure, 'render'].map(lift).concat('render();').join('\n'), context);
+  return replaced;
+}
+
+test('a part of the address the place dropped leaves the address too, with no new history entry; any other address stays', () => {
+  const data = { latest: 'v003', versions: [older(), grouped()] };
+  assert.deepEqual(renderAt('#v003/inbox-single/phone', data), ['#v003/inbox-single'], '`phone` on a screen with no phone version');
+  assert.deepEqual(renderAt('#v003/inbox-single/notes/more', data), ['#v003/inbox-single/notes'], 'a part the place ignores');
+  assert.deepEqual(renderAt('#v003/inbox-two-panes/phone/notes', data), [], 'an address that is the place');
+  assert.deepEqual(renderAt('', data), [], 'a bare address still opens the latest version each time');
+  assert.deepEqual(renderAt('#v009', data), [], 'an unknown version');
+  assert.deepEqual(renderAt('#v003/nowhere/phone', data), [], 'an unknown screen');
+});
+
 /** `ask` run once against one answer, with the page's drawing replaced by a record of what was drawn. */
 async function askOnce(state, answer) {
   const drawn = [];

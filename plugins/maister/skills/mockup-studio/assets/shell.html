@@ -760,6 +760,8 @@ function render() {
     drawVoid();
     return;
   }
+  // A part the place dropped, `phone` on a screen with no phone version, leaves the address too.
+  if (state.place.screen && writePlace(state.place) !== location.hash) history.replaceState(null, '', writePlace(state.place));
   state.entry = state.data.versions.find(entry => entry.version === state.place.version);
   state.list = buildList(state.entry);
   const moved = !before || before.version !== state.place.version || before.screen !== state.place.screen;
