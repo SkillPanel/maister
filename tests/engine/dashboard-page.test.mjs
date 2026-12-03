@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 import { ROOT } from '../helpers.mjs';
-import { fakeDocument, fakeWindow, runFamily } from '../fixtures/pages/fake-dom.mjs';
+import { deliver, element, fakeDocument, fakeWindow, runFamily } from '../fixtures/pages/fake-dom.mjs';
 
 // The dashboard page: one lead band that changes with the moment, the phases
 // as rows, the documents, then decisions, risks and task characteristics, all
@@ -165,6 +165,27 @@ test('the documents: a written page as a link with its phase, an explainer, mock
   assert.ok(card.includes('<span class="over">Documents</span><span class="t-meta fs-r">a name opens its page in a new tab</span>'));
 });
 
+test('an open phase\'s documents: a page not written yet is its name, dim, and never a link; a written page is a link; a file no page names keeps its own link', () => {
+  const context = page();
+  const data = going();
+  const report = { path: 'verification/implementation-verification.md', label: null, html: 'verification/implementation-verification.html' };
+  const unwritten = context.artifactRow(data, report);
+  assert.equal(unwritten, '<div class="db-line t-body dim">Verification report — not written yet</div>');
+  assert.ok(context.documentRows(data).includes('<div class="db-drow dim">Verification report — not written yet</div>'), 'the wording of the Documents card');
+  data.phases[4].artifacts = [report];
+  const body = context.phaseBody(data, data.phases[4]);
+  assert.ok(body.includes('<div class="over">Documents</div>' + unwritten), body);
+  assert.doesNotMatch(body, /<a\b/, 'the phase links no page that is not there');
+  data.pages[2].written = true;
+  assert.equal(context.artifactRow(data, report), '<div class="db-line t-body"><a href="verification/implementation-verification.html" target="_blank" rel="noopener">Verification report <span class="fs-nt">↗</span></a></div>');
+  const plan = { path: 'implementation/implementation-plan.md', label: null, html: 'implementation/implementation-plan.html' };
+  assert.ok(context.artifactRow(data, plan).includes('Implementation plan <span class="fs-nt">↗</span></a> <span class="pill acc">changes as the work goes</span>'));
+  // Data that lists no page for the file: the registered page is the link, and a file with none is plain text.
+  const older = { ...data, pages: undefined };
+  assert.equal(context.artifactRow(older, report), '<div class="db-line t-body"><a href="verification/implementation-verification.html" target="_blank" rel="noopener">implementation-verification.md <span class="fs-nt">↗</span></a></div>');
+  assert.equal(context.artifactRow(data, { path: 'analysis/notes.md', label: null, html: null }), '<div class="db-line t-body"><span class="fs-plain">analysis/notes.md</span> <span class="t-meta">no page</span></div>');
+});
+
 test('the figures kept: the about strip, the phase rows and their pills, the right column, the fold of all files and the foot', () => {
   const data = going();
   data.phases[0].decisions.push({ decision: 'Held for you', by: 'run', triage: { held: true, class: 'approve' } }, { decision: 'Answered by the host', by: 'run', actor: { kind: 'host', id: 'copilot' } }, { decision: 'An earlier answer', by: 'operator', earlier: true, attempt: 1 });
@@ -207,7 +228,7 @@ test('the page loads dashboard.js and nothing else; neither file calls a network
   }
   assert.ok(script.includes('s.src = "dashboard-data.js?t=" + Date.now();'), 'a script element with a changing query');
   assert.ok(script.includes('setInterval(readData, 5000);'));
-  assert.ok(script.includes('MAISTER_FAMILY.bar({ data: d, name: "Dashboard", page: "dashboard.html", home: null });'), 'the bar on every read, with the data just read');
+  assert.ok(script.includes('MAISTER_FAMILY.bar({ data: d, name: "Dashboard", page: "dashboard.html", home: null });'), 'the bar, with the data just read');
   assert.match(html, /<body class="fam">/, 'the body carries the root class and never data-fam-name');
   assert.doesNotMatch(html, /data-fam-name/);
 });
@@ -248,4 +269,46 @@ test('shown inside another page\'s frame the dashboard\'s bar is slim: the "Page
   const bar = dashboardBar(true);
   assert.equal(bar.className, 'fam-bar fam-slim');
   assert.deepEqual(bar.children.map(child => child.className), ['fam-anchor', 'fam-grow']);
+});
+
+/** The dashboard's whole script started on a page that holds its `app` element, with the timers it set. */
+function startedDashboard() {
+  const document = fakeDocument({ class: 'fam' }, [element('div', { id: 'app' })]);
+  const window = fakeWindow();
+  const intervals = [];
+  runFamily(script, { document, window, intervals });
+  const again = intervals.find(each => each.ms === 5000).fn;
+  const read = data => {
+    deliver(document, window, data);
+    return document.body.children.find(child => child.className.startsWith('fam-bar'));
+  };
+  const onPage = node => { for (let at = node; at; at = at.parentNode) if (at === document.body) return true; return false; };
+  return { document, read, again, onPage };
+}
+
+test('a read of unchanged data leaves the bar as it stands, so an open "Pages" menu keeps the row a reader is on; changed data draws it again', () => {
+  const { document, read, again, onPage } = startedDashboard();
+  const bar = read(structuredClone(MENU_DATA));
+  assert.ok(bar, 'the first read draws the bar');
+  const [button, menu] = bar.children.find(child => child.className === 'fam-anchor').children;
+  button.listeners.click();
+  assert.equal(menu.hidden, false, 'the menu is open');
+  const row = menu.children.find(line => line.tag === 'a' && line.textContent === 'Product brief');
+  const drawn = document.getElementById('app').innerHTML;
+
+  again();
+  assert.equal(read(structuredClone(MENU_DATA)), bar);
+  assert.ok(onPage(row), 'the row a reader is on is still on the page');
+  assert.equal(document.getElementById('app').innerHTML, drawn);
+  assert.equal(document.body.children.filter(child => child.tag === 'script').length, 0, 'each read\'s script element is taken out');
+
+  again();
+  const more = structuredClone(MENU_DATA);
+  more.pages.push({ kind: 'document', name: 'Specification', href: 'implementation/spec.html', phase: 'brief', written: true, changing: false });
+  assert.equal(read(more), bar, 'the bar is drawn again in place');
+  const [, fresh] = bar.children.find(child => child.className === 'fam-anchor').children;
+  assert.notEqual(fresh, menu, 'changed data builds the menu again');
+  assert.equal(onPage(row), false, 'the row of the earlier draw is gone with it');
+  assert.ok(fresh.children.some(line => line.tag === 'a' && line.textContent === 'Specification'), 'with the page the data now lists');
+  assert.equal(fresh.hidden, false, 'as open as it was');
 });

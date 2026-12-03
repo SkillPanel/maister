@@ -372,8 +372,8 @@ var MAISTER_FAMILY = (function () {
 
 /*
  * The workflow dashboard's own code. It reads the run's data from dashboard-data.js beside the page
- * by adding a script element every five seconds, draws the page from that data alone and calls the
- * family's bar with it on every read. It makes no network call and stores nothing; open rows and
+ * by adding a script element every five seconds and, when the data changed, draws the page from it
+ * alone and the family's bar with it. It makes no network call and stores nothing; open rows and
  * the open description are kept only while the page is open. This file is maintained in the plugin's
  * orchestrator-framework assets and copied into each run; do not edit a run's copy.
  */
@@ -519,6 +519,7 @@ function aLink(href, text, cls) {
   return '<a href="' + esc(href) + '" target="_blank" rel="noopener"' + (cls ? ' class="' + cls + '"' : '') + '>' + text + '</a>';
 }
 function pageLink(href, name) { return aLink(href, esc(name) + ' <span class="fs-nt">↗</span>'); }
+function notWritten(page) { return esc(page.name) + ' — not written yet'; }
 
 function findArtifact(phases, suffix) {
   for (const ph of phases) {
@@ -704,9 +705,11 @@ function isOpen(ph) {
   return ph.status === "in_progress" && !closedPhases.has(id);
 }
 
+/* A registered file's row in its phase. A page the data lists is a link only once it is written: a file is given its page's address before the page is drawn. */
 function artifactRow(d, a) {
   const page = pagesOf(d).find(p => p.href === a.html || p.href.split("#")[0] === a.path);
   if (page && page.written) return '<div class="db-line t-body">' + pageLink(page.href, page.name) + (page.changing ? ' <span class="pill acc">changes as the work goes</span>' : "") + '</div>';
+  if (page) return '<div class="db-line t-body dim">' + notWritten(page) + '</div>';
   if (a.html) return '<div class="db-line t-body">' + pageLink(a.html, a.label || fileName(a.path)) + '</div>';
   return '<div class="db-line t-body"><span class="fs-plain">' + esc(a.path) + '</span> <span class="t-meta">no page</span></div>';
 }
@@ -799,7 +802,7 @@ function documentRows(d) {
     if (p.kind === "dashboard") continue;
     const end = p.kind === "explainer" ? "Explainer" : p.kind === "mockups" ? "Mockups" : phaseName(d, p.phase);
     if (p.written) rows.push('<div class="db-drow">' + pageLink(p.href, p.name) + '<span class="end">' + esc(end) + (p.changing ? " · changes as the work goes" : "") + '</span></div>');
-    else rows.push('<div class="db-drow dim">' + esc(p.name) + ' — not written yet</div>');
+    else rows.push('<div class="db-drow dim">' + notWritten(p) + '</div>');
   }
   for (const ph of phases) {
     for (const x of list(ph.absent)) rows.push('<div class="db-drow dim">' + esc(fileName(x.path || x.artifact)) + ' — not produced: ' + esc(x.reason) + '</div>');
@@ -1014,11 +1017,12 @@ function readData() {
     const d = window.MAISTER_DATA;
     if (d) {
       lastReadTs = Date.now();
-      MAISTER_FAMILY.bar({ data: d, name: "Dashboard", page: "dashboard.html", home: null });
       const snap = JSON.stringify(d);
       if (snap !== lastSnapshot) {
         lastSnapshot = snap;
         lastChangeTs = Date.now();
+        // with the page, never on a read that changed nothing: a bar drawn again takes the row a reader is on out from under them
+        MAISTER_FAMILY.bar({ data: d, name: "Dashboard", page: "dashboard.html", home: null });
         draw(d);
       }
     }

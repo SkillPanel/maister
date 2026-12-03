@@ -22,8 +22,10 @@ const OLDER = fs.readFileSync(path.join(FIXTURES, 'pages/older/analysis/brief-ex
 const BRIEF = fs.readFileSync(path.join(FIXTURES, 'pages/run/analysis/product-brief.md'), 'utf8');
 const RUN = { title: 'Pages sample', page: 'analysis/brief-explainer.html', root: '..' };
 
-const css = fs.readFileSync(path.join(ASSETS, 'family.css'), 'utf8');
-const js = fs.readFileSync(path.join(ASSETS, 'family.js'), 'utf8');
+// The fill embeds the family's two files with LF line ends, however the checkout wrote them.
+const asset = name => fs.readFileSync(path.join(ASSETS, name), 'utf8').replace(/\r\n/g, '\n');
+const css = asset('family.css');
+const js = asset('family.js');
 
 /** The page with what the fill puts in its two places taken out again. */
 const unfilled = text => text
