@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, freeze, freezePatch, readState, run as runScript, scratch, scratchPlugin, verb, write } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, freeze, freezePatch, maskRoot, readState, run as runScript, scratch, scratchPlugin, verb, write } from '../helpers.mjs';
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { GATE_KINDS, displayOf, gateKindOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { GATE_KINDS_READ } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
@@ -316,6 +316,19 @@ test('a built-in\'s kinds are read by its name, and the reference page names eac
   assert.ok(page.includes('**`docs-approval`** (kind `documentation-approval`) asks:'));
 });
 
+test('the reference page\'s check reads a CRLF checkout of the page as the page, and still finds a changed one', t => {
+  // A Windows checkout holds every file .gitattributes leaves alone with CRLF, this page included.
+  const out = path.join(scratch(t).root, 'workflow-reference.md');
+  const tool = path.join(ROOT, 'tools/workflow-reference.mjs');
+  assert.equal(runScript(tool, ['--out', out], undefined, {}, ROOT).code, 0);
+  const page = fs.readFileSync(out, 'utf8');
+  fs.writeFileSync(out, page.replace(/\n/g, '\r\n'));
+  const crlf = runScript(tool, ['--out', out, '--check'], undefined, {}, ROOT);
+  assert.equal(crlf.code, 0, crlf.stdout + crlf.stderr);
+  fs.writeFileSync(out, page.replace('asks:', 'says:').replace(/\n/g, '\r\n'));
+  assert.equal(runScript(tool, ['--out', out, '--check'], undefined, {}, ROOT).code, 1, 'a changed page is stale whatever its line endings');
+});
+
 // ---------------------------------------------------------------------------
 // a kind never classes a gate
 // ---------------------------------------------------------------------------
@@ -354,8 +367,9 @@ function classed(t, engine, kind, { answer = false } = {}) {
   const definition = kinded(run, kind, kind ?? 'plain');
   ok(engine, ['write-state', `--state=${run.state}`], freezePatch({ definition, orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } }).patch);
   ok(engine, ['write-state', `--state=${run.state}`], { nodes: { [STEP]: { status: 'completed' } }, node_summaries: { [STEP]: { summary: 'Wrote the specification.' } } });
-  // Each run has a folder of its own, so its path is taken out before two requests are compared.
-  const request = JSON.parse(ok(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request']).stdout.replaceAll(run.root, '<project>'));
+  // Each run has a folder of its own, so its path is taken out before two requests are compared:
+  // in every spelling the request holds it, a JSON string doubling each Windows `\` included.
+  const request = JSON.parse(maskRoot(ok(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request']).stdout, run.root, '<project>'));
   if (!answer) return { request };
   ok(engine, ['write-state', `--state=${run.state}`], { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'continue-to-planning' }] } } });
   return { request, recorded: readState(run).node_summaries[GATE].decisions.map(decision => decision.triage) };

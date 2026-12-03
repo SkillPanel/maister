@@ -16,8 +16,9 @@
  *   definition file itself, read with the engine's definition reader.
  *
  * `--check` writes nothing and exits 1 when the file on disk is not what this
- * would write. Development tooling: it ships with nothing and changes nothing
- * but its one output file. Zero dependencies, Node >= 20.
+ * would write, its line endings aside: a checkout may hold the page with CRLF.
+ * Development tooling: it ships with nothing and changes nothing but its one
+ * output file. Zero dependencies, Node >= 20.
  */
 
 import fs from 'node:fs';
@@ -49,7 +50,8 @@ async function main(argv) {
   const page = [header(names), ...sections].join('\n');
 
   if (flags.check) {
-    const current = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
+    // A checkout may hold the page with CRLF (core.autocrlf on Windows): its line endings are not its content.
+    const current = fs.existsSync(out) ? fs.readFileSync(out, 'utf8').replace(/\r\n/g, '\n') : null;
     if (current !== page) {
       process.stderr.write(`${rel(out)} is stale — run make reference\n`);
       process.exit(1);
