@@ -185,7 +185,8 @@ the latest when it is absent.
 A written turn's content is `versions/vNNN/scope.md`, which the model writes beside `.turn.json`.
 `finish` reads it by the input-file rule (never a link, UTF-8 text) and keeps it, since it is the
 version. This section is the one place its grammar, matching rules and check are written; the skill
-refers here. `begin` prints `against_scope`, the absolute `scope.md` of `against` when that is a
+refers here. (`begin` also prints `against_fidelity`, the fidelity `against` records and null on a
+first turn, which a turn given no fidelity carries on at.) `begin` prints `against_scope`, the absolute `scope.md` of `against` when that is a
 written version and null otherwise, so a written round starts from the earlier scope and a screens
 round can read it as what the screens must show.
 

@@ -3036,6 +3036,7 @@
       "fresh_run": true,
       "inputs": {
         "against": "the previous run's values.version, or latest in versions/index.json",
+        "fidelity": "the previous run's values.fidelity, unless the new turn names one",
         "note": "the new note",
         "output_subdir": "the same as the previous turn",
         "task_path": "the same as the previous turn"

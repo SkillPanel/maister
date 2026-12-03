@@ -504,6 +504,36 @@ test('the skill says a turn ends at the pictures check: at the start of the turn
   assert.match(readers, /A turn that published an html version ends at the check, wherever it runs/);
 });
 
+// A turn that names no fidelity carries on at the fidelity of the version it
+// builds on. The definition's `sketch` is a first turn's default, so each
+// place that starts a next turn says where its fidelity comes from.
+
+test('a turn given no fidelity carries on at the version it builds on, and every hand-off to a next turn says so', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /\| `fidelity` \| `sketch` or `prototype`\. Absent: the fidelity of the version the turn builds on, which `begin` prints as `against_fidelity`; `sketch` on a first turn \|/);
+  assert.doesNotMatch(skill, /`sketch` \(default\)/, 'sketch is no longer the default of every turn');
+  const begin = skill.slice(skill.indexOf('3. **Begin.**'), skill.indexOf('4. **'));
+  assert.match(begin, /`against_fidelity` \(the fidelity `against` records, null on a first turn: \*\*a turn given no `fidelity` carries on at it\*\*, so a note on a prototype draws the next prototype, never a sketch in its place\)/);
+
+  const recorded = skill.slice(skill.indexOf('**A recorded turn N+1**'), skill.indexOf('| `--turn "<note>"` from inside a task directory'));
+  assert.match(recorded, /and `fidelity` set to `--fidelity` when given, else to the `fidelity` the manifest of that version records \(left out when there is no version yet\), since a run started with none is given the definition's `sketch`/);
+  assert.match(recorded, /An inline turn on [^|]*with `fidelity` passed only when `--fidelity` is given/);
+  const next = skill.slice(skill.indexOf('### Turn N+1, and the record folder'));
+  assert.match(next, /Its `fidelity` is the one the new turn names, else the previous run's `values\.fidelity`: the definition's `sketch` is a first turn's default/);
+
+  const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
+  const does = studio.slice(studio.indexOf('**Does.**'), studio.indexOf('**Writes.**'));
+  assert.match(does, /\*\*The `fidelity` in `with:` is passed only when the run named one\.\*\* The definition fills in `sketch` for a run started with none, so `with:` always shows a fidelity\. When the run's inputs \(`orchestrator\.options\.inputs` in the state file\) list no `fidelity`, pass the skill none/);
+
+  const definition = fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/workflows/mockup-studio.yml'), 'utf8');
+  assert.match(definition, /fidelity: \{type: string, required: false, default: sketch\}/, 'the default the guide speaks of is the definition\'s');
+
+  const docs = fs.readFileSync(path.join(PLUGIN, '../../docs/mockups.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(docs, /a later turn keeps the fidelity of the version it builds on: a note on a prototype gives the next prototype, and `--fidelity=sketch` goes back to static pages/);
+  const commands = fs.readFileSync(path.join(PLUGIN, '../../docs/commands.md'), 'utf8');
+  assert.match(commands, /Without it, a first turn is a sketch and a later turn keeps the fidelity of the version it builds on \|/);
+});
+
 // The shell's entries, the closes, the local server's stop rule and the docs.
 
 test('the shell and view entries have their flags, their closes and one entry per call', () => {

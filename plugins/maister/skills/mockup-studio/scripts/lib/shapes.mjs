@@ -156,7 +156,9 @@ export const RUN_RECORD = {
 
 /**
  * Turn N+1. A fresh run of the same workflow over the same folder; there is no
- * verb that reopens a finished run. Each run's `values.version` and
+ * verb that reopens a finished run. The definition's `fidelity` default is a
+ * first turn's: a next turn that names none is given the fidelity of the turn
+ * it follows, so a prototype is never replaced by a sketch unasked. Each run's `values.version` and
  * `values.against` bind it to its version without reading the index.
  */
 export const NEXT_TURN = {
@@ -167,6 +169,7 @@ export const NEXT_TURN = {
     output_subdir: 'the same as the previous turn',
     note: 'the new note',
     against: "the previous run's values.version, or latest in versions/index.json",
+    fidelity: "the previous run's values.fidelity, unless the new turn names one",
   },
   binds: ['values.version', 'values.against'],
 };

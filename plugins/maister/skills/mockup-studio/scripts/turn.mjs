@@ -17,14 +17,17 @@
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
  * to the index's `latest` (null on a first turn). It prints
- * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title, existing?, base?, phone?, notes?}],
+ * `{ok, version, version_dir, against, against_scope, against_fidelity, first, screens: [{slug, title, existing?, base?, phone?, notes?}],
  * reuse, references, unreferenced, shell_browser}`,
  * the screens being `against`'s (none for a written version) and `reuse` the
  * reuse hints the new version carries when its turn sends none. `against_scope`
  * is the absolute path of `against`'s `scope.md` when `against` is a written
  * version (format scope), and null otherwise, whatever the new turn's format:
  * a written round starts from it, a screens round reads it as what the
- * screens must show. `shell_browser` is the shell browser tool the
+ * screens must show. `against_fidelity` is the fidelity `against`'s manifest
+ * records, null on a first turn: a turn given no fidelity carries on at it,
+ * so a note on a prototype draws the next prototype and never a sketch in
+ * its place. `shell_browser` is the shell browser tool the
  * look pass can use, found by the two probes `browser-tools.md` names
  * (`lib/browser-probe.mjs`): `"playwright-cli"`, `"npx playwright cli"` or null.
  * It is handed to the turn as a fact, so the look pass never judges from a tool
@@ -403,7 +406,8 @@ async function begin(flags) {
     throw new Refusal('folder-unwritable', `${versionDir} could not be created: ${err.message}. Nothing was written; make the folder writable and begin again.`);
   }
   return {
-    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, first: index.versions.length === 0, screens,
+    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, against_fidelity: manifest?.fidelity ?? null,
+    first: index.versions.length === 0, screens,
     reuse: carriedReuse(manifest), references: started.references, unreferenced: started.unreferenced, shell_browser: await shellBrowser(),
   };
 }

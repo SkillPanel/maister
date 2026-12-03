@@ -10,6 +10,12 @@ new version of a set of UI mockups in a single turn and asks nothing.
 **Does.** Invoke the skill with the `with:` values, `areas` among them, and
 `record` set to `<this run's task directory>/turn-result.json`, taken from
 `run-context`.
+**The `fidelity` in `with:` is passed only when the run named one.** The
+definition fills in `sketch` for a run started with none, so `with:` always
+shows a fidelity. When the run's inputs (`orchestrator.options.inputs` in the
+state file) list no `fidelity`, pass the skill none: the turn then carries on
+at the fidelity of the version it builds on, and a note on a prototype draws
+the next prototype. On a first turn that is `sketch` all the same.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.

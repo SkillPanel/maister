@@ -415,6 +415,9 @@ const DEFINITION_URL = pathToFileURL(path.join(SOURCE, 'skills/workflow-engine/s
 
 test('the file names the mockup-studio workflow and every built-in workflow, at interface version 1.9 or later', () => {
   assert.equal(INTERFACE.mockup_studio.workflow, 'mockup-studio');
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.next_turn.inputs).sort(), ['against', 'fidelity', 'note', 'output_subdir', 'task_path']);
+  assert.equal(INTERFACE.mockup_studio.next_turn.inputs.fidelity, "the previous run's values.fidelity, unless the new turn names one");
+  assert.equal(INTERFACE.mockup_studio.inputs.fidelity.default, 'sketch', 'the definition keeps its default, a first turn\'s');
   const stems = fs.readdirSync(WORKFLOWS).filter(name => name.endsWith('.yml')).map(name => name.slice(0, -4)).sort();
   assert.deepEqual(INTERFACE.workflows, stems);
   for (const builtin of ['development', 'research', 'performance', 'migration', 'product-design', 'mockup-studio']) {

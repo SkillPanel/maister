@@ -26,7 +26,9 @@ root starts a new set at `v001`. By default the next turn builds on the latest v
 `--against=v002` builds on an earlier one instead.
 
 **Prototype fidelity.** `--fidelity=prototype` also writes a working `prototype.html`, whose scenes
-become the version's screens. Without it, a turn draws static pages (`sketch`).
+become the version's screens. Without it, a first turn draws static pages (`sketch`), and a later
+turn keeps the fidelity of the version it builds on: a note on a prototype gives the next
+prototype, and `--fidelity=sketch` goes back to static pages.
 
 ## Where the versions go
 

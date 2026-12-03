@@ -723,6 +723,31 @@ test('a prototype-fidelity finish reads .frames.json, links each screen to its s
   assert.equal(fs.existsSync(path.join(dir, '.turn.json')), false);
 });
 
+test('begin prints the fidelity of the version a turn builds on: none on a first turn, a prototype\'s after a prototype, a sketch\'s after a sketch', t => {
+  const where = project(t);
+  const first = turn(where, 'begin');
+  assert.equal(first.json.against_fidelity, null, 'a first turn builds on nothing');
+  const dir = first.json.version_dir;
+  fs.copyFileSync(path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html'), path.join(dir, 'prototype.html'));
+  const frames = run(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/frames.mjs'), ['export', `--version-dir=${dir}`]);
+  assert.equal(frames.code, 0, frames.stdout + frames.stderr);
+  writeTurn(dir, { fidelity: 'prototype' });
+  assert.equal(turn(where, 'finish', ['--version=v001']).code, 0);
+
+  // a follow-up turn started with no fidelity is told what it builds on
+  const second = turn(where, 'begin');
+  assert.deepEqual([second.json.against, second.json.against_fidelity], ['v001', 'prototype']);
+  writeTurn(second.json.version_dir, { fidelity: 'sketch', screens: [{ slug: 'order-summary', title: 'Order summary', html: '<p>static</p>' }] });
+  const sketched = turn(where, 'finish', ['--version=v002']);
+  assert.equal(sketched.code, 0, sketched.stdout + sketched.stderr);
+
+  const third = turn(where, 'begin');
+  assert.deepEqual([third.json.against, third.json.against_fidelity], ['v002', 'sketch']);
+  // and it is the fidelity of the version named, not of the latest
+  const onFirst = turn(where, 'begin', ['--against=v001']);
+  assert.deepEqual([onFirst.json.against, onFirst.json.against_fidelity], ['v001', 'prototype']);
+});
+
 test('a prototype in the ascii format and a prototype with no frames file are refused before anything is written', t => {
   const where = project(t);
   const asciiProto = turn(where, 'begin');
