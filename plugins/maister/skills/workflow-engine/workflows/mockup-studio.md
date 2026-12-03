@@ -10,6 +10,12 @@ new version of a set of UI mockups in a single turn and asks nothing.
 **Does.** Invoke the skill with the `with:` values, `areas` among them, and
 `record` set to `<this run's task directory>/turn-result.json`, taken from
 `run-context`.
+**The `fidelity` in `with:` is passed only when the run named one.** The
+definition fills in `sketch` for a run started with none, so `with:` always
+shows a fidelity. When the run's inputs (`orchestrator.options.inputs` in the
+state file) list no `fidelity`, pass the skill none: the turn then carries on
+at the fidelity of the version it builds on, and a note on a prototype draws
+the next prototype. On a first turn that is `sketch` all the same.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.
@@ -46,9 +52,15 @@ versions/v003/index.html", or, for a written version, "v004 of analysis/mockups 
 scope, 2 of 4 sections changed; open versions/v004/index.html". Each `degraded` reason goes in `risks` as `open`.
 A `reference-missing` risk names each screen drawn without its current screen.
 The summary's text carries the pictures lines of the skill's closing words
-(taken, copied, not pictured and why, the last look), and a screen not pictured
-or a fault the last look saw goes in `risks` as a follow-up. Neither goes into
-the node's values or `turn-result.json`.
+(taken, copied, not pictured and why, the last look), the check's `summary`
+line standing for the first two, and a fault the last look saw goes in `risks`
+as a follow-up. Neither goes into the node's values or `turn-result.json`.
+When the turn published an HTML version, the step closes only after the
+turn's `capture --check` has printed for that version: `summary` carries the
+check's `summary` line as printed, and when that line counts a screen as not
+pictured, one `followup` risk repeats it and names
+`/maister:mockup-studio --capture` as the way to take the pictures. No other
+reason is given for a missing picture.
 The note to commit the grounding pack, and the note to run `--ground`, go in
 as `followup` — the commit note only when `git status --porcelain -- <grounding>`
 lists a path under the pack now, never carried over from an earlier turn.

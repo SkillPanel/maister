@@ -17,14 +17,17 @@
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
  * to the index's `latest` (null on a first turn). It prints
- * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title, existing?, base?, phone?, notes?}],
+ * `{ok, version, version_dir, against, against_scope, against_fidelity, first, screens: [{slug, title, existing?, base?, phone?, notes?}],
  * reuse, references, unreferenced, shell_browser}`,
  * the screens being `against`'s (none for a written version) and `reuse` the
  * reuse hints the new version carries when its turn sends none. `against_scope`
  * is the absolute path of `against`'s `scope.md` when `against` is a written
  * version (format scope), and null otherwise, whatever the new turn's format:
  * a written round starts from it, a screens round reads it as what the
- * screens must show. `shell_browser` is the shell browser tool the
+ * screens must show. `against_fidelity` is the fidelity `against`'s manifest
+ * records, null on a first turn: a turn given no fidelity carries on at it,
+ * so a note on a prototype draws the next prototype and never a sketch in
+ * its place. `shell_browser` is the shell browser tool the
  * look pass can use, found by the two probes `browser-tools.md` names
  * (`lib/browser-probe.mjs`): `"playwright-cli"`, `"npx playwright cli"` or null.
  * It is handed to the turn as a fact, so the look pass never judges from a tool
@@ -66,7 +69,11 @@
  * input files. A published html version's gallery hands over to the shell at
  * that version; a preview's does not. It prints the turn result plus
  * `values`, the run record ready to record: lists comma-joined, `notes_count`
- * a decimal string. Entries already in the index are never rewritten.
+ * a decimal string. Publishing an html version, it also prints
+ * `pictures: {due}`, the pictures the manifest declares: printed only, never
+ * part of the result, the values or the run record, it says the turn is not
+ * over at `finish` and still owes its pictures step (`capture`, below). Entries
+ * already in the index are never rewritten.
  *
  * A sent screen may name the existing screen it changes (`existing`) and the
  * reference it was built from (`base`); both go to the manifest and are
@@ -190,10 +197,17 @@
  * window_height, address, served, file}], present}`; with `--retake` (and
  * `--screens`) it copies nothing and lists every picture of the named screens.
  * `--check` holds each picture to its declared width, `CAPTURE.max_height`
- * and `CAPTURE.max_bytes`, removes a file that fails, and prints `{ok, call,
- * version, taken, copied, not_pictured: [{slug, width, file, reason}]}`, the
- * reason one of `NOT_PICTURED_REASONS`; with `--no-browser-tool` a picture that
- * is not there is `no-browser-tool` rather than `missing`. Neither of the two
+ * and `CAPTURE.max_bytes`, and to showing something (one flat colour is
+ * `blank`), removes a file that fails, and prints `{ok, call,
+ * version, taken, copied, not_pictured: [{slug, width, file, reason}], close,
+ * summary}`, the reason one of `NOT_PICTURED_REASONS`, `close` the pictures
+ * lines of the turn's closing words and `summary` the one line a step's
+ * summary carries, both sentences built from `PICTURE_LINES`; with `--no-browser-tool` a picture that
+ * is not there is `no-browser-tool` rather than `missing`. That switch is the
+ * session's word, and the check holds it to the probe `begin` reports as
+ * `shell_browser`: when a shell browser tool is on the machine the check
+ * refuses, `capture-browser-tool-found`, before it reads or removes a file,
+ * so a version never records that reason beside a tool that was there. Neither of the two
  * or both, `--retake` without `--plan` and `--screens`, and `--no-browser-tool`
  * without `--check` are usage errors. Both calls exit 0 whenever they do not
  * refuse, take no lock and write nothing but PNG files under `captures/`. The
@@ -232,7 +246,8 @@
  *                  source-missing, source-changed, grounding-malformed, folder-unwritable
  *   ground-status  grounding-malformed, base-unknown
  *   capture        capture-version-unknown, capture-not-html, capture-undeclared,
- *                  capture-screen-unknown, index-malformed, folder-unwritable
+ *                  capture-screen-unknown, capture-browser-tool-found, index-malformed,
+ *                  folder-unwritable
  *   shell          shell-folder-unknown, index-locked, index-malformed, folder-unwritable
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
@@ -391,7 +406,8 @@ async function begin(flags) {
     throw new Refusal('folder-unwritable', `${versionDir} could not be created: ${err.message}. Nothing was written; make the folder writable and begin again.`);
   }
   return {
-    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, first: index.versions.length === 0, screens,
+    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, against_fidelity: manifest?.fidelity ?? null,
+    first: index.versions.length === 0, screens,
     reuse: carriedReuse(manifest), references: started.references, unreferenced: started.unreferenced, shell_browser: await shellBrowser(),
   };
 }
@@ -1095,7 +1111,18 @@ function finish(flags) {
     return { ok: true, preview: true, ...work.result, values: work.values, ...warned(work) };
   }
   publish(flags, where, subdir, work);
-  return { ok: true, ...work.result, values: work.values, ...warned(work) };
+  return { ok: true, ...work.result, values: work.values, ...warned(work), ...picturesDue(work) };
+}
+
+/**
+ * The pictures a published html version declares, as `{pictures: {due}}`,
+ * printed beside the result and never part of it, of the values or of the run
+ * record: while `finish` prints it the turn still owes its pictures step
+ * (`capture`). An ascii or a written version declares none and prints no key.
+ */
+function picturesDue(work) {
+  const due = work.manifest.screens.reduce((count, screen) => count + (Array.isArray(screen.captures) ? screen.captures.length : 0), 0);
+  return due > 0 ? { pictures: { due } } : {};
 }
 
 /** The warnings `finish` prints beside its result; the key is absent when there are none. */
@@ -1496,15 +1523,16 @@ function existingScreens(document, moved, reasons, names) {
  * and `--check` (`lib/captures.mjs`). The switches that belong to one call
  * only are usage errors with the other.
  */
-function capture(flags) {
+async function capture(flags) {
   if (Boolean(flags.plan) === Boolean(flags.check)) throw new UsageError('capture takes exactly one of --plan and --check');
   if (flags.retake && (!flags.plan || flags.screens === undefined)) throw new UsageError('--retake goes with --plan and --screens only');
   if (flags['no-browser-tool'] && !flags.check) throw new UsageError('--no-browser-tool goes with --check only');
   const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
   const options = { version: flags.version, screens: flags.screens };
-  return flags.plan
-    ? planCaptures(where, { ...options, retake: Boolean(flags.retake) })
-    : checkCaptures(where, { ...options, noBrowserTool: Boolean(flags['no-browser-tool']) });
+  if (flags.plan) return planCaptures(where, { ...options, retake: Boolean(flags.retake) });
+  // The session's word that it has no browser tool is held to the probe `begin` reports; without the switch nothing is probed.
+  const noBrowserTool = Boolean(flags['no-browser-tool']);
+  return checkCaptures(where, { ...options, noBrowserTool, shellBrowser: noBrowserTool ? await shellBrowser() : null });
 }
 
 // ---------------------------------------------------------------- shell

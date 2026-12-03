@@ -85,7 +85,10 @@ an option name. The turn grounds itself as the mockup-studio skill's step 2 says
 project has no grounding pack yet, the turn builds one and uses it, however small the sketch and
 however little UI the project has; `grounding-unavailable` is only for a build that was tried and
 failed. When the turn built a pack, the close repeats its note to commit it. The turn returns the
-version, its screens and its `gallery`. Show the sketches with the options.
+version, its screens and its `gallery`, and for an HTML version the pictures line its
+`capture --check` printed: the turn has not ended before that check, the sketches are shown only
+after it, and the line goes into the close as printed, with no other reason for a missing picture.
+Show the sketches with the options.
 
 ### 4. Recommendation
 

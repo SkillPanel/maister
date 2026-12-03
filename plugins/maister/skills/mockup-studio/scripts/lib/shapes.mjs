@@ -75,11 +75,34 @@ export const CAPTURE = {
 
 /**
  * Why a screen's picture is not there after the check, in the order the check
- * tests a file: no file (`missing`, or `no-browser-tool` when the session had
- * none), not a PNG, not the declared width, taller than `max_height`, larger
- * than `max_bytes`. A file that fails one of the last four is removed.
+ * tests a file: no file (`missing`, or `no-browser-tool` when the session said
+ * it had none and no shell browser tool is on the machine), not a PNG, not the declared width, taller than `max_height`, larger
+ * than `max_bytes`, one colour from corner to corner (`blank`: a picture of a
+ * page that never loaded, not of a screen). A file that fails one of the last
+ * five is removed. `blank` is said only of a PNG the check can read the pixels
+ * of, eight bits a sample and not interlaced; any other is counted as it was.
  */
-export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool'];
+export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool'];
+
+/**
+ * The sentences `capture --check` prints, so that a close and a step's summary
+ * carry the check's own words and no reason of their own; `<name>` is a
+ * placeholder the check fills. `counted` opens both printed keys. In `close`,
+ * `not_pictured` follows when a screen has a reason other than
+ * `no-browser-tool`, `<screens>` each `<slug> (<reason>)`, comma-joined, and
+ * then `no_browser_tool`, or `no_browser_tool_one` for one screen, when any has
+ * that reason. `summary` is `counted` when every screen is pictured, else
+ * `counted_not_pictured`, which names no screen: `<n>` the screens not
+ * pictured and `<reasons>` each `<count> <reason>`, comma-joined, in the order
+ * of `NOT_PICTURED_REASONS`.
+ */
+export const PICTURE_LINES = {
+  counted: 'Pictures of <version>: <taken> taken, <copied> copied.',
+  not_pictured: 'Not pictured: <screens>.',
+  no_browser_tool: 'No browser tool in this session: the pictures of <n> screens were not taken.',
+  no_browser_tool_one: 'No browser tool in this session: the picture of 1 screen was not taken.',
+  counted_not_pictured: 'Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).',
+};
 
 /** The studio's script, from the plugin root: the verbs below are its own. */
 export const TURN_SCRIPT = 'skills/mockup-studio/scripts/turn.mjs';
@@ -133,7 +156,9 @@ export const RUN_RECORD = {
 
 /**
  * Turn N+1. A fresh run of the same workflow over the same folder; there is no
- * verb that reopens a finished run. Each run's `values.version` and
+ * verb that reopens a finished run. The definition's `fidelity` default is a
+ * first turn's: a next turn that names none is given the fidelity of the turn
+ * it follows, so a prototype is never replaced by a sketch unasked. Each run's `values.version` and
  * `values.against` bind it to its version without reading the index.
  */
 export const NEXT_TURN = {
@@ -144,13 +169,16 @@ export const NEXT_TURN = {
     output_subdir: 'the same as the previous turn',
     note: 'the new note',
     against: "the previous run's values.version, or latest in versions/index.json",
+    fidelity: "the previous run's values.fidelity, unless the new turn names one",
   },
   binds: ['values.version', 'values.against'],
 };
 
 /**
  * What a turn returns, and what `turn-result.json` holds: `finish`'s output
- * minus `ok` and `values`. `screens` and `changed` are slug lists (for a
+ * minus `ok`, `values`, `warnings` and `pictures`. `pictures` is `{due}`, the
+ * pictures a published html version declares: while `finish` prints it, the
+ * turn still owes its pictures step. `screens` and `changed` are slug lists (for a
  * written version, `screens` is empty and `changed` holds section slugs);
  * `gallery` is `versions/<version>/index.html` relative to `task_path`, null
  * for ASCII;
@@ -454,11 +482,16 @@ const PICTURE = { slug: text, width: count, file: text };
  * codes it also answers with, and the keys each call prints.
  *
  * `capture` pictures one published html version, with exactly one of `plan`
- * and `check`. In a refusal `<version>` is the id given, or `latest` when none
+ * and `check`. The check's `close` and `summary` are sentences, built from
+ * `PICTURE_LINES`: the pictures lines of a turn's closing words, and the one
+ * line a step's summary carries. In a refusal `<version>` is the id given, or `latest` when none
  * was given and the index names none; `<folder>` the absolute mockups folder;
  * `<versions>` and `<slugs>` comma-joined, `none` when empty; `<kind>` is
  * `an ascii version` or `a written scope`; `<unknown>` the unknown names,
- * comma-joined.
+ * comma-joined; `<tool>` the shell browser tool the check's own probe found,
+ * `playwright-cli` or `npx playwright cli`. `--no-browser-tool` is the
+ * session's word that it has no browser tool, and the check refuses it when
+ * that probe, the one `begin` reports as `shell_browser`, finds one.
  *
  * `shell` writes the viewer's data and then its shell into the root of a
  * mockups folder some turn has published into (`LAYOUT.viewer`), under the
@@ -474,6 +507,7 @@ export const SCRIPT_VERBS = {
       'capture-not-html': '<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.',
       'capture-undeclared': 'The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.',
       'capture-screen-unknown': '--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.',
+      'capture-browser-tool-found': '--no-browser-tool says this session has no browser tool, but <tool> is on this machine and runs through the shell. Nothing was checked and nothing was removed; take the pictures capture --plan lists with it, then run capture --check without --no-browser-tool, which gives a picture still not there as missing.',
     },
     other_refusals: ['index-malformed', 'folder-unwritable'],
     plan: {
@@ -501,6 +535,8 @@ export const SCRIPT_VERBS = {
         required: true,
         items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },
       },
+      close: strings(true),
+      summary: text,
     },
   },
   shell: {

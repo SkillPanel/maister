@@ -46,7 +46,7 @@ by name; a terminal entry builds them from its flags.
 | `note` | The person's words for this turn. On a caller's re-run, the revise note from `prior-context` |
 | `against` | The `vNNN` to build on. Absent: the latest, or none on a first turn |
 | `scope` | Comma-separated slugs to change or add; the rest carry over. Absent: decided from the note. Ignored for a written turn, which has no screens |
-| `fidelity` | `sketch` (default) or `prototype` |
+| `fidelity` | `sketch` or `prototype`. Absent: the fidelity of the version the turn builds on, which `begin` prints as `against_fidelity`; `sketch` on a first turn |
 | `format` | `html`, `ascii` or `scope` (a written scope); *Format and fidelity* below |
 | `brief` | Context for the screens — never pasted ticket text |
 | `existing` | The screens the product already has that this turn changes: each by the name the product shows for it, with a source file when the caller knows one and the turn's screens that change it. A minimum, never the whole list: the turn adds every other existing screen its pages draw (step 1) |
@@ -86,6 +86,11 @@ open it by hand or to run again with `--format ascii`.
 ## The turn
 
 The steps say what each one does; the references say how.
+
+**A turn that publishes an HTML version ends at `capture --check`, not at `finish`.** `finish`
+publishes the version; the pictures step (step 7) is still the turn's own work, in node mode, in
+an inline call and in a terminal turn alike, whatever the step or the skill that called the turn
+does next. A caller's step closes after it, never between the two.
 
 1. **Resolve** the target root `<task_path>/<output_subdir>`, the format and the fidelity, and
    capture the clock once (`date -u +"%Y-%m-%dT%H:%M:%SZ"`). Check that Node 20 or newer runs; when
@@ -146,7 +151,10 @@ The steps say what each one does; the references say how.
    `--against=<against>` when one was given, `--pack=<project root>/<grounding>` when the turn uses
    a pack and `--existing=<names>` as in step 2. It prints the new `version`, its `version_dir`, the
    `against` it resolved, that version's `screens`, `against_scope` (the absolute `scope.md` of
-   `against` when that is a written version, else null, whatever this turn's format), `references`
+   `against` when that is a written version, else null, whatever this turn's format),
+   `against_fidelity` (the fidelity `against` records, null on a first turn: **a turn given no
+   `fidelity` carries on at it**, so a note on a prototype draws the next prototype, never a
+   sketch in its place), `references`
    (the pack's page for each existing screen the turn changes and for each of `against`'s screens
    built from one, with its `file`), `unreferenced` (the existing screens with no page), and `shell_browser`: the shell browser tool on
    this machine, found by the probes of `browser-tools.md`, or null. A refusal from `begin` is not degradation:
@@ -293,12 +301,14 @@ The steps say what each one does; the references say how.
    drawing is not a comparison. Of any other screen built from a reference the notes say, by its
    slug, that it was not compared, and they never say of a set of screens that it was compared
    with its references when only some were.
-6. **Finish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
+6. **Publish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
    with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true,
    `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` when the turn
    uses a pack. It publishes the version, refreshes the flat view, writes the shell and its data,
    `viewer-data.js` and `index.html`, in the folder's root, for every format; a preview writes
-   neither. It then writes the rows and the record, and prints the turn result with a `values` block. A `warnings`
+   neither. It then writes the rows and the record, and prints the turn result with a `values` block.
+   Publishing an HTML version, it also prints `pictures.due`, the pictures the version declares:
+   the turn is not over, and step 7 comes next. A `warnings`
    entry it still prints was not settled at the preview, and the close names its screens: for
    `base-missing`, screens that change an existing screen and name no reference, for which the
    version records `reference-missing`; for `existing-missing`, screens named as a reference of
@@ -321,12 +331,18 @@ The steps say what each one does; the references say how.
    picture still to be taken, with its `width`, `window_height`, `address`, `served` and `file`.
    - With a browser tool, take each listed picture: open the line's `address` alone in a window
      `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to
-     the line's `file`. A tool that refuses `file://` addresses is given the local server's address
+     the line's `file`. Each line is taken at its own size: a phone screen's line is 390 wide, so
+     one window size never serves a whole plan. A `shell_browser` that `begin` printed is a
+     browser tool here as in step 5, whatever the session's tool list shows. The number of lines
+     is no reason to leave any: every listed picture is taken. A tool that refuses `file://` addresses is given the local server's address
      followed by the line's `served` (`references/visual-companion.md`); a tool that reports where
      it saved a file has that file copied to the line's `file`.
-   - Then run `turn.mjs capture --check` with the same flags, with `--no-browser-tool` when the
-     session has none. Its `not_pictured` lines give each screen left without a picture and the
-     reason.
+   - Then run `turn.mjs capture --check` with the same flags, with `--no-browser-tool` only when
+     `begin` printed a null `shell_browser` and the session has no browser tool of its own: with a
+     shell browser tool on the machine the check refuses the switch, `capture-browser-tool-found`.
+     Its `not_pictured` lines give each screen left without a picture and the
+     reason. A picture that is `missing` while a browser tool is there was not taken: take it and
+     check once more, then go on with what the check says.
    - Then read the pictures just taken as the turn's last look: every one in a turn with a few,
      and in a turn with many at least one per distinct `base` among the changed screens.
    - Nothing is fixed here: a published version is never changed. A fault the look finds is said
@@ -348,19 +364,30 @@ node's values or `turn-result.json`:
 2. With no browser tool: "No browser tool in this session: the pictures of `<n>` screens were not
    taken." For one screen: "No browser tool in this session: the picture of 1 screen was not
    taken." The version is published either way and is not marked as degraded.
+
+   **Lines 1 and 2 are the `close` the check printed, copied word for word.** The close gives no
+   other count and no other reason for a missing picture. What the session tried and saw, such
+   as a browser tool that timed out, may follow as a sentence of its own, never in place of the
+   check's reason.
 3. "Last look at the pictures: `<n>` read, nothing to fix." or "Last look at the pictures:
    `<slug>`: `<what is wrong>`. A published version is never changed, so the next turn fixes it."
    followed by the next-turn command the close already ends with.
 
 A refusal from the pictures step never fails the turn: the version is published, and the close
-carries the refusal's message in place of line 1.
+carries the refusal's message in place of line 1. `capture-browser-tool-found` is recovered first,
+as step 7 says: the pictures are taken, and the check is run again without the switch.
 
 ### What a turn returns
 
-The object `finish` prints, minus `ok` and `values`: `version`, `against`, `screens` and `changed`
+The object `finish` prints, minus `ok`, `values`, `warnings` and `pictures`: `version`, `against`, `screens` and `changed`
 (slug lists; for a written version `screens` is empty and `changed` holds the slugs of the sections that carry a mark), `notes`, `degraded` when there is any, `format`, `fidelity`, `gallery` (the version's
 `index.html` relative to `task_path`, null for ASCII), `task_path` and `output_subdir`. A caller
-puts these facts in its own summary. In node mode with `record` set, the `values` block goes to the
+puts these facts in its own summary.
+
+**For an HTML version the turn also returns the pictures line: the `summary` that
+`capture --check` printed**, the pictures as the check counted them and its reasons for any that
+are missing. A caller's summary carries that line as printed and gives no other reason for a missing
+picture; a turn handed back without it has not ended. In node mode with `record` set, the `values` block goes to the
 node unchanged for its completing write.
 
 ### Degradation
@@ -409,8 +436,8 @@ unavailable, so the folder's shell was not refreshed and does not list `<version
 | Typed | What runs |
 |---|---|
 | `/maister:mockup-studio --turn "<note>"`, no target | Hands off to the workflow engine: invoke the `maister:workflow-engine` skill with the Skill tool, naming the workflow `builtin:mockup-studio`, with `note` and the flags below as its inputs (`--subdir` is `output_subdir`). The run gets its own task folder under `.maister/tasks/mockup-studio/`, and its node runs this skill in node mode. Relay the engine's start banner |
-| `--turn "<note>" --task=<dir>`, `<dir>` a `mockup-studio` record folder (under `.maister/tasks/mockup-studio/`) | **A recorded turn N+1**: hands off to the workflow engine as the first row does, with `task_path` set to `<dir>`, `output_subdir` to `--subdir` or `analysis/mockups`, the new `note`, and `against` set to `--against` when given, else to `latest` in `<dir>/<output_subdir>/versions/index.json` (left out when there is no index yet). The run writes its own record folder, state values and `turn-result.json`, exactly as a driver's turn N+1 (*Turn N+1, and the record folder*) |
-| `--turn "<note>" --task=<dir>`, `<dir>` any other workflow's task directory (development, product-design, quick-design's `design/`) | An inline turn on `<dir>/<--subdir, or analysis/mockups>/`, whether or not a version exists there (none means `v001`). No run state, no dashboard, no `turn-result.json`, no INDEX rows: the turn belongs to that workflow's own record |
+| `--turn "<note>" --task=<dir>`, `<dir>` a `mockup-studio` record folder (under `.maister/tasks/mockup-studio/`) | **A recorded turn N+1**: hands off to the workflow engine as the first row does, with `task_path` set to `<dir>`, `output_subdir` to `--subdir` or `analysis/mockups`, the new `note`, `against` set to `--against` when given, else to `latest` in `<dir>/<output_subdir>/versions/index.json` (left out when there is no index yet), and `fidelity` set to `--fidelity` when given, else to the `fidelity` the manifest of that version records (left out when there is no version yet), since a run started with none is given the definition's `sketch`. The run writes its own record folder, state values and `turn-result.json`, exactly as a driver's turn N+1 (*Turn N+1, and the record folder*) |
+| `--turn "<note>" --task=<dir>`, `<dir>` any other workflow's task directory (development, product-design, quick-design's `design/`) | An inline turn on `<dir>/<--subdir, or analysis/mockups>/`, whether or not a version exists there (none means `v001`), with `fidelity` passed only when `--fidelity` is given. No run state, no dashboard, no `turn-result.json`, no INDEX rows: the turn belongs to that workflow's own record |
 | `--turn "<note>"` from inside a task directory whose `<subdir>/versions/index.json` exists | The same as `--task=<that directory>`: a recorded turn N+1 for a `mockup-studio` record folder, an inline turn for any other |
 | `/maister:mockup-studio "<text>"` | Read as `--turn "<text>"` |
 | `/maister:mockup-studio --ground` | Rebuilds the grounding pack from scratch, whatever its status: it clears the pack's generated files, harvests every value again from the sources and writes each file new, never by editing the old pack's files (`references/grounding-pack.md` § *Building afresh*), and touches no task folder. The build runs in a fresh agent: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints, and a prompt that carries only the absolute pack path (`<project root>/<grounding>`), the project root and the plugin root — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself. From the agent's result it closes with the digest, what was recorded, and the commit note; when the agent reports a failure, the close says the pack may be left cleared or partly built, and is restored from version control or by running `--ground` again. A workflow step that runs it (development's finalization) takes that close as its result and handles the commit itself |
@@ -455,7 +482,9 @@ pack is never repeated without that check: the person may have committed it sinc
   the record folder. With `task_path` absent, the target is `<record folder>/<output_subdir>/`.
 - **Turn N+1** is a fresh `mockup-studio` run with the same `task_path` and `output_subdir`, the new
   `note`, and `against` set to the previous run's `values.version`, or to `latest` in
-  `versions/index.json`. There is no reopen verb.
+  `versions/index.json`. Its `fidelity` is the one the new turn names, else the previous run's
+  `values.fidelity`: the definition's `sketch` is a first turn's default, and a next turn started
+  with none would otherwise draw a sketch over a prototype. There is no reopen verb.
 - **One record folder per turn.** Turn N+1's run gets a record folder of its own, holding its
   `orchestrator-state.yml` and `turn-result.json` and no versions; its `task_path` names the
   folder the versions live in — turn 1's record folder, when turn 1 had no `task_path`. Its

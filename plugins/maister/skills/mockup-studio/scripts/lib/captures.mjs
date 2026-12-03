@@ -9,15 +9,20 @@
  * regular file), then lists what is still not there — under `retake` every
  * picture in question, with no copy — as lines a browser tool can follow.
  * `checkCaptures` holds each picture in question to its declared width and the
- * limits of `CAPTURE`, removes a file that fails, and counts the rest as taken
- * or copied.
+ * limits of `CAPTURE`, and to showing something: a picture that is one colour
+ * from corner to corner is `blank`, a page that never loaded. It removes a file
+ * that fails, and counts the rest as taken
+ * or copied; it also prints those counts and reasons as the sentences a close
+ * and a step's summary carry.
  *
  * Neither takes a lock: neither touches the index. Neither writes anything but
  * PNG files under the version's `captures` folder.
  *
- * Refusals owned: the four of `SCRIPT_VERBS.capture.refusals`, in this order:
+ * Refusals owned: those of `SCRIPT_VERBS.capture.refusals`, in this order:
  * capture-version-unknown, capture-not-html, capture-undeclared,
- * capture-screen-unknown. Also `index-malformed` (the index or the version's
+ * capture-screen-unknown, then, for a check told the session has no browser
+ * tool while its caller's probe found one, capture-browser-tool-found, before
+ * any file is read or removed. Also `index-malformed` (the index or the version's
  * manifest cannot be read, or a picture's file is not in the captures folder)
  * and `folder-unwritable` (the folder cannot be made, a copy or a removal
  * fails).
@@ -30,8 +35,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { Refusal } from '../../../../lib/canonical.mjs';
-import { HEADER_BYTES, pngSize } from './png.mjs';
-import { CAPTURE, SCRIPT_VERBS } from './shapes.mjs';
+import { HEADER_BYTES, flatColour, pngSize } from './png.mjs';
+import { CAPTURE, NOT_PICTURED_REASONS, PICTURE_LINES, SCRIPT_VERBS } from './shapes.mjs';
 import { published, readIndex, readManifest } from './versions.mjs';
 
 /** The window a picture is taken in is this high: a desktop drawing's, and a phone drawing's. */
@@ -194,7 +199,18 @@ function fault(picture, noBrowserTool) {
   if (header.width !== picture.width) return 'wrong-width';
   if (header.height > CAPTURE.max_height) return 'too-tall';
   if (size > CAPTURE.max_bytes) return 'too-large';
+  // Last, and only of a file within the limits: the pixels themselves. A PNG the reader cannot decode is not called blank.
+  if (flatColour(whole(picture.file)) === true) return 'blank';
   return null;
+}
+
+/** Every byte of a picture within `CAPTURE.max_bytes`. */
+function whole(file) {
+  try {
+    return fs.readFileSync(file);
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${file} could not be read: ${err.message}`);
+  }
 }
 
 const sameBytes = (a, b) => {
@@ -205,9 +221,13 @@ const sameBytes = (a, b) => {
   }
 };
 
-/** The check call. `options` carries `version`, `screens` and `noBrowserTool`. */
+/**
+ * The check call. `options` carries `version`, `screens`, `noBrowserTool` and
+ * `shellBrowser`: the shell browser tool the caller's probe found, or null.
+ */
 export function checkCaptures(where, options) {
   const target = resolve(where, options);
+  if (options.noBrowserTool && options.shellBrowser) throw refused('capture-browser-tool-found', { tool: options.shellBrowser });
   let taken = 0;
   let copied = 0;
   const notPictured = [];
@@ -229,5 +249,34 @@ export function checkCaptures(where, options) {
     }
     notPictured.push({ ...line(picture), reason });
   }
-  return { ok: true, call: 'check', version: target.version, taken, copied, not_pictured: notPictured };
+  return {
+    ok: true, call: 'check', version: target.version, taken, copied, not_pictured: notPictured,
+    ...pictureLines({ version: target.version, taken, copied, notPictured }),
+  };
+}
+
+/** One of `PICTURE_LINES`, its placeholders filled. */
+const sentence = (name, values = {}) => PICTURE_LINES[name].replace(/<([a-z]+)>/g, (whole, key) => values[key] ?? whole);
+
+/**
+ * The check's result as the sentences a person reads, `{close, summary}`, so
+ * that no close and no summary words the counts or a reason itself
+ * (`PICTURE_LINES`).
+ */
+function pictureLines({ version, taken, copied, notPictured }) {
+  const counts = { version, taken, copied };
+  const without = notPictured.filter(each => each.reason === 'no-browser-tool').length;
+  const named = notPictured.filter(each => each.reason !== 'no-browser-tool');
+  const close = [sentence('counted', counts)];
+  if (named.length) close.push(sentence('not_pictured', { screens: named.map(each => `${each.slug} (${each.reason})`).join(', ') }));
+  if (without) close.push(without === 1 ? sentence('no_browser_tool_one') : sentence('no_browser_tool', { n: without }));
+  const reasons = NOT_PICTURED_REASONS
+    .map(reason => [notPictured.filter(each => each.reason === reason).length, reason])
+    .filter(([count]) => count > 0)
+    .map(([count, reason]) => `${count} ${reason}`)
+    .join(', ');
+  const summary = notPictured.length
+    ? sentence('counted_not_pictured', { ...counts, n: notPictured.length, reasons })
+    : sentence('counted', counts);
+  return { close, summary };
 }

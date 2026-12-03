@@ -26,7 +26,9 @@ root starts a new set at `v001`. By default the next turn builds on the latest v
 `--against=v002` builds on an earlier one instead.
 
 **Prototype fidelity.** `--fidelity=prototype` also writes a working `prototype.html`, whose scenes
-become the version's screens. Without it, a turn draws static pages (`sketch`).
+become the version's screens. Without it, a first turn draws static pages (`sketch`), and a later
+turn keeps the fidelity of the version it builds on: a note on a prototype gives the next
+prototype, and `--fidelity=sketch` goes back to static pages.
 
 ## Where the versions go
 
@@ -144,19 +146,24 @@ changes nothing else. The next turn that publishes there writes them too.
 
 After a turn publishes an HTML version, it takes a picture of each screen it changed, copies the
 pictures of the screens it did not change from the version it built on, and reads the new pictures
-as its last look at the result. The pictures sit in the version's `captures/` folder, named
+as its last look at the result. This is part of every turn, whether you run the studio yourself or
+a workflow step draws the screens: the step's summary says how many pictures were taken and copied
+and, for any screen left without one, how many and why, in the words of the turn's own check. The pictures sit in the version's `captures/` folder, named
 `<screen>-<width>.png`; a prototype's scenes are pictured from their still pages. A published
 version is never changed, so a fault the look finds is said in the closing message and the next
 turn fixes it.
 
 - **Size.** A desktop drawing is pictured at 1280 wide and a phone drawing at 390, each as a PNG at
   a pixel ratio of 1, at most 6,000 pixels tall and at most 2 MB. A picture that is not a PNG, has
-  another width, is too tall or is too large is removed.
-- **Not pictured.** A screen can end with no picture, for one of six reasons: `missing` (no file was
-  written), `not-png`, `wrong-width`, `too-tall`, `too-large` or `no-browser-tool` (the session had
+  another width, is too tall, is too large or is one flat colour is removed.
+- **Not pictured.** A screen can end with no picture, for one of seven reasons: `missing` (no file was
+  written), `not-png`, `wrong-width`, `too-tall`, `too-large`, `blank` (the picture is one colour
+  from corner to corner, as when the page never loaded) or `no-browser-tool` (the session had
   none). The closing message names each such screen and its reason.
 - **With no browser tool**, the version is still published, the message says "No browser tool in
   this session" and how many screens were not pictured, and the version is not marked as degraded.
+  A turn cannot give that reason on a machine where a browser tool it runs from the shell is
+  installed: the check refuses it, and a picture that was not taken is then reported as `missing`.
   Which browser tools Maister can use is in [Configuration](configuration.md).
 - **Taking them again.** `/maister:mockup-studio --capture` runs the same step for a published HTML
   version, by default the latest; `--screens=<slug>,<slug>` limits it to those screens and
