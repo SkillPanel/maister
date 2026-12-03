@@ -316,6 +316,19 @@ test('a built-in\'s kinds are read by its name, and the reference page names eac
   assert.ok(page.includes('**`docs-approval`** (kind `documentation-approval`) asks:'));
 });
 
+test('the reference page\'s check reads a CRLF checkout of the page as the page, and still finds a changed one', t => {
+  // A Windows checkout holds every file .gitattributes leaves alone with CRLF, this page included.
+  const out = path.join(scratch(t).root, 'workflow-reference.md');
+  const tool = path.join(ROOT, 'tools/workflow-reference.mjs');
+  assert.equal(runScript(tool, ['--out', out], undefined, {}, ROOT).code, 0);
+  const page = fs.readFileSync(out, 'utf8');
+  fs.writeFileSync(out, page.replace(/\n/g, '\r\n'));
+  const crlf = runScript(tool, ['--out', out, '--check'], undefined, {}, ROOT);
+  assert.equal(crlf.code, 0, crlf.stdout + crlf.stderr);
+  fs.writeFileSync(out, page.replace('asks:', 'says:').replace(/\n/g, '\r\n'));
+  assert.equal(runScript(tool, ['--out', out, '--check'], undefined, {}, ROOT).code, 1, 'a changed page is stale whatever its line endings');
+});
+
 // ---------------------------------------------------------------------------
 // a kind never classes a gate
 // ---------------------------------------------------------------------------
