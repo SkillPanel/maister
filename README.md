@@ -16,7 +16,7 @@ Maister gives a coding agent a working method. You describe a task. A workflow r
 > **Upgrading from 2.x?** Version 3 needs Node.js 20, does not resume tasks started on 2.x, and on GitHub Copilot CLI replaces the `maister-copilot` plugin with `maister`. Read [Upgrading from 2.x](docs/upgrading-from-2x.md) before you update.
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: its phases, explainer pages, verification result and the decisions made" width="860">
+  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: a band saying the run is done, then its phases, documents, verification result and the decisions made" width="860">
 </p>
 
 ## Quick start
@@ -98,7 +98,8 @@ Everything a run produces is a file in your repository:
 ```text
 .maister/tasks/development/2026-03-24-orders-csv-export/
 ├── orchestrator-state.yml     where the run is; what a resume reads
-├── dashboard.html             the run in a browser: phases, decisions, risks
+├── dashboard.html             the run in a browser: where it stands, phases, documents, decisions, risks
+├── dashboard.js               the dashboard's script, beside the page
 ├── analysis/                  codebase analysis, gap analysis
 ├── implementation/            spec.md, implementation-plan.md, work-log.md
 └── verification/              test results, the three reviews, the report

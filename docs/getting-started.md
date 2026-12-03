@@ -180,9 +180,18 @@ to tell them what kind of project this is: [Configuration](configuration.md#what
 
 ## Watching the run
 
-**The dashboard** (`dashboard.html` in the task directory) shows every step with its status, summary,
-decisions and risks, links to the documents, and the verification results. It updates after every
-step. The run names its link when it starts, when it resumes and when it ends.
+**The dashboard** (`dashboard.html` in the task directory, with its script `dashboard.js` beside it)
+opens on one band that says where the run is: running, waiting for you, done or stopped, with the
+question when a checkpoint waits. Below it are every step with its status, summary, decisions and
+risks, the documents and the verification results. It updates after every step. The run names its
+link when it starts, when it resumes and when it ends.
+
+**The pages.** With HTML pages on, Maister draws a page beside each main document, such as the
+specification, the plan and the design decisions, and the "Documents" card lists them: a name opens
+its page. Maister draws them itself from the Markdown after every change, so a page is complete as
+soon as it is drawn and needs no script to read. One bar leads between a run's pages: the run's
+title, a link back to the dashboard and a "Pages" menu. A model writes only the explainer pages,
+which answer one question from several documents.
 
 **In Claude Code's terminal** and the desktop app's Code tab, the plugin also draws the run beside
 the session: a card when the run starts, a band above the prompt with the current step, for example

@@ -178,3 +178,41 @@ test('the explainer writer leaves the two marked places, keeps no breadcrumb, an
   for (const token of ['--bg', '--surface', '--border', '--text', '--dim', '--accent', '--ok', '--warn', '--crit', '--info']) assert.ok(guide.includes(`\`${token}\``), `the guide names ${token}`);
   assert.ok(guide.includes('"A — B" becomes `a--b`'), 'the slug example stays');
 });
+
+// The user documentation: what the pages are and who draws them.
+
+const DOCS = fs.readdirSync(path.join(ROOT, 'docs'))
+  .filter(name => name.endsWith('.md') && name !== 'workflow-reference.md')
+  .map(name => [`docs/${name}`, fs.readFileSync(path.join(ROOT, 'docs', name), 'utf8')]);
+DOCS.push(['README.md', fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')]);
+
+test('no page under docs and no line of the README says a step writes a document page or names the page writer', () => {
+  const says = [
+    /html[- ]companion[- ]writer/i,
+    /\bwrites? (?:the |an? |its )?html (?:companion|page)/i,
+    /\bwrite no html (?:companion )?pages?\b/i,
+    /\bhtml companion (?:page|writer)s?\b/i,
+    /\bwith html pages on, (?:finalization|the run) (?:also )?writes\b/i,
+    /\bno page is written for it\b/i,
+  ];
+  for (const [name, text] of DOCS) for (const rule of says) assert.doesNotMatch(text, rule, `${name} still says a step writes a page (${rule})`);
+});
+
+test('no page under docs names a script path as something a person runs', () => {
+  for (const [name, text] of DOCS) {
+    assert.doesNotMatch(text, /workflow\.mjs|\bdraw-pages\b|<plugin root>|CLAUDE_PLUGIN_ROOT|node [\w$./<>-]+\.mjs/, `${name} names a script path or verb`);
+  }
+});
+
+test('the user documentation says the engine draws the pages, and CLAUDE.md says what the resume check draws', () => {
+  const docs = Object.fromEntries(DOCS);
+  for (const name of ['docs/workflows.md', 'docs/configuration.md', 'docs/extending.md', 'docs/getting-started.md', 'docs/troubleshooting.md'])
+    assert.match(docs[name], /Maister draws|the engine draws/i, `${name} says who draws the pages`);
+  assert.match(docs['docs/mockups.md'], /title of the run/i);
+  assert.match(docs['README.md'], /dashboard\.js\s+the dashboard's script/);
+  const rule = fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8');
+  const sentence = rule.slice(rule.indexOf('Engine-only workflows'), rule.indexOf('**No bundled browser tool.**'));
+  assert.doesNotMatch(sentence, /which writes nothing in the run, which every resume route/);
+  assert.match(sentence, /draws (?:the pages of )?an unfinished run's pages again|draws an unfinished run's pages again/);
+  assert.match(sentence, /writes nothing in a finished one/);
+});

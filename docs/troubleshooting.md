@@ -117,6 +117,37 @@ in, and how to install them are in [Configuration](configuration.md). On Copilot
 `playwright-cli`. To skip browsers altogether for mockups, set `mockup_format: ascii` in
 `.maister/config.yml`.
 
+## A document has no page, or a page looks out of date
+
+**Symptom.** A run's document has no page beside it, the dashboard lists it as a file with "no
+page", or a page does not show the latest change to its document. At the end of a run, the closing
+message lists a page that is missing under what needs you.
+
+**Cause.** Maister draws a page for each main document itself, from its Markdown, after every
+change to the run. No step writes one. A page is missing when the folder could not be written to,
+when an earlier draw left a temporary file beside it, or when the run's configuration turns the
+page off (`html_output: false`, or an empty list for the document under `workflows` in
+`.maister/config.yml`). A page for a document that has no page declared for it is never drawn.
+
+**Fix.** Free the path the message names, then carry on: the next change to the run draws every
+page again. A run that is waiting needs only a resume (`/maister:work <task folder>`), which draws
+the pages again. To have the pages drawn at once, tell the session to draw the run's pages again.
+Check the two settings above when a page never appears. A run that has ended is never drawn again,
+so its pages stay as they were.
+
+## A resumed run looks different
+
+**Symptom.** After you resume a run started on an earlier 3.x version, its dashboard and pages look
+different from before, and the session prints one line, for example "Pages drawn again: 6 document
+pages and the dashboard".
+
+**Cause.** A resume of a run that has not ended copies the current dashboard and its script into
+the run and draws every page again, so the run shows what the current plugin draws. The line is
+shown once; a second resume says nothing.
+
+**Fix.** Nothing; this is intended. The run's state is not changed. A run that has completed,
+failed or stopped is read as it is and nothing in its folder is written, so its old pages stay.
+
 ## A workflow does not work in plan mode
 
 **Symptom.** A workflow started in Claude Code's plan mode cannot create its task directory or
