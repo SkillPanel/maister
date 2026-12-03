@@ -109,5 +109,8 @@ test('the anchors equal the explainer check\'s on the same documents', async () 
 
 test('the reader is pure: the same text gives the same blocks, and a carriage return changes nothing', () => {
   assert.deepEqual(readMarkdown(SUBSET), readMarkdown(SUBSET));
-  assert.deepEqual(readMarkdown(BRIEF.replace(/\n/g, '\r\n')), readMarkdown(BRIEF));
+  // Both copies are made from whatever the checkout holds, CRLF on Windows included: a CR added
+  // before a CRLF would make `\r\r\n`, which is two line endings, a blank line, and no longer the same text.
+  const lf = BRIEF.replace(/\r\n/g, '\n');
+  assert.deepEqual(readMarkdown(lf.replace(/\n/g, '\r\n')), readMarkdown(lf));
 });

@@ -11,7 +11,8 @@ import { ROOT } from '../helpers.mjs';
 // drawn at once.
 
 const PLUGIN = path.join(ROOT, 'plugins/maister');
-const read = relative => fs.readFileSync(path.join(PLUGIN, relative), 'utf8');
+/** A plugin file as text with LF line endings, whatever the checkout holds: a Windows checkout holds markdown with CRLF. */
+const read = relative => fs.readFileSync(path.join(PLUGIN, relative), 'utf8').replace(/\r\n/g, '\n');
 
 /** Each sentence shape that tells a writer to write, edit or keep a document page in step. */
 const WRITES_A_PAGE = [
