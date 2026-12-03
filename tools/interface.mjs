@@ -22,8 +22,11 @@
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `grammar.guard_operators`: the operators a `when` guard joins its
  *   references with (`lib/graph.mjs`); `grammar.display_keys`, what a
- *   definition's `display:` block may carry, and `grammar.part_reference`, the
- *   one reference a part ask takes (`lib/display.mjs`);
+ *   definition's `display:` block may carry, `grammar.gate_kinds`, the kinds
+ *   of checkpoint a gate may be declared as, and `grammar.part_reference`, the
+ *   one reference a part ask takes (`lib/display.mjs`); `grammar.gate_kinds_read`,
+ *   the verb and flag a reader takes a definition's and a run's resolved gate
+ *   kinds from (`lib/interface-shapes.mjs`);
  * - `engine.verbs`: the verb table in `workflow.mjs`, each verb's flags as it
  *   declares them, and its refusals found by following the verb's handler
  *   through every function it can reach (`refusalsByVerb`);
@@ -175,6 +178,8 @@ export async function describe(root) {
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,
       display_keys: graph.DISPLAY_KEYS,
+      gate_kinds: display.GATE_KINDS,
+      gate_kinds_read: shapes.GATE_KINDS_READ,
       part_reference: display.PART_REFERENCE,
     },
     engine: {

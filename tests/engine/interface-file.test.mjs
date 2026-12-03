@@ -748,8 +748,41 @@ test('a gate request whose checkpoint holds a later item and an open one naming 
 });
 
 test('the display keys a definition may carry are listed, the part ask among them, with the one reference it takes', () => {
-  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks']);
+  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds']);
   assert.equal(INTERFACE.grammar.part_reference, '${inputs.part}');
+});
+
+test('the gate kinds are listed, declared as one optional key of a gate request and of a gate checkpoint, with the verb a reader takes them from', t => {
+  const kinds = INTERFACE.grammar.gate_kinds;
+  assert.equal(kinds.length, 10);
+  const declared = { type: 'string', required: false, values: kinds };
+  assert.deepEqual(INTERFACE.gate_request.keys.gate_kind, declared);
+  assert.deepEqual(INTERFACE.checkpoint.keys.gate.gate_kind, declared);
+  assert.equal(Object.hasOwn(INTERFACE.checkpoint.keys.question, 'gate_kind'), false, 'a question set is no gate');
+  assert.deepEqual(INTERFACE.grammar.gate_kinds_read, {
+    definition: { verb: 'locate', flag: 'name', key: 'gate_kinds' },
+    run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
+  });
+  assert.deepEqual(INTERFACE.engine.verbs.locate.flags, ['name', 'overlay', 'profile', 'state']);
+
+  // A request that carries a kind departs from nothing the file declares, and one outside the list would.
+  const runDir = scratch(t);
+  const definition = path.join(runDir.root, 'kinded.yml');
+  fs.writeFileSync(definition, [
+    'name: development', 'version: 1',
+    'display:', '  gate_kinds:', '    approval: plan-approval',
+    'nodes:',
+    '  analysis: {uses: "direct:analysis", needs: []}',
+    '  approval:', '    type: gate', '    needs: [analysis]', '    ask: "Plan ready?"',
+    '    options: {continue: continue, stop-here: stop}', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(runDir.root, 'kinded.md'), '# Kinded workflow\n\nA gate with a kind.\n');
+  freeze(runDir, { definition });
+  write(runDir, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: { summary: 'Planned.' } } });
+  const request = requestAt([`--state=${runDir.state}`, '--node=approval']);
+  assert.equal(request.gate_kind, 'plan-approval');
+  assert.deepEqual(departures(request, REQUEST), []);
+  assert.notDeepEqual(departures({ ...request, gate_kind: 'sign-off' }, REQUEST), []);
 });
 
 // ---------------------------------------------------------------------------
