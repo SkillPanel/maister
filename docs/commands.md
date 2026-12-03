@@ -412,7 +412,8 @@ with the mockup studio; the same question set lets you ask for mockups or skip t
 
 Writes `decision.md` under `.maister/tasks/design/YYYY-MM-DD-name/`: about a page with the context,
 the options considered, the decision and its reason, consequences, unknowns to check and proposed
-pieces of work, with the mockups beside it when they were made.
+pieces of work, with the mockups beside it when they were made, and `decision-areas.json`, the
+areas and options as data, which groups the sketches in their gallery.
 
 **When to use**: a bounded design question with at most three decision areas. When it needs
 research or has more, it recommends `/maister:product-design` or `/maister:research` instead and

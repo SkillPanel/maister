@@ -75,7 +75,7 @@ are added.
 ├── research/
 ├── product-design/
 ├── mockup-studio/   # Standalone mockup runs
-├── design/          # /maister:quick-design: decision.md, and mockups/ when made; no state or dashboard
+├── design/          # /maister:quick-design: decision.md, and decision-areas.json and mockups/ when sketches are made; no state or dashboard
 └── <name>/          # A workflow your project defines, started with /maister:run <name>
 ```
 

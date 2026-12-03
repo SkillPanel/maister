@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "source": {"path":"decision.md","sha256":"4d876386789f4d6f949b53907ed5e691983adf1a248724953940705eee6f3029"},
+  "areas": [
+    {
+      "id": "overdue-marker",
+      "area": "Overdue marker",
+      "question": "How is an overdue item marked in its row?",
+      "why": "It decides whether a person sees what is late without reading every date.",
+      "recommendation": {"alternative":"red-badge","reason":"It reuses the badge the product already has."},
+      "alternatives": [
+        {"id":"red-badge","title":"Red badge","description":"An \"Overdue\" badge after the title. Small: one component reused.","pros":["Reuses the badge the product has","Read at a glance"],"cons":["A third badge in a row that can already hold two"],"key_pro":"Reuses the badge the product has","key_con":"A third badge in a row that can already hold two"},
+        {"id":"tinted-row","title":"Tinted row","description":"The whole row on a light red background. Small: one style.","pros":["Seen without reading"],"cons":["A new row state to draw for dark mode"],"key_pro":"Seen without reading","key_con":"A new row state to draw for dark mode"},
+        {"id":"date-in-red","title":"Date in red","description":"The due date in red text. Small: one style.","pros":["No new element"],"cons":["Easy to miss","Colour alone carries the meaning"],"key_pro":"No new element","key_con":"Easy to miss"}
+      ]
+    },
+    {
+      "id": "placement",
+      "area": "Placement",
+      "question": "Where do overdue items sit in the list?",
+      "why": "It decides whether a late item can be missed below the fold.",
+      "recommendation": {"alternative":"own-section","reason":"Nothing overdue is below the fold."},
+      "alternatives": [
+        {"id":"own-section","title":"Own section","description":"An \"Overdue\" section above the list. Medium: the list groups its rows.","pros":["Nothing overdue is below the fold"],"cons":["The list has two orders"],"key_pro":"Nothing overdue is below the fold","key_con":"The list has two orders"},
+        {"id":"in-place","title":"In place","description":"Each item stays where its due date puts it. Small: nothing changes.","pros":["One order, and nothing moves"],"cons":["An old item can sit far down"],"key_pro":"One order, and nothing moves","key_con":"An old item can sit far down"}
+      ]
+    }
+  ]
+}
