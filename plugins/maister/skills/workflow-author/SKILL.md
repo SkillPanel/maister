@@ -116,8 +116,8 @@ questions:
    findings or analysis and ends in `.md`, and the check warns `subagent-artifact-name` on one.
    **Which of those documents should also get an HTML page for people to read?** Offer each
    declared markdown artifact by what it holds; the answer becomes the `html_companions` block
-   (§ 3.2), keyed by node id and listing artifact keys. None is a fine answer — a definition
-   without the block owes no page.
+   (§ 3.2), keyed by node id and listing artifact keys; the engine draws each such page from its
+   markdown. None is a fine answer — a definition without the block owes no page.
 7. **What does each step described in words need beyond the usual?** For each `direct:` step:
    the questions it may ask, each with the answer it takes when nobody can be asked; how many
    attempts it may make before giving up (a budget, 1 to 10); what its closing summary must carry
@@ -161,10 +161,10 @@ questions:
   agreement; **Budget.** says what each further attempt does differently, the
   number staying in `brief:`.
   Each section is a short, honest stub the author will finish. It never restates a convention —
-  checking the declared artifacts, handing a page to `html-companion-writer` before the completing
-  write, how a revised step runs again, what a summary for a gate holds. A fix loop inside one
-  node follows § 13.2. The engine checks the declared artifacts and companions at each node and
-  at the close; the closing node relays what it reports.
+  checking the declared artifacts, how a revised step runs again, what a summary for a gate holds.
+  A fix loop inside one node follows § 13.2. The engine checks the declared artifacts at each node
+  and at the close, and draws each declared document's page at every state write; the closing
+  node relays what it reports.
 
 Then run **check** on the new name and report. End with the next steps: finish each section
 written, `/maister:workflow-author preview <name>`, then `/maister:run <name>` — before each step
@@ -231,14 +231,11 @@ validate. Then run **check** on the built-in's name, which picks the overlay up,
      installed plugin's skills and agents under that plugin's namespace, so the bare name may not
      be callable. Fix: write `skill:<plugin>:<name>` (§ 5.1). A target in no tier is already a
      warning in the report above; add nothing.
-   - **Companions** — for each node in `locate --name`'s `html_companions` (the same overlays and
-     profile), two checks the engine cannot make, since it only sees whether the page exists:
-     - a `direct:` node's section must not hand the finished markdown to this plugin's
-       `html-companion-writer` agent after its completion write — the conventions hand it over
-       before, and written after, the completion write reports the page missing. Fix: delete
-       that step from the section, or move it ahead of the completion write.
-     - a project or user `agent:` that owes one must take the `html:` line of its prompt and
-       return `companion:` with the page's path. Fix: add both to the agent's instructions.
+   - **Pages** — for each node in `locate --name`'s `html_companions` (the same overlays and
+     profile), the engine draws each declared document's page from its markdown at every state
+     write, so a page written or edited by hand is drawn over at the next write. A `direct:`
+     node's section, or a project or user `agent:`, that writes or edits such a page has a step
+     nothing keeps. Fix: delete that step from the section or the agent's instructions.
      A misnamed node or artifact key in the block is already a warning in the report above.
    - **Prose sections** — read each `direct:` step's section in the companion beside the file
      that declares the step, and the `brief:` blocks of the definition, then each overlay, then

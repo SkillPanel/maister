@@ -61,7 +61,10 @@ test('the implementation phase progresses wave by wave through write-state alone
   assert.deepEqual(phase.progress, {
     groups_done: 0, groups_total: 3, current_wave: null, skipped: [], reverted: [],
     running_wave: null,
-    groups: [{ group: 1, state: 'to_run' }, { group: 2, state: 'to_run' }, { group: 3, state: 'to_run' }],
+    groups: [{ group: 1, state: 'to_run', at: null }, { group: 2, state: 'to_run', at: null }, { group: 3, state: 'to_run', at: null }],
+    // Its groups carry no file list, so every planned wave is one group.
+    waves_total: 3,
+    waves: [{ wave: 1, started: null, groups: [1] }, { wave: 2, started: null, groups: [2] }, { wave: 3, started: null, groups: [3] }],
   });
   assert.equal(parts().line, 'groups 0 of 3 done · 3 to run');
 
@@ -103,7 +106,18 @@ test('the implementation phase progresses wave by wave through write-state alone
     skipped: ['Group 2 — no fixture for this platform'],
     reverted: ['Group 3 — migration left the schema half-applied'],
     running_wave: null,
-    groups: [{ group: 1, state: 'done' }, { group: 2, state: 'skipped' }, { group: 3, state: 'reverted' }],
+    groups: [
+      { group: 1, state: 'done', at: '2026-01-05 10:30' },
+      { group: 2, state: 'skipped', at: '2026-01-05 11:00' },
+      { group: 3, state: 'reverted', at: '2026-01-05 11:05' },
+    ],
+    // The reverted group stands in the wave that ran it and in the next planned wave.
+    waves_total: 3,
+    waves: [
+      { wave: 1, started: '2026-01-05 10:05', groups: [1] },
+      { wave: 2, started: '2026-01-05 10:35', groups: [2, 3] },
+      { wave: 3, started: null, groups: [3] },
+    ],
   });
   assert.deepEqual(parts().items, states('done', 'skipped', 'reverted'));
   assert.equal(parts().line, 'groups 1 of 3 done · 1 reverted · 1 skipped');
@@ -125,7 +139,18 @@ test('the implementation phase progresses wave by wave through write-state alone
     skipped: ['Group 2 — no fixture for this platform'],
     reverted: ['Group 3 — migration left the schema half-applied'],
     running_wave: null,
-    groups: [{ group: 1, state: 'done' }, { group: 2, state: 'skipped' }, { group: 3, state: 'done' }],
+    groups: [
+      { group: 1, state: 'done', at: '2026-01-05 10:30' },
+      { group: 2, state: 'skipped', at: '2026-01-05 11:00' },
+      { group: 3, state: 'done', at: '2026-01-05 12:00' },
+    ],
+    // The group sent back and run again stands in both of its waves; nothing is left to plan.
+    waves_total: 3,
+    waves: [
+      { wave: 1, started: '2026-01-05 10:05', groups: [1] },
+      { wave: 2, started: '2026-01-05 10:35', groups: [2, 3] },
+      { wave: 3, started: '2026-01-05 11:30', groups: [3] },
+    ],
   });
 
   // Once the phase is no longer under way, the status carries no parts.
@@ -183,7 +208,11 @@ test('a group that returns early in a wave reads as done while its siblings stil
   fs.writeFileSync(logFile, [...started, '## 2026-01-05T10:20:00Z - Group 2 Complete (wave 1)'].join('\n\n') + '\n');
   const phase = reproject(run);
   assert.equal(phase.progress.running_wave, 1);
-  assert.deepEqual(phase.progress.groups, [{ group: 1, state: 'running' }, { group: 2, state: 'done' }, { group: 3, state: 'running' }]);
+  assert.deepEqual(phase.progress.groups, [
+    { group: 1, state: 'running', at: '2026-01-05T10:05:00Z' },
+    { group: 2, state: 'done', at: '2026-01-05T10:20:00Z' },
+    { group: 3, state: 'running', at: '2026-01-05T10:05:00Z' },
+  ]);
   assert.deepEqual(status(run).parts, {
     node: 'implementation', kind: 'groups', wave: 1,
     items: [{ state: 'running' }, { state: 'done' }, { state: 'running' }],

@@ -9,8 +9,9 @@ import { ENGINE_DIR } from '../helpers.mjs';
 // The dashboard's source chip says who settled a decision. A question a host
 // answered while nobody was there carries its own chip, named by the host.
 
-// A Windows checkout may give the page CRLF line ends; the slicing below looks for LF.
-const html = fs.readFileSync(path.join(ENGINE_DIR, '../../skills/orchestrator-framework/assets/dashboard.html'), 'utf8').replace(/\r\n/g, '\n');
+// A Windows checkout may give the files CRLF line ends; the slicing below looks for LF.
+const html = fs.readFileSync(path.join(ENGINE_DIR, '../../skills/orchestrator-framework/assets/dashboard.js'), 'utf8').replace(/\r\n/g, '\n');
+const css = fs.readFileSync(path.join(ENGINE_DIR, '../../skills/orchestrator-framework/assets/family.css'), 'utf8').replace(/\r\n/g, '\n');
 
 /** The chip helpers lifted from the page's script, run in a bare context. */
 function chips() {
@@ -35,8 +36,8 @@ test('source chip: a host answer reads "Copilot" in a host chip, an unknown host
   assert.equal(chip({ by: 'run', actor: { kind: 'person', id: 'lee' } }), '<span class="src run">Analysis</span>');
 });
 
-test('source chip: the page styles .src.host', () => {
-  assert.match(html, /\.src\.host\s*\{[^}]*var\(--/);
+test('source chip: the family\'s styles give .src.host its own rule', () => {
+  assert.match(css, /\.src\.host\s*\{[^}]*var\(--/);
 });
 
 test('approval mark: an approval by the operator reads "Approved by you", a named approver as their name', () => {

@@ -92,6 +92,13 @@ Every turn that publishes writes the shell into the mockups folder's root, as `i
 version of the folder and shows its screens, and it needs no server and no network. It stores
 nothing: no cookie, no local storage and no file.
 
+- **The bar.** When the mockups folder sits in a run, with HTML pages on, the bar opens with the
+  title of the run, a link to its dashboard, then "Mockups" and the "Pages" menu, which lists the
+  run's pages so a reader moves from the mockups to the specification or the plan and back. The
+  viewer reads the run's data from beside it, so it still opens from a plain file. A folder outside
+  a run shows "Mockups" as plain text and no menu. The title and the menu stay on every view,
+  Compare included: when the window is too narrow for them and the viewer's own controls on one
+  row, the controls take a second row under them.
 - **The list.** The areas of a design are headings and their options are rows; an option with
   several screens shows them as indented rows. Screens that sit in no option come last under
   "Other screens", and a version with no areas lists its screens under "Screens". A filter narrows

@@ -54,6 +54,12 @@ export const BY_CONFIG = 'config';
 /** Every source a reader knows a decision by: a step's four and the config's. */
 export const DECISION_SOURCES = [...DECISION_BY, BY_CONFIG];
 
+/**
+ * The words a reader sees for who made a decision, by the record's `by`. The dashboard keeps a static copy
+ * of this map, which a test holds equal; `operator` reads as the person's name where the record holds one.
+ */
+export const SOURCE_LABELS = { run: 'Analysis', audit: 'Audit', default: 'Default', operator: 'You', config: 'Project config' };
+
 /** What a host calls itself in an answer's `actor.id`, as a reader names it. */
 export const HOST_LABELS = { copilot: 'Copilot' };
 
@@ -147,6 +153,20 @@ export function oneLine(value) {
 }
 
 /**
+ * A decision carrying `chosen`, the ids of the options chosen, as a list of
+ * non-empty ids; a malformed one is dropped. The key is never `option`, which
+ * on a decision means a checkpoint's answer.
+ */
+function withChosen(result, item) {
+  if (!Object.hasOwn(item, 'chosen')) return result;
+  const ids = (Array.isArray(item.chosen) ? item.chosen : [item.chosen]).filter(id => typeof id === 'string' && id.trim() !== '').map(id => id.trim());
+  if (ids.length) return { ...result, chosen: ids };
+  const { chosen, ...rest } = result;
+  void chosen;
+  return rest;
+}
+
+/**
  * One decision item as `{decision, by, …}`, or null when it holds no decision
  * text. Every field the item carried is kept beside the two; `labelFor(option)`
  * names a gate answer's option, and without it the option reads as a sentence.
@@ -177,20 +197,20 @@ export function decisionOf(item, labelFor = null) {
   const text = oneLine(item.decision);
   if (text !== '') {
     const by = known(item.by) ?? (typeof item.option === 'string' ? 'operator' : 'run');
-    return { ...item, decision: text, by };
+    return withChosen({ ...item, decision: text, by }, item);
   }
   if (typeof item.option === 'string' && item.option !== '') {
     const label = typeof labelFor === 'function' ? labelFor(item.option) : null;
-    return { ...item, decision: label || sentence(item.option), by: known(item.by) ?? 'operator' };
+    return withChosen({ ...item, decision: label || sentence(item.option), by: known(item.by) ?? 'operator' }, item);
   }
   const answer = oneLine(item.answer);
   if (answer !== '' && Object.hasOwn(item, 'question')) {
-    return {
+    return withChosen({
       ...item,
       decision: answer,
       by: known(item.by) ?? 'operator',
       as_recommended: typeof item.as_recommended === 'boolean' ? item.as_recommended : null,
-    };
+    }, item);
   }
   return null;
 }
@@ -391,7 +411,9 @@ export function riskOf(item) {
 /**
  * One fix a node applied without asking as `{finding, change}` — what was
  * wrong and what changed — or null when it names neither. A string is the
- * change alone, as a fix loop's own log wrote it.
+ * change alone, as a fix loop's own log wrote it. A fix that changed a
+ * requirement of the specification names it in `requirement`, an id or a
+ * list of ids, returned as a list and left out when the item names none.
  */
 export function fixOf(item) {
   if (typeof item === 'string') {
@@ -402,7 +424,10 @@ export function fixOf(item) {
   const finding = oneLine(item.finding);
   const change = oneLine(item.change);
   if (finding === '' && change === '') return null;
-  return { finding: finding === '' ? null : finding, change: change === '' ? null : change };
+  const ids = (Array.isArray(item.requirement) ? item.requirement : [item.requirement])
+    .map(id => (typeof id === 'string' || typeof id === 'number' ? String(id).trim() : ''))
+    .filter(id => id !== '');
+  return { finding: finding === '' ? null : finding, change: change === '' ? null : change, ...(ids.length ? { requirement: ids } : {}) };
 }
 
 /**

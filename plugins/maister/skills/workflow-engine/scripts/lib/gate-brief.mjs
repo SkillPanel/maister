@@ -128,9 +128,10 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
+import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
@@ -489,9 +490,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   let reading = null;
   const policyOf = () => (reading ??= policyReading(doc, policyWorkflowOf(doc, runDir), node, options));
   const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
-  // A page the checkpoint names that is older than its markdown, on every
-  // form: the labels-only call a session passes on carries no Review line, so
-  // the warning is what tells it to regenerate the page before asking.
+  // A page the checkpoint names that is older than its markdown and does not
+  // show it as it stands, on every form: the labels-only call a session passes
+  // on carries no Review line, so the warning is what tells it to regenerate
+  // the page before asking.
   for (const { file, html } of reviewFiles(doc, runDir, ids, byId).filter(each => each.stale)) {
     const shown = path.relative(projectRootOf(runDir), html).split(path.sep).join('/');
     warnings.push({ code: 'companion-stale', message: `companion-stale: ${shown} is older than ${path.basename(file)}; regenerate the page before asking` });
@@ -953,6 +955,18 @@ function richHeldPicker(checkpoint, options) {
   return shaped;
 }
 
+/**
+ * The pages the engine draws for this run, as absolute paths: every page its
+ * definition and the project's configuration declare, a sub-run's included,
+ * while its HTML output is on. Empty when that cannot be read.
+ */
+function drawnPages(doc, runDir) {
+  if (!htmlOutput(doc)) return new Set();
+  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  const owed = owedPages({ companions: companionsOfRun(doc, runDir), nodes, ids: Object.keys(nodes), runDir, absences: sanctionedAbsences(doc) });
+  return new Set(owed.map(page => page.html));
+}
+
 /** The mark a `Review:` line puts on a page older than its markdown. */
 const STALE = '— stale, older than its markdown: regenerate it';
 
@@ -961,8 +975,9 @@ const REVIEW_MAX = 3;
 
 /**
  * The `Review:` line: the files the gate's closing nodes wrote, each with its
- * HTML companion when that is on disk, marked stale when it is older than its
- * markdown — or null when there are none. The
+ * HTML page when that is on disk, marked stale when it is older than its
+ * markdown and, for a page the engine draws, no longer reads as the draw gives
+ * it — or null when there are none. The
  * dashboard is not named: the line reaches the question, where a full path is
  * hard to read, and the dashboard is already open in the browser. A file is
  * named only when it exists, by its path from the
@@ -1025,6 +1040,13 @@ function reviewFiles(doc, runDir, ids, byId) {
   const sources = artifactSources(doc);
   const files = [];
   const labelOf = label => (typeof label === 'string' && label !== '' ? label : null);
+  // The pages the engine draws at every state write. One is written only when
+  // its text changed, so being older than its markdown is no fault by itself:
+  // it is stale only when it no longer reads as the draw gives it, which is
+  // what a draw that failed leaves behind. A sub-run's page is the sub-run's to
+  // draw and is never marked here. Any other page is stale by its age alone.
+  const drawn = drawnPages(doc, runDir);
+  const stale = (file, page) => isStalePage(file, page) && (!drawn.has(page) || pageCurrent({ doc, runDir, file }) === false);
   // A file's entry: the page it was registered with, else the one beside it.
   const entryOf = (id, file, html, label, role) => {
     const sibling = typeof html === 'string' && html !== '' ? path.resolve(runDir, html) : file.replace(/\.md$/, '.html');
@@ -1035,7 +1057,7 @@ function reviewFiles(doc, runDir, ids, byId) {
       html: page,
       label: labelOf(label),
       role: typeof role === 'string' ? role : null,
-      ...(page !== null && isStalePage(file, page) ? { stale: true } : {}),
+      ...(page !== null && stale(file, page) ? { stale: true } : {}),
     };
   };
   const add = (id, relative, html, label = null, role = null) => {

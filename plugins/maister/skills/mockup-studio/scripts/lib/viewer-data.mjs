@@ -24,6 +24,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { stamp } from '../../../../lib/canonical.mjs';
+import { parse as parseState } from '../../../workflow-engine/scripts/lib/state-read.mjs';
+import { htmlOutput } from '../../../workflow-engine/scripts/lib/state.mjs';
 import { scriptJson } from './render.mjs';
 import { FORMATS } from './shapes.mjs';
 import { isVersion, readIndex } from './versions.mjs';
@@ -93,12 +95,39 @@ function entryOf(where, item) {
 }
 
 /**
- * The data of one mockups folder, `where` its `layout()`. Throws the index's
- * own refusal (`index-malformed`) when the index cannot be read.
+ * The run around the folder, `runDir` its folder: the title and the addresses,
+ * from the mockups folder, of the run's dashboard page and data file. Null
+ * when there is no state file, it cannot be read, it has no workflow block, or
+ * its HTML output is off, so the viewer then draws no menu.
  */
-export function viewerData(where) {
+function runOf(where, runDir) {
+  if (typeof runDir !== 'string') return null;
+  try {
+    const doc = parseState(fs.readFileSync(path.join(runDir, 'orchestrator-state.yml'), 'utf8'));
+    const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (!isMap(doc) || !isMap(doc.workflow) || !htmlOutput(doc)) return null;
+    const title = isMap(doc.task) && typeof doc.task.title === 'string' && doc.task.title !== '' ? doc.task.title : path.basename(path.resolve(runDir));
+    const from = file => path.relative(where.root, path.join(runDir, file)).split(path.sep).join('/');
+    return { title, dashboard: from('dashboard.html'), data: from('dashboard-data.js') };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The data of one mockups folder, `where` its `layout()`, and the folder of the
+ * run it belongs to when there is one. Throws the index's own refusal
+ * (`index-malformed`) when the index cannot be read.
+ */
+export function viewerData(where, runDir = null) {
   const index = readIndex(where.index);
-  return { written: stamp(), latest: index.latest, versions: index.versions.map(item => entryOf(where, item)) };
+  const run = runOf(where, runDir);
+  return {
+    written: stamp(),
+    latest: index.latest,
+    versions: index.versions.map(item => entryOf(where, item)),
+    ...(run === null ? {} : { run }),
+  };
 }
 
 /** The data file's text: one statement, the JSON unindented. */

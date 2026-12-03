@@ -42,6 +42,15 @@ in it. See [Upgrading from 2.x](upgrading-from-2x.md).
 In the lists below, *(when …)* marks a step that runs only in that case. A skipped step keeps its
 place on the dashboard.
 
+**The pages of a run.** With HTML pages on, Maister draws a page beside each main document of a
+run, for reading in a browser: the specification, the plan, the design decisions and the reports.
+Maister draws them itself from the Markdown, after every change to the run, so a page is complete
+the moment it is drawn, needs no script to read, and always matches its document. No step writes
+one. One bar leads between a run's pages: the run's title, a link back to the dashboard and a
+"Pages" menu listing every page the run has. Explainer pages, each one page that answers one
+question from several documents, are the only pages a model writes, and Maister fills the bar and
+the styles into them. The pages the run has are listed under "Documents" on the dashboard.
+
 ---
 
 ## Development
@@ -124,9 +133,10 @@ instructions such as `Implement only phase 1`.
 ### What it leaves behind
 
 The specification, the plan, the work log and the verification report, plus the reports of the
-optional steps that ran (layout: [Configuration](configuration.md)). With HTML pages on, two
-explainer pages too, each one page that answers one question from several documents, every figure
-one a source states and every section linked to its evidence:
+optional steps that ran (layout: [Configuration](configuration.md)). With HTML pages on, each
+document has its page beside it, and two explainer pages too, each one page that answers one
+question from several documents, every figure one a source states and every section linked to its
+evidence:
 
 - `implementation/spec-explainer.html`, written once the audit is done, before the specification
   checkpoint: what the change will do, what the audited spec commits to, what the audit fixed, and
@@ -195,7 +205,7 @@ All always asked: **Bottleneck analysis**, **Specification** (after its audit) a
 **Verification** (continue or stop).
 
 It leaves the bottleneck analysis, the specification, the plan, the work log, the verification
-report and `standard-candidates.json`. With HTML pages on, finalization also writes
+report and `standard-candidates.json`. With HTML pages on, finalization also leaves
 `verification/performance-explainer.html`: one page on what was slow, what changed and how much
 faster it is, every figure one the analysis or the verification measured or states.
 

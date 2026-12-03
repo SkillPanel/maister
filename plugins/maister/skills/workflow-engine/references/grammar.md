@@ -79,7 +79,7 @@ judges nothing else — so a newer definition in a mixed fleet is a diagnostic, 
 | `outputs` | no | What a parent run may read when this workflow runs as its child (§ 8.3) |
 | `display` | no | Icons, titles, option labels and gate headers for the dashboard and the gate question, and each gate's kind (§ 3.1) |
 | `nodes` | yes | Node id → node (§ 4) |
-| `html_companions` | no | Node id → the artifact keys whose markdown owes an HTML companion (§ 3.2) |
+| `html_companions` | no | Node id → the artifact keys whose markdown the engine draws a page for (§ 3.2) |
 | `brief` | no | Node id → the data a node's brief prints beside its prose (§ 3.3) |
 | `chain_only` | no | `true` for a workflow that runs only as a step of a chain (§ 1); default `false`. Outside the recorded identity |
 | `changes_code` | no | `true` for a workflow that changes the project's code; default `false`. Omitting it reads as `false`. It tells a reader what the workflow does: no run reads it, and the engine does not verify it. Outside the recorded identity. An overlay may raise it (§ 12); `locate --name` reports the folded value |
@@ -147,8 +147,8 @@ wins, key by key, and option labels option by option.
 
 ### 3.2 `html_companions`
 
-Which markdown artifacts owe an HTML companion — a page written beside the `.md` for a reader
-to open in a browser:
+Which markdown artifacts the engine draws a page for — an HTML page beside the `.md`, drawn
+from it, for a reader to open in a browser:
 
 ```yaml
 html_companions:
@@ -157,8 +157,8 @@ html_companions:
 ```
 
 Keys are node ids; values list the node's artifact keys, the names under `outputs.artifacts`.
-The owed page is the declared path with `.html` in place of `.md`. Who writes it follows from
-how the node runs and is never declared.
+The page is the declared path with `.html` in place of `.md`. The engine draws it from the
+markdown at every state write; no step and no agent writes it.
 
 **Merge.** The base, then each overlay's block, then the selected profile's, then the
 project's own, `workflows.<name>.html_companions` in `.maister/config.yml`, which the freeze
@@ -171,10 +171,9 @@ list, an item that is not a one-line name, or a name listed twice is an error. A
 resolved graph does not carry, a key the node does not declare, and a declared path that does
 not end in `.md` each warn (§ 14), and owe nothing.
 
-**At run time**, with HTML output on, a node's run context lists the pages it owes; completing
-the node without one prints `companion-missing:`, a page left older than its markdown is
-named `companion-stale:` by the next write that completes a node, and closing the run prints
-`missing-companion:` for each still absent. A definition without the block owes nothing.
+**At run time**, with HTML output on, a node's run context lists the pages the engine draws for
+it; a write completing the node whose draw could not leave one on disk prints
+`companion-missing:`, and closing the run prints `missing-companion:` for each still absent. A definition without the block owes nothing.
 The block is outside the recorded identity: declaring a companion moves no frozen run. It is
 not the prose companion of § 11, which is the definition's own `.md` file.
 

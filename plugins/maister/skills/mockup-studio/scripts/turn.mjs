@@ -1022,12 +1022,17 @@ function lockFolder(where, { held, unwritable }) {
   }
 }
 
+/** The run's folder: beside `--record` when it is given, else the task folder. */
+function runFolderOf(flags) {
+  return flags.record === undefined ? flags['task-path'] : path.dirname(flags.record);
+}
+
 /**
  * The viewer's data and then its shell, in the folder's root (`LAYOUT.viewer`); the caller holds the lock.
  * `dataLanded` is called between the two, so a caller can say the data was written when the shell's write fails.
  */
-function writeViewer(where, dataLanded = () => {}) {
-  const data = viewerData(where);
+function writeViewer(flags, where, dataLanded = () => {}) {
+  const data = viewerData(where, runFolderOf(flags));
   const files = { data: path.join(where.root, LAYOUT.viewer.data), shell: path.join(where.root, LAYOUT.viewer.shell) };
   put(files.data, viewerDataScript(data));
   dataLanded();
@@ -1076,7 +1081,7 @@ function publish(flags, where, subdir, work) {
     }
     landed.push('the flat latest view');
 
-    writeViewer(where, () => landed.push('the viewer data'));
+    writeViewer(flags, where, () => landed.push('the viewer data'));
     landed.pop();
     landed.push('the shell and its data');
 
@@ -1179,7 +1184,7 @@ const warned = work => (work.warnings?.length ? { warnings: work.warnings } : {}
  * cannot be read throws, and a turn that cannot tell opens nothing.
  */
 function personAtTerminal(flags) {
-  const runDir = flags.record === undefined ? flags['task-path'] : path.dirname(flags.record);
+  const runDir = runFolderOf(flags);
   return isTerminalDriver(parseState(fs.readFileSync(path.join(runDir, 'orchestrator-state.yml'), 'utf8')));
 }
 
@@ -1595,7 +1600,7 @@ function shell(flags) {
     unwritable: 'Nothing was written; make the folder writable and run shell again.',
   });
   try {
-    const written = writeViewer(where);
+    const written = writeViewer(flags, where);
     return { ok: true, root: where.root, shell: written.shell, data: written.data, latest: written.data_value.latest, versions: written.data_value.versions.length };
   } finally {
     release();

@@ -267,19 +267,23 @@ test('group-done and wave-start: a standalone plan has nothing to re-project', t
   assert.equal(fs.existsSync(run.state), false);
 });
 
-test('group-done: the companion is synced in the same call, and a missing marker is logged', t => {
-  const run = planned(t);
-  fs.writeFileSync(path.join(path.dirname(run.plan), 'implementation-plan.html'),
-    '<section data-group="1" class="group todo"><li data-step="1.1" class="step todo"></li><li data-step="1.2" class="step todo"></li></section>\n');
+test('group-done: the plan\'s page is drawn again in the same call, its boxes ticked, and nothing is logged of it', t => {
+  const run = planned(t, { standalone: true });
+  // A run whose definition declares the plan's page.
+  freeze(run, { definition: path.join(FIXTURES, 'pages/plan.yml') });
+  const page = path.join(path.dirname(run.plan), 'implementation-plan.html');
+  fs.writeFileSync(page, '<section data-group="1" class="group todo"><li data-step="1.1" class="step todo"></li></section>\n');
   waveStart(run, 1, '1,2');
   const one = groupDone(run, '1', 'Done.');
-  assert.deepEqual(one.report.sync, { ok: true, written: true, missing_groups: ['2', '3'] });
-  assert.match(read(path.join(path.dirname(run.plan), 'implementation-plan.html')), /data-group="1" class="group done"/);
-  assert.match(one.stderr, /^warning: plan-sync-missed: .*Group 2, 3/m);
-  assert.doesNotMatch(read(run.log), /HTML plan sync missed markers for Group 1/);
+  assert.equal(one.code, 0, one.stderr);
+  assert.deepEqual(one.report.sync, { ok: true, written: true, missing_groups: [] });
+  const html = read(page);
+  assert.doesNotMatch(html, /data-(?:group|step)="/, 'the hand-written markers are gone');
+  assert.match(html, /data-mark="done">[^<]*<\/span><span>1\.1<\/span>/, 'the step\'s box is ticked beside its label');
+  assert.doesNotMatch(one.stderr, /plan-sync-missed/);
   const two = groupDone(run, '2', 'Done.');
   assert.equal(two.code, 0);
-  assert.match(read(run.log), /Group 2 Complete \(wave 1\)\n\nDone\.\n\nHTML plan sync missed markers for Group 2\.\n$/);
+  assert.match(read(run.log), /Group 2 Complete \(wave 1\)\n\nDone\.\n$/);
 });
 
 test('resume: the verbs leave the state a hand-kept log and an empty write leave', t => {
@@ -315,8 +319,14 @@ test('resume: the verbs leave the state a hand-kept log and an empty write leave
   assert.deepEqual(unclocked(verbs), unclocked(hand));
   const check = run => JSON.parse(verb(['resume-check', `--state=${run.state}`]).stdout);
   assert.deepEqual({ ...check(verbs), root: null, dashboard: null, task_path: null, next: null, step_call: null }, { ...check(hand), root: null, dashboard: null, task_path: null, next: null, step_call: null });
-  assert.deepEqual(deriveProgress(read(verbs.plan), read(verbs.log)), deriveProgress(read(hand.plan), read(hand.log)));
-  assert.deepEqual(progress(verbs), progress(hand));
+  // A group's `at` and a wave's `started` are the log's own stamps, clock fields too.
+  const unstamped = derived => ({
+    ...derived,
+    groups: derived.groups.map(({ at, ...group }) => group),
+    waves: derived.waves.map(({ started, ...wave }) => ({ ...wave, started: started === null ? null : 'stamp' })),
+  });
+  assert.deepEqual(unstamped(deriveProgress(read(verbs.plan), read(verbs.log))), unstamped(deriveProgress(read(hand.plan), read(hand.log))));
+  assert.deepEqual(unstamped(progress(verbs)), unstamped(progress(hand)));
 });
 
 // ---------------------------------------------------------------------------

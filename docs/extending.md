@@ -232,7 +232,7 @@ findable:
   the title.
 - **Write a section only for a step that needs one**, headed with the name after `direct:`. The
   engine's node conventions already state what every step does — check its declared artifacts,
-  record its values, hand a page to the HTML writer, run again in place after a revise, keep the
+  record its values, have its declared pages drawn, run again in place after a revise, keep the
   summary a gate reads — so a step that only does what its title and the conventions say needs no
   section. One that asks a question, keeps a retry budget or owes its summary a hint gets one.
 - **Write the section in the template.** Bold run-in parts, in this order and each only when the
@@ -252,25 +252,31 @@ findable:
 - **What a step runs from.** Before each node the run reads the engine's `node-brief` for it: a short
   header, the convention rows that apply, the step's `brief:` data, then its section — or
   `section: none` for a step without one. The `brief:` block and the section are what you write.
-- **Declare the HTML companions.** A markdown artifact that people read as a page gets an HTML
-  companion beside it when the project's `html_output` setting is on (see
+- **Declare the pages Maister draws.** A markdown artifact that people read as a page gets an HTML
+  page beside it when the project's `html_output` setting is on (see
   [configuration.md](configuration.md)). List those artifacts in a top-level `html_companions:`
   block, node id to artifact keys — `html_companions: {research: [report]}` — as the
   [grammar's § 3.2](../plugins/maister/skills/workflow-engine/references/grammar.md) describes.
-  The page is the declared path with `.html` in place of `.md`. A definition without the block
-  owes nothing, and the block sits outside the graph hash, so adding it moves no frozen run.
+  The page is the declared path with `.html` in place of `.md`. The engine draws it from the
+  markdown after every change to the run, so a page is complete with no script, matches its
+  document, and is never written by a step or an agent of yours. A definition without the block
+  owes nothing, and the block sits outside the graph hash, so adding it moves no frozen run. The
+  project's `workflows.<name>.html_companions` in `.maister/config.yml` changes which documents are
+  drawn, and `html_output: false` turns every page off.
 - **Hand delegates the run context.** Before every delegate prompt the run fetches the run
-  context for the node and pastes it unedited. Its `html:` line carries the style guide's path
-  when the node owes a companion and `off` when it does not, and the delegate returns
-  `companion: written | disabled | failed | not-requested`. A `direct:` node that writes its own
-  markdown hands it to the plugin's `html-companion-writer` agent before its completion write,
-  not after. A project agent that owes a companion takes `html:` and returns `companion:` the
-  same way. The engine registers each companion as the `html` of its artifact in the node's
-  summary, which is what the dashboard links.
-- **The engine checks what was declared.** You write no reconciliation of your own. When a
-  node completes without a companion it owes, the engine prints
-  `companion-missing: <node> <path>`, and the run writes the page once and goes on, without
-  re-running the node.
+  context for the node and pastes it unedited. Its `companions:` line lists the pages the engine
+  draws for the step, and its `html:` line carries the style guide's path only when the step
+  writes an explainer, and `off` otherwise. An agent of yours writes the markdown and nothing
+  else for a drawn page; the engine registers each page as the `html` of its artifact in the
+  node's summary, which is what the dashboard links.
+- **Explainers stay a step's work.** A page that answers one question from several documents is
+  an explainer, written by an agent. The engine fills the family's styles and the bar into the
+  two marked places of the style guide, so the explainer joins the run's pages and the "Pages"
+  menu lists it.
+- **The engine checks what was declared.** You write no reconciliation of your own. When the draw
+  could not leave a page a completing node owes, the engine prints
+  `companion-missing: <node> <path>` and the run goes on, without re-running the node; the pages
+  are drawn again at the next change, or when the run resumes.
 
 **How a run closes.** Every run ends through the engine, which prints the run's closing marker. A
 run recorded `completed` is refused while a node it can still reach has not run: a node still
@@ -282,8 +288,9 @@ line:
 
 - `missing-artifact: <node> <path>` for each artifact a completed node declared that is not on
   disk;
-- `missing-companion: <node> <path>`, when HTML output is on, for each companion the
-  `html_companions` block owes that is not on disk, while its markdown is.
+- `missing-companion: <node> <path>`, when HTML output is on, for each page the
+  `html_companions` block owes that is not on disk, while its markdown is. The draw could not
+  leave it: free the path and have the session draw the run's pages again before ending the run.
 
 Both are warnings for you to read, never a refusal, and the run's wrap-up lists them under what
 needs you. A node that legitimately completes without one of its artifacts — say, a report

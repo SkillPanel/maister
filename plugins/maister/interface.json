@@ -1387,6 +1387,21 @@
           "dispatch-model-unknown-node"
         ]
       },
+      "draw-pages": {
+        "flags": [
+          "file",
+          "state"
+        ],
+        "refusals": [
+          "draw-pages-file-kind",
+          "draw-pages-file-outside",
+          "draw-pages-file-unreadable",
+          "draw-pages-not-a-run",
+          "draw-pages-page-unwritable",
+          "draw-pages-run-ended",
+          "draw-pages-state-unreadable"
+        ]
+      },
       "finding-brief": {
         "flags": [
           "findings-file",

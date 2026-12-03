@@ -233,3 +233,12 @@ test('the data survives text that would end a script or a line, and the shell re
   assert.match(shellPage, /<script src="viewer-data\.js"><\/script>/, 'the shell loads the data file by the name the verb writes');
   assert.match(shellPage, /window\.MAISTER_MOCKUPS\b/, 'the shell reads the global the data file assigns');
 });
+
+test('the data of a folder in a run carries `run` in the declared shape, beside the versions', t => {
+  const where = project(t);
+  fs.writeFileSync(path.join(where.task, 'orchestrator-state.yml'), 'task:\n  title: Inbox rework\norchestrator:\n  task_path: x\nworkflow:\n  name: development\n');
+  publish(where, { screens: [screen('inbox')] });
+  const data = readData(where);
+  assert.equal(data.run.title, 'Inbox rework');
+  assert.ok(Array.isArray(data.versions) && data.versions.length === 1, 'the versions are listed as before');
+});

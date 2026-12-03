@@ -600,11 +600,15 @@ const VIEWER_VERSION = {
  * The viewer's data, `LAYOUT.viewer.data`: one statement assigning this value
  * to `window.MAISTER_MOCKUPS`. The shell's own shape, like the input files':
  * the shell and its data are always written together, so it is not published.
+ * `run`, present only when the turn's run holds state with a workflow block and
+ * HTML output not off, names the run's title and the addresses, relative to
+ * the mockups folder, of its `dashboard.html` and `dashboard-data.js`.
  */
 export const VIEWER_DATA = {
   written: text,
   latest: nullableText,
   versions: { type: 'array', required: true, items: { type: 'object', keys: VIEWER_VERSION } },
+  run: { type: 'object', required: false, keys: { title: text, dashboard: text, data: text } },
 };
 
 /**

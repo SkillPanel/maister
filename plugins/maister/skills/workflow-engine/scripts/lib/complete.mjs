@@ -119,21 +119,23 @@
  * false alarm the operator learns to ignore, taking the real ones with it.
  *
  * After every such line, one `missing-companion: <node> <path>` line for each
- * HTML companion a completed node owes and did not write — the definition's
+ * page a completed node owes that is not on disk — the definition's
  * `html_companions:` block says which, and only with the run's `html_output`
- * on. The markdown is there and its page is not; a node whose markdown is
- * missing has already been named above, a `dir:` node is skipped, a child
- * joins through its `task_path`, and a sanctioned absence owes nothing. The
- * state writer names the same file the moment the node completes; this is the
- * last place it can still be seen.
+ * on. The engine draws every such page at each state write, so the line means
+ * the draw could not leave it there; the markdown is there and its page is
+ * not. A node whose markdown is missing has already been named above, a `dir:`
+ * node is skipped, a child joins through its `task_path`, and a sanctioned
+ * absence owes nothing. The state writer names the same file the moment the
+ * node completes; this is the last place it can still be seen, and the remedy
+ * is `draw-pages --state=<state>`, run before the run is ended.
  *
  * Both kinds are warnings, never refusals, and the exit code does not move. Whether a
  * missing artifact is a defect is the node's own call, made before it recorded
  * `completed`: its prose may sanction the absence, and a node that forgot to
  * record the sanction is still right, so a refusal would stop runs that no
- * write could clear. At the close the only remedy left is re-driving a node that already
- * completed, which is the operator's decision, and the line is what lets them
- * make it. When the definition cannot be shown to be the one the run froze,
+ * write could clear. For a missing artifact the only remedy left at the close is
+ * re-driving a node that already completed, which is the operator's decision,
+ * and the line is what lets them make it. When the definition cannot be shown to be the one the run froze,
  * nothing is checked and a warning says so rather than guessing.
  *
  * The codes this module raises: `state-missing`, `state-unreadable`,

@@ -15,7 +15,9 @@ description: the task is taken from your conversation so far.
 
 **Resuming.** Pass the task folder alone, for example
 `/maister:development .maister/tasks/development/2026-02-17-user-profile`. The run continues from
-where it stopped. A task folder started on the 2.x plugin is not resumed; the message says where to
+where it stopped. When the run has not ended and HTML pages are on, the resume also draws its
+dashboard and its pages again, so a run started on an earlier version of the plugin shows the
+current ones, and says so in one line; a run that has ended is left as it is. A task folder started on the 2.x plugin is not resumed; the message says where to
 finish it, and [Upgrading from 2.x](upgrading-from-2x.md) explains why.
 
 <a id="flags-that-are-not-taken"></a>
@@ -116,7 +118,7 @@ subcommands. How definitions and overlays work is in [Extending Maister](extendi
 |------------|--------------|
 | `new <name>` | Asks what the workflow is for, its inputs, steps, checkpoints and artifacts, then writes `<name>.yml` and its `<name>.md` companion and checks both |
 | `overlay <builtin>` | Shows what the built-in lets an overlay change, then writes `<builtin>.overlay.yml` (plus `.overlay.md` when you add steps of your own). When a change needs an eject rather than an overlay, it tells you |
-| `check [<name> \| --all]` | The `/maister:run <name> --check` report, plus checks the validator does not make: the skills and agents a step calls, the prose sections, the HTML pages a step owes and whether the workflow says it changes code. `--all` checks every workflow and overlay in the project, which is worth running after a plugin update |
+| `check [<name> \| --all]` | The `/maister:run <name> --check` report, plus checks the validator does not make: the skills and agents a step calls, the prose sections, the HTML pages Maister draws for a step and whether the workflow says it changes code. `--all` checks every workflow and overlay in the project, which is worth running after a plugin update |
 | `nodes <builtin>` | The built-in's steps in order, with what each needs, its guard, its values and artifacts, each checkpoint's kind, which steps can be disabled cleanly and which make good `before:` anchors |
 | `preview <name>` | Draws the resolved graph as ASCII: the overlays and profile applied, every guard in words, and steps that nothing waits for |
 
@@ -219,7 +221,7 @@ Research output can feed into development:
 `/maister:development --research=.maister/tasks/research/...`, or
 `--architecture=.maister/tasks/research/...` when the research wrote a high-level design.
 
-With HTML pages on, the run also writes `outputs/research-explainer.html`, a one-page explainer of the findings, where every figure is one a source states.
+With HTML pages on, the run also leaves `outputs/research-explainer.html`, a one-page explainer of the findings, where every figure is one a source states, and Maister draws a page beside the report and each other document.
 
 See [Notes for every workflow command](#notes-for-every-workflow-command).
 
