@@ -61,6 +61,42 @@ test('the rule keeps a path the reader acts on, after the thing is named', () =>
   assert.match(summaryOf('product-design.md', 'screens'), /since the gate question cannot carry the path/);
 });
 
+test('the mockup headlines name the version and what it holds, and the page to open comes after', () => {
+  // The studio's own step: the version and what it holds, then the page, by a path that reads from the project root.
+  const studio = summaryOf('mockup-studio.md', 'turn');
+  assert.ok(studio.includes('The headline names the version and what it holds, then the page to open:'), studio);
+  const examples = [...studio.matchAll(/"(v\d{3} [^"]*)"/g)].map(match => match[1]);
+  assert.equal(examples.length, 2, 'a screens version and a written one');
+  for (const example of examples) {
+    const [thing, open] = example.split('; open ');
+    assert.match(thing, /^v\d{3} of the mockups — /, example);
+    assert.doesNotMatch(thing, /[\/]|\.html|analysis/, `no folder and no file before what to open: ${example}`);
+    assert.match(open, /^\.maister\/tasks\/mockup-studio\/[a-z0-9-]+\/analysis\/mockups\/versions\/v\d{3}\/index\.html$/, example);
+  }
+  assert.ok(studio.includes('The page is the turn\'s `gallery` under its `task_path`, so the path reads from the project root.'), studio);
+  assert.ok(studio.includes(`the engine's ${POINTER} holds the rule`), 'the guide points at the rule');
+
+  // The skill's close, the same order.
+  const skill = flat(read(path.join(PLUGIN, 'skills/mockup-studio/SKILL.md')));
+  const close = skill.slice(skill.indexOf('**The closing message**'), skill.indexOf('A close names the grounding pack'));
+  assert.ok(close.includes('opens with the version and what it holds: how many screens, and which changed, by their titles'), close);
+  assert.ok(close.includes('Then come the notes, and only then the page to open, by its path from the project root'), close);
+  assert.ok(close.includes(`The folder is never what the message opens with: the workflow engine's ${POINTER} holds the rule.`), close);
+
+  // The steps of the other workflows that draw: each headline example names its thing before "open".
+  for (const [guide, step] of [['development.md', 'ui-mockups'], ['product-design.md', 'sketches'], ['product-design.md', 'screens']]) {
+    const summary = summaryOf(guide, step);
+    const example = /\("(v\d{3}[^"]*)"\)/.exec(summary);
+    assert.ok(example, `${guide} § ${step} gives a headline example`);
+    const [thing, open] = example[1].split('; open ');
+    assert.doesNotMatch(thing, /[\/]|\.html/, `${guide} § ${step}: ${example[1]}`);
+    assert.match(open, /versions\/v\d{3}\/index\.html$/, `${guide} § ${step} still says what to open`);
+  }
+  assert.ok(summaryOf('product-design.md', 'sketches').includes('The `headline` names the version and what it holds, then the page to open, the gallery or the ASCII document'));
+  const direction = summaryOf('product-design.md', 'convergence');
+  assert.ok(direction.includes(`Where \`summary\` speaks of the sketches it names them by the options they draw, as engine ${POINTER} has every thing named; the page to open is in \`artifacts\`.`), direction);
+});
+
 test('the rule is written once', () => {
   const holders = markdownUnder(PLUGIN)
     .filter(file => flat(read(file)).includes('never by its file path or file name'))

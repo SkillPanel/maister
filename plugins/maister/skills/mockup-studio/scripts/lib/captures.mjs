@@ -11,7 +11,8 @@
  * `checkCaptures` holds each picture in question to its declared width and the
  * limits of `CAPTURE`, and to showing something: a picture that is one colour
  * from corner to corner is `blank`, a page that never loaded. It removes a file
- * that fails, and counts the rest as taken
+ * that fails and names it in `removed`, with the reason, so that nobody has to
+ * wonder where a picture went, and counts the rest as taken
  * or copied; it also prints those counts and reasons as the sentences a close
  * and a step's summary carry.
  *
@@ -231,6 +232,7 @@ export function checkCaptures(where, options) {
   let taken = 0;
   let copied = 0;
   const notPictured = [];
+  const removed = [];
   for (const picture of target.pictures) {
     const reason = fault(picture, options.noBrowserTool);
     if (reason === null) {
@@ -246,12 +248,13 @@ export function checkCaptures(where, options) {
       } catch (err) {
         throw new Refusal('folder-unwritable', `${picture.file} could not be removed: ${err.message}`);
       }
+      removed.push({ ...line(picture), reason });
     }
     notPictured.push({ ...line(picture), reason });
   }
   return {
-    ok: true, call: 'check', version: target.version, taken, copied, not_pictured: notPictured,
-    ...pictureLines({ version: target.version, taken, copied, notPictured }),
+    ok: true, call: 'check', version: target.version, taken, copied, not_pictured: notPictured, removed,
+    ...pictureLines({ version: target.version, taken, copied, notPictured, removed }),
   };
 }
 
@@ -263,12 +266,13 @@ const sentence = (name, values = {}) => PICTURE_LINES[name].replace(/<([a-z]+)>/
  * that no close and no summary words the counts or a reason itself
  * (`PICTURE_LINES`).
  */
-function pictureLines({ version, taken, copied, notPictured }) {
+function pictureLines({ version, taken, copied, notPictured, removed }) {
   const counts = { version, taken, copied };
   const without = notPictured.filter(each => each.reason === 'no-browser-tool').length;
   const named = notPictured.filter(each => each.reason !== 'no-browser-tool');
   const close = [sentence('counted', counts)];
   if (named.length) close.push(sentence('not_pictured', { screens: named.map(each => `${each.slug} (${each.reason})`).join(', ') }));
+  if (removed.length) close.push(sentence('removed', { files: removed.map(each => `versions/${version}/${each.file} (${each.reason})`).join(', ') }));
   if (without) close.push(without === 1 ? sentence('no_browser_tool_one') : sentence('no_browser_tool', { n: without }));
   const reasons = NOT_PICTURED_REASONS
     .map(reason => [notPictured.filter(each => each.reason === reason).length, reason])

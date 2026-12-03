@@ -111,14 +111,16 @@ nothing: no cookie, no local storage and no file.
 - **Compare.** The options of one area side by side, and a screen added from the list; a screen
   outside any option compares with the screens you add.
 - **The notes panel.** The screen's notes line, its behaviour lines and what changed in the
-  version, with the version's note and reuse hints. When the screen changes one the product
+  version, with the version's note and reuse hints. On the Phone side the line is the phone
+  version's own when it has one. When the screen changes one the product
   already has, the panel names it and links the kept copy of the current screen; a screen that
   names the product's screen with no copy says "Not from the current screen".
 - **A prototype.** Each scene is shown Live, as the working prototype, or Still, as its page.
 - **The version picker.** Picking a version opens it at the screen of the same name when it has
   one. An ASCII version or a written scope opens its document.
 - **Phone width.** The shell has a layout of its own on a narrow window, with a back button in
-  place of the list.
+  place of the list. There a screen with a phone version opens on its Phone side, and the switch
+  still reaches the desktop drawing.
 
 **Keys.** `/` filters, `j` and `k` move to the next and previous screen, `[` folds the list, `p`
 swaps desktop and phone, `f` swaps fit and 100%, `c` compares, `n` opens the notes, `v` the
@@ -162,7 +164,8 @@ turn fixes it.
 
 - **Size.** A desktop drawing is pictured at 1280 wide and a phone drawing at 390, each as a PNG at
   a pixel ratio of 1, at most 6,000 pixels tall and at most 2 MB. A picture that is not a PNG, has
-  another width, is too tall, is too large or is one flat colour is removed.
+  another width, is too tall, is too large or is one flat colour is removed, and the closing
+  message says which file was removed and why.
 - **Not pictured.** A screen can end with no picture, for one of seven reasons: `missing` (no file was
   written), `not-png`, `wrong-width`, `too-tall`, `too-large`, `blank` (the picture is one colour
   from corner to corner, as when the page never loaded) or `no-browser-tool` (the session had
@@ -289,7 +292,9 @@ inside a workflow are the same kind of folder.
   and drops the sketches, so the latest version holds the final screens alone.
 - **Quick design.** When a decision turns on layout or presentation, `/maister:quick-design` draws
   one sketch per option in a single turn, under the task's `mockups/` folder beside `decision.md`.
-  Its one question set also lets you ask for mockups or skip them.
+  It writes its decision areas as `decision-areas.json`, also beside `decision.md`, and hands the
+  file to the turn, so the gallery lists each sketch under its area and option. Its one question
+  set also lets you ask for mockups or skip them.
 
 **Making chosen screens binding.** Hand a finished design to development with
 `/maister:development --design=<task folder or decision.md>`, or name the product-design task

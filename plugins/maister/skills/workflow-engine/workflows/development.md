@@ -50,7 +50,9 @@ run reads from.
 
    - **The chosen option per area** is in its **Decision** section.
    - **Its slug** comes from the link `decision.md` gives that option's screen,
-     anywhere in the file (for ASCII, the slug it names). Otherwise it is the
+     anywhere in the file (for ASCII, the slug it names). Otherwise, in a task
+     that holds `decision-areas.json`, it is `<area id>-<option id>`, the two
+     ids as that file gives them; in a task without the file it is the
      option's name in kebab case, with the area added when two areas share an
      option name.
    - **There are no mockups** when the **Decision** section's mockup line,
@@ -526,7 +528,7 @@ carries and how many waves they run in ("Four task groups, 23 steps, in three
 waves"). In `summary`, the groups in a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
-`tradeoff`. The entry carries the task-group count as `task_groups`.
+`tradeoff`. The entry carries the task-group count as `task_group_count`.
 
 **Re-run.** Regroup, split or reorder what the note names and keep the rest,
 and check coverage again, `implementation/visual-coverage.md` included when a

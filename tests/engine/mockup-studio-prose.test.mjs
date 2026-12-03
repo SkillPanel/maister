@@ -94,6 +94,20 @@ test('a turn on a mockup-studio record folder is a recorded run; only other work
   assert.match(inline, /An inline turn/);
   assert.match(text, /\*\*One record folder per turn\.\*\*/);
 
+  // The hand-off is met before the steps: the entry table sends a typed call there first, the
+  // run's step names its record at begin, and begin's refusal is the sign of a turn started directly.
+  const folded = text.replace(/\s+/g, ' ');
+  const entry = text.split('\n').find(line => line.startsWith('| Flags or bare text, typed by a person |'));
+  assert.match(entry, /\*Terminal entries\* below, read before any step of \*The turn\*: most typed turns hand off to the workflow engine there and run no step in this session/);
+  assert.ok(text.indexOf(entry) < text.indexOf('## The turn'), 'the entry table comes before the steps');
+  const begin = folded.slice(folded.indexOf('3. **Begin.**'), folded.indexOf('4. **Draw the screens**'));
+  assert.match(begin, /`--existing=<names>` as in step 2 and `--record=<record>` when `record` is set/);
+  assert.match(begin, /\*\*`turn-unrecorded` is the sign of a turn started the wrong way\*\*: the folder is a `mockup-studio` record folder and no run records this turn\. Nothing was written, so there is nothing to undo: a typed turn goes to the workflow engine as its row of \*Terminal entries\* says, and no step here is run in its place\./);
+  const contract = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/turn-contract.md'), 'utf8');
+  const row = contract.split('\n').find(line => line.startsWith('| `turn-unrecorded` | `begin` |'));
+  assert.ok(row, 'the refusal has its row');
+  assert.match(row, /Nothing was written, and no version was allocated\. A typed turn goes to the workflow engine, which starts a run with that folder as its `task_path`; a run's own step passes `--record`/);
+
   const commands = fs.readFileSync(path.join(ROOT, 'docs/commands.md'), 'utf8');
   assert.ok(!commands.includes('| `--task=<dir>` | Run the turn inline on `<dir>/<subdir>/`, writing no run record |'),
     'the command docs no longer say every --task turn is inline');
@@ -291,6 +305,22 @@ test('the guides pass areas: the studio node and the midway draw of product desi
   assert.match(midway.replace(/\s+/g, ' '), /and `areas` the run's `analysis\/decision-areas\.json`/);
 });
 
+test('a folder of source material: the skill says where it is read from, that it is never changed and what a missing one notes; the guide says the same of the workflow\'s input', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const row = fs.readFileSync(SKILL, 'utf8').split('\n').find(line => line.startsWith('| `context` | '));
+  assert.ok(row, 'the turn inputs name `context`');
+  assert.match(row, /A folder of source material for the screens; a relative path is read from the project root/);
+  assert.match(row, /read as context, images and PDFs included, and never changed/);
+  assert.match(row, /A folder that is not there is skipped, and the notes say "The context folder `<path>` was not found, so the turn read no source material from it\."/);
+  assert.match(row, /That is not degradation and adds no degraded code/);
+  // The passage every caller's own context keys go by is as it was.
+  assert.match(skill, /A key naming a folder that does not exist is skipped, and a folder of source material is read, images and PDFs included, and never changed\./);
+
+  const guide = fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/workflows/mockup-studio.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(guide, /\*\*`context` is a folder of source material\*\*, a path read from the project root\. The turn reads it for what the screens show and say, images and PDFs included, and changes nothing in it\./);
+  assert.match(guide, /A folder that does not exist is skipped, and the turn's notes say so in the skill's own sentence/);
+});
+
 // The manifest and the bare page: the contract names the keys, the skill's
 // drawing step says where a notes line, a reuse hint and a link go, and the
 // guides that read the folder say which file they read.
@@ -368,6 +398,7 @@ test('the closing words carry three lines in order, say the no-browser-tool sent
   const three = close.indexOf('"Last look at the pictures: `<n>` read, nothing to fix."');
   assert.ok(one >= 0 && two > one && three > two, 'the three lines come in order');
   assert.match(close, /"Not pictured: `<slug>` \(`<reason>`\), `<slug>` \(`<reason>`\)\."/);
+  assert.match(close, /when the check removed a file, "The check removed `<path>` \(`<reason>`\): a picture that fails it is not kept\."/);
   assert.match(close, /"No browser tool in this session: the picture of 1 screen was not taken\."/);
   assert.match(close, /"Last look at the pictures: `<slug>`: `<what is wrong>`\. A published version is never changed, so the next turn fixes it\."/);
   assert.match(close, /never go into `notes`, the turn result, the node's values or `turn-result\.json`/);
@@ -380,7 +411,7 @@ test('the capture entry has its flags, takes no other and is one entry per call'
   const skill = flat('skills/mockup-studio/SKILL.md');
   const entries = skill.slice(skill.indexOf('## Terminal entries'), skill.indexOf('### Folder rules'));
   assert.match(entries, /\| `\/maister:mockup-studio --capture` \| Runs the pictures step \(step 7\) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` \(default: the latest\), `--screens=<slug>,<slug>` and `--retake`/);
-  assert.match(entries, /The flags of `--turn` are `--format` \(`html`, `ascii` or `scope`\), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`/);
+  assert.match(entries, /The flags of `--turn` are `--format` \(`html`, `ascii` or `scope`\), `--fidelity`, `--scope`, `--against`, `--context` \(a folder of source material, the `context` input\), `--subdir` and `--task`/);
   assert.match(entries, /Each other entry takes the flags in its row and names any other flag as not taken/);
   assert.match(entries, /`--turn` \(or bare text\), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing/);
   assert.match(entries, /`--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>\/versions\/index\.json` exists/);
@@ -494,6 +525,7 @@ test('the skill says a turn ends at the pictures check: at the start of the turn
   assert.ok(close.includes(`"${marked(PICTURE_LINES.no_browser_tool)}"`), 'line 2 is the no-browser-tool sentence');
   assert.ok(close.includes(`"${PICTURE_LINES.no_browser_tool_one}"`), 'and its form for one screen');
   assert.ok(close.includes(`"${PICTURE_LINES.not_pictured.replace('<screens>', '`<slug>` (`<reason>`), `<slug>` (`<reason>`)')}"`), 'the not pictured sentence names each screen with its reason');
+  assert.ok(close.includes(`"${PICTURE_LINES.removed.replace('<files>', '`<path>` (`<reason>`)')}"`), 'the removed sentence names the file with its reason');
   assert.ok(Object.hasOwn(SCRIPT_VERBS.capture.refusals, 'capture-browser-tool-found'), 'the refusal the skill names is one the check declares');
 
   const contract = flat('skills/mockup-studio/references/turn-contract.md');

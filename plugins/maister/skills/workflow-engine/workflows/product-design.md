@@ -306,9 +306,9 @@ The turn's version is the sketch version, `v001` on a fresh folder.
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.
 
-**Summary.** The `headline` names the version and the gallery path, or the ASCII
-document ("v001 of the sketches, one page per option; open
-analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
+**Summary.** The `headline` names the version and what it holds, then the page to
+open, the gallery or the ASCII document ("v001 of the sketches, one page per option;
+open analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
 returned is an `open` risk. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
@@ -456,6 +456,9 @@ beside `summary` and never on the node's entry under `nodes`: `selected_approach
 `trade_offs_accepted` and `decision_areas` — each element `area`,
 `alternatives_count`, `recommended` and `chosen_approach`. Every area is in
 `decision_areas`; a dropped area is a defect to resolve before completing.
+Where `summary` speaks of the sketches it names them by the options they draw, as
+engine `references/node-summaries.md` § *In the reader's words* has every thing
+named; the page to open is in `artifacts`.
 
 A midway draw is a turn like any other, and this step is the one that closes after it.
 When the turn published an HTML version, the step closes only after the turn's

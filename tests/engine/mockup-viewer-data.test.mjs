@@ -107,12 +107,12 @@ test('a publish of an html version writes the data and the shell; the data lists
   assert.deepEqual(data.versions.map(entry => entry.version), ['v001', 'v002'], 'the index\'s order, oldest first');
   const [first, second] = data.versions;
   assert.deepEqual(first, {
-    version: 'v001', created: index.versions[0].created, note: 'a note', parent: null, format: 'html', changed: 3, readable: true,
+    version: 'v001', created: index.versions[0].created, note: 'a note', parent: null, format: 'html', readable: true,
     manifest: JSON.parse(fs.readFileSync(path.join(where.versions, 'v001', 'manifest.json'), 'utf8')),
     missing_pages: [], prototype_missing: false, kept_bases: [], new_screens: ['inbox', 'inbox-phone', 'settings'],
   });
   assert.equal(second.parent, 'v001');
-  assert.equal(second.changed, 2);
+  assert.equal(Object.hasOwn(second, 'changed'), false, 'the data carries no count of its own: the shell counts its list');
   assert.deepEqual(second.new_screens, ['billing'], 'a changed screen the version built on lists is changed, not new');
   for (const entry of data.versions) assert.equal(Object.hasOwn(entry, 'document'), false, 'an html version has no document of its own');
 });

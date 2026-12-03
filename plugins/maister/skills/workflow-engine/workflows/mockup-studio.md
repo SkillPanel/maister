@@ -16,6 +16,11 @@ shows a fidelity. When the run's inputs (`orchestrator.options.inputs` in the
 state file) list no `fidelity`, pass the skill none: the turn then carries on
 at the fidelity of the version it builds on, and a note on a prototype draws
 the next prototype. On a first turn that is `sketch` all the same.
+**`context` is a folder of source material**, a path read from the project
+root. The turn reads it for what the screens show and say, images and PDFs
+included, and changes nothing in it. A folder that does not exist is skipped,
+and the turn's notes say so in the skill's own sentence (its *Turn inputs*,
+the `context` row); the version is drawn all the same.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.
@@ -46,10 +51,17 @@ outbox, and the skill's closing message is what the user gets instead.
 `<task_path>/<output_subdir>/`, and the grounding pack when the turn built it,
 rebuilt it or added a reference to it.
 
-**Summary.** The headline names the version, the folder and the changed count,
-for example "v003 of analysis/mockups — 2 of 5 screens changed; open
-versions/v003/index.html", or, for a written version, "v004 of analysis/mockups — written
-scope, 2 of 4 sections changed; open versions/v004/index.html". Each `degraded` reason goes in `risks` as `open`.
+**Summary.** The headline names the version and what it holds, then the page
+to open: for example "v003 of the mockups — 2 of 5 screens changed: the board
+and the card editor; open
+.maister/tasks/mockup-studio/2026-12-03-board/analysis/mockups/versions/v003/index.html",
+or, for a written version, "v004 of the mockups — the written scope, 2 of 4
+sections changed; open
+.maister/tasks/mockup-studio/2026-12-03-board/analysis/mockups/versions/v004/index.html".
+The page is the turn's `gallery` under its `task_path`, so the path reads from
+the project root. It comes last, as what the reader opens, and the folder is
+never what the headline is about: the engine's `references/node-summaries.md`
+§ *In the reader's words* holds the rule. Each `degraded` reason goes in `risks` as `open`.
 A `reference-missing` risk names each screen drawn without its current screen.
 The summary's text carries the pictures lines of the skill's closing words
 (taken, copied, not pictured and why, the last look), the check's `summary`

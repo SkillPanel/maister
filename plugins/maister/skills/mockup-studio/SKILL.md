@@ -28,7 +28,7 @@ it, and the ASCII agent only writes its document.
 |---|---|---|
 | A node's `with:` values together with the `run-context` output | **Node mode** | One turn. It never hands off to the workflow engine and never reads flags, whatever the values hold. With no `task_path`, the turn writes under the task directory `run-context` names |
 | The same named values from another skill, or from a running workflow node's own prose, with `task_path` set | **Inline call** (quick-design, product-design's convergence) | Handled as node mode with no `run-context` and no `record`, so no run record is written. It never hands off. `task_path` is required: without it, say so and write nothing |
-| Flags or bare text, typed by a person | **Terminal entry** | *Terminal entries* below |
+| Flags or bare text, typed by a person | **Terminal entry** | *Terminal entries* below, read before any step of *The turn*: most typed turns hand off to the workflow engine there and run no step in this session |
 
 Only a call made of flags or bare text is a terminal entry.
 
@@ -52,6 +52,7 @@ by name; a terminal entry builds them from its flags.
 | `existing` | The screens the product already has that this turn changes: each by the name the product shows for it, with a source file when the caller knows one and the turn's screens that change it. A minimum, never the whole list: the turn adds every other existing screen its pages draw (step 1) |
 | `grounding` | The pack directory, relative to the project root. Default `.maister/docs/design-context` |
 | `areas` | A decision areas file (`<plugin root>/skills/workflow-engine/references/decision-areas.md`). A relative `areas` is read from the project root; a caller's relative `decision_areas`, which is read as `areas` when `areas` is absent, from the task path. Absent: the screens are listed ungrouped. The turn groups the screens it draws under the file's areas and options (step 4) |
+| `context` | A folder of source material for the screens; a relative path is read from the project root. It is read as context, images and PDFs included, and never changed. A folder that is not there is skipped, and the notes say "The context folder `<path>` was not found, so the turn read no source material from it." That is not degradation and adds no degraded code |
 | `emit_index_rows` | Default `false`. When true, `finish` writes the screen and component rows to `<task_path>/analysis/design-context/INDEX.md` |
 | `record` | The path of a `turn-result.json` to write. Only the `mockup-studio` workflow's node passes it |
 
@@ -149,7 +150,7 @@ does next. A caller's step closes after it, never between the two.
    no degraded code, and adds one note line saying the written scope used no grounding pack.
 3. **Begin.** `turn.mjs begin --task-path=<task_path> --subdir=<output_subdir>`, with
    `--against=<against>` when one was given, `--pack=<project root>/<grounding>` when the turn uses
-   a pack and `--existing=<names>` as in step 2. It prints the new `version`, its `version_dir`, the
+   a pack, `--existing=<names>` as in step 2 and `--record=<record>` when `record` is set. It prints the new `version`, its `version_dir`, the
    `against` it resolved, that version's `screens`, `against_scope` (the absolute `scope.md` of
    `against` when that is a written version, else null, whatever this turn's format),
    `against_fidelity` (the fidelity `against` records, null on a first turn: **a turn given no
@@ -159,7 +160,10 @@ does next. A caller's step closes after it, never between the two.
    built from one, with its `file`), `unreferenced` (the existing screens with no page), and `shell_browser`: the shell browser tool on
    this machine, found by the probes of `browser-tools.md`, or null. A refusal from `begin` is not degradation:
    no version is written, and the turn ends with the refusal's message — in node mode the node
-   fails with it.
+   fails with it. **`turn-unrecorded` is the sign of a turn started the wrong way**: the folder is
+   a `mockup-studio` record folder and no run records this turn. Nothing was written, so there is
+   nothing to undo: a typed turn goes to the workflow engine as its row of *Terminal entries* says,
+   and no step here is run in its place.
 4. **Draw the screens** into the version folder — or, for a written turn, the scope.
    - **A screen that changes an existing screen starts from that screen.** Read its reference
      page, the `file` `begin` printed, and draw the screen as that page with only the change the
@@ -341,7 +345,8 @@ does next. A caller's step closes after it, never between the two.
      `begin` printed a null `shell_browser` and the session has no browser tool of its own: with a
      shell browser tool on the machine the check refuses the switch, `capture-browser-tool-found`.
      Its `not_pictured` lines give each screen left without a picture and the
-     reason. A picture that is `missing` while a browser tool is there was not taken: take it and
+     reason, and its `removed` lines each file the check itself removed for failing: a picture
+     gone after the check is in that list, and nothing else took it. A picture that is `missing` while a browser tool is there was not taken: take it and
      check once more, then go on with what the check says.
    - Then read the pictures just taken as the turn's last look: every one in a turn with a few,
      and in a turn with many at least one per distinct `base` among the changed screens.
@@ -360,7 +365,8 @@ turn's closing message, and in node mode or an inline call the text handed back 
 node's values or `turn-result.json`:
 
 1. "Pictures of `<version>`: `<taken>` taken, `<copied>` copied." and, when any, "Not pictured:
-   `<slug>` (`<reason>`), `<slug>` (`<reason>`)."
+   `<slug>` (`<reason>`), `<slug>` (`<reason>`)." and, when the check removed a file, "The check
+   removed `<path>` (`<reason>`): a picture that fails it is not kept."
 2. With no browser tool: "No browser tool in this session: the pictures of `<n>` screens were not
    taken." For one screen: "No browser tool in this session: the picture of 1 screen was not
    taken." The version is published either way and is not marked as degraded.
@@ -445,14 +451,17 @@ unavailable, so the folder's shell was not refreshed and does not list `<version
 | `/maister:mockup-studio --shell` | Runs the `shell` verb, `turn.mjs shell --task-path=<dir> --subdir=<rel>`, on a folder a turn has published into, with flags `--task=<dir>` and `--subdir=<rel>`: it writes the folder's `viewer-data.js` and `index.html` and no other file, which gives a folder of older versions its shell. The close is "Wrote the shell for `<folder>`: open `<folder>/<subdir>/index.html`." |
 | `/maister:mockup-studio --view` | Starts the local server for the folder, or reuses the one running for it (`references/visual-companion.md`), with flags `--task=<dir>`, `--subdir=<rel>` and `--stop`, and closes with its address; with `--stop`, ends it. The close is "The mockups of `<folder>` are served at `<url>`. The server ends by itself when idle; stop it with `/maister:mockup-studio --view --stop --task=<folder>`." When the folder holds no `index.html` it adds "This folder has no shell yet, so the address opens its latest version; run `/maister:mockup-studio --shell --task=<folder>` to add it." The close of `--view --stop` is "Stopped the local server for `<folder>`." or "No local server was running for `<folder>`." `--view` writes nothing but the server's own pid file |
 
-The flags of `--turn` are `--format` (`html`, `ascii` or `scope`), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`. Any other
+The flags of `--turn` are `--format` (`html`, `ascii` or `scope`), `--fidelity`, `--scope`, `--against`, `--context` (a folder of source material, the `context` input), `--subdir` and `--task`. Any other
 flag is named as not taken, in one line, and the turn runs without it. Each other entry takes the flags in its row and names any other flag as not taken. A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing: say a note is needed and show the command.
 
 `--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing. A refusal from the local server (`root-missing`, `ports-busy`, `folder-unwritable`) or from a verb is the close, in the refusal's own words.
 
-**The closing message** of a terminal turn names the version, the changed screens (the changed sections, for a written scope), the notes and
-the path to `versions/vNNN/index.html` (for ASCII, `ascii-mockups.md`; for a written scope made
-without Node, `scope.md`). It ends with the exact next
+**The closing message** of a terminal turn opens with the version and what it holds: how many
+screens, and which changed, by their titles (the changed sections, for a written scope). Then come
+the notes, and only then the page to open, by its path from the project root:
+`versions/vNNN/index.html` under the folder (for ASCII, `ascii-mockups.md`; for a written scope made
+without Node, `scope.md`). The folder is never what the message opens with: the workflow engine's
+`references/node-summaries.md` § *In the reader's words* holds the rule. It ends with the exact next
 command, `/maister:mockup-studio --turn "<note>" --task=<folder>`, with `<folder>` the task folder
 relative to the project root and `--subdir=<output_subdir>` added when it is not
 `analysis/mockups` — because a bare second `--turn` from the project root starts a new run at

@@ -87,7 +87,6 @@ function entryOf(where, item) {
     note: typeof item.note === 'string' ? item.note : '',
     parent: typeof item.parent === 'string' ? item.parent : null,
     format,
-    changed: Array.isArray(item.changed) ? item.changed.length : 0,
     readable: format !== 'html' || manifest !== null,
   };
   if (format !== 'html') return { ...entry, document: documentOf(versionDir, item.version, format) };

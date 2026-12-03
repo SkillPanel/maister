@@ -23,6 +23,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "documentation-approval",
           "grants": {},
           "header": "User docs",
           "headline": "Done.",
@@ -116,6 +117,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Browser",
           "headline": "Done.",
@@ -227,6 +229,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "scope-approval",
           "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
@@ -357,6 +360,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "code-approval",
           "grants": {},
           "header": "Implemented",
           "headline": "Done.",
@@ -456,6 +460,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "design-approval",
           "grants": {},
           "header": "UI mockups",
           "headline": "Done.",
@@ -575,6 +580,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {},
           "header": "Plan",
           "headline": "Done.",
@@ -694,6 +700,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {
             "continue-to-implementation": [
               "push",
@@ -824,6 +831,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "specification",
           "grants": {},
           "header": "Spec",
           "headline": "Done.",
@@ -947,6 +955,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Failing test",
           "headline": "Done.",
@@ -1058,6 +1067,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Verification",
           "headline": "Done.",
@@ -1230,6 +1240,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "documentation-approval",
           "grants": {},
           "header": "User docs",
           "headline": "Done.",
@@ -1323,6 +1334,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Browser",
           "headline": "Done.",
@@ -1434,6 +1446,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "scope-approval",
           "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
@@ -1564,6 +1577,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "code-approval",
           "grants": {},
           "header": "Implemented",
           "headline": "Done.",
@@ -1663,6 +1677,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "design-approval",
           "grants": {},
           "header": "UI mockups",
           "headline": "Done.",
@@ -1782,6 +1797,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {},
           "header": "Plan",
           "headline": "Done.",
@@ -1901,6 +1917,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {
             "continue-to-implementation": [
               "push",
@@ -2031,6 +2048,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "specification",
           "grants": {},
           "header": "Spec",
           "headline": "Done.",
@@ -2154,6 +2172,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Failing test",
           "headline": "Done.",
@@ -2265,6 +2284,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Verification",
           "headline": "Done.",
@@ -2688,6 +2708,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "code-approval",
           "grants": {},
           "header": "Migrated",
           "headline": "Done.",
@@ -2793,6 +2814,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "scope-approval",
           "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
@@ -2912,6 +2934,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {},
           "header": "Plan",
           "headline": "Done.",
@@ -3031,6 +3054,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Fixes",
           "headline": "Done.",
@@ -3130,6 +3154,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "specification",
           "grants": {},
           "header": "Spec",
           "headline": "Done.",
@@ -3249,6 +3274,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Verification",
           "headline": "Done.",
@@ -3364,6 +3390,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "code-approval",
           "grants": {},
           "header": "Migrated",
           "headline": "Done.",
@@ -3469,6 +3496,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "scope-approval",
           "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
@@ -3588,6 +3616,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {},
           "header": "Plan",
           "headline": "Done.",
@@ -3707,6 +3736,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Fixes",
           "headline": "Done.",
@@ -3806,6 +3836,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "specification",
           "grants": {},
           "header": "Spec",
           "headline": "Done.",
@@ -3925,6 +3956,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Verification",
           "headline": "Done.",
@@ -4216,6 +4248,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "findings-approval",
           "grants": {},
           "header": "Bottlenecks",
           "headline": "Done.",
@@ -4335,6 +4368,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "code-approval",
           "grants": {},
           "header": "Implemented",
           "headline": "Done.",
@@ -4428,6 +4462,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {},
           "header": "Plan",
           "headline": "Done.",
@@ -4553,6 +4588,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "specification",
           "grants": {},
           "header": "Spec",
           "headline": "Done.",
@@ -4682,6 +4718,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Verification",
           "headline": "Done.",
@@ -4798,6 +4835,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "findings-approval",
           "grants": {},
           "header": "Bottlenecks",
           "headline": "Done.",
@@ -4917,6 +4955,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "code-approval",
           "grants": {},
           "header": "Implemented",
           "headline": "Done.",
@@ -5010,6 +5049,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "plan-approval",
           "grants": {},
           "header": "Plan",
           "headline": "Done.",
@@ -5135,6 +5175,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "specification",
           "grants": {},
           "header": "Spec",
           "headline": "Done.",
@@ -5264,6 +5305,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "verification-approval",
           "grants": {},
           "header": "Verification",
           "headline": "Done.",
@@ -5514,6 +5556,7 @@
             ".maister/tasks/product-design/2026-10-09-product-design-cockpit/outputs/delivery-scope.yml"
           ],
           "fixes": [],
+          "gate_kind": "design-approval",
           "grants": {},
           "header": "Brief",
           "headline": "Done.",
@@ -5684,6 +5727,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "direction-approval",
           "grants": {},
           "header": "Direction",
           "headline": "Done.",
@@ -5820,6 +5864,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "scope-approval",
           "grants": {},
           "header": "Scope",
           "headline": "Done.",
@@ -6024,6 +6069,7 @@
             ".maister/tasks/product-design/2026-10-09-product-design-dispatch/outputs/delivery-scope.yml"
           ],
           "fixes": [],
+          "gate_kind": "design-approval",
           "grants": {},
           "header": "Brief",
           "headline": "Done.",
@@ -6194,6 +6240,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "direction-approval",
           "grants": {},
           "header": "Direction",
           "headline": "Done.",
@@ -6330,6 +6377,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "scope-approval",
           "grants": {},
           "header": "Scope",
           "headline": "Done.",
@@ -6612,6 +6660,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "direction-approval",
           "grants": {},
           "header": "Solutions",
           "headline": "Done.",
@@ -6768,6 +6817,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "technical-design",
           "grants": {},
           "header": "Design",
           "headline": "Done.",
@@ -6887,6 +6937,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "findings-approval",
           "grants": {},
           "header": "Research",
           "headline": "Done.",
@@ -7006,6 +7057,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "findings-approval",
           "grants": {},
           "header": "Research",
           "headline": "Done.",
@@ -7223,6 +7275,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "direction-approval",
           "grants": {},
           "header": "Solutions",
           "headline": "Done.",
@@ -7379,6 +7432,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "technical-design",
           "grants": {},
           "header": "Design",
           "headline": "Done.",
@@ -7498,6 +7552,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "findings-approval",
           "grants": {},
           "header": "Research",
           "headline": "Done.",
@@ -7617,6 +7672,7 @@
             "run": []
           },
           "fixes": [],
+          "gate_kind": "findings-approval",
           "grants": {},
           "header": "Research",
           "headline": "Done.",

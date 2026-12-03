@@ -291,9 +291,9 @@ the panel an editor extension draws above the question. With no form, the brief 
 1,600 characters — the trailing `rules:` line the verb adds sits outside that budget.
 
 `--checkpoint` prints the **checkpoint**, the one structured object every other form projects
-from, as JSON: `{version, kind, node, header, ask, headline, progress, next, subject?, review,
+from, as JSON: `{version, kind, node, gate_kind?, header, ask, headline, progress, next, subject?, review,
 closed, fixes, held?, decisions, risks, recommended, evidence?, options, grants, approves, run,
-truncated}` — `subject` present only when the gate approves a known output, `held` only when a
+truncated}` — `gate_kind` present only when the definition declares the gate's kind, `subject` present only when the gate approves a known output, `held` only when a
 choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
@@ -317,6 +317,13 @@ page is marked stale, with a `companion-stale` warning, in two cases: one the en
 draw that is older than its markdown, and a drawn one that is older and no longer reads as the
 draw gives it, which is what a draw that failed leaves behind (`references/writing-state.md` §
 *A missing page*).
+
+`gate_kind` is the kind of checkpoint the definition declares the gate to be, one of the
+grammar's gate kinds (`references/grammar.md` § 3.1); the request carries it at its top level
+too. **It is for routing and labels only**: the engine classes a gate from the policy and the
+run, never from its kind, so a gate with any kind is classed as the same gate with none, and a
+reader that decides who may answer treats the kind as the label it is. The closing checkpoint
+`held-approval` is no gate of a definition and carries none.
 
 **A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
 `review` list, and so the request's `context.artifacts` and every `Review:` line, holds one

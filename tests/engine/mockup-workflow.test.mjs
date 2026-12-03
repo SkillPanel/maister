@@ -60,6 +60,26 @@ test('freeze: an areas input is recorded as given and the turn brief prints it; 
   assert.ok(bare.stdout.includes('- areas: null'), bare.stdout);
 });
 
+test('freeze: a context input is recorded as given and the turn brief prints it; a run without it records none and its brief is otherwise the same', t => {
+  const context = 'docs/source-material';
+  const run = frozen(t, { note: 'Draw the settings page', context });
+  assert.equal(readState(run).orchestrator.options.inputs.context, context);
+  const brief = verb(['node-brief', `--state=${run.state}`, '--node=turn']);
+  assert.equal(brief.code, 0, brief.stderr);
+  assert.ok(brief.stdout.includes(`- context: ${context}`), brief.stdout);
+  assert.match(brief.stdout.replace(/\s+/g, ' '), /\*\*`context` is a folder of source material\*\*, a path read from the project root/, 'and the brief carries the guide\'s words on the folder');
+
+  const bare = frozen(t, { note: 'Draw the settings page' });
+  assert.equal(Object.hasOwn(readState(bare).orchestrator.options.inputs, 'context'), false, 'no folder was named, so none is recorded');
+  const bareBrief = verb(['node-brief', `--state=${bare.state}`, '--node=turn']);
+  assert.equal(bareBrief.code, 0, bareBrief.stderr);
+  assert.ok(bareBrief.stdout.includes('- context: null'), bareBrief.stdout);
+  // The folder is the one difference between the two briefs: every other line is the same,
+  // once each run's own scratch project is read as one name.
+  const lines = (text, from) => text.replaceAll(from.root, '<project>').split('\n').filter(line => !line.startsWith('- context: '));
+  assert.deepEqual(lines(bareBrief.stdout, bare), lines(brief.stdout, run));
+});
+
 test('run-complete: the eight values and turn-result.json on disk end the run with the marker alone', t => {
   const run = frozen(t, { note: 'Draw the settings page' });
   fs.writeFileSync(path.join(run.dir, 'turn-result.json'), '{}\n');
@@ -77,14 +97,14 @@ test('run-complete: a missing turn-result.json is reported missing-artifact', t 
   assert.equal(result.stdout, 'missing-artifact: turn turn-result.json\nRUN-COMPLETE\n');
 });
 
-/** One whole mockup turn on `target` from the project root: begin, the input file, finish with a record. */
+/** One whole mockup turn on `target` from the project root, as a run's step makes it: begin and finish both name the run's record. */
 function mockupTurn(root, target, record, screens, against = null) {
   const call = (name, args) => {
     const result = runScript(TURN, [name, `--task-path=${target}`, '--subdir=analysis/mockups', ...args], undefined, {}, root);
     assert.equal(result.code, 0, result.stdout + result.stderr);
     return JSON.parse(result.stdout);
   };
-  const started = call('begin', against ? [`--against=${against}`] : []);
+  const started = call('begin', [`--record=${record}`, ...(against ? [`--against=${against}`] : [])]);
   fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
     note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens,
   }));
@@ -144,6 +164,36 @@ test('turn N+1 is a run of its own: a second record folder over the first run\'s
   assert.equal(done.stdout, 'RUN-COMPLETE\n');
 });
 
+test('a turn on a record folder that no run records is refused before a version is allocated; the run\'s own turn goes through', t => {
+  const first = frozen(t, { note: 'Draw the settings page' });
+  const firstRecord = path.join(first.dir, 'turn-result.json');
+  mockupTurn(first.root, first.dir, firstRecord, [{ slug: 'settings', title: 'Settings', html: '<p>one</p>' }]);
+  const versions = path.join(first.dir, 'analysis/mockups/versions');
+  const before = fs.readdirSync(versions).sort();
+  const begin = args => runScript(TURN, ['begin', `--task-path=${first.dir}`, ...args], undefined, {}, first.root);
+
+  // The direct route: a turn typed for the folder, with no run of its own.
+  const direct = begin(['--against=v001']);
+  assert.equal(direct.code, 1, direct.stdout + direct.stderr);
+  const refusal = JSON.parse(direct.stdout);
+  assert.equal(refusal.code, 'turn-unrecorded');
+  assert.equal(refusal.message, `${first.path} is a mockup-studio record folder, and this call names no run that records the turn (--record), so the folder's record and dashboard would go on describing the earlier versions. Nothing was written. A turn typed for this folder is a run of its own: start it through the workflow engine, as /maister:mockup-studio --turn "<note>" --task=${first.path} does, with task_path set to this folder; that run's step calls begin with --record.`);
+  assert.deepEqual(fs.readdirSync(versions).sort(), before, 'no version folder was allocated');
+
+  // A record named outside any run is no run's word either.
+  const outside = begin([`--record=${path.join(first.root, 'elsewhere', 'turn-result.json')}`]);
+  assert.equal(JSON.parse(outside.stdout).code, 'turn-unrecorded');
+  assert.deepEqual(fs.readdirSync(versions).sort(), before);
+  assert.equal(begin(['--record=turn-result.json']).code, 2, 'a relative --record is a usage error');
+
+  // Turn N+1 as a run of its own names its record, and is let through.
+  const second = sibling(first, { type: 'mockup-studio', name: '2026-01-06-sidebar' });
+  freeze(second, { definition: DEFINITION, inputs: { note: 'Add a sidebar', task_path: first.path, against: 'v001' } });
+  const recorded = begin([`--record=${path.join(second.dir, 'turn-result.json')}`]);
+  assert.equal(recorded.code, 0, recorded.stdout + recorded.stderr);
+  assert.equal(JSON.parse(recorded.stdout).version, 'v002');
+});
+
 test('a written turn\'s values record format scope, and run-complete accepts them', t => {
   const run = frozen(t, { note: 'Write the scope', format: 'scope' });
   const target = run.dir;
@@ -152,7 +202,7 @@ test('a written turn\'s values record format scope, and run-complete accepts the
     assert.equal(result.code, 0, result.stdout + result.stderr);
     return JSON.parse(result.stdout);
   };
-  const started = call('begin', []);
+  const started = call('begin', [`--record=${path.join(run.dir, 'turn-result.json')}`]);
   fs.writeFileSync(path.join(started.version_dir, 'scope.md'), '# Inbox\n## In scope\n- Reply to a ticket\n');
   fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
     note: 'Write the scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false },

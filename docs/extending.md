@@ -123,7 +123,10 @@ when one of them failed, and is skipped when none did; `always` runs once they h
 however. A guard that reads a value the run itself records may skip a gate only when the gate
 merely confirms — one continue, setting nothing and granting nothing; any other gate it guards is
 asked whatever the guard reads, and validation warns `skip-guard-not-pure`. Guard a gate that
-decides something on an input or on another gate's answer. The definition's `name` is lower-case
+decides something on an input or on another gate's answer. A definition may also say what kind
+of checkpoint each gate is, under `display.gate_kinds` — `approve: documentation-approval`, say,
+one of the ten kinds the grammar lists. A tool that shows or routes checkpoints reads it from the
+gate's request; it labels the gate and never changes who may answer it or how it is asked. The definition's `name` is lower-case
 letters, digits and dashes, starting with a letter, and matches the file name; `version: 1` is
 the bare number, never quoted; and each entry under `inputs:` declares its `type` as `string`,
 `bool` or `path`. A declared artifact is a literal path relative to the run's task directory:
@@ -408,7 +411,7 @@ their own `needs`. Named `profiles` let one overlay carry alternatives, selected
 overlay declares is an error; a definition carries no profiles of its own. The result is
 validated as a whole, so an overlay that disables a node another node still needs is an error,
 never a silent gap. An overlay, or one of its profiles, may also carry a `display:` block that
-adds or overrides phase icons and titles — the title of a node it adds, say — without changing
+adds or overrides phase icons and titles — the title of a node it adds, say — or a gate's kind, without changing
 the graph. The grammar's § 12 lists every key an overlay takes.
 
 This overlay adds a security review to development, between verification and the checkpoint that

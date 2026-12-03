@@ -380,7 +380,7 @@ headline: "[...]"   # one sentence, at most 220 characters: the plan's groups an
 plan_path: "implementation/implementation-plan.md"
 
 summary:
-  task_groups: [count]
+  task_group_count: [count]
   total_steps: [count]
   expected_tests: [range, e.g., "16-34"]
   has_testing_group: true | false

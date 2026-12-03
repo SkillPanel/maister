@@ -119,7 +119,7 @@ subcommands. How definitions and overlays work is in [Extending Maister](extendi
 | `new <name>` | Asks what the workflow is for, its inputs, steps, checkpoints and artifacts, then writes `<name>.yml` and its `<name>.md` companion and checks both |
 | `overlay <builtin>` | Shows what the built-in lets an overlay change, then writes `<builtin>.overlay.yml` (plus `.overlay.md` when you add steps of your own). When a change needs an eject rather than an overlay, it tells you |
 | `check [<name> \| --all]` | The `/maister:run <name> --check` report, plus checks the validator does not make: the skills and agents a step calls, the prose sections, the HTML pages Maister draws for a step and whether the workflow says it changes code. `--all` checks every workflow and overlay in the project, which is worth running after a plugin update |
-| `nodes <builtin>` | The built-in's steps in order, with what each needs, its guard, its values and artifacts, which steps can be disabled cleanly and which make good `before:` anchors |
+| `nodes <builtin>` | The built-in's steps in order, with what each needs, its guard, its values and artifacts, each checkpoint's kind, which steps can be disabled cleanly and which make good `before:` anchors |
 | `preview <name>` | Draws the resolved graph as ASCII: the overlays and profile applied, every guard in words, and steps that nothing waits for |
 
 `--overlay=PATH` and `--profile=NAME` work with `check` and `preview` as they do with `/maister:run`.
@@ -274,6 +274,7 @@ the version folder, the shell and the grounding pack are explained in [Mockups](
 | `--subdir=<rel>` | The folder under the task folder that holds the versions (default `analysis/mockups`) |
 | `--against=<vNNN>` | Build on that version instead of the latest |
 | `--scope=<slugs>` | Comma-separated screens to change or add; the rest carry over |
+| `--context=<dir>` | A folder of source material inside the project, relative to the project root, such as PDFs, images, a spec or notes. The turn reads it for what the screens show and say and changes nothing in it. A folder that is not there is skipped, and the version's notes say so |
 | `--fidelity=<sketch\|prototype>` | `sketch` draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only). Without it, a first turn is a sketch and a later turn keeps the fidelity of the version it builds on |
 | `--format=<html\|ascii\|scope>` | Overrides `mockup_format` in `.maister/config.yml` for one turn; without either, `html`. `scope` writes a written scope instead of screens, and is never the project default |
 
@@ -281,7 +282,7 @@ Any other flag is named as not taken and the call runs without it. A call with n
 holds versions, `--turn` works as if `--task` named that folder.
 
 The same turn runs as a workflow with `/maister:run mockup-studio`, taking the inputs `note`,
-`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding` and `areas` (a decision areas file, to list the screens under its areas and options).
+`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding`, `areas` (a decision areas file, to list the screens under its areas and options) and `context` (a folder of source material, read and never changed).
 
 **Task folder**: `.maister/tasks/mockup-studio/`
 
@@ -413,7 +414,8 @@ with the mockup studio; the same question set lets you ask for mockups or skip t
 
 Writes `decision.md` under `.maister/tasks/design/YYYY-MM-DD-name/`: about a page with the context,
 the options considered, the decision and its reason, consequences, unknowns to check and proposed
-pieces of work, with the mockups beside it when they were made.
+pieces of work, with the mockups beside it when they were made, and `decision-areas.json`, the
+areas and options as data, which groups the sketches in their gallery.
 
 **When to use**: a bounded design question with at most three decision areas. When it needs
 research or has more, it recommends `/maister:product-design` or `/maister:research` instead and
