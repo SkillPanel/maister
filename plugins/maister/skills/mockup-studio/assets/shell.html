@@ -437,6 +437,17 @@ function writePlace(place) {
   return '#' + parts.map(encodeURIComponent).join('/');
 }
 
+/**
+ * The side a screen opens at, `row` its row: the Phone side only when it has a
+ * phone version. From a screen that has both sides, the side in view; from the
+ * start view or a screen with one side, the Phone side at phone width, where a
+ * desktop drawing is too small to read, and the Desktop side on a wide window.
+ */
+function openSide(inView, onPhone, row, narrow) {
+  if (!row || !row.phone) return false;
+  return inView && inView.phone ? !!onPhone : !!narrow;
+}
+
 /** How many distinct screens of the list changed or are new: the Changed pill's count. */
 function changedCount(groups) {
   return new Set(navRows(groups).filter(row => row.changed).map(row => row.slug)).size;
@@ -807,8 +818,10 @@ function go(next, replace) {
   }
 }
 
+/** The place a row, a card or a key opens a screen at, on the side `openSide` gives. */
 function placeOf(slug) {
-  return { version: state.place.version, screen: slug, phone: state.place.phone, notes: state.place.notes };
+  const inView = state.place.screen ? findRow(state.list, state.place.screen) : null;
+  return { version: state.place.version, screen: slug, phone: openSide(inView, state.place.phone, findRow(state.list, slug), state.narrow), notes: state.place.notes };
 }
 
 function drawList() {
@@ -1310,14 +1323,14 @@ function drawMenu() {
   menu.style.left = Math.round(Math.max(8, Math.min(left, window.innerWidth - menu.offsetWidth - 8))) + 'px';
 }
 
-/** A version picked: an HTML version at the screen of the same slug or its start view; another format leaves for its document. */
+/** A version picked: an HTML version at the screen of the same slug, on the side in view, or its start view; another format leaves for its document. */
 function pick(version) {
   const target = pickTarget(state.data, version, state.place.screen, state.place.notes);
   if (!target) return;
   state.menu = null;
   drawMenu();
   if (target.document) location.href = target.document;
-  else go(target.place, false);
+  else go(Object.assign({}, target.place, { phone: !!target.place.screen && state.place.phone }), false);
 }
 
 function showKeys(open) {
@@ -1545,6 +1558,8 @@ function start() {
     narrow.addEventListener('change', event => {
       state.narrow = event.matches;
       state.shown = '';
+      // The rows' links say which side a screen opens at, which the width decides.
+      drawList();
       drawBar();
       drawView();
       drawMenu();

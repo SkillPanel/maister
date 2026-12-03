@@ -30,7 +30,7 @@ function constant(name) {
 }
 
 const PURE = ['plural', 'formatLabel', 'latestEntry', 'drawable', 'screensOf', 'phoneScreen', 'buildList', 'navRows', 'findRow',
-  'readPlace', 'writePlace', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'stageLine', 'summaryLine', 'stepRow',
+  'readPlace', 'writePlace', 'openSide', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'stageLine', 'summaryLine', 'stepRow',
   'startBands', 'pageTitle', 'noMatch', 'compareOffer', 'compareStart', 'compareToggle', 'compareTitle', 'compareStep', 'paneOf',
   'notesFor', 'sceneOf', 'sceneCrumb', 'pickerRows', 'pickTarget', 'liveAddress', 'liveAnswer', 'liveVerdict', 'readyVersion',
   'readyText', 'arrivedPictures', 'served'];
@@ -503,6 +503,49 @@ test('a part of the address the place dropped leaves the address too, with no ne
   assert.deepEqual(renderAt('', data), [], 'a bare address still opens the latest version each time');
   assert.deepEqual(renderAt('#v009', data), [], 'an unknown version');
   assert.deepEqual(renderAt('#v003/nowhere/phone', data), [], 'an unknown screen');
+});
+
+/** The addresses the list's rows open, by slug, built by the page's own `rowLink` for a place and a window width. */
+function rowAddresses(entry, place, narrow) {
+  const { buildList, navRows } = shell();
+  const list = buildList(entry);
+  const context = vm.createContext({ state: { place, list, narrow } });
+  const source = [constant('DOT'), ...['esc', 'navRows', 'findRow', 'writePlace', 'openSide', 'placeOf', 'rowLink'].map(lift),
+    'this.rowLink = rowLink;'].join('\n');
+  vm.runInContext(source, context);
+  return Object.fromEntries(navRows(list).map(row => [row.slug, /href="([^"]*)"/.exec(context.rowLink(row, ''))[1]]));
+}
+
+test('at phone width a screen that has a phone version opens at it; the switch keeps the side it was put on', () => {
+  const { openSide } = shell();
+  const both = { slug: 'inbox-two-panes', phone: 'inbox-two-panes-phone' };
+  const one = { slug: 'inbox-single', phone: null };
+  // From the start view: the width decides.
+  assert.equal(openSide(null, false, both, true), true, 'at phone width, the phone version');
+  assert.equal(openSide(null, false, both, false), false, 'on a wide window, the desktop version, as before');
+  assert.equal(openSide(null, false, one, true), false, 'no phone version, no Phone side');
+  // From a screen with both sides: the side in view, at any width.
+  assert.equal(openSide(both, true, both, false), true);
+  assert.equal(openSide(both, false, both, true), false, 'the desktop side a person switched to is kept');
+  // From a screen with one side, nobody chose a side: the width decides again.
+  assert.equal(openSide(one, false, both, true), true);
+  assert.equal(openSide(one, false, both, false), false);
+  assert.equal(openSide(both, true, one, true), false);
+  assert.equal(openSide(null, false, null, true), false);
+
+  const start = { version: 'v003', screen: null, phone: false, notes: false };
+  const narrow = rowAddresses(grouped(), start, true);
+  assert.equal(narrow['inbox-two-panes'], '#v003/inbox-two-panes/phone', 'the address says the Phone side is shown');
+  assert.equal(narrow['inbox-single'], '#v003/inbox-single');
+  assert.equal(narrow['flow-start'], '#v003/flow-start');
+  const wide = rowAddresses(grouped(), start, false);
+  assert.equal(wide['inbox-two-panes'], '#v003/inbox-two-panes');
+  const switched = rowAddresses(grouped(), { version: 'v003', screen: 'inbox-two-panes', phone: false, notes: true }, true);
+  assert.equal(switched['inbox-two-panes'], '#v003/inbox-two-panes/notes', 'switched to Desktop at phone width: the address and the next move keep it');
+
+  // The width's listener draws the list again, and a version picked keeps the side in view.
+  assert.match(lift('start'), /state\.narrow = event\.matches;[\s\S]*?drawList\(\);/);
+  assert.match(lift('pick'), /go\(Object\.assign\(\{\}, target\.place, \{ phone: !!target\.place\.screen && state\.place\.phone \}\), false\);/);
 });
 
 /** `ask` run once against one answer, with the page's drawing replaced by a record of what was drawn. */

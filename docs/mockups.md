@@ -111,7 +111,8 @@ nothing: no cookie, no local storage and no file.
 - **The version picker.** Picking a version opens it at the screen of the same name when it has
   one. An ASCII version or a written scope opens its document.
 - **Phone width.** The shell has a layout of its own on a narrow window, with a back button in
-  place of the list.
+  place of the list. There a screen with a phone version opens on its Phone side, and the switch
+  still reaches the desktop drawing.
 
 **Keys.** `/` filters, `j` and `k` move to the next and previous screen, `[` folds the list, `p`
 swaps desktop and phone, `f` swaps fit and 100%, `c` compares, `n` opens the notes, `v` the
