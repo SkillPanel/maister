@@ -6219,7 +6219,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent through the Task tool as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${host === 'codex' ? 'through spawn_agent' : 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }

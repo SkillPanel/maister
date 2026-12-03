@@ -176,7 +176,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
-import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, explainerState, frozenOnCodex, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
@@ -193,6 +193,7 @@ import { answerLines, callOf } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
+import { UNDEFINED_AGENT, codexAgent } from './dispatch-model.mjs';
 
 /** The engine's entry script, which the `ask with:` line names by its absolute path. */
 const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
@@ -231,6 +232,29 @@ const ENGINE_SCRIPT = fileURLToPath(new URL('../workflow.mjs', import.meta.url))
 const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${quoted(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
 const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; a patch as a here-string';
 const FILES_LINE = 'plugin files: print them only with reference, never the file tool, sed or cat; a patch file is .state-patch.json beside the state file, never /dev/stdin';
+
+/**
+ * The convention row an `agent:` step reads on a run that recorded Codex, in
+ * place of the `agent:` step row, and a `direct:` step with delegates beside
+ * its own: its key, and the opening it holds here. The rest of its text is the
+ * `agent:` step row's own from "The prompt carries" on, joined at read time
+ * (`conventionsOf`), so the two cannot drift. Codex holds it nowhere else a
+ * session could print it again, so it is printed whole on every brief.
+ */
+const CODEX_ROW = '`agent:` step on Codex';
+const CODEX_OPENING = '`spawn_agent` with no agent type: `task_name` the agent\'s name with each dash turned to an underscore, `fork_turns` `none`, '
+  + 'and the `model` and `reasoning_effort` the line prints for the agent, a field it prints as `omit` left off the call. '
+  + 'The `message` opens `Read the agent definition at <the definition path the line prints> and act as that agent.` and then carries the prompt; '
+  + 'where the line prints no definition, the agent is a built-in type and the message is the prompt alone.';
+const CODEX_TAIL = 'The prompt carries';
+
+/** The rows printed whole on every brief, never kept in the conventions marker. */
+const ALWAYS_WHOLE = new Set([CODEX_ROW]);
+
+/** The row a step of `known`'s scheme reads: the Codex row for an `agent:` step on a Codex run. */
+function rowOf(known, agent, codex) {
+  return agent && codex ? CODEX_ROW : known.row;
+}
 
 /** How each scheme runs, and the convention row that applies to it. */
 const SCHEMES = {
@@ -304,7 +328,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
 
   const nodes = current.graph?.nodes ?? [];
   const byId = new Map(nodes.map(entry => [entry.id, entry]));
-  const context = contextOf({ doc, state, runDir, recorded, byId, current });
+  const context = contextOf({ doc, state, runDir, recorded, byId, current, warnings });
   const resolved = byId.get(node) ?? null;
   if (resolved === null && current.graph !== null) {
     warnings.push(`node-brief-node-gone: ${node} is not in the definition as it reads now; the header comes from the frozen node entry alone`);
@@ -508,8 +532,11 @@ export function configContinue({ state, node }) {
  * The facts a brief reads its statuses, guards and inputs from, built once per
  * read of the state.
  */
-function contextOf({ doc, state, runDir, recorded, byId, current }) {
+function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] }) {
   return {
+    // An agent a Codex line points at with no definition file warns here once, however many lines name it.
+    warnings,
+    undefinedAgents: new Set(),
     doc,
     state: path.resolve(state),
     runDir,
@@ -685,8 +712,8 @@ function refuse(code, message) {
 /**
  * The model and effort an `agent:` step's call carries, as `dispatch-model`
  * resolves them from the block the run froze, for the host this plugin ships
- * for — `omit` leaving the field off the call, and `session` putting the
- * session's own model id on it.
+ * for, or for Codex on a run that recorded Codex — `omit` leaving the field
+ * off the call, and `session` putting the session's own model id on it.
  */
 function modelText(agent, node, doc) {
   const options = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
@@ -694,7 +721,7 @@ function modelText(agent, node, doc) {
     block: isPlainObject(options.subagents) ? options.subagents : null,
     workflow: typeof doc.workflow?.name === 'string' ? doc.workflow.name : null,
     node,
-    host: shippedHost(),
+    host: onCodex(doc) ? 'codex' : shippedHost(),
   });
   return `model ${modelShown(answer.model)}, effort ${answer.effort} (source: ${answer.source})`;
 }
@@ -720,20 +747,31 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
+  const codex = onCodex(context.doc);
   const model = agent ? ` as ${dispatchName(agent)}, ${modelText(agent, node, context.doc)}` : '';
   const lines = [`## Node: ${node} — ${title}`, `runs: ${uses ?? scheme} — ${how}${model}`];
+  if (agent && codex) {
+    const call = codexCall(agent, node, context);
+    lines.splice(1, 1, `runs: ${uses} — ${call.runs}`, ...call.stop);
+  }
   if (resolved && typeof resolved.when === 'string') lines.push(whenLine(resolved.when, context));
   const attempt = attemptOf(entry);
   const status = entry.status ?? 'pending';
   if (attempt > 1 || status !== 'pending') lines.push(`attempt: ${attempt} — ${status}`);
   if (status === 'waiting') lines.push(WAITING);
   if (resolved === null) {
-    lines.push(...convention(known ? [known.row, 'every step'] : ['every step']), `rules: ${rules}`);
+    lines.push(...convention(known ? [rowOf(known, agent, codex), 'every step'] : ['every step']), `rules: ${rules}`);
     return lines;
   }
   const brief = (sources ? briefOfRun(context.doc, context.runDir, sources) : null)?.[node] ?? {};
   const delegates = scheme === 'direct' && !dispatched ? delegatesFor(brief, runHost(context.doc)) : [];
-  if (delegates.length) {
+  if (delegates.length && codex) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through spawn_agent`;
+    lines.push(CODEX_DELEGATES(node), ...delegates.flatMap(each => {
+      const call = codexCall(each, node, context, each.slice(each.indexOf(':') + 1));
+      return [`- ${call.name}: ${call.delegate}`, ...call.stop];
+    }));
+  } else if (delegates.length) {
     lines[1] = `runs: ${uses} — inline, its delegates dispatched through the Task tool`;
     lines.push(delegatesLine(node), ...delegates.map(each => `- ${dispatchName(each)}: ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
   }
@@ -750,7 +788,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const { lines: writes, pages } = writeLines(node, resolved, entry, brief, context, sources);
   if (writes.length) lines.push('writes:', ...writes);
   const explainer = dispatched ? null : explainerState(context.doc, context.runDir, node, { nodes: { [node]: resolved } });
-  if (explainer !== null) lines.push(...explainerLines(node, context.doc, explainer));
+  if (explainer !== null) lines.push(...explainerLines(node, context, explainer));
 
   const values = isPlainObject(resolved.outputs?.values) ? resolved.outputs.values : {};
   if (Object.keys(values).length) {
@@ -758,7 +796,8 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   }
 
   const keys = [];
-  if (known && (scheme !== 'direct' || section === null || pages.length)) keys.push(known.row);
+  if (known && (scheme !== 'direct' || section === null || pages.length)) keys.push(rowOf(known, agent, codex));
+  if (codex && delegates.length) keys.push(CODEX_ROW);
   if (writes.length || Object.keys(values).length) keys.push('every step');
   if (explainer !== null) keys.push(EXPLAINER_ROW);
 
@@ -910,11 +949,13 @@ function closesRun(node, doc) {
  * step's other pages, because which explainer is off, and why, is the run's
  * answer and not the prose's.
  */
-function explainerLines(node, doc, explainer) {
+function explainerLines(node, context, explainer) {
   if (explainer.off) return [explainerLine(explainer)];
+  const writer = agentCall(EXPLAINER_WRITER, node, context);
   return [
     explainerLine(explainer),
-    `explainer writer: ${dispatchName(EXPLAINER_WRITER)}, ${modelText(EXPLAINER_WRITER, node, doc)} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script`,
+    `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script`,
+    ...writer.stop,
     `- check_script: ${CHECK_EXPLAINER}`,
   ];
 }
@@ -951,6 +992,63 @@ function dispatchName(agent) {
 
 /** The name this plugin is registered under, the same on every host. */
 const OWN_PLUGIN = 'maister';
+
+/**
+ * Whether the run recorded Codex as its host. The lines that dispatch an agent
+ * read it: on such a run they print Codex's call, on any other the call of
+ * the host this plugin ships for.
+ */
+function onCodex(doc) {
+  const options = isPlainObject(doc?.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
+  return frozenOnCodex(options.delegation);
+}
+
+/**
+ * An agent as a line that dispatches it prints it, with its model and effort:
+ * on a run that recorded Codex the agent through spawn_agent, pointed at its
+ * definition (`codexCall`), on any other run its dispatch name. `stop` holds
+ * the lines that go directly under the line.
+ */
+function agentCall(agent, node, context) {
+  if (!onCodex(context.doc)) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
+  const call = codexCall(agent, node, context);
+  return { text: `${call.name} through spawn_agent, ${call.delegate}`, stop: call.stop };
+}
+
+/**
+ * The parts of an agent's lines on a run that recorded Codex, from the one
+ * place that says how an agent is dispatched there (`codexAgent`): `name`,
+ * `runs` for an `agent:` step's line, `delegate` for a delegate's, and `stop`
+ * — for an agent that is no built-in type and has no definition file, the
+ * line that stops the step, its warning added to the brief's once. Its
+ * model is resolved for `resolvedAs`, the name the line on another host
+ * resolves it by.
+ */
+function codexCall(agent, node, context, resolvedAs = agent) {
+  const { name, builtIn, definition } = codexAgent(agent, context.root);
+  const model = modelText(resolvedAs, node, context.doc);
+  if (definition !== null) {
+    return { name, runs: `spawn_agent with no agent type, definition ${definition}, ${model}`, delegate: `definition ${definition}, ${model}`, stop: [] };
+  }
+  if (builtIn) {
+    return { name, runs: `spawn_agent with no agent type and no definition: the prompt alone, ${model}`, delegate: `no definition: the prompt alone, ${model}`, stop: [] };
+  }
+  if (!context.undefinedAgents.has(name)) {
+    context.undefinedAgents.add(name);
+    context.warnings.push(`node-brief-agent-undefined: ${name} ${UNDEFINED_AGENT}; on Codex an agent is dispatched by its definition`);
+  }
+  return {
+    name,
+    runs: `spawn_agent with no agent type, definition not found, ${model}`,
+    delegate: `definition not found, ${model}`,
+    stop: [`stop: ${name} has no definition file to point a subagent at — do not dispatch it and do not do its work here; stop this step and report the missing agent`],
+  };
+}
+
+/** A `direct:` step's `delegates:` line on a run that recorded Codex. */
+const CODEX_DELEGATES = node => 'delegates: dispatch each agent below through spawn_agent, pointed at the definition beside it, on the model and effort beside it, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + `The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=${node} pasted unedited`;
 
 /** A declared value's placeholder: its literal alternatives, or the kind of string it takes. */
 function placeholderOf(type) {
@@ -1055,12 +1153,13 @@ function typeText(type) {
  * an `ask with:` line follows, naming the command that turns the node's set
  * into the question tool's call.
  */
-function askLines(origin, resolved, { doc, state, runDir }, node) {
+function askLines(origin, resolved, context, node) {
+  const { doc, state, runDir } = context;
   const ids = origin === null ? [] : declaredQuestionIds(origin, sectionNameOf(resolved));
   if (!ids.length) return [];
   const clarifications = declaredClarificationIds(origin, sectionNameOf(resolved));
-  const families = [...familyLines(doc, ids, node), ...readerLines(doc, ids, clarifications, node)];
-  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, technicalLine(node, doc)];
+  const families = [...familyLines(context, ids, node), ...readerLines(context, ids, clarifications, node)];
+  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, ...technicalLine(node, context)];
   if (!canAsk(doc)) return [`asks (nobody can be asked): ${ids.join(', ')} — the Without line of each applies${asksTail('When nobody can be asked')}`, ...families];
   const lines = [`asks (in session): ${ids.join(', ')}${asksTail('In-node questions')}`, ...families];
   if (runHost(doc) === 'copilot') lines.push(askWithLine(state, runDir, node));
@@ -1086,7 +1185,8 @@ const asksTail = section => ` — before the first, print reference --at="refere
  * question from being lowered (`CHOICE_WORDS`); a line with none ends as it
  * always did.
  */
-function familyLines(doc, ids, node) {
+function familyLines(context, ids, node) {
+  const { doc } = context;
   const orchestrator = isPlainObject(doc.orchestrator) ? doc.orchestrator : {};
   if (orchestrator.classes_questions !== true) return [];
   const { policy, hash } = loadPolicy();
@@ -1096,10 +1196,11 @@ function familyLines(doc, ids, node) {
     const offered = questionFamilies({ policy, workflow, id, declaredIds: ids });
     if (offered.length < 2) return [];
     const list = offered.map(({ name, description, lower }) => `${name} — ${oneLine(description)}${lower ? ' (needs the reader\'s agreement)' : ''}`).join('; ');
-    const reader = offered.some(({ lower }) => lower)
-      ? ` — a family marked as needing the reader's agreement is taken only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)}; never for a question worded as a choice (${CHOICE_WORDS.map(word => `"${word}"`).join(', ')})`
+    const call = offered.some(({ lower }) => lower) ? agentCall(QUESTION_READER, node, context) : null;
+    const reader = call !== null
+      ? ` — a family marked as needing the reader's agreement is taken only with the verdict of ${call.text}; never for a question worded as a choice (${CHOICE_WORDS.map(word => `"${word}"`).join(', ')})`
       : '';
-    return [`families (${id}): ${list}${reader}`];
+    return [`families (${id}): ${list}${reader}`, ...(call?.stop ?? [])];
   });
 }
 
@@ -1112,7 +1213,8 @@ function familyLines(doc, ids, node) {
  * call and says to dispatch it for each question the node sends that the run
  * may settle; without one, the question is asked.
  */
-function readerLines(doc, ids, clarifications, node) {
+function readerLines(context, ids, clarifications, node) {
+  const { doc } = context;
   const orchestrator = isPlainObject(doc.orchestrator) ? doc.orchestrator : {};
   if (orchestrator.classes_questions !== true || !clarifications.length) return [];
   const { policy, hash } = loadPolicy();
@@ -1127,8 +1229,9 @@ function readerLines(doc, ids, clarifications, node) {
     const offered = questionFamilies({ policy, workflow, id, declaredIds: ids }).map(each => each.name);
     const names = offered.length ? offered : typeof policy.unknown_family === 'string' ? [policy.unknown_family] : [];
     if (!names.some(settled)) return [];
-    return [`reader (${id}): a clarification is settled as a fact only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
-      + 'dispatch it for each question of the set the run may settle, copy its verdict on as reader, and send none you could not get: the question is then asked'];
+    const call = agentCall(QUESTION_READER, node, context);
+    return [`reader (${id}): a clarification is settled as a fact only with the verdict of ${call.text} — `
+      + 'dispatch it for each question of the set the run may settle, copy its verdict on as reader, and send none you could not get: the question is then asked', ...call.stop];
   });
 }
 
@@ -1138,10 +1241,11 @@ function readerLines(doc, ids, clarifications, node) {
  * reader's agreement, so the line names the reader's call as the `families`
  * line does, and where the rule is written.
  */
-function technicalLine(node, doc) {
-  return `technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
+function technicalLine(node, context) {
+  const call = agentCall(QUESTION_READER, node, context);
+  return [`technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${call.text} — `
     + 'dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step\'s person '
-    + '(print reference --at="references/in-node-questions.md § A technical choice")';
+    + '(print reference --at="references/in-node-questions.md § A technical choice")', ...call.stop];
 }
 
 /** The agent whose verdict a proposal below a row's first family needs. */
@@ -1338,6 +1442,9 @@ function conventionsOf() {
     rows.set(cells.slice(0, at).trim(), cells.slice(at + 1).trim());
   }
   rows.delete('Applies to');
+  const agentRow = rows.get(SCHEMES.agent.row);
+  const tail = typeof agentRow === 'string' ? agentRow.indexOf(CODEX_TAIL) : -1;
+  if (tail >= 0) rows.set(CODEX_ROW, `${CODEX_OPENING} ${agentRow.slice(tail)}`);
   return rows.size ? rows : null;
 }
 
@@ -1351,9 +1458,9 @@ function conventionsOf() {
 function conventionLines(table, keys, shown = null, printed = new Set()) {
   if (table === null) return ['convention: see rules'];
   const present = keys.filter(key => table.has(key));
-  const named = shown === null ? [] : present.filter(key => shown.has(key));
+  const named = shown === null ? [] : present.filter(key => shown.has(key) && !ALWAYS_WHOLE.has(key));
   const whole = present.filter(key => !named.includes(key));
-  for (const key of whole) printed.add(key);
+  for (const key of whole) if (!ALWAYS_WHOLE.has(key)) printed.add(key);
   return [
     ...(named.length ? [`${IN_FORCE} (${named.join(', ')}): ${IN_FORCE_TAIL}`] : []),
     ...whole.map(key => `convention (${key}): ${table.get(key)}`),

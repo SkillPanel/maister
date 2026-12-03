@@ -295,3 +295,21 @@ test('a Codex run is held to the map\'s codex set, and the other hosts\' sets ar
   assert.equal(listed.code, 1, listed.stdout);
   assert.match(listed.stderr, /state-delegates-unrecorded/);
 });
+
+test('the refusal of a missing delegate names spawn_agent on a Codex run, and the Task tool on the other hosts, the rest of it the same', t => {
+  const refusals = {};
+  for (const host of ['claude', 'copilot', 'codex']) {
+    const run = perHostRun(t, ['spec-auditor'], host);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = completeStep(run, []);
+    assert.equal(refused.code, 1, refused.stdout);
+    assert.match(refused.stderr, /state-delegates-unrecorded/);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before, `${host}: nothing written`);
+    refusals[host] = refused.stderr;
+  }
+  assert.match(refusals.claude, /Dispatch each missing agent through the Task tool as the brief's delegates: line says/);
+  assert.equal(refusals.copilot, refusals.claude);
+  assert.match(refusals.codex, /Dispatch each missing agent through spawn_agent as the brief's delegates: line says/);
+  assert.doesNotMatch(refusals.codex, /Task tool/);
+  assert.equal(refusals.codex, refusals.claude.replace('through the Task tool', 'through spawn_agent'));
+});

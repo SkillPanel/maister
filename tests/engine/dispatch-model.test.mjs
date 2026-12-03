@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, ROOT, freezePatch, scratch, verb } from '../helpers.mjs';
+import { ENGINE_DIR, ROOT, freezePatch, maskRoot, scratch, verb } from '../helpers.mjs';
 
 // `dispatch-model` prints the model and effort an agent call carries, one line
 // per agent, resolved by one precedence order: the plan tier; every entry naming
@@ -823,6 +823,17 @@ test('the subagents block init writes resolves, on codex, to the values of no bl
 const DECLARED_NOTE = (typed, declared) => `note: --host=${typed} was overruled: this session declares ${declared} in MAISTER_HOST, so every line above is for ${declared}`;
 const RUN_NOTE = typed => `note: --host=${typed} was overruled: this run recorded codex as its host, so every line above is for codex`;
 const LUNA = 'project-analyzer: model gpt-6-luna, effort high — source: shipped agents.project-analyzer, tier light\n';
+/** The note every answer for codex closes on: how each agent above is called there. */
+const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with no agent type: task_name the agent\'s name with dashes as underscores, '
+  + 'fork_turns none, the model and reasoning_effort printed (a field printed omit left off), and a message that opens '
+  + '"Read the agent definition at <its definition> and act as that agent." before the prompt';
+/** A whole answer for codex, the plugin root masked: `line`, then the host's note when one is due, the call form and the agent's definition. */
+const codexOut = (line, note = null, agent = 'project-analyzer') => `${line}\n\n${[
+  ...(note === null ? [] : [note]),
+  CODEX_CALL,
+  `note: ${agent} definition: ${path.join('<root>', 'plugins', 'maister', 'agents', `${agent}.md`)}`,
+].join('\n')}\n`;
+const LUNA_LINE = LUNA.trimEnd();
 
 test('the lookup\'s host: a declared host overrules a typed one with its note, and a note only when they differ', t => {
   const run = scratch(t);
@@ -834,7 +845,8 @@ test('the lookup\'s host: a declared host overrules a typed one with its note, a
   ]) {
     const result = dispatchWith(run, [`--host=${typed}`, '--agent=project-analyzer'], { state: false, env: { MAISTER_HOST: declared } });
     assert.equal(result.code, 0, result.stderr);
-    assert.equal(result.stdout, `${line}${note === null ? '' : `\n${note}\n`}`, `${declared} over ${typed}`);
+    const expected = declared === 'codex' ? codexOut(line.trimEnd(), note) : `${line}${note === null ? '' : `\n${note}\n`}`;
+    assert.equal(maskRoot(result.stdout, ROOT), expected, `${declared} over ${typed}`);
   }
   // Nothing declared, or an empty declaration: the typed host answers, with no note.
   for (const env of [{}, { MAISTER_HOST: '' }]) {
@@ -848,12 +860,12 @@ test('the lookup\'s host: with --state a run that recorded codex answers for cod
   freezeWith(run, { MAISTER_HOST: 'codex' });
   const args = ['--host=claude', '--agent=project-analyzer'];
   // Typed only: the run's note.
-  assert.equal(dispatchWith(run, args).stdout, `${LUNA}\n${RUN_NOTE('claude')}\n`);
+  assert.equal(maskRoot(dispatchWith(run, args).stdout, ROOT), codexOut(LUNA_LINE, RUN_NOTE('claude')));
   // Declared another host too: the run's note alone, for codex.
   const both = dispatchWith(run, args, { env: { MAISTER_HOST: 'copilot' } });
-  assert.equal(both.stdout, `${LUNA}\n${RUN_NOTE('claude')}\n`);
+  assert.equal(maskRoot(both.stdout, ROOT), codexOut(LUNA_LINE, RUN_NOTE('claude')));
   // Typed codex: no note.
-  assert.equal(dispatchWith(run, ['--host=codex', '--agent=project-analyzer']).stdout, LUNA);
+  assert.equal(maskRoot(dispatchWith(run, ['--host=codex', '--agent=project-analyzer']).stdout, ROOT), codexOut(LUNA_LINE));
   // Without --state the run is not read: the typed host answers.
   assert.match(dispatchWith(run, args, { state: false }).stdout, /^project-analyzer: model haiku/);
 });
@@ -863,7 +875,7 @@ test('the lookup\'s host: a Claude Code or Copilot record never overrules what i
     const run = scratch(t);
     freezeWith(run, { MAISTER_HOST: host });
     const result = dispatchWith(run, ['--host=codex', '--agent=project-analyzer']);
-    assert.equal(result.stdout, LUNA, `a ${host} run, typed codex`);
+    assert.equal(maskRoot(result.stdout, ROOT), codexOut(LUNA_LINE), `a ${host} run, typed codex`);
     const typed = dispatchWith(run, [`--host=${host}`, '--agent=project-analyzer']);
     assert.match(typed.stdout, new RegExp(`^project-analyzer: model ${model.replace('.', '\\.')},`));
     assert.equal(typed.stdout.includes('note:'), false);
@@ -879,4 +891,50 @@ test('the lookup\'s host: a MAISTER_HOST that names no host is refused at exit 2
   const missing = dispatchWith(run, ['--agent=project-analyzer'], { state: false, env: { MAISTER_HOST: 'codex' } });
   assert.equal(missing.code, 2);
   assert.match(missing.stderr, /dispatch-model needs --host=claude, --host=copilot or --host=codex/);
+});
+
+test('codex: the notes say how each agent is called, once, and where each definition is; an agent with no file warns on stderr and still exits 0', t => {
+  const run = scratch(t);
+  freezeWith(run, { MAISTER_HOST: 'codex' });
+  // The person's home is the scratch project, so no agent installed on this machine is found.
+  const home = { HOME: run.root, USERPROFILE: run.root };
+  const agents = ['spec-auditor', 'maister:question-reader', 'Explore', 'ghost-agent'];
+  for (const state of [true, false]) {
+    const result = dispatchWith(run, ['--host=codex', `--agent=${agents.join(',')}`], { state, env: home });
+    assert.equal(result.code, 0, result.stderr);
+    const [lines, notes] = maskRoot(result.stdout, ROOT).split('\n\n');
+    assert.equal(lines.split('\n').length, agents.length, 'one line per agent, in its own format');
+    const definition = agent => path.join('<root>', 'plugins', 'maister', 'agents', `${agent}.md`);
+    assert.deepEqual(notes.trimEnd().split('\n'), [
+      CODEX_CALL,
+      `note: spec-auditor definition: ${definition('spec-auditor')}`,
+      `note: maister:question-reader definition: ${definition('question-reader')}`,
+      'note: Explore is a built-in agent type with no definition: its message is the prompt alone',
+      'note: ghost-agent has no definition file: do not dispatch it; stop and report the missing agent',
+    ], `state: ${state}`);
+    for (const agent of ['spec-auditor', 'question-reader']) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'plugins', 'maister', 'agents', `${agent}.md`)), `${agent}: the note names a file on disk`);
+    }
+    assert.equal(result.stderr,
+      "warning: dispatch-model-agent-undefined: ghost-agent is no built-in agent type and has no definition file under the project's, the person's or a plugin's agents\n");
+  }
+  // The project's own agent comes first, spelt from the project the lookup reads.
+  const own = path.join(run.root, '.claude', 'agents', 'ghost-agent.md');
+  fs.mkdirSync(path.dirname(own), { recursive: true });
+  fs.writeFileSync(own, '---\nname: ghost-agent\ndescription: A project agent.\n---\n');
+  const found = dispatchWith(run, ['--host=codex', '--agent=ghost-agent'], { env: home });
+  assert.equal(found.stderr, '');
+  assert.ok(maskRoot(found.stdout, run.root).includes(`note: ghost-agent definition: ${path.join('<root>', '.claude', 'agents', 'ghost-agent.md')}\n`), found.stdout);
+});
+
+test('codex notes: the answer for claude and for copilot is unchanged, with no call note and no definition', t => {
+  const run = scratch(t);
+  for (const host of ['claude', 'copilot']) {
+    const result = dispatchWith(run, [`--host=${host}`, '--agent=spec-auditor,ghost-agent'], { state: false });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout.includes('\n\n'), false, `${host}: no notes`);
+    assert.doesNotMatch(result.stdout, /spawn_agent|definition/);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout.split('\n').filter(Boolean).length, 2);
+  }
 });
