@@ -41,8 +41,7 @@ import { CHECKBOX, SECTION_HEADING } from './dashboard.mjs';
 import { GROUP_HEADING, duplicateGroups, duplicateMessage, groupAlternation } from './group-id.mjs';
 import { isPlainObject, parse as parseState } from './state-read.mjs';
 import { htmlOutput } from './state.mjs';
-import { owedPageOf } from './pages.mjs';
-import { drawPage } from './page.mjs';
+import { owedPageOf, pageText } from './pages.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 
 /** The page's name beside the plan, when no run says where it is. */
@@ -82,11 +81,11 @@ export function syncPlan({ plan }) {
     const owed = RUN_ENDED.has(run.doc.task?.status) ? null : owedPageOf({ doc: run.doc, runDir: run.runDir, file: plan });
     if (owed === null) return noop(beside, 'no-companion');
     target = owed.html;
-    draw = () => drawPage({ file: plan, markdown: fs.readFileSync(plan, 'utf8'), run: owed.run });
+    draw = () => pageText({ file: plan, markdown: fs.readFileSync(plan, 'utf8'), run: owed.run });
   } else {
     if (!fs.existsSync(beside)) return noop(beside, 'no-companion');
     target = beside;
-    draw = () => drawPage({ file: plan, markdown: fs.readFileSync(plan, 'utf8'), run: null });
+    draw = () => pageText({ file: plan, markdown: fs.readFileSync(plan, 'utf8'), run: null });
   }
 
   let current = null;

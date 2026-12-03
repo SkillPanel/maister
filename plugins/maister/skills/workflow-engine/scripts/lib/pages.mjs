@@ -29,6 +29,7 @@ import { readMarkdown } from './markdown.mjs';
 import { drawPage } from './page.mjs';
 import { specificationTemplate } from './page-specification.mjs';
 import { designDecisionsTemplate } from './page-design-decisions.mjs';
+import { implementationPlanTemplate } from './page-implementation-plan.mjs';
 import { areasProducer, loadAreas } from './decision-areas.mjs';
 import { reread } from './gate-brief.mjs';
 import { decisionOf, fixOf, riskOf } from './items.mjs';
@@ -50,13 +51,31 @@ export function kindOf(file) {
   return 'document';
 }
 
-/** The page's text: a template's document by its template, any other by the common page. */
+/**
+ * The page's text: a template's document by its template, any other by the
+ * common page. The plan's template reads the work log beside the plan.
+ */
 export function pageText({ file, markdown, run }) {
   const kind = kindOf(file);
   let template = null;
   if (kind === 'spec' || kind === 'feature-spec') template = specificationTemplate(kind);
   else if (kind === 'design-decisions') template = designDecisionsTemplate();
+  else if (kind === 'implementation-plan') {
+    template = implementationPlanTemplate({ markdown, log: () => readText(path.join(path.dirname(String(file)), WORK_LOG)), sequential: !!(run && run.sequential) });
+  }
   return drawPage({ file, markdown, run, template });
+}
+
+/** The work log beside the plan, which the plan's page reads for its waves and states. */
+const WORK_LOG = 'work-log.md';
+
+/** A file's text, or null when it cannot be read. */
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
 }
 
 function toPosix(value) {
@@ -142,6 +161,7 @@ function runFacts(doc, runDir, owed) {
       page,
       root: path.posix.relative(path.posix.dirname(page), '.') || '.',
       pages: documents,
+      sequential: isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) && doc.orchestrator.options.sequential === true,
     };
     if (kindOf(entry.md) === 'design-decisions') facts.design = designFacts({ doc, runDir, entry, node: entry.node, summaries, graph: graph() });
     return facts;

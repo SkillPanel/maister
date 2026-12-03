@@ -234,6 +234,12 @@
 .fam .tg-steps li.skipped .tg-what { text-decoration:line-through; color:var(--dim); }
 .fam .tg-list > * + * { margin-top:8px; }
 .fam .fold.tg-closed .tg-w { flex:1 1 auto; min-width:0; }
+/* The implementation plan's page: a closed group, its files beyond the first five and its notes open in place. */
+.fam .tg-fold > summary, .fam .tg-more > summary, .fam .tg-notes > summary { list-style:none; cursor:pointer; }
+.fam .tg-fold > summary::-webkit-details-marker, .fam .tg-more > summary::-webkit-details-marker, .fam .tg-notes > summary::-webkit-details-marker { display:none; }
+.fam .tg-fold[open] > summary { margin-bottom:6px; }
+.fam .tg-more > summary { color:var(--accent); }
+.fam .pl-lead > * + * { margin-top:6px; }
 .fam .db-time { width:auto; min-width:34px; white-space:nowrap; }
 
 /* The common document page: only what the family does not hold. */
@@ -351,4 +357,5 @@ body.fam { margin:0; min-height:100vh; }
   .fam table, .fam pre, .fam .scrollbox, .fam img { break-inside:avoid; }
   .fam h1, .fam h2, .fam h3, .fam h4 { break-after:avoid; }
   .fam .card { box-shadow:none; }
+  .fam .tg-fold > summary { display:none; }
 }

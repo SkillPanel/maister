@@ -17,10 +17,10 @@ function sync(run) {
   return { ...result, report: JSON.parse(result.stdout) };
 }
 
-/** Each checkbox the page shows, as {step id or text: mark}. */
+/** Each checkbox the page shows, as {step id or text: mark}: a group's step by its label, any other by its first word. */
 function marks(run) {
   const html = fs.readFileSync(run.companion, 'utf8');
-  return Object.fromEntries([...html.matchAll(/data-mark="(\w+)">[^<]*<\/span>(\S+)/g)].map(match => [match[2], match[1]]));
+  return Object.fromEntries([...html.matchAll(/data-mark="(\w+)">[^<]*<\/span>(?:<span>([^<]+)<\/span>|([^\s<]+))/g)].map(match => [match[2] ?? match[3], match[1]]));
 }
 
 test('draws the plan\'s page again from the plan, every checkbox as the plan has it, in both directions', t => {

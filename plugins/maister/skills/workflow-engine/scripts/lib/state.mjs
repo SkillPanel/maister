@@ -1403,7 +1403,7 @@ function progressOf(doc, definition, runDir) {
 
   let derived;
   try {
-    derived = dashboard.deriveProgress(fs.readFileSync(plan, 'utf8'), fs.readFileSync(log, 'utf8'));
+    derived = dashboard.deriveProgress(fs.readFileSync(plan, 'utf8'), fs.readFileSync(log, 'utf8'), { sequential: doc?.orchestrator?.options?.sequential === true });
   } catch {
     return progress;
   }

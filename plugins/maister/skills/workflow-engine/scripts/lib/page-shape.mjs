@@ -10,15 +10,17 @@
  * prints after "this view needs". It is pure, reads no file and changes
  * nothing; a departure never refuses and never stops a run.
  *
- * The specification, the feature specification and the design decisions have
- * rules (`readSpecification` and `readDesignDecisions` hold them); every other
- * kind departs from nothing.
+ * The specification, the feature specification, the design decisions and the
+ * implementation plan have rules (`readSpecification`, `readDesignDecisions`
+ * and `readPlanGroups` hold them); every other kind departs from nothing.
  * Heading names are matched without regard to case. An id is one to three
  * letters, optional, then digits, with dotted parts allowed (`7`, `R10.1`).
  */
 
 import { headingsOf } from './markdown.mjs';
 import { plainText, sameHeading, sectionsOf } from './page.mjs';
+import { GROUP_ID_PATTERN, groupKey } from './group-id.mjs';
+import { listOf } from './planned-waves.mjs';
 
 /** The kinds a document's file name gives it. */
 export const SHAPE_KINDS = Object.freeze(['spec', 'feature-spec', 'design-decisions', 'implementation-plan', 'document']);
@@ -41,11 +43,20 @@ const WORDS = {
   screens: 'one numbered second-level heading per screen or step, as "1. <title>"',
   serves: 'the section to open with a line labelled "Serves" listing story ids',
   direction: 'a second-level heading named "The chosen direction"',
+  dependencies: '"Dependencies" as group ids separated by commas, or "None"',
+  files: '"Files to Modify" as paths separated by commas, or "None"',
+  tier: '"Tier" to open with light, standard or deep',
+  servesIds: '"Serves" as requirement ids separated by commas, or "None"',
+  criteria: '"Acceptance Criteria" followed by a list',
 };
+
+/** The words the plan's rules print after "expected", for the plan's page. */
+export const PLAN_WORDS = Object.freeze({ dependencies: WORDS.dependencies, files: WORDS.files, tier: WORDS.tier, serves: WORDS.servesIds, criteria: WORDS.criteria });
 
 /** The departures of `blocks` from the shape of `kind`, as `{heading, expected}`. */
 export function shapeOf(kind, blocks) {
   if (kind === 'design-decisions') return readDesignDecisions(blocks).departures;
+  if (kind === 'implementation-plan') return readPlanGroups(blocks).departures;
   if (kind !== 'spec' && kind !== 'feature-spec') return [];
   return readSpecification(kind, blocks).departures;
 }
@@ -216,4 +227,140 @@ export function readSpecification(kind, blocks) {
     if (out.outOfScope.fault) depart(plainText(scope.heading.text).trim(), WORDS.scope);
   }
   return out;
+}
+
+const GROUP_TITLE = new RegExp(`^Task Group (${GROUP_ID_PATTERN}):\\s*(.*)$`);
+const LABEL_LINE = /^\*\*([^*]+?):?\*\*:?\s*(.*)$/;
+const FACTS = ['Dependencies', 'Files to Modify', 'Tier', 'Serves'];
+const TIER = /^(light|standard|deep)\b/i;
+const STEP_LABEL = /^(\S+)\s+([\s\S]*)$/;
+
+/**
+ * The implementation plan's groups as the page and the check read them:
+ *   {groups, departures}
+ * each group `{id, title, heading, blocks, facts, steps, criteria, notes,
+ * faults}`, in plan order, `blocks` the section's own blocks as read. `facts` holds the four labelled lines as written (`null` for a
+ * line the group lacks) and as read: `deps` the ids (null when the line is not
+ * ids or "None"), `files` the entries (null when the line is missing or not
+ * paths), `tier` its opening word (null when it opens with none of the three),
+ * `serves` the requirement ids (null when not ids or "None"). `steps` are the
+ * checkbox steps, each `{label, text, task}` — a `<id>.0` step holding the
+ * others is the group itself, not a step, and its line goes to the notes; `criteria` the list after
+ * "Acceptance Criteria", or null; `notes` every other block of the section, in
+ * order. `faults` maps each rule a group departs from to its words.
+ */
+export function readPlanGroups(blocks) {
+  const found = [];
+  let current = null;
+  for (const block of blocks) {
+    if (block.type === 'heading' && block.level <= 3) {
+      const named = block.level === 3 ? GROUP_TITLE.exec(plainText(block.text).trim()) : null;
+      current = named ? { id: named[1], title: named[2], heading: block, blocks: [] } : null;
+      if (current) found.push(current);
+    } else if (current) current.blocks.push(block);
+  }
+  const keys = new Set(found.map(group => groupKey(group.id)));
+  const departures = [];
+  const groups = found.map(group => {
+    const read = readGroup(group);
+    const facts = read.written;
+    const faults = {};
+    const depsList = facts.Dependencies === null ? null : listOf(plainText(facts.Dependencies));
+    const deps = depsList !== null && depsList.every(id => keys.has(groupKey(id))) ? depsList : null;
+    if (deps === null) faults.dependencies = WORDS.dependencies;
+    const filesList = facts['Files to Modify'] === null ? null : listOf(plainText(facts['Files to Modify']));
+    const files = filesList !== null && (filesList.length || /^none\.?$/i.test(plainText(facts['Files to Modify']).trim())) && filesList.every(entry => !/\s/.test(entry)) ? filesList : null;
+    if (files === null) faults.files = WORDS.files;
+    const tierWord = facts.Tier === null ? null : TIER.exec(plainText(facts.Tier).trim());
+    if (tierWord === null) faults.tier = WORDS.tier;
+    const servesList = facts.Serves === null ? null : listOf(plainText(facts.Serves));
+    const serves = servesList !== null && servesList.every(id => ID.test(id)) ? servesList : null;
+    if (serves === null) faults.serves = WORDS.servesIds;
+    if (read.criteria === null) faults.criteria = WORDS.criteria;
+    for (const words of Object.values(faults)) departures.push({ heading: `Task Group ${group.id}`, expected: words });
+    return {
+      id: group.id,
+      title: group.title,
+      heading: group.heading,
+      blocks: group.blocks,
+      facts: { written: facts, deps, files, tier: tierWord ? tierWord[1].toLowerCase() : null, serves },
+      steps: read.steps,
+      criteria: read.criteria,
+      notes: read.notes,
+      faults,
+    };
+  });
+  return { groups, departures };
+}
+
+/** One group's section: its labelled lines, its steps, its criteria and the rest as notes. */
+function readGroup(group) {
+  const written = Object.fromEntries(FACTS.map(label => [label, null]));
+  const steps = [];
+  const notes = [];
+  let criteria = null;
+  let awaiting = false;
+  for (const block of group.blocks) {
+    if (block.type === 'paragraph') {
+      const kept = [];
+      awaiting = false;
+      for (const line of block.text.split('\n')) {
+        const label = LABEL_LINE.exec(line.trim());
+        const name = label ? FACTS.find(each => each.toLowerCase() === label[1].trim().toLowerCase()) : null;
+        if (name && written[name] === null) {
+          written[name] = label[2].trim();
+          // A tier's reason is something else the section says.
+          if (name === 'Tier' && plainText(label[2]).trim().split(/\s+/).length > 1) kept.push(line);
+          awaiting = false;
+          continue;
+        }
+        if (label && label[1].trim().toLowerCase() === 'acceptance criteria' && label[2].trim() === '') {
+          awaiting = true;
+          continue;
+        }
+        awaiting = false;
+        kept.push(line);
+      }
+      // Each labelled line opens a paragraph of its own; a line under it continues it.
+      const chunks = [];
+      for (const line of kept) {
+        if (!chunks.length || LABEL_LINE.test(line.trim())) chunks.push([line]);
+        else chunks[chunks.length - 1].push(line);
+      }
+      for (const chunk of chunks) notes.push({ ...block, text: chunk.join('\n') });
+      continue;
+    }
+    if (block.type === 'list' && awaiting && criteria === null && block.items.every(item => item.task === null)) {
+      criteria = block;
+      awaiting = false;
+      continue;
+    }
+    awaiting = false;
+    if (block.type === 'list') stepsOf(block, steps, notes);
+    else notes.push(block);
+  }
+  return { written, steps, criteria, notes };
+}
+
+/** The checkbox steps of a list, into `steps`; whatever else the list holds, into `notes`. */
+function stepsOf(list, steps, notes) {
+  const loose = [];
+  for (const item of list.items) {
+    if (item.task === null) {
+      loose.push(item);
+      continue;
+    }
+    const [first, ...rest] = item.blocks;
+    const text = first && first.type === 'paragraph' ? first.text : '';
+    const labelled = STEP_LABEL.exec(text);
+    const label = labelled ? labelled[1] : '';
+    const nested = rest.filter(block => block.type === 'list' && block.items.some(each => each.task !== null));
+    const other = rest.filter(block => !nested.includes(block));
+    // A `<id>.0` box holding the steps is the group's own: its line and its mark stay in the notes.
+    if (nested.length && /\.0$/.test(label)) notes.push({ type: 'list', ordered: false, start: null, tight: true, items: [{ task: item.task, blocks: first ? [first] : [] }] });
+    else steps.push({ label, text: labelled ? labelled[2] : text, task: item.task });
+    if (other.length) notes.push({ type: 'paragraph', text: `**${label || 'Step'}**` }, ...other);
+    for (const each of nested) stepsOf(each, steps, notes);
+  }
+  if (loose.length) notes.push({ ...list, items: loose });
 }

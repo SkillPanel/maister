@@ -303,6 +303,8 @@ test('the page files carry no task context, time prediction, paid-edition name o
     'skills/workflow-engine/scripts/lib/page-shape.mjs',
     'skills/workflow-engine/scripts/lib/page-specification.mjs',
     'skills/workflow-engine/scripts/lib/page-design-decisions.mjs',
+    'skills/workflow-engine/scripts/lib/page-implementation-plan.mjs',
+    'skills/workflow-engine/scripts/lib/planned-waves.mjs',
     'skills/workflow-engine/scripts/lib/pages.mjs',
     'skills/orchestrator-framework/assets/family.css',
     'skills/orchestrator-framework/assets/family.js',

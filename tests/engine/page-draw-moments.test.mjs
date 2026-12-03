@@ -139,7 +139,7 @@ test('a wave start and a group return draw the plan\'s page again, its checkboxe
   const started = verb(['wave-start', `--plan=${plan}`, '--wave=1', '--groups=1']);
   assert.equal(started.code, 0, started.stderr);
   const open = fs.readFileSync(page, 'utf8');
-  assertPlainPage(open, ['Task Group 1: Parser', 'Implement the parser'], 'the plan page');
+  assertPlainPage(open, ['Parser', 'Implement the parser'], 'the plan page');
   assert.equal([...open.matchAll(/data-mark="open"/g)].length, 3);
 
   const entry = path.join(dir, '.work-log-entry.md');

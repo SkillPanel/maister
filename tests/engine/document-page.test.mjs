@@ -106,7 +106,7 @@ test('the family script marks the section being read and leaves third-level head
   const time = { getAttribute: () => '2026-12-02T19:02:41Z', textContent: '2 Dec, 19:02 UTC' };
   const bodyClasses = new Set();
   const document = {
-    body: { hasAttribute: name => name === 'data-fam-name', classList: { add: name => bodyClasses.add(name) } },
+    body: { hasAttribute: name => name === 'data-fam-name', getAttribute: () => null, classList: { add: name => bodyClasses.add(name) } },
     querySelector: selector => (selector === '.fs-toc' ? { querySelectorAll: s => (s.includes('data-section') ? rows.map(element) : subs.map(sub => Object.defineProperty(element(sub), 'hidden', { set: value => { sub.hidden = value; } }))) } : null),
     querySelectorAll: selector => (selector === 'time[datetime]' ? [time] : []),
     getElementById: id => ({ getBoundingClientRect: () => ({ top: rows.find(row => row.section === id).top }) }),
@@ -117,6 +117,46 @@ test('the family script marks the section being read and leaves third-level head
   assert.deepEqual(subs.map(sub => sub.hidden), [false, true], 'only its own third-level headings show');
   assert.ok(bodyClasses.has('dark'), 'the system set to dark turns the page dark');
   assert.match(time.textContent, /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}$/, 'the time is rewritten without the zone');
+});
+
+test('on the plan\'s page the family script hides the "Progress as recorded" line, reads the run\'s data every five seconds by a script element, and reloads only when the progress moved', () => {
+  const script = fs.readFileSync(path.join(ASSETS, 'family.js'), 'utf8');
+  assert.doesNotMatch(script, /\bfetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB/, 'no fetch and no storage');
+  const asOf = { hidden: false };
+  const added = [];
+  const timers = [];
+  let reloads = 0;
+  const attrs = { 'data-fam-name': 'Implementation plan', 'data-fam-root': '..', 'data-fam-progress': '3:3' };
+  const document = {
+    body: {
+      hasAttribute: name => Object.hasOwn(attrs, name),
+      getAttribute: name => attrs[name] ?? null,
+      classList: { add: () => {} },
+      appendChild: tag => added.push(tag),
+    },
+    createElement: () => ({ remove: () => {} }),
+    querySelector: () => null,
+    querySelectorAll: selector => (selector === '.pl-asof' ? [asOf] : []),
+  };
+  const window = { matchMedia: () => ({ matches: false }), addEventListener: () => {}, location: { reload: () => { reloads += 1; } } };
+  const context = { window, document, Date, setInterval: (fn, ms) => timers.push({ fn, ms }) };
+  vm.runInNewContext(script, context);
+  assert.equal(asOf.hidden, true, 'the line the script cannot keep current is hidden');
+  assert.deepEqual(timers.map(timer => timer.ms), [5000]);
+  const tick = data => {
+    timers[0].fn();
+    const tag = added.at(-1);
+    assert.match(tag.src, /^\.\.\/dashboard-data\.js\?t=\d+$/, 'the data file is read from the run directory');
+    window.MAISTER_DATA = data;
+    tag.onload();
+  };
+  const phase = (done, waves) => ({ phases: [{ id: 'planning' }, { id: 'implementation', progress: { groups_done: done, waves } }] });
+  tick(phase(3, [{ wave: 3, started: 'x' }, { wave: 4, started: null }]));
+  assert.equal(reloads, 0, 'the same progress keeps the page');
+  tick({ phases: [] });
+  assert.equal(reloads, 0, 'data with no progress keeps the page');
+  tick(phase(4, [{ wave: 3, started: 'x' }, { wave: 4, started: null }]));
+  assert.equal(reloads, 1, 'a group done since the draw reloads the page');
 });
 
 test('the page is named by its file name, else by its first heading before a colon, else by the file name', () => {

@@ -3,8 +3,10 @@
  * whose <body> carries data-fam-name, which a drawn document page does. A page is complete with no
  * script: this only adds the dark side when the system is set to dark, marks the contents entry of
  * the section being read and shows that entry's third-level headings alone, rewrites each <time>
- * to the reader's local time and opens every fold for printing. It reads no file, keeps nothing and
- * makes no network call.
+ * to the reader's local time and opens every fold for printing. On the implementation plan's page it
+ * also hides the "Progress as recorded" line and reloads the page once the run's progress has moved,
+ * reading the run's data by a script element, the way the dashboard reads it. It fetches nothing,
+ * keeps nothing and makes no network call.
  */
 var MAISTER_FAMILY = (function () {
   'use strict';
@@ -76,15 +78,70 @@ var MAISTER_FAMILY = (function () {
     });
   }
 
+  /**
+   * The progress a plan's page is drawn with, from the run's data: the implementation phase's count
+   * of groups done and the last wave started, as "<done>:<wave>"; null when no phase carries one.
+   */
+  function progressOf(data) {
+    var phases = data && data.phases;
+    if (!phases || !phases.length) return null;
+    for (var i = 0; i < phases.length; i++) {
+      var p = phases[i] && phases[i].progress;
+      if (!p || typeof p.groups_done !== 'number') continue;
+      var last = 0;
+      var waves = p.waves || [];
+      for (var j = 0; j < waves.length; j++) {
+        if (waves[j] && waves[j].started !== null && waves[j].wave > last) last = waves[j].wave;
+      }
+      return p.groups_done + ':' + last;
+    }
+    return null;
+  }
+
+  /** The run's data read once, by a script element for <root>/dashboard-data.js; `done` gets it, or null. */
+  function readData(doc, root, done) {
+    var tag = doc.createElement('script');
+    tag.src = root + '/dashboard-data.js?t=' + Date.now();
+    tag.onload = function () {
+      tag.remove();
+      done(window.MAISTER_DATA || null);
+    };
+    tag.onerror = function () {
+      tag.remove();
+      done(null);
+    };
+    doc.body.appendChild(tag);
+  }
+
+  /**
+   * On the plan's page: the "Progress as recorded" line hidden, the run's data read every five
+   * seconds, and the page reloaded when the progress there no longer matches the page's own, since
+   * the engine has by then drawn the page again.
+   */
+  function followProgress(doc) {
+    var drawn = doc.body.getAttribute('data-fam-progress');
+    if (drawn === null) return;
+    var lines = doc.querySelectorAll('.pl-asof');
+    for (var i = 0; i < lines.length; i++) lines[i].hidden = true;
+    var root = doc.body.getAttribute('data-fam-root') || '.';
+    setInterval(function () {
+      readData(doc, root, function (data) {
+        var now = progressOf(data);
+        if (now !== null && now !== drawn) window.location.reload();
+      });
+    }, 5000);
+  }
+
   function start() {
     var doc = document;
     setSide(doc.body);
     localTimes(doc);
     markContents(doc);
     foldsForPrint(doc);
+    followProgress(doc);
   }
 
   if (typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-fam-name')) start();
 
-  return { start: start };
+  return { start: start, progressOf: progressOf };
 })();

@@ -97,9 +97,11 @@ export function utcText(stamp) {
  * title, the line, the summary card and the foot, replaces the tiles and puts
  * its views where the sections would be: `template.clause(run)` is the words
  * its line gains, and `template.compose(context)` returns `{head, tiles,
- * views, consumed, rows}` — parts before the summary card, the tiles in place
- * of the common ones, the views after them, the sections it drew itself and
- * the contents' rows in page order. Every other section follows as written.
+ * views, consumed, rows, facts}` — parts before the summary card, the tiles in
+ * place of the common ones, the views after them, the sections it drew itself,
+ * the contents' rows in page order and, optionally, more `[key, value]` facts
+ * for the body and `preamble: false` when it drew the blocks before the first
+ * section itself. Every other section follows as written.
  */
 export function drawPage({ file, markdown, run = null, template = null }) {
   const { css, js } = familyAssets();
@@ -136,7 +138,7 @@ export function drawPage({ file, markdown, run = null, template = null }) {
   const tiles = composed ? composed.tiles : tilesOf({ sections: others.length, decisions: itemsUnder(summary, 'Key Decisions'), risks: itemsUnder(summary, 'Open Questions / Risks') });
   if (tiles) parts.push(tiles);
   if (composed) parts.push(...composed.views);
-  if (preamble.length) parts.push(blocksHtml(preamble, options));
+  if (preamble.length && !(composed && composed.preamble === false)) parts.push(blocksHtml(preamble, options));
   for (const section of shown) parts.push(blocksHtml([section.heading, ...section.blocks], options));
 
   const foot = `<footer class="fs-foot t-meta">Source: <span class="fam-link" data-kind="source" data-href="${escapeHtml(base)}"><code>${escapeHtml(base)}</code></span></footer>`;
@@ -152,7 +154,7 @@ export function drawPage({ file, markdown, run = null, template = null }) {
     `<title>${escapeHtml(titleBlock ? plainText(titleBlock.text) : base)}</title>`,
     `<style>\n${css.replace(/<\/style/gi, '<\\/style')}</style>`,
     '</head>',
-    `<body class="fam"${bodyFacts(name, run)}>`,
+    `<body class="fam"${bodyFacts(name, run, composed && Array.isArray(composed.facts) ? composed.facts : [])}>`,
     body,
     `<script>\n${js.replace(/<\/script/gi, '<\\/script')}</script>`,
     '</body>',
@@ -161,14 +163,15 @@ export function drawPage({ file, markdown, run = null, template = null }) {
   ].join('\n');
 }
 
-/** The body's facts: the page's name, and inside a run its title, its address and the way to the run directory. */
-function bodyFacts(name, run) {
+/** The body's facts: the page's name, inside a run its title, its address and the way to the run directory, then a template's own. */
+function bodyFacts(name, run, more = []) {
   const facts = [['data-fam-name', name]];
   if (run) {
     facts.push(['data-fam-title', run.title ?? '']);
     if (run.page) facts.push(['data-fam-page', run.page]);
     facts.push(['data-fam-root', run.root ?? '.']);
   }
+  facts.push(...more);
   return facts.map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join('');
 }
 

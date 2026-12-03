@@ -122,10 +122,10 @@ Common patterns:
 
 ```markdown
 ### Task Group N: [Layer Name]
-**Dependencies:** [group numbers or "None"]
-**Files to Modify:** [comma-separated paths from repo root, or "None" for review-only groups]
+**Dependencies:** [group ids separated by commas, or "None"]
+**Files to Modify:** [paths from repo root separated by commas, or "None" for review-only groups]
 **Tier:** [light|standard|deep] — [reason, one clause]
-**Serves:** [the spec's Core Requirement ids this group delivers, or "None" for review-only groups]
+**Serves:** [the spec's Core Requirement ids this group delivers, separated by commas, or "None" for review-only groups]
 **Visual References:** [REQUIRED when `design-context/INDEX.md` exists AND group touches UI; OMIT entire section otherwise]
 - mockup: analysis/design-context/mockups/[file]
   element: [screen-id or component-id from INDEX.md, e.g. screen:login]
@@ -150,6 +150,10 @@ Common patterns:
 - [Specific completion markers]
 - (when Visual References present) Implementation matches each `acceptance` criterion declared above
 ```
+
+#### The fixed shape
+
+The plan's page and the executor read these lines as written, so every group, the last included, keeps them in this form: `**Dependencies:**` as group ids of this plan separated by commas, or "None" — never "All previous groups" or a phrase; `**Files to Modify:**` as paths separated by commas, or "None"; `**Tier:**` opening with light, standard or deep; `**Serves:**` as requirement ids separated by commas, or "None"; `**Acceptance Criteria:**` on a line of its own followed by a list. Keep the heading `### Task Group <id>: <title>` and at least one checkbox step per group.
 
 #### Visual References Field (Conditional)
 
@@ -186,9 +190,10 @@ The reason is one clause naming what put the group on its tier ("copies the exis
 
 ```markdown
 ### Task Group N: Test Review & Gap Analysis
-**Dependencies:** All previous groups
+**Dependencies:** [the id of every earlier group, separated by commas, e.g. 1, 2, 3]
 **Files to Modify:** [test directories or files this group will append to, e.g. `tests/**/*.test.ts`]
 **Tier:** [light|standard|deep] — [reason, one clause]
+**Serves:** None
 
 - [ ] N.0 Review and fill critical gaps
   - [ ] N.1 Review tests from previous groups (6-24 existing tests)
@@ -251,6 +256,12 @@ Expected Tests: [calculation]
 - Mark Progress: Check off steps as completed
 - Reuse First: Prioritize existing components from spec
 ```
+
+---
+
+### Phase 4.4: Shape check
+
+Once `implementation-plan.md` is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task_path>/implementation/implementation-plan.md`. It prints one `shape-departure:` line for each place a group departs from the fixed shape above, whether or not the run draws the page, and never changes the document. Correct what the lines name, once, then run it again. A line that remains goes into `warnings`. A `no-page:` line is not a failure: the run draws no page for the document.
 
 ---
 
@@ -337,7 +348,7 @@ Before completing, verify:
 - All groups start with tests (X.1)
 - All groups end with test verification (X.n)
 - Test limits specified (2-8 per group)
-- Dependencies marked correctly
+- Dependencies marked correctly, as group ids or "None" (the last group too)
 - Files to Modify declared for every group (use `"None"` only for pure-review groups)
 - Tier declared for every group, with its reason
 - Reusable components referenced

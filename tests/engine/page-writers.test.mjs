@@ -32,7 +32,7 @@ const WRITES_A_PAGE = [
 const WRITERS = [
   ['agents/html-companion-writer.md', true],
   ['agents/specification-creator.md', true],
-  ['agents/implementation-planner.md', false],
+  ['agents/implementation-planner.md', true],
   ['agents/solution-brainstormer.md', false],
   ['agents/solution-designer.md', false],
   ['agents/research-synthesizer.md', false],
@@ -151,4 +151,15 @@ test('research draws the run\'s pages directly before the explainer writer at th
   assert.doesNotMatch(section('solution-convergence'), /draw-pages/);
   const brief = read('skills/workflow-engine/workflows/product-design.md');
   assert.ok(brief.indexOf('draw-pages --state=') < brief.indexOf('**Write the product explainer**'), 'the brief\'s pages are drawn before its explainer');
+});
+
+test('the planner writes the fixed shape, the last group\'s dependencies as ids, runs draw-pages on the plan, corrects once and carries what remains as a warning', () => {
+  const planner = read('agents/implementation-planner.md');
+  assert.ok(planner.includes('`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task_path>/implementation/implementation-plan.md`'));
+  assert.match(planner, /Correct what the lines name, once, then run it again\. A line that remains goes into `warnings`/);
+  assert.match(planner, /every group, the last included/);
+  assert.doesNotMatch(planner, /\*\*Dependencies:\*\* All previous groups/, 'the test review waits for the ids of every earlier group');
+  assert.match(planner, /\*\*Dependencies:\*\* \[the id of every earlier group, separated by commas/);
+  for (const label of ['Dependencies', 'Files to Modify', 'Tier', 'Serves']) assert.match(planner, new RegExp(`\\*\\*${label}:\\*\\*`), label);
+  assert.match(planner, /`\*\*Acceptance Criteria:\*\*` on a line of its own followed by a list/);
 });

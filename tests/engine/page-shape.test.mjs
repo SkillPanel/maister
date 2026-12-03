@@ -8,9 +8,9 @@ import { SHAPE_KINDS, shapeOf } from '../../plugins/maister/skills/workflow-engi
 import { readMarkdown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/markdown.mjs';
 
 // The shape check reports how a document departs from its kind's fixed shape.
-// It is pure and never changes a document. Only the specification and the
-// feature specification have rules so far; every other kind departs from
-// nothing.
+// It is pure and never changes a document. The specification, the feature
+// specification, the design decisions and the implementation plan have rules;
+// every other kind departs from nothing, and so does a plan with no group.
 
 const SPECS = path.join(FIXTURES, 'pages/specification');
 const read = name => fs.readFileSync(path.join(SPECS, name), 'utf8');
@@ -120,4 +120,32 @@ test('the design decisions have one rule: a second-level heading named "The chos
   assert.deepEqual(fs.readFileSync(file), bytes, 'the document is unchanged');
   const ok = verb(['draw-pages', `--file=${path.join(root, 'docs/ok/design-decisions.md')}`]);
   assert.doesNotMatch(ok.stdout, /^shape-departure: /m);
+});
+
+test('each rule of the implementation plan prints "Task Group <id>" and the words after "expected"; a plan in the fixed shape departs from nothing', t => {
+  const plan = name => fs.readFileSync(path.join(FIXTURES, 'pages/plan', name), 'utf8');
+  const DEPS = '"Dependencies" as group ids separated by commas, or "None"';
+  const FILES = '"Files to Modify" as paths separated by commas, or "None"';
+  const TIER = '"Tier" to open with light, standard or deep';
+  const SERVES = '"Serves" as requirement ids separated by commas, or "None"';
+  const CRITERIA = '"Acceptance Criteria" followed by a list';
+  assert.deepEqual(shapeOf('implementation-plan', readMarkdown(plan('implementation-plan.md'))), []);
+  const blocks = readMarkdown(plan('plan-departing.md'));
+  const before = JSON.stringify(blocks);
+  const departures = shapeOf('implementation-plan', blocks);
+  assert.equal(JSON.stringify(blocks), before, 'the blocks are unchanged');
+  assert.deepEqual(departures, [
+    ...[DEPS, FILES, TIER, SERVES, CRITERIA].map(expected => ({ heading: 'Task Group 2', expected })),
+    ...[DEPS, FILES, TIER, SERVES, CRITERIA].map(expected => ({ heading: 'Task Group 3', expected })),
+  ]);
+  assert.deepEqual(shapeOf('implementation-plan', readMarkdown(plan('plan-all-previous.md'))), [{ heading: 'Task Group 3', expected: DEPS }], 'the last group writes ids where it wrote "All previous groups"');
+
+  const root = scratchTree(t, { '.maister/.keep': '', 'docs/implementation-plan.md': plan('plan-departing.md') });
+  const file = path.join(root, 'docs/implementation-plan.md');
+  const bytes = fs.readFileSync(file);
+  const result = verb(['draw-pages', `--file=${file}`]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(result.stdout.split('\n').includes(lineOf(file, { heading: 'Task Group 3', expected: TIER })));
+  assert.equal(result.stdout.split('\n').filter(line => line.startsWith('shape-departure: ')).length, 10);
+  assert.deepEqual(fs.readFileSync(file), bytes, 'the document is unchanged');
 });
