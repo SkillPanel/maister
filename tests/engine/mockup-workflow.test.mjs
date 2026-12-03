@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, ROOT, freeze, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, ROOT, freeze, maskRoot, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
 
 // The mockup-studio built-in: one node, no gate. Every case goes through engine
 // verbs (validate, freeze, node-brief, a completing write, run-complete); no
@@ -75,8 +75,9 @@ test('freeze: a context input is recorded as given and the turn brief prints it;
   assert.equal(bareBrief.code, 0, bareBrief.stderr);
   assert.ok(bareBrief.stdout.includes('- context: null'), bareBrief.stdout);
   // The folder is the one difference between the two briefs: every other line is the same,
-  // once each run's own scratch project is read as one name.
-  const lines = (text, from) => text.replaceAll(from.root, '<project>').split('\n').filter(line => !line.startsWith('- context: '));
+  // once each run's own scratch project is read as one name, in every spelling: the Dashboard
+  // line names it as a file URL, which on Windows is not the path's own spelling.
+  const lines = (text, from) => maskRoot(text, from.root, '<project>').split('\n').filter(line => !line.startsWith('- context: '));
   assert.deepEqual(lines(bareBrief.stdout, bare), lines(brief.stdout, run));
 });
 
