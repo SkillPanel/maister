@@ -151,7 +151,7 @@ button { font: inherit; color: inherit; }
 .card:hover { border-color: var(--faint); }
 .card .pic { position: relative; height: 96px; display: flex; align-items: center; justify-content: center; background: var(--stage); border-bottom: 1px solid var(--border); overflow: hidden; }
 .card .pic-none { color: var(--faint); font-size: 11.5px; }
-.card .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; }
+.card .pic img { position: absolute; left: 8px; top: 8px; width: calc(100% - 16px); height: calc(100% - 8px); object-fit: cover; object-position: top; border: 1px solid var(--border); border-bottom: 0; border-radius: 3px 3px 0 0; box-shadow: var(--shadow-raised); opacity: 0; }
 .card .pic.ready img { opacity: 1; }
 .card .pic.ready .pic-none { visibility: hidden; }
 .card .t { display: flex; align-items: center; gap: 6px; padding: 7px 10px 0; font-weight: 600; font-size: 13px; }
