@@ -187,7 +187,8 @@ button { font: inherit; color: inherit; }
 .pane-h .pane-t { border: 0; padding: 0; background: none; font-weight: 600; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
 .pane-h .pane-t:hover { color: var(--accent); }
 .pane-h .dot { margin-left: 0; }
-.pane-h .w { color: var(--dim); font-weight: 400; font-size: 11.5px; margin-left: auto; }
+.pane-h .w { color: var(--dim); font-weight: 400; font-size: 11.5px; }
+.pane-h .w + .btn { margin-left: auto; }
 .pane-h .btn.icon { padding: 0 6px; line-height: 18px; }
 .pane .frame { margin: 0; }
 .pane .lone-pane { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--dim); background: var(--surface); border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; padding: 12px; text-align: center; }
@@ -240,6 +241,7 @@ button { font: inherit; color: inherit; }
   .notice { order: 1; }
   .pane-h { padding: 4px 8px 0; }
   .pane-h .pane-t, .pane-h .w { display: none; }
+  .pane-h .w + .btn { margin-left: 0; }
   .pane-h:not(:has(.btn)) { display: none; }
   .side { order: 2; width: auto; flex: 1; min-height: 0; border-right: 0; }
   .view { order: 3; }
@@ -1026,7 +1028,7 @@ function drawCompare(view) {
   layoutFrame();
 }
 
-/** One pane: its heading opens the option alone; an option of several screens steps with previous and next. */
+/** One pane: its heading opens the option alone and names the size; an option of several screens steps with previous and next. */
 function paneHtml({ option, pane }) {
   const title = (screensOf(state.entry).find(screen => screen.slug === pane.slug) || {}).title || option.title;
   const steps = pane.count > 1
@@ -1040,7 +1042,7 @@ function paneHtml({ option, pane }) {
   const width = pane.address ? pane.address.width : (state.compare.phone ? WIDTHS.phone : WIDTHS.desktop);
   return '<div class="pane" data-width="' + width + '"><div class="pane-h">'
     + '<button type="button" class="pane-t" data-act="open-option" data-slug="' + esc(pane.slug) + '">' + esc(option.title) + '</button>'
-    + (option.changed ? DOT : '') + steps + '<span class="w"></span></div>' + body + '</div>';
+    + (option.changed ? DOT : '') + '<span class="w"></span>' + steps + '</div>' + body + '</div>';
 }
 
 /** The notes panel, closed by default: about the screen in view, or in Compare each option's notes line. */
