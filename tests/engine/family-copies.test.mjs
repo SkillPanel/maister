@@ -8,7 +8,8 @@ import { ROOT } from '../helpers.mjs';
 // `family.css` and `family.js` are the one source of the family's look and
 // script. The dashboard carries copies of them, which this test holds equal to
 // the source, compared with line ends normalised; an edit of one copy alone
-// fails here and never ships. The mockup viewer's two copies join with its bar.
+// fails here and never ships. The mockup viewer carries two copies of its own:
+// the bar's styles and the whole script.
 
 const ASSETS = path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/assets');
 const SHELL = path.join(ROOT, 'plugins/maister/skills/mockup-studio/assets/shell.html');
@@ -38,6 +39,19 @@ test('the dashboard\'s script holds family.js whole, between its two marker line
   const script = read(path.join(ASSETS, 'dashboard.js'));
   assert.equal(span(script, '// family:bar', '// /family:bar', 'dashboard.js'), whole(js));
   assert.ok(script.startsWith('// family:bar\n'), 'the family\'s script comes first');
+});
+
+test('the mockup viewer\'s style element holds the bar part of family.css, between its marker lines', () => {
+  const shell = read(SHELL);
+  const style = shell.slice(shell.indexOf('<style>'), shell.indexOf('</style>'));
+  const wanted = span(css, '/* family:bar */', '/* /family:bar */', 'family.css');
+  assert.equal(span(style, '/* family:bar */', '/* /family:bar */', 'shell.html style'), wanted);
+});
+
+test('the mockup viewer\'s script holds family.js whole, between its marker lines, and never starts it', () => {
+  const shell = read(SHELL);
+  assert.equal(span(shell, '// family:bar', '// /family:bar', 'shell.html'), whole(js));
+  assert.doesNotMatch(shell, /<body[^>]*data-fam-name/, 'the shell never carries the attribute that starts the script');
 });
 
 test('family.css holds its bar part once, first, and every class it names there is the root class, its dark side, or starts fam-', () => {

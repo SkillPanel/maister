@@ -222,9 +222,10 @@ test('the start view: its summary with singulars, its bands and cards; the next 
   assert.equal(pageTitle('v003'), 'Mockups v003');
 });
 
-test('the page loads nothing but its data file, names no storage, no other product and no font to load', () => {
+test('the page reads its data file and, with a run, the run\'s data file, names no storage, no other product and no font to load', () => {
   const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map(match => match[1].trim());
   assert.deepEqual(scripts.filter(attrs => /\bsrc\s*=/.test(attrs)), ['src="viewer-data.js"'], 'one script element loads the data file');
+  assert.match(html, /el\.src = run\.data;/, 'the run\'s data file is read by one script element the page adds, only when the data names a run');
   const forbidden = [
     ['a link element', /<link\b/i],
     ['an object', /<object\b/i],
@@ -272,7 +273,9 @@ test('the token set: every token with its light value at the root and its dark v
     assert.ok(light.includes(`${token}: ${lightValue};`), `${token} light`);
     assert.ok(dark.includes(`${token}: ${darkValue};`), `${token} dark`);
   }
-  for (const short of ['--s2', '--hover', '--soft', '--shadow', '--pop']) assert.doesNotMatch(html, new RegExp(`${short}[:)]`), `no short name ${short}`);
+  // The family's bar part is a copy with its own token names, under its own root class; the viewer's rules never use them.
+  const own = html.replace(/\/\* family:bar \*\/[\s\S]*?\/\* \/family:bar \*\//, '');
+  for (const short of ['--s2', '--hover', '--soft', '--shadow', '--pop']) assert.doesNotMatch(own, new RegExp(`${short}[:)]`), `no short name ${short}`);
   // The switch sets one attribute on the root; the system's setting decides until it is used.
   assert.match(html, /prefers-color-scheme: dark/);
   assert.match(html, /prefers-reduced-motion: reduce/);
