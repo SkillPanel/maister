@@ -115,7 +115,7 @@ files say where the waves stand.
 
 | Artifact | Condition |
 |----------|-----------|
-| `implementation/implementation-plan.md` | Its checkboxes ticked by `group-done`, its HTML companion synced |
+| `implementation/implementation-plan.md` | Its checkboxes ticked by `group-done`; the engine draws its page again at each wave start and group return |
 | `implementation/work-log.md` | Always: the opening entry, each wave start and group return, reverts, the closing entry |
 | `implementation/test-suite-results.md` | The full suite, at the end |
 | `implementation/runner-result.json`, `decision-wave-<K>.json`, `decisions-<N>.json` | When the runner runs the waves: its last result, each decision's questions, and each decision's answers |

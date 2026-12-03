@@ -179,8 +179,8 @@ Without waiting for its siblings:
   --groups=<id> --entry-file=<that file>`
   **after the write returns**.
   Members back together are
-  recorded together: one call with `--groups=<id>,<id>` and one `## Group <id>` part each. A
-  `warning: plan-sync-missed` is already in the work log; add nothing. The verb also reads each
+  recorded together: one call with `--groups=<id>,<id>` and one `## Group <id>` part each. The
+  verb also reads each
   group's report at its recorded output for the table of the standards it applied and records
   them in the run's state, so you copy no list anywhere: a `warning:` line about that table
   (`standards-…`, `standard-…`) is the record's own note, never a reason to send the group back

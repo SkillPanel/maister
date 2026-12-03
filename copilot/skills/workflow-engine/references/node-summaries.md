@@ -15,12 +15,12 @@ node_summaries:
   <node>:
     headline: null       # one sentence (≤ 220 chars) for the stretch a gate closes; on the node the gate needs; a gate shows it as Done
     summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
-    decisions: []        # [{decision, by, rationale?, question_id?}] — by: run | audit | default | operator; a by: run item always carries its rationale
-    fixes_applied: []    # [{finding, change}] — what the phase fixed without asking
+    decisions: []        # [{decision, by, rationale?, question_id?, chosen?}] — by: run | audit | default | operator; a by: run item always carries its rationale; chosen: the ids of the options an answer chose
+    fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
     risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    artifacts: []        # [{path, label, html}] — paths relative to task root; html is the optional companion
-                         #   page (references/writing-state.md § A missing or stale companion), null when absent
+    artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
+                         #   draws (references/writing-state.md § A missing page), null when absent
 ```
 
 `decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`.
@@ -32,7 +32,7 @@ Empty lists are fine when a step produced none.
 for what a spec audit or the verification reviews settled, `default` for a question a driven run
 did not ask (`references/in-node-questions.md` § *When nobody can be asked*), and `operator` for
 a person's answer — recorded with the question it answered, never credited to anyone else; the
-writer stamps who answered (`answered_by`, `via`). A phase's `decisions` hold only what that
+writer stamps who answered (`answered_by`, `via`). A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
 recorded stays there, never restated, but for the one a later step settles (§ *What a risk is*).
@@ -53,6 +53,10 @@ step that asks. Three things are never one:
 spec-audit fix, a trim to a guide — goes in `fixes_applied`, each as `{finding, change}`: what
 was wrong and what changed, a few words each. It never also goes in `decisions`: the run settled
 nothing by it, and the gate lists it under "Fixed by the run", apart from what was decided.
+A spec-audit fix that changed a requirement of the specification also carries `requirement`: its
+id, or a list of ids, each spelled as the requirements table's Id cell spells it. The specification's
+page marks those requirements "changed by the audit" once the audit's step has completed; a fix that
+changed none leaves the key out.
 
 ## What a risk is
 
@@ -144,7 +148,10 @@ is not a row. One row per rule; the Rule cell is empty when the file was followe
 plan marks done, in the plan's order, `{group, wave, standards_applied}`. `group-done` reads each
 accepted group's report, and its state write records the item; a group that returns again
 replaces its item, and one whose checkboxes were cleared leaves the list at the next
-`wave-start` or `group-done`.
+`wave-start` or `group-done`. A planning step sends how many task groups its plan holds as
+`task_group_count`. A state written before that name existed may hold the number under the
+planning step's `task_groups`: a number there is that older count and never this record, so a
+reader takes a list as the record and a number as the count.
 
 **Any other step that changes code** may send `standards_from` with its closing write: the file
 of the run, from the task directory, that holds its table — its report or its work log. The

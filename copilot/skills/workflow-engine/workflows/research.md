@@ -116,8 +116,8 @@ prefix under `analysis/findings/`, plus the `run-context` output.
 Delegate to the `maister:research-synthesizer` agent. Context for the
 synthesizer: the findings directory path, the question, the research type, the
 methodology and `project_doc_paths`, plus the `run-context` output. Read its
-`companion` from its structured result, never its prose; its overall confidence
-is `confidence_level`.
+structured result, never its prose; its overall confidence is
+`confidence_level`.
 
 **Record `conclusions` with it**: the executive summary's opening sentence
 reduced to a handle, flow-safe — no newline, carriage return, tab or quote. A
@@ -132,7 +132,10 @@ page. When it reads `off` — HTML output is off, or the project's config turns
 the explainer off — the writer is not dispatched and the page is recorded
 absent, as the Writes part below says.
 
-Delegate to the `maister:explainer-writer` agent through the Task tool, on the
+First draw the run's pages,
+`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --state=<task path>/orchestrator-state.yml`,
+so the report's page exists and the suite the writer is given lists it. Then
+delegate to the `maister:explainer-writer` agent through the Task tool, on the
 model and effort the brief's `explainer writer:` line prints. Context for the
 explainer writer: `page_path`, the
 absolute path of `outputs/research-explainer.html`; `sources`, the absolute
@@ -446,8 +449,11 @@ decisions and the Part A constraints answer — to a file in the directory
 `scratch-dir --for=decisions` makes, as convergence does: the decisions file,
 left where it is and never registered.
 
-Delegate to the `maister:explainer-writer` agent through the Task tool, with the
-model and effort
+First draw the run's pages,
+`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --state=<task path>/orchestrator-state.yml`,
+so the design's and the decision log's pages exist and the suite the writer is
+given lists them. Then delegate to the `maister:explainer-writer` agent through
+the Task tool, with the model and effort
 `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:explainer-writer --host=copilot --state=<task path>/orchestrator-state.yml --node=high-level-design`
 prints. Context for the explainer writer: `page_path`, the absolute path of
 `outputs/research-explainer.html`; `sources`, the absolute paths of the report,

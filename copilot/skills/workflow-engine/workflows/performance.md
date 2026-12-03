@@ -265,8 +265,8 @@ returns. A summary whose `stopped` is set is a stop: record it as one.
 
 **After the skill returns**, run the engine's `sync-plan` verb once,
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs sync-plan --plan=<task path>/implementation/implementation-plan.md`:
-idempotent, and a no-op without a companion, it catches a wave whose sync was
-missed. Then record what landed:
+idempotent, it draws the plan's page again from the plan, so the page shows
+every group's checkboxes as they stand. Then record what landed:
 the groups completed, the files changed and the incremental test results.
 
 **Summary.** The `headline` — the optimizations applied and the test result;
@@ -298,8 +298,8 @@ again after any fix, in `summary`.
 
 ## `verification`
 
-**Does.** Pass no style guide path: as a skill the verifier resolves the guide
-itself and gates its own companion on the HTML output option.
+**Does.** Pass no style guide path: the verification report's page is drawn by
+the engine from its markdown.
 
 **Show the issue breakdown** the verifier returns: the verdict, the counts by
 severity, and the report's path from the project root
@@ -350,7 +350,7 @@ round. With a critical issue open it carries `triage: {version: 1, class: approv
 
 **Without question sets** (`verification-go-on`): nothing is asked. When nobody answers the stopping question — the attempt's rounds are spent, nobody can be asked, or its answer was recorded by default or by the run without the policy classing it — and a warning or critical issue is still open, the loop ends undecided: nothing is accepted on anybody's behalf, each open issue stays an `open` risk, the go-on choice is recorded as not taken, the summary recommends no way on (`recommends: {option: null, reason}`), and a critical issue left is a `stop` risk; with nothing above info open, it takes "Continue as is".
 
-**Writes.** The canonical report and its companion must carry the *final*
+**Writes.** The canonical report must carry the *final*
 post-fix verdict before this node completes. Recompile a report still showing
 the pre-fix state rather than leaving a side file to carry the truth.
 

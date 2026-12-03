@@ -306,9 +306,9 @@ The turn's version is the sketch version, `v001` on a fresh folder.
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.
 
-**Summary.** The `headline` names the version and the gallery path, or the ASCII
-document ("v001 of the sketches, one page per option; open
-analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
+**Summary.** The `headline` names the version and what it holds, then the page to
+open, the gallery or the ASCII document ("v001 of the sketches, one page per option;
+open analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
 returned is an `open` risk. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
@@ -437,6 +437,8 @@ named by its version page, `analysis/mockups/versions/<version>/<slug>.html`, or
 version from `design_resources` or `midway_options`: the final screens remove every
 flat sketch page, since no final screen keeps a sketch's slug.
 
+The chosen direction is written under a second-level heading named "The chosen direction", and its picture, when you draw one, is a fenced block there; the engine draws the page's ledger and one record per area from the areas file and the run's record, so the document holds no table of the areas. Where you write a decision item yourself, as a terminal run does, add `chosen`, a list of the chosen options' ids (one id for a single choice), beside `answer`, and leave it out when the answer is the person's own words; a folded answer carries it already. Once the document is written, run `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/design-decisions.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
+
 **Summary.** With a choice made: a `headline` naming the direction, the
 direction across the areas in `summary`, and the trade-offs it accepts in
 `risks`, each `tag: tradeoff`. Without question sets: the items above, and a
@@ -448,6 +450,9 @@ beside `summary` and never on the node's entry under `nodes`: `selected_approach
 `trade_offs_accepted` and `decision_areas` — each element `area`,
 `alternatives_count`, `recommended` and `chosen_approach`. Every area is in
 `decision_areas`; a dropped area is a defect to resolve before completing.
+Where `summary` speaks of the sketches it names them by the options they draw, as
+engine `references/node-summaries.md` § *In the reader's words* has every thing
+named; the page to open is in `artifacts`.
 
 A midway draw is a turn like any other, and this step is the one that closes after it.
 When the turn published an HTML version, the step closes only after the turn's
@@ -511,8 +516,19 @@ Write `analysis/feature-spec.md` at design level, per screen or step: what it
 shows; its states and their words; who may act; each data rule in one line; the
 stories it serves, by id; and what it keeps or changes of what exists.
 
+It is written in a fixed form, because the engine draws its page from the markdown:
+the `TL;DR`, `Key Decisions` and `Open Questions / Risks` headings as in any document;
+a second-level `Goal` with a paragraph; the user stories under a second-level `User
+stories`, each as a third-level `user-story-<id> (confirmed)` or `user-story-<id>
+(drafted, not confirmed)` with a list holding an item labelled **Action** in bold; one
+numbered second-level section per screen or step, as `1. <title>`, opening with a
+paragraph labelled **Serves** in bold that lists story ids separated by commas, or
+`all`; and a second-level `Out of scope` holding a list.
+
 The user stories from `analysis/problem-statement.md` open it, each by its id and
 whole. A story the direction changes is restated as changed, and is an `open` risk.
+
+Once it is written, run `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/feature-spec.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
 
 Entities with fields and types, endpoints and their shapes, migrations and component
 names are always out of its scope: the development workflow's specification creator
@@ -637,8 +653,9 @@ adopted once `direction-approval` continued.
    out with why. Each point missing is an `open` risk naming it, with the `change` that
    would carry it. A scope that drops one, or states no exclusion after a run that
    agreed some, is not ready to approve.
-5. **Write the HTML page `outputs/product-brief.html` before this node completes**,
-   through the companion writer when `html_output` is on; `brief-approval` reviews it.
+5. **Draw the run's pages**, `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --state=<task path>/orchestrator-state.yml`,
+   once the brief is written and before the explainer writer is dispatched, so the brief's
+   page exists and the suite the writer is given lists it; `brief-approval` reviews it.
 6. **Write the product explainer**, `outputs/product-explainer.html`, the page that
    goes to stakeholders, as the `writes an explainer` row says, when the brief's
    `explainer:` line names it: one page answering "What are we building, what did
@@ -669,8 +686,8 @@ their own entries, so an earlier step's risk is not restated here, in its words 
 others, and one this step settles is retagged `resolved` on that step's own entry. The
 node entry adds `brief_layers`.
 
-**Re-run.** Apply the note, check the scope again and rewrite the page and the
-explainer.
+**Re-run.** Apply the note, check the scope again, draw the run's pages again and
+rewrite the explainer.
 
 **Budget.** Re-assemble the brief and the scope from the documents on disk.
 

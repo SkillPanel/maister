@@ -14,7 +14,9 @@
  *   locate         optional --name, with it --overlay…, --profile   JSON on stdout
  *                  (one workflow found by the name it is run by, with the
  *                  --definition and --overlay values the three verbs above
- *                  take; without --name, the project's own workflows)
+ *                  take; without --name, the project's own workflows; with
+ *                  --state instead, the definition, overlays and profile
+ *                  that run recorded and the kind of each of its gates)
  *   write-state    --state, --patch-file (or the patch as JSON on stdin),
  *                  --host at the freeze (claude or copilot), optional
  *                  --no-open (the freeze opens the run's dashboard otherwise),
@@ -22,12 +24,10 @@
  *                                                             changed paths
  *                  (and, for a node's question set, a blank line and the
  *                  `ask:` line naming the ids still to ask, or `none`; then,
- *                  when a node it completed owes an HTML companion that is
- *                  not on disk, a blank line and one `companion-missing:
- *                  <node> <path>` line per file, followed on a write that
- *                  completes a node by one `companion-stale: <node> <path>`
- *                  line per companion of the run older than its markdown,
- *                  then the `rules:` line naming their recovery; last, on a
+ *                  when a node it completed owes a page the write's draw
+ *                  did not leave on disk, a blank line and one
+ *                  `companion-missing: <node> <path>` line per file, then
+ *                  the `rules:` line naming their recovery; last, on a
  *                  write that completed or skipped a node, a blank line and
  *                  `next: <id> (<title>) — run node-brief for it`, or
  *                  `next: none — …` when only the closing patch is left).
@@ -166,14 +166,22 @@
  *                  and no state
  *   wave-start     --plan, --wave, --groups                   JSON on stdout
  *                  (the wave's start heading appended to the work log beside
- *                  the plan, then the run's displays re-projected)
+ *                  the plan, then the run's displays re-projected and its
+ *                  pages drawn again)
  *   group-done     --plan, --groups, --entry-file             JSON on stdout
  *                  (accepted groups recorded in one call: their checkboxes
- *                  marked, the companion synced, one work-log entry each under
- *                  the wave that started it, the displays re-projected)
+ *                  marked, the plan's page drawn again, one work-log entry
+ *                  each under the wave that started it, the displays
+ *                  re-projected and every page of the run drawn again)
  *   sync-plan      --plan                                     JSON on stdout
- *                  (the plan companion's progress markers set from the
- *                  markdown plan's checkboxes; a no-op without a companion)
+ *                  (the plan's page drawn again from the markdown plan; a
+ *                  no-op with HTML output off, or with no run around the
+ *                  plan and no page beside it)
+ *   draw-pages     --state, --file, or both                  one line per page
+ *                  (each declared document's page drawn from its markdown,
+ *                  written only when its text changed: page-drawn:,
+ *                  page-unchanged:, page-undrawn:, shape-departure:,
+ *                  pages-off: or no-page:) — writes only page files
  *   dispatch-model --agent (comma-separated), --host, optional --state,
  *                  --node (with --state) and --tier         one line per agent
  *                  naming the model and effort its call carries, or `omit`,
@@ -295,7 +303,7 @@ const VERBS = {
   // the verb lists every workflow the project itself can run by name. The
   // overlays and the profile a run would add take part only in whether the
   // named workflow is a chain, so they need the name.
-  locate: { module: 'locate.mjs', flags: ['name', 'overlay', 'profile'] },
+  locate: { module: 'locate.mjs', flags: ['name', 'overlay', 'profile', 'state'] },
   // The implementation phase's two bookkeeping moments, one call each. The
   // plan, as `sync-plan` takes it, because the executor also runs outside an
   // engine run; the work log and the state are found beside it. The entry file
@@ -407,9 +415,14 @@ const VERBS = {
   // so a document lands under the fixed name the steps after it read.
   import: { module: 'context-import.mjs', flags: ['state', 'to', 'from', 'as'] },
   // The plan, not the state file: the executor also runs outside an engine
-  // run, and the companion it keeps in step sits beside the plan either way.
-  // The run's `html_output` switch is looked up from there when a run exists.
+  // run, and the page it draws again sits beside the plan either way. The
+  // run's `html_output` switch is looked up from there when a run exists.
   'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },
+  // A run's document pages drawn from their markdown, or one document's page:
+  // `--state` names the run, `--file` the document, both the document in that
+  // run. Neither is the run's to derive from the other when a document is
+  // drawn by itself, with no run around it.
+  'draw-pages': { module: 'pages.mjs', flags: ['state', 'file'] },
   // The model and effort of an agent call, resolved once by the engine so a
   // fan-out copies the value. `--state` is optional: a skill run outside any
   // run reads the project's config.yml instead, with no workflow or node scope.
@@ -458,7 +471,7 @@ const USAGE = {
   validate: '[--definition=<definition file>] [--overlay=<overlay file>…] [--profile=<name>] [--short], at least one of --definition and --overlay',
   resolve: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--short]',
   diagram: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--out=<file>]',
-  locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>]]',
+  locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
   'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
   'write-state': '--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<claude or copilot>, at the freeze] [--no-open] [--next]',
@@ -478,6 +491,7 @@ const USAGE = {
   'subrun-handoff': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node> [--at=<the wake-up line\'s at= stamp>]',
   import: '--state=<orchestrator-state.yml> --to=<folder of the run> --from=<file or directory>… [--as=<file or folder name>, with one --from]',
   'sync-plan': '--plan=<implementation-plan.md>',
+  'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
   'dispatch-model': '--agent=<name>[,<name>…] --host=<claude or copilot> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]',
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] | --refresh]',
   'findings-merge': '(--state=<orchestrator-state.yml> | --task-path=<task directory>) [--cycle=<cycle number>]',
@@ -516,7 +530,7 @@ const RULES = {
   moveBaseRefused: ['references/verbs.md', 'Refusals'],
   completeRefused: ['references/writing-state.md', 'When `run-complete` refuses'],
   nodeBrief: ['references/node-conventions.md', 'Node conventions'],
-  companion: ['references/writing-state.md', 'A missing or stale companion'],
+  companion: ['references/writing-state.md', 'A missing page'],
 };
 
 /**
@@ -941,9 +955,11 @@ async function runLocate(flags) {
   if (!flags.name && ((flags.overlay || []).length || flags.profile)) {
     throw new UsageError('locate takes --overlay and --profile only with --name');
   }
+  // A run answers from what it recorded, so nothing else may be named beside it.
+  if (flags.state && flags.name) throw new UsageError('locate takes --state or --name, never both');
   const module = await loadModule(VERBS.locate.module);
   const find = entryOf(module, 'locate', VERBS.locate.module);
-  const result = find({ name: flags.name ?? null, overlays: flags.overlay || [], profile: flags.profile ?? null });
+  const result = find({ name: flags.name ?? null, overlays: flags.overlay || [], profile: flags.profile ?? null, state: flags.state ?? null });
   report(result);
   return result.ok ? EXIT.OK : EXIT.REJECTED;
 }
@@ -1173,18 +1189,15 @@ function reportWrite(result, input, rules) {
   if (result.ok && Array.isArray(result.asking)) {
     process.stdout.write(`\nask: ${result.asking.length ? result.asking.join(' ') : 'none'}\n`);
   }
-  // The HTML companions the nodes this write completed owe and did not write,
-  // then the run's companions older than their markdown, after one blank line,
-  // one per line, then the `rules:` line naming their recovery. On stdout and
-  // never stderr: the write landed, and each line asks for a file, not for a
-  // different write.
+  // The pages the nodes this write completed owe that its draw did not leave
+  // on disk, after one blank line, one per line, then the `rules:` line naming
+  // their recovery. On stdout and never stderr: the write landed, and each
+  // line asks for a page, not for a different write.
   const missing = result.ok && Array.isArray(result.companionMissing) ? result.companionMissing : [];
-  const stale = result.ok && Array.isArray(result.companionStale) ? result.companionStale : [];
-  if (missing.length || stale.length) {
+  if (missing.length) {
     process.stdout.write('\n');
     for (const { node, path: file } of missing) process.stdout.write(`companion-missing: ${node} ${file}\n`);
-    for (const { node, path: file } of stale) process.stdout.write(`companion-stale: ${node} ${file}\n`);
-    // The recovery, in the same paragraph: the lines name the pages, the section how to write them.
+    // The recovery, in the same paragraph: the lines name the pages, the section how to draw them.
     process.stdout.write(`rules: ${rulesOf('companion')}\n`);
   }
   // A warning is not a refusal and must not read like one: the refusal contract
@@ -1877,16 +1890,25 @@ async function publishPanel(state, panel) {
   } catch (err) {
     warn('display/next.json', err.message);
   }
+  // The dashboard's data names the checkpoint that waits, read from the panel
+  // just published; display only, so a failure is one line like the panel's.
+  try {
+    const module = await loadModule('state.mjs');
+    const reproject = entryOf(module, 'reprojectWaiting', 'state.mjs');
+    for (const warning of reproject({ state })) warn('dashboard-data.js', `${warning.code}: ${warning.message}`);
+  } catch (err) {
+    warn('dashboard-data.js', err.message);
+  }
 }
 
 /**
- * Set the plan companion's progress markers from the markdown plan.
+ * Draw the plan's page again from the markdown plan.
  *
  * Reported like `validate` — the whole JSON result on stdout — because what a
  * caller needs back is data, not a list of files: whether anything was
- * written, and which of the plan's groups the companion carries no marker for,
- * so a miss is logged rather than silent. A no-op (no companion, or HTML
- * companions switched off for the run) is a success that names its reason.
+ * written and which groups the plan marks done. A no-op (HTML output off for
+ * the run, or no run around the plan and no page beside it) is a success that
+ * names its reason.
  */
 async function runSyncPlan(flags) {
   if (!flags.plan) throw new UsageError('sync-plan needs --plan');
@@ -1897,6 +1919,26 @@ async function runSyncPlan(flags) {
   if (result.ok) return EXIT.OK;
   for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
   return EXIT.REJECTED;
+}
+
+/**
+ * `draw-pages` prints its lines on stdout, one per page and each page's shape
+ * departures after it, and each page it could not write as a `warning:` line
+ * on stderr; a refusal's code first on stderr at exit 1. Neither flag is a
+ * usage error: there is nothing to draw.
+ */
+async function runDrawPages(flags) {
+  if (flags.state === undefined && flags.file === undefined) throw new UsageError('draw-pages needs --state, --file, or both');
+  const module = await loadModule(VERBS['draw-pages'].module);
+  const draw = entryOf(module, 'drawPages', VERBS['draw-pages'].module);
+  const result = draw({ state: flags.state ?? null, file: flags.file ?? null });
+  if (!result.ok) {
+    for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
+    return EXIT.REJECTED;
+  }
+  for (const line of result.lines) process.stdout.write(`${line}\n`);
+  for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning}\n`);
+  return EXIT.OK;
 }
 
 /** The entry file's one name, beside the plan: `group-done --entry-file` reads it from nowhere else. */
@@ -1958,6 +2000,8 @@ function reportProgress(result) {
  * directory it does not resume — so the refusal's `message`, which is written
  * for the operator, is read from the same place as the frozen workflow's name.
  * A warning goes to stderr, opening with `warning:`, and stays out of the JSON.
+ * A run it accepts that has not ended has its pages drawn again, and the JSON
+ * carries `redrawn` when that wrote a file; a run that has ended is not written.
  *
  * With no `--state` it finds the runs waiting on a gate under the working
  * directory, the project root: exit 0 however many, and nothing is opened or
@@ -2346,6 +2390,7 @@ const RUNNERS = {
   'subrun-handoff': runSubrunHandoff,
   import: runImport,
   'sync-plan': runSyncPlan,
+  'draw-pages': runDrawPages,
   'dispatch-model': runDispatchModel,
   'review-brief': runReviewBrief,
   'findings-merge': runFindingsMerge,

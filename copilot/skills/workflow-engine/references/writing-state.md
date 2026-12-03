@@ -276,9 +276,13 @@ refused `state-freeze-chain-only`.
 `orchestrator.options.project`, which `review-brief` hands to the reviewers; a bad value is a
 `warning: project-profile: …` line and the field is left out, never a refusal.
 
-**It installs the dashboard viewer.** When `html_output` is not false and the run directory
-holds no `dashboard.html`, the freeze copies the plugin's viewer there and reports it among the
-changed paths. It never replaces a file already there, and a copy that fails is a warning.
+**It installs the dashboard viewer.** When `html_output` is not false, the freeze copies the
+plugin's viewer, the page `dashboard.html` and its script `dashboard.js`, into the run directory
+and reports each it copied among the changed paths. Each file is copied only when the run
+directory holds nothing of that name: it never replaces a file or a link already there, and a copy
+that fails is a `viewer-uncopied` warning for that file. A resume of a run that has not ended copies
+both again, over the files that are there, each only when its bytes differ, and the two together
+or not at all (*A missing page*).
 
 ## Recording an outcome — the detail
 
@@ -348,8 +352,9 @@ A node a stop option left unexecuted carries no summary, because it never ran.
 `node_summaries` entry is written for a node whose status is `completed`, the writer appends
 every artifact path the definition declares for that node which exists, as a file or as a
 directory, and which the entry does not already list. It also fills a missing `html` on each
-listed markdown file whose sibling `.html` companion exists, unless `html_output` is off; a
-directory gets none. For a `workflow:` node the paths are looked for under the child's task
+listed markdown file, unless `html_output` is off: the page the engine draws for a document the
+node owes one for, and for any other markdown its sibling `.html` when that exists; a directory
+gets none (§ *A missing page*). For a `workflow:` node the paths are looked for under the child's task
 directory, named by the node's recorded `values.task_path`, and registered as
 `../../<type>/<run>/<path>`, relative to the parent's run directory; one that recorded no
 `task_path` registers nothing. The writer adds only what is on disk and overwrites nothing the
@@ -584,7 +589,7 @@ An optional project-level config file at `.maister/config.yml` (sibling of `.mai
 
 ```yaml
 # Maister project configuration.
-html_output: true     # Generate the operator dashboard + HTML companion reports. false = markdown-only.
+html_output: true     # Generate the operator dashboard + the document pages. false = markdown-only.
 mockup_format: html   # UI mockups: html (pages and a gallery file) or ascii (ascii-mockup-generator), and nothing else; a turn reads it when no format is passed. A written scope is chosen per turn with `format: scope`, never here.
 subagents: {…}        # Optional: the model and effort per subagent, per host (below).
 project: {…}          # Optional: what the project is, for the reviewers (below).
@@ -593,7 +598,7 @@ workflows: {…}        # Optional: per workflow, its steps' HTML pages, its exp
 
 | Key | Default | Effect |
 |-----|---------|--------|
-| `html_output` | `true` | When `false`, workflows skip the dashboard AND the HTML companions (`references/grammar.md` § 3.2): no `dashboard.html`/`dashboard-data.js`, nothing opened in a browser, no `.html` companions. Markdown artifacts, their summary blocks (`orchestrator-patterns.md` § 7), and `orchestrator-state.yml` are produced regardless. |
+| `html_output` | `true` | When `false`, workflows skip the dashboard AND the document pages (`references/grammar.md` § 3.2): no `dashboard.html`/`dashboard-data.js`, nothing opened in a browser, no page drawn. Markdown artifacts, their summary blocks (`orchestrator-patterns.md` § 7), and `orchestrator-state.yml` are produced regardless. |
 | `mockup_format` | `html` | How UI mockups are rendered when a workflow generates them (development's `ui-mockups` node, product-design's `sketches` and `screens` nodes, standalone `/maister:mockup-studio`). `html` → the pages and version gallery a `mockup-studio` turn writes (`.html` files to open; no browser preview). `ascii` → the `ascii-mockup-generator` agent (no Node/browser). Takes only these two values: a written scope is chosen per turn, never here. Auto-falls back to `ascii` when Node.js is unavailable. Independent of `html_output` (mockups are design deliverables, not report companions). |
 | `subagents` | maister's own table: the `light` rung on `effort: high`; `Explore`, `project-analyzer`, `task-classifier`, `test-suite-runner`, `html-companion-writer` and `question-reader` on `light`; `docs-operator` and `standards-scanner` on `{claude: inherit, copilot: standard}`; `task-group-implementer` on `choose: by-plan-tier` (all three rungs, `unassessed: standard`, `ceiling: {claude: deep, copilot: standard}`, no `budget`), except at the built-in fix loops (development's and performance's `verification`, migration's `issue-resolution`), where it takes `model: inherit`; every other agent on the host's choice | The model and effort each subagent is dispatched with, for Claude Code and for Copilot. `tiers` remaps the `light` / `standard` / `deep` ladder (a `claude` cell is an alias — `haiku`, `sonnet`, `opus`, `fable` — and a `copilot` cell a model id, `premium: true` on one billed above one request; `inherit`, in a cell or an entry's `model`, is the session's model); `presets` names model + effort pairs (an effort is `low` … `max`, or `inherit` to send none; an entry's own effort beats its rung's, and a project's rung cell keeps the shipped `high` on `light` unless it sets one); `default`, `agents` and `workflows.<w>[.nodes.<n>].agents` assign an entry — `tier`, `preset`, `model` + `effort`, or for `task-group-implementer` `choose: by-plan-tier` with `allowed`, `unassessed`, `ceiling` (a rung, or one per host) and `budget`. Order: the plan tier, then any entry naming the agent (profile, overlay, the project's step, workflow and agent scopes, maister's own table), then the defaults in that layer order, then the host — so a `default` covers only agents nobody names, and maister's own `light` picks hold until a project names those agents. Overlays and profiles carry the same key without `tiers`. `/maister:init` writes maister's own table out as a real block, its fix-loop node entries included — into a new `config.yml`, or appended to one without a `subagents` key, never over an existing block — with `Explore` on `standard` at high effort for a codebase over its file-count threshold, and presets, a `default`, another per-workflow entry and the implementer's `budget` as commented examples. The block governs the agent calls maister makes; the explore agents a host's own plan mode starts are outside it. The workflow engine's grammar (*Subagent models*) holds the full vocabulary and precedence. |
 | `project` | none: every reviewer infers the profile from `.maister/docs/project/` | The project profile, so the reviewers check what applies to the project instead of a fixed web-service checklist. Every field optional: `kind` (`web-app`, `service`, `daemon`, `cli`, `library`, `plugin`, `desktop`, `mobile`, `data-pipeline`, `infra`), `runtime` (free text), `deploy` (`none`, `local`, `container`, `kubernetes`, `serverless`, `package-registry`, `app-store`), `exposure` (`local`, `internal`, `public`), `data` (the stores it writes; `[]` for none), `scale` (`single-user`, `team`, `multi-tenant`), `ui` (`none`, `web`, `tui`, `native`). A field left out rules no check out. `/maister:init` fills it in from its project analysis and writes it only when the file has no `project:` key, the fields it could not settle commented out. What each field rules out, and how the code reviewer, the production-readiness checker and the pragmatic reviewer split a safeguard's absence from its presence: `implementation-verifier/references/review-findings.md` § The project profile. |
@@ -658,20 +663,46 @@ the answers to the decisions the runner hands back.
 
 The workflow engine's `findings-merge`, run with `--state` over the cycle's reviewer findings files (`implementation-verifier/references/review-findings.md`), records `issues_found` in the state itself, so the numbering and the shape below are kept in code. Record every issue in `issues_found` as an object, never as a bare string: `severity` is `critical`, `warning` or `info` as the report graded it, `id` is the report's own number for the finding — kept across re-checks, a new finding taking the next unused number — `risky` is the verifier's grading of whether its fix would reach beyond the item, and `fixed: true` marks one fixed since (keep its original severity). The dashboard shows each issue under its `severity`. A string carries no severity field, so its severity has to be guessed from the text.
 
-## A missing or stale companion
+## A missing page
 
-**Registration.** A node's summary registers each companion as `artifacts[].html` beside its
-`path`, so the dashboard links HTML first with md fallback (`html: null` when companions are
-disabled). `write-state` fills it from disk when the summary is written. **A companion never
-blocks**: one that fails never fails the node or the workflow — keep the md, name the miss,
-continue.
+**Who draws a page.** The engine draws the page of every document a step declares in
+`html_companions` (`references/grammar.md` § 3.2), from its markdown and the run's own record.
+No step and no agent writes or edits one: a page is complete with no script, and its text is
+written only when it changed.
 
-**Recovery on `companion-missing:`.** When a node completes without a companion it owes, `write-state` prints `companion-missing: <node> <path>` after its changed paths. Then:
-1. Run html-companion-writer once for that file, on the model and effort `dispatch-model` prints
-   for it (`references/verbs.md` § *Model and effort on every agent call*), pasting
-   `run-context --node=<node>` so it gets `html:`.
-2. When the node already has a summary, re-send `{"node_summaries":{"<node>":{}}}` to register the companion. When it has none, the summary's own write — still owed — registers it; never send the empty summary then.
-3. Never re-run the node. A `failed` result is left for `run-complete` to report (the engine's
-   *Operator visibility*).
+**The draw's place in a write.** Every state write draws after its commit: the patch is checked
+and committed, then every declared page whose markdown is on disk is drawn, then the dashboard is
+projected, then the missing-page check runs. A refused write draws nothing. A wave start and a
+group return end in a state write, so the plan's page shows its checkboxes as they stand. A run
+that has ended is never drawn again; the write that ends it still draws. `draw-pages` draws the
+same pages from outside a write (`references/verbs.md` § *The verbs some steps call*). Each draw
+also fills every declared explainer on disk that holds the two marked places of the style guide;
+one that holds neither is left as it is.
 
-**Recovery on `companion-stale:`.** A page goes stale when a later step edits an earlier step's markdown — an audit applying its fixes to the specification. The next write that completes a node prints `companion-stale: <node> <path>` for each owed page older than its markdown, and `gate-brief` warns of one its checkpoint names. Run html-companion-writer once for that file, as above, before the next checkpoint is asked; its registration already stands, so no summary is re-sent.
+**A resume draws again.** `resume-check` on a run that has not ended, with HTML output on, copies
+`dashboard.html` and `dashboard.js` over the ones in the run when their bytes differ, draws every
+declared page, and projects `dashboard-data.js` again when either wrote a file or the data lists no
+pages. The two dashboard files are replaced together or not at all: the script goes in first, and
+when either cannot be put in place the run keeps the page and the script it had, under one
+`viewer-uncopied` warning naming the file that stopped the copy. It never writes the state file.
+When it wrote anything its JSON carries `redrawn`, the one line a resume shows once
+(`Pages drawn again: <n> document pages, <m> explainers and the dashboard`: document pages and
+filled explainers are counted apart, and a part with nothing written is left out); a second
+resume writes nothing and says nothing. A run that has ended — completed, failed or stopped — is
+read and never written: neither the resume nor `draw-pages` touches a file in it.
+
+**Registration.** A node's summary registers each page as `artifacts[].html` beside its `path`,
+so the dashboard links HTML first with md fallback (`html: null` when the run's HTML output is
+off). A document the node owes a page for is linked when the summary is written, the page drawn
+right after. **A page never blocks**: one that cannot be drawn is a `warning:` line naming it, and
+never fails the write, the node or the workflow.
+
+**Recovery on `companion-missing:`.** When the draw could not leave a page a completing node owes
+on disk — its path is not writable, or `<page>.tmp` is left beside it — `write-state` prints
+`companion-missing: <node> <path>` after its changed paths, and `run-complete` prints
+`missing-companion: <node> <path>` for one still absent at the close. Then:
+1. Free the path the `warning:` line names, and run
+   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --state=<task path>/orchestrator-state.yml`
+   once, before the run is ended.
+2. Never re-run the node, and never write the page by hand. A page still missing is left for
+   `run-complete` to report (the engine's *Operator visibility*).

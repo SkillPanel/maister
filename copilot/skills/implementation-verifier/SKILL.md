@@ -123,7 +123,7 @@ or `inline`:
   at a time. **Every review, the test suite and every fix is still a subagent call**: what moves
   into this session is the loop's bookkeeping, never a check. Never run the tests, review the
   code or write a reviewer's report or findings file here.
-- **`close`** — the verdict is final, and the report and its companion are on disk. Return
+- **`close`** — the verdict is final and the report is on disk; the engine draws its page. Return
   § *Structured output*, read from `findings_path`, to the node, which writes its summary and
   completes. When `runner-step` prints `undecided: true`, the loop ended undecided: return it,
   and the node records the not-taken choice and recommends no way on
@@ -137,7 +137,6 @@ the `running` node, this skill runs `runner-step`, and the files say where the l
 | Artifact | Condition |
 |----------|-----------|
 | `verification/implementation-verification.md` | Always; rewritten every cycle |
-| `verification/implementation-verification.html` | Once, at the final verdict, unless `orchestrator.options.html_output` is false |
 | `verification/<review>-report.md` and `<review>-findings.json` | Each review that ran (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/implementation-verifier/references/review-findings.md § The findings file"`) |
 | `verification/review-brief-<N>.json`, `findings.json`, `findings-<N>.json` | Each cycle, by the engine's `review-brief` and `findings-merge` |
 | `verification/runner-result.json`, `decisions-<N>.json` | When the runner runs the loop: its last result, and each decision's answers |
@@ -164,8 +163,7 @@ Returned to the invoking node on `close`, and by a standalone run:
 ```yaml
 status: "passed" | "passed_with_issues" | "failed"
 report_path: "verification/implementation-verification.md"
-companion: "written" | "disabled" | "failed"   # disabled when html_output is false in state
-html_path: "verification/implementation-verification.html"  # null unless written
+html_path: null
 issues:   # from findings.json: id, source, severity, description, location, fixable, risky, fixed
 issue_counts: {critical: 0, warning: 0, info: 0}
 fixes_applied: []   # {finding, change}, for the node summary's fixes_applied — never a decision

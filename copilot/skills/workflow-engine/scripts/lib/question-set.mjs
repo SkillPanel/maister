@@ -595,6 +595,7 @@ export function foldAnswer(questions, answer) {
       question_id: question.id,
       question: question.question,
       answer: text,
+      ...(chosen !== null ? { chosen } : {}),
       recommended: recommended.length ? recommended.map(option => option.label).join(LABEL_JOIN) : null,
       as_recommended: asRecommended,
       ...(typeof question.addressee === 'string' ? { addressee: question.addressee } : {}),

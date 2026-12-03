@@ -92,7 +92,8 @@ drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB.
 step could not picture is reported with one of seven reasons: `missing`, `not-png`, `wrong-width`,
 `too-tall`, `too-large`, `blank` or `no-browser-tool`. `blank` is a picture that is one colour
 from corner to corner, which a page that never loaded gives: it is removed like any other that
-fails, and is said only of a PNG whose pixels the check can read (eight bits a sample, not
+fails, each file the check removed is listed in its `removed` with the reason and named in its
+`close`, and `blank` is said only of a PNG whose pixels the check can read (eight bits a sample, not
 interlaced), never of a browser's error page, which has marks. The last is the session's word, passed to the check
 as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
 a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and
@@ -322,6 +323,7 @@ report the failure. The write primitives' own codes are always reported as `fold
 
 | Code | Raised by | Recovery |
 |---|---|---|
+| `turn-unrecorded` | `begin` | The task path is a `mockup-studio` record folder (under `.maister/tasks/mockup-studio/`, holding a run's state) and the call names no run that records the turn: no `--record`, or one whose folder holds no run's state. Nothing was written, and no version was allocated. A typed turn goes to the workflow engine, which starts a run with that folder as its `task_path`; a run's own step passes `--record`, the `turn-result.json` in its run folder. Any other folder needs no `--record` |
 | `against-unknown` | `begin` | The `against` given is not in `versions/index.json`, and nothing was written. Begin again with a version the message lists, or with no `against` to build on the latest |
 | `version-exists` | `begin` | Another turn took that number first; nothing was written. Run `begin` again, which allocates the next free number |
 | `index-malformed` | `begin`, `finish` | `versions/index.json` cannot be read as the version list — or, at `finish`, the manifest of the version built on, that html version's `.mockups.json` (missing, unreadable, or lacking a screen), or the earlier `scope.md` of a written version (missing, unreadable, or holding a duplicate heading or item text or an empty item, each named), cannot be read; nothing was written. Repair the file the message names, or restore it from version control, then run the same command again; at `finish` you may instead build on another version. Never delete the index: it is the only list of what was published. Only an html version needs `.mockups.json` |

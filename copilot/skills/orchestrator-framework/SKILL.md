@@ -35,10 +35,10 @@ summary contract, and its index names where each of its other former sections no
 |------|---------|
 | `references/orchestrator-patterns.md` | The gate rule (§ 2, § 2.1, § 2.2) and the artifact summary contract (§ 7), with an index of where the other shared rules went |
 | `references/orchestrator-creation-checklist.md` | Authoring checklist for a new built-in workflow definition (not loaded at runtime) |
-| `references/html-report-style.md` | Style guide for HTML companion reports (delegates take its path from the `html:` line of `run-context`) |
+| `references/html-report-style.md` | Style guide for an explainer page's writer (the writer takes its path from the `html:` line of `run-context`); every document's page is drawn by the engine |
 | `scripts/check-explainer.mjs` | Checks an explainer page against its sources: every figure traces, every section links to an existing heading, nothing loads from outside (exit 0 clean, 1 findings, 2 could not run) |
 | `references/standards-compliance-checklist.md` | How a workflow discovers the project's standards, writes the Standards Compliance Checklist and verifies it after implementation (read by quick-plan, quick-dev and quick-bugfix) |
-| `assets/dashboard.html` | The frozen operator dashboard, copied into every task dir |
+| `assets/dashboard.html`, `assets/dashboard.js` | The frozen operator dashboard, its page and its script, copied into every task dir |
 
 ## Key Principles
 

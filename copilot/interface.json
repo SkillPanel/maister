@@ -1037,6 +1037,22 @@
           "required": true,
           "type": "array"
         },
+        "gate_kind": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "scope-approval",
+            "direction-approval",
+            "design-approval",
+            "technical-design",
+            "specification",
+            "plan-approval",
+            "code-approval",
+            "verification-approval",
+            "findings-approval",
+            "documentation-approval"
+          ]
+        },
         "grants": {
           "required": true,
           "type": "object"
@@ -1371,6 +1387,21 @@
           "dispatch-model-unknown-node"
         ]
       },
+      "draw-pages": {
+        "flags": [
+          "file",
+          "state"
+        ],
+        "refusals": [
+          "draw-pages-file-kind",
+          "draw-pages-file-outside",
+          "draw-pages-file-unreadable",
+          "draw-pages-not-a-run",
+          "draw-pages-page-unwritable",
+          "draw-pages-run-ended",
+          "draw-pages-state-unreadable"
+        ]
+      },
       "finding-brief": {
         "flags": [
           "findings-file",
@@ -1673,7 +1704,8 @@
         "flags": [
           "name",
           "overlay",
-          "profile"
+          "profile",
+          "state"
         ],
         "refusals": []
       },
@@ -2258,6 +2290,22 @@
         "required": false,
         "type": "array"
       },
+      "gate_kind": {
+        "required": false,
+        "type": "string",
+        "values": [
+          "scope-approval",
+          "direction-approval",
+          "design-approval",
+          "technical-design",
+          "specification",
+          "plan-approval",
+          "code-approval",
+          "verification-approval",
+          "findings-approval",
+          "documentation-approval"
+        ]
+      },
       "kind": {
         "required": true,
         "type": "string",
@@ -2505,8 +2553,33 @@
       "titles",
       "option_labels",
       "headers",
-      "part_asks"
+      "part_asks",
+      "gate_kinds"
     ],
+    "gate_kinds": [
+      "scope-approval",
+      "direction-approval",
+      "design-approval",
+      "technical-design",
+      "specification",
+      "plan-approval",
+      "code-approval",
+      "verification-approval",
+      "findings-approval",
+      "documentation-approval"
+    ],
+    "gate_kinds_read": {
+      "definition": {
+        "flag": "name",
+        "key": "gate_kinds",
+        "verb": "locate"
+      },
+      "run": {
+        "flag": "state",
+        "key": "gate_kinds",
+        "verb": "locate"
+      }
+    },
     "guard_operators": [
       "||",
       "&&"
@@ -2531,7 +2604,7 @@
     },
     "modules": []
   },
-  "interface_version": "2.22",
+  "interface_version": "2.23",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2688,6 +2761,12 @@
       "brief": {
         "input_type": "string",
         "maps_to": "brief",
+        "required": false,
+        "type": "string|null"
+      },
+      "context": {
+        "input_type": "path",
+        "maps_to": "context",
         "required": false,
         "type": "string|null"
       },
@@ -3255,6 +3334,40 @@
           "ok": {
             "required": true,
             "type": "boolean"
+          },
+          "removed": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "missing",
+                    "not-png",
+                    "wrong-width",
+                    "too-tall",
+                    "too-large",
+                    "blank",
+                    "no-browser-tool"
+                  ]
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
           },
           "summary": {
             "required": true,

@@ -50,7 +50,9 @@ run reads from.
 
    - **The chosen option per area** is in its **Decision** section.
    - **Its slug** comes from the link `decision.md` gives that option's screen,
-     anywhere in the file (for ASCII, the slug it names). Otherwise it is the
+     anywhere in the file (for ASCII, the slug it names). Otherwise, in a task
+     that holds `decision-areas.json`, it is `<area id>-<option id>`, the two
+     ids as that file gives them; in a task without the file it is the
      option's name in kebab case, with the area added when two areas share an
      option name.
    - **There are no mockups** when the **Decision** section's mockup line,
@@ -498,6 +500,10 @@ spec left open that the audit resolved against the codebase, `by: audit`; a
 check that merely confirmed the spec goes in the summary. In `risks`, the
 findings still open as that fix pass's step 6 hands them, their `change` what a revise of
 the specification would do. The entry carries the verdict as `verdict`.
+A fix in `fixes_applied` that changed a requirement of the specification names it in
+`requirement`: the id, or a list of ids, as the requirements table's Id cell spells it. The
+specification creator's amend result gives them per fix (`requirements`); a fix that changed
+none leaves the key out.
 
 **Budget.** None: an audit that returns is an audit, whatever its verdict; a
 fix pass that fails leaves its findings open for the specification approval.
@@ -522,7 +528,7 @@ carries and how many waves they run in ("Four task groups, 23 steps, in three
 waves"). In `summary`, the groups in a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
-`tradeoff`. The entry carries the task-group count as `task_groups`.
+`tradeoff`. The entry carries the task-group count as `task_group_count`.
 
 **Re-run.** Regroup, split or reorder what the note names and keep the rest,
 and check coverage again, `implementation/visual-coverage.md` included when a
@@ -549,8 +555,8 @@ returns. A summary whose `stopped` is set is a stop: record it as one.
 
 **After the skill returns**, run the engine's `sync-plan` verb once,
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs sync-plan --plan=<task path>/implementation/implementation-plan.md`
-— idempotent, a no-op without a companion, and it catches a wave whose sync
-was missed. Then record what landed:
+— idempotent: it draws the plan's page again from the plan, so the page shows
+every group's checkboxes as they stand. Then record what landed:
 the groups completed, the files changed and the incremental test results.
 
 **Summary.** The `headline` gives what landed and how the tests stand ("All
@@ -633,8 +639,8 @@ the same rule, recorded as `user_docs_enabled`.
 
 ## `verification`
 
-**Does.** Pass no style guide path: as a skill it resolves the guide itself and
-gates its own companion on the HTML output option.
+**Does.** Pass no style guide path: the verification report's page is drawn by
+the engine from its markdown.
 
 **The loop runs in the verifier's hand-off**: with `work_log: true`, it hands
 the cycles and the fix passes (`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints them) to the
@@ -643,7 +649,7 @@ here otherwise. Either way this node asks only the decisions the loop hands
 back, as below. What this node adds: **each fix is also logged in the work
 log.**
 
-> **GATE CHECK**: the canonical report and its companion must carry the *final*
+> **GATE CHECK**: the canonical report must carry the *final*
 > post-fix verdict before this node completes. A report still showing the
 > pre-fix state after fixes landed is a stale artifact. Recompile it rather than
 > leaving a side file to carry the truth.
@@ -757,9 +763,9 @@ corrupts both sessions.
 
 Read the verifier's structured result, never its prose: `verdict` is the
 verdict the summary reports; `status: failed`, with `verdict: null`, means the
-verification could not run, which is a finding (the budget below). Its
-`companion` is the page's own status: a `failed` one, or a `companion-missing:` line, is
-recovered as the engine's `references/writing-state.md` § *A missing or stale companion* says.
+verification could not run, which is a finding (the budget below). The engine
+draws its reports' pages; a `companion-missing:` line is recovered as the engine's
+`references/writing-state.md` § *A missing page* says.
 
 **Summary.** The `headline` gives the verdict and the scenario counts ("Browser
 checks pass: 9 of 10 scenarios, one failing on the empty board"). In `summary`,

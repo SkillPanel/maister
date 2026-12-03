@@ -23,6 +23,7 @@
  */
 
 import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
+import { GATE_KINDS } from './display.mjs';
 
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
 export const CHECKPOINT_VERSION = 1;
@@ -108,10 +109,29 @@ export const REQUEST_CONTEXT = {
   checkpoint: { type: 'object', required: true, see: 'checkpoint' },
 };
 
+/**
+ * The kind of checkpoint a gate is, as its definition's `display.gate_kinds`
+ * declares it (`GATE_KINDS`, `display.mjs`): on the gate's checkpoint and its
+ * request, absent when the definition declares none. For routing and labels;
+ * nothing that classes a gate reads it.
+ */
+const gateKind = { type: 'string', required: false, values: GATE_KINDS };
+
+/**
+ * Where a reader takes the resolved kinds of every gate from before any gate is
+ * asked: for a definition by name and for a run by its state, the verb, the
+ * flag that names what is read, and the key of the answer that holds the map.
+ */
+export const GATE_KINDS_READ = {
+  definition: { verb: 'locate', flag: 'name', key: 'gate_kinds' },
+  run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
+};
+
 /** The driven gate request, as `gate-brief --request` returns it. */
 export const GATE_REQUEST = {
   node: text,
   kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
+  gate_kind: gateKind,
   question: text,
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
   options,
@@ -215,6 +235,7 @@ const COMMON = {
 export const CHECKPOINT_KEYS = {
   [CHECKPOINT_KIND.gate]: {
     ...COMMON,
+    gate_kind: gateKind,
     next: { type: 'object|null', required: true },
     subject: { type: 'object', required: false, keys: CHECKPOINT_SUBJECT },
     review: { type: 'array', required: true },
