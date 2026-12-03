@@ -196,6 +196,7 @@ import { ROUNDS_MAX, checkSet, roundsAsked } from './question-set.mjs';
 import { isClassedItem } from './question-triage.mjs';
 import { hostSession } from './display-files.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
+import { sessionHost } from '../../../../lib/host.mjs';
 import { GROUP_ID_PATTERN, groupSlug } from './group-id.mjs';
 
 /** The loops a runner carries, each in its own folder of the run. */
@@ -971,12 +972,17 @@ function loggedGroups(runDir) {
   return latest;
 }
 
-/** The environment variable a host names its own process in. */
-const PROCESS_ENV = 'CLAUDE_PID';
+/** The environment variable each host names its own process in; a host missing here names none. */
+const PROCESS_ENV = { claude: 'CLAUDE_PID', copilot: 'CLAUDE_PID' };
 
-/** The host process this call runs under, as the host names it, or null. */
+/**
+ * The host process this call runs under, as the session host names it, or
+ * null. Only that host's own variable is read: Codex names no process, so an
+ * inherited `CLAUDE_PID` is never read there.
+ */
 function hostProcess(env = process.env) {
-  const value = Number(env[PROCESS_ENV]);
+  const name = PROCESS_ENV[sessionHost(env)];
+  const value = name === undefined ? NaN : Number(env[name]);
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 

@@ -27,6 +27,10 @@
  * applies; `session`, printed only for a built-in agent type on Copilot,
  * means the call carries the session's own model id (`subagents.mjs`,
  * precedence item 4). Notes follow after one blank line, each opening `note:`.
+ * For `codex` they also say how each agent is dispatched there — one
+ * `spawn_agent` call with no agent type, its message pointed at the agent's
+ * definition (`codexAgent`) — and an agent that is no built-in type and has
+ * no definition file adds one `dispatch-model-agent-undefined` warning.
  *
  * Refusals, each with a recovery row in the engine skill:
  * - `dispatch-model-state-unreadable` — `--state` cannot be read or parsed.
@@ -40,8 +44,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { projectRoot } from './graph.mjs';
-import { projectRootOf } from './state.mjs';
+import { BUILT_IN_AGENTS, locateTarget, projectRoot } from './graph.mjs';
+import { frozenOnCodex, projectRootOf } from './state.mjs';
 import { HANDED_IN_ENV, currentProjectBlock, frozenSubagents, modelShown, projectPart, readHandedIn, resolveAgent, rungsUsed, sameBlock } from './subagents.mjs';
 
 const CHANGED = "note: .maister/config.yml's subagents block changed since this run started; this run keeps the settings it froze, and the edits apply to the next run";
@@ -53,16 +57,53 @@ const HANDED = {
   late: `note: a ladder is handed to this session (${HANDED_IN_ENV}), and this run started without one; this run keeps the settings it froze, and the ladder applies to the next run`,
 };
 
+/** The name this plugin is registered under, the same on every host. */
+const OWN_PLUGIN = 'maister';
+
+/** What a warning about an agent with no definition file says after the agent's name. */
+export const UNDEFINED_AGENT = "is no built-in agent type and has no definition file under the project's, the person's or a plugin's agents";
+
 /**
- * Resolve each of `agents` for `host`. Returns `{ok, text, errors, warnings}`;
+ * How an agent is dispatched on Codex, from its name as written: `{name,
+ * builtIn, definition}` — `name` without this plugin's prefix (another
+ * plugin's kept as written), whether it is a built-in agent type, and the
+ * absolute path of its definition as the target lookup finds it under
+ * `project` (null for a built-in type and for an agent with no file). Codex
+ * has no agent types of its own: its `spawn_agent` is pointed at the
+ * definition file instead.
+ */
+export function codexAgent(agent, project) {
+  const at = agent.indexOf(':');
+  const name = at >= 0 && agent.slice(0, at) === OWN_PLUGIN ? agent.slice(at + 1) : agent;
+  const builtIn = BUILT_IN_AGENTS.includes(name);
+  const found = builtIn ? null : locateTarget('agent', agent, { project });
+  return { name, builtIn, definition: found === null ? null : path.resolve(found.at) };
+}
+
+/** The note, printed once for `codex`, that says how each agent above is called. */
+const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with no agent type: task_name the agent\'s name with dashes as underscores, '
+  + 'fork_turns none, the model and reasoning_effort printed (a field printed omit left off), and a message that opens '
+  + '"Read the agent definition at <its definition> and act as that agent." before the prompt';
+
+/**
+ * Resolve each of `agents` for the host the lookup answers for: `host` as
+ * typed, unless the session declares one (`declared`, `MAISTER_HOST`), and
+ * with a state, `codex` when the run recorded Codex, which overrules both.
+ * Each overruled typed host adds one note; the run's wins when both apply.
+ * Returns `{ok, text, errors, warnings}`;
  * `text` ends with a newline.
  */
-export function dispatchModel({ state = null, agents, node = null, tier = null, host }) {
+export function dispatchModel({ state = null, agents, node = null, tier = null, host, declared = null }) {
   let block = null;
   let workflow = null;
+  let project = null;
   let used = null;
   const notes = [];
   const warnings = [];
+  let answerHost = declared ?? host;
+  let hostNote = declared !== null && declared !== host
+    ? `note: --host=${host} was overruled: this session declares ${declared} in MAISTER_HOST, so every line above is for ${declared}`
+    : null;
 
   if (state !== null) {
     let doc;
@@ -82,29 +123,51 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
         `${node} is not a node of this run. Name the node that dispatches, exactly as workflow.nodes spells it; no state write fixes this.`);
     }
     const options = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
+    if (frozenOnCodex(options.delegation)) {
+      answerHost = 'codex';
+      hostNote = host !== 'codex'
+        ? `note: --host=${host} was overruled: this run recorded codex as its host, so every line above is for codex`
+        : null;
+    }
     block = isPlainObject(options.subagents) ? options.subagents : null;
     workflow = typeof doc.workflow.name === 'string' ? doc.workflow.name : null;
     const runDir = path.dirname(path.resolve(state));
+    project = projectRootOf(runDir);
     used = rungsUsed(runDir);
     if (!sameBlock(currentProjectBlock(projectRootOf(runDir)), projectPart(block))) notes.push(CHANGED);
     const drift = handedDrift(block, readHandedIn({ project: projectRootOf(runDir) }));
     if (drift !== null) notes.push(HANDED[drift]);
   } else {
-    const frozen = frozenSubagents({ project: projectRoot() });
+    project = projectRoot();
+    const frozen = frozenSubagents({ project });
     block = frozen.block;
     warnings.push(...frozen.warnings);
   }
 
+  if (hostNote !== null) notes.unshift(hostNote);
+
   const lines = [];
   const ignored = [];
   for (const agent of agents) {
-    const answer = resolveAgent(agent, { block, workflow, node, tier, host, used });
+    const answer = resolveAgent(agent, { block, workflow, node, tier, host: answerHost, used });
     lines.push(`${agent}: model ${modelShown(answer.model)}, effort ${answer.effort} — source: ${answer.source}`);
     if (answer.budget) notes.push(budgetNote(agent, answer.budget));
     if (answer.tierIgnored) ignored.push(agent);
   }
   if (ignored.length) {
     notes.push(`note: --tier=${tier} was ignored for ${ignored.join(', ')}: a plan tier applies only to an agent whose entry is choose: by-plan-tier, so ${ignored.length === 1 ? 'it resolves' : 'they resolve'} as without one`);
+  }
+  if (answerHost === 'codex') {
+    notes.push(CODEX_CALL);
+    for (const agent of agents) {
+      const { builtIn, definition } = codexAgent(agent, project);
+      if (definition !== null) notes.push(`note: ${agent} definition: ${definition}`);
+      else if (builtIn) notes.push(`note: ${agent} is a built-in agent type with no definition: its message is the prompt alone`);
+      else {
+        notes.push(`note: ${agent} has no definition file: do not dispatch it; stop and report the missing agent`);
+        warnings.push(`dispatch-model-agent-undefined: ${agent} ${UNDEFINED_AGENT}`);
+      }
+    }
   }
   const text = [...lines, ...(notes.length ? ['', ...new Set(notes)] : [])].map(line => `${line}\n`).join('');
   return { ok: true, text, errors: [], warnings };

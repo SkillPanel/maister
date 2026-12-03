@@ -245,3 +245,42 @@ test('an agent the project provides is known', t => {
   config(run, 'subagents:\n  agents:\n    house-reviewer: { tier: deep }\n');
   assert.deepEqual(validate(run).report.warnings, []);
 });
+
+/** The cell rule for a codex cell: a model id or inherit passes; a Claude Code alias is refused with its own text. */
+const CODEX_CELLS = [
+  ['a Claude Code alias in a codex cell', '  tiers:\n    light: { codex: haiku }\n', 'subagents.tiers.light.codex', /^"haiku" is a Claude Code alias, which Codex does not take: a codex cell names a model id, such as gpt-6\.2-sol, or inherit$/],
+  ['an alias in a preset\'s codex cell', '  presets:\n    scout: { codex: opus }\n', 'subagents.presets.scout.codex', /^"opus" is a Claude Code alias, which Codex does not take/],
+];
+
+for (const [label, body, at, message] of CODEX_CELLS) {
+  test(`codex cell rule: ${label} is refused`, t => {
+    const run = scratch(t);
+    config(run, `subagents:\n${body}`);
+    const found = validate(run).report.warnings.filter(each => each.startsWith('subagents-error:'));
+    assert.equal(found.length, 1, found.join('\n'));
+    const [head, text] = found[0].split(' — ');
+    assert.equal(head, `subagents-error:.maister/config.yml:${at}`);
+    assert.match(text.split('; the whole')[0], message);
+  });
+}
+
+test('codex cell rule: a model id and inherit are accepted, and the text of the tier refusal and the unknown-key warning name codex', t => {
+  const run = scratch(t);
+  config(run, 'subagents:\n  tiers:\n    light: { codex: gpt-6-luna }\n    deep: { codex: inherit, effort: high }\n');
+  assert.deepEqual(validate(run).report.warnings, []);
+
+  config(run, 'subagents:\n  tiers:\n    light: high\n');
+  const refused = validate(run).report.warnings.find(each => each.startsWith('subagents-error:'));
+  assert.match(refused, /a tier is a mapping of claude, copilot, codex, effort and premium/);
+
+  config(run, 'subagents:\n  tiers:\n    light: { gemini: x }\n');
+  const unknown = validate(run).report.warnings.find(each => each.startsWith('subagents-unknown-key:'));
+  assert.match(unknown, /the accepted keys are claude, copilot, codex, effort, premium$/);
+});
+
+test('a preset that is no mapping is refused with a text that names codex among the cells', t => {
+  const run = scratch(t);
+  config(run, 'subagents:\n  presets:\n    scout: high\n');
+  const refused = validate(run).report.warnings.find(each => each.startsWith('subagents-error:'));
+  assert.match(refused, /a preset is a mapping of claude, copilot, codex, effort and premium/);
+});

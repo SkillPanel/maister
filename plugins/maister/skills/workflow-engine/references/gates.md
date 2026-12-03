@@ -582,9 +582,16 @@ gate, the closing checkpoint and a node's question set alike, so that a reader o
 what every option does without the definition: a document need not state it, and one that states
 another is corrected. An option the definition does not give the gate is left as sent. `since` is the
 request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
-session that suspended on the gate, in that session's own word, taken from the host's
-`CLAUDE_CODE_SESSION_ID`. It is optional — written only on a `cockpit` or `dispatch` run whose host
-names its session, and left out, never written null or empty, on any other host or with no id — and
+session that suspended on the gate, in that session's own word, taken by one order:
+`MAISTER_SESSION_ID` when whoever launched the session set it, else the variable of the session's
+own host — `CLAUDE_CODE_SESSION_ID` on Claude Code and on Copilot, `CODEX_SESSION_ID` on Codex — and
+never another host's. The session's host is the one `MAISTER_HOST` declares (`claude`, `copilot` or
+`codex`), else the one this build ships for. A `MAISTER_SESSION_ID` that cannot name a file is no
+id, and the host's variable is not tried after it. With no host declared and both
+`CLAUDE_CODE_SESSION_ID` and `CODEX_SESSION_ID` present, the engine cannot tell which session is
+the inner one and records no id. A reader that names the asking session follows the same order.
+The display files — the run pointer and the conventions marker — are not named by this order: they
+are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
 it is cleared with the marker when the answer is folded. It never writes, and is never read as,
 `orchestrator.driver.session`. Readers of the marker ignore keys they do not know. Its own refusals —
 `gate-request-unavailable`, `gate-request-invalid`, `gate-request-exists`, `gate-request-pending`,

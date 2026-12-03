@@ -526,3 +526,21 @@ test('the implementer writes its report file before it hands back, and the runne
   assert.match(read('agents/verification-runner.md'), /write your\s+report to `report_path` before you hand back/);
   assert.match(read('agents/implementation-runner.md'), /write its report there before it hands\s+back/);
 });
+
+test('a record written under a declared codex carries Codex\'s session and no host process, whatever CLAUDE_PID holds', t => {
+  const CODEX_OWN = 'codex-session-1';
+  for (const [label, shell, session, pid] of [
+    ['a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }, CODEX_OWN, undefined],
+    ['a declared claude', { MAISTER_HOST: 'claude', CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }, SESSION, 4101],
+    ['no host declared', { CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }, SESSION, 4101],
+  ]) {
+    const run = implementing(t);
+    const sent = verb(['in-flight', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`, `--record=${GROUPS}`], undefined, shell);
+    assert.equal(sent.code, 0, sent.stderr);
+    const agent = flightFile(run).agents['group-1'];
+    assert.equal(agent.session, session, label);
+    assert.equal(agent.host_pid, pid, label);
+    const step = verb(['runner-step', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`], undefined, { ...shell, CLAUDE_PID: '4202' });
+    assert.equal(JSON.parse(step.stdout).next, pid === undefined ? 'wait' : 'dispatch', `${label}: a new CLAUDE_PID ${pid === undefined ? 'is never compared' : 'is a new process'}`);
+  }
+});

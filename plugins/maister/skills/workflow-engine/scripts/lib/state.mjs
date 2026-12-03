@@ -3990,16 +3990,18 @@ function assertRunFolder(doc, patch, runDir) {
  *   claude    `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` when it is a whole
  *             number, else the host's own 3
  *   copilot   the host's own 4; the variable is Claude Code's and is not read
+ *   codex     the host's own 2; the variable is not read either
  *
- * The host is the `--host` the freeze names, the one `dispatch-model` takes,
- * else the host this build ships for. `mode` is `nested` at a depth
+ * The host is the one the session declares in `MAISTER_HOST`, else the
+ * `--host` the freeze names, the one `dispatch-model` takes, else the host
+ * this build ships for; a sub-run's freeze names its parent's. `mode` is `nested` at a depth
  * of two or more — a subagent and the subagents it dispatches — and `inline`
  * below it, except on Copilot, which is always `inline` with the reason
  * `COPILOT_REASON`: there every subagent level runs under a session of its
  * own, which a binding to the driver's session does not cover, so the runners
  * keep their loops in the main session. A cockpit or dispatch driver, which the freeze patch carries,
  * follows the same rule, its `source` naming the SDK release nesting was
- * checked under (`SDK_CHECKED`); the cockpit strips the depth variable from a
+ * checked under (`SDK_CHECKED`), or on Codex the Codex release (`CODEX_CHECKED`); the cockpit strips the depth variable from a
  * session's environment, so its depth is the host's own. A freeze naming no
  * host records the host this build ships for (`SHIPPED_HOST`), which the
  * Copilot build switches to `copilot`.
@@ -4011,7 +4013,8 @@ function seedDelegation(orchestrator, host) {
   const on = host ?? SHIPPED_HOST;
   const { depth, source } = hostDepth(on);
   const nests = depth >= NESTED_DEPTH && on !== 'copilot';
-  const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${SDK_CHECKED} (${source})` : source };
+  const checked = on === 'codex' ? CODEX_CHECKED : SDK_CHECKED;
+  const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${checked} (${source})` : source };
   if (on === 'copilot') delegation.reason = COPILOT_REASON;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
   const options = isPlainObject(base.options) ? base.options : {};
@@ -4021,6 +4024,7 @@ function seedDelegation(orchestrator, host) {
 /** The levels of subagents a host allows below the main session, and where the number came from. */
 function hostDepth(host) {
   if (host === 'copilot') return { depth: COPILOT_DEPTH, source: 'copilot default' };
+  if (host === 'codex') return { depth: CODEX_DEPTH, source: 'codex default' };
   const raw = process.env[DEPTH_ENV];
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) return { depth: Number(raw.trim()), source: DEPTH_ENV };
   return { depth: CLAUDE_DEPTH, source: 'claude default' };
@@ -4030,6 +4034,7 @@ function hostDepth(host) {
 const DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH';
 const CLAUDE_DEPTH = 3;
 const COPILOT_DEPTH = 4;
+const CODEX_DEPTH = 2;
 
 /** Why a Copilot run never nests, recorded as its delegation's reason. */
 export const COPILOT_REASON = 'Copilot runs every subagent level under a session of its own, so the runners do not nest on this host';
@@ -4043,11 +4048,22 @@ export function frozenOnCopilot(delegation) {
   return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()copilot default\)?$/.test(delegation.source);
 }
 
+/**
+ * Whether a delegation record was frozen on Codex: its source names Codex's
+ * depth, alone or inside a driver's source.
+ */
+export function frozenOnCodex(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()codex default\)?$/.test(delegation.source);
+}
+
 /** The depth at which a subagent can dispatch subagents of its own. */
 const NESTED_DEPTH = 2;
 
 /** The SDK release a driven session's nesting was checked under: the runner reaches depth 2, and the plugin's hooks see it. */
 const SDK_CHECKED = 'SDK nesting checked at 0.3.285';
+
+/** The Codex release a driven Codex session's nesting was checked under. */
+const CODEX_CHECKED = 'Codex nesting checked at 0.173';
 
 /**
  * A patch's own `options.delegation`. The freeze records it from the host, so
@@ -6171,7 +6187,7 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
  * before anything lands, and told which agents to dispatch.
  *
  * The declared set is the run's host's (`delegatesFor`, `runHost`): a list
- * holds on both hosts, a per-host map only its own host's list, and a host the
+ * holds on every host, a per-host map only its own host's list, and a host the
  * map leaves out is held to nothing.
  *
  * Names compare by their agent part, after any plugin name and colon, so the
@@ -6203,7 +6219,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent through the Task tool as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${host === 'codex' ? 'through spawn_agent' : 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }
@@ -7324,6 +7340,19 @@ function blockScalar(value) {
  * whole state at initialization, and that write goes through exactly the same
  * refusals and the same self-check as every later one.
  */
+/**
+ * Whether the state file at `state` already holds a `workflow` block: a patch
+ * that carries one is then a retried start, not a freeze. A file that is
+ * missing holds none; one that cannot be read is left to the write to refuse.
+ */
+export function holdsWorkflow(state) {
+  try {
+    return readDoc(state).has('workflow');
+  } catch {
+    return false;
+  }
+}
+
 function readDoc(state) {
   let raw = '';
   try {

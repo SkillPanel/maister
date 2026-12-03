@@ -437,3 +437,17 @@ test('a base named by path is not looked for when the overlay is judged on its o
   const result = verb(['validate', `--overlay=${overlay}`]);
   assert.equal(result.code, 0, result.stdout);
 });
+
+// ---------------------------------------------------------------------------
+// tune.provider names a host
+// ---------------------------------------------------------------------------
+
+test('tune.provider takes each host, codex included, and refuses a name that is no host', t => {
+  const providerError = (report, value) => report.errors.find(error => error.path === 'tune.analysis.provider' && error.message === `"${value}" is not a known provider`);
+  for (const provider of ['claude', 'copilot', 'codex']) {
+    const overlay = overlayFile(t, ['extends: sample.yml', 'tune:', `  analysis: {provider: ${provider}}`], 'sample.overlay.yml');
+    assert.equal(providerError(run('validate', SAMPLE, [overlay]).report, provider), undefined, provider);
+  }
+  const overlay = overlayFile(t, ['extends: sample.yml', 'tune:', '  analysis: {provider: otherhost}'], 'sample.overlay.yml');
+  assert.ok(providerError(run('validate', SAMPLE, [overlay]).report, 'otherhost'));
+});

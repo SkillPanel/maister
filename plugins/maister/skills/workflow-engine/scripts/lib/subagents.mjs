@@ -44,7 +44,7 @@
  *      passed over there, as a pinned model is on Copilot, and the next level
  *      answers;
  *   4. the host, when nothing answers or the answer is `inherit` — an
- *      entry's `tier` or `model`, or a `claude` or `copilot` cell of a rung or
+ *      entry's `tier` or `model`, or a `claude`, `copilot` or `codex` cell of a rung or
  *      a preset: the call then carries no model and the host's own order
  *      applies. `inherit` is never a Copilot alias and never a premium model.
  *      One exception: on Copilot a built-in agent type has a default model of
@@ -158,29 +158,29 @@ const UNASSESSED = 'standard';
  */
 export const SHIPPED = Object.freeze({
   tiers: {
-    light: { claude: 'haiku', copilot: 'claude-haiku-5.5', effort: 'high' },
-    standard: { claude: 'sonnet', copilot: 'claude-sonnet-5.5' },
-    deep: { claude: 'opus', copilot: 'claude-opus-5.5' },
+    light: { claude: 'haiku', copilot: 'claude-haiku-5.5', codex: 'gpt-6-luna', effort: 'high' },
+    standard: { claude: 'sonnet', copilot: 'claude-sonnet-5.5', codex: 'gpt-6.2-sol' },
+    deep: { claude: 'opus', copilot: 'claude-opus-5.5', codex: 'gpt-6.2-astra' },
   },
   default: { tier: INHERIT },
   agents: {
     'project-analyzer': { tier: 'light' },
-    'docs-operator': { tier: { claude: INHERIT, copilot: 'standard' } },
-    'standards-scanner': { tier: { claude: INHERIT, copilot: 'standard' } },
+    'docs-operator': { tier: { claude: INHERIT, copilot: 'standard', codex: INHERIT } },
+    'standards-scanner': { tier: { claude: INHERIT, copilot: 'standard', codex: INHERIT } },
     'task-classifier': { tier: 'light' },
     'test-suite-runner': { tier: 'light' },
     'html-companion-writer': { tier: 'light' },
     'question-reader': { tier: 'light' },
     Explore: { tier: 'light' },
-    'spec-conformance-review': { tier: { claude: 'deep', copilot: 'standard' } },
-    'code-risk-review': { tier: { claude: 'deep', copilot: 'standard' } },
-    'simplicity-review': { tier: { claude: 'deep', copilot: 'standard' } },
-    'spec-auditor': { tier: { claude: 'deep', copilot: 'standard' } },
+    'spec-conformance-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
+    'code-risk-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
+    'simplicity-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
+    'spec-auditor': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
     'task-group-implementer': {
       choose: BY_PLAN_TIER,
       allowed: ['light', 'standard', 'deep'],
       unassessed: 'standard',
-      ceiling: { claude: 'deep', copilot: 'standard' },
+      ceiling: { claude: 'deep', copilot: 'standard', codex: 'deep' },
     },
   },
   workflows: {
@@ -193,7 +193,7 @@ export const SHIPPED = Object.freeze({
 /** The keys of each level. A key outside its level's set warns and is dropped. */
 const BLOCK_KEYS = ['tiers', 'presets', 'default', 'agents', 'workflows'];
 const LAYER_KEYS = ['presets', 'default', 'agents', 'workflows'];
-const CELL_KEYS = ['claude', 'copilot', 'effort', 'premium'];
+const CELL_KEYS = ['claude', 'copilot', 'codex', 'effort', 'premium'];
 const ENTRY_KEYS = ['tier', 'preset', 'model', 'effort', 'choose', 'allowed', 'unassessed', 'ceiling', 'budget'];
 const HANDED_IN_KEYS = keysOf(HANDED_IN_LADDER);
 const WORKFLOW_KEYS = ['agents', 'nodes'];
@@ -359,7 +359,7 @@ function judgeCells(value, where, file, context, { tiers }) {
       continue;
     }
     if (!isMap(cell)) {
-      fault(at, `a ${tiers ? 'tier' : 'preset'} is a mapping of claude, copilot, effort and premium`);
+      fault(at, `a ${tiers ? 'tier' : 'preset'} is a mapping of claude, copilot, codex, effort and premium`);
       continue;
     }
     const kept = {};
@@ -369,13 +369,17 @@ function judgeCells(value, where, file, context, { tiers }) {
         unknownKey(context, file, field, CELL_KEYS);
         continue;
       }
-      if (key === 'claude' || key === 'copilot') {
+      if (key === 'claude' || key === 'copilot' || key === 'codex') {
         if (!isModel(item)) {
           fault(field, `${describe(item)} is not a model name`);
           continue;
         }
         if (key === 'claude' && !isClaudeModel(item)) {
           fault(field, claudeRefusal(item));
+          continue;
+        }
+        if (key === 'codex' && CLAUDE_ALIASES.includes(item)) {
+          fault(field, `"${item}" is a Claude Code alias, which Codex does not take: a codex cell names a model id, such as gpt-6.2-sol, or inherit`);
           continue;
         }
         if (key === 'copilot' && CLAUDE_ALIASES.includes(item)) {
@@ -784,9 +788,9 @@ function resolveOwn(agent, { block = null, workflow = null, node = null, tier = 
   }
   hits.push(...defaults);
 
-  // A pinned model is Claude Code's; on Copilot the next level answers. So does
+  // A pinned model is Claude Code's; on Copilot and Codex the next level answers. So does
   // it for a tier given per host that does not name this one.
-  const usable = hits.filter(hit => !(host === 'copilot' && isPin(hit.entry)) && tierOf(hit.entry, host) !== null);
+  const usable = hits.filter(hit => !(host !== 'claude' && isPin(hit.entry)) && tierOf(hit.entry, host) !== null);
   const hit = usable[0] ?? null;
   const ladder = ladderOf(frozen, handed);
   const planned = hit !== null && hit.entry.choose === BY_PLAN_TIER;

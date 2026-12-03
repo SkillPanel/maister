@@ -39,6 +39,9 @@
  * - `subagents.handed_in`: the variable a session's starter hands a ladder in
  *   by, what the ladder holds and the record the freeze keeps of it
  *   (`lib/interface-shapes.mjs`);
+ * - `host`: the variable that declares a session's host, the hosts it names, the
+ *   variable a launcher hands the asking session's id in and the variable each
+ *   host names its own session in (`lib/interface-shapes.mjs`, from `lib/host.mjs`);
  * - `mockup_studio`: the mockup studio's workflow, its layout, the shape of
  *   every file a turn writes, the capture constants with the reasons a screen
  *   is not pictured, and the script with the verbs a reader of a mockups
@@ -230,6 +233,14 @@ export async function describe(root) {
         state_key: shapes.HANDED_IN_STATE_KEY,
         keys: declared(shapes.HANDED_IN_LADDER),
         record: declared(shapes.HANDED_IN_RECORD),
+      },
+    },
+    host: {
+      variable: shapes.MAISTER_HOST,
+      hosts: shapes.HOSTS,
+      session: {
+        variable: shapes.MAISTER_SESSION_ID,
+        own: shapes.OWN_SESSION_VARIABLES,
       },
     },
     workflows: builtins,

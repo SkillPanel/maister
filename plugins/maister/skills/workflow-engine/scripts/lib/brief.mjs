@@ -28,8 +28,8 @@
  */
 
 import { BRIEF_KEYS, briefValueProblems } from './graph.mjs';
-import { frozenOnCopilot, sourcesOf } from './state.mjs';
-import { shippedHost } from './subagents.mjs';
+import { frozenOnCodex, frozenOnCopilot, sourcesOf } from './state.mjs';
+import { sessionHost } from '../../../../lib/host.mjs';
 
 /**
  * The merged block: a null-prototype map from node id to a null-prototype entry
@@ -106,7 +106,7 @@ export function briefOfRun(doc, runDir, read = undefined) {
 
 /**
  * The delegates a brief entry declares for `host`: the list itself, which
- * holds on both hosts, or the host's own set in a per-host map. A host the
+ * holds on every host, or the host's own set in a per-host map. A host the
  * map leaves out declares nothing there — the step runs inline like one with
  * no delegates, and the writer holds it to none.
  */
@@ -118,15 +118,18 @@ export function delegatesFor(entry, host) {
 
 /**
  * The host a run is on, as its freeze recorded it: `copilot` when the
- * delegation was frozen on Copilot (`frozenOnCopilot`), `claude` when a
- * delegation was frozen otherwise, and the host this plugin ships for when
- * the run records none. Every freeze records one, on the host it names or
- * else the one the build ships for.
+ * delegation was frozen on Copilot (`frozenOnCopilot`), `codex` when it was
+ * frozen on Codex (`frozenOnCodex`), `claude` when a delegation was frozen
+ * otherwise, and the session's host (`env`'s declared one, else the one this
+ * plugin ships for) when the run records none. Every freeze records one, on
+ * the host the session declares or the freeze names, else the one the build
+ * ships for.
  */
-export function runHost(doc) {
+export function runHost(doc, env = process.env) {
   const options = isMap(doc?.orchestrator) && isMap(doc.orchestrator.options) ? doc.orchestrator.options : {};
-  if (!isMap(options.delegation)) return shippedHost();
-  return frozenOnCopilot(options.delegation) ? 'copilot' : 'claude';
+  if (!isMap(options.delegation)) return sessionHost(env);
+  if (frozenOnCopilot(options.delegation)) return 'copilot';
+  return frozenOnCodex(options.delegation) ? 'codex' : 'claude';
 }
 
 function collectDisabled(list, into) {

@@ -8,6 +8,9 @@ import { pathToFileURL } from 'node:url';
 import { FIXTURES, freeze, freezePatch, readState, scratch, sibling, verb, withoutDelegation, write } from '../helpers.mjs';
 import { PANEL_ROWS, questionPanelOf, rowsOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { displayStamp } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
+import { ENGINE_DIR } from '../helpers.mjs';
+import { hostOwnSession, hostSession } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
+import { SHIPPED_HOST, sessionHost } from '../../plugins/maister/lib/host.mjs';
 
 // The display files are what a screen beside the session draws — a status
 // line, the start banner, a gate's panel — written by the engine so a reader
@@ -450,4 +453,80 @@ test('display: a .gitignore already in a display directory is left as it is', t 
   fs.writeFileSync(path.join(run.dir, 'display/.gitignore'), 'status.json\n');
   freeze(run);
   assert.equal(fs.readFileSync(path.join(run.dir, 'display/.gitignore'), 'utf8'), 'status.json\n');
+});
+
+// ---------------------------------------------------------------------------
+// the session host, and the two readers of the session's id
+// ---------------------------------------------------------------------------
+
+const OWN_ID = 'own-session-1';
+const HANDED_ID = 'handed-session-1';
+const OTHER_ID = 'other-host-session-1';
+
+test('session host: MAISTER_HOST when it names a host the engine knows, else the shipped host', () => {
+  for (const [env, expected] of [
+    [{ MAISTER_HOST: 'claude' }, 'claude'],
+    [{ MAISTER_HOST: 'copilot' }, 'copilot'],
+    [{ MAISTER_HOST: 'codex' }, 'codex'],
+    [{}, SHIPPED_HOST],
+    [{ MAISTER_HOST: '' }, SHIPPED_HOST],
+    [{ MAISTER_HOST: 'otherhost' }, SHIPPED_HOST],
+    [{ MAISTER_HOST: 'Codex' }, SHIPPED_HOST],
+  ]) assert.equal(sessionHost(env), expected, JSON.stringify(env));
+});
+
+test('hostSession: MAISTER_SESSION_ID first, else the session host\'s own variable, else no id', () => {
+  for (const [label, env, expected] of [
+    ['handed in on Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
+    ['handed in on a declared copilot', { MAISTER_HOST: 'copilot', CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
+    ['handed in on a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
+    ['handed in with no host variable', { MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
+    ['a malformed handed-in id is no id, and the own variable is not tried', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, null],
+    ['an empty handed-in id is not set', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '' }, OWN_ID],
+    ['Codex\'s own variable under codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID }, OWN_ID],
+    ['Claude Code\'s variable under codex is no id', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID }, null],
+    ['Codex\'s variable under claude is no id', { MAISTER_HOST: 'claude', CODEX_SESSION_ID: OTHER_ID }, null],
+    ['Codex\'s variable with no host declared is no id', { CODEX_SESSION_ID: OTHER_ID }, null],
+    ['the guard: no host declared and both host variables set', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, null],
+    ['the guard leaves the handed-in id alone', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
+    ['a declared claude lifts the guard', { MAISTER_HOST: 'claude', CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, OWN_ID],
+    ['a declared codex lifts the guard', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, OWN_ID],
+    ['a host that names no host is no declaration: the guard holds', { MAISTER_HOST: 'otherhost', CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, null],
+    ['CODEX_THREAD_ID is never read', { MAISTER_HOST: 'codex', CODEX_THREAD_ID: OWN_ID }, null],
+    ['a malformed own id is no id', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: 'two words' }, null],
+  ]) assert.equal(hostSession(env), expected, label);
+});
+
+test('hostOwnSession: never MAISTER_SESSION_ID, set or malformed; otherwise the own-variable rule and the guard', () => {
+  for (const [label, env, expected] of [
+    ['handed in on Claude Code: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, OWN_ID],
+    ['handed in on a declared codex: the host\'s own id', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, OWN_ID],
+    ['handed in alone: no id', { MAISTER_SESSION_ID: HANDED_ID }, null],
+    ['a malformed handed-in id: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, OWN_ID],
+    ['Claude Code\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID }, OWN_ID],
+    ['Codex\'s own variable under codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID }, OWN_ID],
+    ['Claude Code\'s variable under codex is no id', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID }, null],
+    ['Codex\'s variable under copilot is no id', { MAISTER_HOST: 'copilot', CODEX_SESSION_ID: OTHER_ID }, null],
+    ['the guard', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, null],
+    ['a declared codex lifts the guard', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, OWN_ID],
+    ['CODEX_THREAD_ID is never read', { MAISTER_HOST: 'codex', CODEX_THREAD_ID: OWN_ID }, null],
+  ]) assert.equal(hostOwnSession(env), expected, label);
+});
+
+test('display: the pointer and the conventions marker are named by the host\'s own id, never by MAISTER_SESSION_ID', t => {
+  const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
+  for (const [label, env] of [
+    ['Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }],
+    ['a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID, CLAUDE_CODE_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }],
+  ]) {
+    const run = scratch(t);
+    const { patch } = freezePatch({ definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
+    const frozen = verb(['write-state', `--state=${run.state}`], patch, env);
+    assert.equal(frozen.code, 0, frozen.stderr);
+    const brief = verb(['node-brief', `--state=${run.state}`, '--node=gap-analysis'], undefined, env);
+    assert.equal(brief.code, 0, brief.stderr);
+    const sessions = path.join(run.root, '.maister/display/sessions');
+    assert.deepEqual(fs.readdirSync(sessions).filter(name => name !== '.gitignore').sort(), [`${OWN_ID}.conventions`, `${OWN_ID}.json`], label);
+    assert.equal(pointer(run, OWN_ID).run_dir, run.dir, label);
+  }
 });

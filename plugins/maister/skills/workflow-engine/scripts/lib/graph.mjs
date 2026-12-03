@@ -61,6 +61,8 @@ import { fileURLToPath } from 'node:url';
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { isArtifactKey, isMarkdown } from './companions.mjs';
 import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isTitle } from './display.mjs';
+import { HOSTS } from './interface-shapes.mjs';
+import { hostsText } from '../../../../lib/host.mjs';
 
 /**
  * The picker option that asks for the whole brief, beside a gate's own options.
@@ -130,7 +132,7 @@ export const TARGET_NAME = /^[a-z][a-z0-9-]*$/;
 export const TARGET_REF = /^(?:[a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*$/;
 
 /** The hosts a definition may name: in a per-host `delegates` set here, in a tier or a ceiling in `subagents.mjs`. */
-export const HOSTS = ['claude', 'copilot'];
+export { HOSTS };
 
 /**
  * The agent types each host provides itself, spelt as the Task tool takes
@@ -2548,7 +2550,7 @@ export function briefValueProblems(key, value) {
       }
     }
   } else if (key === 'delegates') {
-    // A list holds on both hosts; a map gives each host its own set, and a
+    // A list holds on every host; a map gives each host its own set, and a
     // host it leaves out declares nothing there (`delegatesFor`).
     if (isMap(value)) {
       const hosts = Object.keys(value);
@@ -2557,7 +2559,7 @@ export function briefValueProblems(key, value) {
         return problems;
       }
       for (const host of hosts) {
-        if (!HOSTS.includes(host)) report(`.${host}`, `"${host}" is not a host: name ${HOSTS.join(' or ')}`);
+        if (!HOSTS.includes(host)) report(`.${host}`, `"${host}" is not a host: name ${hostsText()}`);
         else delegateSetProblems(value[host], `.${host}`, report, shown);
       }
       return problems;
@@ -3986,7 +3988,7 @@ function checkOps(body, file, prefix, errors) {
             fail(errors, file, `${at}.${key}`, `only ${TUNABLE.join(', ')} may be tuned; "${key}" may not`, id);
           }
         }
-        if (patch.provider !== undefined && !['claude', 'copilot'].includes(patch.provider)) {
+        if (patch.provider !== undefined && !HOSTS.includes(patch.provider)) {
           fail(errors, file, `${at}.provider`, `"${patch.provider}" is not a known provider`, id);
         }
         if (patch.with !== undefined && !isMap(patch.with)) {

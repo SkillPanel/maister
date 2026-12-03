@@ -168,3 +168,22 @@ test('sub-run: a cockpit child pending with the key but no driver session still 
   assert.deepEqual(driverLine(text), before);
   assert.equal(readState(child).orchestrator.driver.session, undefined);
 });
+
+test('cockpit: the marker names the handed-in session while the pointer keeps the host\'s own; a declared codex names Codex\'s own', t => {
+  const HANDED = 'handed-session-1';
+  const OWN = 'own-session-1';
+  for (const [label, env, asked, own] of [
+    ['handed in on Claude Code', { CLAUDE_CODE_SESSION_ID: SESSION, MAISTER_SESSION_ID: HANDED }, HANDED, SESSION],
+    ['handed in on a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN, MAISTER_SESSION_ID: HANDED }, HANDED, OWN],
+    ['a declared codex, nothing handed in', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN, CLAUDE_CODE_SESSION_ID: SESSION }, OWN, OWN],
+  ]) {
+    const run = driven(t, { kind: 'cockpit', cwd: '/work' });
+    const marker = pendingMarker({ node: 'approval', since: SINCE, doc: readState(run), session: hostSession(env) });
+    assert.equal(marker.asked_by_session, asked, label);
+    const result = verb(['write-state', `--state=${run.state}`], { orchestrator: { gate_pending: marker }, nodes: { approval: { status: 'suspended' } } }, env);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(readState(run).orchestrator.gate_pending.asked_by_session, asked, label);
+    const sessions = path.join(run.root, '.maister/display/sessions');
+    assert.deepEqual(fs.readdirSync(sessions).filter(name => name.endsWith('.json')), [`${own}.json`], label);
+  }
+});

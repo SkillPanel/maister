@@ -73,6 +73,8 @@ import * as canonical from '../../../../lib/canonical.mjs';
 import { isPlainObject } from './state-read.mjs';
 import { delegationOf, humanize, titleOf } from './display.mjs';
 import { frozenIds } from './question-triage.mjs';
+import { MAISTER_SESSION_ID, OWN_SESSION_VARIABLES } from './interface-shapes.mjs';
+import { declaredHost, sessionHost } from '../../../../lib/host.mjs';
 
 /** The directory beside the state file that holds a run's display files. */
 export const DISPLAY_DIR = 'display';
@@ -86,18 +88,45 @@ export const BRIEF = 'brief.json';
 /** Where a session's run pointer lives, under the project root. */
 export const SESSIONS_DIR = path.join('.maister', 'display', 'sessions');
 
-/** The environment variable a host names its session in, and the shape an id must have to name a file. */
-const SESSION_ENV = 'CLAUDE_CODE_SESSION_ID';
+/** Every variable a host names its own session in, each once. */
+const OWN_VARIABLES = [...new Set(Object.values(OWN_SESSION_VARIABLES))];
+
+/** The shape a session id must have to name a file. */
 export const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
+/** `value` when it can name a file, else null. */
+function sessionId(value) {
+  return typeof value === 'string' && SESSION_ID.test(value) ? value : null;
+}
+
 /**
- * The calling session's own id, as the host names it in the environment, or
- * null when it names none or names one that could not name a file. The one
- * reading of it: the display pointer and the pending marker both take it here.
+ * The asking session: the id a starter handed in `MAISTER_SESSION_ID` when it
+ * set one, else the host's own (`hostOwnSession`); null when neither names one
+ * that can name a file. A handed-in id that cannot name a file is no id, and
+ * the host's own is then not tried. The pending marker of a driven gate and
+ * the in-flight record of a runner's agents take it here. With neither
+ * `MAISTER_SESSION_ID` nor `CODEX_SESSION_ID` set it is the host's own id,
+ * read as it always was.
  */
 export function hostSession(env = process.env) {
-  const session = env[SESSION_ENV];
-  return typeof session === 'string' && SESSION_ID.test(session) ? session : null;
+  const handed = env[MAISTER_SESSION_ID];
+  if (typeof handed === 'string' && handed !== '') return sessionId(handed);
+  return hostOwnSession(env);
+}
+
+/**
+ * The session's own id, as its host names it: the variable of the session
+ * host (`sessionHost`) and no other host's, so Codex's is never read under
+ * Claude Code or Copilot, nor Claude Code's under Codex. When no host is
+ * declared and both Claude Code's and Codex's variables are set, the session
+ * cannot be told and there is no id. Null too when the variable names none
+ * that can name a file. The run pointer and the conventions marker beside it
+ * take it here, because the display finds them by the host's own session id;
+ * they never follow `MAISTER_SESSION_ID`.
+ */
+export function hostOwnSession(env = process.env) {
+  if (declaredHost(env) === null && OWN_VARIABLES.every(name => typeof env[name] === 'string' && env[name] !== '')) return null;
+  return sessionId(env[OWN_SESSION_VARIABLES[sessionHost(env)]]);
 }
 
 /** The format every display file declares, for a reader to refuse one it does not know. */
@@ -193,7 +222,7 @@ export function checkpointOf(doc, titles) {
  * one-second clock `now`: the status's `updated` is what tells a reader a call
  * moved the run, and two writes a second apart must never read as one.
  */
-export function publishRun({ runDir, root, doc, now, titles, dashboard, artifacts = [], progress = {}, verifier = null, executor = null, banner = null, session = hostSession() }) {
+export function publishRun({ runDir, root, doc, now, titles, dashboard, artifacts = [], progress = {}, verifier = null, executor = null, banner = null, session = hostOwnSession() }) {
   const warnings = [];
   const dir = path.join(runDir, DISPLAY_DIR);
   const at = displayStamp(dir, now);
@@ -228,7 +257,7 @@ export function displayStamp(dir, now = null, { file = STATUS, field = 'updated'
  * `.maister/` holds the pointer. Nothing is written without a session id that
  * can name a file. Returns the warnings, as `publishRun` does.
  */
-export function publishPointer({ runDir, root, now, session = hostSession() }) {
+export function publishPointer({ runDir, root, now, session = hostOwnSession() }) {
   const warnings = [];
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}.json`;
@@ -246,7 +275,7 @@ export const CONVENTIONS_SHOWN = '.conventions';
  * id that can name a file, which means none counts as shown. A marker that
  * cannot be read counts as empty: the rows print whole again.
  */
-export function conventionsShown({ root, session = hostSession() }) {
+export function conventionsShown({ root, session = hostOwnSession() }) {
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return null;
   try {
     const doc = JSON.parse(fs.readFileSync(path.join(root, SESSIONS_DIR, `${session}${CONVENTIONS_SHOWN}`), 'utf8'));
@@ -257,7 +286,7 @@ export function conventionsShown({ root, session = hostSession() }) {
 }
 
 /** Record `rows` as printed whole in this session. Returns the warnings, as `publishPointer` does. */
-export function markConventionsShown({ root, rows, session = hostSession() }) {
+export function markConventionsShown({ root, rows, session = hostOwnSession() }) {
   const warnings = [];
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}${CONVENTIONS_SHOWN}`;
@@ -267,7 +296,7 @@ export function markConventionsShown({ root, rows, session = hostSession() }) {
 }
 
 /** Forget what this session was shown, so its next brief prints every row whole. Returns the warnings. */
-export function forgetConventionsShown({ root, session = hostSession() }) {
+export function forgetConventionsShown({ root, session = hostOwnSession() }) {
   const warnings = [];
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}${CONVENTIONS_SHOWN}`;
