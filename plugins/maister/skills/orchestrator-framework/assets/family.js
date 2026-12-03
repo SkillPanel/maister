@@ -73,7 +73,22 @@ var MAISTER_FAMILY = (function () {
     return at === -1 ? '' : home.slice(0, at + 1);
   }
 
-  /** The "Pages" control and its menu, closed unless it was open before this draw. */
+  /** Whether `node` is `el` or sits inside it. */
+  function inside(node, el) {
+    for (var at = node; at; at = at.parentNode) {
+      if (at === el) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The "Pages" control and its menu, closed unless it was open before this draw. The menu takes
+   * the keys its role names: opened by the control, or by the down arrow on it, it puts the focus
+   * on its first row, and on its last when the up arrow opened it; the arrows move between the
+   * rows and go round the ends, Home and End go to the first and the last row, Space follows a row
+   * as Enter does, Tab closes the menu and moves on, and Escape closes it with the focus back on
+   * the control, as closing it by the control does.
+   */
   function pagesControl(doc, lines, prefix) {
     var anchor = part(doc, 'div', 'fam-anchor');
     var button = part(doc, 'button', 'fam-pages', 'Pages ');
@@ -82,6 +97,7 @@ var MAISTER_FAMILY = (function () {
     button.appendChild(part(doc, 'span', 'fam-caret', '▾'));
     var menu = part(doc, 'div', 'fam-menu');
     menu.setAttribute('role', 'menu');
+    var rows = [];
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
       if (line.group !== undefined) {
@@ -91,10 +107,12 @@ var MAISTER_FAMILY = (function () {
       var row = part(doc, 'a', line.current ? 'fam-row fam-cur' : 'fam-row', line.name);
       row.setAttribute('href', prefix + line.href);
       row.setAttribute('role', 'menuitem');
+      row.setAttribute('tabindex', '-1');
       if (line.current) {
         row.setAttribute('aria-current', 'page');
         row.appendChild(part(doc, 'span', 'fam-end', 'this page'));
       }
+      rows.push(row);
       menu.appendChild(row);
     }
     function show(open) {
@@ -102,16 +120,72 @@ var MAISTER_FAMILY = (function () {
       menu.hidden = !open;
       button.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
+    /** The focus on the row at `at`, counted round the ends. */
+    function reach(at) {
+      if (rows.length) rows[(at + rows.length) % rows.length].focus();
+    }
     show(drawn.open);
     button.addEventListener('click', function () {
       show(!drawn.open);
+      if (drawn.open) reach(0);
+      else button.focus();
     });
     anchor.addEventListener('keydown', function (event) {
-      if (event && event.key === 'Escape') show(false);
+      var key = event ? event.key : '';
+      var open = drawn.open;
+      var on = rows.indexOf(doc.activeElement);
+      if (key === 'Tab') {
+        if (open) show(false);
+        return;
+      }
+      if (key === 'Escape' && open) {
+        show(false);
+        button.focus();
+      } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+        var step = key === 'ArrowDown' ? 1 : -1;
+        if (!open) show(true);
+        reach(on === -1 ? (step === 1 ? 0 : -1) : on + step);
+      } else if (key === 'Home' && open) reach(0);
+      else if (key === 'End' && open) reach(-1);
+      else if ((key === ' ' || key === 'Spacebar') && on !== -1) rows[on].click();
+      else return;
+      // The key was the menu's: the page does not scroll by it, and nothing around the bar takes it too.
+      event.preventDefault();
+      event.stopPropagation();
     });
     anchor.appendChild(button);
     anchor.appendChild(menu);
     return anchor;
+  }
+
+  /**
+   * What in the bar holds the focus, to hand it back once the bar is drawn again: the element's
+   * class, its address when it is a link, and how far the menu is scrolled; null when the focus
+   * is anywhere else.
+   */
+  function heldIn(doc, el) {
+    var at = doc.activeElement;
+    if (!el || !at || at === el || !inside(at, el)) return null;
+    var cls = String(at.className).split(' ')[0];
+    if (!cls) return null;
+    var menu = el.querySelector('.fam-menu');
+    return { cls: cls, href: at.getAttribute('href'), top: menu ? menu.scrollTop : 0 };
+  }
+
+  /**
+   * The focus handed back after a draw, the page left where it is scrolled: to the same menu row
+   * by its address, and to the menu's first row when that row is no longer listed; to the title,
+   * the control or the switch when one of them held it.
+   */
+  function handBack(el, held) {
+    var menu = el.querySelector('.fam-menu');
+    if (menu && held.top) menu.scrollTop = held.top;
+    var same = el.querySelectorAll('.' + held.cls);
+    var to = same[0] || null;
+    for (var i = 0; i < same.length; i++) {
+      if (same[i].getAttribute('href') === held.href) to = same[i];
+    }
+    if (to) to.focus({ preventScroll: true });
   }
 
   /**
@@ -121,9 +195,10 @@ var MAISTER_FAMILY = (function () {
    * the dashboard's: `page` from the run directory, `home` from this page) and `theme` (false
    * draws no switch). Once `data` lists the run's pages the title links to `home`, when there is
    * one, and the menu lists the pages; before that the title is text and the control is absent.
-   * Called again it draws the bar again in place, the menu as open as it was. The first call sets
-   * the dark side by the system's setting; the switch changes the page while it is open and
-   * stores nothing. Inside another page's frame the bar is the "Pages" control only.
+   * Called again it draws the bar again in place, the menu as open as it was and the focus where
+   * it was: on the same row of the menu, or on its first row when that row is gone. The first
+   * call sets the dark side by the system's setting; the switch changes the page while it is open
+   * and stores nothing. Inside another page's frame the bar is the "Pages" control only.
    */
   function bar(options) {
     var opts = options || {};
@@ -144,12 +219,14 @@ var MAISTER_FAMILY = (function () {
       root.insertBefore(el, root.firstChild);
       drawn.bar = el;
     }
+    var held = heldIn(doc, el);
     el.className = framed ? 'fam-bar fam-slim' : 'fam-bar';
     el.textContent = '';
     var prefix = prefixOf(opts.home);
     if (framed) {
       el.appendChild(pagesControl(doc, menuOf(data, opts.page), prefix));
       el.appendChild(part(doc, 'span', 'fam-grow'));
+      if (held) handBack(el, held);
       return el;
     }
     var home = listed && typeof opts.home === 'string' && opts.home !== '';
@@ -172,6 +249,7 @@ var MAISTER_FAMILY = (function () {
       });
       el.appendChild(flip);
     }
+    if (held) handBack(el, held);
     return el;
   }
 

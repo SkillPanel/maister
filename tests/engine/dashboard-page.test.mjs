@@ -312,3 +312,28 @@ test('a read of unchanged data leaves the bar as it stands, so an open "Pages" m
   assert.ok(fresh.children.some(line => line.tag === 'a' && line.textContent === 'Specification'), 'with the page the data now lists');
   assert.equal(fresh.hidden, false, 'as open as it was');
 });
+
+test('changed data draws the bar again with the focus on the row a keyboard reader is on, and on the menu\'s first row when that row is no longer listed', () => {
+  const { document, read, again } = startedDashboard();
+  const bar = read(structuredClone(MENU_DATA));
+  const anchor = () => bar.children.find(child => child.className === 'fam-anchor');
+  anchor().children[0].listeners.click();
+  anchor().listeners.keydown({ key: 'ArrowDown', preventDefault() {}, stopPropagation() {} });
+  const row = document.activeElement;
+  assert.equal(row.textContent, 'Product brief', 'the reader is on the second row');
+
+  again();
+  const more = structuredClone(MENU_DATA);
+  more.pages.push({ kind: 'document', name: 'Specification', href: 'implementation/spec.html', phase: 'brief', written: true, changing: false });
+  read(more);
+  assert.notEqual(document.activeElement, row, 'the menu is built again');
+  assert.equal(document.activeElement.textContent, 'Product brief', 'and the focus is on the same row of it');
+  assert.equal(document.activeElement.parentNode, anchor().children[1]);
+  assert.equal(anchor().children[1].hidden, false);
+
+  again();
+  const fewer = structuredClone(MENU_DATA);
+  fewer.pages = fewer.pages.filter(entry => entry.name !== 'Product brief');
+  read(fewer);
+  assert.equal(document.activeElement.textContent, 'Dashboardthis page', 'the first row, when the row is gone');
+});

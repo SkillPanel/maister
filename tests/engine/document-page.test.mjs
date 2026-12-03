@@ -278,6 +278,125 @@ test('inside another page\'s frame the bar is slim: the "Pages" control only, on
   assert.deepEqual(bar().children.map(child => child.className), ['fam-anchor', 'fam-grow'], 'no title, no name, no switch');
 });
 
+/** A key press as the menu's listener gets it, counting what the listener did with it. */
+function press(anchor, key) {
+  const event = { key, prevented: 0, stopped: 0, preventDefault() { this.prevented += 1; }, stopPropagation() { this.stopped += 1; } };
+  anchor.listeners.keydown(event);
+  return event;
+}
+
+test('the "Pages" menu takes the keys its role names: the focus on its first row when it opens, the arrows, Home and End between the rows, Space on a row, and the focus back on the control when it closes', () => {
+  const { document, window, bar } = opened();
+  deliver(document, window, DATA);
+  const anchor = bar().children[3];
+  const [button, menu] = anchor.children;
+  const rows = menu.children.filter(line => line.tag === 'a');
+  const on = () => document.activeElement.textContent;
+  assert.equal(button.getAttribute('aria-haspopup'), 'true');
+  assert.equal(menu.getAttribute('role'), 'menu');
+  for (const row of rows) {
+    assert.equal(row.getAttribute('role'), 'menuitem');
+    assert.equal(row.getAttribute('tabindex'), '-1', 'a row is reached by the arrows, never by Tab');
+  }
+  assert.equal(menu.children.filter(line => line.tag !== 'a').every(line => line.className === 'fam-group' && !line.hasAttribute('tabindex')), true, 'a group label takes no focus');
+
+  button.listeners.click();
+  assert.equal(document.activeElement, rows[0], 'opened, the menu holds the focus on its first row');
+  const down = press(anchor, 'ArrowDown');
+  assert.equal(document.activeElement, rows[1]);
+  assert.deepEqual([down.prevented, down.stopped], [1, 1], 'the key is the menu\'s: the page does not scroll by it');
+  press(anchor, 'ArrowUp');
+  press(anchor, 'ArrowUp');
+  assert.equal(document.activeElement, rows.at(-1), 'up from the first row goes round to the last');
+  press(anchor, 'ArrowDown');
+  assert.equal(document.activeElement, rows[0], 'down from the last row goes round to the first');
+  press(anchor, 'End');
+  assert.equal(on(), 'Final screens v003');
+  press(anchor, 'Home');
+  assert.equal(on(), 'Dashboard');
+  press(anchor, 'ArrowDown');
+  const space = press(anchor, ' ');
+  assert.equal(rows[1].clicks, 1, 'Space follows the row, as Enter does by itself');
+  assert.equal(space.prevented, 1);
+  const enter = press(anchor, 'Enter');
+  assert.deepEqual([enter.prevented, enter.stopped], [0, 0], 'Enter is left to the link');
+
+  const escape = press(anchor, 'Escape');
+  assert.equal(menu.hidden, true, 'Escape closes the menu');
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement, button, 'with the focus back on the control');
+  assert.equal(escape.stopped, 1, 'and nothing around the bar closes by the same key');
+  const idle = press(anchor, 'Escape');
+  assert.deepEqual([idle.prevented, idle.stopped], [0, 0], 'Escape on a closed menu is not the menu\'s key');
+  assert.deepEqual([press(anchor, 'Home').prevented, press(anchor, 'End').prevented], [0, 0], 'nor are Home and End');
+
+  press(anchor, 'ArrowDown');
+  assert.equal(menu.hidden, false, 'the down arrow on the control opens the menu');
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(document.activeElement, rows[0], 'on its first row');
+  press(anchor, 'Escape');
+  press(anchor, 'ArrowUp');
+  assert.equal(menu.hidden, false, 'the up arrow on the control opens it');
+  assert.equal(document.activeElement, rows.at(-1), 'on its last row');
+
+  const tab = press(anchor, 'Tab');
+  assert.equal(menu.hidden, true, 'Tab closes the menu');
+  assert.deepEqual([tab.prevented, tab.stopped], [0, 0], 'and moves on as Tab does');
+  assert.equal(document.activeElement, document.body, 'no row holds the focus once the menu is closed');
+
+  button.listeners.click();
+  press(anchor, 'ArrowDown');
+  button.listeners.click();
+  assert.equal(menu.hidden, true, 'the control closes the menu it opened');
+  assert.equal(document.activeElement, button, 'with the focus on the control');
+});
+
+test('drawn again, the bar hands the focus back: to the same row of the menu, to its first row when that row is gone, to the control or the switch that held it, and to nothing when the focus was elsewhere', () => {
+  const { document, window, family, bar } = opened();
+  deliver(document, window, DATA);
+  const facts = { name: 'Product brief', page: 'analysis/product-brief.html', home: '../dashboard.html' };
+  const anchor = () => bar().children.find(child => child.className === 'fam-anchor');
+  anchor().children[0].listeners.click();
+  press(anchor(), 'End');
+  const before = document.activeElement;
+  assert.equal(before.textContent, 'Final screens v003');
+  anchor().children[1].scrollTop = 120;
+
+  family.bar({ ...facts, data: structuredClone(DATA) });
+  const after = document.activeElement;
+  assert.notEqual(after, before, 'the row is a new element');
+  assert.equal(after.textContent, 'Final screens v003', 'the focus is on the same row');
+  assert.equal(after.getAttribute('href'), before.getAttribute('href'));
+  assert.equal(after.focusOptions.preventScroll, true, 'the page is not scrolled to it');
+  assert.equal(anchor().children[1].scrollTop, 120, 'and the menu is scrolled where it was');
+  assert.equal(anchor().children[1].hidden, false);
+  assert.equal(press(anchor(), 'ArrowUp').prevented, 1);
+  assert.equal(document.activeElement.textContent, 'Explainer', 'the arrows go on from that row');
+
+  const fewer = structuredClone(DATA);
+  fewer.pages = fewer.pages.filter(entry => entry.kind !== 'explainer');
+  family.bar({ ...facts, data: fewer });
+  assert.equal(document.activeElement.textContent, 'Dashboard', 'a row no longer listed leaves the focus on the menu\'s first row');
+  assert.equal(anchor().children[1].hidden, false, 'in the menu still open');
+
+  press(anchor(), 'Escape');
+  assert.equal(document.activeElement.className, 'fam-pages');
+  family.bar({ ...facts, data: structuredClone(DATA) });
+  assert.equal(document.activeElement, anchor().children[0], 'the control keeps the focus over a draw');
+  bar().children.at(-1).focus();
+  family.bar({ ...facts, data: structuredClone(DATA) });
+  assert.equal(document.activeElement, bar().children.at(-1), 'and so does the switch');
+  bar().children[0].focus();
+  family.bar({ ...facts, data: structuredClone(DATA) });
+  assert.equal(document.activeElement, bar().children[0], 'and the title\'s link');
+
+  const outside = element('button', {});
+  document.body.appendChild(outside);
+  outside.focus();
+  family.bar({ ...facts, data: structuredClone(DATA) });
+  assert.equal(document.activeElement, outside, 'a draw never takes the focus from the page');
+});
+
 test('the switch changes the page while it is open and stores nothing; the page opens on the system\'s side', () => {
   const dark = fakeDocument(FACTS);
   runFamily(FAMILY, { document: dark, window: fakeWindow({ dark: true }) });

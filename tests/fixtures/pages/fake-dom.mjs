@@ -1,7 +1,8 @@
 // A small stand-in for the browser's document, enough for the family's script:
 // elements with attributes, classes, children and listeners, a few simple
-// selectors, and a window that is or is not inside another page's frame. The
-// tests that run `family.js` in a `vm` context build their pages from it.
+// selectors, the element holding the focus, and a window that is or is not
+// inside another page's frame. The tests that run `family.js` in a `vm`
+// context build their pages from it.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,6 +51,18 @@ export function element(tag, attrs = {}, children = []) {
     },
     remove() { if (this.parentNode) this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1); this.parentNode = null; },
     addEventListener(name, fn) { this.listeners[name] = fn; },
+    // The focus goes to a link, a button or an element with a tabindex that is shown on a document's page, as in a browser.
+    focus(options) {
+      const top = rootOf(this);
+      const takes = this.tag === 'button' || (this.tag === 'a' && this.hasAttribute('href')) || this.hasAttribute('tabindex');
+      if (!top.ownerDocument || !takes || !shown(this)) return;
+      top.ownerDocument.focused = this;
+      this.focusOptions = options ?? null;
+    },
+    click() {
+      this.clicks = (this.clicks ?? 0) + 1;
+      if (this.listeners.click) this.listeners.click({ target: this });
+    },
     classList: null,
     querySelectorAll(selector) { return descendants(this).filter(matcher(selector)); },
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; },
@@ -71,6 +84,18 @@ export function element(tag, attrs = {}, children = []) {
 
 function classes(node) {
   return (node.attrs.class ?? '').split(/\s+/).filter(Boolean);
+}
+
+function rootOf(node) {
+  let top = node;
+  while (top.parentNode) top = top.parentNode;
+  return top;
+}
+
+/** Whether neither the node nor anything it sits in is hidden. */
+function shown(node) {
+  for (let at = node; at; at = at.parentNode) if (at.hidden) return false;
+  return true;
 }
 
 function descendants(node) {
@@ -95,14 +120,19 @@ function matcher(selector) {
 /** A document whose body carries `attrs` and holds `children`. */
 export function fakeDocument(attrs = {}, children = []) {
   const body = element('body', attrs, children);
-  return {
+  const document = {
     body,
+    focused: null,
+    // The element holding the focus; the body once that element left the page or was hidden, as in a browser.
+    get activeElement() { return this.focused && rootOf(this.focused) === body && shown(this.focused) ? this.focused : body; },
     createElement: tag => element(tag),
     createTextNode: text => textNode(text),
     querySelectorAll: selector => body.querySelectorAll(selector),
     querySelector: selector => body.querySelector(selector),
     getElementById: id => descendants(body).find(node => node.attrs.id === id) ?? null,
   };
+  body.ownerDocument = document;
+  return document;
 }
 
 /** A window, inside another page's frame when `framed`, the system's side dark when `dark`. */
