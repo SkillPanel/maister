@@ -30,8 +30,10 @@ run reads from.
    `analysis/design-context/`: a product-design task path, named in the
    description or supplied through the design input, whose brief is imported
    as `brief.md` and whose mockups under `mockups/` — its flat latest view
-   only (`analysis/mockups/*.html`, `analysis/mockups/.mockups.json` and
-   `analysis/mockups/ascii-mockups.md`), never its `versions/` folder; a
+   only: the page of each screen its flat `.mockups.json` lists, with that
+   `.mockups.json` and `analysis/mockups/ascii-mockups.md`; never another file
+   of that folder (its `index.html` and `viewer-data.js` are the folder's
+   shell, not screens) and never its `versions/` folder; a
    quick-design task path, `.maister/tasks/design/<YYYY-MM-DD-name>/`, named in
    the description or supplied through the design input, imported as the
    paragraph after this one says; inline mockup paths and design-tool links in
@@ -245,8 +247,8 @@ command that runs it and the failing output in `implementation/tdd-red-gate.md`.
 > for the wrong reason passes `tdd-green` for the wrong reason too.
 
 **Summary.** The `headline` says which test now reproduces the defect and how
-it fails. In `summary`, the test file, the command and the failure, tied to the
-defect. In `risks`, a failure whose reason is in doubt as `open`, its `change`
+it fails. In `summary`, what the test checks and how it fails, tied to the
+defect, then its file and the command. In `risks`, a failure whose reason is in doubt as `open`, its `change`
 the rewrite that would settle it; a stretch skipped because no failing run could
 be produced as a `tradeoff`, saying the fix will land without a failing test to
 prove it.
@@ -281,6 +283,12 @@ what a revise would draw instead: the revise of `mockup-approval` is the way to
 change the screens. Record the format and fidelity actually written and the
 turn's notes. The entry carries the components designed, the screen and
 component counts and the index path.
+When the turn published an HTML version, the step closes only after the
+turn's `capture --check` has printed for that version: `summary` carries the
+check's `summary` line as printed, and when that line counts a screen as not
+pictured, one `followup` risk repeats it and names
+`/maister:mockup-studio --capture` as the way to take the pictures. No other
+reason is given for a missing picture.
 
 **Re-run.** One more turn, with the gate's revise note as its note, against the
 latest version. The earlier versions stay in the folder; the index rows come
@@ -803,8 +811,8 @@ changes, recorded as one `by: default` decision.
 
 **Summary.** The `headline` names the guide and the flows it covers ("The user
 guide covers filtering by tag and exporting to CSV, with six screenshots"). In
-`summary`, the guide's path, the flows it covers and whether its screenshots
-were reused or captured fresh. In `fixes_applied`, each fix applied without
+`summary`, the flows it covers and whether its screenshots were reused or
+captured fresh; the guide's file is in `artifacts`, never in the sentence. In `fixes_applied`, each fix applied without
 asking, `{finding, change}`. In `risks`, each flow the generator could not
 document as `open`, its `change` what a second pass would add.
 

@@ -311,6 +311,11 @@ document ("v001 of the sketches, one page per option; open
 analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
 returned is an `open` risk. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
 
 **Re-run.** One more turn against the folder's latest version.
 
@@ -358,7 +363,10 @@ Read each answer one of three ways, in session and under a driver:
     no `record`, `note` the approach in the person's own words, `scope` its slug,
     `<area id>-<the approach's name in kebab case>`, and `existing` the area's `screen`
     with that slug when it names a screen the product has, and any other screen the
-    product has that the approach changes: a minimum, as in `sketches`. Record `{area, slug, version}` in
+    product has that the approach changes: a minimum, as in `sketches`, and `areas` the
+    run's `analysis/decision-areas.json` as an absolute path (a relative `areas` is read
+    from the project root), the file the `sketches` step hands over as `decision_areas`,
+    so the option is listed under its area. Record `{area, slug, version}` in
     `design_context.midway_options`;
   - **only when `draws` is false** is it recorded as text and not drawn: nothing else
     would drop the page from the flat view, and development imports that view as
@@ -440,6 +448,13 @@ beside `summary` and never on the node's entry under `nodes`: `selected_approach
 `trade_offs_accepted` and `decision_areas` — each element `area`,
 `alternatives_count`, `recommended` and `chosen_approach`. Every area is in
 `decision_areas`; a dropped area is a defect to resolve before completing.
+
+A midway draw is a turn like any other, and this step is the one that closes after it.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
 
 Last, say what `direction-approval` is asked for. The direction only records the
 answers when all five of these hold: every `decision_areas` entry has its
@@ -549,6 +564,11 @@ manifest.
 analysis/mockups/versions/v003/index.html"), since the gate question cannot carry the
 path. Each `degraded` reason the turn returned is an `open` risk. The node entry adds
 `mockup_references`, the flat pages of the version's screens.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
 
 **Re-run.** One more turn on the latest version, with the note. The earlier versions
 stay in the folder.
@@ -576,10 +596,12 @@ adopted once `direction-approval` continued.
      version from `design_resources` or `midway_options`;
    - **What changes, per screen**: when the state records `specification` completed,
      `analysis/feature-spec.md` carried in full instead. Otherwise this node writes it,
-     from the decisions and the final screens: their titles and behaviour lines in
+     from the decisions and the final screens: each screen's title, notes line
+     (`notes`) and behaviour lines, and the version's reuse hints (`reuse`), in
      `analysis/mockups/versions/<latest>/manifest.json` (`<latest>` from
-     `analysis/mockups/versions/index.json`) and their annotations in
-     `analysis/mockups/.mockups.json` for HTML, or
+     `analysis/mockups/versions/index.json`); for a version drawn before those
+     keys, the annotations in `analysis/mockups/.mockups.json` as before for
+     HTML, or
      `analysis/mockups/ascii-mockups.md` for ASCII; when `screens` was skipped, per
      step or flow from the decisions alone, as behaviour, rules and wording, never
      fields, endpoints, verbs, status codes or response nesting;
@@ -633,9 +655,11 @@ adopted once `direction-approval` continued.
 block.
 
 **Summary.** The `headline` names what was designed. `summary` is the gate's preview, a
-line per layer: it gives the delivery scope in a sentence — *"two members in scope,
-`api` before `web`; `mobile` left out"* — and the check's result, how many agreed points
-the scope carries and each one still missing. When the state records `screens` skipped,
+line per layer: it gives the delivery scope in a sentence, what it lists and what it was
+written from, never its file — *"The delivery scope lists the two repositories this change
+touches, `api` before `web`, written from what the design agreed; `mobile` is left out"* —
+and the check's result, how many agreed points the scope carries and each one still
+missing. When the state records `screens` skipped,
 `summary` also says no screens were drawn, so both revises read as rewriting the brief,
 with `change-screens-and-brief` rewriting the specification first when one was written.
 `recommends` the `change-brief` revise when the check found a point missing, the reason

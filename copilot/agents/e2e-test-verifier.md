@@ -340,17 +340,17 @@ Before writing the report file, walk this checklist and only save once every ite
 - `analysis/design-context/mockups/` — source mockup files (HTML, screenshots, ASCII)
 - `verification/screenshots/` — screenshots captured during Steps 3-6
 
-**Capture the mockups first.** Every comparison is between two screenshots taken the same way, so the judgment is like for like. A saved studio mockup (`<slug>.html`) is the whole studio page — the title bar with its Annotations toggle, the screen tabs and the annotation tooltips around the screen, which it shows unframed at the app's own width — so it is never compared, shown or embedded as it is. For each screen, by the mockup's kind:
+**Capture the mockups first.** Every comparison is between two screenshots taken the same way, so the judgment is like for like. A saved studio mockup (`<slug>.html`) holds the screen alone when it was drawn since pages became bare, and the screen inside the studio's old title bar, Annotations toggle, screen tabs and tooltips when it was drawn earlier, so it is never compared, shown or embedded as it is: either way the screen is rendered bare from its own markup. For each screen, by the mockup's kind:
 
 - **HTML mockup** — render the screen's own markup bare and screenshot that, the same way every run:
   1. Take the screen's `html` and `css`. The studio's manifest beside the mockups, `.mockups.json`, holds them in its `mockups` list under the entry whose `id` is the file's slug. Without the manifest or that entry, take them from the saved `<slug>.html`: inside `<main id="mockup-container">`, the `<style>` element is the css and the `<div id="mockup-content">` the html. A mockup the studio did not write (no `mockup-content` element) is used whole as the html.
-  2. Navigate to `about:blank` — never open the saved file itself: its template script draws the tooltips and toggle, and a `file://` page may be refused.
+  2. Navigate to `about:blank` — never open the saved file itself: an older page's script draws the tooltips and toggle, and a `file://` page may be refused.
   3. Resize the viewport to that of the screen's implementation screenshot (§2 of the e2e report), where the tool can; otherwise note the viewport it had.
   4. Run a script in the page that replaces the document with `document.open()`, `document.write(…)` and `document.close()`, writing `<!doctype html><meta charset="utf-8"><style>html,body{margin:0}` + css + `</style>` + html, the two strings embedded as JSON string literals so no quote or backtick in them breaks the function.
   5. Take a screenshot named `mockup-<slug>.png`, full page exactly when the implementation screenshot was full page.
   6. Land it as `verification/screenshots/mockups/<slug>.png`: saved there directly when the tool takes a path; otherwise the `import_command` with its `--to=` value replaced by `verification/screenshots/mockups`, plus `--from=<reported path> --as=<slug>.png`; without one, `cp` it there.
 
-  This is the document the studio's gallery renders in each card's private frame, at full size: no studio chrome, no annotations, no scaling, nothing read from `localStorage`.
+  This is the screen at full size: no studio chrome, no annotations, no scaling, nothing read from `localStorage`.
 - **Image mockup** (png, jpg, webp) — use it as it is; it already is a screenshot.
 - **ASCII mockup** — stays text; the pair says so.
 

@@ -1,7 +1,7 @@
 /**
  * Stable screen slugs.
  *
- * A slug names a screen's page (`<slug>.html`), its `data-screen` links and its
+ * A slug names a screen's page (`<slug>.html`), the plain links to it and its
  * INDEX rows, and it never changes from one version to the next. So a screen
  * keeps an explicit slug, else takes the slug `against` gave the screen of the
  * same title, and only a screen new by both measures gets a fresh one: folded

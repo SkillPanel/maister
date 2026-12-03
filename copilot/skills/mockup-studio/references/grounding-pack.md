@@ -228,7 +228,7 @@ After `ground-status`, a turn reads:
 
 What was bound goes in the turn's notes as one line: "Bound to the grounding pack (digest
 `<first 8>`), 2 frontend standards and the shadcn theme." A deliberate departure from a token or a
-standard is an annotation on the screen, with its reason.
+standard is said in the screen's notes line or the turn's notes, with its reason.
 
 ---
 

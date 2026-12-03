@@ -182,6 +182,16 @@ sentence that stands on its own: a gate question shows the first three of each b
 alone, and the dashboard shows the whole item. A risk that waits on a choice speaks to whoever
 reads the gate and names no role as the one who decides (engine § *Speaking to the user*).
 
+**A thing is named by what it is, never by where it is kept.** `headline`, `summary` and the
+lead sentence of a decision or a risk name a thing by what it is to the reader and what it
+holds, never by its file path or file name, and never by a term the workflow uses for its own
+parts or files ("The delivery scope lists the two repositories this change touches" — not "The
+scope is outputs/delivery-scope.yml"; "The four planning files are ready" — not "All four
+hand-over files are present"). The files a reader may open are what `artifacts` and the
+checkpoint's Review list are for. A path keeps its place only as something the reader acts on,
+after the thing it belongs to is named: the page a step's guide has its headline say to open,
+the file a `change` says to edit, the place in the code a risk's later sentences give.
+
 **A risk opens with what could go wrong, and for whom.** Its first sentence is the consequence in
 plain words, for the people who use what is being built or for whoever reads the gate: "A
 customer could be charged twice when a payment is retried." That sentence names no table, column,
