@@ -280,6 +280,25 @@ body.fam { margin:0; min-height:100vh; }
 .fam img { max-width:100%; height:auto; }
 .fam td img { display:block; }
 
+/* The design decisions' page: the ledger's pair of columns, a record's label column, the rounds. */
+.fam .dd-pair { display:grid; grid-template-columns:200px minmax(0,1fr); gap:0 12px; }
+.fam .dd-ledger a.lrow { color:var(--text); }
+.fam .dd-rec { display:grid; grid-template-columns:128px minmax(0,1fr); gap:8px 12px; align-items:start; margin-top:10px; }
+.fam .dd-rec > .over { margin-bottom:0; padding-top:2px; }
+.fam .dd-labels { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; margin-top:4px; }
+.fam .dd-gap { margin-top:10px; }
+.fam .dd-alt > * + * { margin-top:4px; }
+.fam .dd-alt + .dd-alt { margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
+.fam .dd-h3 { margin-top:16px; }
+.fam .dd-round { padding:6px 10px; border-left:3px solid var(--border); }
+.fam .dd-round + .dd-round { margin-top:6px; }
+.fam .dd-round.dd-ineffect { border-left-color:var(--ok); background:var(--ok-soft); border-radius:0 7px 7px 0; }
+.fam .dd-tag { margin-top:12px; }
+.fam .dd-sketch { color:var(--accent); }
+.fam .dd-pic { margin-top:6px; }
+.fam .dd-folds > summary { list-style:none; cursor:pointer; }
+.fam .dd-folds > summary::-webkit-details-marker { display:none; }
+
 @media (max-width:900px) {
   .fam .doc-split { grid-template-columns:minmax(0,1fr); }
   .fam .fs-toc { display:none; }
@@ -290,6 +309,9 @@ body.fam { margin:0; min-height:100vh; }
   .fam .cols2 { grid-template-columns:minmax(0,1fr); }
   .fam .grid2 { grid-template-columns:minmax(0,1fr); }
   .fam .sp-pair { grid-template-columns:minmax(0,1fr); }
+  .fam .dd-pair { grid-template-columns:minmax(0,1fr); }
+  .fam .dd-rec { grid-template-columns:minmax(0,1fr); gap:2px 0; }
+  .fam .dd-rec > .over { margin-top:8px; }
   .fam .lrow > .labels { grid-column:1 / -1; }
   .fam .db-band { margin:12px 12px 0; }
   .fam .db-cols { padding:12px; }

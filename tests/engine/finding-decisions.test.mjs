@@ -423,17 +423,17 @@ test('cockpit with question sets: the findings are asked in one request, and the
   assert.deepEqual(state.node_summaries.review.decisions, [
     {
       decision: 'Guard the empty body', by: 'operator', question_id: qid('empty-upload'),
-      question: 'Server crashes on an empty upload — how should it be settled?', answer: 'Guard the empty body',
+      question: 'Server crashes on an empty upload — how should it be settled?', answer: 'Guard the empty body', chosen: ['option-1'],
       recommended: 'Guard the empty body', as_recommended: true, ...who,
     },
     {
       decision: ACCEPT_LABEL, by: 'operator', question_id: qid('missing-index'),
-      question: 'Lookup by email scans the table — how should it be settled?', answer: ACCEPT_LABEL,
+      question: 'Lookup by email scans the table — how should it be settled?', answer: ACCEPT_LABEL, chosen: ['accept-risk'],
       recommended: 'Add the index', as_recommended: false, ...who,
     },
     {
       decision: 'Cap at a thousand', by: 'operator', question_id: qid('slow-listing'),
-      question: 'Listing loads every row — how should it be settled?', answer: 'Cap at a thousand',
+      question: 'Listing loads every row — how should it be settled?', answer: 'Cap at a thousand', chosen: ['option-2'],
       recommended: null, as_recommended: null, ...who,
     },
   ]);

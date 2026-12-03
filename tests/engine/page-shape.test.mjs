@@ -22,7 +22,7 @@ const STORY = 'a heading of the form "user-story-<id> (confirmed)" or "user-stor
 const TABLE = 'one table with the columns Id, Requirement, Serves, Settled in';
 
 test('a kind with no rule departs from nothing, and the blocks the check reads are left as they were', () => {
-  for (const kind of ['design-decisions', 'implementation-plan', 'document']) {
+  for (const kind of ['implementation-plan', 'document']) {
     for (const name of ['spec-departing.md', 'feature-spec-departing.md']) {
       const blocks = readMarkdown(read(name));
       const before = JSON.stringify(blocks);
@@ -100,5 +100,24 @@ test('draw-pages prints one shape-departure line per departure, the document is 
 
   const ok = verb(['draw-pages', `--file=${path.join(root, 'docs/ok/spec.md')}`]);
   assert.equal(ok.code, 0, ok.stderr);
+  assert.doesNotMatch(ok.stdout, /^shape-departure: /m);
+});
+
+test('the design decisions have one rule: a second-level heading named "The chosen direction", matched without regard to case, printed by draw-pages with its line', t => {
+  const DIRECTION = 'a second-level heading named "The chosen direction"';
+  const design = name => fs.readFileSync(path.join(FIXTURES, 'pages/design', name), 'utf8');
+  assert.deepEqual(shapeOf('design-decisions', readMarkdown(design('design-decisions.md'))), []);
+  assert.deepEqual(shapeOf('design-decisions', readMarkdown(design('design-decisions-departing.md'))), [{ heading: 'The chosen direction', expected: DIRECTION }]);
+  assert.deepEqual(shapeOf('design-decisions', readMarkdown('# T\n\n## the CHOSEN direction\n\nText.\n')), []);
+  assert.equal(shapeOf('design-decisions', readMarkdown('# T\n\n### The chosen direction\n\nA third-level heading is not it.\n')).length, 1);
+
+  const root = scratchTree(t, { '.maister/.keep': '', 'docs/design-decisions.md': design('design-decisions-departing.md'), 'docs/ok/design-decisions.md': design('design-decisions.md') });
+  const file = path.join(root, 'docs/design-decisions.md');
+  const bytes = fs.readFileSync(file);
+  const result = verb(['draw-pages', `--file=${file}`]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(result.stdout.split('\n').includes(lineOf(file, { heading: 'The chosen direction', expected: DIRECTION })));
+  assert.deepEqual(fs.readFileSync(file), bytes, 'the document is unchanged');
+  const ok = verb(['draw-pages', `--file=${path.join(root, 'docs/ok/design-decisions.md')}`]);
   assert.doesNotMatch(ok.stdout, /^shape-departure: /m);
 });

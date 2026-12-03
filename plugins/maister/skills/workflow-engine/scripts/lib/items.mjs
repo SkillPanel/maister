@@ -147,6 +147,20 @@ export function oneLine(value) {
 }
 
 /**
+ * A decision carrying `chosen`, the ids of the options chosen, as a list of
+ * non-empty ids; a malformed one is dropped. The key is never `option`, which
+ * on a decision means a checkpoint's answer.
+ */
+function withChosen(result, item) {
+  if (!Object.hasOwn(item, 'chosen')) return result;
+  const ids = (Array.isArray(item.chosen) ? item.chosen : [item.chosen]).filter(id => typeof id === 'string' && id.trim() !== '').map(id => id.trim());
+  if (ids.length) return { ...result, chosen: ids };
+  const { chosen, ...rest } = result;
+  void chosen;
+  return rest;
+}
+
+/**
  * One decision item as `{decision, by, …}`, or null when it holds no decision
  * text. Every field the item carried is kept beside the two; `labelFor(option)`
  * names a gate answer's option, and without it the option reads as a sentence.
@@ -177,20 +191,20 @@ export function decisionOf(item, labelFor = null) {
   const text = oneLine(item.decision);
   if (text !== '') {
     const by = known(item.by) ?? (typeof item.option === 'string' ? 'operator' : 'run');
-    return { ...item, decision: text, by };
+    return withChosen({ ...item, decision: text, by }, item);
   }
   if (typeof item.option === 'string' && item.option !== '') {
     const label = typeof labelFor === 'function' ? labelFor(item.option) : null;
-    return { ...item, decision: label || sentence(item.option), by: known(item.by) ?? 'operator' };
+    return withChosen({ ...item, decision: label || sentence(item.option), by: known(item.by) ?? 'operator' }, item);
   }
   const answer = oneLine(item.answer);
   if (answer !== '' && Object.hasOwn(item, 'question')) {
-    return {
+    return withChosen({
       ...item,
       decision: answer,
       by: known(item.by) ?? 'operator',
       as_recommended: typeof item.as_recommended === 'boolean' ? item.as_recommended : null,
-    };
+    }, item);
   }
   return null;
 }

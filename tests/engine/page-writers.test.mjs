@@ -109,6 +109,17 @@ test('the specification\'s two writers write the fixed shape, run draw-pages on 
   assert.match(section, /Correct what the lines name, once, and run it again; a line that remains is a warning/);
 });
 
+test('product design\'s convergence writes "The chosen direction", runs draw-pages on the document, and says where a session writes chosen', () => {
+  const guide = read('skills/workflow-engine/workflows/product-design.md');
+  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `direction-approval`'));
+  assert.match(section, /second-level heading named "The chosen direction"/);
+  assert.match(section, /picture, when you draw one, is a fenced block there/);
+  assert.match(section, /draw-pages --file=<task path>\/analysis\/design-decisions\.md/);
+  assert.match(section, /Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`/);
+  assert.match(section, /add `chosen`, a list of the chosen options' ids/);
+  assert.match(read('skills/workflow-engine/references/node-summaries.md'), /A folded answer also carries `chosen`/);
+});
+
 test('the audit step and the summary reference say to write the fix\'s requirement', () => {
   const development = read('skills/workflow-engine/workflows/development.md');
   const audit = development.slice(development.indexOf('## `spec-audit`'), development.indexOf('\n## `', development.indexOf('## `spec-audit`') + 1));

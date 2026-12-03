@@ -438,6 +438,8 @@ named by its version page, `analysis/mockups/versions/<version>/<slug>.html`, or
 version from `design_resources` or `midway_options`: the final screens remove every
 flat sketch page, since no final screen keeps a sketch's slug.
 
+The chosen direction is written under a second-level heading named "The chosen direction", and its picture, when you draw one, is a fenced block there; the engine draws the page's ledger and one record per area from the areas file and the run's record, so the document holds no table of the areas. Where you write a decision item yourself, as a terminal run does, add `chosen`, a list of the chosen options' ids (one id for a single choice), beside `answer`, and leave it out when the answer is the person's own words; a folded answer carries it already. Once the document is written, run `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/design-decisions.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
+
 **Summary.** With a choice made: a `headline` naming the direction, the
 direction across the areas in `summary`, and the trade-offs it accepts in
 `risks`, each `tag: tradeoff`. Without question sets: the items above, and a

@@ -22,13 +22,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { commit } from '../../../../lib/canonical.mjs';
 import { parse as parseState, isPlainObject } from './state-read.mjs';
-import { companionsOfRun, companionsOffOf, displayOfRun, htmlOutput, owedPages, sanctionedAbsences } from './state.mjs';
+import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, htmlOutput, owedPages, sanctionedAbsences } from './state.mjs';
 import { titleOf } from './display.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { drawPage } from './page.mjs';
 import { specificationTemplate } from './page-specification.mjs';
-import { fixOf, riskOf } from './items.mjs';
+import { designDecisionsTemplate } from './page-design-decisions.mjs';
+import { areasProducer, loadAreas } from './decision-areas.mjs';
+import { reread } from './gate-brief.mjs';
+import { decisionOf, fixOf, riskOf } from './items.mjs';
 import { shapeOf } from './page-shape.mjs';
 import { EXPLAINER_SUFFIX } from './companions.mjs';
 
@@ -50,7 +53,9 @@ export function kindOf(file) {
 /** The page's text: a template's document by its template, any other by the common page. */
 export function pageText({ file, markdown, run }) {
   const kind = kindOf(file);
-  const template = kind === 'spec' || kind === 'feature-spec' ? specificationTemplate(kind) : null;
+  let template = null;
+  if (kind === 'spec' || kind === 'feature-spec') template = specificationTemplate(kind);
+  else if (kind === 'design-decisions') template = designDecisionsTemplate();
   return drawPage({ file, markdown, run, template });
 }
 
@@ -116,6 +121,7 @@ function runFacts(doc, runDir, owed) {
   const task = isPlainObject(doc.task) ? doc.task : {};
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   const audit = nodes[AUDIT_NODE];
+  const graph = graphReader(doc, runDir);
   const requirements = [];
   if (isPlainObject(summaries[AUDIT_NODE]) && Array.isArray(summaries[AUDIT_NODE].fixes_applied)) {
     for (const item of summaries[AUDIT_NODE].fixes_applied) {
@@ -127,7 +133,7 @@ function runFacts(doc, runDir, owed) {
     const node = isPlainObject(nodes[entry.node]) ? nodes[entry.node] : {};
     const page = fromRun(runDir, entry.html);
     const written = isPlainObject(summaries[entry.node]) && Array.isArray(summaries[entry.node].risks) ? summaries[entry.node].risks : [];
-    return {
+    const facts = {
       audit: { completed: isPlainObject(audit) && audit.status === 'completed', requirements },
       openRisks: written.map(riskOf).filter(risk => risk !== null && (risk.tag === 'open' || risk.tag === 'stop')).length,
       title: typeof task.title === 'string' ? task.title : '',
@@ -137,6 +143,71 @@ function runFacts(doc, runDir, owed) {
       root: path.posix.relative(path.posix.dirname(page), '.') || '.',
       pages: documents,
     };
+    if (kindOf(entry.md) === 'design-decisions') facts.design = designFacts({ doc, runDir, entry, node: entry.node, summaries, graph: graph() });
+    return facts;
+  };
+}
+
+/** The graph the run's definition resolves to, read once and only for a page that needs the declared artifacts. */
+function graphReader(doc, runDir) {
+  let read = null;
+  return () => {
+    read ??= (() => {
+      try {
+        return reread(doc, isPlainObject(doc.workflow) ? doc.workflow : {}, runDir).graph ?? null;
+      } catch {
+        return null;
+      }
+    })();
+    return read;
+  };
+}
+
+/** The entries of a context block's list, over every block the run keeps. */
+function contextList(doc, key) {
+  return CONTEXT_BLOCKS.flatMap(block => (isPlainObject(doc[block]) && Array.isArray(doc[block][key]) ? doc[block][key] : []));
+}
+
+/**
+ * What the design decisions' template reads: the areas file beside the
+ * document (loaded as the convergence step loads it, against the sources its
+ * producer declares), the writing phase's own lists, the run's sketch records,
+ * and two reads of the folder the document is in.
+ */
+function designFacts({ doc, runDir, entry, node, summaries, graph }) {
+  const base = path.dirname(entry.md);
+  const summary = isPlainObject(summaries[node]) ? summaries[node] : {};
+  const asked = list => (Array.isArray(list) ? list : []);
+  let sources = null;
+  const nodes = graph && Array.isArray(graph.nodes) ? graph.nodes : [];
+  const byId = new Map(nodes.map(each => [each.id, each]));
+  const producer = areasProducer(byId.get(node));
+  const artifacts = producer ? byId.get(producer)?.outputs?.artifacts : null;
+  if (isPlainObject(artifacts)) {
+    sources = Object.entries(artifacts).filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string').map(([, value]) => value.split(/[\\/]/).join('/'));
+  }
+  const loaded = loadAreas({ file: path.join(base, 'decision-areas.json'), taskDir: runDir, sources });
+  const inside = relative => path.join(base, ...String(relative).split('/'));
+  return {
+    areas: loaded.areas ?? null,
+    warning: loaded.warning ?? null,
+    decisions: asked(summary.decisions).map(item => decisionOf(item)).filter(Boolean),
+    decisionAreas: asked(summary.decision_areas).filter(isPlainObject),
+    tradeOffs: asked(summary.trade_offs_accepted),
+    risks: asked(summary.risks).map(riskOf).filter(Boolean),
+    resources: contextList(doc, 'design_resources'),
+    midway: contextList(doc, 'midway_options'),
+    root: toPosix(path.relative(runDir, base)) || '.',
+    mockups: 'mockups',
+    exists: relative => isFile(inside(relative)),
+    manifest: (folder, version) => {
+      try {
+        const value = JSON.parse(fs.readFileSync(inside(`${folder}/versions/${version}/manifest.json`), 'utf8'));
+        return isPlainObject(value) ? value : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 

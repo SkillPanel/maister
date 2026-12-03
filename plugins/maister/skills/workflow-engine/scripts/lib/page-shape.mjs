@@ -10,8 +10,9 @@
  * prints after "this view needs". It is pure, reads no file and changes
  * nothing; a departure never refuses and never stops a run.
  *
- * Only the specification and the feature specification have rules so far
- * (`readSpecification` holds them); every other kind departs from nothing.
+ * The specification, the feature specification and the design decisions have
+ * rules (`readSpecification` and `readDesignDecisions` hold them); every other
+ * kind departs from nothing.
  * Heading names are matched without regard to case. An id is one to three
  * letters, optional, then digits, with dotted parts allowed (`7`, `R10.1`).
  */
@@ -39,12 +40,24 @@ const WORDS = {
   scope: 'a list',
   screens: 'one numbered second-level heading per screen or step, as "1. <title>"',
   serves: 'the section to open with a line labelled "Serves" listing story ids',
+  direction: 'a second-level heading named "The chosen direction"',
 };
 
 /** The departures of `blocks` from the shape of `kind`, as `{heading, expected}`. */
 export function shapeOf(kind, blocks) {
+  if (kind === 'design-decisions') return readDesignDecisions(blocks).departures;
   if (kind !== 'spec' && kind !== 'feature-spec') return [];
   return readSpecification(kind, blocks).departures;
+}
+
+/**
+ * The design decisions: a second-level heading named "The chosen direction".
+ * Everything else on its page comes from the areas file and the record, so the
+ * document has no other rule.
+ */
+export function readDesignDecisions(blocks) {
+  const found = blocks.some(block => block.type === 'heading' && block.level === 2 && same(block.text, 'The chosen direction'));
+  return { departures: found ? [] : [{ heading: 'The chosen direction', expected: WORDS.direction }] };
 }
 
 function same(text, name) {
