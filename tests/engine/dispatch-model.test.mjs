@@ -938,3 +938,10 @@ test('codex notes: the answer for claude and for copilot is unchanged, with no c
     assert.equal(result.stdout.split('\n').filter(Boolean).length, 2);
   }
 });
+
+test('the dispatch-model usage line names the three hosts', () => {
+  const usage = verb(['dispatch-model', '--bogus'], '', {});
+  assert.equal(usage.code, 2, usage.stderr);
+  assert.equal(usage.stdout, '');
+  assert.match(usage.stderr, /--host=<claude, copilot or codex>/);
+});
