@@ -163,6 +163,50 @@ export function drawPage({ file, markdown, run = null, template = null }) {
   ].join('\n');
 }
 
+/** The explainer's two marked places, each a pair of comments its writer leaves with nothing between them. */
+export const EXPLAINER_PLACES = Object.freeze({
+  styles: ['<!-- family:styles -->', '<!-- /family:styles -->'],
+  bar: ['<!-- family:bar -->', '<!-- /family:bar -->'],
+});
+
+/** Whether a page holds both marked places, each pair once and in order. */
+export function isMarkedExplainer(text) {
+  return Object.values(EXPLAINER_PLACES).every(([open, close]) => {
+    const from = text.indexOf(open);
+    const to = text.indexOf(close);
+    return from !== -1 && to > from && text.indexOf(open, from + 1) === -1 && text.indexOf(close, to + 1) === -1;
+  });
+}
+
+/**
+ * An explainer filled: the first marked place holds one `<style>` with
+ * `family.css`, the second one `<script>` with `family.js`, and the body
+ * carries the family's root class and the page's facts as `drawPage` writes
+ * them. The page's own words, sections and links are left as written. Filling
+ * a filled page again gives the same text. Returns null for a page that does
+ * not hold both marked places, which is left byte for byte.
+ */
+export function fillExplainer({ text, file, run = null }) {
+  if (!isMarkedExplainer(text)) return null;
+  const { css, js } = familyAssets();
+  const between = (source, [open, close], inner) => {
+    const from = source.indexOf(open) + open.length;
+    return source.slice(0, from) + inner + source.slice(source.indexOf(close));
+  };
+  let filled = between(text, EXPLAINER_PLACES.styles, `<style>\n${css.replace(/<\/style/gi, '<\\/style')}</style>`);
+  filled = between(filled, EXPLAINER_PLACES.bar, `<script>\n${js.replace(/<\/script/gi, '<\\/script')}</script>`);
+  const body = /<body\b([^>]*)>/i.exec(filled);
+  if (body === null) return filled;
+  let attrs = body[1].replace(/\s+data-fam-[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '');
+  const cls = /(\sclass\s*=\s*)(["'])([^"']*)\2/i.exec(attrs);
+  if (cls === null) attrs = ` class="fam"${attrs}`;
+  else if (!cls[3].split(/\s+/).includes('fam')) {
+    attrs = attrs.slice(0, cls.index) + `${cls[1]}${cls[2]}${cls[3] === '' ? 'fam' : `fam ${cls[3]}`}${cls[2]}` + attrs.slice(cls.index + cls[0].length);
+  }
+  const tag = `<body${attrs.replace(/\s+$/, '')}${bodyFacts(pageNameOf(file), run)}>`;
+  return filled.slice(0, body.index) + tag + filled.slice(body.index + body[0].length);
+}
+
 /** The body's facts: the page's name, inside a run its title, its address and the way to the run directory, then a template's own. */
 function bodyFacts(name, run, more = []) {
   const facts = [['data-fam-name', name]];

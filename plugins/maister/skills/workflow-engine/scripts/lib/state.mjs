@@ -1184,6 +1184,40 @@ function installViewer(state, text, changed, warnings) {
 }
 
 /**
+ * The dashboard's two files copied again into a run that is resumed, over the
+ * files that are there, each only when its bytes differ from the plugin's own
+ * copy: written beside it and renamed into place, so a link where a file was is
+ * replaced and never written through. Returns `{written, warnings}`: the names
+ * written, and one `{file, code, message}` per file that could not be, on the
+ * projection's terms. The caller decides whether the run is one to write in.
+ */
+export function refreshViewer(runDir) {
+  const written = [];
+  const warnings = [];
+  for (const name of VIEWER_FILES) {
+    const target = path.join(runDir, name);
+    const tmp = `${target}.tmp`;
+    try {
+      const source = fs.readFileSync(path.join(VIEWER_ASSETS, name));
+      let current = null;
+      try {
+        if (!fs.lstatSync(target).isSymbolicLink()) current = fs.readFileSync(target);
+      } catch {
+        current = null;
+      }
+      if (current !== null && current.equals(source)) continue;
+      fs.writeFileSync(tmp, source);
+      fs.renameSync(tmp, target);
+      written.push(name);
+    } catch (err) {
+      fs.rmSync(tmp, { force: true });
+      warnings.push({ file: name, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) });
+    }
+  }
+  return { written, warnings };
+}
+
+/**
  * Whether this run wants the dashboard at all, defaulting to **true**.
  *
  * `html_output` is an operator option written by `intake` and merged by every

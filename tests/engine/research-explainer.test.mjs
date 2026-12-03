@@ -48,11 +48,12 @@ test('the hard rules are the explainer\'s own: its sources rule second, and no r
   assert.doesNotMatch(rules, /Same content as the markdown|Open with the summary/);
 });
 
-test('the navigation section links only pages on disk, the explainer itself as plain text', () => {
-  const nav = section(read(GUIDE), 'Cross-Report Navigation (required)');
-  assert.match(nav, /link only pages that exist on disk/);
-  assert.match(nav, /<span class="here">Explainer<\/span>/);
-  assert.match(nav, /`report md ↗`/);
+test('the marked places section replaces the breadcrumb: two empty pairs filled by draw-pages, and no page of the suite edited', () => {
+  const places = section(read(GUIDE), 'The two marked places (required)');
+  assert.ok(places.includes('<!-- family:styles --><!-- /family:styles -->'));
+  assert.ok(places.includes('<!-- family:bar --><!-- /family:bar -->'));
+  assert.ok(places.includes('node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<page>'));
+  assert.match(places, /There is no breadcrumb/);
 });
 
 test('the synthesizer writes no page, the page writer agent draws one, and the framework table carries the check script', () => {

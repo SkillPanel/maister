@@ -1,13 +1,16 @@
 /*
  * The family's script. It defines one global, MAISTER_FAMILY, and starts by itself only on a page
- * whose <body> carries data-fam-name, which a drawn document page does. A page is complete with no
- * script: this only draws the bar (the run's title and the light and dark switch), adds the dark
- * side when the system is set to dark, marks the contents entry of the section being read and shows
- * that entry's third-level headings alone, rewrites each <time> to the reader's local time and opens
- * every fold for printing. On the implementation plan's page it also hides the "Progress as
- * recorded" line and reloads the page once the run's progress has moved, reading the run's data by a
- * script element, the way the dashboard reads it. Anywhere else it starts nothing until its caller
- * calls MAISTER_FAMILY.bar(options). It fetches nothing, keeps nothing and makes no network call.
+ * whose <body> carries data-fam-name, which a drawn document page and a filled explainer do. A page
+ * is complete with no script: this only draws the bar (the run's title, the page's name, the "Pages"
+ * control and the light and dark switch), adds the dark side when the system is set to dark, marks
+ * the contents entry of the section being read and shows that entry's third-level headings alone,
+ * rewrites each <time> to the reader's local time and opens every fold for printing. It reads the
+ * run's data once by a script element, the way the dashboard reads it: when the data lists the run's
+ * pages, the title links to the dashboard, the menu lists the pages and the spans naming a sibling
+ * page or file become links; when it does not, each link to a sibling file becomes plain text. On
+ * the implementation plan's page it also hides the "Progress as recorded" line and reloads the page
+ * once the run's progress has moved. Anywhere else it starts nothing until its caller calls
+ * MAISTER_FAMILY.bar(options). It fetches nothing, keeps nothing and makes no network call.
  */
 var MAISTER_FAMILY = (function () {
   'use strict';
@@ -19,8 +22,8 @@ var MAISTER_FAMILY = (function () {
     if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) root.classList.add('dark');
   }
 
-  /** The bar drawn so far, and whether the first call has set the side. */
-  var drawn = { bar: null, sided: false };
+  /** The bar drawn so far, whether the first call has set the side, and whether the pages menu is open. */
+  var drawn = { bar: null, sided: false, open: false };
 
   function part(doc, tag, cls, text) {
     var el = doc.createElement(tag);
@@ -29,14 +32,98 @@ var MAISTER_FAMILY = (function () {
     return el;
   }
 
+  /** Whether the run's data lists its pages, which is how a page tells its siblings are there. */
+  function hasPages(data) {
+    return !!(data && Object.prototype.toString.call(data.pages) === '[object Array]');
+  }
+
   /**
-   * The bar at the top of the page: the run's title as plain text and the light and dark switch.
-   * `options` are `data` (the run's data, or null), `name` (the page's name), `title` (the run's
-   * title, else the data's), `page` and `home` (the page's address and the dashboard's, from the
-   * run directory) and `theme` (false draws no switch). Called again it draws the bar again in
-   * place. The first call sets the dark side by the system's setting; the switch changes the page
-   * while it is open and stores nothing. Inside another page's frame the bar holds the pages control
-   * only, which is not drawn yet, so nothing is drawn there.
+   * The pages menu's lines from the data's `pages`, written entries only, in their order: the
+   * dashboard; each phase's title as a group label over its document rows; the group
+   * "Explainers"; the group "Mockups". A line is `{group}` or `{name, href, current}`, `current`
+   * on the row whose address is `page`.
+   */
+  function menuOf(data, page) {
+    var lines = [];
+    if (!hasPages(data)) return lines;
+    var titles = {};
+    var phases = data.phases || [];
+    for (var i = 0; i < phases.length; i++) {
+      if (phases[i] && phases[i].id !== undefined) titles[phases[i].id] = phases[i].name || phases[i].id;
+    }
+    var label = null;
+    for (var j = 0; j < data.pages.length; j++) {
+      var entry = data.pages[j];
+      if (!entry || !entry.written || typeof entry.href !== 'string') continue;
+      var group = null;
+      if (entry.kind === 'explainer') group = 'Explainers';
+      else if (entry.kind === 'mockups') group = 'Mockups';
+      else if (entry.kind !== 'dashboard') group = titles[entry.phase] || entry.phase || '';
+      if (group !== null && group !== label) lines.push({ group: group });
+      label = group;
+      lines.push({ name: entry.name || entry.href, href: entry.href, current: entry.href === page });
+    }
+    return lines;
+  }
+
+  /** The prefix that turns an address from the run directory into one from this page: the dashboard's folder. */
+  function prefixOf(home) {
+    if (typeof home !== 'string' || home === '') return '';
+    var at = home.lastIndexOf('/');
+    return at === -1 ? '' : home.slice(0, at + 1);
+  }
+
+  /** The "Pages" control and its menu, closed unless it was open before this draw. */
+  function pagesControl(doc, lines, prefix) {
+    var anchor = part(doc, 'div', 'fam-anchor');
+    var button = part(doc, 'button', 'fam-pages', 'Pages ');
+    button.setAttribute('type', 'button');
+    button.setAttribute('aria-haspopup', 'true');
+    button.appendChild(part(doc, 'span', 'fam-caret', '▾'));
+    var menu = part(doc, 'div', 'fam-menu');
+    menu.setAttribute('role', 'menu');
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.group !== undefined) {
+        menu.appendChild(part(doc, 'div', 'fam-group', line.group));
+        continue;
+      }
+      var row = part(doc, 'a', line.current ? 'fam-row fam-cur' : 'fam-row', line.name);
+      row.setAttribute('href', prefix + line.href);
+      row.setAttribute('role', 'menuitem');
+      if (line.current) {
+        row.setAttribute('aria-current', 'page');
+        row.appendChild(part(doc, 'span', 'fam-end', 'this page'));
+      }
+      menu.appendChild(row);
+    }
+    function show(open) {
+      drawn.open = open;
+      menu.hidden = !open;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    show(drawn.open);
+    button.addEventListener('click', function () {
+      show(!drawn.open);
+    });
+    anchor.addEventListener('keydown', function (event) {
+      if (event && event.key === 'Escape') show(false);
+    });
+    anchor.appendChild(button);
+    anchor.appendChild(menu);
+    return anchor;
+  }
+
+  /**
+   * The bar at the top of the page: the run's title, the page's name, the "Pages" control and the
+   * light and dark switch. `options` are `data` (the run's data, or null), `name` (the page's
+   * name), `title` (the run's title, else the data's), `page` and `home` (the page's address and
+   * the dashboard's: `page` from the run directory, `home` from this page) and `theme` (false
+   * draws no switch). Once `data` lists the run's pages the title links to `home`, when there is
+   * one, and the menu lists the pages; before that the title is text and the control is absent.
+   * Called again it draws the bar again in place, the menu as open as it was. The first call sets
+   * the dark side by the system's setting; the switch changes the page while it is open and
+   * stores nothing. Inside another page's frame the bar is the "Pages" control only.
    */
   function bar(options) {
     var opts = options || {};
@@ -46,8 +133,10 @@ var MAISTER_FAMILY = (function () {
       drawn.sided = true;
       setSide(root);
     }
-    if (window.self !== window.top) return null;
     var data = opts.data || null;
+    var listed = hasPages(data);
+    var framed = window.self !== window.top;
+    if (framed && !listed) return null;
     var title = opts.title || (data && data.task && data.task.title) || opts.name || '';
     var el = drawn.bar;
     if (!el) {
@@ -55,8 +144,23 @@ var MAISTER_FAMILY = (function () {
       root.insertBefore(el, root.firstChild);
       drawn.bar = el;
     }
+    el.className = framed ? 'fam-bar fam-slim' : 'fam-bar';
     el.textContent = '';
-    el.appendChild(part(doc, 'span', 'fam-run', title));
+    var prefix = prefixOf(opts.home);
+    if (framed) {
+      el.appendChild(pagesControl(doc, menuOf(data, opts.page), prefix));
+      el.appendChild(part(doc, 'span', 'fam-grow'));
+      return el;
+    }
+    var home = listed && typeof opts.home === 'string' && opts.home !== '';
+    var run = part(doc, home ? 'a' : 'span', 'fam-run', title);
+    if (home) run.setAttribute('href', opts.home);
+    el.appendChild(run);
+    if (opts.name && opts.name !== title) {
+      el.appendChild(part(doc, 'span', 'fam-sep', '›'));
+      el.appendChild(part(doc, 'span', 'fam-here', opts.name));
+    }
+    if (listed) el.appendChild(pagesControl(doc, menuOf(data, opts.page), prefix));
     el.appendChild(part(doc, 'span', 'fam-grow'));
     if (opts.theme !== false) {
       var flip = part(doc, 'button', 'fam-switch', '\u25D0');
@@ -185,23 +289,81 @@ var MAISTER_FAMILY = (function () {
     }, 5000);
   }
 
+  /**
+   * Whether an address leads to a sibling file: a relative path, neither an in-page anchor nor
+   * an address with a scheme (a web address among them), nor one from the root of a host.
+   */
+  function isSibling(href) {
+    if (typeof href !== 'string') return false;
+    var value = href.replace(/^\s+|\s+$/g, '');
+    if (value === '' || value.charAt(0) === '#' || value.charAt(0) === '/' || value.charAt(0) === '\\') return false;
+    return !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value);
+  }
+
+  /** One element put in place of another, the old one's children moved into it. */
+  function swap(old, el) {
+    while (old.firstChild) el.appendChild(old.firstChild);
+    old.parentNode.replaceChild(el, old);
+  }
+
+  /** A span carrying a link turned into the link, in a new tab with the new-tab mark. */
+  function linkSpan(doc, span) {
+    var a = part(doc, 'a', span.className);
+    a.setAttribute('href', span.getAttribute('data-href'));
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener');
+    swap(span, a);
+    a.appendChild(doc.createTextNode(' '));
+    a.appendChild(part(doc, 'span', 'fam-nt', '↗'));
+  }
+
+  /** The spans of the given kinds turned into links. */
+  function linkSpans(doc, kinds) {
+    var spans = doc.querySelectorAll('span.fam-link[data-href]');
+    for (var i = 0; i < spans.length; i++) {
+      if (kinds.indexOf(spans[i].getAttribute('data-kind')) !== -1) linkSpan(doc, spans[i]);
+    }
+  }
+
+  /** Each link to a sibling file turned into its own text, for a page that cannot tell its siblings are there. */
+  function plainSiblings(doc) {
+    var links = doc.querySelectorAll('a[href]');
+    for (var i = 0; i < links.length; i++) {
+      if (isSibling(links[i].getAttribute('href'))) swap(links[i], part(doc, 'span', 'fs-plain'));
+    }
+  }
+
   function start() {
     var doc = document;
     var body = doc.body;
-    bar({
+    var root = body.getAttribute('data-fam-root');
+    var facts = {
       data: null,
       name: body.getAttribute('data-fam-name'),
       title: body.getAttribute('data-fam-title'),
       page: body.getAttribute('data-fam-page'),
-      home: null,
-    });
+      home: root === null ? null : root + '/dashboard.html',
+    };
+    bar(facts);
+    linkSpans(doc, ['web']);
     localTimes(doc);
     markContents(doc);
     foldsForPrint(doc);
     followProgress(doc);
+    function arrived(data) {
+      if (!hasPages(data)) {
+        plainSiblings(doc);
+        return;
+      }
+      facts.data = data;
+      bar(facts);
+      linkSpans(doc, ['page', 'file', 'source']);
+    }
+    if (root === null) arrived(null);
+    else readData(doc, root, arrived);
   }
 
   if (typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-fam-name')) start();
 
-  return { start: start, bar: bar, progressOf: progressOf };
+  return { start: start, bar: bar, progressOf: progressOf, menuOf: menuOf, isSibling: isSibling };
 })();

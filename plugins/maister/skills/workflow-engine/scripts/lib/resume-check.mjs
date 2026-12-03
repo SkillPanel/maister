@@ -28,18 +28,26 @@
  * prose re-derives it. A record left part-way through is named and never repaired.
  * With no state named, `findWaiting` finds the runs waiting under the project root.
  *
- * It reads the state file and writes nothing in the directory: not the state,
- * not the dashboard, not anything else. Its one write is outside the run and only
- * for a run it accepts: the session's pointer (`display-files.mjs`), so a screen
- * beside a session that resumes a run draws it from here on. A pointer that
- * cannot be written is a warning. Finding runs writes nothing at all, that
- * pointer included. Zero dependencies, `node:` builtins only, Node >= 20.
+ * It never writes the state file. In a run it accepts that has not ended, with
+ * HTML output on, it draws the run's pages again (`redraw`): the dashboard's
+ * two files copied over the ones there when their bytes differ, every declared
+ * page drawn, and the dashboard's data projected again when either wrote a
+ * file or the data lists no pages; each only when its text changed, so a
+ * second resume writes nothing. A run that has ended (completed, failed or
+ * stopped) has nothing in it written, so a finished run nobody resumes stays
+ * byte for byte. Its one other write is outside the run and only for a run it
+ * accepts: the session's pointer (`display-files.mjs`), so a screen beside a
+ * session that resumes a run draws it from here on. A pointer that cannot be
+ * written, and a page or file the redraw could not write, is a warning.
+ * Finding runs writes nothing at all, that pointer included. Zero
+ * dependencies, `node:` builtins only, Node >= 20.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { TIMESTAMP, dashboardUrl, legacyMirrorWarning, projectRootOf } from './state.mjs';
+import { TIMESTAMP, dashboardUrl, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
+import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { isSetAside, runFolders } from '../../../../lib/run-dirs.mjs';
@@ -216,11 +224,13 @@ export function resumeCheck({ state }) {
     ...forgetConventionsShown({ root })
       .map(({ file, code, message }) => `${file} was not removed (${code}: ${message}); the resume check is unaffected`),
   ];
+  const redrawn = RUN_ENDED.has(task.status) ? null : redraw({ state, doc, dir, warnings });
   const dashboard = dashboardUrl(doc, dir);
   const next = [
     ...(revision && revision.applied === false
       ? [`run gate-revise --node=${revision.gate} --option=${revision.option} with the note before anything else`] : []),
     ...(dashboard === null || dashboard === undefined ? [] : [`show Dashboard: ${dashboard} once; run no opener`]),
+    ...(redrawn === null ? [] : [`show ${redrawn} once`]),
     gate ? 'a gate is pending: take the first line through references/gates.md § Driver-suspended mode — resume'
       : 'resume the ready set from the frozen graph; a node update goes under the patch\'s top-level nodes, never under workflow',
   ].join('; ');
@@ -237,6 +247,7 @@ export function resumeCheck({ state }) {
     task_path: dir,
     root,
     dashboard,
+    ...(redrawn === null ? {} : { redrawn }),
     // Additive, and only while a gate's revise is open: a resume that finds it
     // not yet applied runs `gate-revise` before it walks the ready set.
     ...(revision ? { revision: { gate: revision.gate, option: revision.option, reruns: revision.reruns, revision: revision.revision, applied: revision.applied } } : {}),
@@ -245,6 +256,56 @@ export function resumeCheck({ state }) {
     next,
     ...(warnings.length ? { warnings } : {}),
   };
+}
+
+/**
+ * A resumed run's pages drawn again, for a run that has not ended: the
+ * dashboard's two files copied over the ones there when their bytes differ
+ * (`refreshViewer`), every declared page drawn (`drawRunPages`), and the data
+ * projected again (`projectRun`, which never writes the state file) when
+ * either wrote a file or the data on disk lists no pages. Nothing runs with
+ * HTML output off. Returns the one line a resume shows, or null when nothing
+ * was written. Everything is caught: a failure is a warning, and the check's
+ * answer stands.
+ */
+function redraw({ state, doc, dir, warnings }) {
+  try {
+    if (!htmlOutput(doc)) return null;
+    const viewer = refreshViewer(dir);
+    for (const { file, code, message } of viewer.warnings) warnings.push(`${file} was not copied (${code}: ${message}); the resume check is unaffected`);
+    const drawn = drawRunPages({ state, doc, runDir: dir });
+    let pages = 0;
+    for (const page of drawn.pages) {
+      if (page.status === 'drawn') pages += 1;
+      else if (page.status === 'undrawn') warnings.push(`${page.page} was not drawn (${page.reason}); the resume check is unaffected`);
+    }
+    if (viewer.written.length || pages || !dataListsPages(dir)) {
+      for (const { code, message } of projectRun({ state })) warnings.push(`dashboard-data.js was not written (${code}: ${message}); the resume check is unaffected`);
+    }
+    return redrawnLine(pages, viewer.written.length > 0);
+  } catch (err) {
+    warnings.push(`the run's pages were not drawn again (${err && err.message ? err.message : String(err)}); the resume check is unaffected`);
+    return null;
+  }
+}
+
+/** The line a resume shows once when it wrote a page or the dashboard's files; null when it wrote neither. */
+export function redrawnLine(pages, dashboard) {
+  if (!pages && !dashboard) return null;
+  const counted = pages === 1 ? '1 document page' : `${pages} document pages`;
+  if (!pages) return 'Pages drawn again: the dashboard';
+  return dashboard ? `Pages drawn again: ${counted} and the dashboard` : `Pages drawn again: ${counted}`;
+}
+
+/** Whether the dashboard's data on disk lists the run's pages; false when it cannot be read. */
+function dataListsPages(dir) {
+  try {
+    const text = fs.readFileSync(path.join(dir, 'dashboard-data.js'), 'utf8');
+    const data = JSON.parse(text.slice(text.indexOf('=') + 1).trim().replace(/;\s*$/, ''));
+    return isPlainObject(data) && Array.isArray(data.pages);
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -142,6 +142,31 @@ test('an explainer page is left byte for byte: page-unchanged in a run that draw
   }
 });
 
+test('--file on a marked explainer fills it in place, and --state fills each declared explainer on disk with the pages', t => {
+  const run = scratch(t, { type: 'pages', name: '2026-01-05-explained' });
+  const { patch } = freezePatch({ definition: path.join(PAGES, 'explained.yml'), task: { title: 'Explained sample' }, orchestrator: { options: { html_output: true } } });
+  assert.equal(verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root }).code, 0);
+  write(run, { nodes: { brief: { status: 'completed' } } });
+  fs.cpSync(path.join(PAGES, 'run'), run.dir, { recursive: true });
+  const explainer = path.join(run.dir, 'analysis/brief-explainer.html');
+  const marked = fs.readFileSync(path.join(PAGES, 'explainer/brief-explainer.html'), 'utf8');
+  fs.writeFileSync(explainer, marked);
+  const filled = draw([`--file=${explainer}`]);
+  assert.equal(filled.code, 0, filled.stderr);
+  assert.deepEqual(lines(filled.stdout), ['page-drawn: analysis/brief-explainer.html']);
+  const text = fs.readFileSync(explainer, 'utf8');
+  assert.ok(text.includes('<body class="fam" data-fam-name="Explainer" data-fam-title="Explained sample" data-fam-page="analysis/brief-explainer.html" data-fam-root="..">'));
+  assert.ok(text.includes('<!-- family:bar --><script>\n'));
+  assert.deepEqual(lines(draw([`--file=${explainer}`]).stdout), ['page-unchanged: analysis/brief-explainer.html']);
+  fs.writeFileSync(explainer, marked);
+  const all = draw([`--state=${run.state}`]);
+  assert.equal(all.code, 0, all.stderr);
+  assert.deepEqual(lines(all.stdout), [`page-drawn: ${BRIEF_PAGE}`, 'page-drawn: analysis/brief-explainer.html'], 'the explainer follows the documents\' pages');
+  assert.equal(fs.readFileSync(explainer, 'utf8'), text, 'the same fill as --file');
+  fs.writeFileSync(explainer, '<!DOCTYPE html>\n<html><body><nav class="crumbs">Older explainer</nav></body></html>\n');
+  assert.deepEqual(lines(draw([`--state=${run.state}`]).stdout), [`page-unchanged: ${BRIEF_PAGE}`], 'an explainer with no marked places is left out');
+});
+
 test('each refusal exits 1 with its code first on stderr and nothing drawn', t => {
   const run = pagesRun(t);
   const missing = path.join(run.dir, 'nowhere.yml');

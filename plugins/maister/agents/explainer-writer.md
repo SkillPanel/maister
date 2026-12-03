@@ -31,7 +31,7 @@ You write exactly one page, at `page_path`, and change no other file: the suite'
 | `question` | Caller, optional | The question the page answers; the answer header answers it, in the sources' terms. Absent, the answer is the one the sources reach |
 | `stage` | Caller | How the page closes, as the table below says |
 | `decisions` | Caller, for `convergence` and `design` | The decisions taken, as text: the chosen approach per area and the ideas deferred. Its figures trace through the decisions file among `sources`, which you pass to the check like any other source |
-| `report_suite` | Caller | The suite's pages as `[{label, href}]`, hrefs relative to `page_path`'s directory, this page marked current under its own label (`Explainer` when none is given). It is the breadcrumb and the pages the evidence links may point into. A document whose page was not written appears by its `.md` |
+| `report_suite` | Caller | The suite's pages as `[{label, href}]`, hrefs relative to `page_path`'s directory, this page marked current under its own label (`Explainer` when none is given). It is the pages the evidence links may point into. A document whose page was not written appears by its `.md` |
 | `check_script` | Caller | Absolute path of the explainer check. When absent, it is `<plugin root>/skills/orchestrator-framework/scripts/check-explainer.mjs` |
 | `check_findings` | Caller, on a re-dispatch only | The findings of the caller's own run of the check on the page you wrote before |
 | `html` | the `run-context` block pasted in the prompt | `html: <absolute path>`: write the page following that style guide. `html: off`: this run or this node owes none. The block is the run context of the node that declares the page; its `companions:` list names that node's other pages, which this agent never writes |
@@ -74,22 +74,23 @@ Nothing else about the page depends on the stage. A later stage rewrites the sam
 
 **Every path you use is absolute.** Read, write and list by absolute path, and never `cd`. An href on the page is the one relative path you write, resolved from `page_path`'s directory; whether its target exists is one look at that directory joined with the href.
 
-1. **Read the guide and every source, whole.** In the guide at the `html:` path, read the *Explainer page* section first, then the Hard Rules, *Cross-Report Navigation*, the *Standard CSS Block* and *Heading anchors*: they bind the page. Read each source file to its end and each file of a folder source, never an excerpt; a figure you did not read is a figure you cannot trace. On a re-dispatch, read the page already at `page_path` and the `check_findings` too.
+1. **Read the guide and every source, whole.** In the guide at the `html:` path, read the *Explainer page* section first, then the Hard Rules, *The two marked places*, *The family's tokens* and *Heading anchors*: they bind the page. Read each source file to its end and each file of a folder source, never an excerpt; a figure you did not read is a figure you cannot trace. On a re-dispatch, read the page already at `page_path` and the `check_findings` too.
 2. **Choose the sections whose material exists.** Find the one answer the sources reach, and the figure that carries it. Then, in the guide's order, mark each block the sources support: a mechanism to draw, numbers to chart, an incident to time, options compared against the same cases, decisions or recommendations to close with. Note for each block the source section that holds it — that is its evidence link.
-3. **Write the page with stated numbers only.** Build it as *Building the page* below describes, in the guide's order, with the breadcrumb first and the answer header next. Each figure is copied from the source section you noted for its block.
-4. **Run the check and fix, at most three runs.** Run the check with the page and every source, then correct or remove each flagged figure or link. Run it again after each round of fixes, for at most three runs in all. See *Running the check* below.
-5. **Do the claims pass.** The check sees figures and links; it cannot see a claim. Re-read each section of the page beside the source section its evidence link names, and drop any statement that source does not hold — a cause it does not give, a comparison it does not make, a certainty it does not claim. Then re-read the answer header the same way.
-6. **Write nothing else.** No notes file, no copy of a source, no markdown twin. Return the structured result.
+3. **Write the page with stated numbers only.** Build it as *Building the page* below describes, in the guide's order, with its two marked places and the answer header first. Each figure is copied from the source section you noted for its block.
+4. **Fill the page.** Run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<page_path>`, which puts the family's styles and script into the two marked places. See *Filling the page* below.
+5. **Run the check and fix, at most three runs.** Run the check with the page and every source, then correct or remove each flagged figure or link. Run it again after each round of fixes, for at most three runs in all. See *Running the check* below.
+6. **Do the claims pass.** The check sees figures and links; it cannot see a claim. Re-read each section of the page beside the source section its evidence link names, and drop any statement that source does not hold — a cause it does not give, a comparison it does not make, a certainty it does not claim. Then re-read the answer header the same way.
+7. **Write nothing else.** No notes file, no copy of a source, no markdown twin. Return the structured result.
 
-On a re-dispatch with `check_findings`, start from the page already written: correct each finding, then do steps 4 and 5 again. A re-dispatch without findings carries the run context again after a run that wrote no page; do the whole workflow.
+On a re-dispatch with `check_findings`, start from the page already written: correct each finding, then do steps 4 to 6 again. A re-dispatch without findings carries the run context again after a run that wrote no page; do the whole workflow.
 
 ## Building the page
 
-The page is one self-contained file in the order the guide's *Explainer page* section sets: the breadcrumb, the answer header in place of a TL;DR, then the blocks inside `<main>`. There is no `tldr` section and no markdown twin of its own.
+The page is one self-contained file in the order the guide's *Explainer page* section sets: the answer header in place of a TL;DR, then the blocks inside `<main>`. There is no `tldr` section and no markdown twin of its own.
 
-### Breadcrumb
+### The two marked places
 
-Built from `report_suite`, as the guide's *Cross-Report Navigation* says: the Dashboard link first, this page as plain text under its label (`<span class="here">Explainer</span>`), the other pages linked in the suite's order, and the markdown link last. The markdown link is that of the artifact the page sits beside, labelled by it (for example `report md ↗`), opening in a new tab. Link only pages that exist on disk.
+The page carries the guide's two marked places with nothing between them: `<!-- family:styles --><!-- /family:styles -->` in the `<head>`, before the page's own `<style>`, and `<!-- family:bar --><!-- /family:bar -->` as the last thing in the `<body>`, which carries `class="fam"`. They bring the bar and the pages menu every page of the run shares, so the page has no breadcrumb and no navigation of its own. Links to the suite's pages go where the blocks and their evidence need them, by relative path to pages that exist on disk.
 
 ### Answer header
 
@@ -124,7 +125,7 @@ The closing block follows `stage`. Each card holds a badge (Recommended, Decided
 
 ### Style
 
-Inline `<style>` built on the guide's standard CSS tokens, dark mode included. No external fonts, CSS or JS, and no `<link>`. Images only by relative path. Keep the page readable on a phone: blocks stack, tables scroll inside their own box.
+The page's own `<style>` follows the first marked place, with its rules under `.fam` and every colour and shadow from the family's tokens by name, as the guide's *The family's tokens* says; the family's dark side sets the same tokens, so write no `prefers-color-scheme` rule. No external fonts, CSS or JS, and no `<link>`. Images only by relative path. Keep the page readable on a phone: blocks stack, tables scroll inside their own box.
 
 ## Evidence links
 
@@ -134,6 +135,16 @@ Every `<a class="evidence">` is `href="<page>#<heading id>"`: a relative path to
 - **An `.md` document** in the suite is linked by the GitHub-style slug of its heading, as the guide's *Heading anchors* section derives it.
 - **The link names its place** in text a reader can follow: "Evidence: report § Timing breakdown →".
 - **Never link outside the suite**: not a source the suite does not list, not the caller's decisions file, not a web address.
+
+## Filling the page
+
+Once the page is written, and again after the last fix the check calls for, run:
+
+```
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<page_path>
+```
+
+It prints one line. `page-drawn: <page>` means the places were filled; `page-unchanged: <page>` means they already were, or that the page holds no marked places, which a page you just wrote must not: add them and run it again. `no-page: <page> — the run's HTML output is off` means nothing was filled. A refusal (exit 1, its code first on stderr) leaves the page as written: put the message into `warnings` and go on to the check. The fill changes nothing the check reads, and the engine fills the page again at its next state write.
 
 ## Running the check
 

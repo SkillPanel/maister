@@ -1996,6 +1996,8 @@ function reportProgress(result) {
  * directory it does not resume — so the refusal's `message`, which is written
  * for the operator, is read from the same place as the frozen workflow's name.
  * A warning goes to stderr, opening with `warning:`, and stays out of the JSON.
+ * A run it accepts that has not ended has its pages drawn again, and the JSON
+ * carries `redrawn` when that wrote a file; a run that has ended is not written.
  *
  * With no `--state` it finds the runs waiting on a gate under the working
  * directory, the project root: exit 0 however many, and nothing is opened or

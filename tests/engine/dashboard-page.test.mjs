@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 import { ROOT } from '../helpers.mjs';
+import { fakeDocument, fakeWindow, runFamily } from '../fixtures/pages/fake-dom.mjs';
 
 // The dashboard page: one lead band that changes with the moment, the phases
 // as rows, the documents, then decisions, risks and task characteristics, all
@@ -209,4 +210,42 @@ test('the page loads dashboard.js and nothing else; neither file calls a network
   assert.ok(script.includes('MAISTER_FAMILY.bar({ data: d, name: "Dashboard", page: "dashboard.html", home: null });'), 'the bar on every read, with the data just read');
   assert.match(html, /<body class="fam">/, 'the body carries the root class and never data-fam-name');
   assert.doesNotMatch(html, /data-fam-name/);
+});
+
+/** The family's script as the dashboard carries it, between its two marker lines. */
+const FAMILY_COPY = script.slice(script.indexOf('// family:bar') + '// family:bar'.length, script.indexOf('// /family:bar'));
+
+const MENU_DATA = {
+  task: { title: 'Sample run' },
+  phases: [{ id: 'brief', name: 'Product brief' }],
+  pages: [
+    { kind: 'dashboard', name: 'Dashboard', href: 'dashboard.html', written: true, changing: false },
+    { kind: 'document', name: 'Product brief', href: 'analysis/product-brief.html', phase: 'brief', written: true, changing: false },
+  ],
+};
+
+/** The dashboard's bar as `dashboard.js` draws it on a read, in a window framed or not. */
+function dashboardBar(framed) {
+  const document = fakeDocument({ class: 'fam' });
+  const family = runFamily(FAMILY_COPY, { document, window: fakeWindow({ framed }) });
+  assert.equal(document.body.children.length, 0, 'the dashboard\'s body carries no data-fam-name, so the script starts nothing by itself');
+  family.bar({ data: MENU_DATA, name: 'Dashboard', page: 'dashboard.html', home: null });
+  return document.body.children[0];
+}
+
+test('the dashboard\'s bar: the title as plain text, "Dashboard", the "Pages" control with the dashboard marked, the switch', () => {
+  const bar = dashboardBar(false);
+  assert.deepEqual(bar.children.map(child => child.className), ['fam-run', 'fam-sep', 'fam-here', 'fam-anchor', 'fam-grow', 'fam-switch']);
+  assert.equal(bar.children[0].tag, 'span', 'on the dashboard the title is plain text');
+  assert.equal(bar.children[2].textContent, 'Dashboard');
+  const [, menu] = bar.children[3].children;
+  const marked = menu.children.filter(line => line.className.includes('fam-cur'));
+  assert.deepEqual(marked.map(line => [line.textContent, line.getAttribute('href')]), [['Dashboardthis page', 'dashboard.html']]);
+  assert.equal(menu.children.find(line => line.textContent === 'Product brief' && line.tag === 'a').getAttribute('href'), 'analysis/product-brief.html');
+});
+
+test('shown inside another page\'s frame the dashboard\'s bar is slim: the "Pages" control only', () => {
+  const bar = dashboardBar(true);
+  assert.equal(bar.className, 'fam-bar fam-slim');
+  assert.deepEqual(bar.children.map(child => child.className), ['fam-anchor', 'fam-grow']);
 });

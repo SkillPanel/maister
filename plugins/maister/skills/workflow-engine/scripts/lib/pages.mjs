@@ -12,7 +12,9 @@
  * written, through `<page>.tmp`, only when its text differs. It raises no
  * refusal of its own: it returns each page as drawn, unchanged or undrawn
  * (with the reason), with the document's shape departures, and each caller
- * names its own codes.
+ * names its own codes. Each declared explainer on disk that holds the two
+ * marked places is filled again the same way (`fillExplainer`); one that holds
+ * neither is left byte for byte and is not listed.
  *
  * `drawPages({state, file})` is the `draw-pages` verb's entry: it raises the
  * verb's seven refusals and returns the lines it prints.
@@ -26,7 +28,7 @@ import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, explain
 import { titleOf } from './display.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { readMarkdown } from './markdown.mjs';
-import { drawPage, pageNameOf } from './page.mjs';
+import { drawPage, fillExplainer, pageNameOf } from './page.mjs';
 import { specificationTemplate } from './page-specification.mjs';
 import { designDecisionsTemplate } from './page-design-decisions.mjs';
 import { implementationPlanTemplate } from './page-implementation-plan.mjs';
@@ -116,7 +118,62 @@ export function drawRunPages({ state = null, doc, runDir, only = null }) {
     const run = facts(entry);
     pages.push(drawOne({ md: entry.md, html: entry.html, document: run.document, page: run.page, run }));
   }
+  for (const file of explainersOf(doc, runDir)) {
+    if (only !== null && file !== path.resolve(only)) continue;
+    const filled = fillOne({ file, run: explainerRun(doc, runDir, file) });
+    if (filled !== null) pages.push({ ...filled, document: fromRun(runDir, file), page: fromRun(runDir, file) });
+  }
   return { off: false, pages };
+}
+
+/** The declared explainers of the run's own steps that are on disk, as absolute paths, in run order. */
+function explainersOf(doc, runDir) {
+  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  const definition = companionsOfRun(doc, runDir)?.definition ?? undefined;
+  const files = [];
+  for (const id of Object.keys(nodes)) {
+    const explainer = explainerState(doc, runDir, id, definition);
+    if (explainer === null || explainer.off) continue;
+    const file = path.resolve(runDir, explainer.path);
+    if (isFile(file) && !files.includes(file)) files.push(file);
+  }
+  return files;
+}
+
+/** The run's facts an explainer's body carries: the run's title, the page's address and the way back to the run directory. */
+function explainerRun(doc, runDir, file) {
+  const task = isPlainObject(doc.task) ? doc.task : {};
+  const page = fromRun(runDir, file);
+  return { title: typeof task.title === 'string' ? task.title : '', page, root: path.posix.relative(path.posix.dirname(page), '.') || '.' };
+}
+
+/**
+ * One explainer filled and written when its text changed: `{status, reason,
+ * departures}`, or null when it holds no marked places and is left as it is.
+ */
+function fillOne({ file, run }) {
+  const result = { status: 'undrawn', reason: null, departures: [] };
+  let current;
+  try {
+    current = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    result.reason = `the explainer cannot be read: ${err.message}`;
+    return result;
+  }
+  const text = fillExplainer({ text: current, file, run });
+  if (text === null) return null;
+  if (text === current) {
+    result.status = 'unchanged';
+    return result;
+  }
+  try {
+    commit({ target: file, text, tmp: `${file}.tmp`, codes: { unwritable: 'draw-pages-page-unwritable', tempExists: 'draw-pages-page-unwritable' } });
+  } catch (err) {
+    result.reason = err.message;
+    return result;
+  }
+  result.status = 'drawn';
+  return result;
 }
 
 /**
@@ -448,13 +505,21 @@ function drawState({ state, doc, runDir }) {
 }
 
 /**
- * `--file` on an explainer page: left byte for byte. With the run's HTML
- * output off, the one line says it has no page.
+ * `--file` on an explainer page: filled in place when it holds the two marked
+ * places, with the run's facts when it sits in a run; left byte for byte, as
+ * `page-unchanged`, when it holds neither. With the run's HTML output off, the
+ * one line says it has no page and nothing is filled.
  */
 function drawExplainer({ file, doc, runDir }) {
-  const shown = runDir === null ? file : fromRun(runDir, path.resolve(file));
+  const resolved = path.resolve(file);
+  const shown = runDir === null ? file : fromRun(runDir, resolved);
   if (doc !== null && !htmlOutput(doc)) return { ok: true, lines: [`no-page: ${shown} — the run's HTML output is off`], warnings: [] };
-  return { ok: true, lines: [`page-unchanged: ${shown}`], warnings: [] };
+  const filled = fillOne({ file: resolved, run: doc === null ? null : explainerRun(doc, runDir, resolved) });
+  if (filled === null) return { ok: true, lines: [`page-unchanged: ${shown}`], warnings: [] };
+  if (filled.status === 'undrawn') {
+    return refuse('draw-pages-page-unwritable', `${shown} could not be written (${filled.reason}). The document is unchanged; free the path and run the same command again.`);
+  }
+  return { ok: true, lines: [`page-${filled.status}: ${shown}`], warnings: [] };
 }
 
 /**

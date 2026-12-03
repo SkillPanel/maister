@@ -1,0 +1,25 @@
+# A small definition whose brief step owes a page for its brief and writes an
+# explainer beside it, which the engine fills when it holds the two marked
+# places; the closing step declares nothing.
+name: explained
+version: 1
+
+display:
+  titles:
+    brief: "Product brief"
+
+html_companions:
+  brief: [brief]
+
+nodes:
+  brief:
+    uses: direct:brief
+    needs: []
+    outputs:
+      artifacts:
+        brief: analysis/product-brief.md
+        explainer: analysis/brief-explainer.html
+
+  wrap-up:
+    uses: direct:wrap-up
+    needs: [brief]

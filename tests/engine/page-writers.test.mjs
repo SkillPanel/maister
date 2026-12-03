@@ -38,7 +38,7 @@ const WRITERS = [
   ['agents/research-synthesizer.md', false],
   ['agents/e2e-test-verifier.md', false],
   ['agents/verification-runner.md', false],
-  ['agents/explainer-writer.md', false],
+  ['agents/explainer-writer.md', true],
   ['skills/implementation-verifier/SKILL.md', false],
   ['skills/implementation-plan-executor/SKILL.md', false],
   ['skills/init/SKILL.md', false],
@@ -162,4 +162,19 @@ test('the planner writes the fixed shape, the last group\'s dependencies as ids,
   assert.match(planner, /\*\*Dependencies:\*\* \[the id of every earlier group, separated by commas/);
   for (const label of ['Dependencies', 'Files to Modify', 'Tier', 'Serves']) assert.match(planner, new RegExp(`\\*\\*${label}:\\*\\*`), label);
   assert.match(planner, /`\*\*Acceptance Criteria:\*\*` on a line of its own followed by a list/);
+});
+
+test('the explainer writer leaves the two marked places, keeps no breadcrumb, and fills the page with draw-pages before its check', () => {
+  const text = read('agents/explainer-writer.md');
+  assert.ok(text.includes('`<!-- family:styles --><!-- /family:styles -->`') && text.includes('`<!-- family:bar --><!-- /family:bar -->`'), 'it names both marked places');
+  assert.ok(text.includes('`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<page_path>`'));
+  const workflow = text.slice(text.indexOf('## Workflow'), text.indexOf('## Building the page'));
+  assert.ok(workflow.indexOf('**Fill the page.**') !== -1 && workflow.indexOf('**Fill the page.**') < workflow.indexOf('**Run the check'), 'the fill comes before the check');
+  assert.doesNotMatch(text, /breadcrumb bar|Cross-Report Navigation|Standard CSS Block|<span class="here">/, 'no breadcrumb is built');
+  const guide = read('skills/orchestrator-framework/references/html-report-style.md');
+  assert.doesNotMatch(guide, /## Cross-Report Navigation|## Standard CSS Block|<nav class="crumbs">|prefers-color-scheme: dark/, 'the guide holds neither the breadcrumb nor its own style block');
+  assert.match(guide, /## The two marked places \(required\)/);
+  assert.match(guide, /## The family's tokens/);
+  for (const token of ['--bg', '--surface', '--border', '--text', '--dim', '--accent', '--ok', '--warn', '--crit', '--info']) assert.ok(guide.includes(`\`${token}\``), `the guide names ${token}`);
+  assert.ok(guide.includes('"A — B" becomes `a--b`'), 'the slug example stays');
 });

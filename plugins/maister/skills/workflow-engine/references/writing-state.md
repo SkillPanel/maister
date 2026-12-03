@@ -280,7 +280,8 @@ refused `state-freeze-chain-only`.
 plugin's viewer, the page `dashboard.html` and its script `dashboard.js`, into the run directory
 and reports each it copied among the changed paths. Each file is copied only when the run
 directory holds nothing of that name: it never replaces a file or a link already there, and a copy
-that fails is a `viewer-uncopied` warning for that file.
+that fails is a `viewer-uncopied` warning for that file. A resume of a run that has not ended copies
+both again, over the files that are there, each only when its bytes differ (*A missing page*).
 
 ## Recording an outcome — the detail
 
@@ -673,7 +674,18 @@ and committed, then every declared page whose markdown is on disk is drawn, then
 projected, then the missing-page check runs. A refused write draws nothing. A wave start and a
 group return end in a state write, so the plan's page shows its checkboxes as they stand. A run
 that has ended is never drawn again; the write that ends it still draws. `draw-pages` draws the
-same pages from outside a write (`references/verbs.md` § *The verbs some steps call*).
+same pages from outside a write (`references/verbs.md` § *The verbs some steps call*). Each draw
+also fills every declared explainer on disk that holds the two marked places of the style guide;
+one that holds neither is left as it is.
+
+**A resume draws again.** `resume-check` on a run that has not ended, with HTML output on, copies
+`dashboard.html` and `dashboard.js` over the ones in the run when their bytes differ, draws every
+declared page, and projects `dashboard-data.js` again when either wrote a file or the data lists no
+pages. It never writes the state file. When it wrote anything its JSON carries `redrawn`, the one
+line a resume shows once (`Pages drawn again: <n> document pages and the dashboard`, or the
+dashboard or the pages alone); a second resume writes nothing and says nothing. A run that has
+ended — completed, failed or stopped — is read and never written: neither the resume nor
+`draw-pages` touches a file in it.
 
 **Registration.** A node's summary registers each page as `artifacts[].html` beside its `path`,
 so the dashboard links HTML first with md fallback (`html: null` when the run's HTML output is
