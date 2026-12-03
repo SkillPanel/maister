@@ -2547,6 +2547,7 @@
         "wrong-width",
         "too-tall",
         "too-large",
+        "blank",
         "no-browser-tool"
       ],
       "phone_width": 390,
@@ -3227,6 +3228,7 @@
                     "wrong-width",
                     "too-tall",
                     "too-large",
+                    "blank",
                     "no-browser-tool"
                   ]
                 },

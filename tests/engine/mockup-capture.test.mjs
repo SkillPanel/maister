@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
 
 import { ROOT, run, snapshot } from '../helpers.mjs';
-import { pngSize } from '../../plugins/maister/skills/mockup-studio/scripts/lib/png.mjs';
+import { flatColour, pngSize } from '../../plugins/maister/skills/mockup-studio/scripts/lib/png.mjs';
 
 // The pictures of a published mockup version: `turn.mjs capture --plan` copies
 // what an unchanged screen can take from the version built on and lists what a
@@ -65,6 +66,68 @@ function png(width, height, { size = 0, fill = 0 } = {}) {
   return size > head.length ? Buffer.concat([head, Buffer.alloc(size - head.length, fill)]) : head;
 }
 
+/** The Paeth predictor, as an encoder uses it. */
+function paethOf(left, up, upLeft) {
+  const estimate = left + up - upLeft;
+  const [byLeft, byUp, byUpLeft] = [left, up, upLeft].map(each => Math.abs(estimate - each));
+  if (byLeft <= byUp && byLeft <= byUpLeft) return left;
+  return byUp <= byUpLeft ? up : upLeft;
+}
+
+/**
+ * A whole PNG a decoder can read: `pixel(x, y)` gives each pixel's samples,
+ * and every row is written with `filter` (0 none, 1 sub, 2 up, 3 average,
+ * 4 Paeth). `type` is the colour type (6 RGB with alpha, 2 RGB, 0 grey),
+ * `depth` and `interlace` go to the header as given. Chunk checksums are zero:
+ * the studio's reader does not check them.
+ */
+function drawn(width, height, pixel, { filter = 0, type = 6, depth = 8, interlace = 0 } = {}) {
+  const samples = { 0: 1, 2: 3, 6: 4 }[type];
+  const stride = width * samples;
+  const rows = [];
+  let above = Buffer.alloc(stride);
+  for (let y = 0; y < height; y += 1) {
+    const row = Buffer.alloc(stride);
+    for (let x = 0; x < width; x += 1) Buffer.from(pixel(x, y)).copy(row, x * samples);
+    const out = Buffer.alloc(stride + 1);
+    out[0] = filter;
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= samples ? row[x - samples] : 0;
+      const upLeft = x >= samples ? above[x - samples] : 0;
+      const predicted = [0, left, above[x], (left + above[x]) >> 1, paethOf(left, above[x], upLeft)][filter];
+      out[x + 1] = (row[x] - predicted) & 0xff;
+    }
+    rows.push(out);
+    above = row;
+  }
+  const chunk = (name, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(name, 4, 'latin1');
+    return Buffer.concat([head, data, Buffer.alloc(4)]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = depth;
+  header[9] = type;
+  header[12] = interlace;
+  const packed = zlib.deflateSync(Buffer.concat(rows));
+  const half = Math.ceil(packed.length / 2);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    // the image data in two chunks, as an encoder may split it
+    chunk('IDAT', packed.subarray(0, half)),
+    chunk('IDAT', packed.subarray(half)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const WHITE = [255, 255, 255, 255];
+/** A page with something on it: white, with one dark block. */
+const page = (x, y) => (x >= 4 && x < 12 && y >= 4 && y < 8 ? [20, 30, 40, 255] : WHITE);
+
 const capturesOf = (where, version) => path.join(where.versions, version, 'captures');
 const picture = (where, version, name) => path.join(capturesOf(where, version), name);
 const put = (file, bytes) => {
@@ -101,6 +164,64 @@ test('the PNG reader takes width and height from the header, and nothing from a 
   const noHeader = png(1280, 900);
   noHeader.write('IDAT', 12, 'latin1');
   assert.equal(pngSize(noHeader), null, 'a first chunk that is not the header');
+});
+
+test('the PNG reader tells a picture that is one colour from a picture with anything on it, and says nothing of a PNG it cannot read', () => {
+  for (const filter of [0, 1, 2, 3, 4]) {
+    assert.equal(flatColour(drawn(64, 40, () => WHITE, { filter })), true, `flat white, filter ${filter}`);
+    assert.equal(flatColour(drawn(64, 40, page, { filter })), false, `a page with a block on it, filter ${filter}`);
+    assert.equal(flatColour(drawn(64, 40, (x, y) => (x === 63 && y === 39 ? [255, 255, 254, 255] : WHITE), { filter })), false, `one sample of the last pixel differs, filter ${filter}`);
+  }
+  assert.equal(flatColour(drawn(64, 40, () => [30, 30, 30, 255])), true, 'one dark colour is flat too');
+  assert.equal(flatColour(drawn(64, 40, () => [255, 255, 255], { type: 2, filter: 4 })), true, 'RGB without alpha');
+  assert.equal(flatColour(drawn(64, 40, x => [x], { type: 0, filter: 1 })), false, 'a grey ramp');
+  assert.equal(flatColour(drawn(64, 40, () => WHITE, { filter: 0 }).subarray(0, 60)), null, 'image data cut short');
+
+  // what the reader does not decode is never called blank
+  assert.equal(flatColour(drawn(64, 40, () => WHITE, { depth: 16 })), null, 'sixteen bits a sample');
+  assert.equal(flatColour(drawn(64, 40, () => WHITE, { interlace: 1 })), null, 'interlaced');
+  assert.equal(flatColour(png(1280, 900)), null, 'a header with no image data');
+  assert.equal(flatColour(png(1280, 900, { size: 5000 })), null, 'a header followed by bytes that are not chunks of image data');
+  assert.equal(flatColour(Buffer.from('<html>not a picture</html>, long enough to hold a header')), null, 'not a PNG');
+  const damaged = drawn(64, 40, () => WHITE);
+  damaged.fill(0x55, 45, 60);
+  assert.equal(flatColour(damaged), null, 'image data that does not inflate');
+});
+
+test('the check reports a picture that is one flat colour as blank, removes it and never counts it as taken', t => {
+  const where = project(t);
+  publish(where, { screens: ['empty', 'empty-too', 'real', 'kept'].map(slug => screen(slug)) });
+  // a page that never loaded, pictured twice with the same bytes; a real page; a real page carried to the next version
+  put(picture(where, 'v001', 'empty-1280.png'), drawn(1280, 40, () => WHITE, { filter: 2 }));
+  put(picture(where, 'v001', 'empty-too-1280.png'), drawn(1280, 40, () => WHITE, { filter: 2 }));
+  put(picture(where, 'v001', 'real-1280.png'), drawn(1280, 40, page, { filter: 4 }));
+  put(picture(where, 'v001', 'kept-1280.png'), drawn(1280, 40, page, { filter: 1 }));
+
+  const checked = turn(where, 'capture', ['--check']);
+  assert.equal(checked.code, 0, checked.stdout + checked.stderr);
+  assert.deepEqual(checked.json.not_pictured, [
+    { slug: 'empty', width: 1280, file: 'captures/empty-1280.png', reason: 'blank' },
+    { slug: 'empty-too', width: 1280, file: 'captures/empty-too-1280.png', reason: 'blank' },
+  ]);
+  assert.equal(checked.json.taken, 2);
+  assert.deepEqual(checked.json.close, ['Pictures of v001: 2 taken, 0 copied.', 'Not pictured: empty (blank), empty-too (blank).']);
+  assert.equal(checked.json.summary, 'Pictures of v001: 2 taken, 0 copied, 2 not pictured (2 blank).');
+  assert.deepEqual(fs.readdirSync(capturesOf(where, 'v001')).sort(), ['kept-1280.png', 'real-1280.png'], 'each blank file is removed');
+
+  // two real pictures with the same bytes are both kept: sameness alone is not the test
+  put(picture(where, 'v001', 'empty-1280.png'), drawn(1280, 40, page, { filter: 4 }));
+  const same = turn(where, 'capture', ['--check', '--screens=empty,real']);
+  assert.deepEqual([same.json.taken, same.json.not_pictured], [2, []]);
+
+  // a blank picture copied in from the version built on is blank here too, and a wider fault is named first
+  put(picture(where, 'v001', 'empty-too-1280.png'), drawn(1280, 40, () => WHITE));
+  publish(where, { against: 'v001', screens: [screen('real', { html: '<main>real, redrawn</main>' })] });
+  assert.equal(turn(where, 'capture', ['--plan']).code, 0);
+  put(picture(where, 'v002', 'real-1280.png'), drawn(640, 40, () => WHITE));
+  const carried = turn(where, 'capture', ['--check']);
+  assert.deepEqual(carried.json.not_pictured.map(each => [each.slug, each.reason]), [['empty-too', 'blank'], ['real', 'wrong-width']]);
+  assert.deepEqual([carried.json.taken, carried.json.copied], [0, 2]);
+  assert.equal(carried.json.summary, 'Pictures of v002: 0 taken, 2 copied, 2 not pictured (1 wrong-width, 1 blank).');
 });
 
 test('the plan lists each picture to take, copies an unchanged screen\'s picture from the version built on, and --retake lists named ones again', t => {

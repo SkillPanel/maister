@@ -9,7 +9,9 @@
  * regular file), then lists what is still not there — under `retake` every
  * picture in question, with no copy — as lines a browser tool can follow.
  * `checkCaptures` holds each picture in question to its declared width and the
- * limits of `CAPTURE`, removes a file that fails, and counts the rest as taken
+ * limits of `CAPTURE`, and to showing something: a picture that is one colour
+ * from corner to corner is `blank`, a page that never loaded. It removes a file
+ * that fails, and counts the rest as taken
  * or copied; it also prints those counts and reasons as the sentences a close
  * and a step's summary carry.
  *
@@ -33,7 +35,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { Refusal } from '../../../../lib/canonical.mjs';
-import { HEADER_BYTES, pngSize } from './png.mjs';
+import { HEADER_BYTES, flatColour, pngSize } from './png.mjs';
 import { CAPTURE, NOT_PICTURED_REASONS, PICTURE_LINES, SCRIPT_VERBS } from './shapes.mjs';
 import { published, readIndex, readManifest } from './versions.mjs';
 
@@ -197,7 +199,18 @@ function fault(picture, noBrowserTool) {
   if (header.width !== picture.width) return 'wrong-width';
   if (header.height > CAPTURE.max_height) return 'too-tall';
   if (size > CAPTURE.max_bytes) return 'too-large';
+  // Last, and only of a file within the limits: the pixels themselves. A PNG the reader cannot decode is not called blank.
+  if (flatColour(whole(picture.file)) === true) return 'blank';
   return null;
+}
+
+/** Every byte of a picture within `CAPTURE.max_bytes`. */
+function whole(file) {
+  try {
+    return fs.readFileSync(file);
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${file} could not be read: ${err.message}`);
+  }
 }
 
 const sameBytes = (a, b) => {

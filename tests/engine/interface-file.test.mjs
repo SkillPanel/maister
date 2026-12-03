@@ -618,7 +618,7 @@ test('the capture verb is published from the declarations the script runs: real 
   const studio = INTERFACE.mockup_studio;
   assert.equal(studio.script, 'skills/mockup-studio/scripts/turn.mjs');
   assert.ok(fs.existsSync(path.join(SOURCE, studio.script)));
-  assert.deepEqual(studio.capture.not_pictured_reasons, ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool']);
+  assert.deepEqual(studio.capture.not_pictured_reasons, ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool']);
   const verbSpec = studio.verbs.capture;
   assert.deepEqual(verbSpec.flags, ['task-path', 'subdir', 'version', 'screens']);
   assert.deepEqual(verbSpec.switches, ['plan', 'check', 'retake', 'no-browser-tool']);

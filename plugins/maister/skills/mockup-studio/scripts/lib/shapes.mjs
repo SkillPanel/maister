@@ -77,9 +77,12 @@ export const CAPTURE = {
  * Why a screen's picture is not there after the check, in the order the check
  * tests a file: no file (`missing`, or `no-browser-tool` when the session said
  * it had none and no shell browser tool is on the machine), not a PNG, not the declared width, taller than `max_height`, larger
- * than `max_bytes`. A file that fails one of the last four is removed.
+ * than `max_bytes`, one colour from corner to corner (`blank`: a picture of a
+ * page that never loaded, not of a screen). A file that fails one of the last
+ * five is removed. `blank` is said only of a PNG the check can read the pixels
+ * of, eight bits a sample and not interlaced; any other is counted as it was.
  */
-export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool'];
+export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool'];
 
 /**
  * The sentences `capture --check` prints, so that a close and a step's summary

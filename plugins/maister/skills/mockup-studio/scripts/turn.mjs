@@ -194,7 +194,8 @@
  * window_height, address, served, file}], present}`; with `--retake` (and
  * `--screens`) it copies nothing and lists every picture of the named screens.
  * `--check` holds each picture to its declared width, `CAPTURE.max_height`
- * and `CAPTURE.max_bytes`, removes a file that fails, and prints `{ok, call,
+ * and `CAPTURE.max_bytes`, and to showing something (one flat colour is
+ * `blank`), removes a file that fails, and prints `{ok, call,
  * version, taken, copied, not_pictured: [{slug, width, file, reason}], close,
  * summary}`, the reason one of `NOT_PICTURED_REASONS`, `close` the pictures
  * lines of the turn's closing words and `summary` the one line a step's
