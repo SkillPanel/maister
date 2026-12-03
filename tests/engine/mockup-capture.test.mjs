@@ -179,6 +179,11 @@ test('the check removes a picture that fails, names each reason in order, and co
       { slug: 'tall', width: 1280, file: 'captures/tall-1280.png', reason: 'too-tall' },
       { slug: 'heavy', width: 1280, file: 'captures/heavy-1280.png', reason: 'too-large' },
     ],
+    close: [
+      'Pictures of v002: 1 taken, 1 copied.',
+      'Not pictured: missing (missing), text (not-png), narrow (wrong-width), tall (too-tall), heavy (too-large).',
+    ],
+    summary: 'Pictures of v002: 1 taken, 1 copied, 5 not pictured (1 missing, 1 not-png, 1 wrong-width, 1 too-tall, 1 too-large).',
   });
   assert.deepEqual(fs.readdirSync(capturesOf(where, 'v002')).sort(), ['good-1280.png', 'kept-1280.png'], 'each failing file is removed');
 
@@ -222,6 +227,54 @@ test('a check told the session has no browser tool is refused when a shell brows
   const without = turn(where, 'capture', ['--check', '--no-browser-tool'], noTool(t));
   assert.equal(without.code, 0, without.stdout + without.stderr);
   assert.deepEqual(without.json.not_pictured.map(each => [each.slug, each.reason]), [['missing', 'no-browser-tool'], ['text', 'no-browser-tool']]);
+});
+
+test('the check prints the pictures lines itself: the close\'s sentences and one counted line for a summary, in its own reasons', t => {
+  const where = project(t);
+  publish(where, { screens: ['inbox', 'settings', 'profile'].map(slug => screen(slug)) });
+  const lines = (args = [], env = {}) => {
+    const result = turn(where, 'capture', ['--check', ...args], env);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    return [result.json.close, result.json.summary];
+  };
+
+  // nothing taken: every screen is named with the check's reason, and the summary names none
+  assert.deepEqual(lines(), [
+    ['Pictures of v001: 0 taken, 0 copied.', 'Not pictured: inbox (missing), settings (missing), profile (missing).'],
+    'Pictures of v001: 0 taken, 0 copied, 3 not pictured (3 missing).',
+  ]);
+
+  // the session's word, where no shell browser tool is on the machine: counted, never listed
+  const none = noTool(t);
+  assert.deepEqual(lines(['--no-browser-tool'], none), [
+    ['Pictures of v001: 0 taken, 0 copied.', 'No browser tool in this session: the pictures of 3 screens were not taken.'],
+    'Pictures of v001: 0 taken, 0 copied, 3 not pictured (3 no-browser-tool).',
+  ]);
+  assert.deepEqual(lines(['--no-browser-tool', '--screens=inbox'], none), [
+    ['Pictures of v001: 0 taken, 0 copied.', 'No browser tool in this session: the picture of 1 screen was not taken.'],
+    'Pictures of v001: 0 taken, 0 copied, 1 not pictured (1 no-browser-tool).',
+  ]);
+
+  // a file that fails is named, a picture not there is counted under the session's word
+  put(picture(where, 'v001', 'inbox-1280.png'), png(1280, 800));
+  put(picture(where, 'v001', 'settings-1280.png'), png(640, 800));
+  assert.deepEqual(lines(['--no-browser-tool'], none), [
+    ['Pictures of v001: 1 taken, 0 copied.', 'Not pictured: settings (wrong-width).', 'No browser tool in this session: the picture of 1 screen was not taken.'],
+    'Pictures of v001: 1 taken, 0 copied, 2 not pictured (1 wrong-width, 1 no-browser-tool).',
+  ]);
+
+  // every screen pictured: one sentence each, and the two are the same
+  put(picture(where, 'v001', 'settings-1280.png'), png(1280, 700));
+  put(picture(where, 'v001', 'profile-1280.png'), png(1280, 600));
+  assert.deepEqual(lines(), [['Pictures of v001: 3 taken, 0 copied.'], 'Pictures of v001: 3 taken, 0 copied.']);
+
+  // a version built on it copies the unchanged pictures, and the lines count them
+  publish(where, { against: 'v001', screens: [screen('inbox', { html: '<main>inbox, redrawn</main>' })] });
+  assert.equal(turn(where, 'capture', ['--plan']).code, 0);
+  assert.deepEqual(lines(), [
+    ['Pictures of v002: 0 taken, 2 copied.', 'Not pictured: inbox (missing).'],
+    'Pictures of v002: 0 taken, 2 copied, 1 not pictured (1 missing).',
+  ]);
 });
 
 test('a directory where a picture should be is named as not a PNG and left, the other pictures are still checked, and the plan lists it to take', t => {

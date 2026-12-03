@@ -3200,6 +3200,13 @@
               "check"
             ]
           },
+          "close": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
           "copied": {
             "required": true,
             "type": "integer"
@@ -3240,6 +3247,10 @@
           "ok": {
             "required": true,
             "type": "boolean"
+          },
+          "summary": {
+            "required": true,
+            "type": "string"
           },
           "taken": {
             "required": true,

@@ -66,7 +66,11 @@
  * input files. A published html version's gallery hands over to the shell at
  * that version; a preview's does not. It prints the turn result plus
  * `values`, the run record ready to record: lists comma-joined, `notes_count`
- * a decimal string. Entries already in the index are never rewritten.
+ * a decimal string. Publishing an html version, it also prints
+ * `pictures: {due}`, the pictures the manifest declares: printed only, never
+ * part of the result, the values or the run record, it says the turn is not
+ * over at `finish` and still owes its pictures step (`capture`, below). Entries
+ * already in the index are never rewritten.
  *
  * A sent screen may name the existing screen it changes (`existing`) and the
  * reference it was built from (`base`); both go to the manifest and are
@@ -191,8 +195,10 @@
  * `--screens`) it copies nothing and lists every picture of the named screens.
  * `--check` holds each picture to its declared width, `CAPTURE.max_height`
  * and `CAPTURE.max_bytes`, removes a file that fails, and prints `{ok, call,
- * version, taken, copied, not_pictured: [{slug, width, file, reason}]}`, the
- * reason one of `NOT_PICTURED_REASONS`; with `--no-browser-tool` a picture that
+ * version, taken, copied, not_pictured: [{slug, width, file, reason}], close,
+ * summary}`, the reason one of `NOT_PICTURED_REASONS`, `close` the pictures
+ * lines of the turn's closing words and `summary` the one line a step's
+ * summary carries, both sentences built from `PICTURE_LINES`; with `--no-browser-tool` a picture that
  * is not there is `no-browser-tool` rather than `missing`. That switch is the
  * session's word, and the check holds it to the probe `begin` reports as
  * `shell_browser`: when a shell browser tool is on the machine the check
@@ -1100,7 +1106,18 @@ function finish(flags) {
     return { ok: true, preview: true, ...work.result, values: work.values, ...warned(work) };
   }
   publish(flags, where, subdir, work);
-  return { ok: true, ...work.result, values: work.values, ...warned(work) };
+  return { ok: true, ...work.result, values: work.values, ...warned(work), ...picturesDue(work) };
+}
+
+/**
+ * The pictures a published html version declares, as `{pictures: {due}}`,
+ * printed beside the result and never part of it, of the values or of the run
+ * record: while `finish` prints it the turn still owes its pictures step
+ * (`capture`). An ascii or a written version declares none and prints no key.
+ */
+function picturesDue(work) {
+  const due = work.manifest.screens.reduce((count, screen) => count + (Array.isArray(screen.captures) ? screen.captures.length : 0), 0);
+  return due > 0 ? { pictures: { due } } : {};
 }
 
 /** The warnings `finish` prints beside its result; the key is absent when there are none. */

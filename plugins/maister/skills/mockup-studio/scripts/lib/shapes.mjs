@@ -81,6 +81,26 @@ export const CAPTURE = {
  */
 export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool'];
 
+/**
+ * The sentences `capture --check` prints, so that a close and a step's summary
+ * carry the check's own words and no reason of their own; `<name>` is a
+ * placeholder the check fills. `counted` opens both printed keys. In `close`,
+ * `not_pictured` follows when a screen has a reason other than
+ * `no-browser-tool`, `<screens>` each `<slug> (<reason>)`, comma-joined, and
+ * then `no_browser_tool`, or `no_browser_tool_one` for one screen, when any has
+ * that reason. `summary` is `counted` when every screen is pictured, else
+ * `counted_not_pictured`, which names no screen: `<n>` the screens not
+ * pictured and `<reasons>` each `<count> <reason>`, comma-joined, in the order
+ * of `NOT_PICTURED_REASONS`.
+ */
+export const PICTURE_LINES = {
+  counted: 'Pictures of <version>: <taken> taken, <copied> copied.',
+  not_pictured: 'Not pictured: <screens>.',
+  no_browser_tool: 'No browser tool in this session: the pictures of <n> screens were not taken.',
+  no_browser_tool_one: 'No browser tool in this session: the picture of 1 screen was not taken.',
+  counted_not_pictured: 'Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).',
+};
+
 /** The studio's script, from the plugin root: the verbs below are its own. */
 export const TURN_SCRIPT = 'skills/mockup-studio/scripts/turn.mjs';
 
@@ -150,7 +170,9 @@ export const NEXT_TURN = {
 
 /**
  * What a turn returns, and what `turn-result.json` holds: `finish`'s output
- * minus `ok` and `values`. `screens` and `changed` are slug lists (for a
+ * minus `ok`, `values`, `warnings` and `pictures`. `pictures` is `{due}`, the
+ * pictures a published html version declares: while `finish` prints it, the
+ * turn still owes its pictures step. `screens` and `changed` are slug lists (for a
  * written version, `screens` is empty and `changed` holds section slugs);
  * `gallery` is `versions/<version>/index.html` relative to `task_path`, null
  * for ASCII;
@@ -454,7 +476,9 @@ const PICTURE = { slug: text, width: count, file: text };
  * codes it also answers with, and the keys each call prints.
  *
  * `capture` pictures one published html version, with exactly one of `plan`
- * and `check`. In a refusal `<version>` is the id given, or `latest` when none
+ * and `check`. The check's `close` and `summary` are sentences, built from
+ * `PICTURE_LINES`: the pictures lines of a turn's closing words, and the one
+ * line a step's summary carries. In a refusal `<version>` is the id given, or `latest` when none
  * was given and the index names none; `<folder>` the absolute mockups folder;
  * `<versions>` and `<slugs>` comma-joined, `none` when empty; `<kind>` is
  * `an ascii version` or `a written scope`; `<unknown>` the unknown names,
@@ -505,6 +529,8 @@ export const SCRIPT_VERBS = {
         required: true,
         items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },
       },
+      close: strings(true),
+      summary: text,
     },
   },
   shell: {
