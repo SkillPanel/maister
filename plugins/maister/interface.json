@@ -2686,6 +2686,12 @@
         "required": false,
         "type": "string|null"
       },
+      "context": {
+        "input_type": "path",
+        "maps_to": "context",
+        "required": false,
+        "type": "string|null"
+      },
       "fidelity": {
         "default": "sketch",
         "input_type": "string",

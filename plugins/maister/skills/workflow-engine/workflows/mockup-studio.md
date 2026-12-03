@@ -16,6 +16,11 @@ shows a fidelity. When the run's inputs (`orchestrator.options.inputs` in the
 state file) list no `fidelity`, pass the skill none: the turn then carries on
 at the fidelity of the version it builds on, and a note on a prototype draws
 the next prototype. On a first turn that is `sketch` all the same.
+**`context` is a folder of source material**, a path read from the project
+root. The turn reads it for what the screens show and say, images and PDFs
+included, and changes nothing in it. A folder that does not exist is skipped,
+and the turn's notes say so in the skill's own sentence (its *Turn inputs*,
+the `context` row); the version is drawn all the same.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.

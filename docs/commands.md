@@ -272,6 +272,7 @@ the version folder, the shell and the grounding pack are explained in [Mockups](
 | `--subdir=<rel>` | The folder under the task folder that holds the versions (default `analysis/mockups`) |
 | `--against=<vNNN>` | Build on that version instead of the latest |
 | `--scope=<slugs>` | Comma-separated screens to change or add; the rest carry over |
+| `--context=<dir>` | A folder of source material inside the project, relative to the project root, such as PDFs, images, a spec or notes. The turn reads it for what the screens show and say and changes nothing in it. A folder that is not there is skipped, and the version's notes say so |
 | `--fidelity=<sketch\|prototype>` | `sketch` draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only). Without it, a first turn is a sketch and a later turn keeps the fidelity of the version it builds on |
 | `--format=<html\|ascii\|scope>` | Overrides `mockup_format` in `.maister/config.yml` for one turn; without either, `html`. `scope` writes a written scope instead of screens, and is never the project default |
 
@@ -279,7 +280,7 @@ Any other flag is named as not taken and the call runs without it. A call with n
 holds versions, `--turn` works as if `--task` named that folder.
 
 The same turn runs as a workflow with `/maister:run mockup-studio`, taking the inputs `note`,
-`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding` and `areas` (a decision areas file, to list the screens under its areas and options).
+`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding`, `areas` (a decision areas file, to list the screens under its areas and options) and `context` (a folder of source material, read and never changed).
 
 **Task folder**: `.maister/tasks/mockup-studio/`
 

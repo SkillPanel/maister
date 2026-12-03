@@ -305,6 +305,22 @@ test('the guides pass areas: the studio node and the midway draw of product desi
   assert.match(midway.replace(/\s+/g, ' '), /and `areas` the run's `analysis\/decision-areas\.json`/);
 });
 
+test('a folder of source material: the skill says where it is read from, that it is never changed and what a missing one notes; the guide says the same of the workflow\'s input', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const row = fs.readFileSync(SKILL, 'utf8').split('\n').find(line => line.startsWith('| `context` | '));
+  assert.ok(row, 'the turn inputs name `context`');
+  assert.match(row, /A folder of source material for the screens; a relative path is read from the project root/);
+  assert.match(row, /read as context, images and PDFs included, and never changed/);
+  assert.match(row, /A folder that is not there is skipped, and the notes say "The context folder `<path>` was not found, so the turn read no source material from it\."/);
+  assert.match(row, /That is not degradation and adds no degraded code/);
+  // The passage every caller's own context keys go by is as it was.
+  assert.match(skill, /A key naming a folder that does not exist is skipped, and a folder of source material is read, images and PDFs included, and never changed\./);
+
+  const guide = fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/workflows/mockup-studio.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(guide, /\*\*`context` is a folder of source material\*\*, a path read from the project root\. The turn reads it for what the screens show and say, images and PDFs included, and changes nothing in it\./);
+  assert.match(guide, /A folder that does not exist is skipped, and the turn's notes say so in the skill's own sentence/);
+});
+
 // The manifest and the bare page: the contract names the keys, the skill's
 // drawing step says where a notes line, a reuse hint and a link go, and the
 // guides that read the folder say which file they read.
@@ -395,7 +411,7 @@ test('the capture entry has its flags, takes no other and is one entry per call'
   const skill = flat('skills/mockup-studio/SKILL.md');
   const entries = skill.slice(skill.indexOf('## Terminal entries'), skill.indexOf('### Folder rules'));
   assert.match(entries, /\| `\/maister:mockup-studio --capture` \| Runs the pictures step \(step 7\) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` \(default: the latest\), `--screens=<slug>,<slug>` and `--retake`/);
-  assert.match(entries, /The flags of `--turn` are `--format` \(`html`, `ascii` or `scope`\), `--fidelity`, `--scope`, `--against`, `--subdir` and `--task`/);
+  assert.match(entries, /The flags of `--turn` are `--format` \(`html`, `ascii` or `scope`\), `--fidelity`, `--scope`, `--against`, `--context` \(a folder of source material, the `context` input\), `--subdir` and `--task`/);
   assert.match(entries, /Each other entry takes the flags in its row and names any other flag as not taken/);
   assert.match(entries, /`--turn` \(or bare text\), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing/);
   assert.match(entries, /`--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>\/versions\/index\.json` exists/);

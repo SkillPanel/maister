@@ -135,6 +135,7 @@ export const TURN_INPUTS = {
   brief: { type: 'string|null', input_type: 'string', required: false, maps_to: 'brief' },
   grounding: { type: 'string', input_type: 'path', required: false, default: '.maister/docs/design-context', maps_to: 'grounding' },
   areas: { type: 'string|null', input_type: 'path', required: false, maps_to: 'areas' },
+  context: { type: 'string|null', input_type: 'path', required: false, maps_to: 'context' },
 };
 
 /**

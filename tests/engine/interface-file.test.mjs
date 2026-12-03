@@ -458,6 +458,12 @@ test('the inputs and values mockup-studio.yml declares equal the shapes module i
   assert.equal(doc.inputs.areas.required, false);
   assert.equal(doc.inputs.areas.default, undefined);
   assert.deepEqual(INTERFACE.mockup_studio.inputs.areas, { input_type: 'path', required: false, type: 'string|null', maps_to: 'areas' });
+  // the context input: a folder the workflow takes, not required, no default, forwarded to the turn as `context`
+  assert.equal(doc.inputs.context.type, 'path');
+  assert.equal(doc.inputs.context.required, false);
+  assert.equal(doc.inputs.context.default, undefined);
+  assert.deepEqual(INTERFACE.mockup_studio.inputs.context, { input_type: 'path', required: false, type: 'string|null', maps_to: 'context' });
+  assert.equal(doc.nodes.turn.with.context, '${inputs.context}');
   assert.equal(doc.nodes.turn.with.areas, '${inputs.areas}');
 });
 
