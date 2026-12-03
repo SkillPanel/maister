@@ -94,6 +94,20 @@ test('a turn on a mockup-studio record folder is a recorded run; only other work
   assert.match(inline, /An inline turn/);
   assert.match(text, /\*\*One record folder per turn\.\*\*/);
 
+  // The hand-off is met before the steps: the entry table sends a typed call there first, the
+  // run's step names its record at begin, and begin's refusal is the sign of a turn started directly.
+  const folded = text.replace(/\s+/g, ' ');
+  const entry = text.split('\n').find(line => line.startsWith('| Flags or bare text, typed by a person |'));
+  assert.match(entry, /\*Terminal entries\* below, read before any step of \*The turn\*: most typed turns hand off to the workflow engine there and run no step in this session/);
+  assert.ok(text.indexOf(entry) < text.indexOf('## The turn'), 'the entry table comes before the steps');
+  const begin = folded.slice(folded.indexOf('3. **Begin.**'), folded.indexOf('4. **Draw the screens**'));
+  assert.match(begin, /`--existing=<names>` as in step 2 and `--record=<record>` when `record` is set/);
+  assert.match(begin, /\*\*`turn-unrecorded` is the sign of a turn started the wrong way\*\*: the folder is a `mockup-studio` record folder and no run records this turn\. Nothing was written, so there is nothing to undo: a typed turn goes to the workflow engine as its row of \*Terminal entries\* says, and no step here is run in its place\./);
+  const contract = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/turn-contract.md'), 'utf8');
+  const row = contract.split('\n').find(line => line.startsWith('| `turn-unrecorded` | `begin` |'));
+  assert.ok(row, 'the refusal has its row');
+  assert.match(row, /Nothing was written, and no version was allocated\. A typed turn goes to the workflow engine, which starts a run with that folder as its `task_path`; a run's own step passes `--record`/);
+
   const commands = fs.readFileSync(path.join(ROOT, 'docs/commands.md'), 'utf8');
   assert.ok(!commands.includes('| `--task=<dir>` | Run the turn inline on `<dir>/<subdir>/`, writing no run record |'),
     'the command docs no longer say every --task turn is inline');

@@ -3,7 +3,7 @@
  * exactly one new version under `<task_path>/<output_subdir>/`.
  *
  *   node <path to this file> begin  --task-path=<dir> [--subdir=<rel>] [--against=<vNNN>]
- *                                   [--pack=<dir>] [--existing=<name>,<name>]
+ *                                   [--pack=<dir>] [--existing=<name>,<name>] [--record=<abs path>]
  *   node <path to this file> finish --task-path=<dir> [--subdir=<rel>] --version=<vNNN>
  *                                   [--preview] [--index=<rel to task path>] [--record=<abs path>]
  *                                   [--pack=<dir>]
@@ -32,6 +32,16 @@
  * (`lib/browser-probe.mjs`): `"playwright-cli"`, `"npx playwright cli"` or null.
  * It is handed to the turn as a fact, so the look pass never judges from a tool
  * list alone; a probe that fails reads as null and never refuses.
+ *
+ * `begin` refuses a turn that no run records on a folder that keeps a record.
+ * A `mockup-studio` run's record folder, `.maister/tasks/mockup-studio/<name>`
+ * holding a run's state, has a record and a dashboard of its turns, so a turn
+ * on it belongs to a run: the run's step passes `--record`, the absolute path
+ * of the `turn-result.json` in its own run folder, the value `finish` takes.
+ * On such a folder a call with no `--record`, or with one whose folder holds
+ * no run's state, is refused `turn-unrecorded` before anything is allocated,
+ * and the message says how the turn is started. On any other folder the flag
+ * changes nothing and is never needed.
  *
  * `begin` also hands the turn the references it starts from. With `--pack`,
  * the grounding pack, and `--existing`, the comma-separated names of the
@@ -234,7 +244,8 @@
  * version folder; one during publishing says what landed.
  *
  * Refusals owned:
- *   begin   against-unknown, version-exists, index-malformed, folder-unwritable
+ *   begin   turn-unrecorded, against-unknown, version-exists, index-malformed,
+ *           folder-unwritable
  *   finish  version-unknown, version-published, turn-file-missing,
  *           turn-file-malformed, slug-invalid, screens-empty, phone-unknown,
  *           scope-empty, scope-marks-invalid, index-locked, index-malformed,
@@ -259,6 +270,7 @@ import { fileURLToPath } from 'node:url';
 import { Refusal, claimLock, commit, stamp } from '../../../lib/canonical.mjs';
 import { anchoredFile, consume, readFileText } from '../../../lib/input-file.mjs';
 import { openFile, optedOut } from '../../../lib/open-file.mjs';
+import { runPlace } from '../../../lib/run-dirs.mjs';
 import { isTerminalDriver } from '../../workflow-engine/scripts/lib/driver.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
@@ -271,7 +283,8 @@ import { checkCaptures, planCaptures } from './lib/captures.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
-  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, departures,
+  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, WORKFLOW_NAME,
+  departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
@@ -285,7 +298,7 @@ const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '
 const SHELL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'shell.html');
 
 const VERBS = {
-  begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing'], switches: [] },
+  begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing', 'record'], switches: [] },
   finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack'], switches: ['preview'] },
   'ground-clear': { values: ['pack'], switches: [] },
   'ground-seal': { values: ['pack', 'root'], switches: [] },
@@ -371,8 +384,36 @@ function unlinkIfPresent(file) {
 
 // ---------------------------------------------------------------- begin
 
+/** Whether a folder holds a run's state. */
+const holdsRun = dir => fs.statSync(path.join(dir, 'orchestrator-state.yml'), { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** Whether `taskPath` is a `mockup-studio` run's record folder: `.maister/tasks/mockup-studio/<name>`, holding a run's state. */
+function recordFolder(taskPath) {
+  const resolved = path.resolve(taskPath);
+  const parts = resolved.split(path.sep);
+  return runPlace(resolved).shape === 'task' && parts[parts.lastIndexOf('.maister') + 2] === WORKFLOW_NAME && holdsRun(resolved);
+}
+
+/**
+ * A turn on a record folder is some run's: its step names that run's
+ * `turn-result.json` in `--record`. Without one the folder's record and
+ * dashboard would be left describing the earlier versions, so the turn is
+ * refused before a version is allocated.
+ */
+function refuseUnrecorded(flags) {
+  if (flags.record !== undefined && !path.isAbsolute(flags.record)) {
+    throw new UsageError(`--record must be an absolute path, and was ${flags.record}`);
+  }
+  if (!recordFolder(flags['task-path'])) return;
+  if (flags.record !== undefined && holdsRun(path.dirname(flags.record))) return;
+  const folder = projectRelative(flags['task-path']);
+  throw new Refusal('turn-unrecorded',
+    `${folder} is a mockup-studio record folder, and this call names no run that records the turn (--record), so the folder's record and dashboard would go on describing the earlier versions. Nothing was written. A turn typed for this folder is a run of its own: start it through the workflow engine, as /maister:mockup-studio --turn "<note>" --task=${folder} does, with task_path set to this folder; that run's step calls begin with --record.`);
+}
+
 async function begin(flags) {
   const subdir = relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir');
+  refuseUnrecorded(flags);
   const where = layout(flags['task-path'], subdir);
   const index = readIndex(where.index);
 

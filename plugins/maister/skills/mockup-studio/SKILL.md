@@ -28,7 +28,7 @@ it, and the ASCII agent only writes its document.
 |---|---|---|
 | A node's `with:` values together with the `run-context` output | **Node mode** | One turn. It never hands off to the workflow engine and never reads flags, whatever the values hold. With no `task_path`, the turn writes under the task directory `run-context` names |
 | The same named values from another skill, or from a running workflow node's own prose, with `task_path` set | **Inline call** (quick-design, product-design's convergence) | Handled as node mode with no `run-context` and no `record`, so no run record is written. It never hands off. `task_path` is required: without it, say so and write nothing |
-| Flags or bare text, typed by a person | **Terminal entry** | *Terminal entries* below |
+| Flags or bare text, typed by a person | **Terminal entry** | *Terminal entries* below, read before any step of *The turn*: most typed turns hand off to the workflow engine there and run no step in this session |
 
 Only a call made of flags or bare text is a terminal entry.
 
@@ -149,7 +149,7 @@ does next. A caller's step closes after it, never between the two.
    no degraded code, and adds one note line saying the written scope used no grounding pack.
 3. **Begin.** `turn.mjs begin --task-path=<task_path> --subdir=<output_subdir>`, with
    `--against=<against>` when one was given, `--pack=<project root>/<grounding>` when the turn uses
-   a pack and `--existing=<names>` as in step 2. It prints the new `version`, its `version_dir`, the
+   a pack, `--existing=<names>` as in step 2 and `--record=<record>` when `record` is set. It prints the new `version`, its `version_dir`, the
    `against` it resolved, that version's `screens`, `against_scope` (the absolute `scope.md` of
    `against` when that is a written version, else null, whatever this turn's format),
    `against_fidelity` (the fidelity `against` records, null on a first turn: **a turn given no
@@ -159,7 +159,10 @@ does next. A caller's step closes after it, never between the two.
    built from one, with its `file`), `unreferenced` (the existing screens with no page), and `shell_browser`: the shell browser tool on
    this machine, found by the probes of `browser-tools.md`, or null. A refusal from `begin` is not degradation:
    no version is written, and the turn ends with the refusal's message — in node mode the node
-   fails with it.
+   fails with it. **`turn-unrecorded` is the sign of a turn started the wrong way**: the folder is
+   a `mockup-studio` record folder and no run records this turn. Nothing was written, so there is
+   nothing to undo: a typed turn goes to the workflow engine as its row of *Terminal entries* says,
+   and no step here is run in its place.
 4. **Draw the screens** into the version folder — or, for a written turn, the scope.
    - **A screen that changes an existing screen starts from that screen.** Read its reference
      page, the `file` `begin` printed, and draw the screen as that page with only the change the
