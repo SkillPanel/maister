@@ -22,11 +22,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { commit } from '../../../../lib/canonical.mjs';
 import { parse as parseState, isPlainObject } from './state-read.mjs';
-import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, htmlOutput, owedPages, sanctionedAbsences } from './state.mjs';
+import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, explainerState, htmlOutput, owedPages, sanctionedAbsences } from './state.mjs';
 import { titleOf } from './display.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { readMarkdown } from './markdown.mjs';
-import { drawPage } from './page.mjs';
+import { drawPage, pageNameOf } from './page.mjs';
 import { specificationTemplate } from './page-specification.mjs';
 import { designDecisionsTemplate } from './page-design-decisions.mjs';
 import { implementationPlanTemplate } from './page-implementation-plan.mjs';
@@ -229,6 +229,71 @@ function designFacts({ doc, runDir, entry, node, summaries, graph }) {
       }
     },
   };
+}
+
+/** The step that draws mockups, by what it uses. */
+const MOCKUP_STUDIO = 'skill:mockup-studio';
+
+/** A mockup version's folder in a registered path: `versions/<vNNN>/`. */
+const VERSION = /(?:^|\/)versions\/(v\d+)\//;
+
+/** The statuses that end a step. */
+const STEP_ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
+
+/**
+ * The run's pages for the dashboard's data, in the run's order, as `{kind,
+ * name, href, phase, written, changing}`: the dashboard; each declared
+ * document under its phase, phases in run order, documents in the order they
+ * are declared; each declared explainer on disk; one entry per mockup step
+ * that registered a version. `href` is the page's address from the run
+ * directory, `phase` the step that writes it (absent on the dashboard),
+ * `written` whether the file is on disk, `changing` true only on the
+ * implementation plan's page while `executor`, the step that runs the plan,
+ * has not ended. [] when the run's HTML output is off.
+ */
+export function pagesOfRun({ doc, runDir, executor = null }) {
+  if (!htmlOutput(doc)) return [];
+  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const statusOf = id => (isPlainObject(nodes[id]) ? nodes[id].status : undefined);
+  const companions = companionsOfRun(doc, runDir);
+  const definition = isPlainObject(companions?.definition?.nodes) ? companions.definition.nodes : {};
+  const { titles } = displayOfRun(doc, runDir);
+  const pages = [{ kind: 'dashboard', name: 'Dashboard', href: 'dashboard.html', written: isFile(path.join(runDir, 'dashboard.html')), changing: false }];
+  for (const entry of runPages(doc, runDir) ?? []) {
+    const markdown = readText(entry.md);
+    pages.push({
+      kind: 'document',
+      name: pageNameOf(entry.md, markdown === null ? [] : readMarkdown(markdown)),
+      href: fromRun(runDir, entry.html),
+      phase: entry.node,
+      written: isFile(entry.html),
+      changing: kindOf(entry.md) === 'implementation-plan' && executor !== null && !STEP_ENDED.has(statusOf(executor)),
+    });
+  }
+  for (const id of Object.keys(nodes)) {
+    const explainer = explainerState(doc, runDir, id, companions?.definition ?? undefined);
+    if (explainer === null || explainer.off) continue;
+    const file = path.resolve(runDir, explainer.path);
+    if (!isFile(file)) continue;
+    pages.push({ kind: 'explainer', name: pageNameOf(explainer.path), href: fromRun(runDir, file), phase: id, written: true, changing: false });
+  }
+  for (const id of Object.keys(nodes)) {
+    const step = isPlainObject(definition[id]) ? definition[id] : null;
+    const folder = step && step.uses === MOCKUP_STUDIO && isPlainObject(step.with) ? step.with.output_subdir : null;
+    if (typeof folder !== 'string' || folder === '' || folder.includes('${')) continue;
+    const registered = isPlainObject(summaries[id]) && Array.isArray(summaries[id].artifacts) ? summaries[id].artifacts : [];
+    const paths = registered.map(item => (typeof item === 'string' ? item : isPlainObject(item) ? item.path : null)).filter(each => typeof each === 'string');
+    const versions = paths.map(each => VERSION.exec(each.split('\\').join('/'))?.[1]).filter(Boolean);
+    if (!versions.length) continue;
+    const version = versions.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).at(-1);
+    const base = folder.split(/[\\/]/).filter(Boolean).join('/');
+    const shell = `${base}/index.html`;
+    const gallery = paths.find(each => each.split('\\').join('/').includes(`versions/${version}/`) && each.endsWith('.html')) ?? `${base}/versions/${version}/index.html`;
+    const href = isFile(path.join(runDir, shell)) ? `${shell}#${version}` : gallery.split('\\').join('/');
+    pages.push({ kind: 'mockups', name: `${titleOf(titles, id)} ${version}`, href, phase: id, written: isFile(path.join(runDir, href.split('#')[0])), changing: false });
+  }
+  return pages;
 }
 
 /** One page drawn and written when its text changed: `{document, page, status, reason, departures}`. */

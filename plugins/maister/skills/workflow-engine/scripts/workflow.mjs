@@ -1886,6 +1886,15 @@ async function publishPanel(state, panel) {
   } catch (err) {
     warn('display/next.json', err.message);
   }
+  // The dashboard's data names the checkpoint that waits, read from the panel
+  // just published; display only, so a failure is one line like the panel's.
+  try {
+    const module = await loadModule('state.mjs');
+    const reproject = entryOf(module, 'reprojectWaiting', 'state.mjs');
+    for (const warning of reproject({ state })) warn('dashboard-data.js', `${warning.code}: ${warning.message}`);
+  } catch (err) {
+    warn('dashboard-data.js', err.message);
+  }
 }
 
 /**

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 import { ROOT, freeze, readDashboard, scratch, variantRoot, write } from '../helpers.mjs';
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
@@ -197,54 +198,20 @@ test('convergence and the design pass their decisions as a file from a scratch-d
 });
 
 // ---------------------------------------------------------------------------
-// The dashboard's hero row leads the research workflow with the explainer and
-// keeps the other entries, in order, and every other workflow's map as it was.
+// The dashboard lists the research explainer among the run's pages once it is
+// on disk, and says why when the step completed without it.
 
-const DASHBOARD = 'skills/orchestrator-framework/assets/dashboard.html';
-
-/** The entry lines of one workflow's `HERO_MAP` array, trimmed, as the viewer's source writes them. */
-function heroLines(html, workflow) {
-  const start = html.indexOf('const HERO_MAP = {');
-  assert.ok(start >= 0, 'the viewer declares HERO_MAP');
-  const block = html.slice(start, html.indexOf('\n};', start));
-  const m = new RegExp(`\\n  "?${workflow}"?: \\[\\n([\\s\\S]*?)\\n  \\]`).exec(block);
-  assert.ok(m, `${workflow} has a hero array`);
-  return m[1].split('\n').map((line) => line.trim().replace(/,$/, ''));
-}
-
-test('the research hero row leads with the explainer, labelled Explainer', () => {
-  const lines = heroLines(read(DASHBOARD), 'research');
-  assert.equal(lines[0], '{ match: "outputs/research-explainer.html", label: "Explainer" }');
-});
-
-test('the other research hero entries keep their order and every other workflow keeps its map', () => {
-  const html = read(DASHBOARD);
-  assert.deepEqual(heroLines(html, 'research').slice(1), [
-    '{ match: "outputs/research-report.md", label: "Research Report" }',
-    '{ match: "outputs/solution-exploration.md", label: "Solution Exploration" }',
-    '{ match: "outputs/high-level-design.md", label: "High-Level Design" }',
-    '{ match: "outputs/decision-log.md", label: "Decision Log" }',
-  ]);
-  const verification = '{ match: "verification/implementation-verification.md", label: "Verification", verdictFallback: true }';
-  const spec = '{ match: "implementation/spec.md", label: "Specification" }';
-  const plan = '{ match: "implementation/implementation-plan.md", label: "Implementation Plan" }';
-  // Development, performance and product design lead with their own explainers
-  // (explainers.test.mjs); migration has none.
-  assert.deepEqual(heroLines(html, 'development'), [
-    '{ match: "verification/change-explainer.html", label: "Explainer" }',
-    spec,
-    '{ match: "implementation/spec-explainer.html", label: "Spec Explainer" }',
-    plan,
-    verification,
-  ]);
-  assert.deepEqual(heroLines(html, 'performance'), ['{ match: "verification/performance-explainer.html", label: "Explainer" }', spec, plan, verification]);
-  assert.deepEqual(heroLines(html, 'migration'), [spec, plan, verification]);
-  assert.deepEqual(heroLines(html, 'product-design'), [
-    '{ match: "outputs/product-explainer.html", label: "Explainer" }',
-    '{ match: "outputs/product-brief.md", label: "Product Brief" }',
-    '{ match: "analysis/feature-spec.md", label: "Feature Spec" }',
-    '{ match: "analysis/design-decisions.md", label: "Design Decisions" }',
-  ]);
+test('the research explainer on disk is listed among the run\'s pages, named Explainer, under the foundation', t => {
+  const run = scratch(t, { type: 'research', name: '2026-01-05-sample' });
+  freeze(run, { definition: path.join(PLUGIN, 'skills/workflow-engine/workflows/research.yml'), inputs: { question: 'Why are nightly builds slow?' } });
+  const file = path.join(run.dir, 'outputs', 'research-explainer.html');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '<!DOCTYPE html>\n');
+  write(run, {});
+  const pages = readDashboard(run).pages;
+  assert.deepEqual(pages.filter(page => page.kind === 'explainer'), [{ kind: 'explainer', name: 'Explainer', href: 'outputs/research-explainer.html', phase: 'research-foundation', written: true, changing: false }]);
+  // The documents come first, the explainer after them.
+  assert.ok(pages.findIndex(page => page.kind === 'explainer') > pages.findLastIndex(page => page.kind === 'document'));
 });
 
 // The user docs and the generated interface name the explainer.
@@ -318,7 +285,7 @@ test('the page files carry no task context, time prediction, paid-edition name o
   }
 });
 
-test('a research explainer absence projects with the declared path the dashboard viewer matches', t => {
+test('a research explainer absence projects with the declared path, and the documents card says why it is missing', t => {
   const run = scratch(t, { type: 'research', name: '2026-01-05-sample' });
   freeze(run, { definition: path.join(PLUGIN, 'skills/workflow-engine/workflows/research.yml'), inputs: { question: 'Why are nightly builds slow?' } });
   write(run, {
@@ -328,12 +295,11 @@ test('a research explainer absence projects with the declared path the dashboard
   const phase = readDashboard(run).phases.find(each => each.id === 'research-foundation');
   assert.deepEqual(phase.absent, [{ artifact: 'explainer', path: 'outputs/research-explainer.html', reason: 'HTML output is off for this run' }]);
 
-  // The viewer's own matcher, taken from the shipped page, finds it by the hero entry's suffix.
-  const html = read('skills/orchestrator-framework/assets/dashboard.html');
-  const fn = /function findAbsence\(phases, suffix\) \{[\s\S]*?\n\}\n/.exec(html);
-  assert.ok(fn, 'findAbsence is in the page');
-  const findAbsence = new Function(`${fn[0]}; return findAbsence;`)();
-  const hero = /\{ match: "(outputs\/research-explainer\.html)", label: "Explainer" \}/.exec(html);
-  assert.ok(hero, 'the research hero entry exists');
-  assert.equal(findAbsence([phase], hero[1])?.reason, 'HTML output is off for this run');
+  // The documents card says it was not produced, and why.
+  const sandbox = vm.createContext({});
+  vm.runInContext(read('skills/orchestrator-framework/assets/dashboard.js'), sandbox);
+  const rows = sandbox.documentRows(readDashboard(run)).join('\n');
+  assert.ok(rows.includes('<div class="db-drow dim">research-explainer.html — not produced: HTML output is off for this run</div>'), rows);
+  const findAbsence = new Function(`${/function findAbsence\(phases, suffix\) \{[\s\S]*?\n\}\n/.exec(read('skills/orchestrator-framework/assets/dashboard.js'))[0]}; return findAbsence;`)();
+  assert.equal(findAbsence([phase], 'outputs/research-explainer.html')?.reason, 'HTML output is off for this run');
 });

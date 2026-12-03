@@ -1,12 +1,13 @@
 /*
  * The family's script. It defines one global, MAISTER_FAMILY, and starts by itself only on a page
  * whose <body> carries data-fam-name, which a drawn document page does. A page is complete with no
- * script: this only adds the dark side when the system is set to dark, marks the contents entry of
- * the section being read and shows that entry's third-level headings alone, rewrites each <time>
- * to the reader's local time and opens every fold for printing. On the implementation plan's page it
- * also hides the "Progress as recorded" line and reloads the page once the run's progress has moved,
- * reading the run's data by a script element, the way the dashboard reads it. It fetches nothing,
- * keeps nothing and makes no network call.
+ * script: this only draws the bar (the run's title and the light and dark switch), adds the dark
+ * side when the system is set to dark, marks the contents entry of the section being read and shows
+ * that entry's third-level headings alone, rewrites each <time> to the reader's local time and opens
+ * every fold for printing. On the implementation plan's page it also hides the "Progress as
+ * recorded" line and reloads the page once the run's progress has moved, reading the run's data by a
+ * script element, the way the dashboard reads it. Anywhere else it starts nothing until its caller
+ * calls MAISTER_FAMILY.bar(options). It fetches nothing, keeps nothing and makes no network call.
  */
 var MAISTER_FAMILY = (function () {
   'use strict';
@@ -16,6 +17,58 @@ var MAISTER_FAMILY = (function () {
   /** The dark side when the system is set to dark; the page is light otherwise, and nothing is stored. */
   function setSide(root) {
     if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) root.classList.add('dark');
+  }
+
+  /** The bar drawn so far, and whether the first call has set the side. */
+  var drawn = { bar: null, sided: false };
+
+  function part(doc, tag, cls, text) {
+    var el = doc.createElement(tag);
+    el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  /**
+   * The bar at the top of the page: the run's title as plain text and the light and dark switch.
+   * `options` are `data` (the run's data, or null), `name` (the page's name), `title` (the run's
+   * title, else the data's), `page` and `home` (the page's address and the dashboard's, from the
+   * run directory) and `theme` (false draws no switch). Called again it draws the bar again in
+   * place. The first call sets the dark side by the system's setting; the switch changes the page
+   * while it is open and stores nothing. Inside another page's frame the bar holds the pages control
+   * only, which is not drawn yet, so nothing is drawn there.
+   */
+  function bar(options) {
+    var opts = options || {};
+    var doc = document;
+    var root = doc.body;
+    if (!drawn.sided) {
+      drawn.sided = true;
+      setSide(root);
+    }
+    if (window.self !== window.top) return null;
+    var data = opts.data || null;
+    var title = opts.title || (data && data.task && data.task.title) || opts.name || '';
+    var el = drawn.bar;
+    if (!el) {
+      el = part(doc, 'div', 'fam-bar');
+      root.insertBefore(el, root.firstChild);
+      drawn.bar = el;
+    }
+    el.textContent = '';
+    el.appendChild(part(doc, 'span', 'fam-run', title));
+    el.appendChild(part(doc, 'span', 'fam-grow'));
+    if (opts.theme !== false) {
+      var flip = part(doc, 'button', 'fam-switch', '\u25D0');
+      flip.setAttribute('type', 'button');
+      flip.setAttribute('aria-label', 'Light or dark');
+      flip.setAttribute('title', 'Light or dark');
+      flip.addEventListener('click', function () {
+        root.classList.toggle('dark');
+      });
+      el.appendChild(flip);
+    }
+    return el;
   }
 
   function two(n) {
@@ -134,7 +187,14 @@ var MAISTER_FAMILY = (function () {
 
   function start() {
     var doc = document;
-    setSide(doc.body);
+    var body = doc.body;
+    bar({
+      data: null,
+      name: body.getAttribute('data-fam-name'),
+      title: body.getAttribute('data-fam-title'),
+      page: body.getAttribute('data-fam-page'),
+      home: null,
+    });
     localTimes(doc);
     markContents(doc);
     foldsForPrint(doc);
@@ -143,5 +203,5 @@ var MAISTER_FAMILY = (function () {
 
   if (typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-fam-name')) start();
 
-  return { start: start, progressOf: progressOf };
+  return { start: start, bar: bar, progressOf: progressOf };
 })();

@@ -121,10 +121,10 @@ import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDrive
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
-import { DISPLAY_DIR, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
+import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
 // The draw of a run's pages, after each write's commit; `pages.mjs` reads the
 // owed pages from this module, and the two only call into each other.
-import { drawRunPages } from './pages.mjs';
+import { drawRunPages, pagesOfRun } from './pages.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
@@ -176,12 +176,13 @@ const DASHBOARD = 'dashboard-data.js';
 const DASHBOARD_TMP = 'dashboard-data.js.tmp';
 
 /**
- * The dashboard viewer and where it ships: the plugin's own copy, found from
- * this module's location so every install of the plugin — either variant —
- * copies the page it was built with.
+ * The dashboard viewer and where it ships: the page and its script, the
+ * plugin's own copies, found from this module's location so every install of
+ * the plugin — either variant — copies the files it was built with.
  */
 const VIEWER = 'dashboard.html';
-const VIEWER_SOURCE = fileURLToPath(new URL('../../../orchestrator-framework/assets/dashboard.html', import.meta.url));
+const VIEWER_FILES = [VIEWER, 'dashboard.js'];
+const VIEWER_ASSETS = fileURLToPath(new URL('../../../orchestrator-framework/assets/', import.meta.url));
 
 /**
  * The two refusals the shared publish path can raise while publishing the
@@ -923,34 +924,127 @@ function project(state, text, now, changed, warnings) {
       return;
     }
 
-    const definition = definitionOf(doc, runDir);
-    const view = {
-      state: doc,
-      display: displayOfRun(doc, runDir),
-      gates: gateRequests(runDir),
-      progress: progressOf(doc, definition, runDir),
-      declared: declaredOf(doc, definition, runDir),
-      verifier: dashboard.verifierNodeOf(definition),
-      executor: dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc),
-      place: { runDir, root: projectRootOf(runDir) },
-      companionsOff: companionsOffOf(doc, runDir),
-    };
-    canonical.commit({
-      target,
-      text: dashboard.render(view, { now }),
-      tmp: path.join(runDir, DASHBOARD_TMP),
-      codes: DASHBOARD_CODES,
-    });
+    publishData(runDir, viewOf(doc, runDir), now);
     changed.push(DASHBOARD);
   } catch (err) {
-    const code = err instanceof Refusal ? err.code : DASHBOARD_CODES.unwritable;
-    // `Refusal` prefixes its own message with its code, which is what makes the
-    // code the first stderr token on the refusal path. Here the code is a field,
-    // and `workflow.mjs` spells it itself — so the prefix is stripped rather than
-    // printed twice inside one set of parentheses.
-    const raw = err && err.message ? String(err.message) : String(err);
-    const prefix = `${code}: `;
-    warnings.push({ code, message: raw.startsWith(prefix) ? raw.slice(prefix.length) : raw });
+    warnings.push(projectionWarning(err));
+  }
+}
+
+/** What `dashboard.render` reads for one run, from its parsed state. */
+function viewOf(doc, runDir) {
+  const definition = definitionOf(doc, runDir);
+  const executor = dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc);
+  return {
+    state: doc,
+    display: displayOfRun(doc, runDir),
+    gates: gateRequests(runDir),
+    progress: progressOf(doc, definition, runDir),
+    declared: declaredOf(doc, definition, runDir),
+    verifier: dashboard.verifierNodeOf(definition),
+    executor,
+    place: { runDir, root: projectRootOf(runDir) },
+    companionsOff: companionsOffOf(doc, runDir),
+    pages: pagesOfRun({ doc, runDir, executor }),
+  };
+}
+
+/** `dashboard-data.js` written from `view`, through its temp file. */
+function publishData(runDir, view, now) {
+  canonical.commit({
+    target: path.join(runDir, DASHBOARD),
+    text: dashboard.render(view, { now }),
+    tmp: path.join(runDir, DASHBOARD_TMP),
+    codes: DASHBOARD_CODES,
+  });
+}
+
+/** A projection's failure as one warning entry `{code, message}`. */
+function projectionWarning(err) {
+  const code = err instanceof Refusal ? err.code : DASHBOARD_CODES.unwritable;
+  // `Refusal` prefixes its own message with its code, which is what makes the
+  // code the first stderr token on the refusal path. Here the code is a field,
+  // and `workflow.mjs` spells it itself — so the prefix is stripped rather than
+  // printed twice inside one set of parentheses.
+  const raw = err && err.message ? String(err.message) : String(err);
+  const prefix = `${code}: `;
+  return { code, message: raw.startsWith(prefix) ? raw.slice(prefix.length) : raw };
+}
+
+/**
+ * The projection from the state file as it is on disk: `dashboard-data.js`
+ * written as a state write's projection writes it, and never the state file.
+ * Nothing is written when the run's HTML output is off. Returns the warnings,
+ * each `{code, message}`: it catches everything, on the projection's terms.
+ */
+export function projectRun({ state, waiting = undefined }) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(fs.readFileSync(state, 'utf8'));
+    if (!htmlOutput(doc)) return [];
+    const view = viewOf(doc, runDir);
+    if (typeof waiting === 'function') view.waiting = waiting(runDir, doc);
+    publishData(runDir, view, canonical.stamp());
+    return [];
+  } catch (err) {
+    return [projectionWarning(err)];
+  }
+}
+
+/** The most review files a waiting checkpoint names to read first. */
+const READ_FIRST_MAX = 3;
+
+/**
+ * The projection again, with the checkpoint that waits for an answer: run
+ * directly after a checkpoint's panel is published, it reads the panel
+ * (`display/next.json`) and, when the panel's `kind` is `gate`, writes the
+ * data with `waiting` — `{node, title, question, since, read_first}`. `since`
+ * is kept from the data on disk when that already waits on the same node;
+ * `read_first` is up to three of the panel's review files, each with its page,
+ * `href` null when it has none. No state is written, and a state write's
+ * projection never carries the key, so the write that records the answer
+ * clears it. Returns the warnings; it catches everything.
+ */
+export function reprojectWaiting({ state }) {
+  return projectRun({
+    state,
+    waiting: (runDir) => {
+      const panel = JSON.parse(fs.readFileSync(path.join(runDir, DISPLAY_DIR, NEXT_PANEL), 'utf8'));
+      if (!isPlainObject(panel) || panel.kind !== 'gate' || typeof panel.node !== 'string') return undefined;
+      const review = Array.isArray(panel.parts) ? panel.parts.find(part => isPlainObject(part) && part.key === 'review') : null;
+      const files = review && Array.isArray(review.files) ? review.files : [];
+      const read_first = files
+        .filter(file => isPlainObject(file) && typeof file.path === 'string' && file.path !== '')
+        .slice(0, READ_FIRST_MAX)
+        .map(file => ({ path: file.path, href: pageOfFile(runDir, file.path) }));
+      return {
+        node: panel.node,
+        title: typeof panel.header === 'string' ? panel.header : panel.node,
+        question: typeof panel.question === 'string' ? panel.question : '',
+        since: waitingSince(runDir, panel.node) ?? canonical.stamp(),
+        read_first,
+      };
+    },
+  });
+}
+
+/** The page a review file has, from the run directory: itself when it is a page, its `.html` twin on disk; else null. */
+function pageOfFile(runDir, file) {
+  const spelled = file.split('\\').join('/');
+  if (/\.html?$/i.test(spelled)) return isFile(path.join(runDir, spelled)) ? spelled : null;
+  if (!/\.md$/i.test(spelled)) return null;
+  const page = spelled.replace(/\.md$/i, '.html');
+  return isFile(path.join(runDir, page)) ? page : null;
+}
+
+/** The `since` of the data on disk when it already waits on `node`, else null. */
+function waitingSince(runDir, node) {
+  try {
+    const text = fs.readFileSync(path.join(runDir, DASHBOARD), 'utf8');
+    const data = JSON.parse(text.slice(text.indexOf('=') + 1).trim().replace(/;$/, ''));
+    return isPlainObject(data.waiting) && data.waiting.node === node && typeof data.waiting.since === 'string' ? data.waiting.since : null;
+  } catch {
+    return null;
   }
 }
 
@@ -1062,11 +1156,13 @@ function createFolders(state, text, warnings) {
 }
 
 /**
- * Copy the dashboard viewer into the run directory, at the freeze only.
+ * Copy the dashboard viewer, its page and its script, into the run directory,
+ * at the freeze only.
  *
  * `dashboard-data.js` is regenerated on every write, but it is only data; the
- * page that renders it is a static file the run directory needs once, so the
- * freeze — the write that starts a run — installs it.
+ * page and the script that render it are static files the run directory needs
+ * once, so the freeze — the write that starts a run — installs them, each on
+ * its own terms.
  *
  * Never over an existing file, a link included: an operator's own page or an
  * older viewer they still open stays as it is. Skipped when the run has turned
@@ -1075,13 +1171,15 @@ function createFolders(state, text, warnings) {
  */
 function installViewer(state, text, changed, warnings) {
   if (!htmlOutput(parseState(text))) return;
-  const target = path.join(path.dirname(path.resolve(state)), VIEWER);
-  try {
-    fs.copyFileSync(VIEWER_SOURCE, target, fs.constants.COPYFILE_EXCL);
-    changed.push(VIEWER);
-  } catch (err) {
-    if (err && err.code === 'EEXIST') return;
-    warnings.push({ file: VIEWER, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) });
+  const runDir = path.dirname(path.resolve(state));
+  for (const name of VIEWER_FILES) {
+    try {
+      fs.copyFileSync(path.join(VIEWER_ASSETS, name), path.join(runDir, name), fs.constants.COPYFILE_EXCL);
+      changed.push(name);
+    } catch (err) {
+      if (err && err.code === 'EEXIST') continue;
+      warnings.push({ file: name, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) });
+    }
   }
 }
 

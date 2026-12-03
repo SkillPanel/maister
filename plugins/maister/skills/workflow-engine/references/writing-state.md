@@ -276,9 +276,11 @@ refused `state-freeze-chain-only`.
 `orchestrator.options.project`, which `review-brief` hands to the reviewers; a bad value is a
 `warning: project-profile: …` line and the field is left out, never a refusal.
 
-**It installs the dashboard viewer.** When `html_output` is not false and the run directory
-holds no `dashboard.html`, the freeze copies the plugin's viewer there and reports it among the
-changed paths. It never replaces a file already there, and a copy that fails is a warning.
+**It installs the dashboard viewer.** When `html_output` is not false, the freeze copies the
+plugin's viewer, the page `dashboard.html` and its script `dashboard.js`, into the run directory
+and reports each it copied among the changed paths. Each file is copied only when the run
+directory holds nothing of that name: it never replaces a file or a link already there, and a copy
+that fails is a `viewer-uncopied` warning for that file.
 
 ## Recording an outcome — the detail
 

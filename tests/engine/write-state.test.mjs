@@ -206,29 +206,40 @@ test('banner: a retried freeze, the identical patch sent again, is a no-op with 
 // The freeze installs the dashboard viewer beside the data it projects, so an
 // engine-driven run directory opens like any other.
 const VIEWER = path.join(ENGINE_DIR, '..', 'orchestrator-framework', 'assets', 'dashboard.html');
+const VIEWER_SCRIPT = path.join(ENGINE_DIR, '..', 'orchestrator-framework', 'assets', 'dashboard.js');
 const FROZEN = () => freezePatch({ task: { title: 'Viewer' } }).patch;
 
-test('viewer: the freeze copies dashboard.html into the run directory and reports it after the banner', t => {
+test('viewer: the freeze copies dashboard.html and dashboard.js into the run directory and reports them after the banner', t => {
   const run = scratch(t);
   const result = write(run, FROZEN());
   assert.equal(fs.readFileSync(path.join(run.dir, 'dashboard.html'), 'utf8'), fs.readFileSync(VIEWER, 'utf8'));
+  assert.equal(fs.readFileSync(path.join(run.dir, 'dashboard.js'), 'utf8'), fs.readFileSync(VIEWER_SCRIPT, 'utf8'));
   const [banner, paths] = result.stdout.split('\n\n');
   assert.match(paths, /^dashboard\.html$/m);
+  assert.match(paths, /^dashboard\.js$/m);
   assert.match(banner, /^Maister run started: /m);
 });
 
-test('viewer: the freeze never overwrites a dashboard.html already there', t => {
+test('viewer: the freeze never overwrites a dashboard.html or a dashboard.js already there, and copies the other', t => {
   const run = scratch(t);
   fs.writeFileSync(path.join(run.dir, 'dashboard.html'), '<!-- the operator\'s own -->\n');
   const result = write(run, FROZEN());
   assert.equal(fs.readFileSync(path.join(run.dir, 'dashboard.html'), 'utf8'), '<!-- the operator\'s own -->\n');
   assert.doesNotMatch(result.stdout, /^dashboard\.html$/m);
+  assert.match(result.stdout, /^dashboard\.js$/m);
+  const other = scratch(t);
+  fs.writeFileSync(path.join(other.dir, 'dashboard.js'), '// the operator\'s own\n');
+  const second = write(other, FROZEN());
+  assert.equal(fs.readFileSync(path.join(other.dir, 'dashboard.js'), 'utf8'), '// the operator\'s own\n');
+  assert.doesNotMatch(second.stdout, /^dashboard\.js$/m);
+  assert.match(second.stdout, /^dashboard\.html$/m);
 });
 
 test('viewer: no copy when html_output is false', t => {
   const run = scratch(t);
   const result = write(run, { ...FROZEN(), orchestrator: { options: { html_output: false } } });
   assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.html')), false);
+  assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.js')), false);
   assert.doesNotMatch(result.stdout, /^dashboard\.html$/m);
 });
 
@@ -236,9 +247,11 @@ test('viewer: a later write that is not the freeze copies nothing', t => {
   const run = scratch(t);
   write(run, FROZEN());
   fs.rmSync(path.join(run.dir, 'dashboard.html'));
+  fs.rmSync(path.join(run.dir, 'dashboard.js'));
   const result = write(run, { nodes: { analysis: { status: 'running' } } });
   assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.html')), false);
-  assert.doesNotMatch(result.stdout, /^dashboard\.html$/m);
+  assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.js')), false);
+  assert.doesNotMatch(result.stdout, /^dashboard\.(html|js)$/m);
 });
 
 test('viewer: a link already named dashboard.html is left alone, dangling or not, and the freeze lands', t => {

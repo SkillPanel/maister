@@ -188,6 +188,8 @@ const CHARACTERISTIC_KEYS = [
  * node that runs the implementation plan, or null, and `place` the run's
  * `{runDir, root}`, absolute, that a summary's artifact paths are placed
  * against — without it the state's `orchestrator.task_path` names the folder.
+ * `pages` is the run's pages in its order (`pagesOfRun` in `pages.mjs`), and
+ * `waiting` the checkpoint that waits, given only where its panel was published.
  *
  * `generated` is the **first** top-level key: that is what hand-written files
  * already carried, and the cockpit
@@ -226,6 +228,13 @@ export function render(view, { now }) {
   // ignores it.
   const off = Array.isArray(source.companionsOff) ? source.companionsOff.filter(each => typeof each === 'string' && each !== '') : [];
   if (off.length) data.companions_off = off;
+  // Additive: the run's pages in its order, for the documents card and the
+  // pages menu; present whenever the caller lists them.
+  if (Array.isArray(source.pages)) data.pages = source.pages;
+  // Additive, and only where a checkpoint's panel was just published: the
+  // checkpoint that waits for an answer. A state write's projection never
+  // carries it, so the write that records the answer clears it.
+  if (isPlainObject(source.waiting)) data.waiting = source.waiting;
   return `window.MAISTER_DATA = ${JSON.stringify(data, null, 1)};\n`;
 }
 
@@ -328,6 +337,9 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     // distinguishable from one that hints `plan`.
     if (Object.hasOwn(icons, id) && ICON_HINTS.includes(icons[id])) phase.icon_hint = icons[id];
     phase.status = status;
+    // Additive, and only on a node recorded stopped, which the mirror shows
+    // as skipped: the page names it "Stopped".
+    if (node.status === 'stopped') phase.stopped = true;
     // Additive, and only on a node a revise has reset: the attempt this one is
     // on. An absent key is a node on its first attempt, which is every node of
     // a run nobody sent back.

@@ -1,0 +1,56 @@
+# A small definition whose steps give the dashboard's pages list every kind
+# of entry: a document page with an explainer beside it, a mockup step with a
+# literal output folder, the implementation plan's page that changes while the
+# plan runs, and a checkpoint between them.
+name: menu
+version: 1
+
+display:
+  titles:
+    brief: "Product brief"
+    screens: "Final screens"
+    approval: "Approve the brief"
+    planning: "Implementation planning"
+    implementation: "Implementation"
+
+html_companions:
+  brief: [brief]
+  planning: [plan]
+
+nodes:
+  brief:
+    uses: direct:brief
+    needs: []
+    outputs:
+      artifacts:
+        explainer: analysis/product-explainer.html
+        brief: analysis/product-brief.md
+        notes: analysis/notes.md
+
+  screens:
+    uses: skill:mockup-studio
+    needs: [brief]
+    with:
+      output_subdir: analysis/mockups
+    outputs:
+      artifacts:
+        mockups: analysis/mockups
+
+  approval:
+    type: gate
+    needs: [screens]
+    ask: "Brief ready. Continue?"
+    options:
+      approve: continue
+      stop-here: stop
+
+  planning:
+    uses: direct:planning
+    needs: [approval]
+    outputs:
+      artifacts:
+        plan: implementation/implementation-plan.md
+
+  implementation:
+    uses: skill:implementation-plan-executor
+    needs: [planning]

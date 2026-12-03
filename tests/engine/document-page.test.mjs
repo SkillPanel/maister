@@ -27,6 +27,23 @@ const RUN = {
 
 const page = drawPage({ file: 'analysis/product-brief.md', markdown: BRIEF, run: RUN });
 
+/** A stand-in for a DOM element: its class, text, attributes, children and listeners. */
+function fakeElement(tag) {
+  const el = {
+    tag,
+    className: '',
+    attrs: {},
+    children: [],
+    listeners: {},
+    get textContent() { return this.text ?? this.children.map(child => child.textContent).join(''); },
+    set textContent(value) { this.text = value; this.children = []; },
+    setAttribute(name, value) { this.attrs[name] = String(value); },
+    appendChild(child) { this.text = undefined; this.children.push(child); return child; },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+  };
+  return el;
+}
+
 /** The markup between `<body>` and the page's script. */
 function bodyOf(html) {
   return html.slice(html.indexOf('<body'), html.indexOf('<script>'));
@@ -106,7 +123,8 @@ test('the family script marks the section being read and leaves third-level head
   const time = { getAttribute: () => '2026-12-02T19:02:41Z', textContent: '2 Dec, 19:02 UTC' };
   const bodyClasses = new Set();
   const document = {
-    body: { hasAttribute: name => name === 'data-fam-name', getAttribute: () => null, classList: { add: name => bodyClasses.add(name) } },
+    createElement: fakeElement,
+    body: { hasAttribute: name => name === 'data-fam-name', getAttribute: () => null, classList: { add: name => bodyClasses.add(name) }, insertBefore: () => {} },
     querySelector: selector => (selector === '.fs-toc' ? { querySelectorAll: s => (s.includes('data-section') ? rows.map(element) : subs.map(sub => Object.defineProperty(element(sub), 'hidden', { set: value => { sub.hidden = value; } }))) } : null),
     querySelectorAll: selector => (selector === 'time[datetime]' ? [time] : []),
     getElementById: id => ({ getBoundingClientRect: () => ({ top: rows.find(row => row.section === id).top }) }),
@@ -133,8 +151,9 @@ test('on the plan\'s page the family script hides the "Progress as recorded" lin
       getAttribute: name => attrs[name] ?? null,
       classList: { add: () => {} },
       appendChild: tag => added.push(tag),
+      insertBefore: () => {},
     },
-    createElement: () => ({ remove: () => {} }),
+    createElement: tag => Object.assign(fakeElement(tag), { remove: () => {} }),
     querySelector: () => null,
     querySelectorAll: selector => (selector === '.pl-asof' ? [asOf] : []),
   };
@@ -157,6 +176,51 @@ test('on the plan\'s page the family script hides the "Progress as recorded" lin
   assert.equal(reloads, 0, 'data with no progress keeps the page');
   tick(phase(4, [{ wave: 3, started: 'x' }, { wave: 4, started: null }]));
   assert.equal(reloads, 1, 'a group done since the draw reloads the page');
+});
+
+test('with its script the page carries the bar, the run\'s title and the light and dark switch, which changes the page and stores nothing; with no script no bar', () => {
+  const script = fs.readFileSync(path.join(ASSETS, 'family.js'), 'utf8');
+  const attrs = { 'data-fam-name': 'Product brief', 'data-fam-title': 'Pages sample', 'data-fam-page': 'analysis/product-brief.html', 'data-fam-root': '..' };
+  const classes = new Set();
+  const inserted = [];
+  const document = {
+    createElement: fakeElement,
+    body: {
+      firstChild: null,
+      hasAttribute: name => Object.hasOwn(attrs, name),
+      getAttribute: name => attrs[name] ?? null,
+      classList: { add: name => classes.add(name), toggle: name => (classes.has(name) ? classes.delete(name) : classes.add(name)) },
+      insertBefore: el => inserted.push(el),
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  const window = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+  window.self = window;
+  window.top = window;
+  vm.runInNewContext(script, { window, document, Date, setInterval: () => {} });
+  assert.equal(inserted.length, 1, 'one bar, at the top of the body');
+  const [bar] = inserted;
+  assert.equal(bar.className, 'fam-bar');
+  assert.deepEqual(bar.children.map(child => child.className), ['fam-run', 'fam-grow', 'fam-switch']);
+  assert.equal(bar.children[0].textContent, 'Pages sample', 'the run\'s title as plain text');
+  assert.equal(bar.children[0].tag, 'span');
+  const flip = bar.children[2];
+  assert.equal(flip.tag, 'button');
+  assert.equal(classes.has('dark'), false, 'the system set to light: the page opens light');
+  flip.listeners.click();
+  assert.equal(classes.has('dark'), true, 'the switch turns the page dark');
+  flip.listeners.click();
+  assert.equal(classes.has('dark'), false);
+  assert.doesNotMatch(script, /\bfetch\b|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie/, 'nothing is fetched or stored');
+  // Framed by another page the bar holds the pages control only, which is not drawn yet.
+  const framed = [];
+  const top = {};
+  const inFrame = { ...window, self: window, top };
+  vm.runInNewContext(script, { window: inFrame, document: { ...document, body: { ...document.body, insertBefore: el => framed.push(el) } }, Date, setInterval: () => {} });
+  assert.equal(framed.length, 0);
+  assert.doesNotMatch(page, /class="fam-bar/, 'the drawn page holds no bar of its own');
+  assertPlainPage(page, [], 'the brief');
 });
 
 test('the page is named by its file name, else by its first heading before a colon, else by the file name', () => {

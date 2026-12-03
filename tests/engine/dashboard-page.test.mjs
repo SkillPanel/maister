@@ -1,0 +1,212 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+import { ROOT } from '../helpers.mjs';
+
+// The dashboard page: one lead band that changes with the moment, the phases
+// as rows, the documents, then decisions, risks and task characteristics, all
+// drawn from the run's data alone by `dashboard.js`, the one script the page
+// loads, which reads the data again every five seconds, calls nothing on a
+// network and stores nothing.
+
+const ASSETS = path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/assets');
+const read = name => fs.readFileSync(path.join(ASSETS, name), 'utf8').replace(/\r\n/g, '\n');
+const script = read('dashboard.js');
+const html = read('dashboard.html');
+
+/** The page's drawing functions, from its script run in a bare context: with no document it starts nothing. */
+function page() {
+  const context = vm.createContext({});
+  vm.runInContext(script, context);
+  return context;
+}
+
+const NOW = Date.parse('2026-12-02T21:20:00Z');
+const at = minutes => new Date(NOW - minutes * 60000).toISOString();
+
+function phase(id, name, status, extra = {}) {
+  return { id, name, status, started: null, completed: null, skip_reason: null, summary: null, decisions: [], risks: [], artifacts: [], gate: null, ...extra };
+}
+
+/** A development run part way through: three phases done, one skipped, the implementation running in waves. */
+function going() {
+  return {
+    generated: at(0),
+    task: { title: 'Viewer rework', type: 'development', status: 'in_progress', description: 'Rework the viewer.\nManifest first.', path: '.maister/tasks/development/2026-12-02-viewer', current_activity: null },
+    characteristics: { has_ui: true, risk_level: 'medium', touches_data: false },
+    phases: [
+      phase('analysis', 'Explore and propose the scope', 'completed', { started: at(200), completed: at(157), headline: 'Manifest first.', decisions: [{ decision: 'Manifest first', by: 'run' }, { decision: 'Bare pages', by: 'operator' }], risks: [{ risk: 'Spellings are published', tag: 'open' }], artifacts: [{ path: 'analysis/notes.md', label: null, html: null }] }),
+      phase('ui-mockups', 'UI mockups', 'skipped', { skip_reason: 'the brief already covers every view' }),
+      phase('planning', 'Implementation plan', 'completed', { started: at(150), completed: at(139), headline: '12 groups in 7 waves.', artifacts: [{ path: 'implementation/implementation-plan.md', label: null, html: 'implementation/implementation-plan.html' }] }),
+      phase('implementation', 'Implementation', 'in_progress', {
+        started: at(72),
+        headline: 'Wave 4 of 7.',
+        attempt: 2,
+        fixes: [{ finding: 'A test named one tool', change: 'reworded' }],
+        progress: {
+          groups_done: 5, groups_total: 12, current_wave: 4, running_wave: 4, skipped: [], reverted: ['Group 6 — two tests name one tool'], waves_total: 7, waves: [],
+          groups: [
+            ...['1', '2', '3', '4', '5'].map(group => ({ group, state: 'done', at: at(100) })),
+            { group: '6', state: 'reverted', at: '2026-12-02T21:09:00Z' },
+            { group: '7', state: 'running', at: at(10) },
+            ...['8', '9'].map(group => ({ group, state: 'to_run', at: null })),
+            { group: '10', state: 'running', at: at(10) },
+            ...['11', '12'].map(group => ({ group, state: 'to_run', at: null })),
+          ],
+        },
+      }),
+      phase('verification', 'Verification', 'pending'),
+    ],
+    verification: { status: null, suite_run: null, issues: [], fixes: [], reverify_count: 0 },
+    pages: [
+      { kind: 'dashboard', name: 'Dashboard', href: 'dashboard.html', written: true, changing: false },
+      { kind: 'document', name: 'Implementation plan', href: 'implementation/implementation-plan.html', phase: 'planning', written: true, changing: true },
+      { kind: 'document', name: 'Verification report', href: 'verification/implementation-verification.html', phase: 'verification', written: false, changing: false },
+      { kind: 'explainer', name: 'Explainer', href: 'implementation/spec-explainer.html', phase: 'planning', written: true, changing: false },
+      { kind: 'mockups', name: 'Final screens v003', href: 'analysis/mockups/index.html#v003', phase: 'analysis', written: true, changing: false },
+    ],
+  };
+}
+
+const band = (context, data) => context.leadBand(data, NOW);
+const text = markup => markup.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
+test('the "Running" band: the count, the phase and its elapsed time, the group strip, the wave sentence and the plan', () => {
+  const lead = band(page(), going());
+  assert.match(lead, /data-band="running"/);
+  assert.match(text(lead), /^Running3 of 5 phases/);
+  assert.ok(text(lead).includes('Implementationrunning for 1 h 12 min'), text(lead));
+  assert.equal((lead.match(/<div class="strip db-groups">([\s\S]*?)<\/div>/)[1].match(/<i /g) || []).length, 12, 'one segment per group');
+  assert.ok(text(lead).includes('Wave 4 of 7. Groups 7 and 10 are running side by side; group 6 was sent back at '), text(lead));
+  assert.ok(text(lead).includes(' 5 of 12 groups are done. Implementation plan ↗'), text(lead));
+  assert.ok(lead.includes('<a href="implementation/implementation-plan.html" target="_blank" rel="noopener">'));
+  // Between phases: the first phase that has not ended; nothing started: Starting.
+  const between = going();
+  between.phases[3].status = 'completed';
+  assert.match(band(page(), between), /data-band="between"[\s\S]*<div class="t-title">Verification<\/div>/);
+  const fresh = going();
+  for (const each of fresh.phases) each.status = 'pending';
+  assert.ok(text(band(page(), fresh)).startsWith('StartingdevelopmentFirst phase: Explore and propose the scope'));
+});
+
+test('the "Needs you" band, and the checkpoint\'s own row; with no waiting key the band is "Running"', () => {
+  const context = page();
+  const data = going();
+  data.phases[3] = phase('approval', 'Approve the design direction', 'in_progress', { started: at(6) });
+  data.waiting = { node: 'approval', title: 'Approve the design direction', question: 'Approve the direction, or send it back with a note?', since: at(6), read_first: [{ path: 'analysis/notes.md', href: null }, { path: 'implementation/implementation-plan.md', href: 'implementation/implementation-plan.html' }] };
+  const lead = band(context, data);
+  assert.match(lead, /class="band warn fs-lead db-band db-lead" data-band="needs-you"/);
+  assert.ok(text(lead).startsWith('Needs youApprove the design direction · waiting for 6 min · 3 of 5 phases'), text(lead));
+  assert.ok(lead.includes('<div class="t-title db-question">Approve the direction, or send it back with a note?</div>'));
+  assert.ok(text(lead).includes('Read first Implementation plan ↗'), 'the first review file that has a page');
+  assert.ok(lead.includes('<b>Answer in the terminal.</b>'));
+  const row = context.phaseRow(data, data.phases[3], NOW);
+  assert.ok(row.includes('<span class="t-meta">A checkpoint: waits for your answer in the terminal.</span>'));
+  assert.ok(row.includes('<span class="pill warn">waits for you</span>'));
+  delete data.waiting;
+  assert.match(band(context, data), /data-band="running"[\s\S]*Approve the design direction/);
+});
+
+test('the "Done" band: the phases, when it finished and how long it took, the outcome, the verification line and the two pages', () => {
+  const data = going();
+  data.task.status = 'completed';
+  for (const each of data.phases) if (each.status !== 'skipped') Object.assign(each, { status: 'completed', started: each.started ?? at(30), completed: each.completed ?? at(20) });
+  data.phases[4].headline = 'The viewer is built manifest first.';
+  data.verification = { status: 'passed', suite_run: 'passed', issues: [{ severity: 'info', description: 'A note' }], fixes: [], reverify_count: 0 };
+  data.pages.push({ kind: 'document', name: 'Product brief', href: 'analysis/product-brief.html', phase: 'analysis', written: true, changing: false });
+  data.pages[2].written = true;
+  const lead = band(page(), data);
+  assert.match(lead, /class="band ok fs-lead db-band db-lead" data-band="done"/);
+  assert.match(text(lead), /^Done5 of 5 phases · finished \d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2} · took 3 h(?!\d| \d)/);
+  assert.ok(lead.includes('<div class="t-sect db-outcome">The viewer is built manifest first.</div>'));
+  assert.ok(text(lead).includes('Verificationpassed'));
+  assert.ok(text(lead).includes('Test suite: ran and passed · 1 info · nothing to fix'), text(lead));
+  assert.ok(lead.includes('href="analysis/product-brief.html"') && lead.includes('href="verification/implementation-verification.html"'));
+  assert.doesNotMatch(text(page().pageHtml(data, NOW)), /remaining|left to run|estimated|expected to finish/i, 'no time is predicted');
+});
+
+test('the "Stopped" band names a failed phase with its headline, else the checkpoint where the run was stopped with its answer', () => {
+  const context = page();
+  const failed = going();
+  failed.task.status = 'failed';
+  failed.phases[3].status = 'failed';
+  failed.phases[3].headline = 'Group 6 failed its tests twice.';
+  const lead = band(context, failed);
+  assert.match(lead, /class="band crit fs-lead db-band db-lead" data-band="stopped"/);
+  assert.ok(text(lead).startsWith('Stopped3 of 5 phases'));
+  assert.ok(lead.includes('<span class="t-title">Implementation</span><span class="pill crit fs-r">failed</span>'));
+  assert.ok(text(lead).includes('Group 6 failed its tests twice.'));
+  const stopped = going();
+  stopped.task.status = 'stopped';
+  stopped.phases[2].gate = { question: 'Approve the plan?', answer: 'Stop here' };
+  Object.assign(stopped.phases[3], { status: 'skipped', stopped: true });
+  Object.assign(stopped.phases[4], { status: 'skipped', stopped: true });
+  const at2 = band(context, stopped);
+  assert.ok(text(at2).includes('Implementation planAnswered: Stop here'), text(at2));
+  assert.ok(context.phaseRow(stopped, stopped.phases[4], NOW).includes('<span class="t-meta">Stopped</span>'), 'a phase recorded stopped reads Stopped in place of Skipped');
+});
+
+test('the documents: a written page as a link with its phase, an explainer, mockups, not written yet, not produced, and a file with no page', () => {
+  const data = going();
+  data.phases[0].absent = [{ artifact: 'gaps', path: 'analysis/gap-analysis.md', reason: 'nothing to compare' }];
+  const rows = page().documentRows(data).join('\n');
+  assert.ok(rows.includes('<div class="db-drow"><a href="implementation/implementation-plan.html" target="_blank" rel="noopener">Implementation plan <span class="fs-nt">↗</span></a><span class="end">Implementation plan · changes as the work goes</span></div>'));
+  assert.ok(rows.includes('Explainer <span class="fs-nt">↗</span></a><span class="end">Explainer</span>'));
+  assert.ok(rows.includes('Final screens v003 <span class="fs-nt">↗</span></a><span class="end">Mockups</span>'));
+  assert.ok(rows.includes('<div class="db-drow dim">Verification report — not written yet</div>'));
+  assert.ok(rows.includes('<div class="db-drow dim">gap-analysis.md — not produced: nothing to compare</div>'));
+  assert.ok(rows.includes('<div class="db-drow"><span class="fs-plain">analysis/notes.md</span><span class="end">no page</span></div>'));
+  assert.equal(rows.split('implementation/implementation-plan.html').length - 1, 1, 'a registered document with a page is listed once');
+  const card = page().pageHtml(data, NOW);
+  assert.ok(card.includes('<span class="over">Documents</span><span class="t-meta fs-r">a name opens its page in a new tab</span>'));
+});
+
+test('the figures kept: the about strip, the phase rows and their pills, the right column, the fold of all files and the foot', () => {
+  const data = going();
+  data.phases[0].decisions.push({ decision: 'Held for you', by: 'run', triage: { held: true, class: 'approve' } }, { decision: 'Answered by the host', by: 'run', actor: { kind: 'host', id: 'copilot' } }, { decision: 'An earlier answer', by: 'operator', earlier: true, attempt: 1 });
+  data.verification = { status: 'passed_with_issues', suite_run: 'skipped', issues: [{ severity: 'warning', description: 'Open one', category: 'tests', fixable: true }, { severity: 'info', description: 'Fixed one', fixed: true }], fixes: ['Fixed one'], reverify_count: 2 };
+  const all = page().pageHtml(data, NOW);
+  const plain = text(all);
+  // The about strip: the description as a fold, the workflow's name, the status pill, the updated line, the path.
+  assert.ok(all.includes('<summary class="t-meta db-desc" title="open the whole description">Rework the viewer.\nManifest first.</summary>'));
+  assert.ok(all.includes('<span class="t-meta">development</span><span class="pill acc">in progress</span><span class="t-meta db-updated" id="dbUpdated">updated 0 s ago</span><code class="fs-path">.maister/tasks/development/2026-12-02-viewer</code>'));
+  // A phase row: its pills in order, its duration; a skipped row dim with its reason; a row not started.
+  const row = page().phaseRow(data, data.phases[3], NOW);
+  assert.ok(text(row).includes('running5/12 groups · wave 4attempt 21 fixed1h 12m'), text(row));
+  assert.ok(row.indexOf('5/12 groups · wave 4') < row.indexOf('attempt 2') && row.indexOf('attempt 2') < row.indexOf('1 fixed'));
+  assert.ok(row.includes('role="button" tabindex="0" aria-expanded="true"'), 'the running phase opens by default, one target that opens with Enter');
+  assert.ok(text(page().phaseRow(data, data.phases[0], NOW)).includes('4 decisions1 risk1 document43m'), text(page().phaseRow(data, data.phases[0], NOW)));
+  assert.ok(page().phaseRow(data, data.phases[1], NOW).startsWith('<div class="db-prow dim"><span class="dot skip"></span><span class="db-pw"><b>UI mockups</b><span class="t-meta">Skipped: the brief already covers every view</span>'));
+  assert.ok(text(page().phaseRow(data, data.phases[4], NOW)).endsWith('not started'));
+  assert.ok(row.includes('<div class="over">Fixed by the run</div>') && row.includes('<div class="over">Open questions and risks</div><div class="db-line t-body dim">None recorded in this phase.</div>'));
+  assert.ok(row.includes('<div class="over">Skipped and sent-back groups</div>'));
+  // The right column: the verification wordings, the decisions with who settled each, the risks, the characteristics.
+  for (const words of ['passed with issues', '(2 re-runs)', 'Test suite: not run again; it passed during implementation', '✓ fixed', 'tests · auto-fixable', 'Fixes applied']) assert.ok(plain.includes(words), words);
+  assert.ok(all.includes('<span class="over">Decisions</span><span class="t-meta fs-r">4 — 1 by you</span>'), 'counted once, an earlier answer left out');
+  assert.ok(all.includes('<span class="src run">Analysis</span>') && all.includes('<span class="src operator">You</span>') && all.includes('<span class="src host">Copilot</span>'));
+  assert.ok(all.includes('<span class="src held">Held</span><span class="src cls">needs your approval</span>'));
+  assert.ok(all.includes('earlier answer · attempt 1'));
+  assert.ok(all.includes('<span class="over">Open questions and risks</span><span class="t-meta fs-r">1 open · 0 resolved</span>'));
+  assert.ok(all.includes('<div class="db-drow">has ui<span class="end">yes</span></div>'));
+  assert.ok(all.indexOf('has ui') < all.indexOf('risk level'), 'detected first');
+  assert.ok(plain.includes('All files2'));
+  assert.ok(all.endsWith('<div class="db-foot t-meta">Workflow dashboard · data: <code>dashboard-data.js</code> · read again every 5 s</div>'));
+  assert.ok(html.includes('Waiting for <code>dashboard-data.js</code>…'), 'the page\'s only line until the data is read');
+});
+
+test('the page loads dashboard.js and nothing else; neither file calls a network or stores anything; the data is read every five seconds', () => {
+  assert.deepEqual(html.match(/<script\b[^>]*>/g), ['<script src="dashboard.js">']);
+  assert.ok(html.includes('<script src="dashboard.js"></script>'));
+  assert.doesNotMatch(html, /<link\b|@import|url\(/);
+  for (const [name, source] of [['dashboard.html', html], ['dashboard.js', script]]) {
+    assert.doesNotMatch(source, /\bfetch\b|XMLHttpRequest|WebSocket|https?:\/\/|localStorage|sessionStorage|indexedDB|document\.cookie/, name);
+  }
+  assert.ok(script.includes('s.src = "dashboard-data.js?t=" + Date.now();'), 'a script element with a changing query');
+  assert.ok(script.includes('setInterval(readData, 5000);'));
+  assert.ok(script.includes('MAISTER_FAMILY.bar({ data: d, name: "Dashboard", page: "dashboard.html", home: null });'), 'the bar on every read, with the data just read');
+  assert.match(html, /<body class="fam">/, 'the body carries the root class and never data-fam-name');
+  assert.doesNotMatch(html, /data-fam-name/);
+});

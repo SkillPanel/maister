@@ -220,36 +220,39 @@ test('validate (--check) reports the same warnings and starts nothing', t => {
 // ---------------------------------------------------------------------------
 // The dashboard
 
-const html = fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/assets/dashboard.html'), 'utf8').replace(/\r\n/g, '\n');
+const script = fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/assets/dashboard.js'), 'utf8').replace(/\r\n/g, '\n');
 
-function lift(name) {
-  const start = html.indexOf(`function ${name}(`);
-  assert.ok(start >= 0, `the page defines ${name}`);
-  return html.slice(start, html.indexOf('\n}\n', start) + 3);
-}
-
-function heroes() {
-  const start = html.indexOf('const HERO_MAP');
-  const map = html.slice(start, html.indexOf('\n};\n', start) + 4);
+/** The dashboard's drawing functions, from its script run in a bare context: with no document it starts nothing. */
+function viewer() {
   const sandbox = vm.createContext({});
-  vm.runInContext([map, ...['esc', 'aLink', 'findArtifact', 'findAbsence', 'renderHeroes'].map(lift), 'this.renderHeroes = renderHeroes;'].join('\n'), sandbox);
-  return sandbox.renderHeroes;
+  vm.runInContext(script, sandbox);
+  return sandbox;
 }
 
-const labels = text => [...text.matchAll(/<div class="h-label">([^<]*)<\/div>/g)].map(match => match[1]);
+/** A frozen run of `name` with each explainer it declares written on disk, then one empty write so the data lists them. */
+function withExplainers(t, name, text = null) {
+  const { run: runDir } = frozen(t, { name, text, inputs: { task_description: 'Add a tag filter' } });
+  for (const file of Object.values(EXPLAINERS[name])) {
+    fs.mkdirSync(path.dirname(path.join(runDir.dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(runDir.dir, file), '<!DOCTYPE html>\n');
+  }
+  const result = verb(['write-state', `--state=${runDir.state}`], {}, { CLAUDE_PROJECT_DIR: runDir.root });
+  assert.equal(result.code, 0, result.stderr);
+  return readDashboard(runDir);
+}
 
-test('hero rows: each workflow with an explainer leads with it, and a turned-off one loses its card', () => {
-  const render = heroes();
-  assert.deepEqual(labels(render({ task: { type: 'development' }, verification: {} }, [])),
-    ['Explainer', 'Specification', 'Spec Explainer', 'Implementation Plan', 'Verification']);
-  assert.deepEqual(labels(render({ task: { type: 'performance' }, verification: {} }, [])),
-    ['Explainer', 'Specification', 'Implementation Plan', 'Verification']);
-  assert.deepEqual(labels(render({ task: { type: 'product-design' }, verification: {} }, [])),
-    ['Explainer', 'Product Brief', 'Feature Spec', 'Design Decisions']);
-  assert.deepEqual(labels(render({ task: { type: 'migration' }, verification: {} }, [])),
-    ['Specification', 'Implementation Plan', 'Verification']);
-  const off = render({ task: { type: 'development' }, verification: {}, companions_off: ['implementation/spec-explainer.html'] }, []);
-  assert.deepEqual(labels(off), ['Explainer', 'Specification', 'Implementation Plan', 'Verification']);
+test('pages: each workflow lists its explainers on disk, each named and under its step, and a turned-off one is not listed', t => {
+  for (const name of ['development', 'performance', 'product-design']) {
+    const data = withExplainers(t, name);
+    const listed = data.pages.filter(page => page.kind === 'explainer');
+    assert.deepEqual(listed.map(page => [page.phase, page.href]), Object.entries(EXPLAINERS[name]), name);
+    for (const page of listed) assert.equal(page.name, page.href.endsWith('spec-explainer.html') ? 'Specification explainer' : 'Explainer');
+    // The documents card links each one, marked an explainer.
+    const rows = viewer().documentRows(data).join('\n');
+    for (const page of listed) assert.ok(rows.includes(`<a href="${page.href}" target="_blank" rel="noopener">${page.name} <span class="fs-nt">↗</span></a><span class="end">Explainer</span>`), `${name}: ${page.href}`);
+  }
+  const off = withExplainers(t, 'development', 'workflows:\n  development:\n    explainers:\n      spec-audit: false\n');
+  assert.deepEqual(off.pages.filter(page => page.kind === 'explainer').map(page => page.href), ['verification/change-explainer.html']);
 });
 
 test('projection: companions_off carries each explainer the config turned off, and only then', t => {

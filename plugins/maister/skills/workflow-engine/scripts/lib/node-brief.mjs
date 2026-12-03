@@ -176,7 +176,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
-import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
@@ -651,7 +651,15 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     warnings.push(`node-brief-question-unbuilt: ${code}: the question could not be built; ask it with the ask it line`);
     return null;
   }
-  if (panel) warnings.push(...publishNext({ runDir, panel }).map(each => `${each.code}: ${each.file}: ${each.message}`));
+  if (panel) {
+    warnings.push(...publishNext({ runDir, panel }).map(each => `${each.code}: ${each.file}: ${each.message}`));
+    // The dashboard's data names the checkpoint that waits; display only, so a failure is a warning.
+    try {
+      warnings.push(...reprojectWaiting({ state }).map(each => `${each.code}: dashboard-data.js: ${each.message}`));
+    } catch (err) {
+      warnings.push(`dashboard-unwritable: dashboard-data.js: ${err.message}`);
+    }
+  }
   if (copilot) return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers: [] };
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
