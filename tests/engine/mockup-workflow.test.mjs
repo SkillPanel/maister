@@ -91,6 +91,22 @@ function mockupTurn(root, target, record, screens, against = null) {
   return call('finish', [`--version=${started.version}`, `--record=${record}`]);
 }
 
+test('freeze: a run started with no fidelity records none, while the turn brief prints the definition\'s sketch; one that names a fidelity records it', t => {
+  // What the guide's rule rests on: the brief alone cannot tell a named sketch from the default, the recorded inputs can.
+  const bare = frozen(t, { note: 'Tighten the filter row' });
+  assert.equal(Object.hasOwn(readState(bare).orchestrator.options.inputs, 'fidelity'), false, 'no fidelity was named, so none is recorded');
+  const bareBrief = verb(['node-brief', `--state=${bare.state}`, '--node=turn']);
+  assert.equal(bareBrief.code, 0, bareBrief.stderr);
+  assert.ok(bareBrief.stdout.includes('- fidelity: sketch'), bareBrief.stdout);
+  assert.match(bareBrief.stdout.replace(/\s+/g, ' '), /\*\*The `fidelity` in `with:` is passed only when the run named one\.\*\*/, 'and the brief carries the rule beside it');
+
+  const named = frozen(t, { note: 'Back to static pages', fidelity: 'sketch' });
+  assert.equal(readState(named).orchestrator.options.inputs.fidelity, 'sketch');
+  const prototype = frozen(t, { note: 'Make it work', fidelity: 'prototype' });
+  assert.equal(readState(prototype).orchestrator.options.inputs.fidelity, 'prototype');
+  assert.ok(verb(['node-brief', `--state=${prototype.state}`, '--node=turn']).stdout.includes('- fidelity: prototype'));
+});
+
 test('turn N+1 is a run of its own: a second record folder over the first run\'s versions', t => {
   const first = frozen(t, { note: 'Draw the settings page' });
   const firstRecord = path.join(first.dir, 'turn-result.json');

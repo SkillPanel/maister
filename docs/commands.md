@@ -272,7 +272,7 @@ the version folder, the shell and the grounding pack are explained in [Mockups](
 | `--subdir=<rel>` | The folder under the task folder that holds the versions (default `analysis/mockups`) |
 | `--against=<vNNN>` | Build on that version instead of the latest |
 | `--scope=<slugs>` | Comma-separated screens to change or add; the rest carry over |
-| `--fidelity=<sketch\|prototype>` | `sketch` (default) draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only) |
+| `--fidelity=<sketch\|prototype>` | `sketch` draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only). Without it, a first turn is a sketch and a later turn keeps the fidelity of the version it builds on |
 | `--format=<html\|ascii\|scope>` | Overrides `mockup_format` in `.maister/config.yml` for one turn; without either, `html`. `scope` writes a written scope instead of screens, and is never the project default |
 
 Any other flag is named as not taken and the call runs without it. A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing and shows the command to use. Run from inside a task folder that already

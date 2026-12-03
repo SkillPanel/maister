@@ -281,9 +281,10 @@ test('finish writes index.json, the manifest, .mockups.json and turn-result.json
 
   const written = readJson(record);
   assert.deepEqual(departures(written, { type: 'object', keys: TURN_RESULT_KEYS }), []);
-  const { ok, values, ...rest } = result;
+  const { ok, values, pictures, ...rest } = result;
   assert.equal(ok, true);
   assert.deepEqual(written, rest);
+  assert.deepEqual(pictures, { due: 2 }, 'the pictures the version declares, printed beside the result and kept out of the record');
   assert.equal(written.gallery, `${SUBDIR}/versions/v002/index.html`);
   assert.equal(written.output_subdir, SUBDIR);
   assert.equal(written.task_path, path.relative(where.root, where.task).split(path.sep).join('/'));
@@ -490,6 +491,23 @@ test('INDEX rows are rewritten in place for owned slugs, and the ASCII format po
   });
 });
 
+test('finish prints the pictures a published html version still owes, a phone screen\'s among them, and none for another format', t => {
+  const where = project(t);
+  const html = wholeTurn(where, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', phone: 'home-phone' }, { slug: 'home-phone', title: 'Home', html: '<p>home</p>' }, { slug: 'settings', title: 'Settings', html: '<p>settings</p>' }] });
+  assert.deepEqual(html.pictures, { due: 3 });
+  assert.equal(Object.hasOwn(html.values, 'pictures'), false, 'never among the values a step records');
+  const carried = wholeTurn(where, { screens: [{ slug: 'settings', title: 'Settings', html: '<p>settings, redrawn</p>' }] });
+  assert.deepEqual(carried.pictures, { due: 3 }, 'every picture the version declares, the unchanged screens\' too: the plan copies those');
+
+  const ascii = project(t);
+  const started = turn(ascii, 'begin');
+  fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n');
+  writeTurn(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
+  const finished = turn(ascii, 'finish', [`--version=${started.json.version}`]);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.equal(Object.hasOwn(finished.json, 'pictures'), false, 'an ascii version declares no picture');
+});
+
 test('--preview writes only inside the version, --record writes the result, and no temp file is left, under a path with a space', t => {
   const where = project(t, 'maister mockup turn ');
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
@@ -511,8 +529,10 @@ test('--preview writes only inside the version, --record writes the result, and 
   const record = path.join(where.root, 'run folder', 'turn-result.json');
   const finished = turn(where, 'finish', ['--version=v002', `--record=${record}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
-  const { ok, values, ...rest } = finished.json;
+  assert.equal(Object.hasOwn(preview.json, 'pictures'), false, 'a preview publishes nothing, so no picture is due');
+  const { ok, values, pictures, ...rest } = finished.json;
   assert.deepEqual(readJson(record), rest);
+  assert.deepEqual(pictures, { due: 2 });
   assert.equal(fs.existsSync(path.join(started.json.version_dir, '.turn.json')), false, 'the input file is consumed');
   const leftovers = tree(where.root).filter(rel => /\.tmp$|(^|\/)\.lock$/.test(rel));
   assert.deepEqual(leftovers, []);
@@ -701,6 +721,31 @@ test('a prototype-fidelity finish reads .frames.json, links each screen to its s
   assert.ok(fs.existsSync(path.join(dir, 'prototype.html')));
   assert.equal(fs.existsSync(path.join(dir, '.frames.json')), false, 'the frames file is consumed');
   assert.equal(fs.existsSync(path.join(dir, '.turn.json')), false);
+});
+
+test('begin prints the fidelity of the version a turn builds on: none on a first turn, a prototype\'s after a prototype, a sketch\'s after a sketch', t => {
+  const where = project(t);
+  const first = turn(where, 'begin');
+  assert.equal(first.json.against_fidelity, null, 'a first turn builds on nothing');
+  const dir = first.json.version_dir;
+  fs.copyFileSync(path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html'), path.join(dir, 'prototype.html'));
+  const frames = run(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/frames.mjs'), ['export', `--version-dir=${dir}`]);
+  assert.equal(frames.code, 0, frames.stdout + frames.stderr);
+  writeTurn(dir, { fidelity: 'prototype' });
+  assert.equal(turn(where, 'finish', ['--version=v001']).code, 0);
+
+  // a follow-up turn started with no fidelity is told what it builds on
+  const second = turn(where, 'begin');
+  assert.deepEqual([second.json.against, second.json.against_fidelity], ['v001', 'prototype']);
+  writeTurn(second.json.version_dir, { fidelity: 'sketch', screens: [{ slug: 'order-summary', title: 'Order summary', html: '<p>static</p>' }] });
+  const sketched = turn(where, 'finish', ['--version=v002']);
+  assert.equal(sketched.code, 0, sketched.stdout + sketched.stderr);
+
+  const third = turn(where, 'begin');
+  assert.deepEqual([third.json.against, third.json.against_fidelity], ['v002', 'sketch']);
+  // and it is the fidelity of the version named, not of the latest
+  const onFirst = turn(where, 'begin', ['--against=v001']);
+  assert.deepEqual([onFirst.json.against, onFirst.json.against_fidelity], ['v001', 'prototype']);
 });
 
 test('a prototype in the ascii format and a prototype with no frames file are refused before anything is written', t => {

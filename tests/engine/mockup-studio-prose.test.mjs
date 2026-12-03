@@ -221,7 +221,7 @@ test('the existing list a caller passes is a minimum, and an existing screen an 
 
 test('the look pass keeps one pair per distinct base, and its notes say what was opened and call a screen compared only when it was', () => {
   const skill = fs.readFileSync(SKILL, 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
-  const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Finish.**'));
+  const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Publish.**'));
   assert.ok(look.length > 0, 'step 5 is found');
   assert.match(look, /look at the changed `versions\/vNNN\/<slug>\.html` pages, each alone: every one in a turn with a few, and in a turn with many at least those the floor below names\. Never open the gallery page/);
   assert.match(look, /\*\*The floor, whatever the turn's size, is one such pair for each distinct `base` among the changed screens\*\*; a turn with a few screens opens every pair/);
@@ -351,7 +351,7 @@ test('step 7 plans, takes each picture at the line\'s size, checks, looks once a
   assert.match(step, /open the line's `address` alone in a window `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to the line's `file`/);
   assert.match(step, /A tool that refuses `file:\/\/` addresses is given the local server's address followed by the line's `served`/);
   assert.match(step, /a tool that reports where it saved a file has that file copied to the line's `file`/);
-  assert.match(step, /turn\.mjs capture --check[^.]*with `--no-browser-tool` when the session has none/);
+  assert.match(step, /turn\.mjs capture --check` with the same flags, with `--no-browser-tool` only when `begin` printed a null `shell_browser` and the session has no browser tool of its own: with a shell browser tool on the machine the check refuses the switch, `capture-browser-tool-found`/);
   assert.match(step, /every one in a turn with a few, and in a turn with many at least one per distinct `base` among the changed screens/);
   assert.match(step, /Nothing is fixed here: a published version is never changed/);
   assert.match(step, /With a browser tool, take each listed picture/);
@@ -398,7 +398,7 @@ test('the contract holds the readers table and the guides name the pictures line
 
   const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
   assert.match(studio, /text carries the pictures lines/);
-  assert.match(studio, /a screen not pictured or a fault the last look saw goes in `risks` as a follow-up/);
+  assert.match(studio, /the check's `summary` line standing for the first two, and a fault the last look saw goes in `risks` as a follow-up/);
 
   const tools = flat('skills/orchestrator-framework/references/browser-tools.md');
   assert.match(tools, /the pictures of a mockup version, beside the gallery/);
@@ -410,6 +410,128 @@ test('the contract holds the readers table and the guides name the pictures line
   for (const text of [seven, studio, table]) {
     assert.ok(!/playwright|claude in chrome|\.playwright-mcp/i.test(text), 'the new prose names no browser tool, server or output folder');
   }
+});
+
+// A turn ends at its pictures check wherever it runs: the skill says so where
+// the turn starts, at the publish, at the check and where the turn returns, and
+// every step that draws carries one sentence in the part it reads before it
+// closes. The sentences the check prints are the ones the skill names.
+
+const PICTURES_SENTENCE = 'When the turn published an HTML version, the step closes only after the turn\'s `capture --check` has printed for that version: `summary` carries the check\'s `summary` line as printed, and when that line counts a screen as not pictured, one `followup` risk repeats it and names `/maister:mockup-studio --capture` as the way to take the pictures. No other reason is given for a missing picture.';
+
+/** The **Summary.** part of a step's section in a workflow guide, whitespace folded. */
+function summaryPart(guide, step) {
+  const text = fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/workflows', guide), 'utf8').replace(/\r\n/g, '\n');
+  const start = text.indexOf(`\n## \`${step}\`\n`);
+  assert.ok(start >= 0, `${guide} has a section for ${step}`);
+  const next = text.indexOf('\n## `', start + 1);
+  const section = text.slice(start, next < 0 ? undefined : next);
+  const from = section.indexOf('**Summary.**');
+  assert.ok(from >= 0, `${guide} § ${step} has a Summary part`);
+  const end = [section.indexOf('\n**Re-run.**', from), section.indexOf('\n**Budget.**', from), section.indexOf('\n**Asks.**', from)].filter(at => at >= 0);
+  return section.slice(from, end.length ? Math.min(...end) : undefined).replace(/\s+/g, ' ');
+}
+
+test('every step that draws says, where it reads before it closes, that it closes after the pictures check and carries the check\'s line', () => {
+  for (const [guide, step] of [
+    ['product-design.md', 'sketches'],
+    ['product-design.md', 'convergence'],
+    ['product-design.md', 'screens'],
+    ['development.md', 'ui-mockups'],
+    ['mockup-studio.md', 'turn'],
+  ]) {
+    const part = summaryPart(guide, step);
+    assert.equal(part.split(PICTURES_SENTENCE).length - 1, 1, `${guide} § ${step} carries the sentence once, word for word`);
+  }
+  assert.match(summaryPart('product-design.md', 'convergence'), /A midway draw is a turn like any other, and this step is the one that closes after it\./);
+
+  const quick = flat('skills/quick-design/SKILL.md');
+  assert.match(quick, /for an HTML version the pictures line its `capture --check` printed: the turn has not ended before that check, the sketches are shown only after it, and the line goes into the close as printed, with no other reason for a missing picture/);
+
+  // no guide of a workflow with a drawing step is left without it
+  const workflows = path.join(PLUGIN, 'skills/workflow-engine/workflows');
+  for (const file of fs.readdirSync(workflows).filter(name => name.endsWith('.yml'))) {
+    const definition = fs.readFileSync(path.join(workflows, file), 'utf8');
+    const steps = (definition.match(/uses: skill:mockup-studio/g) ?? []).length;
+    if (steps === 0) continue;
+    const guide = fs.readFileSync(path.join(workflows, file.replace(/\.yml$/, '.md')), 'utf8').replace(/\s+/g, ' ');
+    assert.ok(guide.split(PICTURES_SENTENCE).length - 1 >= steps, `${file}: each of its ${steps} drawing steps has the sentence in its guide`);
+  }
+});
+
+test('the skill says a turn ends at the pictures check: at the start of the turn, at the publish, at the check and where the turn returns', async () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const opening = skill.slice(skill.indexOf('## The turn'), skill.indexOf('1. **Resolve**'));
+  assert.match(opening, /\*\*A turn that publishes an HTML version ends at `capture --check`, not at `finish`\.\*\*/);
+  assert.match(opening, /in node mode, in an inline call and in a terminal turn alike, whatever the step or the skill that called the turn does next/);
+  assert.match(opening, /A caller's step closes after it, never between the two/);
+
+  const six = skill.slice(skill.indexOf('6. **Publish.**'), skill.indexOf('7. **The pictures and the last look**'));
+  assert.match(six, /^6\. \*\*Publish\.\*\* `turn\.mjs finish /);
+  assert.match(six, /Publishing an HTML version, it also prints `pictures\.due`, the pictures the version declares: the turn is not over, and step 7 comes next/);
+  assert.doesNotMatch(skill, /\*\*Finish\.\*\*/, 'no step is named as the end of the turn before the pictures');
+
+  const seven = skill.slice(skill.indexOf('7. **The pictures and the last look**'), skill.indexOf('8. **Stop the viewer**'));
+  assert.match(seven, /Each line is taken at its own size: a phone screen's line is 390 wide, so one window size never serves a whole plan/);
+  assert.match(seven, /A `shell_browser` that `begin` printed is a browser tool here as in step 5, whatever the session's tool list shows/);
+  assert.match(seven, /The number of lines is no reason to leave any: every listed picture is taken/);
+  assert.match(seven, /A picture that is `missing` while a browser tool is there was not taken: take it and check once more, then go on with what the check says/);
+
+  const close = skill.slice(skill.indexOf('**The pictures lines of the closing words.**'), skill.indexOf('### What a turn returns'));
+  assert.match(close, /\*\*Lines 1 and 2 are the `close` the check printed, copied word for word\.\*\* The close gives no other count and no other reason for a missing picture/);
+  assert.match(close, /may follow as a sentence of its own, never in place of the check's reason/);
+  assert.match(close, /`capture-browser-tool-found` is recovered first, as step 7 says: the pictures are taken, and the check is run again without the switch/);
+
+  const returns = skill.slice(skill.indexOf('### What a turn returns'), skill.indexOf('### Degradation'));
+  assert.match(returns, /The object `finish` prints, minus `ok`, `values`, `warnings` and `pictures`/);
+  assert.match(returns, /\*\*For an HTML version the turn also returns the pictures line: the `summary` that `capture --check` printed\*\*/);
+  assert.match(returns, /A caller's summary carries that line as printed and gives no other reason for a missing picture; a turn handed back without it has not ended/);
+
+  // the sentences the skill names for the close are the ones the check prints
+  const { PICTURE_LINES, SCRIPT_VERBS } = await import(new URL('../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs', import.meta.url));
+  const marked = line => line.replace(/<([a-z]+)>/g, '`<$1>`');
+  assert.ok(close.includes(`"${marked(PICTURE_LINES.counted)}"`), 'line 1 is the counted sentence');
+  assert.ok(close.includes(`"${marked(PICTURE_LINES.no_browser_tool)}"`), 'line 2 is the no-browser-tool sentence');
+  assert.ok(close.includes(`"${PICTURE_LINES.no_browser_tool_one}"`), 'and its form for one screen');
+  assert.ok(close.includes(`"${PICTURE_LINES.not_pictured.replace('<screens>', '`<slug>` (`<reason>`), `<slug>` (`<reason>`)')}"`), 'the not pictured sentence names each screen with its reason');
+  assert.ok(Object.hasOwn(SCRIPT_VERBS.capture.refusals, 'capture-browser-tool-found'), 'the refusal the skill names is one the check declares');
+
+  const contract = flat('skills/mockup-studio/references/turn-contract.md');
+  const readers = contract.slice(contract.indexOf('## Who reads the pictures'), contract.indexOf('| Reader |'));
+  assert.match(readers, /with a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and removes nothing/);
+  assert.match(readers, /`finish`, publishing an html version, prints `pictures: \{due\}` beside its result/);
+  assert.match(readers, /the check prints `close`, the sentences of the turn's closing words, and `summary`, one counted line that names no screen, which a step's summary carries as printed/);
+  assert.match(readers, /A turn that published an html version ends at the check, wherever it runs/);
+});
+
+// A turn that names no fidelity carries on at the fidelity of the version it
+// builds on. The definition's `sketch` is a first turn's default, so each
+// place that starts a next turn says where its fidelity comes from.
+
+test('a turn given no fidelity carries on at the version it builds on, and every hand-off to a next turn says so', () => {
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  assert.match(skill, /\| `fidelity` \| `sketch` or `prototype`\. Absent: the fidelity of the version the turn builds on, which `begin` prints as `against_fidelity`; `sketch` on a first turn \|/);
+  assert.doesNotMatch(skill, /`sketch` \(default\)/, 'sketch is no longer the default of every turn');
+  const begin = skill.slice(skill.indexOf('3. **Begin.**'), skill.indexOf('4. **'));
+  assert.match(begin, /`against_fidelity` \(the fidelity `against` records, null on a first turn: \*\*a turn given no `fidelity` carries on at it\*\*, so a note on a prototype draws the next prototype, never a sketch in its place\)/);
+
+  const recorded = skill.slice(skill.indexOf('**A recorded turn N+1**'), skill.indexOf('| `--turn "<note>"` from inside a task directory'));
+  assert.match(recorded, /and `fidelity` set to `--fidelity` when given, else to the `fidelity` the manifest of that version records \(left out when there is no version yet\), since a run started with none is given the definition's `sketch`/);
+  assert.match(recorded, /An inline turn on [^|]*with `fidelity` passed only when `--fidelity` is given/);
+  const next = skill.slice(skill.indexOf('### Turn N+1, and the record folder'));
+  assert.match(next, /Its `fidelity` is the one the new turn names, else the previous run's `values\.fidelity`: the definition's `sketch` is a first turn's default/);
+
+  const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
+  const does = studio.slice(studio.indexOf('**Does.**'), studio.indexOf('**Writes.**'));
+  assert.match(does, /\*\*The `fidelity` in `with:` is passed only when the run named one\.\*\* The definition fills in `sketch` for a run started with none, so `with:` always shows a fidelity\. When the run's inputs \(`orchestrator\.options\.inputs` in the state file\) list no `fidelity`, pass the skill none/);
+
+  const definition = fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/workflows/mockup-studio.yml'), 'utf8');
+  assert.match(definition, /fidelity: \{type: string, required: false, default: sketch\}/, 'the default the guide speaks of is the definition\'s');
+
+  const docs = fs.readFileSync(path.join(PLUGIN, '../../docs/mockups.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(docs, /a later turn keeps the fidelity of the version it builds on: a note on a prototype gives the next prototype, and `--fidelity=sketch` goes back to static pages/);
+  const commands = fs.readFileSync(path.join(PLUGIN, '../../docs/commands.md'), 'utf8');
+  assert.match(commands, /Without it, a first turn is a sketch and a later turn keeps the fidelity of the version it builds on \|/);
 });
 
 // The shell's entries, the closes, the local server's stop rule and the docs.
@@ -430,7 +552,7 @@ test('the shell and view entries have their flags, their closes and one entry pe
 
 test('step 6 hands the gallery page over to the shell and step 8 stops only a server the turn started', () => {
   const skill = flat('skills/mockup-studio/SKILL.md');
-  const six = skill.slice(skill.indexOf('6. **Finish.**'), skill.indexOf('7. **The pictures and the last look**'));
+  const six = skill.slice(skill.indexOf('6. **Publish.**'), skill.indexOf('7. **The pictures and the last look**'));
   assert.match(six, /writes the shell and its data, `viewer-data\.js` and `index\.html`, in the folder's root, for every format; a preview writes neither/);
   assert.match(six, /That page hands over to the shell at the version when scripts run/);
   const eight = skill.slice(skill.indexOf('8. **Stop the viewer**'), skill.indexOf('**The pictures lines of the closing words.**'));

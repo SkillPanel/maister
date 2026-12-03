@@ -2562,6 +2562,7 @@
         "wrong-width",
         "too-tall",
         "too-large",
+        "blank",
         "no-browser-tool"
       ],
       "phone_width": 390,
@@ -3050,6 +3051,7 @@
       "fresh_run": true,
       "inputs": {
         "against": "the previous run's values.version, or latest in versions/index.json",
+        "fidelity": "the previous run's values.fidelity, unless the new turn names one",
         "note": "the new note",
         "output_subdir": "the same as the previous turn",
         "task_path": "the same as the previous turn"
@@ -3215,6 +3217,13 @@
               "check"
             ]
           },
+          "close": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
           "copied": {
             "required": true,
             "type": "integer"
@@ -3235,6 +3244,7 @@
                     "wrong-width",
                     "too-tall",
                     "too-large",
+                    "blank",
                     "no-browser-tool"
                   ]
                 },
@@ -3255,6 +3265,10 @@
           "ok": {
             "required": true,
             "type": "boolean"
+          },
+          "summary": {
+            "required": true,
+            "type": "string"
           },
           "taken": {
             "required": true,
@@ -3359,6 +3373,7 @@
           }
         },
         "refusals": {
+          "capture-browser-tool-found": "--no-browser-tool says this session has no browser tool, but <tool> is on this machine and runs through the shell. Nothing was checked and nothing was removed; take the pictures capture --plan lists with it, then run capture --check without --no-browser-tool, which gives a picture still not there as missing.",
           "capture-not-html": "<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.",
           "capture-screen-unknown": "--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.",
           "capture-undeclared": "The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.",

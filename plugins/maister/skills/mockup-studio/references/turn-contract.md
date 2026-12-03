@@ -89,9 +89,21 @@ versions the data lists. Its own refusal is `shell-folder-unknown`; it also answ
 A turn's pictures step (`turn.mjs capture`, planned and checked, run after publishing) takes the
 screens' pictures into `versions/vNNN/captures/`: a desktop drawing at 1280 wide and a phone
 drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB. A screen the
-step could not picture is reported with one of six reasons: `missing`, `not-png`, `wrong-width`,
-`too-tall`, `too-large` or `no-browser-tool`. The pictures are not part of the turn's result, and
-the manifest declares them without saying whether a file is there. No step of another workflow is
+step could not picture is reported with one of seven reasons: `missing`, `not-png`, `wrong-width`,
+`too-tall`, `too-large`, `blank` or `no-browser-tool`. `blank` is a picture that is one colour
+from corner to corner, which a page that never loaded gives: it is removed like any other that
+fails, and is said only of a PNG whose pixels the check can read (eight bits a sample, not
+interlaced), never of a browser's error page, which has marks. The last is the session's word, passed to the check
+as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
+a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and
+removes nothing, and the same check without the switch gives a picture still not there as
+`missing`. The pictures are not part of the result `finish` prints, and
+the manifest declares them without saying whether a file is there. What says them is printed:
+`finish`, publishing an html version, prints `pictures: {due}` beside its result, the pictures the
+version declares, so the publish itself says the turn still owes this step; and the check prints
+`close`, the sentences of the turn's closing words, and `summary`, one counted line that names no
+screen, which a step's summary carries as printed. A turn that published an html version ends at
+the check, wherever it runs. No step of another workflow is
 rewired by this table.
 
 | Reader | Reads | When | Reads today |
@@ -173,7 +185,8 @@ the latest when it is absent.
 A written turn's content is `versions/vNNN/scope.md`, which the model writes beside `.turn.json`.
 `finish` reads it by the input-file rule (never a link, UTF-8 text) and keeps it, since it is the
 version. This section is the one place its grammar, matching rules and check are written; the skill
-refers here. `begin` prints `against_scope`, the absolute `scope.md` of `against` when that is a
+refers here. (`begin` also prints `against_fidelity`, the fidelity `against` records and null on a
+first turn, which a turn given no fidelity carries on at.) `begin` prints `against_scope`, the absolute `scope.md` of `against` when that is a
 written version and null otherwise, so a written round starts from the earlier scope and a screens
 round can read it as what the screens must show.
 
