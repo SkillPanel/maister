@@ -56,7 +56,7 @@ const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
 
 /** The statuses a node, or the run, has ended in. */
 const ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
-const RUN_ENDED = new Set(['completed', 'failed', 'stopped']);
+export const RUN_ENDED = new Set(['completed', 'failed', 'stopped']);
 
 /** The two sections a driven resume prints in one call. */
 export const DRIVEN_SECTION_CALL = 'reference --at="references/gates.md § Driver-suspended mode — the write order" '

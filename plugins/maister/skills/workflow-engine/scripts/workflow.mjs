@@ -174,6 +174,11 @@
  *   sync-plan      --plan                                     JSON on stdout
  *                  (the plan companion's progress markers set from the
  *                  markdown plan's checkboxes; a no-op without a companion)
+ *   draw-pages     --state, --file, or both                  one line per page
+ *                  (each declared document's page drawn from its markdown,
+ *                  written only when its text changed: page-drawn:,
+ *                  page-unchanged:, page-undrawn:, shape-departure:,
+ *                  pages-off: or no-page:) — writes only page files
  *   dispatch-model --agent (comma-separated), --host, optional --state,
  *                  --node (with --state) and --tier         one line per agent
  *                  naming the model and effort its call carries, or `omit`,
@@ -410,6 +415,11 @@ const VERBS = {
   // run, and the companion it keeps in step sits beside the plan either way.
   // The run's `html_output` switch is looked up from there when a run exists.
   'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },
+  // A run's document pages drawn from their markdown, or one document's page:
+  // `--state` names the run, `--file` the document, both the document in that
+  // run. Neither is the run's to derive from the other when a document is
+  // drawn by itself, with no run around it.
+  'draw-pages': { module: 'pages.mjs', flags: ['state', 'file'] },
   // The model and effort of an agent call, resolved once by the engine so a
   // fan-out copies the value. `--state` is optional: a skill run outside any
   // run reads the project's config.yml instead, with no workflow or node scope.
@@ -478,6 +488,7 @@ const USAGE = {
   'subrun-handoff': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node> [--at=<the wake-up line\'s at= stamp>]',
   import: '--state=<orchestrator-state.yml> --to=<folder of the run> --from=<file or directory>… [--as=<file or folder name>, with one --from]',
   'sync-plan': '--plan=<implementation-plan.md>',
+  'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
   'dispatch-model': '--agent=<name>[,<name>…] --host=<claude or copilot> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]',
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] | --refresh]',
   'findings-merge': '(--state=<orchestrator-state.yml> | --task-path=<task directory>) [--cycle=<cycle number>]',
@@ -1899,6 +1910,26 @@ async function runSyncPlan(flags) {
   return EXIT.REJECTED;
 }
 
+/**
+ * `draw-pages` prints its lines on stdout, one per page and each page's shape
+ * departures after it, and each page it could not write as a `warning:` line
+ * on stderr; a refusal's code first on stderr at exit 1. Neither flag is a
+ * usage error: there is nothing to draw.
+ */
+async function runDrawPages(flags) {
+  if (flags.state === undefined && flags.file === undefined) throw new UsageError('draw-pages needs --state, --file, or both');
+  const module = await loadModule(VERBS['draw-pages'].module);
+  const draw = entryOf(module, 'drawPages', VERBS['draw-pages'].module);
+  const result = draw({ state: flags.state ?? null, file: flags.file ?? null });
+  if (!result.ok) {
+    for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
+    return EXIT.REJECTED;
+  }
+  for (const line of result.lines) process.stdout.write(`${line}\n`);
+  for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning}\n`);
+  return EXIT.OK;
+}
+
 /** The entry file's one name, beside the plan: `group-done --entry-file` reads it from nowhere else. */
 const ENTRY_FILE = '.work-log-entry.md';
 
@@ -2346,6 +2377,7 @@ const RUNNERS = {
   'subrun-handoff': runSubrunHandoff,
   import: runImport,
   'sync-plan': runSyncPlan,
+  'draw-pages': runDrawPages,
   'dispatch-model': runDispatchModel,
   'review-brief': runReviewBrief,
   'findings-merge': runFindingsMerge,

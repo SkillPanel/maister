@@ -8,6 +8,7 @@
  * temp directory; the committed fixtures are never written to.
  */
 
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -607,4 +608,26 @@ export function lastLine(text) {
 export function briefOf(stdout) {
   const match = stdout.match(/\n\nrules: [^\n]*\n$/);
   return match ? stdout.slice(0, match.index + 1) : stdout;
+}
+
+/**
+ * The no-script assertion every test that draws a page calls: with every
+ * script element removed the page holds each of `content`, is light, has no
+ * bar, and names no outside file but its pictures — no stylesheet or script
+ * by address, no frame, no link but an in-page anchor, and a picture only by a
+ * relative path.
+ */
+export function assertPlainPage(html, content = [], where = 'the page') {
+  const plain = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  assert.doesNotMatch(plain, /<script\b/i, `${where}: a script element is left`);
+  for (const text of content) assert.ok(plain.includes(text), `${where}: holds ${JSON.stringify(text)} with no script`);
+  assert.doesNotMatch(plain, /<link\b|<iframe\b|<object\b|<embed\b|@import|url\(/i, `${where}: names an outside file`);
+  for (const [, href] of plain.matchAll(/\shref="([^"]*)"/g)) assert.ok(href.startsWith('#'), `${where}: a link to ${href} is not an in-page anchor`);
+  for (const [tag, src] of plain.matchAll(/<(\w+)\b[^>]*\ssrc="([^"]*)"/g)) {
+    assert.ok(tag.startsWith('<img'), `${where}: ${tag} loads a file`);
+    assert.ok(!/^[A-Za-z][A-Za-z0-9+.-]*:|^\/\//.test(src) && !src.startsWith('/'), `${where}: the picture ${src} is not beside the page`);
+  }
+  assert.doesNotMatch(plain, /class="[^"]*\bfam-bar\b/, `${where}: has a bar with no script`);
+  assert.match(plain, /<body class="fam"[\s>]/, `${where}: is drawn light, with no class for the dark side`);
+  assert.doesNotMatch(plain, /prefers-color-scheme/, `${where}: its stylesheet follows the system's side by itself`);
 }

@@ -1121,7 +1121,7 @@ function definitionOf(doc, runDir) {
  * rather than costing every other title, and any failure yields the empty
  * display: every phase then shows its humanized id.
  */
-function displayOfRun(doc, runDir) {
+export function displayOfRun(doc, runDir) {
   try {
     const sources = sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
     if (sources === null) return displayOf();
@@ -6226,7 +6226,7 @@ export function isStalePage(md, html) {
  * shown}` — both files absolute, `shown` the page's path as the check lines
  * print it — by the skips `missingCompanions` lists.
  */
-function owedPages({ companions, nodes, ids, runDir, absences }) {
+export function owedPages({ companions, nodes, ids, runDir, absences }) {
   if (companions === null || companions === undefined) return [];
   const definitionNodes = isPlainObject(companions.definition?.nodes) ? companions.definition.nodes : {};
   const root = projectRootOf(runDir);

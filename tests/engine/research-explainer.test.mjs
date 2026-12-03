@@ -297,6 +297,26 @@ test('the new shipped files carry no task context, time prediction or paid-editi
   }
 });
 
+test('the page files carry no task context, time prediction, paid-edition name or other product\'s name', () => {
+  // The page script names the documents it draws by their file names, the plan's among them, so
+  // their task context is a run's own folder or a task group, never a file name.
+  const files = [
+    'skills/workflow-engine/scripts/lib/markdown.mjs',
+    'skills/workflow-engine/scripts/lib/page.mjs',
+    'skills/workflow-engine/scripts/lib/page-shape.mjs',
+    'skills/workflow-engine/scripts/lib/pages.mjs',
+    'skills/orchestrator-framework/assets/family.css',
+    'skills/orchestrator-framework/assets/family.js',
+  ];
+  for (const rel of files) {
+    const text = read(rel);
+    assert.doesNotMatch(text, /\bpro (edition|plugin)\b/i, `${rel}: paid edition`);
+    assert.doesNotMatch(text, /\b(usually|typically|takes about|roughly)\s+\d+\s*(-|–|to)?\s*\d*\s*(seconds?|minutes?|min|hours?)\b/i, `${rel}: time prediction`);
+    assert.doesNotMatch(text, /\.maister\/tasks\/[a-z-]+\/20\d\d-|\bGroup \d+\b/, `${rel}: task context`);
+    assert.doesNotMatch(text, /\b(HQ|Claude|Copilot|Anthropic|cockpit)\b/i, `${rel}: another product's name`);
+  }
+});
+
 test('a research explainer absence projects with the declared path the dashboard viewer matches', t => {
   const run = scratch(t, { type: 'research', name: '2026-01-05-sample' });
   freeze(run, { definition: path.join(PLUGIN, 'skills/workflow-engine/workflows/research.yml'), inputs: { question: 'Why are nightly builds slow?' } });
