@@ -30,7 +30,7 @@ function constant(name) {
 }
 
 const PURE = ['plural', 'formatLabel', 'latestEntry', 'drawable', 'screensOf', 'phoneScreen', 'buildList', 'navRows', 'findRow',
-  'readPlace', 'writePlace', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'summaryLine', 'stepRow',
+  'readPlace', 'writePlace', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'stageLine', 'summaryLine', 'stepRow',
   'startBands', 'pageTitle', 'noMatch', 'compareOffer', 'compareStart', 'compareToggle', 'compareTitle', 'compareStep', 'paneOf',
   'notesFor', 'sceneOf', 'sceneCrumb', 'pickerRows', 'pickTarget', 'liveAddress', 'liveAnswer', 'liveVerdict', 'readyVersion',
   'readyText', 'arrivedPictures', 'served'];
@@ -362,8 +362,11 @@ test('the notes panel: changed or new, the notes line and behaviour, "Changes" w
 });
 
 test('a prototype scene: Live frames its working page with scripts on, Still its page; a missing prototype opens the still frame', () => {
-  const { framedAddress, sceneOf, sceneCrumb } = shell();
+  const { framedAddress, sceneOf, sceneCrumb, stageLine } = shell();
   const entry = grouped();
+  assert.equal(stageLine(1280, true, true), 'the working prototype: clicks work here', 'a scene framed live says what the frame is');
+  assert.equal(stageLine(1280, true, false), '1280, fitted', 'Still, and every other screen, reads its size');
+  assert.equal(stageLine(390, false, false), '390, 100%');
   assert.deepEqual(framedAddress(entry, 'flow-start', { live: true }), { slug: 'flow-start', src: 'versions/v003/prototype.html#start', scripts: true, missing: false, width: 1280 });
   assert.equal(framedAddress(entry, 'flow-start', { live: false }).src, 'versions/v003/flow-start.html');
   assert.equal(framedAddress(entry, 'inbox-single', { live: true }).scripts, false, 'a still screen stays still');
@@ -488,7 +491,7 @@ test('every sentence the shell shows is in the page, spelled as the specificatio
     "'fitted'", "'100%'", "This screen's page is missing from the version folder.",
     "'Compare: '", 'Esc', 'No phone version', 'Add a screen', 'Previous screen', 'Next screen',
     "'Changed in '", "'New in '", 'Behaviour', 'Changes', 'Not from the current screen', "'About '", 'Reuse', 'No notes for this screen.',
-    'Live', 'Still', 'Back to this scene', "'Prototype · from '", 'The working prototype is missing from this version.',
+    'Live', 'Still', 'Back to this scene', "'Prototype · from '", "'the working prototype: clicks work here'", 'The working prototype is missing from this version.',
     "'ASCII'", "'Written scope'", 'This version cannot be read.',
     "' is ready'", '>Show<',
     'Back to the list', 'More', 'Versions', "' of '", 'Previous option', 'Next option',

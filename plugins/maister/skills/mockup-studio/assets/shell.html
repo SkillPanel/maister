@@ -160,7 +160,7 @@ button { font: inherit; color: inherit; }
 .card .n { padding: 1px 10px 9px; color: var(--dim); font-size: 12px; line-height: 16px; }
 .lone { margin: 16px 0 0; color: var(--dim); font-size: 12.5px; line-height: 19px; }
 
-/* One screen: the page framed on the neutral stage, the size line in its corner. */
+/* One screen: the page framed on the neutral stage, its size or what it is on a line in the corner. */
 .stage-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
 .stage { flex: 1; min-width: 0; overflow: auto; background: var(--stage); padding: 16px 18px 0; }
 .stage.empty { display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -505,6 +505,11 @@ function fitScale(width, room) {
 
 function sizeLine(width, fit) {
   return width + ', ' + (fit ? 'fitted' : '100%');
+}
+
+/** The line in the stage's corner: the frame's size, or under a scene framed live what the frame is. */
+function stageLine(width, fit, live) {
+  return live ? 'the working prototype: clicks work here' : sizeLine(width, fit);
 }
 
 /** The start view's bar: areas, options and changed, or screens and changed for a version with no areas. */
@@ -989,7 +994,7 @@ function drawView() {
     view.innerHTML = '<div class="stage-wrap">' + stage + '</div>';
   }
   const size = byId('size');
-  if (size) size.textContent = sizeLine(frame.width, fitFor(frame.width));
+  if (size) size.textContent = stageLine(frame.width, fitFor(frame.width), frame.scripts);
   layoutFrame();
 }
 
