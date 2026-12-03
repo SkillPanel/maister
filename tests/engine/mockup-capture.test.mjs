@@ -75,6 +75,24 @@ const put = (file, bytes) => {
 /** PATH replaced whole, under every spelling the parent carries: no browser tool can be found on it. */
 const pathEnv = dir => Object.fromEntries([...Object.keys(process.env).filter(key => key.toUpperCase() === 'PATH'), 'PATH'].map(key => [key, dir]));
 
+/** A `PATH` of one empty folder: the machine the call sees has no shell browser tool, whatever the developer's own holds. */
+function noTool(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-no-browser-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return pathEnv(dir);
+}
+
+/** A `PATH` of one folder holding an executable `playwright-cli`: the machine the call sees has the shell browser tool. */
+function withTool(t) {
+  const windows = process.platform === 'win32';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-fake-browser-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const fake = path.join(dir, windows ? 'playwright-cli.cmd' : 'playwright-cli');
+  fs.writeFileSync(fake, windows ? '@exit /b 0\r\n' : '#!/bin/sh\nexit 0\n');
+  fs.chmodSync(fake, 0o755);
+  return pathEnv(dir);
+}
+
 test('the PNG reader takes width and height from the header, and nothing from a file that is not a PNG', () => {
   assert.deepEqual(pngSize(png(1280, 900)), { width: 1280, height: 900 });
   assert.deepEqual(pngSize(png(390, 6001, { size: 200 })), { width: 390, height: 6001 });
@@ -169,9 +187,41 @@ test('the check removes a picture that fails, names each reason in order, and co
   const retaken = turn(where, 'capture', ['--check', '--screens=kept,good']);
   assert.deepEqual([retaken.json.taken, retaken.json.copied, retaken.json.not_pictured], [2, 0, []]);
 
-  const noTool = turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=missing,text,good']);
-  assert.deepEqual(noTool.json.not_pictured.map(each => [each.slug, each.reason]), [['missing', 'no-browser-tool'], ['text', 'no-browser-tool']]);
-  assert.equal(noTool.json.taken, 1);
+  const without = turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=missing,text,good'], noTool(t));
+  assert.deepEqual(without.json.not_pictured.map(each => [each.slug, each.reason]), [['missing', 'no-browser-tool'], ['text', 'no-browser-tool']]);
+  assert.equal(without.json.taken, 1);
+});
+
+test('a check told the session has no browser tool is refused when a shell browser tool is on the machine, and checks nothing', t => {
+  const where = project(t);
+  publish(where, { screens: ['missing', 'text', 'good'].map(slug => screen(slug)) });
+  put(picture(where, 'v001', 'text-1280.png'), Buffer.from('not a picture'));
+  put(picture(where, 'v001', 'good-1280.png'), png(1280, 800));
+  const before = snapshot(where.task);
+
+  const refused = turn(where, 'capture', ['--check', '--no-browser-tool'], withTool(t));
+  assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+  assert.deepEqual(refused.json, {
+    ok: false,
+    code: 'capture-browser-tool-found',
+    message: '--no-browser-tool says this session has no browser tool, but playwright-cli is on this machine and runs through the shell. Nothing was checked and nothing was removed; take the pictures capture --plan lists with it, then run capture --check without --no-browser-tool, which gives a picture still not there as missing.',
+  });
+  assert.deepEqual(snapshot(where.task), before, 'the failing picture is still there: nothing was checked');
+
+  // the refusals about the version and its screens still come first
+  assert.equal(turn(where, 'capture', ['--check', '--no-browser-tool', '--version=v009'], withTool(t)).json.code, 'capture-version-unknown');
+  assert.equal(turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=away'], withTool(t)).json.code, 'capture-screen-unknown');
+
+  // without the switch the same machine is never probed, and a picture not there is missing
+  const plain = turn(where, 'capture', ['--check'], withTool(t));
+  assert.equal(plain.code, 0, plain.stdout + plain.stderr);
+  assert.deepEqual(plain.json.not_pictured.map(each => [each.slug, each.reason]), [['missing', 'missing'], ['text', 'not-png']]);
+  assert.equal(plain.json.taken, 1);
+
+  // and on a machine with no shell browser tool the session's word stands
+  const without = turn(where, 'capture', ['--check', '--no-browser-tool'], noTool(t));
+  assert.equal(without.code, 0, without.stdout + without.stderr);
+  assert.deepEqual(without.json.not_pictured.map(each => [each.slug, each.reason]), [['missing', 'no-browser-tool'], ['text', 'no-browser-tool']]);
 });
 
 test('a directory where a picture should be is named as not a PNG and left, the other pictures are still checked, and the plan lists it to take', t => {
@@ -201,7 +251,7 @@ test('a directory where a picture should be is named as not a PNG and left, the 
   assert.deepEqual(fs.readdirSync(capturesOf(where, 'v002')).sort(), ['folder-1280.png', 'good-1280.png', 'kept-1280.png'], 'the failing file is removed, the directory is left');
   assert.equal(fs.statSync(picture(where, 'v002', 'folder-1280.png')).isDirectory(), true);
 
-  assert.deepEqual(turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=folder']).json.not_pictured.map(each => each.reason), ['not-png'], 'something is there, so the reason is not the missing one');
+  assert.deepEqual(turn(where, 'capture', ['--check', '--no-browser-tool', '--screens=folder'], noTool(t)).json.not_pictured.map(each => each.reason), ['not-png'], 'something is there, so the reason is not the missing one');
 });
 
 test('each refusal says what is wrong in its declared words, exits 1 and writes nothing', t => {

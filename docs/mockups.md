@@ -157,6 +157,8 @@ turn fixes it.
   none). The closing message names each such screen and its reason.
 - **With no browser tool**, the version is still published, the message says "No browser tool in
   this session" and how many screens were not pictured, and the version is not marked as degraded.
+  A turn cannot give that reason on a machine where a browser tool it runs from the shell is
+  installed: the check refuses it, and a picture that was not taken is then reported as `missing`.
   Which browser tools Maister can use is in [Configuration](configuration.md).
 - **Taking them again.** `/maister:mockup-studio --capture` runs the same step for a published HTML
   version, by default the latest; `--screens=<slug>,<slug>` limits it to those screens and

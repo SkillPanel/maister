@@ -15,9 +15,11 @@
  * Neither takes a lock: neither touches the index. Neither writes anything but
  * PNG files under the version's `captures` folder.
  *
- * Refusals owned: the four of `SCRIPT_VERBS.capture.refusals`, in this order:
+ * Refusals owned: those of `SCRIPT_VERBS.capture.refusals`, in this order:
  * capture-version-unknown, capture-not-html, capture-undeclared,
- * capture-screen-unknown. Also `index-malformed` (the index or the version's
+ * capture-screen-unknown, then, for a check told the session has no browser
+ * tool while its caller's probe found one, capture-browser-tool-found, before
+ * any file is read or removed. Also `index-malformed` (the index or the version's
  * manifest cannot be read, or a picture's file is not in the captures folder)
  * and `folder-unwritable` (the folder cannot be made, a copy or a removal
  * fails).
@@ -205,9 +207,13 @@ const sameBytes = (a, b) => {
   }
 };
 
-/** The check call. `options` carries `version`, `screens` and `noBrowserTool`. */
+/**
+ * The check call. `options` carries `version`, `screens`, `noBrowserTool` and
+ * `shellBrowser`: the shell browser tool the caller's probe found, or null.
+ */
 export function checkCaptures(where, options) {
   const target = resolve(where, options);
+  if (options.noBrowserTool && options.shellBrowser) throw refused('capture-browser-tool-found', { tool: options.shellBrowser });
   let taken = 0;
   let copied = 0;
   const notPictured = [];

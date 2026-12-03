@@ -193,7 +193,11 @@
  * and `CAPTURE.max_bytes`, removes a file that fails, and prints `{ok, call,
  * version, taken, copied, not_pictured: [{slug, width, file, reason}]}`, the
  * reason one of `NOT_PICTURED_REASONS`; with `--no-browser-tool` a picture that
- * is not there is `no-browser-tool` rather than `missing`. Neither of the two
+ * is not there is `no-browser-tool` rather than `missing`. That switch is the
+ * session's word, and the check holds it to the probe `begin` reports as
+ * `shell_browser`: when a shell browser tool is on the machine the check
+ * refuses, `capture-browser-tool-found`, before it reads or removes a file,
+ * so a version never records that reason beside a tool that was there. Neither of the two
  * or both, `--retake` without `--plan` and `--screens`, and `--no-browser-tool`
  * without `--check` are usage errors. Both calls exit 0 whenever they do not
  * refuse, take no lock and write nothing but PNG files under `captures/`. The
@@ -232,7 +236,8 @@
  *                  source-missing, source-changed, grounding-malformed, folder-unwritable
  *   ground-status  grounding-malformed, base-unknown
  *   capture        capture-version-unknown, capture-not-html, capture-undeclared,
- *                  capture-screen-unknown, index-malformed, folder-unwritable
+ *                  capture-screen-unknown, capture-browser-tool-found, index-malformed,
+ *                  folder-unwritable
  *   shell          shell-folder-unknown, index-locked, index-malformed, folder-unwritable
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
@@ -1496,15 +1501,16 @@ function existingScreens(document, moved, reasons, names) {
  * and `--check` (`lib/captures.mjs`). The switches that belong to one call
  * only are usage errors with the other.
  */
-function capture(flags) {
+async function capture(flags) {
   if (Boolean(flags.plan) === Boolean(flags.check)) throw new UsageError('capture takes exactly one of --plan and --check');
   if (flags.retake && (!flags.plan || flags.screens === undefined)) throw new UsageError('--retake goes with --plan and --screens only');
   if (flags['no-browser-tool'] && !flags.check) throw new UsageError('--no-browser-tool goes with --check only');
   const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
   const options = { version: flags.version, screens: flags.screens };
-  return flags.plan
-    ? planCaptures(where, { ...options, retake: Boolean(flags.retake) })
-    : checkCaptures(where, { ...options, noBrowserTool: Boolean(flags['no-browser-tool']) });
+  if (flags.plan) return planCaptures(where, { ...options, retake: Boolean(flags.retake) });
+  // The session's word that it has no browser tool is held to the probe `begin` reports; without the switch nothing is probed.
+  const noBrowserTool = Boolean(flags['no-browser-tool']);
+  return checkCaptures(where, { ...options, noBrowserTool, shellBrowser: noBrowserTool ? await shellBrowser() : null });
 }
 
 // ---------------------------------------------------------------- shell

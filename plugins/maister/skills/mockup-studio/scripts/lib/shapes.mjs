@@ -75,8 +75,8 @@ export const CAPTURE = {
 
 /**
  * Why a screen's picture is not there after the check, in the order the check
- * tests a file: no file (`missing`, or `no-browser-tool` when the session had
- * none), not a PNG, not the declared width, taller than `max_height`, larger
+ * tests a file: no file (`missing`, or `no-browser-tool` when the session said
+ * it had none and no shell browser tool is on the machine), not a PNG, not the declared width, taller than `max_height`, larger
  * than `max_bytes`. A file that fails one of the last four is removed.
  */
 export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'no-browser-tool'];
@@ -458,7 +458,10 @@ const PICTURE = { slug: text, width: count, file: text };
  * was given and the index names none; `<folder>` the absolute mockups folder;
  * `<versions>` and `<slugs>` comma-joined, `none` when empty; `<kind>` is
  * `an ascii version` or `a written scope`; `<unknown>` the unknown names,
- * comma-joined.
+ * comma-joined; `<tool>` the shell browser tool the check's own probe found,
+ * `playwright-cli` or `npx playwright cli`. `--no-browser-tool` is the
+ * session's word that it has no browser tool, and the check refuses it when
+ * that probe, the one `begin` reports as `shell_browser`, finds one.
  *
  * `shell` writes the viewer's data and then its shell into the root of a
  * mockups folder some turn has published into (`LAYOUT.viewer`), under the
@@ -474,6 +477,7 @@ export const SCRIPT_VERBS = {
       'capture-not-html': '<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.',
       'capture-undeclared': 'The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.',
       'capture-screen-unknown': '--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.',
+      'capture-browser-tool-found': '--no-browser-tool says this session has no browser tool, but <tool> is on this machine and runs through the shell. Nothing was checked and nothing was removed; take the pictures capture --plan lists with it, then run capture --check without --no-browser-tool, which gives a picture still not there as missing.',
     },
     other_refusals: ['index-malformed', 'folder-unwritable'],
     plan: {

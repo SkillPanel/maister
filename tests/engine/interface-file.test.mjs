@@ -622,14 +622,18 @@ test('the capture verb is published from the declarations the script runs: real 
   const verbSpec = studio.verbs.capture;
   assert.deepEqual(verbSpec.flags, ['task-path', 'subdir', 'version', 'screens']);
   assert.deepEqual(verbSpec.switches, ['plan', 'check', 'retake', 'no-browser-tool']);
-  assert.deepEqual(Object.keys(verbSpec.refusals).sort(), ['capture-not-html', 'capture-screen-unknown', 'capture-undeclared', 'capture-version-unknown']);
+  assert.deepEqual(Object.keys(verbSpec.refusals).sort(), ['capture-browser-tool-found', 'capture-not-html', 'capture-screen-unknown', 'capture-undeclared', 'capture-version-unknown']);
   assert.deepEqual(verbSpec.other_refusals, ['index-malformed', 'folder-unwritable']);
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-capture-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
   fs.mkdirSync(task, { recursive: true });
-  const call = args => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, {}, root);
+  // PATH replaced whole by an empty folder, so the switch below is taken whatever the developer's machine holds.
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-no-browser-'));
+  t.after(() => fs.rmSync(empty, { recursive: true, force: true }));
+  const noTool = Object.fromEntries([...Object.keys(process.env).filter(key => key.toUpperCase() === 'PATH'), 'PATH'].map(key => [key, empty]));
+  const call = (args, env = {}) => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, env, root);
   const fill = (code, values) => verbSpec.refusals[code].replace(/<([a-z]+)>/g, (whole, name) => values[name] ?? whole);
 
   const none = call(['capture', '--plan']);
@@ -650,7 +654,7 @@ test('the capture verb is published from the declarations the script runs: real 
 
   const plan = call(['capture', '--plan']);
   assert.equal(plan.code, 0, plan.stdout + plan.stderr);
-  const check = call(['capture', '--check', '--no-browser-tool']);
+  const check = call(['capture', '--check', '--no-browser-tool'], noTool);
   assert.equal(check.code, 0, check.stdout + check.stderr);
   for (const [label, printed, keys] of [['plan', JSON.parse(plan.stdout), verbSpec.plan], ['check', JSON.parse(check.stdout), verbSpec.check]]) {
     assert.deepEqual(departures(printed, { type: 'object', keys }, label), [], label);
@@ -675,7 +679,11 @@ test('the shell verb and the viewer\'s two paths are published as additions: a r
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
   fs.mkdirSync(task, { recursive: true });
-  const call = args => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, {}, root);
+  // PATH replaced whole by an empty folder, so the switch below is taken whatever the developer's machine holds.
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-no-browser-'));
+  t.after(() => fs.rmSync(empty, { recursive: true, force: true }));
+  const noTool = Object.fromEntries([...Object.keys(process.env).filter(key => key.toUpperCase() === 'PATH'), 'PATH'].map(key => [key, empty]));
+  const call = (args, env = {}) => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, env, root);
 
   const unknown = call(['shell']);
   assert.equal(unknown.code, 1);

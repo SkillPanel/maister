@@ -90,7 +90,11 @@ A turn's pictures step (`turn.mjs capture`, planned and checked, run after publi
 screens' pictures into `versions/vNNN/captures/`: a desktop drawing at 1280 wide and a phone
 drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB. A screen the
 step could not picture is reported with one of six reasons: `missing`, `not-png`, `wrong-width`,
-`too-tall`, `too-large` or `no-browser-tool`. The pictures are not part of the turn's result, and
+`too-tall`, `too-large` or `no-browser-tool`. The last is the session's word, passed to the check
+as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
+a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and
+removes nothing, and the same check without the switch gives a picture still not there as
+`missing`. The pictures are not part of the turn's result, and
 the manifest declares them without saying whether a file is there. No step of another workflow is
 rewired by this table.
 
