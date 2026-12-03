@@ -505,8 +505,19 @@ Write `analysis/feature-spec.md` at design level, per screen or step: what it
 shows; its states and their words; who may act; each data rule in one line; the
 stories it serves, by id; and what it keeps or changes of what exists.
 
+It is written in a fixed form, because the engine draws its page from the markdown:
+the `TL;DR`, `Key Decisions` and `Open Questions / Risks` headings as in any document;
+a second-level `Goal` with a paragraph; the user stories under a second-level `User
+stories`, each as a third-level `user-story-<id> (confirmed)` or `user-story-<id>
+(drafted, not confirmed)` with a list holding an item labelled **Action** in bold; one
+numbered second-level section per screen or step, as `1. <title>`, opening with a
+paragraph labelled **Serves** in bold that lists story ids separated by commas, or
+`all`; and a second-level `Out of scope` holding a list.
+
 The user stories from `analysis/problem-statement.md` open it, each by its id and
 whole. A story the direction changes is restated as changed, and is an `open` risk.
+
+Once it is written, run `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/feature-spec.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
 
 Entities with fields and types, endpoints and their shapes, migrations and component
 names are always out of its scope: the development workflow's specification creator

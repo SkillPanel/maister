@@ -391,7 +391,9 @@ export function riskOf(item) {
 /**
  * One fix a node applied without asking as `{finding, change}` — what was
  * wrong and what changed — or null when it names neither. A string is the
- * change alone, as a fix loop's own log wrote it.
+ * change alone, as a fix loop's own log wrote it. A fix that changed a
+ * requirement of the specification names it in `requirement`, an id or a
+ * list of ids, returned as a list and left out when the item names none.
  */
 export function fixOf(item) {
   if (typeof item === 'string') {
@@ -402,7 +404,10 @@ export function fixOf(item) {
   const finding = oneLine(item.finding);
   const change = oneLine(item.change);
   if (finding === '' && change === '') return null;
-  return { finding: finding === '' ? null : finding, change: change === '' ? null : change };
+  const ids = (Array.isArray(item.requirement) ? item.requirement : [item.requirement])
+    .map(id => (typeof id === 'string' || typeof id === 'number' ? String(id).trim() : ''))
+    .filter(id => id !== '');
+  return { finding: finding === '' ? null : finding, change: change === '' ? null : change, ...(ids.length ? { requirement: ids } : {}) };
 }
 
 /**

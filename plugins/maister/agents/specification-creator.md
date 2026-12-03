@@ -131,15 +131,19 @@ Create `implementation/spec.md` using this template:
 [1-2 sentences — core objective]
 
 ## User Stories
-[When requirements.md has User stories: every one, by its id and whole — actor, entry point, action, resulting state change (stored and audited), what is visible afterwards — each marked as requirements.md settled it (confirmed by the person, or drafted, not confirmed), never shortened or reworded]
-[Otherwise: As a [user], I want to [action] so that [benefit]]
+[When requirements.md has User stories: every one, whole, as `### user-story-<id> (<mark>)` — the id as requirements.md gives it, lowercase letters, digits and hyphens; the mark as requirements.md settled it (confirmed by the person, or drafted, not confirmed), written `confirmed` or `drafted, not confirmed` — under it one list of the story's parts, each item labelled in bold: **Actor**, **Entry point**, **Action**, **State change** (stored and audited), **Visible afterwards**. Never shortened or reworded]
+[Otherwise: omit the section entirely and put "As a [user], I want to [action] so that [benefit]" in the Goal]
 
 ## Assumptions
 [Each assumption requirements.md states, marked as it settled it (confirmed by the person, or a stated assumption rather than settled fact)]
 [Omit section entirely when none]
 
 ## Core Requirements
-[User-facing capabilities to implement — numbered list, each naming the story it serves by id where one does]
+| Id | Requirement | Serves | Settled in |
+|---|---|---|---|
+| [number, or the requirements.md number] | [one sentence: the user-facing capability] | [`all`, or story ids separated by commas, with or without `user-story-`] | [headings of this document separated by semicolons, usually under Technical Approach; empty when none] |
+
+[The table is the first block under the heading, one row per requirement, and the only table there. A requirement that needs more than a sentence also has a third-level heading `### Requirement <id>` after the table holding the rest. No priority column or word anywhere]
 
 ## Visual Design
 [If `analysis/design-context/INDEX.md` exists: reference each screen/component from INDEX.md by stable ID, list mockup paths, summarize key UI elements per screen, note fidelity level, layout guidelines. State: "Mockups in `analysis/design-context/` are binding inputs — implementation-planner will attach `Visual References` to UI task groups."]
@@ -154,7 +158,7 @@ Create `implementation/spec.md` using this template:
 [What can't reuse existing code and WHY]
 
 ## Technical Approach
-[Integration strategy, data flow, architecture notes]
+[Integration strategy, data flow, architecture notes — one third-level heading per part, so that each part shows as a row naming the requirements whose Settled in cell names it]
 
 ## Implementation Guidance
 
@@ -166,7 +170,7 @@ Create `implementation/spec.md` using this template:
 [Reference applicable standards from .maister/docs/standards/]
 
 ## Out of Scope
-[Features not being built, future enhancements]
+[A list: features not being built, future enhancements]
 
 ## Success Criteria
 [Measurable outcomes, performance metrics]
@@ -179,6 +183,11 @@ Create `implementation/spec.md` using this template:
 - Always mention 2-8 tests per step group in Implementation Guidance
 - Reference specific file paths for reusable components
 - TL;DR is hard-capped at 5 lines; it states conclusions, not process
+- The headings above, their spelling and the file name stay as written: the engine draws the specification's page from them, and no HTML is written by hand
+
+### Phase 3.5: Shape check
+
+Once `spec.md` is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task_path>/implementation/spec.md`. It prints one `shape-departure:` line for each place the document departs from the fixed shape above, whether or not the run draws the page, and never changes the document. Correct what the lines name, once, then run it again. A line that remains goes into `warnings`. A `no-page:` line is not a failure: the run draws no page for the document.
 
 ### Phase 4: Coverage
 
@@ -199,7 +208,9 @@ specification instead of writing a new one. Each fix names its finding and the c
   with the reason.
 - Return, per fix, whether it was applied and whether it changed a requirement (added, removed
   or reworded what the change must do, as opposed to a test case, a limit or wording that
-  states an existing requirement more precisely).
+  states an existing requirement more precisely), and the ids of the requirements it changed,
+  spelled as the table's Id cell spells them.
+- Keep the fixed shape, and run the shape check again once the amendments are written.
 
 ---
 
@@ -264,6 +275,7 @@ fixes:
   - finding: 1                    # the audit's number for the finding
     applied: true | false
     changed_requirement: true | false
+    requirements: ["<id>", ...]   # the Id cells of the requirements it changed; empty when none
     note: "[what changed, or why it was not applied]"
 ```
 

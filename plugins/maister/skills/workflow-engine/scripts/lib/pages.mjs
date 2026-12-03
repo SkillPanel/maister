@@ -27,10 +27,15 @@ import { titleOf } from './display.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { drawPage } from './page.mjs';
+import { specificationTemplate } from './page-specification.mjs';
+import { fixOf, riskOf } from './items.mjs';
 import { shapeOf } from './page-shape.mjs';
 import { EXPLAINER_SUFFIX } from './companions.mjs';
 
 const STATE_FILE = 'orchestrator-state.yml';
+
+/** The step that audits the specification: its completion and its fixes' `requirement` mark the page. */
+const AUDIT_NODE = 'spec-audit';
 
 /** A document's kind by its file name: a template's document, or any other. */
 export function kindOf(file) {
@@ -40,6 +45,13 @@ export function kindOf(file) {
   if (base === 'design-decisions.md') return 'design-decisions';
   if (base === 'implementation-plan.md') return 'implementation-plan';
   return 'document';
+}
+
+/** The page's text: a template's document by its template, any other by the common page. */
+export function pageText({ file, markdown, run }) {
+  const kind = kindOf(file);
+  const template = kind === 'spec' || kind === 'feature-spec' ? specificationTemplate(kind) : null;
+  return drawPage({ file, markdown, run, template });
 }
 
 function toPosix(value) {
@@ -102,10 +114,22 @@ function runFacts(doc, runDir, owed) {
   const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
   const { titles } = displayOfRun(doc, runDir);
   const task = isPlainObject(doc.task) ? doc.task : {};
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const audit = nodes[AUDIT_NODE];
+  const requirements = [];
+  if (isPlainObject(summaries[AUDIT_NODE]) && Array.isArray(summaries[AUDIT_NODE].fixes_applied)) {
+    for (const item of summaries[AUDIT_NODE].fixes_applied) {
+      const fix = fixOf(item);
+      if (fix && fix.requirement) requirements.push(...fix.requirement);
+    }
+  }
   return entry => {
     const node = isPlainObject(nodes[entry.node]) ? nodes[entry.node] : {};
     const page = fromRun(runDir, entry.html);
+    const written = isPlainObject(summaries[entry.node]) && Array.isArray(summaries[entry.node].risks) ? summaries[entry.node].risks : [];
     return {
+      audit: { completed: isPlainObject(audit) && audit.status === 'completed', requirements },
+      openRisks: written.map(riskOf).filter(risk => risk !== null && (risk.tag === 'open' || risk.tag === 'stop')).length,
       title: typeof task.title === 'string' ? task.title : '',
       phase: { title: titleOf(titles, entry.node), completed: node.status === 'completed' && typeof node.completed === 'string' ? node.completed : null },
       document: fromRun(runDir, entry.md),
@@ -129,7 +153,7 @@ function drawOne({ md, html, document, page, run }) {
   let text;
   try {
     result.departures = shapeOf(kindOf(md), readMarkdown(markdown));
-    text = drawPage({ file: md, markdown, run });
+    text = pageText({ file: md, markdown, run });
   } catch (err) {
     result.reason = `the page could not be drawn: ${err.message}`;
     return result;
@@ -289,7 +313,7 @@ function drawDocument({ state, file, markdown, doc, runDir }) {
   if (doc === null) {
     const page = file.replace(/\.md$/i, '.html');
     const target = resolved.replace(/\.md$/i, '.html');
-    const text = drawPage({ file, markdown, run: null });
+    const text = pageText({ file, markdown, run: null });
     let current = null;
     try {
       current = fs.readFileSync(target, 'utf8');

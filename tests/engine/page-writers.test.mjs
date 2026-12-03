@@ -31,7 +31,7 @@ const WRITES_A_PAGE = [
 /** The agents and guides whose page-writing steps this change took away, and whether each now runs `draw-pages`. */
 const WRITERS = [
   ['agents/html-companion-writer.md', true],
-  ['agents/specification-creator.md', false],
+  ['agents/specification-creator.md', true],
   ['agents/implementation-planner.md', false],
   ['agents/solution-brainstormer.md', false],
   ['agents/solution-designer.md', false],
@@ -90,6 +90,31 @@ test('the page writer agent stays listed and draws its one page with draw-pages,
   assert.ok(text.includes('`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<md_path>`'));
   assert.match(text, /no-page:/);
   assert.doesNotMatch(text, /html-report-style/, 'it reads no style guide');
+});
+
+test('the specification\'s two writers write the fixed shape, run draw-pages on their document, correct once and carry what remains as a warning', () => {
+  const creator = read('agents/specification-creator.md');
+  assert.ok(creator.includes('`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task_path>/implementation/spec.md`'));
+  assert.match(creator, /### user-story-<id> \(<mark>\)/);
+  assert.match(creator, /\*\*Action\*\*/);
+  assert.match(creator, /\| Id \| Requirement \| Serves \| Settled in \|/);
+  assert.match(creator, /Correct what the lines name, once, then run it again\. A line that remains goes into `warnings`/);
+  assert.doesNotMatch(creator, /priority \|/i, 'no priority column');
+  assert.match(creator, /A list: features not being built/);
+  const guide = read('skills/workflow-engine/workflows/product-design.md');
+  const section = guide.slice(guide.indexOf('## `specification`'), guide.indexOf('## `screens`'));
+  assert.match(section, /draw-pages --file=<task path>\/analysis\/feature-spec\.md/);
+  assert.match(section, /numbered\s+second-level section per screen or step, as `1\. <title>`/);
+  assert.match(section, /labelled \*\*Serves\*\* in bold/);
+  assert.match(section, /Correct what the lines name, once, and run it again; a line that remains is a warning/);
+});
+
+test('the audit step and the summary reference say to write the fix\'s requirement', () => {
+  const development = read('skills/workflow-engine/workflows/development.md');
+  const audit = development.slice(development.indexOf('## `spec-audit`'), development.indexOf('\n## `', development.indexOf('## `spec-audit`') + 1));
+  assert.match(audit, /names it in\s+`requirement`/);
+  assert.match(read('skills/workflow-engine/references/node-summaries.md'), /carries `requirement`/);
+  assert.match(read('skills/workflow-engine/references/node-summaries.md'), /\{finding, change, requirement\?\}/);
 });
 
 test('the browser checks write each screenshot as a markdown picture, a mockup and implementation pair as a two-column table', () => {

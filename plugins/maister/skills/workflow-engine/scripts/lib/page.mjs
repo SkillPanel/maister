@@ -92,8 +92,16 @@ export function utcText(stamp) {
   return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}, ${two(at.getUTCHours())}:${two(at.getUTCMinutes())} UTC`;
 }
 
-/** The page's text. */
-export function drawPage({ file, markdown, run = null }) {
+/**
+ * The page's text. A `template` (see `page-specification.mjs`) keeps the
+ * title, the line, the summary card and the foot, replaces the tiles and puts
+ * its views where the sections would be: `template.clause(run)` is the words
+ * its line gains, and `template.compose(context)` returns `{head, tiles,
+ * views, consumed, rows}` — parts before the summary card, the tiles in place
+ * of the common ones, the views after them, the sections it drew itself and
+ * the contents' rows in page order. Every other section follows as written.
+ */
+export function drawPage({ file, markdown, run = null, template = null }) {
   const { css, js } = familyAssets();
   const blocks = readMarkdown(markdown);
   const base = path.basename(String(file));
@@ -107,22 +115,29 @@ export function drawPage({ file, markdown, run = null }) {
   const summary = SUMMARY_HEADINGS.map(heading => sections.find(section => sameHeading(section.heading.text, heading))).filter(Boolean);
   const others = sections.filter(section => !summary.includes(section));
 
+  const rowOf = section => ({ heading: section.heading, subs: headingsOf(section.blocks).filter(heading => heading.level === 3) });
+  const summaryRow = summary.length ? { heading: summary[0].heading, subs: [] } : null;
+  const composed = template ? template.compose({ blocks, sections, preamble, summary, others, options, run, file: base, rowOf, summaryRow }) : null;
+  const shown = composed ? others.filter(section => !composed.consumed.has(section)) : others;
   const rows = [];
-  if (summary.length) rows.push({ heading: summary[0].heading, subs: [] });
-  for (const section of others) rows.push({ heading: section.heading, subs: headingsOf(section.blocks).filter(heading => heading.level === 3) });
+  if (composed) rows.push(...composed.rows);
+  else if (summaryRow) rows.push(summaryRow);
+  for (const section of shown) rows.push(rowOf(section));
 
   const title = titleBlock
     ? `<h1 class="t-title" id="${escapeHtml(titleBlock.id)}">${inlineHtml(titleBlock.text, options)}</h1>`
     : `<h1 class="t-title">${escapeHtml(base)}</h1>`;
-  const header = [`<header>`, `<div class="over">${escapeHtml(name)}</div>`, title, writtenLine(run), `</header>`].filter(Boolean).join('\n');
+  const header = [`<header>`, `<div class="over">${escapeHtml(name)}</div>`, title, writtenLine(run, template ? template.clause(run) : ''), `</header>`].filter(Boolean).join('\n');
 
   const parts = [header];
   if (rows.length) parts.push(contentsFold(rows));
+  if (composed) parts.push(...composed.head);
   if (summary.length) parts.push(summaryCard(summary, options));
-  const tiles = tilesOf({ sections: others.length, decisions: itemsUnder(summary, 'Key Decisions'), risks: itemsUnder(summary, 'Open Questions / Risks') });
+  const tiles = composed ? composed.tiles : tilesOf({ sections: others.length, decisions: itemsUnder(summary, 'Key Decisions'), risks: itemsUnder(summary, 'Open Questions / Risks') });
   if (tiles) parts.push(tiles);
+  if (composed) parts.push(...composed.views);
   if (preamble.length) parts.push(blocksHtml(preamble, options));
-  for (const section of others) parts.push(blocksHtml([section.heading, ...section.blocks], options));
+  for (const section of shown) parts.push(blocksHtml([section.heading, ...section.blocks], options));
 
   const foot = `<footer class="fs-foot t-meta">Source: <span class="fam-link" data-kind="source" data-href="${escapeHtml(base)}"><code>${escapeHtml(base)}</code></span></footer>`;
   const main = `<main class="doc-main">\n<div class="pad doc-flow">\n${parts.join('\n')}\n</div>\n${foot}\n</main>`;
@@ -157,16 +172,16 @@ function bodyFacts(name, run) {
   return facts.map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join('');
 }
 
-/** "Written by the phase <title> · <time>", the time only once the phase completed; absent with no run. */
-function writtenLine(run) {
+/** "Written by the phase <title> · <time>", the time only once the phase completed; absent with no run. A template's `clause` ends it. */
+function writtenLine(run, clause = '') {
   if (!run || !run.phase || !run.phase.title) return null;
   const when = utcText(run.phase.completed);
   const time = when === null ? '' : ` · <time datetime="${escapeHtml(String(run.phase.completed))}">${escapeHtml(when)}</time>`;
-  return `<div class="t-meta">Written by the phase ${escapeHtml(run.phase.title)}${time}</div>`;
+  return `<div class="t-meta">Written by the phase ${escapeHtml(run.phase.title)}${time}${clause === '' ? '' : ` · ${escapeHtml(clause)}`}</div>`;
 }
 
 /** The blocks before the first section, and each section: a first- or second-level heading and what follows it. */
-function sectionsOf(blocks) {
+export function sectionsOf(blocks) {
   const preamble = [];
   const sections = [];
   for (const block of blocks) {
@@ -177,12 +192,12 @@ function sectionsOf(blocks) {
   return { preamble, sections };
 }
 
-function sameHeading(text, heading) {
+export function sameHeading(text, heading) {
   return plainText(text).trim().toLowerCase() === heading.toLowerCase();
 }
 
 /** Inline markdown as plain text: marks and link addresses taken out. */
-function plainText(text) {
+export function plainText(text) {
   return String(text)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\\([!-/:-@[-`{-~])/g, '$1')
@@ -211,12 +226,18 @@ function tilesOf({ sections, decisions, risks }) {
   return `<div class="doc-tiles">${tiles.map(([count, label]) => `<span><b>${count}</b>${label}</span>`).join('')}</div>`;
 }
 
+/** The count a contents row ends with: its own when a template gives one, else its third-level headings. */
+function countOf(subs, count) {
+  const n = count ?? subs.length;
+  return n ? `<span class="end">${n}</span>` : '';
+}
+
 const TOC_TEXT = { link: () => ({ kind: 'none' }), picture: () => false };
 
 /** The contents beside the text: one row per section, its third-level headings under it. */
 function contentsSide(rows) {
-  const lines = rows.flatMap(({ heading, subs }) => [
-    `<a class="row" href="#${escapeHtml(heading.id)}" data-section="${escapeHtml(heading.id)}"><span class="doc-w">${inlineHtml(heading.text, TOC_TEXT)}</span>${subs.length ? `<span class="end">${subs.length}</span>` : ''}</a>`,
+  const lines = rows.flatMap(({ heading, subs, count }) => [
+    `<a class="row" href="#${escapeHtml(heading.id)}" data-section="${escapeHtml(heading.id)}"><span class="doc-w">${inlineHtml(heading.text, TOC_TEXT)}</span>${countOf(subs, count)}</a>`,
     ...subs.map(sub => `<a class="row fs-sub" href="#${escapeHtml(sub.id)}" data-under="${escapeHtml(heading.id)}"><span class="doc-w">${inlineHtml(sub.text, TOC_TEXT)}</span></a>`),
   ]);
   return `<nav class="side fs-toc" aria-label="Contents">\n<div class="over">Contents</div>\n${lines.join('\n')}\n</nav>`;
@@ -224,8 +245,8 @@ function contentsSide(rows) {
 
 /** The contents as a closed fold above the text, shown under 900 px. */
 function contentsFold(rows) {
-  const lines = rows.flatMap(({ heading, subs }) => [
-    `<a class="row" href="#${escapeHtml(heading.id)}"><span class="doc-w">${inlineHtml(heading.text, TOC_TEXT)}</span>${subs.length ? `<span class="end">${subs.length}</span>` : ''}</a>`,
+  const lines = rows.flatMap(({ heading, subs, count }) => [
+    `<a class="row" href="#${escapeHtml(heading.id)}"><span class="doc-w">${inlineHtml(heading.text, TOC_TEXT)}</span>${countOf(subs, count)}</a>`,
     ...subs.map(sub => `<a class="row fs-sub" href="#${escapeHtml(sub.id)}"><span class="doc-w">${inlineHtml(sub.text, TOC_TEXT)}</span></a>`),
   ]);
   const count = rows.length === 1 ? '1 heading' : `${rows.length} headings`;

@@ -301,6 +301,7 @@ test('the page files carry no task context, time prediction, paid-edition name o
     'skills/workflow-engine/scripts/lib/markdown.mjs',
     'skills/workflow-engine/scripts/lib/page.mjs',
     'skills/workflow-engine/scripts/lib/page-shape.mjs',
+    'skills/workflow-engine/scripts/lib/page-specification.mjs',
     'skills/workflow-engine/scripts/lib/pages.mjs',
     'skills/orchestrator-framework/assets/family.css',
     'skills/orchestrator-framework/assets/family.js',

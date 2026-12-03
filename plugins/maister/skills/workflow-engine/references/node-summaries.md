@@ -16,7 +16,7 @@ node_summaries:
     headline: null       # one sentence (≤ 220 chars) for the stretch a gate closes; on the node the gate needs; a gate shows it as Done
     summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
     decisions: []        # [{decision, by, rationale?, question_id?}] — by: run | audit | default | operator; a by: run item always carries its rationale
-    fixes_applied: []    # [{finding, change}] — what the phase fixed without asking
+    fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
     risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
@@ -53,6 +53,10 @@ step that asks. Three things are never one:
 spec-audit fix, a trim to a guide — goes in `fixes_applied`, each as `{finding, change}`: what
 was wrong and what changed, a few words each. It never also goes in `decisions`: the run settled
 nothing by it, and the gate lists it under "Fixed by the run", apart from what was decided.
+A spec-audit fix that changed a requirement of the specification also carries `requirement`: its
+id, or a list of ids, each spelled as the requirements table's Id cell spells it. The specification's
+page marks those requirements "changed by the audit" once the audit's step has completed; a fix that
+changed none leaves the key out.
 
 ## What a risk is
 

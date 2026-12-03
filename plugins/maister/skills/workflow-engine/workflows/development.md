@@ -492,6 +492,10 @@ spec left open that the audit resolved against the codebase, `by: audit`; a
 check that merely confirmed the spec goes in the summary. In `risks`, the
 findings still open as that fix pass's step 6 hands them, their `change` what a revise of
 the specification would do. The entry carries the verdict as `verdict`.
+A fix in `fixes_applied` that changed a requirement of the specification names it in
+`requirement`: the id, or a list of ids, as the requirements table's Id cell spells it. The
+specification creator's amend result gives them per fix (`requirements`); a fix that changed
+none leaves the key out.
 
 **Budget.** None: an audit that returns is an audit, whatever its verdict; a
 fix pass that fails leaves its findings open for the specification approval.

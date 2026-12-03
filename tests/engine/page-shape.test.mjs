@@ -8,30 +8,97 @@ import { SHAPE_KINDS, shapeOf } from '../../plugins/maister/skills/workflow-engi
 import { readMarkdown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/markdown.mjs';
 
 // The shape check reports how a document departs from its kind's fixed shape.
-// It is pure and never changes a document; no kind has a rule yet, so every
-// document departs from nothing.
+// It is pure and never changes a document. Only the specification and the
+// feature specification have rules so far; every other kind departs from
+// nothing.
 
-const DOCUMENTS = ['pages/subset.md', 'pages/run/analysis/product-brief.md'].map(rel => fs.readFileSync(path.join(FIXTURES, rel), 'utf8'));
+const SPECS = path.join(FIXTURES, 'pages/specification');
+const read = name => fs.readFileSync(path.join(SPECS, name), 'utf8');
+const check = (kind, name) => shapeOf(kind, readMarkdown(read(name)));
+const lineOf = (document, { heading, expected }) => `shape-departure: ${document} § ${heading} — expected ${expected}`;
 
-test('with no rule yet, every kind of document departs from nothing, and the blocks it reads are left as they were', () => {
-  for (const kind of SHAPE_KINDS) {
-    for (const text of DOCUMENTS) {
-      const blocks = readMarkdown(text);
+const GOAL = 'a second-level heading named "Goal" with a paragraph under it';
+const STORY = 'a heading of the form "user-story-<id> (confirmed)" or "user-story-<id> (drafted, not confirmed)"';
+const TABLE = 'one table with the columns Id, Requirement, Serves, Settled in';
+
+test('a kind with no rule departs from nothing, and the blocks the check reads are left as they were', () => {
+  for (const kind of ['design-decisions', 'implementation-plan', 'document']) {
+    for (const name of ['spec-departing.md', 'feature-spec-departing.md']) {
+      const blocks = readMarkdown(read(name));
       const before = JSON.stringify(blocks);
       assert.deepEqual(shapeOf(kind, blocks), [], kind);
       assert.equal(JSON.stringify(blocks), before, `${kind}: the blocks are unchanged`);
     }
   }
+  assert.ok(SHAPE_KINDS.includes('spec') && SHAPE_KINDS.includes('feature-spec'));
 });
 
-test('a document checked and drawn by draw-pages is byte for byte as it was, and prints no departure', t => {
-  const root = scratchTree(t, { '.maister/.keep': '', 'docs/spec.md': DOCUMENTS[1], 'docs/implementation-plan.md': DOCUMENTS[0] });
-  for (const name of ['spec.md', 'implementation-plan.md']) {
-    const file = path.join(root, 'docs', name);
-    const bytes = fs.readFileSync(file);
-    const result = verb(['draw-pages', `--file=${file}`]);
-    assert.equal(result.code, 0, result.stderr);
-    assert.doesNotMatch(result.stdout, /^shape-departure: /m, name);
-    assert.deepEqual(fs.readFileSync(file), bytes, `${name} is unchanged`);
-  }
+test('a specification in the fixed shape departs from nothing, and so does a feature specification', () => {
+  assert.deepEqual(check('spec', 'spec.md'), []);
+  assert.deepEqual(check('feature-spec', 'feature-spec.md'), []);
+  const before = JSON.stringify(readMarkdown(read('spec.md')));
+  const blocks = readMarkdown(read('spec.md'));
+  shapeOf('spec', blocks);
+  assert.equal(JSON.stringify(blocks), before);
+});
+
+test('each rule of the specification prints its heading and the words after "expected", exactly', () => {
+  assert.deepEqual(check('spec', 'spec-departing.md'), [
+    { heading: 'Goal', expected: GOAL },
+    { heading: 'The first story', expected: STORY },
+    { heading: 'The first story', expected: 'a list item labelled "Action"' },
+    { heading: 'user-story-second (maybe)', expected: STORY },
+    { heading: 'Core Requirements', expected: TABLE },
+    { heading: 'Out of Scope', expected: 'a list' },
+  ]);
+  assert.deepEqual(check('spec', 'spec-bad-cells.md'), [
+    { heading: 'Core Requirements', expected: 'row 1 to serve story ids of this document or "all"' },
+    { heading: 'Core Requirements', expected: 'row 1 to name headings of this document under "Settled in"' },
+    { heading: 'Core Requirements', expected: 'row 2 to name headings of this document under "Settled in"' },
+  ]);
+  const missing = shapeOf('spec', readMarkdown('# Title\n\nNo sections at all.\n'));
+  assert.deepEqual(missing, [
+    { heading: 'Goal', expected: GOAL },
+    { heading: 'Core Requirements', expected: TABLE },
+    { heading: 'Out of Scope', expected: 'a list' },
+  ]);
+});
+
+test('a specification with no "User Stories" heading departs from nothing for its stories or its Serves cells', () => {
+  assert.deepEqual(check('spec', 'spec-no-stories.md'), []);
+});
+
+test('each rule of the feature specification prints its heading and the words after "expected", exactly', () => {
+  assert.deepEqual(check('feature-spec', 'feature-spec-departing.md'), [
+    { heading: '1. A screen with no label', expected: 'the section to open with a line labelled "Serves" listing story ids' },
+    { heading: '2. A screen with a bad label', expected: 'the section to open with a line labelled "Serves" listing story ids' },
+    { heading: 'Out of scope', expected: 'a list' },
+  ]);
+  const none = shapeOf('feature-spec', readMarkdown('# T\n\n## Goal\n\nA paragraph.\n\n## Out of scope\n\n- One.\n'));
+  assert.deepEqual(none, [{ heading: 'Screens and steps', expected: 'one numbered second-level heading per screen or step, as "1. <title>"' }]);
+});
+
+test('heading names are matched without regard to case, and ids may carry letters and dotted parts', () => {
+  const text = '# T\n\n## GOAL\n\nA paragraph.\n\n## user STORIES\n\n### user-story-a-b-1 (Confirmed by you)\n\n- **action**: x\n\n## core requirements\n\n| ID | requirement | SERVES | settled IN |\n|---|---|---|---|\n| AB10.2.1 | Text. | all | goal |\n\n## OUT OF SCOPE\n\n- Nothing.\n';
+  assert.deepEqual(shapeOf('spec', readMarkdown(text)), []);
+});
+
+test('draw-pages prints one shape-departure line per departure, the document is not changed, and a conforming one prints none', t => {
+  const root = scratchTree(t, { '.maister/.keep': '', 'docs/spec.md': read('spec-departing.md'), 'docs/ok/spec.md': read('spec.md'), 'docs/feature-spec.md': read('feature-spec-departing.md') });
+  const file = path.join(root, 'docs/spec.md');
+  const bytes = fs.readFileSync(file);
+  const result = verb(['draw-pages', `--file=${file}`]);
+  assert.equal(result.code, 0, result.stderr);
+  const printed = result.stdout.split('\n').filter(line => line.startsWith('shape-departure: '));
+  assert.deepEqual(printed, check('spec', 'spec-departing.md').map(departure => lineOf(file, departure)));
+  assert.deepEqual(fs.readFileSync(file), bytes, 'the document is unchanged');
+
+  const feature = path.join(root, 'docs/feature-spec.md');
+  const fed = verb(['draw-pages', `--file=${feature}`]);
+  assert.equal(fed.code, 0, fed.stderr);
+  assert.equal(fed.stdout.split('\n').filter(line => line.startsWith('shape-departure: ')).length, 3);
+
+  const ok = verb(['draw-pages', `--file=${path.join(root, 'docs/ok/spec.md')}`]);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.doesNotMatch(ok.stdout, /^shape-departure: /m);
 });

@@ -240,6 +240,26 @@
 .fam .bf-h3 { margin-top:16px; }
 .fam .bf-diagram { white-space:pre; }
 
+/* The specification's page: only what the family does not hold. */
+.fam .sp-pair { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
+.fam .sp-pair.sp-one { grid-template-columns:minmax(0,1fr); }
+.fam .sp-covers a.lrow { color:var(--text); }
+.fam .sp-link { color:var(--accent); font-weight:600; margin-right:4px; }
+.fam .sp-act { display:block; margin-top:2px; }
+.fam .sp-shead { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
+.fam .sp-card > * + * { margin-top:8px; }
+.fam .sp-stories > * + * { margin-top:10px; }
+.fam .sp-served { display:flex; flex-wrap:wrap; gap:2px 8px; padding-top:8px; border-top:1px solid var(--border); }
+.fam .sp-folds > * + * { margin-top:4px; }
+.fam .sp-fold > summary { list-style:none; cursor:pointer; }
+.fam .sp-fold > summary::-webkit-details-marker { display:none; }
+.fam .sp-fold > summary a { color:var(--accent); margin-left:4px; }
+.fam .sp-goal p { margin:0; }
+.fam .sp-reqrows .go { min-width:10px; }
+.fam .lrow > details.fs-under > summary { list-style:none; cursor:pointer; }
+.fam .lrow > details.fs-under > summary::-webkit-details-marker { display:none; }
+.fam .lrow > details.fs-under[open] > summary { margin-bottom:8px; }
+
 /* A drawn page: the page itself, its headings, the contents and the parts of a converted document. */
 body.fam { margin:0; min-height:100vh; }
 .fam h1, .fam h2, .fam h3, .fam h4, .fam h5, .fam h6 { margin:0; }
@@ -269,6 +289,7 @@ body.fam { margin:0; min-height:100vh; }
   .fam .row { min-height:44px; }
   .fam .cols2 { grid-template-columns:minmax(0,1fr); }
   .fam .grid2 { grid-template-columns:minmax(0,1fr); }
+  .fam .sp-pair { grid-template-columns:minmax(0,1fr); }
   .fam .lrow > .labels { grid-column:1 / -1; }
   .fam .db-band { margin:12px 12px 0; }
   .fam .db-cols { padding:12px; }
