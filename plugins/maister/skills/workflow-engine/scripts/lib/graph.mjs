@@ -61,6 +61,7 @@ import { fileURLToPath } from 'node:url';
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { isArtifactKey, isMarkdown } from './companions.mjs';
 import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isTitle } from './display.mjs';
+import { HOSTS } from './interface-shapes.mjs';
 
 /**
  * The picker option that asks for the whole brief, beside a gate's own options.
@@ -130,7 +131,7 @@ export const TARGET_NAME = /^[a-z][a-z0-9-]*$/;
 export const TARGET_REF = /^(?:[a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*$/;
 
 /** The hosts a definition may name: in a per-host `delegates` set here, in a tier or a ceiling in `subagents.mjs`. */
-export const HOSTS = ['claude', 'copilot'];
+export { HOSTS };
 
 /**
  * The agent types each host provides itself, spelt as the Task tool takes

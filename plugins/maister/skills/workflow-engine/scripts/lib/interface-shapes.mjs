@@ -400,6 +400,14 @@ export const WORKFLOW_DECLARATIONS = {
  */
 export const HANDED_IN_VARIABLE = 'MAISTER_SUBAGENTS';
 
+/**
+ * The hosts the engine knows, the variable a session declares its host in, the
+ * variable a starter hands the asking session's id in, and the variable each
+ * host names its own session in. Their one source is `lib/host.mjs`, beside
+ * the line the build stamps, which code outside the engine reads too.
+ */
+export { HOSTS, MAISTER_HOST, MAISTER_SESSION_ID, OWN_SESSION_VARIABLES } from '../../../../lib/host.mjs';
+
 /** Where the state records a handed-in ladder, written by the freeze alone. */
 export const HANDED_IN_STATE_KEY = 'orchestrator.options.subagents.handed_in';
 

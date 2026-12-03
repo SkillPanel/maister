@@ -193,6 +193,22 @@ function isolated(env) {
   // A suite run from a session that was handed a ladder would freeze it into
   // every scratch run; a test that wants one names its own.
   delete childEnv.MAISTER_SUBAGENTS;
+  // A suite run from a session that declares its host would freeze every
+  // scratch run for that host; a test that wants one declares its own.
+  delete childEnv.MAISTER_HOST;
+  // A suite run from a session that was handed its asking session would name it
+  // in every scratch run's gates and in-flight records; a test that wants one names its own.
+  delete childEnv.MAISTER_SESSION_ID;
+  // A suite run from inside a Codex session would otherwise name that session
+  // in every scratch run, or hide the Claude Code id a test names behind the
+  // no-id guard; a test that wants one names its own.
+  delete childEnv.CODEX_SESSION_ID;
+  // Codex names its thread in it; the engine never reads it, and a test that
+  // shows so names its own.
+  delete childEnv.CODEX_THREAD_ID;
+  // Codex names its own version in it; no scratch run should see the
+  // operator's, and a test that wants one names its own.
+  delete childEnv.CODEX_VERSION;
   return Object.assign(childEnv, env);
 }
 
