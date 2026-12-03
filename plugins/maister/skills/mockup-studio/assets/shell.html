@@ -192,9 +192,9 @@ button { font: inherit; color: inherit; }
 .pane .frame { margin: 0; }
 .pane .lone-pane { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--dim); background: var(--surface); border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; padding: 12px; text-align: center; }
 
-/* The notes panel, to the right of the stage; a sheet over the screen at phone width. */
-.panel { width: 248px; flex: none; margin: 10px; display: flex; flex-direction: column; min-height: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-raised); font-size: 12.5px; line-height: 19px; overflow: hidden; }
-.stage-wrap:has(.panel) { background: var(--stage); }
+/* The notes panel, a column to the right of the bar and the stage; a sheet over the screen at phone width. */
+#panel-slot { display: contents; }
+.panel { width: 248px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--border); font-size: 12.5px; line-height: 19px; overflow: hidden; }
 .panel-h { display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .panel-h .over { padding: 0; }
 .panel-b { padding: 12px 14px; display: grid; gap: 10px; align-content: start; overflow-y: auto; }
@@ -234,7 +234,7 @@ button { font: inherit; color: inherit; }
 
 /* At phone width: the list is a view of its own, a screen opens full width under a one-row bar. */
 @media (max-width: 899px) {
-  .app { flex-direction: column; }
+  .app { flex-direction: column; position: relative; }
   .main { display: contents; }
   .bar { order: 0; padding: 0 8px; gap: 6px; }
   .notice { order: 1; }
@@ -252,7 +252,7 @@ button { font: inherit; color: inherit; }
   .stage.tight { padding: 0; }
   .frame { border: 0; border-radius: 0; box-shadow: none; }
   .size { display: none; }
-  .panel { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: 62%; margin: 0; border-width: 1px 0 0; border-radius: 10px 10px 0 0; box-shadow: var(--shadow-deep); }
+  .panel { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: 62%; border-left: 0; border-top: 1px solid var(--border); border-radius: 10px 10px 0 0; box-shadow: var(--shadow-deep); }
   .menu .item { min-height: 44px; }
   .menu.versions { width: auto; left: 8px !important; right: 8px; }
 }
@@ -280,6 +280,7 @@ button { font: inherit; color: inherit; }
     <div class="notice" id="notice" role="status" hidden></div>
     <div class="view" id="view"></div>
   </main>
+  <div id="panel-slot"></div>
 </div>
 <div class="menu" id="menu" role="menu" hidden></div>
 <div class="dialog" id="keys-dialog" hidden>
@@ -959,13 +960,15 @@ function drawNotice() {
 
 /**
  * The view: the start view's cards, Compare's panes, or one screen framed on
- * the stage beside the notes panel. A frame already showing its address is
- * kept, so a change of fit or of the panel reloads nothing; a scene chosen
- * again, or sent back to where it starts, gets a new frame (`state.epoch`).
+ * the stage, with the notes panel beside the bar and the view. A frame
+ * already showing its address is kept, so a change of fit or of the panel
+ * reloads nothing; a scene chosen again, or sent back to where it starts,
+ * gets a new frame (`state.epoch`).
  */
 function drawView() {
   const { place, entry } = state;
   const view = byId('view');
+  drawPanel();
   if (!place.screen) {
     state.shown = '';
     view.innerHTML = drawable(entry) ? boardHtml(entry) : otherHtml(entry);
@@ -977,17 +980,16 @@ function drawView() {
   }
   const { frame } = screenInView();
   const key = 'one|' + frame.src + '|' + frame.scripts + '|' + (frame.scripts ? state.epoch : '') + '|' + frame.missing;
-  if (state.shown !== key || !byId('panel-slot')) {
+  if (state.shown !== key || !view.querySelector('.stage-wrap')) {
     state.shown = key;
     const title = (screensOf(entry).find(screen => screen.slug === frame.slug) || {}).title || frame.slug;
     const stage = frame.missing
       ? '<div class="stage empty"><p class="missing">' + "This screen's page is missing from the version folder." + '</p></div>'
       : '<div class="stage" id="stage"><div class="frame" data-width="' + frame.width + '">' + frameTag(frame, title) + '</div></div><span class="size" id="size"></span>';
-    view.innerHTML = '<div class="stage-wrap">' + stage + '<div id="panel-slot"></div></div>';
+    view.innerHTML = '<div class="stage-wrap">' + stage + '</div>';
   }
   const size = byId('size');
   if (size) size.textContent = sizeLine(frame.width, fitFor(frame.width));
-  drawPanel();
   layoutFrame();
 }
 
@@ -1008,15 +1010,14 @@ function drawCompare(view) {
   const options = state.narrow ? [narrowOptions()[Math.min(compare.at, narrowOptions().length - 1)]] : compare.offer.options.filter(option => compare.on.includes(option.key));
   const panes = options.map(option => ({ option, pane: paneOf(entry, option, compare.steps[option.key] || 0, compare.phone) }));
   const key = 'compare|' + state.narrow + '|' + panes.map(({ pane }) => pane.slug + (pane.address ? pane.address.src : '-')).join(',');
-  if (state.shown !== key || !byId('panel-slot')) {
+  if (state.shown !== key || !view.querySelector('.stage-wrap')) {
     state.shown = key;
     const second = state.narrow
       ? '<div class="bar second"><span class="crumb"><b>' + esc(options[0].title) + '</b></span><span class="sp"></span>'
         + segment('Desktop or phone', [['desktop', 'Desktop', !compare.phone], ['phone', 'Phone', compare.phone]]) + '</div>'
       : '';
-    view.innerHTML = second + '<div class="stage-wrap"><div class="stage tight" id="compare-stage">' + panes.map(paneHtml).join('') + '</div><div id="panel-slot"></div></div>';
+    view.innerHTML = second + '<div class="stage-wrap"><div class="stage tight" id="compare-stage">' + panes.map(paneHtml).join('') + '</div></div>';
   }
-  drawPanel();
   layoutFrame();
 }
 
@@ -1040,7 +1041,6 @@ function paneHtml({ option, pane }) {
 /** The notes panel, closed by default: about the screen in view, or in Compare each option's notes line. */
 function drawPanel() {
   const slot = byId('panel-slot');
-  if (!slot) return;
   if (!state.place.notes) {
     slot.innerHTML = '';
     return;
