@@ -23,7 +23,7 @@ var MAISTER_FAMILY = (function () {
   }
 
   /** The bar drawn so far, whether the first call has set the side, and whether the pages menu is open. */
-  var drawn = { bar: null, sided: false, open: false };
+  var drawn = { bar: null, sided: false, open: false, close: null, anchor: null, listening: false };
 
   function part(doc, tag, cls, text) {
     var el = doc.createElement(tag);
@@ -87,7 +87,8 @@ var MAISTER_FAMILY = (function () {
    * on its first row, and on its last when the up arrow opened it; the arrows move between the
    * rows and go round the ends, Home and End go to the first and the last row, Space follows a row
    * as Enter does, Tab closes the menu and moves on, and Escape closes it with the focus back on
-   * the control, as closing it by the control does.
+   * the control, as closing it by the control does; a click anywhere outside the control and the menu
+   * closes it and leaves the focus where the click put it.
    */
   function pagesControl(doc, lines, prefix) {
     var anchor = part(doc, 'div', 'fam-anchor');
@@ -124,6 +125,10 @@ var MAISTER_FAMILY = (function () {
     function reach(at) {
       if (rows.length) rows[(at + rows.length) % rows.length].focus();
     }
+    drawn.close = function () {
+      if (drawn.open) show(false);
+    };
+    drawn.anchor = anchor;
     show(drawn.open);
     button.addEventListener('click', function () {
       show(!drawn.open);
@@ -218,6 +223,13 @@ var MAISTER_FAMILY = (function () {
       el = part(doc, 'div', 'fam-bar');
       root.insertBefore(el, root.firstChild);
       drawn.bar = el;
+    }
+    if (!drawn.listening) {
+      drawn.listening = true;
+      // A click anywhere outside the control and its menu closes the menu; the focus stays where the click put it.
+      window.addEventListener('click', function (event) {
+        if (drawn.open && drawn.close && !(event && inside(event.target, drawn.anchor))) drawn.close();
+      });
     }
     var held = heldIn(doc, el);
     el.className = framed ? 'fam-bar fam-slim' : 'fam-bar';

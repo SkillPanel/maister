@@ -147,6 +147,13 @@ test('the "Stopped" band names a failed phase with its headline, else the checkp
   Object.assign(stopped.phases[4], { status: 'skipped', stopped: true });
   const at2 = band(context, stopped);
   assert.ok(text(at2).includes('Implementation planAnswered: Stop here'), text(at2));
+  const terminal = going();
+  terminal.task.status = 'stopped';
+  terminal.phases[2].gate = null;
+  terminal.phases[2].decisions = [{ decision: 'Approve', by: 'operator', option: 'approve' }, { decision: 'Stop here', by: 'operator', option: 'stop-here' }];
+  Object.assign(terminal.phases[3], { status: 'skipped', stopped: true });
+  Object.assign(terminal.phases[4], { status: 'skipped', stopped: true });
+  assert.ok(text(band(context, terminal)).includes('Implementation planAnswered: Stop here'), 'with no gate card the band gives the last answer recorded at the checkpoint');
   assert.ok(context.phaseRow(stopped, stopped.phases[4], NOW).includes('<span class="t-meta">Stopped</span>'), 'a phase recorded stopped reads Stopped in place of Skipped');
 });
 

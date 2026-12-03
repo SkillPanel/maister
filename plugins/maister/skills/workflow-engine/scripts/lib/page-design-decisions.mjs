@@ -49,6 +49,8 @@ const ORDINALS = ['', 'first', 'second', 'third', 'fourth', 'fifth'];
 
 const attr = value => escapeHtml(String(value));
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+/** A recorded answer without the "(Recommended)" mark an older picker put after an option's title. */
+const unmarked = value => (typeof value === 'string' ? value.replace(/\s*\(recommended\)\s*$/i, '') : value);
 const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 const noLinks = options => ({ ...options, links: false });
 
@@ -140,7 +142,7 @@ function stateOf(area, design) {
     option = area.alternatives.find(each => ids.includes(each.id)) ?? null;
     if (option === null && last !== null) {
       const words = text(last.answer) ?? text(last.decision);
-      option = area.alternatives.find(each => same(each.title, words) || same(each.id, words)) ?? null;
+      option = area.alternatives.find(each => [words, unmarked(words)].some(one => same(each.title, one) || same(each.id, one))) ?? null;
     }
     if (option === null && approach !== null) option = area.alternatives.find(each => same(each.id, approach) || same(each.title, approach)) ?? null;
   }

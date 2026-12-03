@@ -137,7 +137,7 @@ export function fakeDocument(attrs = {}, children = []) {
 
 /** A window, inside another page's frame when `framed`, the system's side dark when `dark`. */
 export function fakeWindow({ framed = false, dark = false } = {}) {
-  const window = { matchMedia: () => ({ matches: dark }), addEventListener: () => {}, location: { reload: () => {} } };
+  const window = { matchMedia: () => ({ matches: dark }), listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, location: { reload: () => {} } };
   window.self = window;
   window.top = framed ? {} : window;
   return window;

@@ -158,6 +158,15 @@ test('the option is found by chosen, by its title for a decision recorded withou
   assert.doesNotMatch(record, /Accepted with it/);
 });
 
+test('an older decision whose answer reads "<option title> (Recommended)" is matched to that option with the mark taken off', () => {
+  const older = body(draw({ decisions: [operator('storage', { answer: 'Same database (Recommended)' })] }));
+  assert.ok(older.includes('<b>Storage</b><span>Same database</span>'), 'the ledger names the option, not the person\'s words');
+  assert.ok(older.includes('<span class="pill ok">as recommended</span>'));
+  const record = /<h3 class="t-row dd-h3" id="dd-area-storage">[^]*?(?=<h3 class="t-row dd-h3" id="dd-area-access">)/.exec(older)[0];
+  assert.doesNotMatch(record, /\(Recommended\)/);
+  assert.ok(record.includes('<b>Options not taken</b> <span class="t-meta">3 ·'), 'the chosen option is not among those not taken');
+});
+
 test('an area is matched by the step\'s question id and its own id, so layout is never taken for dashboard-layout', () => {
   const clone = (id, area) => ({ ...AREAS[0], id, area });
   const areas = [clone('layout', 'Layout'), clone('dashboard-layout', 'Dashboard layout')];

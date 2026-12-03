@@ -192,9 +192,11 @@
 .fam .meter { display:flex; height:6px; border-radius:3px; overflow:hidden; background:var(--surface-2); }
 .fam .meter i { display:block; height:6px; } .fam .meter i.ok { background:var(--ok); } .fam .meter i.run { background:var(--accent); } .fam .meter i.crit { background:var(--crit); }
 
-/* inline code never breaks inside a word; only a file path may break anywhere */
-.fam code { white-space:nowrap; overflow-wrap:normal; }
-.fam code.fs-path { white-space:normal; overflow-wrap:anywhere; }
+/* inline code stays whole where it fits and breaks only where it would overflow its column or the page; a fenced block keeps its lines */
+.fam code { white-space:normal; overflow-wrap:anywhere; }
+.fam pre code { white-space:pre; overflow-wrap:normal; }
+/* a row the script hides stays hidden, whatever display the row has */
+.fam .row[hidden] { display:none; }
 /* things to click: the new-tab mark, a focus ring, a chevron on a row that opens */
 .fam .fs-nt { font-size:11px; }
 .fam :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:5px; }

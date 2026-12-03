@@ -111,6 +111,53 @@ test('the contents: one row per section ending in its count, every third-level h
   assert.match(css, /\.fam \.bf-diagram \{ white-space:pre; \}/, 'a preformatted block is never wrapped');
 });
 
+/** The declarations of every rule of `css` whose selector list names `selector` exactly, in order. */
+function declarationsOf(css, selector) {
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(match => match[1].split(',').map(each => each.trim()).includes(selector))
+    .map(match => match[2]);
+}
+
+test('inline code wraps where it would overflow and stays whole where it fits, a fenced block keeps its lines, and a contents row the script hides stays hidden', () => {
+  const css = asset('family.css');
+  const inline = declarationsOf(css, '.fam code');
+  const last = inline.at(-1);
+  assert.match(last, /overflow-wrap:\s*anywhere/, 'the last rule for inline code lets a long one break where it would overflow');
+  assert.doesNotMatch(inline.join(';'), /white-space:\s*nowrap/, 'no rule keeps inline code on one line whatever its width');
+  assert.match(declarationsOf(css, '.fam pre code').join(';'), /white-space:\s*pre\b/, 'the code inside a fenced block keeps its line breaks');
+  assert.match(declarationsOf(css, '.fam pre code').join(';'), /overflow-wrap:\s*normal/, 'and is never broken inside a line');
+  assert.match(declarationsOf(css, '.fam pre.diagram').join(';'), /overflow-x:\s*auto/, 'a fenced block scrolls inside its own box');
+  assert.match(declarationsOf(css, '.fam .row[hidden]').join(';'), /display:\s*none/, 'a row with the hidden attribute is not drawn, whatever display a row has');
+  assert.ok(css.indexOf('.fam .row[hidden]') > css.indexOf('.fam .row { display:flex'), 'the hidden rule comes after the row\'s display');
+});
+
+test('a click outside the open "Pages" menu closes it and leaves the focus where it was, a click on the control or in the menu does not, and Escape keeps working afterwards', () => {
+  const { document, window, bar } = opened();
+  deliver(document, window, DATA);
+  const anchor = bar().children[3];
+  const [button, menu] = anchor.children;
+  const rows = menu.children.filter(line => line.tag === 'a');
+  const outside = element('main');
+  document.body.appendChild(outside);
+  button.listeners.click();
+  assert.equal(menu.hidden, false);
+  window.listeners.click({ target: rows[1] });
+  window.listeners.click({ target: button });
+  assert.equal(menu.hidden, false, 'a click inside the control or the menu leaves it to them');
+  outside.focus();
+  window.listeners.click({ target: outside });
+  assert.equal(menu.hidden, true, 'a click elsewhere closes the menu');
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  assert.notEqual(document.activeElement, button, 'the focus is not moved to the control by a pointer close');
+  window.listeners.click({ target: outside });
+  assert.equal(menu.hidden, true, 'a click with the menu closed changes nothing');
+  button.listeners.click();
+  assert.equal(menu.hidden, false, 'the control opens it again');
+  press(anchor, 'Escape');
+  assert.equal(menu.hidden, true, 'and Escape closes it, as before');
+  assert.equal(document.activeElement, button);
+});
+
 test('the family script marks the section being read and leaves third-level headings only under it, and writes local time', () => {
   const rows = [
     { section: 'core', top: -400 },
