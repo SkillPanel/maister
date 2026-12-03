@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, freeze, freezePatch, readState, run as runScript, scratch, scratchPlugin, verb, write } from '../helpers.mjs';
+import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { GATE_KINDS, displayOf, gateKindOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { GATE_KINDS_READ } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 import { locate } from '../../plugins/maister/skills/workflow-engine/scripts/lib/locate.mjs';
@@ -282,6 +283,37 @@ test('the verb, flag and key a reader takes the kinds from are the ones the two 
   freeze(made.run, { definition: made.definition });
   assert.ok(Object.hasOwn(locate({ name: 'notes', project: made.run.root }), GATE_KINDS_READ.definition.key));
   assert.ok(Object.hasOwn(locate({ state: made.run.state }), GATE_KINDS_READ.run.key));
+});
+
+// ---------------------------------------------------------------------------
+// the built-in definitions
+// ---------------------------------------------------------------------------
+
+const BUILTINS = fs.readdirSync(path.join(ENGINE_DIR, 'workflows')).filter(name => name.endsWith('.yml')).map(name => name.slice(0, -4));
+
+for (const name of BUILTINS) {
+  test(`built-in ${name} declares a kind for every gate, and for nothing else`, () => {
+    const file = path.join(ENGINE_DIR, 'workflows', `${name}.yml`);
+    const result = verb(['resolve', `--definition=${file}`]);
+    assert.equal(result.code, 0, result.stderr);
+    const gates = JSON.parse(result.stdout).nodes.filter(node => node.type === 'gate').map(node => node.id);
+    const kinds = { ...displayOf({ definition: readDefinition(file) }).gate_kinds };
+    assert.deepEqual(Object.keys(kinds).sort(), [...gates].sort());
+    for (const gate of gates) assert.ok(GATE_KINDS.includes(kinds[gate]), `${name}/${gate}`);
+  });
+}
+
+test('a built-in\'s kinds are read by its name, and the reference page names each checkpoint\'s kind', t => {
+  const { run } = project(t);
+  assert.deepEqual(located(run.root, '--name=research').report.gate_kinds, {
+    'foundation-approval': 'findings-approval', 'findings-approval': 'findings-approval', 'convergence-approval': 'direction-approval', 'design-approval': 'technical-design',
+  });
+  assert.deepEqual(located(run.root, '--name=mockup-studio').report.gate_kinds, {}, 'a workflow with no gate has none');
+  const fresh = runScript(path.join(ROOT, 'tools/workflow-reference.mjs'), ['--check'], undefined, {}, ROOT);
+  assert.equal(fresh.code, 0, fresh.stdout + fresh.stderr);
+  const page = fs.readFileSync(path.join(ROOT, 'docs/workflow-reference.md'), 'utf8');
+  assert.ok(page.includes('**`planning-approval-publish`** (kind `plan-approval`) asks:'));
+  assert.ok(page.includes('**`docs-approval`** (kind `documentation-approval`) asks:'));
 });
 
 // ---------------------------------------------------------------------------
