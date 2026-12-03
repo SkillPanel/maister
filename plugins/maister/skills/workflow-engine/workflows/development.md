@@ -247,8 +247,8 @@ command that runs it and the failing output in `implementation/tdd-red-gate.md`.
 > for the wrong reason passes `tdd-green` for the wrong reason too.
 
 **Summary.** The `headline` says which test now reproduces the defect and how
-it fails. In `summary`, the test file, the command and the failure, tied to the
-defect. In `risks`, a failure whose reason is in doubt as `open`, its `change`
+it fails. In `summary`, what the test checks and how it fails, tied to the
+defect, then its file and the command. In `risks`, a failure whose reason is in doubt as `open`, its `change`
 the rewrite that would settle it; a stretch skipped because no failing run could
 be produced as a `tradeoff`, saying the fix will land without a failing test to
 prove it.
@@ -805,8 +805,8 @@ changes, recorded as one `by: default` decision.
 
 **Summary.** The `headline` names the guide and the flows it covers ("The user
 guide covers filtering by tag and exporting to CSV, with six screenshots"). In
-`summary`, the guide's path, the flows it covers and whether its screenshots
-were reused or captured fresh. In `fixes_applied`, each fix applied without
+`summary`, the flows it covers and whether its screenshots were reused or
+captured fresh; the guide's file is in `artifacts`, never in the sentence. In `fixes_applied`, each fix applied without
 asking, `{finding, change}`. In `risks`, each flow the generator could not
 document as `open`, its `change` what a second pass would add.
 
