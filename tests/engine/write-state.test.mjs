@@ -1803,3 +1803,78 @@ test('stop close: a skip in a write that does not end the run stopped or failed 
   assert.equal(readState(run).workflow.nodes.specification.status, 'skipped');
   assert.doesNotMatch(result.stderr, /stopped, not skipped/);
 });
+
+// ---------------------------------------------------------------------------
+// the host at the freeze: MAISTER_HOST, then --host
+// ---------------------------------------------------------------------------
+
+const delegationOf = run => readState(run).orchestrator.options.delegation;
+const CODEX_RECORD = { mode: 'nested', depth: 2, source: 'codex default' };
+const COPILOT_SOURCE = 'copilot default';
+const overruled = (typed, declared) => `note: --host=${typed} was overruled: this session declares ${declared} in MAISTER_HOST, so the run records ${declared}\n`;
+
+test('host at the freeze: a declared host comes before a typed --host, with a note only when they differ', t => {
+  for (const [declared, typed, source, note] of [
+    ['codex', 'claude', 'codex default', overruled('claude', 'codex')],
+    ['codex', 'copilot', 'codex default', overruled('copilot', 'codex')],
+    ['claude', 'codex', 'claude default', overruled('codex', 'claude')],
+    ['codex', 'codex', 'codex default', ''],
+    ['copilot', null, COPILOT_SOURCE, ''],
+    ['', 'codex', 'codex default', ''],
+    ['', null, 'claude default', ''],
+  ]) {
+    const run = scratch(t);
+    const args = ['write-state', `--state=${run.state}`, ...(typed === null ? [] : [`--host=${typed}`])];
+    const result = verb(args, freezePatch().patch, { MAISTER_HOST: declared });
+    const label = `MAISTER_HOST=${declared} --host=${typed}`;
+    assert.equal(result.code, 0, `${label}: ${result.stderr}`);
+    assert.equal(result.stderr, note, label);
+    assert.equal(delegationOf(run).source, source, label);
+  }
+});
+
+test('host at the freeze: MAISTER_HOST naming no host is refused at exit 2, nothing written', t => {
+  for (const typed of [null, 'codex']) {
+    const run = scratch(t);
+    const args = ['write-state', `--state=${run.state}`, ...(typed === null ? [] : [`--host=${typed}`])];
+    const result = verb(args, freezePatch().patch, { MAISTER_HOST: 'otherhost' });
+    assert.equal(result.code, 2, result.stderr);
+    assert.match(result.stderr, /MAISTER_HOST is claude, copilot or codex, not "otherhost"/);
+    assert.equal(fs.existsSync(run.state), false);
+  }
+});
+
+test('host after the freeze: a retried start and a later write never read MAISTER_HOST', t => {
+  for (const declared of ['claude', 'copilot', 'otherhost']) {
+    const run = scratch(t);
+    const { patch } = freezePatch();
+    const frozen = verb(['write-state', `--state=${run.state}`, '--host=codex'], patch);
+    assert.equal(frozen.code, 0, frozen.stderr);
+
+    // A retried start: the freeze patch sent again into a file that already holds its workflow.
+    const retried = verb(['write-state', `--state=${run.state}`, '--host=copilot'], patch, { MAISTER_HOST: declared });
+    assert.equal(retried.code, 0, retried.stderr);
+    assert.doesNotMatch(retried.stderr, /MAISTER_HOST|overruled/, declared);
+    assert.deepEqual(delegationOf(run), CODEX_RECORD, declared);
+
+    const later = verb(['write-state', `--state=${run.state}`, '--host=claude'], { nodes: { analysis: { status: 'running' } } }, { MAISTER_HOST: declared });
+    assert.equal(later.code, 0, later.stderr);
+    assert.doesNotMatch(later.stderr, /MAISTER_HOST|overruled/, declared);
+    assert.deepEqual(delegationOf(run), CODEX_RECORD, declared);
+  }
+});
+
+test('host at the freeze: the edition check, which reads Claude Code\'s settings, is not run in a session declared on Codex', t => {
+  const own = `maister@${JSON.parse(fs.readFileSync(path.join(ENGINE_DIR, '../../../../.claude-plugin/marketplace.json'), 'utf8')).name}`;
+  const config = path.join(scratch(t).root, 'claude-config');
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(path.join(config, 'settings.json'), JSON.stringify({ enabledPlugins: { [own]: true, 'maister@other-edition': true } }));
+  const refused = scratch(t);
+  const collision = verb(['write-state', `--state=${refused.state}`], freezePatch().patch, { CLAUDE_CONFIG_DIR: config });
+  assert.equal(collision.code, 1, collision.stderr);
+  assert.match(collision.stderr, /^edition-collision: /);
+  const codex = scratch(t);
+  const landed = verb(['write-state', `--state=${codex.state}`], freezePatch().patch, { CLAUDE_CONFIG_DIR: config, MAISTER_HOST: 'codex' });
+  assert.equal(landed.code, 0, landed.stderr);
+  assert.deepEqual(delegationOf(codex), CODEX_RECORD);
+});

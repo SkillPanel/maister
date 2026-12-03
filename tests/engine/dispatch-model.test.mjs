@@ -345,7 +345,7 @@ test('a per-host tier that does not name the host is passed over there, and the 
 });
 
 test('a malformed per-host tier refuses the block, naming the field', t => {
-  for (const tier of ['{ claude: huge }', '{ copilot: standard, codex: deep }', '{}', '[deep, standard]']) {
+  for (const tier of ['{ claude: huge }', '{ copilot: standard, otherhost: deep }', '{}', '[deep, standard]']) {
     const run = scratch(t);
     config(run, `subagents:\n  agents:\n    code-risk-review: { tier: ${tier} }\n`);
     const result = dispatch(run, ['--agent=code-risk-review'], { state: false });
@@ -685,8 +685,8 @@ test('usage errors exit 2 and print nothing', t => {
   const run = scratch(t);
   freezeRun(run);
   for (const [args, host, message] of [
-    [['--agent=x'], null, /dispatch-model needs --host=claude or --host=copilot/],
-    [['--agent=x'], 'codex', /--host is claude or copilot, not "codex"/],
+    [['--agent=x'], null, /dispatch-model needs --host=claude, --host=copilot or --host=codex/],
+    [['--agent=x'], 'otherhost', /--host is claude, copilot or codex, not "otherhost"/],
     [[], 'claude', /dispatch-model needs --agent/],
     [['--agent=x', '--tier=huge'], 'claude', /--tier is light, standard or deep, not "huge"/],
   ]) {

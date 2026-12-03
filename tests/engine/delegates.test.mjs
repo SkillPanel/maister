@@ -265,3 +265,33 @@ test('on the Copilot build a built-in delegate that inherits carries the session
   assert.equal(own.code, 0, own.stderr);
   assert.match(own.stdout, /^- Plan: model omit, effort omit \(source: shipped default\)$/m);
 });
+
+test('validate: a per-host map takes a codex set, and still refuses a name that is no host', t => {
+  for (const good of ['{codex: [gap-analyzer]}', '{claude: [Plan], copilot: [spec-auditor], codex: ["maister:implementation-planner"]}']) {
+    assert.deepEqual(validateWith(t, { step: good }).errors, [], good);
+  }
+  const unknown = validateWith(t, { step: '{gemini: [spec-auditor]}' });
+  assert.equal(unknown.ok, false);
+  assert.ok(unknown.errors.some(error => error.message === '"gemini" is not a host: name claude, copilot or codex'), JSON.stringify(unknown.errors));
+  const empty = validateWith(t, { step: '{}' });
+  assert.ok(empty.errors.some(error => error.message === 'delegates per host is a mapping of host (claude, copilot, codex) to the agents the step dispatches there; an empty mapping names none'), JSON.stringify(empty.errors));
+});
+
+test('a Codex run is held to the map\'s codex set, and the other hosts\' sets are refused', t => {
+  const delegates = { ...PER_HOST, codex: ['gap-analyzer'] };
+  for (const other of [['Plan'], ['maister:implementation-planner']]) {
+    const run = perHostRun(t, delegates, 'codex');
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = completeStep(run, other);
+    assert.equal(refused.code, 1, refused.stdout);
+    assert.match(refused.stderr, /state-delegates-unrecorded/);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+    const landed = completeStep(run, ['gap-analyzer']);
+    assert.equal(landed.code, 0, landed.stderr);
+  }
+  // A map that leaves codex out holds a Codex run to nothing; a list holds it to the list.
+  assert.equal(completeStep(perHostRun(t, PER_HOST, 'codex'), undefined).code, 0);
+  const listed = completeStep(perHostRun(t, ['gap-analyzer'], 'codex'), undefined);
+  assert.equal(listed.code, 1, listed.stdout);
+  assert.match(listed.stderr, /state-delegates-unrecorded/);
+});

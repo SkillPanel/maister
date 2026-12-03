@@ -7,7 +7,7 @@
 export const SHIPPED_HOST = 'claude';
 
 /** The hosts a definition, a flag or a tier may name, in order. */
-export const HOSTS = ['claude', 'copilot'];
+export const HOSTS = ['claude', 'copilot', 'codex'];
 
 /** The variable a session declares its host in, when the copy it runs cannot tell. */
 export const MAISTER_HOST = 'MAISTER_HOST';
@@ -25,14 +25,20 @@ export const OWN_SESSION_VARIABLES = {
 /**
  * The host `env` declares in `MAISTER_HOST`, or null when it declares none: an
  * absent or empty value, or one that names no host, declares nothing. The names
- * it accepts are the own-variable map's keys.
+ * it accepts are `HOSTS`, the keys of the own-variable map.
  */
 export function declaredHost(env = process.env) {
   const value = env[MAISTER_HOST];
-  return typeof value === 'string' && Object.hasOwn(OWN_SESSION_VARIABLES, value) ? value : null;
+  return typeof value === 'string' && HOSTS.includes(value) ? value : null;
 }
 
 /** The host this session runs under: the one it declares, else the one this copy ships for. */
 export function sessionHost(env = process.env) {
   return declaredHost(env) ?? SHIPPED_HOST;
+}
+
+/** The hosts as a text names them, `claude, copilot or codex`, each written by `spell`. */
+export function hostsText(spell = host => host) {
+  const names = HOSTS.map(spell);
+  return `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
 }

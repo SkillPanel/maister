@@ -18,7 +18,7 @@
  *                  --state instead, the definition, overlays and profile
  *                  that run recorded and the kind of each of its gates)
  *   write-state    --state, --patch-file (or the patch as JSON on stdin),
- *                  --host at the freeze (claude or copilot), optional
+ *                  --host at the freeze (claude, copilot or codex), optional
  *                  --no-open (the freeze opens the run's dashboard otherwise),
  *                  optional --next
  *                                                             changed paths
@@ -281,6 +281,7 @@ import { isNewerVersion, readDefinition } from './lib/definition.mjs';
 // Shared with the session-start hook, which warns on the same detection, so it
 // sits at the plugin root beside `canonical.mjs` rather than in this skill.
 import { findEditionCollision } from '../../../lib/editions.mjs';
+import { HOSTS, MAISTER_HOST, declaredHost, hostsText } from '../../../lib/host.mjs';
 import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
 // Shared with the umbrella runtime's `--input-file`: one rule for a document
 // read from a fixed file instead of stdin.
@@ -474,7 +475,7 @@ const USAGE = {
   locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
   'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
-  'write-state': '--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<claude or copilot>, at the freeze] [--no-open] [--next]',
+  'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set>))',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
@@ -492,7 +493,7 @@ const USAGE = {
   import: '--state=<orchestrator-state.yml> --to=<folder of the run> --from=<file or directory>… [--as=<file or folder name>, with one --from]',
   'sync-plan': '--plan=<implementation-plan.md>',
   'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
-  'dispatch-model': '--agent=<name>[,<name>…] --host=<claude or copilot> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]',
+  'dispatch-model': `--agent=<name>[,<name>…] --host=<${hostsText()}> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]`,
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] | --refresh]',
   'findings-merge': '(--state=<orchestrator-state.yml> | --task-path=<task directory>) [--cycle=<cycle number>]',
   'project-profile': '[--patch-file=.maister/.project-profile.json | the profile as JSON on stdin] [--fill]',
@@ -966,10 +967,7 @@ async function runLocate(flags) {
 
 async function runWriteState(flags) {
   if (!flags.state) throw new UsageError('write-state needs --state');
-  if (flags.host !== undefined) {
-    const subagents = await loadModule('subagents.mjs');
-    if (!subagents.HOSTS.includes(flags.host)) throw new UsageError(`--host is claude or copilot, not "${flags.host}"`);
-  }
+  if (flags.host !== undefined && !HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
   const module = await loadModule(VERBS['write-state'].module);
   const write = entryOf(module, 'writeState', VERBS['write-state'].module);
   // The verb that freezes a run and carries every write after it, so refusing
@@ -977,7 +975,9 @@ async function runWriteState(flags) {
   // session-start warning is never read. Before stdin, so nothing is written.
   if (refusedForEditions(module, flags)) return EXIT.REJECTED;
   const input = await readInput(flags, 'the patch');
-  const result = write({ state: flags.state, patch: input.document, host: flags.host ?? null });
+  const host = freezeHost(module, flags, input.document);
+  const result = write({ state: flags.state, patch: input.document, host: host.name });
+  if (result.ok && host.note !== null) result.notes = [...(result.notes || []), host.note];
   // Only the freeze prints a banner, and a retried freeze prints none, so the
   // dashboard opens once per run start and never on a later write. It opens
   // before the banner prints, so the relay line tells what the opener did.
@@ -989,6 +989,30 @@ async function runWriteState(flags) {
   }
   await walkAndPrint(flags.state, result.next ?? null);
   return code;
+}
+
+/**
+ * The host a write hands the writer, and the note when it overrules a typed
+ * `--host`. Only a start — a patch carrying `workflow` into a state file that
+ * holds none yet — reads `MAISTER_HOST`: a value that names no host is a usage
+ * error, before anything is written; a declared one comes before `--host`. A
+ * retried start and every later write pass `--host` as typed, which the writer
+ * reads at the freeze only, so a run's host is the one its freeze recorded.
+ */
+function freezeHost(module, flags, patch) {
+  const typed = flags.host ?? null;
+  const starting = patch !== null && typeof patch === 'object' && Boolean(patch.workflow) && !module.holdsWorkflow(flags.state);
+  if (!starting) return { name: typed, note: null };
+  const value = process.env[MAISTER_HOST];
+  if (typeof value === 'string' && value !== '' && declaredHost(process.env) === null) {
+    throw new UsageError(`${MAISTER_HOST} is ${hostsText()}, not "${value}"`);
+  }
+  const declared = declaredHost(process.env);
+  if (declared === null) return { name: typed, note: null };
+  const note = typed !== null && typed !== declared
+    ? `--host=${typed} was overruled: this session declares ${declared} in ${MAISTER_HOST}, so the run records ${declared}`
+    : null;
+  return { name: declared, note };
 }
 
 /**
@@ -2134,10 +2158,10 @@ async function runImport(flags) {
  * config.yml as one `warning:` line each, exit 0.
  */
 async function runDispatchModel(flags) {
-  if (!flags.host) throw new UsageError('dispatch-model needs --host=claude or --host=copilot');
+  if (!flags.host) throw new UsageError(`dispatch-model needs ${hostsText(host => `--host=${host}`)}`);
   const module = await loadModule(VERBS['dispatch-model'].module);
   const subagents = await loadModule('subagents.mjs');
-  if (!subagents.HOSTS.includes(flags.host)) throw new UsageError(`--host is claude or copilot, not "${flags.host}"`);
+  if (!HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
   const agents = String(flags.agent ?? '').split(',').map(each => each.trim()).filter(Boolean);
   if (!agents.length) throw new UsageError('dispatch-model needs --agent, one name or several joined by commas');
   if (flags.tier !== undefined && !subagents.LADDER.includes(flags.tier)) {

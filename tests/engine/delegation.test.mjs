@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, freezePatch, readDashboard, readState, scratch, verb, withoutDelegation as removeDelegation, write } from '../helpers.mjs';
+import { sibling } from '../helpers.mjs';
+import { runHost } from '../../plugins/maister/skills/workflow-engine/scripts/lib/brief.mjs';
 
 // The delegation record: whether the run's subagents can dispatch subagents of
 // their own, written by the freeze under `orchestrator.options.delegation` from
@@ -38,6 +40,8 @@ const CASES = [
   ['Claude Code with a depth that is no whole number', 'claude', { [DEPTH_ENV]: 'deep' }, { mode: 'nested', depth: 3, source: 'claude default' }],
   ['Copilot, where the runners never nest', 'copilot', {}, { mode: 'inline', depth: 4, source: 'copilot default', reason: COPILOT_REASON }],
   ['Copilot, which does not read Claude Code\'s variable', 'copilot', { [DEPTH_ENV]: '5' }, { mode: 'inline', depth: 4, source: 'copilot default', reason: COPILOT_REASON }],
+  ['Codex, where the runners nest at its own depth', 'codex', {}, { mode: 'nested', depth: 2, source: 'codex default' }],
+  ['Codex, which does not read Claude Code\'s variable', 'codex', { [DEPTH_ENV]: '1' }, { mode: 'nested', depth: 2, source: 'codex default' }],
 ];
 
 for (const [label, host, env, expected] of CASES) {
@@ -95,11 +99,11 @@ function withoutDelegation(run) {
   assert.equal(delegationOf(run), undefined);
 }
 
-test('--host names claude or copilot, or the write is refused before anything is read', t => {
+test('--host names claude, copilot or codex, or the write is refused before anything is read', t => {
   const run = scratch(t);
-  const result = freezeWith(run, { host: 'codex' });
+  const result = freezeWith(run, { host: 'otherhost' });
   assert.equal(result.code, 2);
-  assert.match(result.stderr, /--host is claude or copilot, not "codex"/);
+  assert.match(result.stderr, /--host is claude, copilot or codex, not "otherhost"/);
   assert.equal(fs.existsSync(run.state), false);
 });
 
@@ -170,4 +174,79 @@ test('the executor\'s and the verifier\'s dashboard cards carry the mode, and no
   withoutDelegation(plain);
   write(plain, {});
   assert.equal(readDashboard(plain).phases.some(phase => Object.hasOwn(phase, 'delegation')), false);
+});
+
+// ---------------------------------------------------------------------------
+// Codex
+// ---------------------------------------------------------------------------
+
+const CODEX = { mode: 'nested', depth: 2, source: 'codex default' };
+
+for (const [label, kind] of [['a cockpit', 'cockpit'], ['a legacy dispatch driver', 'dispatch']]) {
+  test(`a driven Codex run names the Codex release its nesting was checked under: ${label}`, t => {
+    const expected = { mode: 'nested', depth: 2, source: `${kind} driver: Codex nesting checked at 0.173 (codex default)` };
+    for (const env of [{}, { [DEPTH_ENV]: '1' }]) {
+      const run = scratch(t);
+      const result = freezeWith(run, { host: 'codex', env, orchestrator: { driver: { kind, cwd: '/work', session: 's-1' } } });
+      assert.equal(result.code, 0, result.stderr);
+      assert.deepEqual(delegationOf(run), expected, JSON.stringify(env));
+    }
+  });
+}
+
+test('a session that declares codex in MAISTER_HOST freezes Codex\'s record with no --host', t => {
+  const run = scratch(t);
+  const result = freezeWith(run, { env: { MAISTER_HOST: 'codex' } });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(delegationOf(run), CODEX);
+});
+
+test('a Codex run narrows to inline with a reason; the depth and the source stay', t => {
+  const run = scratch(t);
+  assert.equal(freezeWith(run, { host: 'codex' }).code, 0);
+  const reason = 'The runner had no agent tool in this session';
+  const narrowed = verb(['write-state', `--state=${run.state}`], { orchestrator: { options: { delegation: { mode: 'inline', reason } } } });
+  assert.equal(narrowed.code, 0, narrowed.stderr);
+  assert.equal(narrowed.stderr, '');
+  assert.deepEqual(delegationOf(run), { ...CODEX, mode: 'inline', reason });
+});
+
+test('runHost reads the host from the record, and the session\'s host when the run records none', () => {
+  const recorded = delegation => ({ orchestrator: { options: { delegation } } });
+  for (const [delegation, expected] of [
+    [CODEX, 'codex'],
+    [{ ...CODEX, mode: 'inline', reason: 'r' }, 'codex'],
+    [{ mode: 'nested', depth: 2, source: 'cockpit driver: Codex nesting checked at 0.173 (codex default)' }, 'codex'],
+    [{ mode: 'inline', depth: 4, source: 'copilot default', reason: COPILOT_REASON }, 'copilot'],
+    [{ mode: 'inline', depth: 4, source: 'cockpit driver: SDK nesting checked at 0.3.285 (copilot default)', reason: COPILOT_REASON }, 'copilot'],
+    [{ mode: 'nested', depth: 3, source: 'claude default' }, 'claude'],
+    [{ mode: 'inline', depth: 1, source: DEPTH_ENV }, 'claude'],
+  ]) {
+    assert.equal(runHost(recorded(delegation), { MAISTER_HOST: 'copilot' }), expected, delegation.source);
+  }
+  for (const [env, expected] of [[{}, 'claude'], [{ MAISTER_HOST: 'codex' }, 'codex'], [{ MAISTER_HOST: 'copilot' }, 'copilot'], [{ MAISTER_HOST: 'otherhost' }, 'claude']]) {
+    assert.equal(runHost({ orchestrator: { options: {} } }, env), expected, JSON.stringify(env));
+    assert.equal(runHost({}, env), expected, JSON.stringify(env));
+  }
+});
+
+test('a child run of a Codex parent freezes codex, whatever its session declares', t => {
+  for (const declared of [{}, { MAISTER_HOST: 'claude' }, { MAISTER_HOST: 'copilot' }]) {
+    const run = scratch(t, { type: 'handoff-parent', name: '2026-01-05-handoff' });
+    fs.cpSync(path.join(FIXTURES, 'subrun-handoff'), path.join(run.root, '.maister', 'workflows'), { recursive: true });
+    const { patch } = freezePatch({
+      definition: path.join(run.root, '.maister', 'workflows', 'handoff-parent.yml'),
+      task: { title: 'Hand-off', description: 'Probe the store twice.' },
+      inputs: { topic: 'the store' },
+    });
+    const frozen = verb(['write-state', `--state=${run.state}`, '--host=codex'], patch);
+    assert.equal(frozen.code, 0, frozen.stderr);
+    write(run, { nodes: { intake: { status: 'completed' } }, node_summaries: { intake: { summary: 'Took the topic in.' } } });
+    const started = verb(['subrun-handoff', `--state=${run.state}`, '--node=first'], undefined, declared);
+    assert.equal(started.code, 0, started.stdout + started.stderr);
+    const { task_path: taskPath } = readState(run).workflow.nodes.first.values;
+    const [, , type, name] = taskPath.split('/');
+    assert.deepEqual(readState(sibling(run, { type, name })).orchestrator.options.delegation, CODEX, JSON.stringify(declared));
+  }
 });
