@@ -50,7 +50,8 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    solution exploration, where they exist, brought under
    `context/research-context/` in one `import` call (its row: the engine's
    `references/verbs.md` § *The verbs some steps call* § `import`), never a shell copy. Record `design_context.research_reference`
-   with the source path. Research is supporting context: a source the verb
+   as `{path, research_question}`: the research task as it was named, and the
+   question it answered. Research is supporting context: a source the verb
    skips becomes `{risk: "research not imported: <each skipped file and its reason>", tag: open, change: "read it at <source path>"}`,
    and the design goes on, citing the research at its source path. Never ask
    anybody to copy it in.
@@ -124,7 +125,11 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    specification. Every later step reads this scope, so the decisions are written
    that way here.
 
-**Asks.** Each answer is recorded under its id with the topic after it.
+**Asks.** Each answer is recorded under its id with the topic after it. A gap
+is asked only when it is a choice by the fact-or-choice test (engine
+`references/in-node-questions.md`, *A fact is what no answer would change*);
+what the explore or a context pack answers is recorded with its source, never
+asked.
 
 **With question sets** (clarification, `scope-questions`): every gap question in this node's
 first request. A follow-up round only for a question an answer raised, at most
@@ -285,6 +290,13 @@ Pass it:
   `screens` drops it by that name;
 - `brief`: one small screen per such option, and a first screen, "Who this is
   for", from the persona cards; the other areas stay text;
+- `existing`: for each area marked visual whose `screen` names a screen the
+  product has, that name with the slugs of the area's options, so each of those
+  sketches is the current screen with only the option's change. An area whose
+  `screen` is `new` adds nothing, and one with no `screen` leaves the turn to tell
+  from the brief. The list is a minimum, as the studio's step 1 says: an option whose
+  text also changes another screen the product has gets that screen passed too, and
+  the turn reads for any the list misses;
 - `work_context`, when that folder exists: the context pack, images and PDFs
   included, read for what the screens show and say, and never changed;
 - `note`: on a re-run, the revise note from `prior-context`.
@@ -294,11 +306,16 @@ The turn's version is the sketch version, `v001` on a fresh folder.
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.
 
-**Summary.** The `headline` names the version and the gallery path, or the ASCII
-document ("v001 of the sketches, one page per option; open
-analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
+**Summary.** The `headline` names the version and what it holds, then the page to
+open, the gallery or the ASCII document ("v001 of the sketches, one page per option;
+open analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
 returned is an `open` risk. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
 
 **Re-run.** One more turn against the folder's latest version.
 
@@ -316,21 +333,25 @@ specification, and nothing in it is changed. Each decision is recorded as what a
 with nothing on screen, as behaviour, a rule or a message's words — never as a field,
 an endpoint or a status code. Ask one area per call through `area-brief`, as engine
 `references/in-node-questions.md` § *Decision areas from the brainstorm* says. With
-this node's `with: sketches`, each question carries the sketch lines (each option's
-page and the gallery, for a visual area) and the "Investigate first" line; how each
-picker carries them, and the warnings to relay in the summary, are in that section.
+this node's `with: sketches`, each area offers "Investigate first" as a choice and a
+visual area carries its sketches (each option's page, and the gallery) as data, never
+in the question's text; how each picker carries them, and the warnings to relay in the
+summary, are in that section.
 
 Read each answer one of three ways, in session and under a driver:
 
 - **An alternative's id or title** is the choice.
-- **Own words starting with "Check"** are an investigation, recorded under the
-  area's question id as given. Check it from the code, the docs or the context pack, add one line to
+- **"Investigate first", or own words asking for something to be looked at,** is an
+  investigation, recorded under the area's question id as given. It is told by what
+  it asks, never by its first word. Check what the words name, or, when none are
+  given, what the area leaves least certain, from the code, the docs or the context
+  pack, and say what you checked. Add one line to
   the area's record in `analysis/design-decisions.md`, then ask the same area again
   **under the same question id, in a follow-up round**. In session, the write sends
   both answers, the re-asked one with the next `round` (2, then 3), as a follow-up's
   fold would stamp it. Under a driver the follow-up request carries the round and is
-  worded the same, so the fold replaces the Check answer and the line in the area's
-  record is what stays. The later round's answer is the one in effect.
+  worded the same, so the fold replaces the investigation's answer and the line in the
+  area's record is what stays. The later round's answer is the one in effect.
 - **Own words naming an approach not in the list** are an option asked for midway.
   In session, confirm it in one line before anything is drawn, which also catches an
   answer that meant a check. Under a driver the node spends no follow-up round on a
@@ -340,17 +361,21 @@ Read each answer one of three ways, in session and under a driver:
     one inline call of the `mockup-studio` skill through the Skill tool, on
     the same folder: `task_path` the run's directory, `output_subdir: analysis/mockups`,
     no `record`, `note` the approach in the person's own words, `scope` its slug,
-    `<area id>-<the approach's name in kebab case>`. Record `{area, slug, version}` in
+    `<area id>-<the approach's name in kebab case>`, and `existing` the area's `screen`
+    with that slug when it names a screen the product has, and any other screen the
+    product has that the approach changes: a minimum, as in `sketches`, and `areas` the
+    run's `analysis/decision-areas.json` as an absolute path (a relative `areas` is read
+    from the project root), the file the `sketches` step hands over as `decision_areas`,
+    so the option is listed under its area. Record `{area, slug, version}` in
     `design_context.midway_options`;
   - **only when `draws` is false** is it recorded as text and not drawn: nothing else
     would drop the page from the flat view, and development imports that view as
     binding.
 
-The answer `investigate-first`, or an alternative with `check` text beside it, is an
-investigation too, so that alternative is not yet the choice; `investigate-first` with
-no `check` text is asked once what to check. An option asked for midway comes through
-the list's Other (type your answer). `check` text naming an approach, not something to
-look at, is read as one too, confirmed in one line as above.
+An alternative with `check` text beside it is an investigation too, so that
+alternative is not yet the choice. An option asked for midway comes through the list's
+Other (type your answer). `check` text naming an approach, not something to look at, is
+read as one too, confirmed in one line as above.
 
 On a `decision-areas-*` warning, compose every area from
 `analysis/alternatives.md`, recording each answer as
@@ -378,7 +403,7 @@ whose `change` names the switch that resolves it. The areas a check was asked fo
 are asked again in one follow-up round, under the same question ids (`area-brief
 --patch-file` with `--area` repeated), and the later round's answer supersedes the
 investigation. Once the rounds are spent, the area stays open for
-`direction-approval` with the finding in its risk: its last Check answer stays
+`direction-approval` with the finding in its risk: its last investigation answer stays
 recorded as given and is counted, and the area's `open` risk, with `decision_areas`
 holding its `chosen_approach` unset, is what says it is undecided.
 
@@ -390,8 +415,9 @@ built on it. This node does every part of the convergence except the choice:
   `analysis/design-decisions.md` as a **decision sheet**, which opens by saying
   the direction is proposed, not chosen, and that continuing at the direction
   gate adopts every recommendation in it;
-- `decisions` carries one item per area, `{decision: "<area>: <recommended
-  alternative> recommended — adopted if you continue", by: run}`;
+- `decisions` carries no item for an area: a recommendation is not a decision,
+  and nobody has chosen yet (engine `references/in-node-questions.md`, *A
+  recommendation settles nothing*);
 - `risks` carries one item per area, most consequential first,
   `{risk: "<area>: <recommended alternative> is adopted if you continue", tag: open, change: "take <strongest rival> instead"}`,
   so each revise suggestion at the gate is a concrete switch;
@@ -411,23 +437,58 @@ named by its version page, `analysis/mockups/versions/<version>/<slug>.html`, or
 version from `design_resources` or `midway_options`: the final screens remove every
 flat sketch page, since no final screen keeps a sketch's slug.
 
+The chosen direction is written under a second-level heading named "The chosen direction", and its picture, when you draw one, is a fenced block there; the engine draws the page's ledger and one record per area from the areas file and the run's record, so the document holds no table of the areas. Where you write a decision item yourself, as a terminal run does, add `chosen`, a list of the chosen options' ids (one id for a single choice), beside `answer`, and leave it out when the answer is the person's own words; a folded answer carries it already. Once the document is written, run `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/design-decisions.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
+
 **Summary.** With a choice made: a `headline` naming the direction, the
 direction across the areas in `summary`, and the trade-offs it accepts in
 `risks`, each `tag: tradeoff`. Without question sets: the items above, and a
 `headline` and `summary` saying the direction is proposed and how many areas
 await a choice. Risks are written after the answers: one the person's choice
 settled is not carried (a recommendation they took is no longer "not yet chosen"),
-and each open question is one risk, worded once. The node entry adds `selected_approach`,
+and each open question is one risk, worded once. The summary carries three more keys,
+beside `summary` and never on the node's entry under `nodes`: `selected_approach`,
 `trade_offs_accepted` and `decision_areas` — each element `area`,
 `alternatives_count`, `recommended` and `chosen_approach`. Every area is in
 `decision_areas`; a dropped area is a defect to resolve before completing.
+Where `summary` speaks of the sketches it names them by the options they draw, as
+engine `references/node-summaries.md` § *In the reader's words* has every thing
+named; the page to open is in `artifacts`.
+
+A midway draw is a turn like any other, and this step is the one that closes after it.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
+
+Last, say what `direction-approval` is asked for. The direction only records the
+answers when all five of these hold: every `decision_areas` entry has its
+`chosen_approach`; every area's decision is `by: operator`; no risk is `open` or
+`stop`; no decision is `by: run`; and nothing recommends `revise-direction`.
+
+- **All five hold.** Write `recommends: {option: approve-direction, reason}` and no
+  `gate_family`: the gate confirms what the person already chose. The reason is one
+  line saying whose answers the direction is, the person's as they gave them ("The
+  direction takes your answers to the four areas as you gave them"), and it names an
+  approach asked for midway when one of them is one ("…, one of them an approach you
+  asked for midway"). It never says the answers are unchanged or as recommended: how
+  many differ from the recommendation is the checkpoint's own line, counted from the
+  recorded answers, and the two are read side by side.
+- **Any one fails.** The direction adds to what was answered or changes it — an
+  area left for the gate, a choice the run made where nobody could be asked, two
+  answers still in conflict. Write `gate_family`, the stricter family of the brief's
+  `gate families (direction-approval):` line, as engine `references/gates.md` §
+  *Before every gate — the gate brief* says; with no such line, write neither key.
 
 **Re-run.** After `revise-direction`: with a choice made, re-ask only the areas
 the note reopens and keep the other choices; without question sets, take the
 alternative the note names for each area it names, recorded as
 `{decision: "<area>: <alternative> — chosen at the direction gate", by: operator}`
 with who answered, and leave the rest open. An approach the note names outside the
-list is read as an option asked for midway.
+list is read as an option asked for midway. Say again what the gate is asked for,
+from where the areas now stand: the reason is written again, never kept from the
+attempt before, and `gate_family: null` withdraws a proposal the direction no
+longer needs.
 
 **Budget.** Re-read the alternatives and re-ask the areas.
 
@@ -455,17 +516,31 @@ Write `analysis/feature-spec.md` at design level, per screen or step: what it
 shows; its states and their words; who may act; each data rule in one line; the
 stories it serves, by id; and what it keeps or changes of what exists.
 
+It is written in a fixed form, because the engine draws its page from the markdown:
+the `TL;DR`, `Key Decisions` and `Open Questions / Risks` headings as in any document;
+a second-level `Goal` with a paragraph; the user stories under a second-level `User
+stories`, each as a third-level `user-story-<id> (confirmed)` or `user-story-<id>
+(drafted, not confirmed)` with a list holding an item labelled **Action** in bold; one
+numbered second-level section per screen or step, as `1. <title>`, opening with a
+paragraph labelled **Serves** in bold that lists story ids separated by commas, or
+`all`; and a second-level `Out of scope` holding a list.
+
 The user stories from `analysis/problem-statement.md` open it, each by its id and
 whole. A story the direction changes is restated as changed, and is an `open` risk.
+
+Once it is written, run `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/feature-spec.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
 
 Entities with fields and types, endpoints and their shapes, migrations and component
 names are always out of its scope: the development workflow's specification creator
 owns those. With nothing on screen, each step is a behaviour: who may do it, what
 is refused and in what words, what order results come in.
 
-**Summary.** The `headline` gives the count of screens or steps. `decisions` are the
-scope boundaries, each `{decision, by: run}`, never restating the earlier direction;
-`risks` are the open answers, each `tag: open`.
+**Summary.** The `headline` gives the count of screens or steps. The scope
+boundaries go in `summary`, never restating the earlier direction. A boundary
+this node drew itself, which no answer or document settles, is an `open` risk
+whose `change` brings it back into scope, beside the open answers, each
+`tag: open`. `decisions` hold only what the engine's
+`references/node-summaries.md` § *Who settled a decision* lets a step settle.
 
 **Re-run.** Revise what the note reaches.
 
@@ -490,7 +565,12 @@ read for what the screens show and say, and never changed.
 Its note lists the final screens, each by a slug of its own (a screen name, free and
 never prefixed), and tells the turn to `drop` every slug of `against` that is not a
 final screen: the sketches and midway options (`<area id>-<option id>`), chosen or
-not, and `who-this-is-for`. The flat view is then the final screens alone.
+not, and `who-this-is-for`. The flat view is then the final screens alone. Pass as
+`existing` each screen the product has that a final screen changes, by the name its
+area's `screen` gives in `analysis/decision-areas.json`, with that final screen's
+slug, so it is drawn from the current screen as the sketch was. That list is a
+minimum too: a final screen that changes a screen no area names, one a chosen option
+also reaches, is passed by the name the product shows for it.
 
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.
@@ -500,6 +580,11 @@ manifest.
 analysis/mockups/versions/v003/index.html"), since the gate question cannot carry the
 path. Each `degraded` reason the turn returned is an `open` risk. The node entry adds
 `mockup_references`, the flat pages of the version's screens.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version: `summary` carries the check's
+`summary` line as printed, and when that line counts a screen as not pictured, one
+`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
+to take the pictures. No other reason is given for a missing picture.
 
 **Re-run.** One more turn on the latest version, with the note. The earlier versions
 stay in the folder.
@@ -527,19 +612,21 @@ adopted once `direction-approval` continued.
      version from `design_resources` or `midway_options`;
    - **What changes, per screen**: when the state records `specification` completed,
      `analysis/feature-spec.md` carried in full instead. Otherwise this node writes it,
-     from the decisions and the final screens: their titles and behaviour lines in
+     from the decisions and the final screens: each screen's title, notes line
+     (`notes`) and behaviour lines, and the version's reuse hints (`reuse`), in
      `analysis/mockups/versions/<latest>/manifest.json` (`<latest>` from
-     `analysis/mockups/versions/index.json`) and their annotations in
-     `analysis/mockups/.mockups.json` for HTML, or
+     `analysis/mockups/versions/index.json`); for a version drawn before those
+     keys, the annotations in `analysis/mockups/.mockups.json` as before for
+     HTML, or
      `analysis/mockups/ascii-mockups.md` for ASCII; when `screens` was skipped, per
      step or flow from the decisions alone, as behaviour, rules and wording, never
      fields, endpoints, verbs, status codes or response nesting;
    - **Mockup references**, only when the state records `screens` completed: links to
      the flat pages under `analysis/mockups/` and the gallery, or the ASCII inline;
-   - **Delivery scope**, always: each member in scope as one plain sentence — the
-     member, what changes there, and what it waits for — in order, then each member
-     left out with its reason, then each agreed exclusion. Approving the brief approves
-     the scope;
+   - **Delivery scope**, always: each member in scope under its title, as one plain
+     sentence — the member, what changes there, and what it waits for — in order, then
+     each member left out with its reason, then each agreed exclusion. Approving the
+     brief approves the scope;
    - **References**: every analysis document the run produced, and the
      `analysis/work-context/` folder when a context pack was imported.
 2. **List the agreed points** before writing the scope. An agreed point is anything
@@ -554,6 +641,9 @@ adopted once `direction-approval` continued.
    `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/product-design/references/delivery-scope.md § The shape"` prints it. A member is
    in scope when the design changes something it owns. Draw every statement from the
    agreed points and the documents on disk, never from a guess about code nobody read.
+   Give each member both keys: `title` names the change in plain words, in about 60
+   characters, with no word on how it is done and no file, table or column name;
+   `statement` carries the whole of the work, and loses no point to the title.
    In a workspace, take the member names from the manifest but not its shape: the
    manifest's `members:` is a map keyed by name, while `members` and `out_of_scope`
    here are lists of entries, each with its `name`. The closing write checks the file
@@ -563,8 +653,9 @@ adopted once `direction-approval` continued.
    out with why. Each point missing is an `open` risk naming it, with the `change` that
    would carry it. A scope that drops one, or states no exclusion after a run that
    agreed some, is not ready to approve.
-5. **Write the HTML page `outputs/product-brief.html` before this node completes**,
-   through the companion writer when `html_output` is on; `brief-approval` reviews it.
+5. **Draw the run's pages**, `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --state=<task path>/orchestrator-state.yml`,
+   once the brief is written and before the explainer writer is dispatched, so the brief's
+   page exists and the suite the writer is given lists it; `brief-approval` reviews it.
 6. **Write the product explainer**, `outputs/product-explainer.html`, the page that
    goes to stakeholders, as the `writes an explainer` row says, when the brief's
    `explainer:` line names it: one page answering "What are we building, what did
@@ -581,9 +672,11 @@ adopted once `direction-approval` continued.
 block.
 
 **Summary.** The `headline` names what was designed. `summary` is the gate's preview, a
-line per layer: it gives the delivery scope in a sentence — *"two members in scope,
-`api` before `web`; `mobile` left out"* — and the check's result, how many agreed points
-the scope carries and each one still missing. When the state records `screens` skipped,
+line per layer: it gives the delivery scope in a sentence, what it lists and what it was
+written from, never its file — *"The delivery scope lists the two repositories this change
+touches, `api` before `web`, written from what the design agreed; `mobile` is left out"* —
+and the check's result, how many agreed points the scope carries and each one still
+missing. When the state records `screens` skipped,
 `summary` also says no screens were drawn, so both revises read as rewriting the brief,
 with `change-screens-and-brief` rewriting the specification first when one was written.
 `recommends` the `change-brief` revise when the check found a point missing, the reason
@@ -593,8 +686,8 @@ their own entries, so an earlier step's risk is not restated here, in its words 
 others, and one this step settles is retagged `resolved` on that step's own entry. The
 node entry adds `brief_layers`.
 
-**Re-run.** Apply the note, check the scope again and rewrite the page and the
-explainer.
+**Re-run.** Apply the note, check the scope again, draw the run's pages again and
+rewrite the explainer.
 
 **Budget.** Re-assemble the brief and the scope from the documents on disk.
 

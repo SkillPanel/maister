@@ -17,11 +17,13 @@
  * wave that did not dispatch it.
  *
  * The order, and why a partial failure repairs itself. `groupDone` marks the
- * plan, syncs the plan's HTML companion, appends the work-log entry, then
- * re-projects the run's displays. Each step is idempotent on its own: marking
- * sets marks rather than flipping them, the sync is a projection, an entry
- * already in the log after its wave's start is not appended again, and the
- * re-projection is the empty state write the executor used to send. So a call
+ * plan, appends the work-log entry, draws the plan's page again, then
+ * re-projects the run's displays through the empty state write, which draws
+ * every page of the run again. Each step is idempotent on its own: marking
+ * sets marks rather than flipping them, a page is written only when its text
+ * changed, an entry already in the log after its wave's start is not appended
+ * again, and the re-projection is the empty state write the executor used to
+ * send. So a call
  * that stops part-way leaves files the same call finishes when it is run again,
  * and the refusal says so. The plan and the log are each written whole through
  * a temp twin and a rename, so neither is ever left half-written.
@@ -29,6 +31,16 @@
  * The re-projection is a warning at worst, never a refusal: the plan and the
  * log are the record, and the dashboard and the status line are drawn from
  * them by the next state write whichever one it is.
+ *
+ * The standards a group applied. In a run, `groupDone` reads each accepted
+ * group's report — `group-reports/group-<id>.md` beside the plan, where the
+ * loop has every implementer write it — for the table of the standards it
+ * applied (`standards-applied.mjs`), and that same state write carries them:
+ * the writer keeps `task_groups` on the summary of the step that runs the
+ * plan, one item per group the plan marks done. `waveStart` sends the done
+ * groups alone, so a group whose checkboxes were cleared leaves the list. A
+ * row or a report that cannot be used is a warning, never a refusal: the
+ * implementer has gone, and the group is still accepted.
  *
  * Refusal codes (`group-done-…` and `wave-start-…`): `plan-unreadable`,
  * `plan-unwritable`, `log-unreadable`, `log-unwritable`, `unknown-group`,
@@ -43,17 +55,22 @@ import path from 'node:path';
 
 import { CHECKBOX, SECTION_HEADING, WAVE_START } from './dashboard.mjs';
 import {
-  GROUP_HEADING, GROUP_ID_PATTERN, duplicateGroups, duplicateMessage, groupIdsIn, groupKey, groupValue,
+  GROUP_HEADING, GROUP_ID_PATTERN, duplicateGroups, duplicateMessage, groupIdsIn, groupKey, groupSlug, groupValue,
 } from './group-id.mjs';
 import { syncPlan } from './plan-sync.mjs';
+import { readApplied } from './standards-applied.mjs';
 import { writeState } from './state.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
+import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
 /** The work log beside the plan: the executor's fixed artifact name. */
 const WORK_LOG = 'work-log.md';
 
 /** The state file one level above `implementation/`, when the plan belongs to a run. */
 const STATE_FILE = 'orchestrator-state.yml';
+
+/** The folder beside the plan each implementer writes its report in, as `group-<id>.md`. */
+const REPORTS = 'group-reports';
 
 /** A line opening one group's part of a multi-group entry: `## Group 3`, `## Group M.1`. */
 const OPENER = new RegExp(`^##\\s+Group\\s+(${GROUP_ID_PATTERN})\\s*$`);
@@ -65,13 +82,15 @@ const STRAY_HEADING = /^#{1,2}\s/;
 const OPEN_BOX = /^([ \t]*-\s)\[ \]/gm;
 
 /**
- * Record groups the orchestrator accepted: tick their steps, sync the
- * companion, log one entry per group under its wave, re-project.
+ * Record groups the orchestrator accepted: tick their steps, log one entry per
+ * group under its wave, draw the plan's page again, re-project.
  *
  * `groups` are group ids as `--groups` wrote them; `entry` is the entry file's text.
- * Returns `{ok, groups: [{group, wave, marked, logged}], sync, reprojected,
- * warnings, errors}`; `logged` is false for a group whose entry was already in
- * the log.
+ * Returns `{ok, groups: [{group, wave, marked, logged, standards}], sync,
+ * reprojected, warnings, errors}`; `logged` is false for a group whose entry
+ * was already in the log, and `standards`, there only in a run, is how many
+ * standards the group's report named as applied, null when it could not be
+ * read for them.
  */
 export function groupDone({ plan, groups: given, entry }) {
   const verb = 'group-done';
@@ -119,7 +138,6 @@ export function groupDone({ plan, groups: given, entry }) {
   }
 
   const warnings = [];
-  const sync = syncCompanion(plan, warnings);
 
   // Then the log: one entry per group not already logged under its wave.
   let appended = logText.replace(/\s*$/, '\n');
@@ -127,10 +145,7 @@ export function groupDone({ plan, groups: given, entry }) {
   for (const group of groups) {
     const { wave } = waves.get(group);
     const logged = !alreadyLogged(logText, group, waves.get(group));
-    if (logged) {
-      const missed = sync.missing_groups?.includes(group) ? `\n\nHTML plan sync missed markers for Group ${group}.` : '';
-      appended += `\n## ${stamp()} - Group ${group} Complete (wave ${wave})\n\n${bodies.of.get(group)}${missed}\n`;
-    }
+    if (logged) appended += `\n## ${stamp()} - Group ${group} Complete (wave ${wave})\n\n${bodies.of.get(group)}\n`;
     outcome.push({ group: groupValue(group), wave, marked: counts.get(group), logged });
   }
   if (outcome.some(each => each.logged)) {
@@ -142,7 +157,21 @@ export function groupDone({ plan, groups: given, entry }) {
     }
   }
 
-  const reprojected = reproject(plan, warnings, `Group ${groups.join(', ')}`);
+  // Then the plan's page, drawn again after the log, so the page a reader sees
+  // after the call holds the group's return.
+  const sync = syncCompanion(plan, warnings);
+
+  // Then the standards each group's report names, in a run: the state write
+  // below is the one that records them.
+  const returned = [];
+  if (fs.existsSync(stateOf(plan))) {
+    for (const each of outcome) {
+      const item = returnOf(plan, groupKey(String(each.group)), each.wave, warnings);
+      each.standards = item.standards_applied === null ? null : item.standards_applied.length;
+      returned.push(item);
+    }
+  }
+  const reprojected = reproject(plan, warnings, `Group ${groups.join(', ')}`, { kept: doneGroups(planText, groups), returned });
   return { ok: true, groups: outcome, sync: syncSummary(sync), reprojected, warnings, errors: [] };
 }
 
@@ -185,8 +214,42 @@ export function waveStart({ plan, wave, groups: given }) {
   }
 
   const warnings = [];
-  const reprojected = reproject(plan, warnings, `wave ${wave} start`);
+  const reprojected = reproject(plan, warnings, `wave ${wave} start`, { kept: doneGroups(planText), returned: [] });
   return { ok: true, wave, groups: groups.map(groupValue), logged: !same, reprojected, warnings, errors: [] };
+}
+
+// ---------------------------------------------------------------------------
+// the standards a group applied
+// ---------------------------------------------------------------------------
+
+function stateOf(plan) {
+  return path.join(path.dirname(plan), '..', STATE_FILE);
+}
+
+/**
+ * One returned group's item for the state writer: its id, its wave and the
+ * standards its report names as applied, each note of the reading a warning.
+ * `standards_kept` is there only when the table held more rows than are read.
+ */
+function returnOf(plan, group, wave, warnings) {
+  const name = `${REPORTS}/group-${groupSlug(group)}.md`;
+  let report = null;
+  try {
+    report = fs.readFileSync(path.join(path.dirname(plan), name), 'utf8');
+  } catch {
+    report = null;
+  }
+  const read = readApplied({ report, root: projectRootOf(path.dirname(stateOf(plan))), name, subject: `Group ${group}` });
+  for (const note of read.notes) warnings.push(`${note.code}: ${note.message}`);
+  const item = { group: groupValue(group), wave, standards_applied: read.applied };
+  if (read.truncated) item.standards_kept = read.applied.length;
+  return item;
+}
+
+/** The plan's groups that are done, or among `returned`, in the plan's order, as the verbs report an id. */
+function doneGroups(planText, returned = []) {
+  const { sections, ids } = sectionsOf(planText);
+  return ids.map(groupKey).filter(key => sections.get(key).done || returned.includes(key)).map(groupValue);
 }
 
 // ---------------------------------------------------------------------------
@@ -329,7 +392,7 @@ function replaceFile(file, text) {
   }
 }
 
-/** `sync-plan` over the whole plan; a failure is a warning, never a refusal. */
+/** `sync-plan` over the whole plan, the plan's page drawn again; a failure is a warning, never a refusal. */
 function syncCompanion(plan, warnings) {
   let sync;
   try {
@@ -338,9 +401,7 @@ function syncCompanion(plan, warnings) {
     sync = { ok: false, errors: [{ message: err.message }] };
   }
   if (!sync.ok) {
-    warnings.push(`plan-sync-failed: ${(sync.errors ?? []).map(error => error.message).join('; ')}; run sync-plan once the companion can be written`);
-  } else if (sync.missing_groups.length) {
-    warnings.push(`plan-sync-missed: the plan companion has no marker for Group ${sync.missing_groups.join(', ')}`);
+    warnings.push(`plan-sync-failed: ${(sync.errors ?? []).map(error => error.message).join('; ')}; run sync-plan once the page can be written`);
   }
   return sync;
 }
@@ -358,13 +419,17 @@ function syncSummary(sync) {
  * `orchestrator.updated` move exactly as they did. `"no-run"` for a plan with
  * no state file beside its folder, a standalone executor run; false, with a
  * warning, when the writer refused or its projection did not publish.
+ *
+ * `taskGroups` is what the same write records of the plan's groups
+ * (`writeState`'s option of that name); a run with no step to record them on
+ * is a warning.
  */
-function reproject(plan, warnings, after) {
-  const state = path.join(path.dirname(plan), '..', STATE_FILE);
+function reproject(plan, warnings, after, taskGroups) {
+  const state = stateOf(plan);
   if (!fs.existsSync(state)) return 'no-run';
   let result;
   try {
-    result = writeState({ state, patch: {} });
+    result = writeState({ state, patch: {}, taskGroups });
   } catch (err) {
     result = { ok: false, errors: [{ code: 'state-unwritable', message: err.message }] };
   }
@@ -382,6 +447,7 @@ function reproject(plan, warnings, after) {
   for (const warning of result.warnings ?? []) {
     warnings.push(`reprojection-incomplete: ${warning.file ?? 'dashboard-data.js'} was not written (${warning.code}: ${warning.message})`);
   }
+  warnings.push(...(result.writeWarnings ?? []).filter(warning => warning.startsWith('standards-unrecorded')));
   return true;
 }
 

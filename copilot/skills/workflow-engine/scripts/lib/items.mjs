@@ -26,6 +26,7 @@
  * | `left for later:`                              | `followup`                                     |
  * | `recommend stop:`                              | `stop`                                         |
  * | `resolved:` or `(resolved …)`                  | `resolved`                                     |
+ * | `{risk, tag: later}` naming no `step`          | `{risk, tag: open}`                            |
  * | a bare-string artifact                         | `{path, label: null, html: null, role: null}`  |
  * | a fix string                                   | `{finding: null, change: <text>}`              |
  *
@@ -53,6 +54,12 @@ export const BY_CONFIG = 'config';
 /** Every source a reader knows a decision by: a step's four and the config's. */
 export const DECISION_SOURCES = [...DECISION_BY, BY_CONFIG];
 
+/**
+ * The words a reader sees for who made a decision, by the record's `by`. The dashboard keeps a static copy
+ * of this map, which a test holds equal; `operator` reads as the person's name where the record holds one.
+ */
+export const SOURCE_LABELS = { run: 'Analysis', audit: 'Audit', default: 'Default', operator: 'You', config: 'Project config' };
+
 /** What a host calls itself in an answer's `actor.id`, as a reader names it. */
 export const HOST_LABELS = { copilot: 'Copilot' };
 
@@ -78,8 +85,13 @@ export function classWords(id) {
   return Object.hasOwn(CLASS_WORDS, id) ? CLASS_WORDS[id] : id;
 }
 
-/** What a risk is: still open, a trade-off accepted, a follow-up for later, a reason to stop, or settled. */
-export const RISK_TAGS = ['open', 'tradeoff', 'followup', 'stop', 'resolved'];
+/**
+ * What a risk is: still open, a trade-off accepted, a follow-up for later, a
+ * reason to stop, settled, or one a later step of the run settles. A `later`
+ * item names that step in `step`, and is written typed: no string prefix reads
+ * as one.
+ */
+export const RISK_TAGS = ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later'];
 
 /** What an artifact is for: the document a phase produced, one to review beside it, evidence, or a log. */
 export const ARTIFACT_ROLES = ['primary', 'review', 'evidence', 'log'];
@@ -141,6 +153,20 @@ export function oneLine(value) {
 }
 
 /**
+ * A decision carrying `chosen`, the ids of the options chosen, as a list of
+ * non-empty ids; a malformed one is dropped. The key is never `option`, which
+ * on a decision means a checkpoint's answer.
+ */
+function withChosen(result, item) {
+  if (!Object.hasOwn(item, 'chosen')) return result;
+  const ids = (Array.isArray(item.chosen) ? item.chosen : [item.chosen]).filter(id => typeof id === 'string' && id.trim() !== '').map(id => id.trim());
+  if (ids.length) return { ...result, chosen: ids };
+  const { chosen, ...rest } = result;
+  void chosen;
+  return rest;
+}
+
+/**
  * One decision item as `{decision, by, …}`, or null when it holds no decision
  * text. Every field the item carried is kept beside the two; `labelFor(option)`
  * names a gate answer's option, and without it the option reads as a sentence.
@@ -171,20 +197,20 @@ export function decisionOf(item, labelFor = null) {
   const text = oneLine(item.decision);
   if (text !== '') {
     const by = known(item.by) ?? (typeof item.option === 'string' ? 'operator' : 'run');
-    return { ...item, decision: text, by };
+    return withChosen({ ...item, decision: text, by }, item);
   }
   if (typeof item.option === 'string' && item.option !== '') {
     const label = typeof labelFor === 'function' ? labelFor(item.option) : null;
-    return { ...item, decision: label || sentence(item.option), by: known(item.by) ?? 'operator' };
+    return withChosen({ ...item, decision: label || sentence(item.option), by: known(item.by) ?? 'operator' }, item);
   }
   const answer = oneLine(item.answer);
   if (answer !== '' && Object.hasOwn(item, 'question')) {
-    return {
+    return withChosen({
       ...item,
       decision: answer,
       by: known(item.by) ?? 'operator',
       as_recommended: typeof item.as_recommended === 'boolean' ? item.as_recommended : null,
-    };
+    }, item);
   }
   return null;
 }
@@ -272,6 +298,37 @@ export function gateAnswer(decisions) {
 }
 
 /**
+ * A gate's answer of the attempt it is on: the last item carrying a string
+ * `option` and no `attempt`, or null. A revise the reset applied carries the
+ * attempt it was given in and is history — the gate is asked again, and that
+ * decision answered the earlier ask. So a reader that asks whether a gate is
+ * answered now, or what its answer sets, asks here; `gateAnswer` is for the
+ * readers that look for the revise itself.
+ */
+export function currentAnswer(decisions) {
+  if (!Array.isArray(decisions)) return null;
+  for (let index = decisions.length - 1; index >= 0; index -= 1) {
+    const item = decisions[index];
+    if (isMap(item) && typeof item.option === 'string' && !Object.hasOwn(item, 'attempt')) return item;
+  }
+  return null;
+}
+
+/**
+ * The one patch that records a checkpoint's answer, as a refusal, a warning or
+ * a brief spells it: the gate `completed` and the chosen option's id as one
+ * item of `node_summaries.<gate>.decisions`. `option` is the id when the
+ * caller knows it, else the placeholder a session fills in. One spelling, so
+ * every place that sends a session back to record an answer names the same
+ * write.
+ */
+export function answerPatch(gate, option = null) {
+  const node = JSON.stringify(gate);
+  const chosen = typeof option === 'string' && option.trim() !== '' ? JSON.stringify(option) : '"<chosen id>"';
+  return `{"nodes": {${node}: {"status": "completed"}}, "node_summaries": {${node}: {"decisions": [{"option": ${chosen}}]}}}`;
+}
+
+/**
  * Whether a decision is an earlier answer to a question the node asked again:
  * `list` — the node's decisions — holds another answer to the same
  * `question_id` that either comes from a later attempt (the decision carrying
@@ -311,7 +368,11 @@ export function attemptNumber(item) {
  * One risk item as `{risk, tag, change}`, or null when it holds no text. A
  * string's leading tag says what it is, and one with no tag reads `open`: that
  * may feed a revise suggestion, but it is never hidden. The part after the
- * arrow is the change that would resolve it.
+ * arrow is the change that would resolve it. A `later` item carries `step`,
+ * the id of the step that settles it, beside the three; one naming no step
+ * reads `open`, since nothing says who settles it. An `open` item carries, when
+ * it names them, `option` — the gate option that settles it — and `note`, the
+ * note that option would send.
  */
 export function riskOf(item) {
   if (typeof item === 'string') {
@@ -335,13 +396,24 @@ export function riskOf(item) {
   const risk = oneLine(item.risk);
   if (risk === '') return null;
   const change = oneLine(item.change);
-  return { risk, tag: RISK_TAGS.includes(item.tag) ? item.tag : 'open', change: change === '' ? null : change };
+  const step = item.tag === 'later' ? oneLine(item.step) : '';
+  const tag = RISK_TAGS.includes(item.tag) && (item.tag !== 'later' || step !== '') ? item.tag : 'open';
+  const settling = {};
+  if (tag === 'open') {
+    for (const key of ['option', 'note']) {
+      const value = oneLine(item[key]);
+      if (typeof item[key] === 'string' && value !== '') settling[key] = value;
+    }
+  }
+  return { risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling };
 }
 
 /**
  * One fix a node applied without asking as `{finding, change}` — what was
  * wrong and what changed — or null when it names neither. A string is the
- * change alone, as a fix loop's own log wrote it.
+ * change alone, as a fix loop's own log wrote it. A fix that changed a
+ * requirement of the specification names it in `requirement`, an id or a
+ * list of ids, returned as a list and left out when the item names none.
  */
 export function fixOf(item) {
   if (typeof item === 'string') {
@@ -352,7 +424,10 @@ export function fixOf(item) {
   const finding = oneLine(item.finding);
   const change = oneLine(item.change);
   if (finding === '' && change === '') return null;
-  return { finding: finding === '' ? null : finding, change: change === '' ? null : change };
+  const ids = (Array.isArray(item.requirement) ? item.requirement : [item.requirement])
+    .map(id => (typeof id === 'string' || typeof id === 'number' ? String(id).trim() : ''))
+    .filter(id => id !== '');
+  return { finding: finding === '' ? null : finding, change: change === '' ? null : change, ...(ids.length ? { requirement: ids } : {}) };
 }
 
 /**
@@ -376,6 +451,11 @@ export function decisionText(decision) {
 /** A risk as a reader shows it: its text, and the change after the arrow. */
 export function riskText(risk) {
   return risk.change ? `${risk.risk} → ${risk.change}` : risk.risk;
+}
+
+/** A risk's tag as one line of text names it: a `later` item with its step, `later (<step>)`. */
+export function riskTagText(risk) {
+  return risk.tag === 'later' && risk.step ? `later (${risk.step})` : risk.tag;
 }
 
 /** A fix as a reader shows it: what was wrong, and what changed after the arrow. */

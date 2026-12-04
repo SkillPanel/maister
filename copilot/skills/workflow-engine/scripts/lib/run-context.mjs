@@ -2,10 +2,10 @@
  * The run-scoped context block, rendered from state for a delegate prompt.
  *
  * Why this module exists at all. Every delegate an engine run dispatches needs
- * the same handful of run facts: where the task directory is, whether it owes
- * HTML companions and which guide writes them, the project documentation to
- * read, the grounding pack it must leave alone, how to make a scratch copy,
- * what a markdown artifact opens with, and which pages this node owes. Each
+ * the same handful of run facts: where the task directory is, the style guide
+ * when it writes an explainer, the project documentation to read, the
+ * grounding pack it must leave alone, how to make a scratch copy, what a
+ * markdown artifact opens with, and which pages the engine draws for it. Each
  * paragraph is printed only where it is used: the summary contract for a node
  * that declares a markdown artifact, the grounding pack in a run whose workflow
  * changes code. When the definition the run froze cannot be re-read, both are
@@ -33,8 +33,9 @@
  *
  * A node that declares an explainer page (`companions.mjs`, `explainerOf`)
  * gets an `explainer:` line under `html:` — the page's path, or `off` with the
- * reason its step records — and the `html:` line names the style guide while
- * the page is to be written, whether or not the node owes a companion.
+ * reason its step records — and the `html:` line names the style guide only
+ * while that page is to be written; it reads `off` otherwise, since every
+ * other page is drawn by the engine and its writer writes none.
  *
  * One warning, never a refusal: `run-context-definition-unread`, when HTML
  * output is on and the definition the run froze cannot be re-read, so which
@@ -64,7 +65,6 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
  * The two plugin files the block names, built from this module's own location
  * as the dashboard viewer's source is: the variant a build generates resolves
  * its own copy, and a delegate is pointed at the files of the plugin it runs.
- * The node brief prints the same style guide on its `companion writer:` lines.
  */
 const REFERENCES = new URL('../../../orchestrator-framework/references/', import.meta.url);
 export const STYLE_GUIDE = fileURLToPath(new URL('html-report-style.md', REFERENCES));
@@ -154,7 +154,7 @@ function quoted(file) {
 }
 
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines, conclusions in plain words), '
-  + '## Key Decisions (- decision — rationale) and ## Open Questions / Risks (- risk → what would change), omitting an empty section; '
+  + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
   + 'a risk that waits on a choice is written to the reader ("you have not yet chosen…") and never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
@@ -201,22 +201,20 @@ export function runContext({ state, node }) {
   // A gate asks; it never delegates a file, so it owes nothing whatever a block
   // says. Nor does a `dir:` node, whose work lands in another repository: the
   // write-state and run-complete checks skip it, so the block says the same.
+  // The pages listed are the ones the engine draws for the step: its writer
+  // writes none of them.
   if (htmlOutput(doc) && entry.kind !== 'gate' && !isDispatch(entry)) {
     if (owing === null) {
-      html = STYLE_GUIDE;
       companions = [UNKNOWN];
       warnings.push(`run-context-definition-unread: ${state}`);
     } else {
       const lines = isDispatch(owing.definition?.nodes?.[node]) ? [] : owedLines(owing, node, entry);
-      if (lines.length) {
-        html = STYLE_GUIDE;
-        companions = ['companions:', ...lines];
-      }
+      if (lines.length) companions = ['companions:', ...lines];
     }
   }
   // The explainer page the node declares, when it declares one: the page to
-  // write, or why it is not written. A page to write needs the style guide even
-  // where the node owes no companion, as a closing step's explainer does.
+  // write, or why it is not written. The style guide is an explainer writer's
+  // alone, so `html:` names it only while the step has an explainer to write.
   const explainer = owing === null || entry.kind === 'gate' || isDispatch(entry) ? null : explainerState(doc, runDir, node, owing.definition);
   if (explainer !== null && !explainer.off) html = STYLE_GUIDE;
 

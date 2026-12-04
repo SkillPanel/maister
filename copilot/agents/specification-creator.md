@@ -56,7 +56,6 @@ The Task prompt MUST include:
 | `task_description` | User input | What needs to be built |
 | `requirements_path` | Orchestrator | Path to `analysis/requirements.md` |
 | `project_context_paths` | Orchestrator | Paths to INDEX.md and all project docs discovered from INDEX.md |
-| `html` | the `run-context` block pasted in the prompt | `html: <absolute path>`: write the companion(s) following that style guide. `html: off`: this run or this node owes none |
 
 **Accumulated Context** (Pattern 7):
 - `risk_level`: low/medium/high
@@ -135,15 +134,19 @@ Create `implementation/spec.md` using this template:
 [1-2 sentences — core objective]
 
 ## User Stories
-[When requirements.md has User stories: every one, by its id and whole — actor, entry point, action, resulting state change (stored and audited), what is visible afterwards — each marked as requirements.md settled it (confirmed by the person, or drafted, not confirmed), never shortened or reworded]
-[Otherwise: As a [user], I want to [action] so that [benefit]]
+[When requirements.md has User stories: every one, whole, as `### user-story-<id> (<mark>)` — the id as requirements.md gives it, lowercase letters, digits and hyphens; the mark as requirements.md settled it (confirmed by the person, or drafted, not confirmed), written `confirmed` or `drafted, not confirmed` — under it one list of the story's parts, each item labelled in bold: **Actor**, **Entry point**, **Action**, **State change** (stored and audited), **Visible afterwards**. Never shortened or reworded]
+[Otherwise: omit the section entirely and put "As a [user], I want to [action] so that [benefit]" in the Goal]
 
 ## Assumptions
 [Each assumption requirements.md states, marked as it settled it (confirmed by the person, or a stated assumption rather than settled fact)]
 [Omit section entirely when none]
 
 ## Core Requirements
-[User-facing capabilities to implement — numbered list, each naming the story it serves by id where one does]
+| Id | Requirement | Serves | Settled in |
+|---|---|---|---|
+| [number, or the requirements.md number] | [one sentence: the user-facing capability] | [`all`, or story ids separated by commas, with or without `user-story-`] | [headings of this document separated by semicolons, usually under Technical Approach; empty when none] |
+
+[The table is the first block under the heading, one row per requirement, and the only table there. A requirement that needs more than a sentence also has a third-level heading `### Requirement <id>` after the table holding the rest. No priority column or word anywhere]
 
 ## Visual Design
 [If `analysis/design-context/INDEX.md` exists: reference each screen/component from INDEX.md by stable ID, list mockup paths, summarize key UI elements per screen, note fidelity level, layout guidelines. State: "Mockups in `analysis/design-context/` are binding inputs — implementation-planner will attach `Visual References` to UI task groups."]
@@ -158,7 +161,7 @@ Create `implementation/spec.md` using this template:
 [What can't reuse existing code and WHY]
 
 ## Technical Approach
-[Integration strategy, data flow, architecture notes]
+[Integration strategy, data flow, architecture notes — one third-level heading per part, so that each part shows as a row naming the requirements whose Settled in cell names it]
 
 ## Implementation Guidance
 
@@ -170,7 +173,7 @@ Create `implementation/spec.md` using this template:
 [Reference applicable standards from .maister/docs/standards/]
 
 ## Out of Scope
-[Features not being built, future enhancements]
+[A list: features not being built, future enhancements]
 
 ## Success Criteria
 [Measurable outcomes, performance metrics]
@@ -183,16 +186,11 @@ Create `implementation/spec.md` using this template:
 - Always mention 2-8 tests per step group in Implementation Guidance
 - Reference specific file paths for reusable components
 - TL;DR is hard-capped at 5 lines; it states conclusions, not process
+- The headings above, their spelling and the file name stay as written: the engine draws the specification's page from them, and no HTML is written by hand
 
-### Phase 3.5: HTML Companion Report
+### Phase 3.5: Shape check
 
-After writing spec.md, write `implementation/spec.html` — the user-facing companion (same content, visual structure):
-
-Your companion follows the `html:` line of the run context in your prompt. With a path, read that guide and write `implementation/spec.html`. With `off`, write only the markdown and return `companion: disabled`. With no `html:` line at all, write the markdown, return `companion: not-requested` and add a warning saying the run context was missing from the prompt — never read the absence as off. A companion that fails never fails the markdown: keep the md and return `companion: failed` with the reason in warnings. `html_path` is null unless the companion is written.
-
-1. **Follow the style guide**: self-contained single file, standard CSS block, no external resources, relative links only.
-2. **Lead with** the TL;DR block and scope in/out side-by-side; then requirements table (id, requirement, priority), user-story cards and assumptions, each marked confirmed or drafted, reusable-vs-new components table, visual-design references (link mockup files relatively when design-context exists), collapsed `<details>` for technical depth. Link to `spec.md` in the header.
-3. **Same content as the md** — restructure and visualize, never add findings or requirements absent from spec.md.
+Once `spec.md` is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task_path>/implementation/spec.md`. It prints one `shape-departure:` line for each place the document departs from the fixed shape above, whether or not the run draws the page, and never changes the document. Correct what the lines name, once, then run it again. A line that remains goes into `warnings`. A `no-page:` line is not a failure: the run draws no page for the document.
 
 ### Phase 4: Coverage
 
@@ -211,10 +209,11 @@ specification instead of writing a new one. Each fix names its finding and the c
 - A fix that turns out not to be one clear change — it would alter scope or behaviour, or
   contradict an answer recorded in `requirements.md` — is not applied; return it as not applied
   with the reason.
-- Regenerate the HTML companion when the run context's `html:` line is a path, so it matches the amended spec.
 - Return, per fix, whether it was applied and whether it changed a requirement (added, removed
   or reworded what the change must do, as opposed to a test case, a limit or wording that
-  states an existing requirement more precisely).
+  states an existing requirement more precisely), and the ids of the requirements it changed,
+  spelled as the table's Id cell spells them.
+- Keep the fixed shape, and run the shape check again once the amendments are written.
 
 ---
 
@@ -254,7 +253,6 @@ Adapt specification depth and focus based on `task_characteristics` from the gap
 | File | Content |
 |------|---------|
 | `implementation/spec.md` | Complete specification document |
-| `implementation/spec.html` | Operator-facing HTML companion, when `html:` is a path |
 
 ### Structured Result (returned to orchestrator)
 
@@ -262,8 +260,6 @@ Adapt specification depth and focus based on `task_characteristics` from the gap
 status: "success" | "partial" | "failed"
 headline: "[...]"   # one sentence, at most 220 characters: what the spec commits to building; the node summary's headline
 spec_path: "implementation/spec.md"
-companion: "written" | "disabled" | "failed" | "not-requested"
-html_path: "implementation/spec.html"  # null unless companion is written
 
 summary:
   goal: "[1-sentence goal]"
@@ -282,6 +278,7 @@ fixes:
   - finding: 1                    # the audit's number for the finding
     applied: true | false
     changed_requirement: true | false
+    requirements: ["<id>", ...]   # the Id cells of the requirements it changed; empty when none
     note: "[what changed, or why it was not applied]"
 ```
 

@@ -22,6 +22,9 @@
  * Pure: no I/O. Zero dependencies, Node >= 20.
  */
 
+import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
+import { GATE_KINDS } from './display.mjs';
+
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
 export const CHECKPOINT_VERSION = 1;
 
@@ -72,6 +75,20 @@ export const REQUEST_CITE = {
 
 const cites = { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CITE } };
 
+/** One drawing of an option: the option's id, a repository-relative file, and its anchor in that file without the `#`. */
+export const REQUEST_SKETCH = {
+  option: text,
+  path: text,
+  section: optionalText,
+};
+
+/**
+ * Who a question is for, when it is not the step's own person: `technical` is
+ * a choice that only shapes how the thing is built, for the step's technical
+ * person. A question that carries no addressee goes to the step's person.
+ */
+export const QUESTION_ADDRESSEES = ['technical'];
+
 /** One question of a `kind: question` request's set. */
 export const REQUEST_QUESTION = {
   id: text,
@@ -80,6 +97,9 @@ export const REQUEST_QUESTION = {
   multi_select: flag,
   evidence: paths(false),
   cites,
+  sketches: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_SKETCH } },
+  gallery: optionalText,
+  addressee: { type: 'string', required: false, values: QUESTION_ADDRESSEES },
 };
 
 /** The request's `context`: the one-line summary, the files to review, and the checkpoint whole. */
@@ -89,10 +109,29 @@ export const REQUEST_CONTEXT = {
   checkpoint: { type: 'object', required: true, see: 'checkpoint' },
 };
 
+/**
+ * The kind of checkpoint a gate is, as its definition's `display.gate_kinds`
+ * declares it (`GATE_KINDS`, `display.mjs`): on the gate's checkpoint and its
+ * request, absent when the definition declares none. For routing and labels;
+ * nothing that classes a gate reads it.
+ */
+const gateKind = { type: 'string', required: false, values: GATE_KINDS };
+
+/**
+ * Where a reader takes the resolved kinds of every gate from before any gate is
+ * asked: for a definition by name and for a run by its state, the verb, the
+ * flag that names what is read, and the key of the answer that holds the map.
+ */
+export const GATE_KINDS_READ = {
+  definition: { verb: 'locate', flag: 'name', key: 'gate_kinds' },
+  run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
+};
+
 /** The driven gate request, as `gate-brief --request` returns it. */
 export const GATE_REQUEST = {
   node: text,
   kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
+  gate_kind: gateKind,
   question: text,
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
   options,
@@ -100,14 +139,83 @@ export const GATE_REQUEST = {
   evidence: paths(false),
   cites,
   questions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_QUESTION } },
-  triage: { type: 'object', required: false },
+  triage: { type: 'object', required: false, see: 'gate_triage' },
   round: { type: 'integer', required: false },
 };
+
+/**
+ * A key a caller may send under another spelling, by that spelling. The host's
+ * question tool names its multi-choice flag `multiSelect`, so a request or a
+ * question set written by hand arrives carrying it. Read on the way in and
+ * never written: what the engine emits carries the declared key alone.
+ */
+export const REQUEST_ALIASES = { multiSelect: 'multi_select' };
+
+/**
+ * `object` with each aliased key under its declared name, in the same place,
+ * as `{value, renamed}` — `renamed` the aliases read, as written. An alias
+ * sent beside the key it stands for is left as sent, for the caller's own
+ * unknown-key check to name. Anything but a plain object is returned as given.
+ */
+export function canonicalKeys(object) {
+  if (object === null || typeof object !== 'object' || Array.isArray(object)) return { value: object, renamed: [] };
+  const renamed = Object.keys(REQUEST_ALIASES).filter(alias => Object.hasOwn(object, alias) && !Object.hasOwn(object, REQUEST_ALIASES[alias]));
+  if (!renamed.length) return { value: object, renamed };
+  const value = Object.fromEntries(Object.entries(object).map(([key, held]) => [renamed.includes(key) ? REQUEST_ALIASES[key] : key, held]));
+  return { value, renamed };
+}
 
 /** A gate's subject: the one output the gate asks to approve. Its kinds are `SUBJECT_KINDS`. */
 export const CHECKPOINT_SUBJECT = {
   path: text,
   kind: text,
+};
+
+/** One risk of a gate checkpoint: what could go wrong, the change that would resolve it, and the step that recorded it. */
+export const CHECKPOINT_RISK = {
+  risk: text,
+  change: optionalText,
+  node: text,
+};
+
+/** A risk still open: beside those keys, the gate option that settles it and the note it would send, when the step named them. */
+export const CHECKPOINT_OPEN_RISK = {
+  ...CHECKPOINT_RISK,
+  option: optionalText,
+  note: optionalText,
+};
+
+/** A risk a later step of the run settles: beside those keys, that step by id and by title. */
+export const CHECKPOINT_LATER_RISK = {
+  ...CHECKPOINT_RISK,
+  step: text,
+  step_title: text,
+};
+
+const risksOf = keys => ({ type: 'array', required: true, items: { type: 'object', keys } });
+
+/** A gate checkpoint's risks, grouped by tag (`RISK_TAGS`, `items.mjs`). */
+export const CHECKPOINT_RISKS = {
+  open: risksOf(CHECKPOINT_OPEN_RISK),
+  tradeoff: risksOf(CHECKPOINT_RISK),
+  followup: risksOf(CHECKPOINT_RISK),
+  stop: risksOf(CHECKPOINT_RISK),
+  resolved: risksOf(CHECKPOINT_RISK),
+  later: risksOf(CHECKPOINT_LATER_RISK),
+};
+
+/**
+ * One typed risk of a node summary, as a step writes it. `tag` is one of
+ * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
+ * and `note` with `open`.
+ */
+export const SUMMARY_RISK = {
+  risk: text,
+  tag: text,
+  change: { type: 'string|null', required: false },
+  step: optionalText,
+  option: optionalText,
+  note: optionalText,
 };
 
 /** The keys every checkpoint carries, whatever its kind. */
@@ -127,6 +235,7 @@ const COMMON = {
 export const CHECKPOINT_KEYS = {
   [CHECKPOINT_KIND.gate]: {
     ...COMMON,
+    gate_kind: gateKind,
     next: { type: 'object|null', required: true },
     subject: { type: 'object', required: false, keys: CHECKPOINT_SUBJECT },
     review: { type: 'array', required: true },
@@ -134,7 +243,7 @@ export const CHECKPOINT_KEYS = {
     fixes: { type: 'array', required: true },
     held: { type: 'array', required: false },
     decisions: { type: 'object', required: true },
-    risks: { type: 'object', required: true },
+    risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     recommended: { type: 'object', required: true },
     evidence: paths(false),
     options: { type: 'array', required: true },
@@ -180,6 +289,29 @@ export const QUESTION_TRIAGE = {
 };
 
 /**
+ * The triage a gate carries under a policy that classes it: on its request,
+ * and on the answer the state writer records. `family` is the family applied,
+ * `proposed` the one a step the gate closes proposed for it.
+ */
+export const GATE_TRIAGE = {
+  version: { type: 'integer', required: true },
+  class: { type: 'string', required: true, values: TRIAGE_CLASSES },
+  floor: paths(false),
+  family: text,
+  band: optionalText,
+  raised_by: { type: 'string', required: false, values: TRIAGE_RAISED_BY },
+  proposed: optionalText,
+};
+
+/**
+ * The key of a task node's summary that speaks for the gate closing it: the
+ * policy family the step proposes for that gate, or null to withdraw one.
+ */
+export const SUMMARY_GATE_KEYS = {
+  gate_family: { type: 'string|null', required: false },
+};
+
+/**
  * The keys of a task node's summary only the classing write records: the ids it
  * left to ask, and the triage each classed one was classed under, by id.
  */
@@ -188,9 +320,112 @@ export const SUMMARY_WRITER_KEYS = {
   asked_triage: { type: 'object', required: false, see: 'question_triage' },
 };
 
+/** The heading of the section a report names its applied standards under, as a table. */
+export const STANDARDS_SECTION = 'Standards Applied';
+
+/** How many of a table's rows are read: the rows past it are dropped, with a note. */
+export const STANDARDS_CAP = 64;
+
+/**
+ * One standard a task group or a step applied: the standards file, a path from
+ * the root of the repository the run runs in, with forward slashes, and the
+ * rule in it, its `###` heading as the file writes it, null when none was
+ * named — the two spellings of the candidate store's applied record (the
+ * plugin's `lib/standards-shapes.mjs`).
+ */
+export const STANDARD_APPLIED = {
+  file: text,
+  rule: { type: 'string|null', required: true },
+};
+
+const applied = required => ({ type: 'array|null', required, items: { type: 'object', keys: STANDARD_APPLIED } });
+const kept = { type: 'integer', required: false };
+
+/**
+ * One task group the plan marks done, on the summary of the step that runs the
+ * plan: its id as the verbs report it, the wave it returned in, and the
+ * standards its report names as applied — null when the report could not be
+ * read for them, which is not "none". `standards_kept` is there only when the
+ * table held more rows than are read: how many standards the list holds.
+ */
+export const TASK_GROUP = {
+  group: { type: 'integer|string', required: true },
+  wave: { type: 'integer', required: true },
+  standards_applied: applied(true),
+  standards_kept: kept,
+};
+
+/**
+ * The keys of a step's summary that say which standards it applied.
+ * `standards_from` is the step's to send: the file of the run, from the task
+ * directory, whose table the writer reads. The other three only the writer
+ * records (`SUMMARY_STANDARDS_WRITER_KEYS`): the step's own list with its
+ * `standards_kept`, read from that file, and `task_groups`, one item per group
+ * return, on the step that runs an implementation plan.
+ */
+export const SUMMARY_STANDARDS_KEYS = {
+  standards_from: { type: 'string|null', required: false },
+  standards_applied: applied(false),
+  standards_kept: kept,
+  task_groups: { type: 'array', required: false, items: { type: 'object', keys: TASK_GROUP } },
+};
+
+/** Those of them a patch never sets: one it sends is dropped with a note. */
+export const SUMMARY_STANDARDS_WRITER_KEYS = ['standards_applied', 'standards_kept', 'task_groups'];
+
+/**
+ * What the reader of a table says about what it could not record as reported,
+ * each a warning and never a refusal. `<subject>` is `Group <id>` or
+ * `Step <node>`; `standards-unrecorded` is the writer's, for a run with no
+ * step that runs the plan.
+ */
+export const STANDARD_NOTES = {
+  'standards-unread': '<subject>: <report> <reason>, so its standards are not recorded',
+  'standards-truncated': '<subject>: the Standards Applied table holds <rows> rows; the first <cap> are read and the other <dropped> dropped',
+  'standard-row-malformed': '<subject>: a row of the Standards Applied table names no file; the row is dropped',
+  'standard-file-outside': `<subject>: <value> is not a path from the project root inside ${DOCS_ROOT}; the row is dropped`,
+  'standard-file-missing': '<subject>: <file> is not a file in the project; the row is dropped',
+  'standard-rule-unknown': '<subject>: <file> holds no rule headed <rule>; the file is recorded without a rule',
+  'standards-unrecorded': 'the run names no step that runs the plan, so the groups\' standards are not recorded',
+};
+
 /** What a workflow definition declares about itself for a reader, not for a run. */
 export const WORKFLOW_DECLARATIONS = {
   changes_code: { type: 'boolean', required: false, default: false },
+};
+
+/**
+ * The variable a session's starter — a script, a CI job, a launcher — hands
+ * the engine a ladder in: a JSON object, or the path of a file holding one.
+ */
+export const HANDED_IN_VARIABLE = 'MAISTER_SUBAGENTS';
+
+/** Where the state records a handed-in ladder, written by the freeze alone. */
+export const HANDED_IN_STATE_KEY = 'orchestrator.options.subagents.handed_in';
+
+/** How a ladder was handed in: as the variable's own value, or in the file it names. */
+export const HANDED_IN_SOURCES = ['env', 'file'];
+
+/**
+ * What a handed-in ladder holds, in the shape of the same keys of a project's
+ * `subagents` block: the rungs it remaps, and an entry per agent.
+ */
+export const HANDED_IN_LADDER = {
+  tiers: { type: 'object', required: false },
+  agents: { type: 'object', required: false },
+};
+
+/**
+ * The record the freeze keeps of a handed-in ladder. `fingerprint` is
+ * `sha256:` over the bytes read, absent when the named file could not be
+ * read; `applied` is false for a ladder the engine refused, which then
+ * carries neither `tiers` nor `agents`.
+ */
+export const HANDED_IN_RECORD = {
+  source: { type: 'string', required: true, values: HANDED_IN_SOURCES },
+  fingerprint: optionalText,
+  applied: flag,
+  ...HANDED_IN_LADDER,
 };
 
 /** The names of a shape's keys, in declared order. */

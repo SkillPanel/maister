@@ -116,7 +116,10 @@ export function readManifest(versionDir) {
 
 /**
  * A published version's screens with their content, for carry-over: its
- * `.mockups.json` joined with the manifest's behaviour lines. `format` is the
+ * `.mockups.json` joined with the manifest's behaviour lines, the existing
+ * screen and reference each screen names, its phone screen and its notes
+ * line. `page` and `captures` are not carried: they are worked out afresh
+ * where the manifest is written. `format` is the
  * turn's own: content is carried only between html versions, so only an html
  * turn on an html version needs that file. There a `.mockups.json` that is
  * missing, unreadable or lacks one of its screens is refused `index-malformed`,
@@ -154,6 +157,10 @@ export function readScreens(versionDir, format) {
       annotations: found.annotations ?? [],
     };
     if (screen.behaviour) out.behaviour = screen.behaviour;
+    if (screen.existing) out.existing = screen.existing;
+    if (screen.base) out.base = screen.base;
+    if (screen.phone) out.phone = screen.phone;
+    if (screen.notes) out.notes = screen.notes;
     return out;
   });
   return { manifest, screens };

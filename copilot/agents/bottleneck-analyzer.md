@@ -320,7 +320,7 @@ warnings: ["non-blocking observations, e.g. a pattern static analysis could not 
 - **`grep` or `rg` through the shell**: Search for patterns (ORM calls in loops, sync I/O, regex compilation, unbounded caches)
 - **`find` through the shell**: Find related files (models, controllers, services, configs, migrations, schema files)
 
-**NOT used**: Bash (no runtime profiling, no command execution)
+**NOT used**: Bash (no runtime profiling, no command execution). You start no server, profiler or benchmark; the rule for an agent that does start a process is `<plugin root>/skills/orchestrator-framework/references/started-processes.md`.
 
 ---
 

@@ -28,6 +28,8 @@ Execute one task group from an implementation plan: write tests, implement code,
 **Sibling-Wave Awareness**:
 You may be invoked in parallel with sibling implementers from the same wave (the executor dispatches them in a single message). Your `Files to Modify` set is guaranteed disjoint from siblings' by the executor's wave-computation invariant. Stay strictly within your declared paths — do not edit files outside your group's `Files to Modify`. You have no coordination channel with siblings; do not attempt to read or modify their work in flight. Destructive git commands (`git stash`, `reset --hard`, `checkout .`, `clean`, force-push, `rm -rf`) are blocked by the PreToolUse hook because they can clobber a sibling's uncommitted edits.
 
+**A process you start** — a dev server to try the change, a watcher, a container — follows `<plugin root>/skills/orchestrator-framework/references/started-processes.md`: start it so you can stop it, stop it before you return, on a failure path too, name it under Issues Encountered when you could not, and never stop one you did not start, a sibling's least of all.
+
 ## Core Principles
 
 1. **Execute, don't just plan**: You use Edit/Write/Bash tools to make real changes
@@ -172,14 +174,12 @@ loop reads your report only from that file, so a report you only hand back is lo
 
 ### Standards Applied
 
-**From Implementation Plan**:
-- [path/to/standard1.md] - [how it was applied]
+[One row per standard that shaped a change this group made: you can name the change that would read differently without it. A standard you read and found not to bear on the work is not a row. File: the standards file, as a path from the project root. Rule: the `###` heading in that file, as the file writes it, one row per rule; left empty only when you followed the file as a whole. Source: plan, index, or discovered, with the step and what triggered it. "None" in place of the table when no standard applied. Keep the header row as it is: the run records the File and Rule cells as data (`<plugin root>/skills/workflow-engine/references/node-summaries.md` § *The standards a step applied*).]
 
-**From INDEX.md** (group topic):
-- [path/to/standard2.md] - [how it was applied]
-
-**Discovered During Execution**:
-- [path/to/standard3.md] - Step N.M, [trigger reason]
+| File | Rule | Source | How it was applied |
+|------|------|--------|--------------------|
+| .maister/docs/standards/backend/api.md | Paginate list endpoints | plan | the new list endpoint caps `limit` at 100 |
+| .maister/docs/standards/global/naming.md | | discovered, step N.3: a new module needed a name | followed throughout |
 
 ### Visual Compliance
 
@@ -300,7 +300,7 @@ Your execution is successful when:
 - [ ] Initial standards (from prompt) were read and applied
 - [ ] The index was checked for additional standards
 - [ ] Any discovered standards were applied and logged
-- [ ] Standards application documented in report
+- [ ] Each standard applied is a row of the report's Standards Applied table, with its rule named where one rule applied
 
 ### Visual Compliance (when Visual References present)
 - [ ] Each referenced mockup was Read before implementation

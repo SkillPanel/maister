@@ -15,12 +15,12 @@ node_summaries:
   <node>:
     headline: null       # one sentence (≤ 220 chars) for the stretch a gate closes; on the node the gate needs; a gate shows it as Done
     summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
-    decisions: []        # [{decision, by, rationale?}] — by: run | audit | default | operator
-    fixes_applied: []    # [{finding, change}] — what the phase fixed without asking
-    risks: []            # [{risk, tag, change?}] — tag: open | tradeoff | followup | stop | resolved
+    decisions: []        # [{decision, by, rationale?, question_id?, chosen?}] — by: run | audit | default | operator; a by: run item always carries its rationale; chosen: the ids of the options an answer chose
+    fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
+    risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    artifacts: []        # [{path, label, html}] — paths relative to task root; html is the optional companion
-                         #   page (references/writing-state.md § A missing or stale companion), null when absent
+    artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
+                         #   draws (references/writing-state.md § A missing page), null when absent
 ```
 
 `decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`.
@@ -28,19 +28,35 @@ Empty lists are fine when a step produced none.
 
 ## Who settled a decision
 
-**Who settled a decision** is its `by`: `run` for what the phase itself decided, `audit` for what
-a spec audit or the verification reviews settled, `default` for a question a driven run did not
-ask (`references/in-node-questions.md` § *When nobody can be asked*), and `operator` for a
-person's answer — recorded with the question it answered, never credited to anyone else; the
-writer stamps who answered (`answered_by`, `via`). A phase's `decisions` hold only what that
+**Who settled a decision** is its `by`: `run` for what the phase settled without asking, `audit`
+for what a spec audit or the verification reviews settled, `default` for a question a driven run
+did not ask (`references/in-node-questions.md` § *When nobody can be asked*), and `operator` for
+a person's answer — recorded with the question it answered, never credited to anyone else; the
+writer stamps who answered (`answered_by`, `via`). A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
-recorded stays there, never restated.
+recorded stays there, never restated, but for the one a later step settles (§ *What a risk is*).
+
+**The run settles only what the sort settles** (`references/in-node-questions.md`, *A fact is
+what no answer would change*): a `by: run` item is a fact or housekeeping, and its `rationale`
+names what settles it — the file, the standard, the document, the earlier answer, or why the
+product is the same either way — beside the `question_id` it would have been asked under, on a
+step that asks. Three things are never one:
+
+- **A recommendation, a finding, or a statement of what the phase did.** Each belongs in
+  `summary`.
+- **A choice of what the product does or who may do it.** It is asked.
+- **A choice the phase made where it could not ask.** It is an `open` risk, its `change` the
+  other way to go, so the checkpoint offers it.
 
 **A fix is not a decision.** What a phase changed without asking — a verification fix, a
 spec-audit fix, a trim to a guide — goes in `fixes_applied`, each as `{finding, change}`: what
 was wrong and what changed, a few words each. It never also goes in `decisions`: the run settled
 nothing by it, and the gate lists it under "Fixed by the run", apart from what was decided.
+A spec-audit fix that changed a requirement of the specification also carries `requirement`: its
+id, or a list of ids, each spelled as the requirements table's Id cell spells it. The specification's
+page marks those requirements "changed by the audit" once the audit's step has completed; a fix that
+changed none leaves the key out.
 
 ## What a risk is
 
@@ -48,7 +64,35 @@ nothing by it, and the gate lists it under "Fixed by the run", apart from what w
 `change` naming what would change (a revise at the gate offers it); `tradeoff` for a consequence
 of a choice already made; `followup` for work outside this run; `stop` when the user should stop
 here (it makes Stop the recommended answer at the next gate); `resolved` for one a later phase
-settled. A finding is neither a decision nor a risk: it belongs in `summary` and `headline`.
+settled; `later` for one a later step of this run settles, which asks nothing of the person now.
+A finding is neither a decision nor a risk: it belongs in `summary` and `headline`.
+
+**A `later` risk names the step that settles it**: `{risk, tag: later, step: <that step's id>}`,
+its `change` saying what that step does about it. The id is one of the brief's `later steps:`
+line, the task steps that run after this one. The tag takes the item out of what the person is
+asked to weigh, so it holds only while the run backs it: the writer keeps an item naming no
+step, a step of another run, a checkpoint or a step that does not run after this one as `open`,
+with a `note:` line saying which, and a gate reads the item as `open` once its step has finished
+or been skipped, since nothing settled it. Work settled after the run is a `followup`, never
+`later`. The tag is written typed: no string prefix reads as it.
+
+**A `later` risk may take the place of an earlier step's `open` one.** A step that finds a later
+step settles a matter an earlier step of the same stretch left `open` repeats that item's `risk`
+word for word, tagged `later` with its `step` and its own `change`. The checkpoint then shows the
+matter once, as handled later. The rule runs both ways: of the same words recorded `open` by one
+step and `later` by another, the later step's reading stands. Only spacing, case and closing
+punctuation are ignored, so a reworded item is a second item: both are shown, and the open one
+stays among what the person weighs.
+
+**An `open` risk may name the answer that settles it now**: `option`, the id of the option of
+the gate after this step that settles it, and `note`, the note that option would send, written
+as the person would send it ("Keep today's self view"). Both are optional, and each stands
+without the other. They let a reader offer the item as an answer rather than as a line to read,
+and a revise suggests the item's own `note` in place of one built from its `change`, under the
+option it names. The option is one the gate offers: the writer drops an `option` no checkpoint
+after the step offers, with a `note:` line, and the gate leaves out one it does not offer when
+it asks. The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
+line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
 that entry's `tag` to `resolved` (e.g. `{risk: "transient warning — query lookup chosen", tag:
@@ -62,8 +106,78 @@ A step whose delegate wrote a markdown artifact lifts the artifact's summary blo
 entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
 Open Questions / Risks blocks — never re-summarized or shortened. The contract already caps their
 length at the source; compressing them again strips the meaning the operator needs. A risk
-written as `<risk> → <what would change>` becomes an `open` risk whose `change` is the part after
-the `→`.
+written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
+
+**A lifted risk is tagged by who settles it**, never `open` because it was listed. The words of
+each line are copied as written; its tag is the step's to decide, by § *What a risk is*:
+
+- the person, at the gate after this step — a choice still theirs, or something they can still
+  change: `open`, with the `option` and `note` when the step knows them;
+- a step of this run still to come ("→ the specification validates the limit", "→ the plan
+  orders the migration"): `later`, naming that step, with what it does as the `change`;
+- nobody in this run — work for after it, a check before a release: `followup`;
+- nobody at all — a consequence the artifact already accepted: `tradeoff`.
+
+A line that points at a later step the brief's `later steps:` line does not name stays `open`:
+the person then sees it, rather than being told a step handles what no step does.
+
+**Only a decision is lifted as one.** A Key Decisions line goes into `decisions` when it is one
+by § *Who settled a decision*, the part after its dash as the item's `rationale`. A
+recommendation or a conclusion written there goes in `summary` instead, and a choice nobody has
+made yet becomes an `open` risk.
+
+## The standards a step applied
+
+A run's state says which standards its work applied, in the two spellings the candidate store's
+applied record uses (docs-manager's `references/standard-candidates.md` § *Closing a candidate*),
+so a reader can join the two: a lesson applied into file F, rule R, and the runs that applied F,
+R. One standard is `{file, rule}`: `file` the standards file, relative to the root of the
+repository the run runs in, with forward slashes, inside `.maister/docs/`; `rule` the `###`
+heading in it, as the file writes it, or null when no one rule was named. **Only the state
+writer records them, from a table, never from a list someone copied**: a `standards_applied`,
+`standards_kept` or `task_groups` a patch sends is dropped with a `note:` line.
+
+**The table.** Whoever made the change names what it applied in its report, under a
+`### Standards Applied` heading, as a table whose header row opens `File | Rule`; any further
+column is the author's own. A standard is applied when it shaped a change that was made — the
+author can name the change that would read differently without it — and one that was only read
+is not a row. One row per rule; the Rule cell is empty when the file was followed as a whole.
+`None` under the heading says none was applied.
+
+**A step that runs an implementation plan** carries `task_groups`: one item per task group the
+plan marks done, in the plan's order, `{group, wave, standards_applied}`. `group-done` reads each
+accepted group's report, and its state write records the item; a group that returns again
+replaces its item, and one whose checkboxes were cleared leaves the list at the next
+`wave-start` or `group-done`. A planning step sends how many task groups its plan holds as
+`task_group_count`. A state written before that name existed may hold the number under the
+planning step's `task_groups`: a number there is that older count and never this record, so a
+reader takes a list as the record and a number as the count.
+
+**Any other step that changes code** may send `standards_from` with its closing write: the file
+of the run, from the task directory, that holds its table — its report or its work log. The
+writer reads the table in that write and records `standards_applied` on the step's summary;
+`standards_from: null` clears it. A step that sends none records nothing.
+
+```yaml
+node_summaries:
+  implementation:
+    task_groups:
+      - {group: 1, wave: 1, standards_applied: [{file: .maister/docs/standards/backend/api.md, rule: "Paginate list endpoints"}]}
+      - {group: 2, wave: 1, standards_applied: null}
+  hotfix:
+    standards_from: implementation/change-report.md
+    standards_applied: [{file: .maister/docs/standards/global/naming.md, rule: null}]
+```
+
+**Reading it.** `standards_applied` is a list or null. Null is *not recorded*, never "none
+applied" — and so is a group with no item, a step with no `standards_applied`, and every run
+written before these were recorded; only an empty list says none was applied. At most 64 rows of
+a table are read: past that the rest are dropped, and `standards_kept`, beside the list, says how
+many standards the list holds; it is there only then. A row that cannot be used is dropped, and
+a rule its file does not hold is recorded as null, each with one `warning:` line and never a
+refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record covers the
+implementation plan's task groups and the steps that name a file: verification's fix passes and
+work done outside a run record nothing.
 
 ## In the reader's words
 
@@ -74,3 +188,24 @@ false, mockups off"). List decisions and risks most important first, and lead ea
 sentence that stands on its own: a gate question shows the first three of each by that sentence
 alone, and the dashboard shows the whole item. A risk that waits on a choice speaks to whoever
 reads the gate and names no role as the one who decides (engine § *Speaking to the user*).
+
+**A thing is named by what it is, never by where it is kept.** `headline`, `summary` and the
+lead sentence of a decision or a risk name a thing by what it is to the reader and what it
+holds, never by its file path or file name, and never by a term the workflow uses for its own
+parts or files ("The delivery scope lists the two repositories this change touches" — not "The
+scope is outputs/delivery-scope.yml"; "The four planning files are ready" — not "All four
+hand-over files are present"). The files a reader may open are what `artifacts` and the
+checkpoint's Review list are for. A path keeps its place only as something the reader acts on,
+after the thing it belongs to is named: the page a step's guide has its headline say to open,
+the file a `change` says to edit, the place in the code a risk's later sentences give.
+
+**A risk opens with what could go wrong, and for whom.** Its first sentence is the consequence in
+plain words, for the people who use what is being built or for whoever reads the gate: "A
+customer could be charged twice when a payment is retried." That sentence names no table, column,
+function, file or id, and reads whole to someone who has never seen the code. The technical
+detail comes second, in sentences of its own: where the cause sits, and what the run did or did
+not change ("The retry does not check `payment_id` before it submits again."). A `followup` reads
+the same way — what is left undone and what that costs, then where — and so does a `change`: what
+the reader would get first, the instruction for the re-run after it. A surface short of room
+shows the first sentence and folds the rest, so a first sentence that only names a place in the
+code leaves the reader with nothing to weigh.

@@ -28,6 +28,16 @@
  * `question-cite-dropped:<where>:<path>:<reason>`, and the rest go on; a list
  * left empty is no list.
  *
+ * Sketches. A question may name a drawing of an option, `sketches: [{option,
+ * path, section?}]` — the option's id, a file found by the same rule and, for
+ * a drawing inside a longer document, its anchor without the `#` — and
+ * `gallery`, one path to the page that shows them together. They are where a
+ * question's pictures travel, so that no path has to sit in its text. A sketch
+ * that is not that shape, names no option of its question or whose file cannot
+ * be kept, and a gallery that cannot be kept, is dropped with one warning,
+ * `question-sketch-dropped:<where>:<path>:<reason>`; a list left empty is no
+ * list.
+ *
  * Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
@@ -172,6 +182,80 @@ export function checkCites(raw, { runDir, where }) {
 /** `{cites}` when the list holds a cite, else nothing. */
 export function citesKey(cites) {
   return Array.isArray(cites) && cites.length ? { cites } : {};
+}
+
+/** The keys a sketch may carry. */
+const SKETCH_KEYS = ['option', 'path', 'section'];
+
+/** Why a sketch was dropped when it is not the sketch shape, or names an option its question does not offer. */
+const NOT_A_SKETCH = 'not-a-sketch';
+const UNKNOWN_OPTION = 'unknown-option';
+
+/** Whether `value` is the sketch shape, its option and path not yet looked up. */
+function isSketch(value) {
+  if (!isPlain(value) || Object.keys(value).some(key => !SKETCH_KEYS.includes(key))) return false;
+  if (!isLine(value.option) || !isLine(value.path)) return false;
+  return value.section === undefined || (isLine(value.section) && !/[#\s]/.test(value.section));
+}
+
+/**
+ * Check a question's `sketches` and `gallery` as written, as `checkCites`
+ * checks cites; `options` are the ids of the question's options, one of which
+ * each sketch must name. Returns `{sketches, gallery, warnings}`: the kept
+ * sketches, each path repository-relative and each sketch once, in the order
+ * given; the gallery's repository-relative path, or null; one warning per
+ * drop.
+ */
+export function checkSketches(raw, rawGallery, { runDir, where, options = [] }) {
+  const warnings = [];
+  const drop = (given, reason) => warnings.push(`question-sketch-dropped:${where}:${given}:${reason}`);
+  const run = path.resolve(runDir);
+  const root = repositoryOf(run);
+  /** `written` as the repository names it, or null once its drop is recorded. */
+  const kept = written => {
+    if (path.isAbsolute(written) || path.win32.isAbsolute(written)) {
+      drop(written, REASON.absolute);
+      return null;
+    }
+    const located = locate(written, run, root);
+    if (located.reason) drop(written, located.reason);
+    return located.relative ?? null;
+  };
+  const sketches = [];
+  const seen = new Set();
+  if (raw !== undefined && raw !== null && !Array.isArray(raw)) drop(JSON.stringify(raw), NOT_A_SKETCH);
+  for (const given of Array.isArray(raw) ? raw : []) {
+    if (!isSketch(given)) {
+      drop(isPlain(given) && isLine(given.path) ? given.path.trim() : JSON.stringify(given), NOT_A_SKETCH);
+      continue;
+    }
+    const written = given.path.trim();
+    if (!options.includes(given.option)) {
+      drop(written, UNKNOWN_OPTION);
+      continue;
+    }
+    const relative = kept(written);
+    if (relative === null) continue;
+    const sketch = { option: given.option, path: relative, ...(given.section !== undefined ? { section: given.section.trim() } : {}) };
+    const key = JSON.stringify(sketch);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    sketches.push(sketch);
+  }
+  let gallery = null;
+  if (rawGallery !== undefined && rawGallery !== null) {
+    if (isLine(rawGallery)) gallery = kept(rawGallery.trim());
+    else drop(JSON.stringify(rawGallery), REASON.text);
+  }
+  return { sketches, gallery, warnings };
+}
+
+/** `{sketches}` and `{gallery}`, each only when there is one. */
+export function sketchKeys({ sketches, gallery } = {}) {
+  return {
+    ...(Array.isArray(sketches) && sketches.length ? { sketches } : {}),
+    ...(typeof gallery === 'string' && gallery !== '' ? { gallery } : {}),
+  };
 }
 
 /** Whether `file` lies under `root`; the root itself names no file. */

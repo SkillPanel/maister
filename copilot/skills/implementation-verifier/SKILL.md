@@ -29,6 +29,8 @@ From the node that invoked this skill, or the defaults:
 - **`work_log`** — `true` when the node logs each fix in the work log as well (development and
   migration).
 - **`hold`** — finding categories the loop never fixes (migration: `data-integrity`).
+- **`note`** — the person's note, when the gate after the node sent the run back to fix
+  something first (development's `verification`); absent otherwise.
 
 **Standalone** (no `orchestrator-state.yml` at the task path): there is no run, so no runner and
 no state. Follow the runner's procedure here, in the main session, as its § *In the main session*
@@ -59,7 +61,8 @@ or `inline`:
     does. If a host starts it in the background anyway, wait for its completion notice — never
     run `runner-step` while it still runs, and never end the turn there;
   - the prompt: `task_path`, `state`, `node`, `plugin_root` (the absolute path above), `fixes`,
-    `findings_file`, `work_log`, `hold`, and `resume` exactly as `runner-step` printed it.
+    `findings_file`, `work_log`, `hold`, `note` word for word when the node was handed one, and
+    `resume` exactly as `runner-step` printed it.
 
   When the runner returns — its reply, or its completion notice when the host ran it in the
   background — run `runner-step` at once, whatever the reply says: it reads the result from disk,
@@ -120,7 +123,7 @@ or `inline`:
   at a time. **Every review, the test suite and every fix is still a subagent call**: what moves
   into this session is the loop's bookkeeping, never a check. Never run the tests, review the
   code or write a reviewer's report or findings file here.
-- **`close`** — the verdict is final, and the report and its companion are on disk. Return
+- **`close`** — the verdict is final and the report is on disk; the engine draws its page. Return
   § *Structured output*, read from `findings_path`, to the node, which writes its summary and
   completes. When `runner-step` prints `undecided: true`, the loop ended undecided: return it,
   and the node records the not-taken choice and recommends no way on
@@ -134,7 +137,6 @@ the `running` node, this skill runs `runner-step`, and the files say where the l
 | Artifact | Condition |
 |----------|-----------|
 | `verification/implementation-verification.md` | Always; rewritten every cycle |
-| `verification/implementation-verification.html` | Once, at the final verdict, unless `orchestrator.options.html_output` is false |
 | `verification/<review>-report.md` and `<review>-findings.json` | Each review that ran (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/implementation-verifier/references/review-findings.md § The findings file"`) |
 | `verification/review-brief-<N>.json`, `findings.json`, `findings-<N>.json` | Each cycle, by the engine's `review-brief` and `findings-merge` |
 | `verification/runner-result.json`, `decisions-<N>.json` | When the runner runs the loop: its last result, and each decision's answers |
@@ -161,8 +163,7 @@ Returned to the invoking node on `close`, and by a standalone run:
 ```yaml
 status: "passed" | "passed_with_issues" | "failed"
 report_path: "verification/implementation-verification.md"
-companion: "written" | "disabled" | "failed"   # disabled when html_output is false in state
-html_path: "verification/implementation-verification.html"  # null unless written
+html_path: null
 issues:   # from findings.json: id, source, severity, description, location, fixable, risky, fixed
 issue_counts: {critical: 0, warning: 0, info: 0}
 fixes_applied: []   # {finding, change}, for the node summary's fixes_applied — never a decision

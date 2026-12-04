@@ -20,8 +20,9 @@ run reads from.
 3. **Detect research context** — when the invocation named a completed research
    task, as the sole argument or through the research input, bring its report and
    artifacts under `analysis/research-context/` with `import` (its row: the engine's `references/verbs.md` § *The verbs some steps call* § `import`). Record
-   `task_context.research_reference`: the source path, the copied path, the
-   research question, the research type and the confidence level. Research
+   `task_context.research_reference` as a mapping with these keys: `path`, the
+   research task as it was named; `research_question`; `research_type`;
+   `confidence_level`; and `local_copy`, the folder it was copied to. Research
    **informs** every later node and skips none of them, so a source the verb
    skips becomes an `open` risk naming each skipped file and the source path
    the later nodes read it at, and the node goes on.
@@ -29,8 +30,10 @@ run reads from.
    `analysis/design-context/`: a product-design task path, named in the
    description or supplied through the design input, whose brief is imported
    as `brief.md` and whose mockups under `mockups/` — its flat latest view
-   only (`analysis/mockups/*.html`, `analysis/mockups/.mockups.json` and
-   `analysis/mockups/ascii-mockups.md`), never its `versions/` folder; a
+   only: the page of each screen its flat `.mockups.json` lists, with that
+   `.mockups.json` and `analysis/mockups/ascii-mockups.md`; never another file
+   of that folder (its `index.html` and `viewer-data.js` are the folder's
+   shell, not screens) and never its `versions/` folder; a
    quick-design task path, `.maister/tasks/design/<YYYY-MM-DD-name>/`, named in
    the description or supplied through the design input, imported as the
    paragraph after this one says; inline mockup paths and design-tool links in
@@ -47,7 +50,9 @@ run reads from.
 
    - **The chosen option per area** is in its **Decision** section.
    - **Its slug** comes from the link `decision.md` gives that option's screen,
-     anywhere in the file (for ASCII, the slug it names). Otherwise it is the
+     anywhere in the file (for ASCII, the slug it names). Otherwise, in a task
+     that holds `decision-areas.json`, it is `<area id>-<option id>`, the two
+     ids as that file gives them; in a task without the file it is the
      option's name in kebab case, with the area added when two areas share an
      option name.
    - **There are no mockups** when the **Decision** section's mockup line,
@@ -91,8 +96,9 @@ run reads from.
    `outputs/high-level-design.md` is that document. Import it into
    `analysis/architecture-context/` as `high-level-design.md`, and
    `decision-log.md` from the same directory beside it when it exists. Record
-   `task_context.architecture_reference`: the source path, the copied path and
-   whether a decision log came with it. The architecture **constrains** the
+   `task_context.architecture_reference` as a mapping with these keys: `path`,
+   the source as it was named; `local_copy`, the folder it was copied to; and
+   `has_decision_log`, true or false. The architecture **constrains** the
    specification and the plan and skips no node. When the input resolves to no
    file, say so in one line in the node summary and continue without it; when
    the verb skips a file that exists, record an `open` risk naming it and its
@@ -104,10 +110,13 @@ run reads from.
    is no index when no page was imported and no link recorded: a decision or a
    brief alone has no screens to index.
    Downstream nodes reference screens by those ids and by nothing else.
-7. **Record `task_context.design_reference`** whenever a design ingest happened
-   — which of the four sources supplied it, the product-design or quick-design
-   task path when that was the source, how many pages were copied, whether a
-   brief or a decision came with them, and the index path when there is an
+7. **Record `task_context.design_reference`** whenever a design ingest happened,
+   as a mapping with these keys: `source`, which of the four sources supplied it
+   (`product-design`, `quick-design`, `inline-prompt` or `legacy-migration`);
+   `product_design_path` or `quick_design_path`, the product-design or
+   quick-design task path when that was the source; `mockup_count`, how many
+   pages were copied; `has_brief` and `has_decision`, whether a brief or a
+   decision came with them; and `index_path`, the index path when there is an
    index. It stays unset when no source existed.
 8. **Ingest a context pack** when the context input names one — a file or a
    directory handed over by whatever started the run. Import it under
@@ -135,6 +144,7 @@ will decide. When more than four things are open, ask the four that change the
 most and name the rest in the file as unsettled, the analysis's own answer
 standing.
 Before treating an answer as settled, apply the fact-or-choice test (engine `references/in-node-questions.md`, *A fact is what no answer would change*).
+What the test settles is recorded with what settles it, never asked.
 
 **With question sets** (clarification, `clarifications`): in this node's first request.
 
@@ -185,7 +195,13 @@ the recommendations `verification-options` and `verification` make.
 **Asks.** The scope decisions. When the analyzer flagged critical or important
 decisions, ask each as its own question, its recommended option first: a
 critical one in a call of its own, important ones up to four to a call. When
-both lists are empty, record that no scope decision was needed.
+both lists are empty, say in `summary` that no scope decision was needed. Before
+asking, sort the decisions in the order engine `references/in-node-questions.md`,
+*A fact is what no answer would change*, gives: what the analyzer returned under
+`settled`, and any decision the code, a project standard or an earlier answer
+already decides, is recorded as settled and never asked. A decision the
+analyzer marked `addressee: technical` keeps the mark on its question (engine
+`references/in-node-questions.md` § *A technical choice*).
 
 **With question sets** (`scope-decisions`): in this node's first request, each
 decision its own question, critical ones included.
@@ -206,8 +222,10 @@ code and the task, and the largest part of it ("Tags need a field on every note
 and a filter on list(); nothing in the store validates input today"); which
 optional work runs next is the gate's *Next* line, never the headline. In
 `summary`, the gaps found and why each optional stretch is on or off ("no
-reproducible defect, so no failing test first"). In `decisions`, what the gap
-analysis itself settled, `by: run`. In `risks`, each gap outside this change's
+reproducible defect, so no failing test first"). In `decisions`, each item the
+sort settled, `by: run`, its `rationale` what settles it and its `question_id`
+the item's id; a conclusion or a recommendation of the analysis stays in
+`summary`. In `risks`, each gap outside this change's
 scope as a `followup`. The entry carries `integration_points` and
 `scope_expanded`, whether scope expanded. Every decision and risk of the gap
 analysis and of the scope decisions goes on this one entry.
@@ -231,8 +249,8 @@ command that runs it and the failing output in `implementation/tdd-red-gate.md`.
 > for the wrong reason passes `tdd-green` for the wrong reason too.
 
 **Summary.** The `headline` says which test now reproduces the defect and how
-it fails. In `summary`, the test file, the command and the failure, tied to the
-defect. In `risks`, a failure whose reason is in doubt as `open`, its `change`
+it fails. In `summary`, what the test checks and how it fails, tied to the
+defect, then its file and the command. In `risks`, a failure whose reason is in doubt as `open`, its `change`
 the rewrite that would settle it; a stretch skipped because no failing run could
 be produced as a `tradeoff`, saying the fix will land without a failing test to
 prove it.
@@ -245,7 +263,10 @@ artifact rather than proceeding on a test that proves nothing.
 
 **Does.** Invoke the studio with this node's `with:` values for one turn: it
 draws one new version of the screens under `analysis/design-context/mockups/`
-and asks nothing. Pass `format` from `options.mockup_format` (default `html`).
+and asks nothing. Pass `format` from `options.mockup_format` (default `html`),
+and as `existing` the screens the gap analysis says the change alters, each by
+the name the product shows and its source file, so each is drawn from the
+current screen.
 The turn grounds itself on the project's design-context pack before it draws.
 Record `task_context.design_resources` from what it returns and the version's
 manifest: the grounding digest and whether the pack was stale, and what the
@@ -264,6 +285,12 @@ what a revise would draw instead: the revise of `mockup-approval` is the way to
 change the screens. Record the format and fidelity actually written and the
 turn's notes. The entry carries the components designed, the screen and
 component counts and the index path.
+When the turn published an HTML version, the step closes only after the
+turn's `capture --check` has printed for that version: `summary` carries the
+check's `summary` line as printed, and when that line counts a screen as not
+pictured, one `followup` risk repeats it and names
+`/maister:mockup-studio --capture` as the way to take the pictures. No other
+reason is given for a missing picture.
 
 **Re-run.** One more turn, with the gate's revise note as its note, against the
 latest version. The earlier versions stay in the folder; the index rows come
@@ -290,15 +317,20 @@ requirements or the specification cannot follow it is raised as an `open` risk,
 never resolved silently either way; a conflict the creator finds is listed in
 the specification as an open risk.
 
-**Write the chosen approach to `task_context.architecture_decision`**, where
-later nodes read it.
+**Write the chosen approach to `task_context.architecture_decision`** as one
+string, a sentence or two, where later nodes read it. Its rationale goes on the
+node summary as a decision, never into this key.
 
 **Asks.** *Part A, technical and architecture clarification — conditional.*
 Skip it entirely for a simple, low-risk task with one obvious approach.
 
 - **Technical questions.** When the task admits several viable approaches, ask
   what the analysis and the scope decisions left open as **one page of at most
-  four tabs**, shaped like the `codebase-analysis` clarifications.
+  four tabs**, shaped like the `codebase-analysis` clarifications. Sort them
+  first by the fact-or-choice test: what the code, a project standard or an
+  earlier answer decides is settled and recorded, and a question that only
+  shapes how the thing is built is marked `addressee: technical` (engine
+  `references/in-node-questions.md` § *A technical choice*).
 - **The architecture choice.** When several architectural approaches are
   genuinely open, each open choice is a decision area by engine
   `references/in-node-questions.md` § *Decision areas from the brainstorm*, asked **one area per call**, each option an
@@ -314,9 +346,11 @@ that follows shows every story and assumption. So each story and assumption is
 written down, and one is asked only when it is a choice by the fact-or-choice
 test (engine `references/in-node-questions.md`, *A fact is what no answer would
 change*): two plausible behaviours, a scope fork, a rule the task does not
-settle. In a run whose policy classes questions, the classing write still
-carries every drafted story and assumption, and the policy decides which are
-asked: this test never lowers a class.
+settle. A story or assumption drawn unchanged from what the person already
+answered or approved is a fact in every run (same reference, *The sort is the
+same at every ask level*): `analysis/requirements.md` names what settles it,
+and it is never sent for classing. In a run whose policy classes questions,
+only the open ones are sent.
 
 *Part B, the stories.* Each behaviour a user or a calling system triggers and
 then observes is one topic, drafted into one story by engine
@@ -466,6 +500,10 @@ spec left open that the audit resolved against the codebase, `by: audit`; a
 check that merely confirmed the spec goes in the summary. In `risks`, the
 findings still open as that fix pass's step 6 hands them, their `change` what a revise of
 the specification would do. The entry carries the verdict as `verdict`.
+A fix in `fixes_applied` that changed a requirement of the specification names it in
+`requirement`: the id, or a list of ids, as the requirements table's Id cell spells it. The
+specification creator's amend result gives them per fix (`requirements`); a fix that changed
+none leaves the key out.
 
 **Budget.** None: an audit that returns is an audit, whatever its verdict; a
 fix pass that fails leaves its findings open for the specification approval.
@@ -490,7 +528,7 @@ carries and how many waves they run in ("Four task groups, 23 steps, in three
 waves"). In `summary`, the groups in a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
-`tradeoff`. The entry carries the task-group count as `task_groups`.
+`tradeoff`. The entry carries the task-group count as `task_group_count`.
 
 **Re-run.** Regroup, split or reorder what the note names and keep the rest,
 and check coverage again, `implementation/visual-coverage.md` included when a
@@ -517,8 +555,8 @@ returns. A summary whose `stopped` is set is a stop: record it as one.
 
 **After the skill returns**, run the engine's `sync-plan` verb once,
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs sync-plan --plan=<task path>/implementation/implementation-plan.md`
-— idempotent, a no-op without a companion, and it catches a wave whose sync
-was missed. Then record what landed:
+— idempotent: it draws the plan's page again from the plan, so the page shows
+every group's checkboxes as they stand. Then record what landed:
 the groups completed, the files changed and the incremental test results.
 
 **Summary.** The `headline` gives what landed and how the tests stand ("All
@@ -565,8 +603,8 @@ verification plan in a few lines: what always runs, and exactly when the test
 suite runs: it already passed during implementation, so the first verification
 pass runs only the other checks, and the suite runs again on every pass after a
 fix changes code — "Test suite: passed in implementation (40 of 40); runs again
-after any fix". One line says the browser checks are decided at the verification
-gate. The recommended option is the seed `gap-analysis` wrote to
+after any fix". One line says the browser checks are decided when verification
+is approved. The recommended option is the seed `gap-analysis` wrote to
 `orchestrator.options.user_docs_enabled` — on when it is true, off when it is
 false or absent — and carries `recommended: true`, its description giving the
 reason ("The change adds public API, so a usage guide helps"). Its answer is this node's
@@ -601,8 +639,8 @@ the same rule, recorded as `user_docs_enabled`.
 
 ## `verification`
 
-**Does.** Pass no style guide path: as a skill it resolves the guide itself and
-gates its own companion on the HTML output option.
+**Does.** Pass no style guide path: the verification report's page is drawn by
+the engine from its markdown.
 
 **The loop runs in the verifier's hand-off**: with `work_log: true`, it hands
 the cycles and the fix passes (`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints them) to the
@@ -611,15 +649,16 @@ here otherwise. Either way this node asks only the decisions the loop hands
 back, as below. What this node adds: **each fix is also logged in the work
 log.**
 
-> **GATE CHECK**: the canonical report and its companion must carry the *final*
+> **GATE CHECK**: the canonical report must carry the *final*
 > post-fix verdict before this node completes. A report still showing the
 > pre-fix state after fixes landed is a stale artifact. Recompile it rather than
 > leaving a side file to carry the truth.
 
 **Asks.** The findings that need the user: write the verifier's decision fields
 to `verification/verification-findings.json`, each `id` the verifier's `name`,
-and build the set with `finding-brief` for this node. The gate after this node
-offers no revise, so a change the user picks is applied here.
+and build the set with `finding-brief` for this node. A change the user picks
+is applied here; one they ask for at the gate after this node comes back as a
+re-run (*Re-run*, below).
 
 **With question sets** (`verification-findings`): this node's first request in its
 attempt, with the verification report and every fix so far written first.
@@ -652,7 +691,10 @@ round. With a critical issue open it carries `triage: {version: 1, class: approv
 total issues found, how many were fixed and how many remain by severity. In
 `decisions`, each review finding the verifier itself settled, `by: audit`. In
 `risks`, what a verification loop hands its gate (the engine's `references/gates.md` § *Before every gate — the gate brief*), the critical ones first; when the user
-chose "Stop", one `stop` risk saying why the run should not go on. When the
+chose "Stop", one `stop` risk saying why the run should not go on. An issue
+still open that a fix would close names the gate's fix option and the fix:
+`option: fix-findings`, and as its `note` the fix as the person would ask for
+it, so the gate offers it as an answer. When the
 loop ended undecided, the go-on choice is recorded as not taken (the engine's `references/in-node-questions.md` § *Findings that need a decision*).
 `verification_context.last_status`, `suite_run`, `issues_found` and `reviews`,
 which the verifier records every cycle, are not repeated.
@@ -680,6 +722,13 @@ true recommends `continue-to-browser-checks`, false or absent
 ("The change adds a page; driving it in a browser catches what the reviews
 cannot"). The seed is never mirrored from the gate's answer.
 
+**Re-run.** The gate's `fix-findings` sent the run back, and its note says what
+to fix first. Hand the note to the verifier word for word, as its `note`: the
+loop applies what it names as fixes the person chose — none is asked about, a
+risky one included — then verifies the whole change again, with a fresh
+attempt's budget of re-checks. A finding the person accepted stays accepted
+unless the note reopens it. Say in the summary what the note's fixes changed.
+
 **Budget.** Fix the failing tests and re-run, three times over, before asking
 the operator how to proceed.
 
@@ -702,7 +751,9 @@ Pass the command it brings screenshots into the run with, as `import_command`:
 the engine's `import` verb with this run's `--state` and
 `--to=verification/screenshots`, written out whole with the plugin root as an
 absolute path, so the delegate adds one `--from` per screenshot and never
-copies through the shell. Pass the browser tools reference as `browser_tools`,
+copies through the shell. That folder is a declared output of this step: every
+capture the report cites is in it when the step ends, the mockup captures in
+`mockups/` inside it. Pass the browser tools reference as `browser_tools`,
 its absolute path under the plugin root; the delegate picks the session's
 browser tool from it.
 
@@ -712,9 +763,9 @@ corrupts both sessions.
 
 Read the verifier's structured result, never its prose: `verdict` is the
 verdict the summary reports; `status: failed`, with `verdict: null`, means the
-verification could not run, which is a finding (the budget below). Its
-`companion` is the page's own status: a `failed` one, or a `companion-missing:` line, is
-recovered as the engine's `references/writing-state.md` § *A missing or stale companion* says.
+verification could not run, which is a finding (the budget below). The engine
+draws its reports' pages; a `companion-missing:` line is recovered as the engine's
+`references/writing-state.md` § *A missing page* says.
 
 **Summary.** The `headline` gives the verdict and the scenario counts ("Browser
 checks pass: 9 of 10 scenarios, one failing on the empty board"). In `summary`,
@@ -726,6 +777,7 @@ test account, as a `followup`. A session with no browser tool is the same kind
 of reason: the delegate returns `status: failed` with the no-browser warning,
 and the node completes with that warning as one `followup` risk, the headline
 saying the browser checks did not run and why — never a defect of the change.
+Its `absent` then names `e2e` and `screenshots`, neither of which was written.
 
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.
@@ -765,8 +817,8 @@ changes, recorded as one `by: default` decision.
 
 **Summary.** The `headline` names the guide and the flows it covers ("The user
 guide covers filtering by tag and exporting to CSV, with six screenshots"). In
-`summary`, the guide's path, the flows it covers and whether its screenshots
-were reused or captured fresh. In `fixes_applied`, each fix applied without
+`summary`, the flows it covers and whether its screenshots were reused or
+captured fresh; the guide's file is in `artifacts`, never in the sentence. In `fixes_applied`, each fix applied without
 asking, `{finding, change}`. In `risks`, each flow the generator could not
 document as `open`, its `change` what a second pass would add.
 

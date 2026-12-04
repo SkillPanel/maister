@@ -21,6 +21,15 @@
  * rules. A pack already stale at the base is not touched by a run that leaves
  * its sources alone.
  *
+ * A third question is the turn's: is the pack stale for the screens this turn
+ * changes. The pack records, per reference page, the source files that
+ * produce the screen it pictures. `matchReferences` finds the reference of
+ * each existing screen a turn names, and `staleFor` keeps, of the sources that
+ * changed or went, those that back one of them: the reference's own sources,
+ * and the sources that back every screen (`PACK_WIDE_KINDS`: the frame and the
+ * look). A changed string catalogue, or a source only other references name,
+ * backs none of them.
+ *
  * Refusals owned: `source-missing` (a source or image is not a file, or the
  * lockfile does not hold the package), `grounding-malformed` (`grounding.json`
  * cannot be read as its shape), `base-unknown` (the base names no commit git
@@ -36,6 +45,7 @@ import path from 'node:path';
 
 import { Refusal } from '../../../../lib/canonical.mjs';
 import { GROUNDING_KEYS, departures } from './shapes.mjs';
+import { foldTitle } from './slugs.mjs';
 
 export const GROUNDING_FILE = 'grounding.json';
 
@@ -200,4 +210,49 @@ export function touchedSince(root, document, sha) {
     if ((before === null) !== (now === null) || (before !== null && before.hash !== now.hash)) touched.push(source.path);
   }
   return touched;
+}
+
+/** The source kinds that back every screen: the app's frame and its look. */
+export const PACK_WIDE_KINDS = ['shell', 'theme', 'tokens', 'lockfile'];
+
+/** The references a pack records; none for a pack sealed before they were recorded. */
+export const referencesOf = document => document?.references ?? [];
+
+/**
+ * The reference of each named existing screen. A name matches a reference when
+ * it folds to the reference's slug or to its folded title, or when it is one
+ * of the reference's source paths; the first reference that matches is taken.
+ * Returns `{matched: [{name, reference}], unmatched: [name]}`, in the order given.
+ */
+export function matchReferences(document, names) {
+  const references = referencesOf(document);
+  const matched = [];
+  const unmatched = [];
+  for (const name of names) {
+    const folded = foldTitle(name, '');
+    const rel = inside(name);
+    const found = references.find(each => (folded !== '' && (each.slug === folded || foldTitle(each.title, '') === folded))
+      || (rel !== null && each.sources.includes(rel)));
+    if (found) matched.push({ name, reference: found.slug });
+    else unmatched.push(name);
+  }
+  return { matched, unmatched };
+}
+
+/** Each recorded reference with whether one of its own sources changed or went. */
+export function referenceStates(document, { changed, gone }) {
+  const moved = new Set([...changed, ...gone]);
+  return referencesOf(document).map(each => ({
+    slug: each.slug, title: each.title, sources: each.sources, stale: each.sources.some(source => moved.has(source)),
+  }));
+}
+
+/**
+ * Of the sources that changed or went, those that back one of the references
+ * `slugs` names: a pack-wide source, or a source one of those references lists.
+ */
+export function staleFor(document, { changed, gone }, slugs) {
+  const kinds = new Map(document.sources.map(each => [each.path, each.kind]));
+  const own = new Set(referencesOf(document).filter(each => slugs.includes(each.slug)).flatMap(each => each.sources));
+  return [...changed, ...gone].filter(source => PACK_WIDE_KINDS.includes(kinds.get(source)) || own.has(source));
 }
