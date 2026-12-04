@@ -26,11 +26,22 @@
  * It fails open and never blocks: input it cannot read, no record, a stale or
  * a different one, or any error, and the call goes through as written. It
  * never denies a call and never asks one. Registered for the Copilot variant
- * only (`platforms/copilot-cli/hooks.json`), where the engine's `--ask` form is
+ * (`platforms/copilot-cli/hooks.json`), where the engine's `--ask` form is
  * the question tool's call; the output goes out under the HOOK_SHAPE line the
  * build switches to Copilot's top-level `modifiedArgs`.
  *
- * Registered in the exec form, zero dependencies, Node >= 20.
+ * On Codex (`platforms/codex/hooks.json`, HOOK_SHAPE codex) the call is
+ * `request_user_input`'s `tool_input`, whose questions carry labels and no
+ * option ids, so a record is the call being made when it asks the same
+ * question ids with the same labels, each without its `(Recommended)` mark
+ * (the engine's `codexSignature`). The main session is the payload with no
+ * `agent_id`. The record goes out as Claude Code's `updatedInput`, beside
+ * `permissionDecision: "allow"`, which Codex needs to take it. The label map
+ * beside the record (`.ask.labels.json`) is never renamed or removed: the
+ * after-question hook reads it once this hook has used the record up.
+ *
+ * Registered in the exec form, zero dependencies, Node >= 20; on Codex, in
+ * the shell form that starts Node on it.
  */
 
 import fs from 'node:fs';
@@ -42,6 +53,8 @@ const HOOK_SHAPE = 'claude';
 const FRESH_MS = 10 * 60 * 1000;
 const RECORD = '.ask.json';
 const USED = '.ask.used.json';
+/** Codex's label map beside the record, named as the engine names it: never renamed or removed here. */
+const LABELS = '.ask.labels.json';
 const STATE = 'orchestrator-state.yml';
 
 /** The tool's arguments, as either host spells them. */
@@ -66,6 +79,25 @@ function signature(call) {
     return [key, options];
   });
   return JSON.stringify(ids);
+}
+
+/** On Codex, the ids that make a call the same question: each question's id and its labels, unmarked and sorted. */
+function codexSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.id),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
+  ]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return JSON.stringify(ids);
+}
+
+const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : signature;
+
+/** Whether the call is the main session's: on Codex a subagent's payload carries `agent_id`, elsewhere `agent_type`. */
+function mainSession(input) {
+  const key = HOOK_SHAPE === 'codex' ? 'agent_id' : 'agent_type';
+  return typeof input?.[key] !== 'string' || input[key] === '';
 }
 
 /**
@@ -107,22 +139,21 @@ function freshRecords(root, now) {
 }
 
 function handOver(call) {
-  return JSON.stringify(HOOK_SHAPE === 'copilot'
-    ? { modifiedArgs: call }
-    : { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: call } });
+  if (HOOK_SHAPE === 'copilot') return JSON.stringify({ modifiedArgs: call });
+  const allow = HOOK_SHAPE === 'codex' ? { permissionDecision: 'allow' } : {};
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...allow, updatedInput: call } });
 }
 
 try {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-  const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
   const call = argumentsOf(input);
-  const wanted = signature(call);
-  if (agentType === '' && wanted) {
+  const wanted = signatureOf(call);
+  if (mainSession(input) && wanted) {
     const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
     for (const record of freshRecords(root, Date.now())) {
       let printed;
       try { printed = JSON.parse(fs.readFileSync(record.file, 'utf8')); } catch { continue; }
-      if (signature(printed) !== wanted) continue;
+      if (signatureOf(printed) !== wanted) continue;
       fs.renameSync(record.file, path.join(record.dir, USED));
       if (JSON.stringify(printed) !== JSON.stringify(call)) process.stdout.write(`${handOver(printed)}\n`);
       break;

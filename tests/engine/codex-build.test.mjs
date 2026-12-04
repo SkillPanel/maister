@@ -92,14 +92,17 @@ test('the Codex tree has its own manifest with the source version, no .claude-pl
   for (const file of [...markdown(path.join(codex, 'skills'))].filter(each => each.endsWith('SKILL.md'))) {
     assert.doesNotMatch(frontName(read(file, '')) ?? '', /:/, path.relative(codex, file));
   }
-  for (const gone of ['hooks/display.mjs', 'hooks/post-compact-reminder.mjs', 'hooks/edition-check.mjs', 'hooks/hooks.json', 'types']) {
+  for (const gone of ['hooks/display.mjs', 'hooks/post-compact-reminder.mjs', 'hooks/edition-check.mjs', 'types']) {
     assert.equal(fs.existsSync(path.join(codex, gone)), false, `${gone} is not in the Codex tree`);
   }
   // Its own interface file: the commands are skills here.
   const face = JSON.parse(read(codex, 'interface.json'));
   assert.deepEqual(face.commands, []);
   for (const name of COMMANDS) assert.ok(face.skills.includes(name), `the interface lists the skill ${name}`);
-  assert.deepEqual(face.hooks, { events: {}, modules: [] });
+  // Its own hooks file, the variant's, which the manifest names.
+  assert.equal(manifest.hooks, './hooks/hooks.json');
+  assert.equal(read(codex, 'hooks/hooks.json'), read(ROOT, 'platforms/codex/hooks.json'));
+  assert.deepEqual(face.hooks, { events: { PostToolUse: ['request_user_input'], PreToolUse: ['Bash', 'request_user_input'], SessionStart: ['*'] }, modules: [] });
 });
 
 test('the Codex rewrites: $maister:, the skill read with the preload, AGENTS.md, the plain index line, the stamps, the plugin root and the 2.x line', () => {
@@ -365,7 +368,9 @@ function plant(t, files = {}) {
   const root = tempDir(t, 'maister-codex-lint-');
   const base = {
     'plugins/maister/skills/demo/SKILL.md': '---\nname: demo\n---\n\n<!-- claude-code -->\nOne message.\n<!-- /claude-code -->\n<!-- copilot\nTwo messages.\n-->\n<!-- codex\nTwo messages.\n-->\n',
-    'dist/codex/.codex-plugin/plugin.json': '{"name": "maister", "version": "3.0.1-beta.1", "description": "Workflows for Codex", "skills": "./skills/", "interface": {"displayName": "Maister"}}\n',
+    'dist/codex/.codex-plugin/plugin.json': '{"name": "maister", "version": "3.0.1-beta.1", "description": "Workflows for Codex", "skills": "./skills/", "hooks": "./hooks/hooks.json", "interface": {"displayName": "Maister"}}\n',
+    'dist/codex/hooks/hooks.json': fs.readFileSync(path.join(ROOT, 'platforms/codex/hooks.json'), 'utf8'),
+    ...Object.fromEntries(['skill-invocation-reminder', 'block-destructive-commands', 'hand-over-question', 'record-question-outcome'].map(name => [`dist/codex/hooks/${name}.mjs`, ''])),
     'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\n\nType `$maister:demo`, then read `<plugin root>/skills/demo/SKILL.md`.\n',
     'dist/codex/agents/helper.md': '---\nname: helper\n---\n\nRead AGENTS.md.\n',
     'dist/codex/README.md': '# Maister for Codex\n',
@@ -382,7 +387,7 @@ const OFFENCES = [
   ['a passage pair without its codex twin', { 'plugins/maister/skills/demo/SKILL.md': '# Demo\n\n<!-- claude-code -->\nOne.\n<!-- /claude-code -->\n<!-- copilot\nTwo.\n-->\n' },
     'FAIL: plugins/maister/skills/demo/SKILL.md:3: a passage marked for Claude Code or Copilot has no codex passage beside it'],
   ['a missing manifest', { 'dist/codex/.codex-plugin/plugin.json': null }, 'FAIL: dist/codex/.codex-plugin/plugin.json: the Codex manifest is missing'],
-  ['a version Codex refuses', { 'dist/codex/.codex-plugin/plugin.json': '{"name": "maister", "version": "3.0 beta", "description": "for Codex", "skills": "./skills/", "interface": {"displayName": "Maister"}}\n' },
+  ['a version Codex refuses', { 'dist/codex/.codex-plugin/plugin.json': '{"name": "maister", "version": "3.0 beta", "description": "for Codex", "skills": "./skills/", "hooks": "./hooks/hooks.json", "interface": {"displayName": "Maister"}}\n' },
     'FAIL: dist/codex/.codex-plugin/plugin.json: the version "3.0 beta" holds a character Codex refuses'],
   ['a .claude-plugin folder', { 'dist/codex/.claude-plugin/plugin.json': '{}\n' }, 'FAIL: dist/codex/.claude-plugin: the build holds .claude-plugin/, which Codex reads into duplicate or wrong entries'],
   ['a commands folder', { 'dist/codex/commands/work.md': '---\nname: work\n---\n' }, 'FAIL: dist/codex/commands: the build holds commands/, which Codex reads into duplicate or wrong entries'],

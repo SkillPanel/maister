@@ -31,16 +31,29 @@
  * Every tied result replaces the earlier note, written to a temporary file and
  * renamed into place. Set-aside copies of a run are never tied.
  *
- * On Codex (`request_user_input`) the result is a JSON string of the labels the
- * person chose, which `codexNote` maps back to option ids through the label map
- * the engine wrote beside the record (`.ask.labels.json`), which this hook only
- * reads; the note it writes has the same shape.
+ * On Codex (`request_user_input`, HOOK_SHAPE codex) the result is a JSON
+ * string of the labels the person chose, which `codexNote` maps back to option
+ * ids through the label map the engine wrote beside the record
+ * (`.ask.labels.json`), which this hook only reads, after the hand-over has
+ * used the record up as before it; the note it writes has the same shape. A
+ * call is tied to its record by its question ids and labels, and the main
+ * session is the payload with no `agent_id`. Only a result holding an
+ * `answers` object is an answer: `request_user_input_async`'s
+ * `{"accepted":true}`, or a refusal's text, writes no note (Codex fires no
+ * PostToolUse for a refused call). A later page of a split multi-select —
+ * every question an item of one split question whose id the current
+ * `person` note holds, the record's own rule — folds into that note: its yes
+ * answers are added to the original question's, a page answered all No
+ * leaves the note as it is, and a page nobody answered or answered with None
+ * of the above and no note sets it to `host` or `none`.
  *
  * It acts for the main session only, prints nothing, never blocks and fails
  * open: input it cannot read, no run, or any error, and it writes nothing.
- * Registered for the Copilot variant only (`platforms/copilot-cli/hooks.json`).
+ * Registered for the Copilot variant (`platforms/copilot-cli/hooks.json`) and
+ * the Codex variant (`platforms/codex/hooks.json`).
  *
- * Registered in the exec form, zero dependencies, Node >= 20.
+ * Registered in the exec form, zero dependencies, Node >= 20; on Codex, in
+ * the shell form that starts Node on it.
  */
 
 import fs from 'node:fs';
@@ -235,6 +248,78 @@ export function codexNote(response, labels, at = new Date().toISOString()) {
   return note;
 }
 
+/** On Codex, the ids that make a call the same question: each question's id and its labels, unmarked and sorted. */
+function codexSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.id),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
+  ]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return JSON.stringify(ids);
+}
+
+/** A Codex result that is an answer, parsed: an object holding an `answers` object. Null for anything else. */
+function codexAnswer(response) {
+  let result = response;
+  try {
+    if (typeof result === 'string') result = JSON.parse(result);
+  } catch {
+    return null;
+  }
+  const answers = result?.answers;
+  return answers !== null && typeof answers === 'object' && !Array.isArray(answers) ? result : null;
+}
+
+/**
+ * The original question of a split multi-select whose items are every
+ * question of `call`: each label of each item maps to `{question, option}`
+ * naming the same original id, not the item's own. Null when the call is not
+ * one, as the engine's record reads it.
+ */
+function splitOriginal(call, labels) {
+  const map = labels !== null && typeof labels === 'object' ? labels : {};
+  const ids = Array.isArray(call?.questions) ? call.questions.map(question => question?.id) : Object.keys(map);
+  const originals = new Set();
+  for (const id of ids) {
+    const entries = map[id] !== null && typeof map[id] === 'object' ? Object.values(map[id]) : [];
+    if (entries.length === 0) return null;
+    for (const entry of entries) {
+      if (entry === null || typeof entry !== 'object' || typeof entry.question !== 'string' || entry.question === id) return null;
+      originals.add(entry.question);
+    }
+  }
+  return originals.size === 1 ? [...originals][0] : null;
+}
+
+/** Whether every label a result gives maps to an item's No (`option: null`): a page answered with nothing chosen. */
+function allNo(result, labels) {
+  const given = Object.entries(result.answers).flatMap(([id, entry]) => (Array.isArray(entry?.answers) ? entry.answers : [])
+    .filter(each => typeof each === 'string' && !USER_NOTE.test(each))
+    .map(label => labels?.[id]?.[label.trim().replace(/\s*\(recommended\)$/i, '')]));
+  return given.length > 0 && given.every(target => target !== null && typeof target === 'object' && target.option === null);
+}
+
+/**
+ * The note a Codex result leaves in `dir`: `fresh`, the result's own note,
+ * unless the call is a later page of a split multi-select whose original id
+ * the current `person` note holds. Then the page's answers are added to that
+ * note's, a page answered all No keeps it (null: nothing to write), and a
+ * page whose own note is `host` or `none` replaces it.
+ */
+function codexFolded(dir, call, labels, result, fresh) {
+  const original = splitOriginal(call, labels);
+  if (original === null) return fresh;
+  const current = readJson(path.join(dir, NOTE));
+  if (current?.outcome !== 'person' || !Array.isArray(current.questions) || !current.questions.includes(original)) return fresh;
+  if (fresh.outcome !== 'person') return fresh.outcome === 'none' && allNo(result, labels) ? null : fresh;
+  const valueOf = answers => (typeof answers === 'string' ? answers : answers?.[original]);
+  const joined = [valueOf(current.answers), valueOf(fresh.answers)].filter(value => typeof value === 'string' && value.trim() !== '').join(', ');
+  const answers = current.answers !== null && typeof current.answers === 'object' ? { ...current.answers, [original]: joined } : joined;
+  const typed = [...new Set([...(Array.isArray(current.typed) ? current.typed : []), ...(fresh.typed ?? [])])];
+  return { outcome: 'person', at: fresh.at, questions: current.questions, answers, ...(typed.length > 0 ? { typed } : {}) };
+}
+
 const mtime = file => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
@@ -283,11 +368,12 @@ function runsOf(root, now) {
 /** The runs this question is tied to. */
 function tiedRuns(root, call, now) {
   const runs = runsOf(root, now);
-  const wanted = signature(call);
+  const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : signature;
+  const wanted = signatureOf(call);
   if (wanted) {
     const matching = runs.filter(run => [USED, RECORD].some(name => {
       const printed = readJson(path.join(run.dir, name));
-      return printed && signature(printed) === wanted;
+      return printed && signatureOf(printed) === wanted;
     }));
     if (matching.length > 0) return [matching[0]];
   }
@@ -316,15 +402,25 @@ function writeNote(dir, note) {
 function main() {
   try {
     const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-    const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
-    if (agentType === '') {
+    const codex = HOOK_SHAPE === 'codex';
+    // A subagent's payload carries agent_id on Codex, agent_type elsewhere.
+    const agent = input?.[codex ? 'agent_id' : 'agent_type'];
+    // On Codex only a result holding answers is one: accepted, or a refusal, leaves no note.
+    const result = codex ? codexAnswer(input?.tool_response) : null;
+    if ((typeof agent !== 'string' || agent === '') && (!codex || result !== null)) {
       let call = null;
       try { call = argumentsOf(input); } catch { /* a call it cannot read is a free-form one */ }
       const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
-      const note = HOOK_SHAPE === 'codex' ? null : noteOf(input, call);
+      const note = codex ? null : noteOf(input, call);
       for (const run of tiedRuns(root, call, Date.now())) {
-        // On Codex each run's note is read through that run's own label map.
-        const written = note ?? codexNote(input?.tool_response, readJson(path.join(run.dir, LABELS)));
+        // On Codex each run's note is read through that run's own label map,
+        // and a later page of a split multi-select folds into the note in place.
+        let written = note;
+        if (codex) {
+          const labels = readJson(path.join(run.dir, LABELS));
+          written = codexFolded(run.dir, call, labels, result, codexNote(result, labels));
+        }
+        if (written === null) continue;
         try { writeNote(run.dir, written); } catch { /* one run's failure leaves the others */ }
       }
     }

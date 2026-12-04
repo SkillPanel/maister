@@ -284,9 +284,14 @@ validate:
 	@echo "Checking the hooks take no Python dependency..."
 	@! grep -rn 'python3' plugins/maister/hooks/ 2>/dev/null || (echo "FAIL: a hook reaches for python3" && exit 1)
 	@echo "Checking no hook needs bash or jq..."
-	@test -z "$$(find plugins/maister/hooks "$(VARIANT)/hooks" -name '*.sh' 2>/dev/null)" || (echo "FAIL: a shell hook is shipped; hooks are Node, run in the exec form" && exit 1)
+	@# The Codex tree alone is excepted from the exec form: Codex drops an
+	@# entry's args, so each of its entries is a shell string that starts Node
+	@# on a shipped script, which codex-variant-lint.mjs holds it to. No tree
+	@# ships a shell hook or a hook that starts a process.
+	@test -z "$$(find plugins/maister/hooks "$(VARIANT)/hooks" "$(CODEX_VARIANT)/hooks" -name '*.sh' 2>/dev/null)" || (echo "FAIL: a shell hook is shipped; hooks are Node, run in the exec form (the Codex tree: a shell string that starts Node)" && exit 1)
 	@! grep -nE '"(command|exec)": *"(bash|sh)\b|"bash":|"powershell":' plugins/maister/hooks/hooks.json platforms/copilot-cli/hooks.json "$(VARIANT)/hooks/hooks.json" || (echo "FAIL: a hooks.json entry runs a hook through a shell" && exit 1)
-	@! grep -n 'child_process' plugins/maister/hooks/*.mjs "$(VARIANT)"/hooks/*.mjs || (echo "FAIL: a hook starts a process, which may need a shell or jq" && exit 1)
+	@! grep -nE '"command": *"(bash|sh|pwsh|powershell)\b|"(exec|bash|powershell)":|"args":' platforms/codex/hooks.json "$(CODEX_VARIANT)/hooks/hooks.json" || (echo "FAIL: a Codex hooks.json entry is not a shell string that starts Node" && exit 1)
+	@! grep -n 'child_process' plugins/maister/hooks/*.mjs "$(VARIANT)"/hooks/*.mjs "$(CODEX_VARIANT)"/hooks/*.mjs || (echo "FAIL: a hook starts a process, which may need a shell or jq" && exit 1)
 	@echo "All checks passed"
 
 # The engine verb suite: every verb run as a driver runs it, against committed

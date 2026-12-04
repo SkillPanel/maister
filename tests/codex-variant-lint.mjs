@@ -6,9 +6,15 @@
  * - The manifest: `.codex-plugin/plugin.json`, JSON, named `maister`, its
  *   version in the characters Codex takes (ASCII letters, digits, `.`, `+`,
  *   `_`, `-`), a description naming Codex, the skills folder and a display
- *   name. No `.claude-plugin/` and no `commands/`: a plugin's commands become
- *   its skills, and a commands folder left in the tree is migrated by Codex
- *   into duplicate skills.
+ *   name, and the hooks file. No `.claude-plugin/` and no `commands/`: a
+ *   plugin's commands become its skills, and a commands folder left in the
+ *   tree is migrated by Codex into duplicate skills.
+ * - The hooks file, `hooks/hooks.json`: the session-start reminder, the guard
+ *   on Bash, and the hand-over and the outcome on `request_user_input`, and
+ *   nothing else (no hooks module); each entry a shell string,
+ *   `node "${PLUGIN_ROOT}/hooks/<script>.mjs"`, on a script the build ships —
+ *   the one tree whose hooks are not in the exec form, since Codex drops
+ *   `args`.
  * - Every skill and agent frontmatter `name` without a prefix: Codex adds the
  *   plugin's own.
  * - The text of every `*.md` under `skills/` and `agents/`, and `README.md`:
@@ -65,6 +71,17 @@ const TEXT_CHECKS = [
   [/rich-picker|plain-picker|--picker=rich/, 'carries a picker marker or the rich profile the build should have resolved'],
 ];
 
+/** The hooks the Codex build registers, as `<event>[ <matcher>] <script>`, and nothing else. */
+const ALLOWED_HOOKS = [
+  'SessionStart skill-invocation-reminder.mjs',
+  'PreToolUse Bash block-destructive-commands.mjs',
+  'PreToolUse request_user_input hand-over-question.mjs',
+  'PostToolUse request_user_input record-question-outcome.mjs',
+];
+const HOOKS_FILE = './hooks/hooks.json';
+/** A hook entry's command in shell form: Node on one script under the plugin root. */
+const SHELL_ENTRY = /^node "\$\{PLUGIN_ROOT\}\/hooks\/[A-Za-z0-9_.-]+\.mjs"$/;
+
 const HOST_OPEN = /^\s*<!--\s*(copilot|codex)\s*$/;
 const CLAUDE_OPEN = /^\s*<!--\s*claude-code\s*-->\s*$/;
 const CLAUDE_CLOSE = /^\s*<!--\s*\/claude-code\s*-->\s*$/;
@@ -95,6 +112,8 @@ export function lintRoot(root, variant = path.resolve(root, DEFAULT_VARIANT)) {
   for (const dir of ['.claude-plugin', 'commands']) {
     if (fs.existsSync(path.join(variant, dir))) fail(path.join(variant, dir), 0, `the build holds ${dir}/, which Codex reads into duplicate or wrong entries`);
   }
+  if (manifest && manifest.hooks !== HOOKS_FILE) fail(manifestFile, 0, `the manifest does not name the hooks file as "${HOOKS_FILE}"`);
+  lintHooks(variant, fail);
 
   // Names and text.
   const skills = new Set(listDir(path.join(variant, 'skills')).filter(name => fs.existsSync(path.join(variant, 'skills', name, 'SKILL.md'))));
@@ -129,6 +148,37 @@ export function lintRoot(root, variant = path.resolve(root, DEFAULT_VARIANT)) {
     }
   }
   return failures;
+}
+
+/**
+ * The hooks file: exactly the four hooks the Codex build registers, each a
+ * shell string that starts Node on a script the build ships (Codex drops an
+ * exec-form entry's `args`), and no hooks module.
+ */
+function lintHooks(variant, fail) {
+  const file = path.join(variant, 'hooks/hooks.json');
+  const registry = readJson(file);
+  if (registry === undefined) return fail(file, 0, 'the Codex build ships no hooks file');
+  if (registry === null || typeof registry.hooks !== 'object' || registry.hooks === null) return fail(file, 0, 'the hooks file is not JSON with a hooks object');
+  if (registry.modules !== undefined) fail(file, 0, 'the hooks file names a hooks module, which Codex does not load');
+  const found = new Set();
+  for (const [event, groups] of Object.entries(registry.hooks)) {
+    for (const group of Array.isArray(groups) ? groups : []) {
+      for (const entry of Array.isArray(group?.hooks) ? group.hooks : []) {
+        const script = /hooks\/([A-Za-z0-9_.-]+\.mjs)/.exec(JSON.stringify(entry))?.[1] ?? '?';
+        const key = [event, group.matcher, script].filter(Boolean).join(' ');
+        if (!ALLOWED_HOOKS.includes(key)) {
+          fail(file, 0, `${[event, group.matcher].filter(Boolean).join(' ')} runs ${script}, which is not one of the four hooks the Codex build registers`);
+          continue;
+        }
+        found.add(key);
+        if (entry?.type !== 'command' || entry.args !== undefined || entry.exec !== undefined || !SHELL_ENTRY.test(entry.command ?? '')) {
+          fail(file, 0, `the ${event} entry is not \`node "\${PLUGIN_ROOT}/hooks/<script>.mjs"\` in shell form; Codex drops \`args\``);
+        } else if (!fs.existsSync(path.join(variant, 'hooks', script))) fail(file, 0, `the ${event} entry runs ${script}, which the build does not ship`);
+      }
+    }
+  }
+  for (const key of ALLOWED_HOOKS) if (!found.has(key)) fail(file, 0, `the hooks file does not register ${key}`);
 }
 
 /**

@@ -52,11 +52,16 @@ strip_crlf "$OUT"
 #     and its PostCompact hook cannot add context;
 #   - edition-check.mjs: it reads Claude Code's settings;
 #   - hooks/hooks.json: Codex runs no exec-form entry (it drops `args`), so the
-#     source's registrations would load and never run. The manifest names a
-#     hooks file only when the build ships one.
+#     source's registrations would load and never run.
+# The variant's own hooks file takes its place: each hook a shell string that
+# starts Node on its script under ${PLUGIN_ROOT}, the one tree whose hooks are
+# not in the exec form. It registers the session-start reminder, the guard on
+# Bash, and the hand-over and the outcome on request_user_input, and nothing
+# else. The manifest names a hooks file only when the build ships one.
 rm -rf "$OUT/types" "$OUT/.claude-plugin/types" "$OUT/tsconfig.json" \
   "$OUT/hooks/display.mjs" "$OUT/hooks/post-compact-reminder.mjs" "$OUT/hooks/edition-check.mjs" \
   "$OUT/hooks/hooks.json"
+cp "$ROOT/platforms/codex/hooks.json" "$OUT/hooks/hooks.json"
 
 # 1. The manifest. Codex reads .codex-plugin/plugin.json, written here from the
 #    source manifest as JSON: the name (which must stay `maister`, the prefix a
@@ -359,6 +364,49 @@ if ! grep -q "^export const SHIPPED_HOST = 'codex';\$" "$OUT/lib/host.mjs" 2>/de
   echo "build: $OUT/lib/host.mjs names no SHIPPED_HOST line; the engine would take this build for Claude Code's" >&2
   exit 1
 fi
+
+# 6b. The hook scripts. Each names its shape on one line,
+#     `const HOOK_SHAPE = 'claude';`, switched here to `codex`: Codex reads
+#     Claude Code's output shape, so the switch changes only what a script
+#     reads (a subagent is a payload with `agent_id`; the question tool's call
+#     carries labels and its result is a JSON string). The reminder's text is
+#     Codex's: `$maister:`, a skill read from its SKILL.md, request_user_input
+#     at the gates, Codex's approval and sandbox settings, and spawn_agent. A
+#     script without the line, or a reminder text that is missing, stops the
+#     build.
+node - "$OUT" <<'JS'
+const fs = require('fs');
+const path = require('path');
+const out = process.argv[2];
+const dir = path.join(out, 'hooks');
+const fail = message => { process.stderr.write(`build: ${message}\n`); process.exit(1); };
+const LINE = /^const HOOK_SHAPE = 'claude';$/m;
+const scripts = fs.readdirSync(dir).filter(name => name.endsWith('.mjs'));
+if (scripts.length === 0) fail(`${dir} holds no hook script`);
+for (const name of scripts) {
+  const file = path.join(dir, name);
+  const text = fs.readFileSync(file, 'utf8');
+  if (!LINE.test(text)) fail(`${file} names no HOOK_SHAPE line; Codex would read its payload as Claude Code's`);
+  fs.writeFileSync(file, text.replace(LINE, "const HOOK_SHAPE = 'codex';"));
+}
+const REMINDER = [
+  ["When any /maister:* command appears in the user's prompt, you MUST invoke it via the Skill tool as your FIRST action.",
+    "When any $maister:* skill appears in the user's prompt, you MUST read its `SKILL.md` (`<plugin root>/skills/<name>/SKILL.md`) and follow it as your FIRST action."],
+  ['you MUST invoke AskUserQuestion at every', 'you MUST invoke request_user_input at every'],
+  ['regardless of permission mode (auto / acceptEdits / bypassPermissions)', 'regardless of approval policy or sandbox mode (never / on-request / danger-full-access)'],
+  ['dispatch it through the Task tool, on the model and effort the engine prints for it.', 'dispatch it with one `spawn_agent` call, on the model and reasoning effort the engine prints for it.'],
+];
+const file = path.join(dir, 'skill-invocation-reminder.mjs');
+let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : fail(`${file} is missing; a Codex session would start without the reminder`);
+for (const [from, to] of REMINDER) {
+  if (text.split(from).length !== 2) fail(`the reminder does not hold "${from}" once; the source changed under the rewrite`);
+  text = text.replace(from, () => to);
+}
+for (const [what, pattern] of [['/maister:', /\/maister:/], ['AskUserQuestion', /AskUserQuestion/], ['the Skill tool', /Skill tool/], ['the Task tool', /Task tool/]]) {
+  if (pattern.test(text)) fail(`the reminder still names ${what}, which Codex has none of`);
+}
+fs.writeFileSync(file, text);
+JS
 
 # 7. Ask the engine for Codex's models: `dispatch-model --host=codex` answers
 #    with the models and efforts spawn_agent takes, and spawn_agent names the

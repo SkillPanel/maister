@@ -1,0 +1,50 @@
+{
+  "description": "Maister plugin hooks for workflow enforcement: the session-start reminder, the destructive-command guard, the hand-over of the engine's question call to request_user_input and the note of who answered each question",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/skill-invocation-reminder.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/block-destructive-commands.mjs\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "request_user_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/hand-over-question.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "request_user_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/record-question-outcome.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
