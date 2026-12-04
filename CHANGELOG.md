@@ -7,8 +7,7 @@ in flight.
 ## 3.1.0
 
 Maister 3.1 adds to 3.0 and removes nothing: your commands, `.maister/` directory, configuration
-and own workflows work unchanged. A run started on 3.0.0 resumes, but read **Upgrading** before
-you update with runs in flight.
+and own workflows work unchanged, and nothing in a project needs converting.
 
 ### What's new
 
@@ -41,27 +40,16 @@ you update with runs in flight.
 
 ### Upgrading
 
-1. **Update the plugin.** From your shell:
+From your shell:
 
-   ```bash
-   claude plugin marketplace update maister-plugins
-   claude plugin update maister@maister-plugins
-   ```
+```bash
+claude plugin marketplace update maister-plugins
+claude plugin update maister@maister-plugins
+```
 
-   Then run `/reload-plugins` or start a new session; on Copilot CLI, run
-   `copilot plugin update maister@maister-plugins`. Nothing in your project needs converting.
-2. **Runs in flight.** A run started on 3.0.0 resumes on 3.1 and keeps the steps it started with.
-   Once the old plugin files are gone (Copilot CLI replaces them when it updates, and Claude Code
-   removes them 14 days after the update), the checkpoints of a development, performance, migration
-   or mockup-studio run say the definition changed and cannot name the next step, though the run
-   goes on. Finish those runs before you update; see
-   [Troubleshooting](https://github.com/SkillPanel/maister/blob/master/docs/troubleshooting.md#a-checkpoint-says-the-workflow-changed-since-the-run-started).
-3. **Mockup folders from 3.0.0** get the shell with their next turn, or with
-   `/maister:mockup-studio --shell`. Their versions have no pictures, and the first new turn takes
-   them all, which needs a browser tool.
-4. **Standards a 3.0.0 setup left read-only.** If adding a standard fails with a permission error,
-   make `.maister/docs/standards/` writable once, for example with
-   `chmod -R u+w .maister/docs/standards`.
+Then run `/reload-plugins` or start a new session. On Copilot CLI, run
+`copilot plugin update maister@maister-plugins`. Finish a run you have open before you update, or
+start it again afterwards.
 
 ## 3.0.0
 
