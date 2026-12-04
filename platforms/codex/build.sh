@@ -270,6 +270,8 @@ done
 #      (dispatch-model.mjs `codexAgent`, node-brief.mjs `CODEX_ROW`). There is
 #      no allowlist step: Codex nests agents to depth 2. `Explore`, a built-in
 #      with no definition, is the same call with the prompt alone.
+#      `spawn_agent` takes no `run_in_background`, and a field it does not
+#      take fails the call, so every sentence that sets it loses it.
 #    - Codex has no plan-mode tool either: quick-plan and quick-bugfix draft the
 #      plan without editing and ask for approval with `request_user_input`
 #      (rewrite_plan_mode).
@@ -321,6 +323,13 @@ const RULES = [
   ['an agent named by its type field', /subagent_type:? `(maister:[a-z0-9-]+)`/g, (all, name) => `agent \`${name}\``],
   ['a dispatch through the Task tool', /\b(via|through|with)\s+(?:the\s+)?Task tool\b/g, 'through `spawn_agent`'],
   ['a dispatch using the Task tool', /\busing the Task tool\b/g, 'using `spawn_agent`'],
+  // the background field, which spawn_agent does not take
+  ['a runner\'s foreground bullet', /\*\*`run_in_background: false`, set explicitly on every host\.\*\*\s+Where the agent tool takes a\s+`mode` instead, the foreground one, never `background`\.\s+Left unset, the host may start the\s+runner in the background: the call returns at once, and the turn ends before the\s+(?:waves|loop)\s+do(?:es)?\.(\s+)/g,
+    (all, gap) => `**No background field**: \`spawn_agent\` takes none, and a field it does not take fails the call.${gap}`],
+  ['a checklist\'s foreground line', /The runner dispatched with `run_in_background: false` and the `dispatch-model` values/g, 'The runner dispatched with no background field and the `dispatch-model` values'],
+  ['an implementer call\'s background field', /, `run_in_background: false`, and its/g, ', and its'],
+  ['the verification runner\'s background field', /carries `run_in_background: false`\. A host that runs it in the\s+background anyway/g,
+    'goes with no background field, which `spawn_agent` does not take. A host that runs it in the background anyway'],
   // the web tools
   ['the methodologies\' web search', /^- WebSearch: Find authoritative sources$/gm, `- A web tool if the session offers one (${SANDBOX}): find authoritative sources`],
   ['the methodologies\' web fetch', /^- WebFetch: Read external documentation$/gm, '- The same web tool: read external documentation'],
@@ -343,7 +352,7 @@ for (const [name, pattern, replacement] of RULES) {
 }
 for (const [file, text] of texts) fs.writeFileSync(file, text);
 for (const [file, text] of texts) {
-  for (const [what, pattern] of [['the Task tool', /Task\s+[Tt]ool/], ['subagent_type', /subagent_type/], ['WebFetch or WebSearch', /WebFetch|WebSearch/]]) {
+  for (const [what, pattern] of [['the Task tool', /Task\s+[Tt]ool/], ['subagent_type', /subagent_type/], ['WebFetch or WebSearch', /WebFetch|WebSearch/], ['run_in_background', /run_in_background/]]) {
     if (pattern.test(text)) { process.stderr.write(`build: ${path.relative(out, file)} still names ${what}, which Codex has none of\n`); bad = true; }
   }
 }

@@ -21,7 +21,8 @@
  *   no `/maister:` (a person types `$maister:<name>`), no `CLAUDE.md` (Codex
  *   reads `AGENTS.md`), no `--host=claude`, no `${CLAUDE_PLUGIN_ROOT}`, no
  *   Skill tool (a skill is read from its `SKILL.md`), no Task tool or
- *   `subagent_type` (an agent is one `spawn_agent` call), no plan-mode tool,
+ *   `subagent_type` (an agent is one `spawn_agent` call), no
+ *   `run_in_background` (`spawn_agent` takes no such field), no plan-mode tool,
  *   no WebFetch or WebSearch, no AskUserQuestion (Codex asks with
  *   `request_user_input`), and no host or picker marker left; every
  *   `$maister:<name>` names a skill of the build.
@@ -64,6 +65,7 @@ const TEXT_CHECKS = [
   [/Skill\s+tool/, 'names the Skill tool, which Codex has none of; a skill is read from its `SKILL.md`'],
   [/Task\s+[Tt]ool/, 'names the Task tool, which Codex has none of; an agent is one `spawn_agent` call'],
   [/subagent_type/, 'names `subagent_type`, which `spawn_agent` does not take; Codex has no agent types'],
+  [/run_in_background/, 'names `run_in_background`, which `spawn_agent` does not take'],
   [/EnterPlanMode|ExitPlanMode/, 'names a Claude Code plan-mode tool, which Codex has none of'],
   [/WebFetch|WebSearch/, 'names a Claude Code web tool; write "a web tool if the session offers one"'],
   [/AskUserQuestion/, 'names AskUserQuestion; Codex asks with `request_user_input`'],

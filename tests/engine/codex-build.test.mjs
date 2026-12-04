@@ -306,11 +306,31 @@ test('WebFetch and WebSearch become a web tool if the session offers one, and th
   assert.ok(squash(read(codex, 'skills/work/SKILL.md')).includes('or a web tool if the session offers one)'));
 });
 
+test('the background field goes from every runner and implementer call: the hand-offs, their checklists and both runners', t => {
+  const codex = codexRoot();
+  for (const skill of ['implementation-plan-executor', 'implementation-verifier']) {
+    const text = squash(read(codex, `skills/${skill}/SKILL.md`));
+    assert.ok(text.includes('**No background field**: `spawn_agent` takes none, and a field it does not take fails the call. If a host starts it in the background anyway, wait for its completion notice'), skill);
+    assert.ok(text.includes('The runner dispatched with no background field and the `dispatch-model` values'), skill);
+  }
+  assert.ok(squash(read(codex, 'agents/implementation-runner.md')).includes('printed (a field printed as `omit` left out), and its `report_path` in the prompt'));
+  assert.ok(squash(read(codex, 'agents/verification-runner.md')).includes('**Every agent call you make** goes with no background field, which `spawn_agent` does not take. A host that runs it in the background anyway returns it at once'));
+  // The source keeps the field for the hosts whose agent tool takes it.
+  assert.match(read(ROOT, 'plugins/maister/skills/implementation-plan-executor/SKILL.md'), /\*\*`run_in_background: false`, set explicitly on every host\.\*\*/);
+
+  const root = scratchRoot(t);
+  edit(root, 'agents/implementation-runner.md', text => text.replace(', `run_in_background: false`, and its', ', `run_in_background: false` and its'));
+  const refused = build(['--out', slash(path.join(tempDir(t), 'codex'))], root);
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.match(refused.stderr, /^build: the rewrite of an implementer call's background field found no text to rewrite; the source changed under it$/m);
+  assert.match(refused.stderr, /^build: agents\/implementation-runner\.md still names run_in_background, which Codex has none of$/m);
+});
+
 test('the Codex tree names no Task tool, subagent_type, plan-mode tool or web tool, and a dropped source text stops the build', t => {
   const codex = codexRoot();
   for (const file of [...markdown(path.join(codex, 'skills')), ...markdown(path.join(codex, 'agents'))]) {
     const text = read(file, '');
-    for (const gone of [/Task\s+[Tt]ool/, /subagent_type/, /EnterPlanMode|ExitPlanMode/, /WebFetch|WebSearch/]) {
+    for (const gone of [/Task\s+[Tt]ool/, /subagent_type/, /run_in_background/, /EnterPlanMode|ExitPlanMode/, /WebFetch|WebSearch/]) {
       assert.doesNotMatch(text, gone, path.relative(codex, file));
     }
   }
@@ -398,6 +418,7 @@ const OFFENCES = [
   ['the plugin-root variable', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nnode ${CLAUDE_PLUGIN_ROOT}/x.mjs\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names `${CLAUDE_PLUGIN_ROOT}`, which a Codex shell does not hold; write `<plugin root>`'],
   ['the Task tool', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nDispatch it with the Task tool.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names the Task tool, which Codex has none of; an agent is one `spawn_agent` call'],
   ['subagent_type', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\n  subagent_type: "maister:demo"\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names `subagent_type`, which `spawn_agent` does not take; Codex has no agent types'],
+  ['run_in_background', { 'dist/codex/agents/helper.md': '---\nname: helper\n---\nEach call carries `run_in_background: false`.\n' }, 'FAIL: dist/codex/agents/helper.md:4: names `run_in_background`, which `spawn_agent` does not take'],
   ['EnterPlanMode', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nCall `EnterPlanMode`.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code plan-mode tool, which Codex has none of'],
   ['ExitPlanMode', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nCall `ExitPlanMode`.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code plan-mode tool, which Codex has none of'],
   ['WebFetch', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nUse WebFetch.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code web tool; write "a web tool if the session offers one"'],
