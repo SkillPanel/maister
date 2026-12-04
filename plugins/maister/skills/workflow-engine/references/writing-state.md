@@ -203,9 +203,9 @@ and prints `warning: base-dirty-unread`. A value a patch sends is ignored with a
 sub-run's freeze records its own, and no `write-state` changes it. The one exception is `move-base`, which moves the base to the merged tip after a merge and keeps each replaced base: `{sha, dirty, previous: [{sha, dirty, at, reason}, …]}`, oldest first, `dirty` being the paths still dirty that were already dirty before. A run that never moves keeps the two-key `{sha, dirty}`.
 
 **It records `orchestrator.options.delegation`** — whether the run's subagents can dispatch
-subagents of their own: `{mode, depth, source}`, from the host the freeze runs on: the one `MAISTER_HOST` declares (`claude`, `copilot` or
-`codex`), else the one the freeze's `--host` names, else the one this build ships for — so every
-freeze records one, `inline` on Copilot.
+subagents of their own: `{mode, depth, source}`, from the host the freeze's `--host` names
+(`claude`, `copilot` or `codex`), else the host this build ships for, its stamp — so every freeze
+records one, `inline` on Copilot.
 `depth` is how many levels of subagents the host allows below the main session: on `claude` the
 value of `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` when it is a whole number, else 3; on `copilot`
 4; on `codex` 2, with the mode `nested`, the source `codex default`, and Claude Code's depth
@@ -237,7 +237,7 @@ whose payload session id — `session_id` on Claude Code, `sessionId` on Copilot
 it. The guard reads the id from the hook payload, never from the tool call's arguments or the
 state file, which any caller can copy.
 
-**Which session the engine names.** Each agents-in-flight record and a pending gate's `asked_by_session` carry the id read by the order in `references/gates.md` § *Driver-suspended mode — the write order*: `MAISTER_SESSION_ID` first, then the host's own variable. The display files — the run pointer (`.maister/display/sessions/<id>.json`) and the conventions marker beside it — are named by the host's own session id alone and never follow `MAISTER_SESSION_ID`, so the terminal display finds its run whatever a launcher handed in. With no id none of them is written. Whoever launches a session sets `MAISTER_HOST` and `MAISTER_SESSION_ID` for that session or clears both: a session started from inside another inherits them.
+**Which session the engine names.** Each agents-in-flight record and a pending gate's `asked_by_session` carry the id read by the order in `references/gates.md` § *Driver-suspended mode — the write order*: `MAISTER_SESSION_ID` first, then the host's own variable. The display files — the run pointer (`.maister/display/sessions/<id>.json`) and the conventions marker beside it — are named by the host's own session id alone and never follow `MAISTER_SESSION_ID`, so the terminal display finds its run whatever a launcher handed in. With no id none of them is written. The host's own variable is the one of the host whose stamp the plugin tree carries, and no other host's. Whoever launches a session loads the plugin tree built for its host and sets `MAISTER_SESSION_ID` for that session or clears it: a session started from inside another inherits it.
 
 **It records `orchestrator.classes_questions: true` when the policy classes in-node questions**
 for this workflow, and nothing otherwise. The key is the writer's too, dropped with a `note:`

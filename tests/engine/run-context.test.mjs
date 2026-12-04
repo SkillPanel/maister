@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, ROOT, SAMPLE, freeze, run as runScript, scratch, sibling, variantRoot, verb, write } from '../helpers.mjs';
 import { groundingPackLine } from '../../plugins/maister/skills/workflow-engine/scripts/lib/run-context.mjs';
-import { freezePatch } from '../helpers.mjs';
+import { freezePatch, readState } from '../helpers.mjs';
 
 // The run-scoped context a delegate prompt carries, fetched rather than
 // composed: where the run lives, whether HTML companions are owed and by which
@@ -499,8 +499,9 @@ test('run-context: a host-type helper, or a project agent among the delegates, k
   assert.equal(scratchLineOf(runContext(run, 'wrap-up').stdout), shortScratchOf(run.dir));
 });
 
-test('run-context: on a Codex run the standards index is listed even when CLAUDE.md imports it', t => {
-  // A Codex subagent does not read the project's CLAUDE.md, so the import never reaches it.
+test('run-context: a run frozen on Codex and read on the source tree leaves the standards index out when CLAUDE.md imports it', t => {
+  // The index line follows the tree's stamp, not the run's record: on Claude
+  // Code's tree every subagent reads CLAUDE.md, so the import reaches it.
   const run = scratch(t, { type: 'research', name: '2026-01-05-research' });
   const { patch } = freezePatch({ definition: RESEARCH, inputs: { question: 'What?' } });
   const frozen = verb(['write-state', `--state=${run.state}`, '--host=codex'], patch);
@@ -512,7 +513,8 @@ test('run-context: on a Codex run the standards index is listed even when CLAUDE
   fs.writeFileSync(path.join(docs, 'INDEX.md'), '# Index\n');
   const result = runContext(run, 'completion');
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [path.join(docs, 'INDEX.md')], contract: false }));
+  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [], contract: false }));
+  assert.equal(readState(run).orchestrator.options.delegation.source, 'codex default', 'the run keeps its Codex record');
 });
 
 test('run-context: on a Codex run the delegates for the prompt are the map\'s codex set, or the list', t => {

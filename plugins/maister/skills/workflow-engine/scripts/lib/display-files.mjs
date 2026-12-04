@@ -74,7 +74,7 @@ import { isPlainObject } from './state-read.mjs';
 import { delegationOf, humanize, titleOf } from './display.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { MAISTER_SESSION_ID, OWN_SESSION_VARIABLES } from './interface-shapes.mjs';
-import { declaredHost, sessionHost } from '../../../../lib/host.mjs';
+import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 /** The directory beside the state file that holds a run's display files. */
 export const DISPLAY_DIR = 'display';
@@ -87,9 +87,6 @@ export const BRIEF = 'brief.json';
 
 /** Where a session's run pointer lives, under the project root. */
 export const SESSIONS_DIR = path.join('.maister', 'display', 'sessions');
-
-/** Every variable a host names its own session in, each once. */
-const OWN_VARIABLES = [...new Set(Object.values(OWN_SESSION_VARIABLES))];
 
 /** The shape a session id must have to name a file. */
 export const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -104,29 +101,26 @@ function sessionId(value) {
  * set one, else the host's own (`hostOwnSession`); null when neither names one
  * that can name a file. A handed-in id that cannot name a file is no id, and
  * the host's own is then not tried. The pending marker of a driven gate and
- * the in-flight record of a runner's agents take it here. With neither
- * `MAISTER_SESSION_ID` nor `CODEX_SESSION_ID` set it is the host's own id,
- * read as it always was.
+ * the in-flight record of a runner's agents take it here. `host` is this
+ * copy's stamp unless a caller names another.
  */
-export function hostSession(env = process.env) {
+export function hostSession(env = process.env, host = SHIPPED_HOST) {
   const handed = env[MAISTER_SESSION_ID];
   if (typeof handed === 'string' && handed !== '') return sessionId(handed);
-  return hostOwnSession(env);
+  return hostOwnSession(env, host);
 }
 
 /**
- * The session's own id, as its host names it: the variable of the session
- * host (`sessionHost`) and no other host's, so Codex's is never read under
- * Claude Code or Copilot, nor Claude Code's under Codex. When no host is
- * declared and both Claude Code's and Codex's variables are set, the session
- * cannot be told and there is no id. Null too when the variable names none
- * that can name a file. The run pointer and the conventions marker beside it
- * take it here, because the display finds them by the host's own session id;
- * they never follow `MAISTER_SESSION_ID`.
+ * The session's own id, as its host names it: the variable of `host`, this
+ * copy's stamp unless a caller names another, and no other host's, so Codex's
+ * is never read under Claude Code or Copilot, nor Claude Code's under Codex,
+ * whether it is set beside the host's own or alone. Null when that variable
+ * names none that can name a file. The run pointer and the conventions marker
+ * beside it take it here, because the display finds them by the host's own
+ * session id; they never follow `MAISTER_SESSION_ID`.
  */
-export function hostOwnSession(env = process.env) {
-  if (declaredHost(env) === null && OWN_VARIABLES.every(name => typeof env[name] === 'string' && env[name] !== '')) return null;
-  return sessionId(env[OWN_SESSION_VARIABLES[sessionHost(env)]]);
+export function hostOwnSession(env = process.env, host = SHIPPED_HOST) {
+  return sessionId(env[OWN_SESSION_VARIABLES[host]]);
 }
 
 /** The format every display file declares, for a reader to refuse one it does not know. */

@@ -169,13 +169,13 @@ test('sub-run: a cockpit child pending with the key but no driver session still 
   assert.equal(readState(child).orchestrator.driver.session, undefined);
 });
 
-test('cockpit: the marker names the handed-in session while the pointer keeps the host\'s own; a declared codex names Codex\'s own', t => {
+test('cockpit: the marker names the handed-in session while the pointer keeps the host\'s own; the source tree never reads Codex\'s variable', t => {
   const HANDED = 'handed-session-1';
-  const OWN = 'own-session-1';
+  const CODEX_OWN = 'codex-session-1';
   for (const [label, env, asked, own] of [
     ['handed in on Claude Code', { CLAUDE_CODE_SESSION_ID: SESSION, MAISTER_SESSION_ID: HANDED }, HANDED, SESSION],
-    ['handed in on a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN, MAISTER_SESSION_ID: HANDED }, HANDED, OWN],
-    ['a declared codex, nothing handed in', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN, CLAUDE_CODE_SESSION_ID: SESSION }, OWN, OWN],
+    ['handed in, Codex\'s variable beside Claude Code\'s', { CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION, MAISTER_SESSION_ID: HANDED }, HANDED, SESSION],
+    ['Codex\'s variable beside Claude Code\'s, nothing handed in', { CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION }, SESSION, SESSION],
   ]) {
     const run = driven(t, { kind: 'cockpit', cwd: '/work' });
     const marker = pendingMarker({ node: 'approval', since: SINCE, doc: readState(run), session: hostSession(env) });

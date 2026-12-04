@@ -281,7 +281,7 @@ import { isNewerVersion, readDefinition } from './lib/definition.mjs';
 // Shared with the session-start hook, which warns on the same detection, so it
 // sits at the plugin root beside `canonical.mjs` rather than in this skill.
 import { findEditionCollision } from '../../../lib/editions.mjs';
-import { HOSTS, MAISTER_HOST, declaredHost, hostsText } from '../../../lib/host.mjs';
+import { HOSTS, hostsText } from '../../../lib/host.mjs';
 import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
 // Shared with the umbrella runtime's `--input-file`: one rule for a document
 // read from a fixed file instead of stdin.
@@ -975,9 +975,7 @@ async function runWriteState(flags) {
   // session-start warning is never read. Before stdin, so nothing is written.
   if (refusedForEditions(module, flags)) return EXIT.REJECTED;
   const input = await readInput(flags, 'the patch');
-  const host = freezeHost(module, flags, input.document);
-  const result = write({ state: flags.state, patch: input.document, host: host.name });
-  if (result.ok && host.note !== null) result.notes = [...(result.notes || []), host.note];
+  const result = write({ state: flags.state, patch: input.document, host: flags.host ?? null });
   // Only the freeze prints a banner, and a retried freeze prints none, so the
   // dashboard opens once per run start and never on a later write. It opens
   // before the banner prints, so the relay line tells what the opener did.
@@ -989,30 +987,6 @@ async function runWriteState(flags) {
   }
   await walkAndPrint(flags.state, result.next ?? null);
   return code;
-}
-
-/**
- * The host a write hands the writer, and the note when it overrules a typed
- * `--host`. Only a start — a patch carrying `workflow` into a state file that
- * holds none yet — reads `MAISTER_HOST`: a value that names no host is a usage
- * error, before anything is written; a declared one comes before `--host`. A
- * retried start and every later write pass `--host` as typed, which the writer
- * reads at the freeze only, so a run's host is the one its freeze recorded.
- */
-function freezeHost(module, flags, patch) {
-  const typed = flags.host ?? null;
-  const starting = patch !== null && typeof patch === 'object' && Boolean(patch.workflow) && !module.holdsWorkflow(flags.state);
-  if (!starting) return { name: typed, note: null };
-  const value = process.env[MAISTER_HOST];
-  if (typeof value === 'string' && value !== '' && declaredHost(process.env) === null) {
-    throw new UsageError(`${MAISTER_HOST} is ${hostsText()}, not "${value}"`);
-  }
-  const declared = declaredHost(process.env);
-  if (declared === null) return { name: typed, note: null };
-  const note = typed !== null && typed !== declared
-    ? `--host=${typed} was overruled: this session declares ${declared} in ${MAISTER_HOST}, so the run records ${declared}`
-    : null;
-  return { name: declared, note };
 }
 
 /**
@@ -2162,10 +2136,6 @@ async function runDispatchModel(flags) {
   const module = await loadModule(VERBS['dispatch-model'].module);
   const subagents = await loadModule('subagents.mjs');
   if (!HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
-  const typedDeclaration = process.env[MAISTER_HOST];
-  if (typeof typedDeclaration === 'string' && typedDeclaration !== '' && declaredHost(process.env) === null) {
-    throw new UsageError(`${MAISTER_HOST} is ${hostsText()}, not "${typedDeclaration}"`);
-  }
   const agents = String(flags.agent ?? '').split(',').map(each => each.trim()).filter(Boolean);
   if (!agents.length) throw new UsageError('dispatch-model needs --agent, one name or several joined by commas');
   if (flags.tier !== undefined && !subagents.LADDER.includes(flags.tier)) {
@@ -2173,7 +2143,7 @@ async function runDispatchModel(flags) {
   }
   if (flags.node && !flags.state) throw new UsageError('dispatch-model takes --node only with --state: outside a run there is no node to scope by');
   const resolve = entryOf(module, 'dispatchModel', VERBS['dispatch-model'].module);
-  const result = resolve({ state: flags.state ?? null, agents, node: flags.node ?? null, tier: flags.tier ?? null, host: flags.host, declared: declaredHost(process.env) });
+  const result = resolve({ state: flags.state ?? null, agents, node: flags.node ?? null, tier: flags.tier ?? null, host: flags.host });
   if (!result.ok) {
     for (const error of result.errors) process.stderr.write(`${error.message}\n`);
     return EXIT.REJECTED;

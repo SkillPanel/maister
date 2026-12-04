@@ -176,7 +176,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
-import { attemptOf, companionsOfRun, explainerState, frozenOnCodex, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
@@ -234,7 +234,7 @@ const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, 
 const FILES_LINE = 'plugin files: print them only with reference, never the file tool, sed or cat; a patch file is .state-patch.json beside the state file, never /dev/stdin';
 
 /**
- * The convention row an `agent:` step reads on a run that recorded Codex, in
+ * The convention row an `agent:` step reads on the Codex build, in
  * place of the `agent:` step row, and a `direct:` step with delegates beside
  * its own: its key, and the opening it holds here. The rest of its text is the
  * `agent:` step row's own from "The prompt carries" on, joined at read time
@@ -712,7 +712,7 @@ function refuse(code, message) {
 /**
  * The model and effort an `agent:` step's call carries, as `dispatch-model`
  * resolves them from the block the run froze, for the host this plugin ships
- * for, or for Codex on a run that recorded Codex — `omit` leaving the field
+ * for — `omit` leaving the field
  * off the call, and `session` putting the session's own model id on it.
  */
 function modelText(agent, node, doc) {
@@ -721,7 +721,7 @@ function modelText(agent, node, doc) {
     block: isPlainObject(options.subagents) ? options.subagents : null,
     workflow: typeof doc.workflow?.name === 'string' ? doc.workflow.name : null,
     node,
-    host: onCodex(doc) ? 'codex' : shippedHost(),
+    host: shippedHost(),
   });
   return `model ${modelShown(answer.model)}, effort ${answer.effort} (source: ${answer.source})`;
 }
@@ -747,7 +747,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
-  const codex = onCodex(context.doc);
+  const codex = onCodex();
   const model = agent ? ` as ${dispatchName(agent)}, ${modelText(agent, node, context.doc)}` : '';
   const lines = [`## Node: ${node} — ${title}`, `runs: ${uses ?? scheme} — ${how}${model}`];
   if (agent && codex) {
@@ -994,29 +994,29 @@ function dispatchName(agent) {
 const OWN_PLUGIN = 'maister';
 
 /**
- * Whether the run recorded Codex as its host. The lines that dispatch an agent
- * read it: on such a run they print Codex's call, on any other the call of
- * the host this plugin ships for.
+ * Whether this copy of the plugin is Codex's build. The lines that dispatch an
+ * agent read it: there they print Codex's call, on any other build the call of
+ * the host it ships for. A run's recorded host does not change them, so a run
+ * resumed under another host's build prints that host's calls.
  */
-function onCodex(doc) {
-  const options = isPlainObject(doc?.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
-  return frozenOnCodex(options.delegation);
+function onCodex() {
+  return shippedHost() === 'codex';
 }
 
 /**
  * An agent as a line that dispatches it prints it, with its model and effort:
- * on a run that recorded Codex the agent through spawn_agent, pointed at its
- * definition (`codexCall`), on any other run its dispatch name. `stop` holds
+ * on the Codex build the agent through spawn_agent, pointed at its
+ * definition (`codexCall`), on any other build its dispatch name. `stop` holds
  * the lines that go directly under the line.
  */
 function agentCall(agent, node, context) {
-  if (!onCodex(context.doc)) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
+  if (!onCodex()) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
   const call = codexCall(agent, node, context);
   return { text: `${call.name} through spawn_agent, ${call.delegate}`, stop: call.stop };
 }
 
 /**
- * The parts of an agent's lines on a run that recorded Codex, from the one
+ * The parts of an agent's lines on the Codex build, from the one
  * place that says how an agent is dispatched there (`codexAgent`): `name`,
  * `runs` for an `agent:` step's line, `delegate` for a delegate's, and `stop`
  * — for an agent that is no built-in type and has no definition file, the
@@ -1045,7 +1045,7 @@ function codexCall(agent, node, context, resolvedAs = agent) {
   };
 }
 
-/** A `direct:` step's `delegates:` line on a run that recorded Codex. */
+/** A `direct:` step's `delegates:` line on the Codex build. */
 const CODEX_DELEGATES = node => 'delegates: dispatch each agent below through spawn_agent, pointed at the definition beside it, on the model and effort beside it, '
   + 'whatever the size of the project or the task — never do its work in this session. '
   + `The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=${node} pasted unedited`;

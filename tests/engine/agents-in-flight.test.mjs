@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, ROOT, freezePatch, scratch, verb, write } from '../helpers.mjs';
+import { hostProcess } from '../../plugins/maister/skills/workflow-engine/scripts/lib/runner.mjs';
 
 // Agents a runner sent and that have not reported, in code. On a host that
 // runs a subagent's own agent calls in the background, a runner cannot block
@@ -527,20 +528,28 @@ test('the implementer writes its report file before it hands back, and the runne
   assert.match(read('agents/implementation-runner.md'), /write its report there before it hands\s+back/);
 });
 
-test('a record written under a declared codex carries Codex\'s session and no host process, whatever CLAUDE_PID holds', t => {
+test('a record written on the source tree carries Claude Code\'s session and process, whatever Codex\'s variable holds', t => {
   const CODEX_OWN = 'codex-session-1';
-  for (const [label, shell, session, pid] of [
-    ['a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }, CODEX_OWN, undefined],
-    ['a declared claude', { MAISTER_HOST: 'claude', CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }, SESSION, 4101],
-    ['no host declared', { CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }, SESSION, 4101],
+  for (const [label, shell] of [
+    ['Codex\'s variable beside Claude Code\'s', { CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }],
+    ['Claude Code\'s variables alone', { CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' }],
   ]) {
     const run = implementing(t);
     const sent = verb(['in-flight', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`, `--record=${GROUPS}`], undefined, shell);
     assert.equal(sent.code, 0, sent.stderr);
     const agent = flightFile(run).agents['group-1'];
-    assert.equal(agent.session, session, label);
-    assert.equal(agent.host_pid, pid, label);
+    assert.equal(agent.session, SESSION, label);
+    assert.equal(agent.host_pid, 4101, label);
     const step = verb(['runner-step', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`], undefined, { ...shell, CLAUDE_PID: '4202' });
-    assert.equal(JSON.parse(step.stdout).next, pid === undefined ? 'wait' : 'dispatch', `${label}: a new CLAUDE_PID ${pid === undefined ? 'is never compared' : 'is a new process'}`);
+    assert.equal(JSON.parse(step.stdout).next, 'dispatch', `${label}: a new CLAUDE_PID is a new process`);
   }
+});
+
+test('hostProcess: Codex names no host process, so an inherited CLAUDE_PID is never read there', () => {
+  const shell = { CLAUDE_PID: '4101' };
+  assert.equal(hostProcess(shell, 'codex'), null);
+  assert.equal(hostProcess(shell, 'claude'), 4101);
+  assert.equal(hostProcess(shell, 'copilot'), 4101);
+  assert.equal(hostProcess(shell), 4101, 'the source tree is Claude Code\'s');
+  assert.equal(hostProcess({ CLAUDE_PID: 'not a number' }), null);
 });

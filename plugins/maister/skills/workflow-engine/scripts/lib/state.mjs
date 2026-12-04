@@ -3992,9 +3992,9 @@ function assertRunFolder(doc, patch, runDir) {
  *   copilot   the host's own 4; the variable is Claude Code's and is not read
  *   codex     the host's own 2; the variable is not read either
  *
- * The host is the one the session declares in `MAISTER_HOST`, else the
- * `--host` the freeze names, the one `dispatch-model` takes, else the host
- * this build ships for; a sub-run's freeze names its parent's. `mode` is `nested` at a depth
+ * The host is the `--host` the freeze names, the one `dispatch-model` takes,
+ * else the host this build ships for (its stamp, `SHIPPED_HOST`); a sub-run's
+ * freeze names its parent's. `mode` is `nested` at a depth
  * of two or more — a subagent and the subagents it dispatches — and `inline`
  * below it, except on Copilot, which is always `inline` with the reason
  * `COPILOT_REASON`: there every subagent level runs under a session of its
@@ -6188,7 +6188,9 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
  *
  * The declared set is the run's host's (`delegatesFor`, `runHost`): a list
  * holds on every host, a per-host map only its own host's list, and a host the
- * map leaves out is held to nothing.
+ * map leaves out is held to nothing. The refusal says how to dispatch a missing
+ * agent on the host this copy ships for, which is the session's: through
+ * spawn_agent on Codex's copy, else through the Task tool.
  *
  * Names compare by their agent part, after any plugin name and colon, so the
  * name under either variant's prefix and the bare name are one delegate. A
@@ -6219,7 +6221,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${host === 'codex' ? 'through spawn_agent' : 'through the Task tool'} as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${SHIPPED_HOST === 'codex' ? 'through spawn_agent' : 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }
@@ -7340,19 +7342,6 @@ function blockScalar(value) {
  * whole state at initialization, and that write goes through exactly the same
  * refusals and the same self-check as every later one.
  */
-/**
- * Whether the state file at `state` already holds a `workflow` block: a patch
- * that carries one is then a retried start, not a freeze. A file that is
- * missing holds none; one that cannot be read is left to the write to refuse.
- */
-export function holdsWorkflow(state) {
-  try {
-    return readDoc(state).has('workflow');
-  } catch {
-    return false;
-  }
-}
-
 function readDoc(state) {
   let raw = '';
   try {

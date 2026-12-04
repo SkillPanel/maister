@@ -9,9 +9,6 @@ export const SHIPPED_HOST = 'claude';
 /** The hosts a definition, a flag or a tier may name, in order. */
 export const HOSTS = ['claude', 'copilot', 'codex'];
 
-/** The variable a session declares its host in, when the copy it runs cannot tell. */
-export const MAISTER_HOST = 'MAISTER_HOST';
-
 /** The variable a session's starter hands the asking session's id in, ahead of the host's own. */
 export const MAISTER_SESSION_ID = 'MAISTER_SESSION_ID';
 
@@ -23,18 +20,12 @@ export const OWN_SESSION_VARIABLES = {
 };
 
 /**
- * The host `env` declares in `MAISTER_HOST`, or null when it declares none: an
- * absent or empty value, or one that names no host, declares nothing. The names
- * it accepts are `HOSTS`, the keys of the own-variable map.
+ * The host this session runs under: the one this copy of the plugin ships for.
+ * An installed plugin is already in its host's form, so nothing in the
+ * environment declares a host.
  */
-export function declaredHost(env = process.env) {
-  const value = env[MAISTER_HOST];
-  return typeof value === 'string' && HOSTS.includes(value) ? value : null;
-}
-
-/** The host this session runs under: the one it declares, else the one this copy ships for. */
-export function sessionHost(env = process.env) {
-  return declaredHost(env) ?? SHIPPED_HOST;
+export function sessionHost() {
+  return SHIPPED_HOST;
 }
 
 /** The hosts as a text names them, `claude, copilot or codex`, each written by `spell`. */

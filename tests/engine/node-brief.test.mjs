@@ -1362,7 +1362,7 @@ test('node-brief: the state writer takes the answer note\'s name from the questi
 });
 
 // ---------------------------------------------------------------------------
-// a run that recorded Codex: each agent through spawn_agent, by its definition
+// a run that recorded Codex, briefed on the source tree: Claude Code's calls
 // ---------------------------------------------------------------------------
 
 /**
@@ -1398,102 +1398,83 @@ const codexRow = () => {
 };
 
 /**
- * A scratch project holding the Codex definition, its run frozen under `host`
- * declared in MAISTER_HOST (null: none). The person's home is the scratch
- * project, so no agent installed on this machine is found.
+ * A scratch project holding the Codex definition, its run frozen through
+ * `engine` with `--host` naming `host` (null: no --host). The person's home is
+ * the scratch project, so no agent installed on this machine is found.
  */
 function codexRun(t, { host = 'codex', engine = ENGINE, env = {} } = {}) {
   const sample = scratch(t);
   fs.writeFileSync(path.join(sample.root, 'codex.yml'), CODEX_DEFINITION);
   fs.writeFileSync(path.join(sample.root, 'codex.md'), CODEX_GUIDE);
-  const shell = { HOME: sample.root, USERPROFILE: sample.root, ...(host ? { MAISTER_HOST: host } : {}), ...env };
-  const frozen = run(engine, ['write-state', `--state=${sample.state}`], freezePatch({ definition: path.join(sample.root, 'codex.yml') }).patch, shell);
+  const shell = { HOME: sample.root, USERPROFILE: sample.root, ...env };
+  const flags = host ? [`--host=${host}`] : [];
+  const frozen = run(engine, ['write-state', `--state=${sample.state}`, ...flags], freezePatch({ definition: path.join(sample.root, 'codex.yml') }).patch, shell);
   assert.equal(frozen.code, 0, frozen.stderr);
   const brief = node => run(engine, ['node-brief', `--state=${sample.state}`, `--node=${node}`], undefined, shell);
   return { sample, shell, brief };
 }
 
-/** What `dispatch-model` resolves for codex for `agent` at `node`, in the brief's spelling. */
-function codexModel(sample, node, agent, shell) {
-  const result = verb(['dispatch-model', '--host=codex', `--state=${sample.state}`, `--node=${node}`, `--agent=${agent}`], undefined, shell);
+/** What `dispatch-model` resolves for `host` for `agent` at `node`, in the brief's spelling. */
+function modelFor(sample, node, agent, shell, host = 'claude') {
+  const result = verb(['dispatch-model', `--host=${host}`, `--state=${sample.state}`, `--node=${node}`, `--agent=${agent}`], undefined, shell);
   assert.equal(result.code, 0, result.stderr);
   const [, model, source] = result.stdout.split('\n')[0].match(/^[^:]+(?::[^:]+)?: (model .*, effort \S+) — source: (.*)$/);
   return `${model} (source: ${source})`;
 }
 
-/** The definition path a line names, masked, checked to be a file on disk. */
-function definitionOf(line, root = ROOT) {
-  const at = line.match(/definition (\S+\.md),/);
-  assert.ok(at, line);
-  assert.ok(fs.statSync(at[1]).isFile(), `${at[1]} is a file on disk`);
-  return maskRoot(line, root);
-}
+// The source tree is Claude Code's, so a run frozen with --host=codex keeps its
+// Codex delegation while every line that dispatches an agent is Claude Code's.
 
-test('node-brief (codex): the runs line of an agent step names spawn_agent with no agent type, and the definition, a built-in type or none', t => {
+test('node-brief (codex run, source tree): the runs line of each agent step is Claude Code\'s Task tool line, with Claude Code\'s model', t => {
   const { sample, shell, brief } = codexRun(t);
-  for (const [node, agent, line] of [
-    ['found', 'spec-auditor', model => `runs: agent:spec-auditor — spawn_agent with no agent type, definition ${path.join('<root>', 'plugins', 'maister', 'agents', 'spec-auditor.md')}, ${model}`],
-    ['builtin', 'general-purpose', model => `runs: agent:general-purpose — spawn_agent with no agent type and no definition: the prompt alone, ${model}`],
-    ['missing', 'ghost-agent', model => `runs: agent:ghost-agent — spawn_agent with no agent type, definition not found, ${model}`],
+  for (const [node, agent, name] of [
+    ['found', 'spec-auditor', 'maister:spec-auditor'],
+    ['builtin', 'general-purpose', 'general-purpose'],
+    ['missing', 'ghost-agent', 'maister:ghost-agent'],
   ]) {
     const result = brief(node);
     assert.equal(result.code, 0, result.stderr);
-    const runs = fromHeader(result.stdout)[1];
-    assert.equal(node === 'found' ? definitionOf(runs) : runs, line(codexModel(sample, node, agent, shell)), node);
+    assert.equal(fromHeader(result.stdout)[1], `runs: agent:${agent} — Task tool as ${name}, ${modelFor(sample, node, agent, shell)}`, node);
   }
-  // The lookup's model for codex is the one the brief prints: the deep rung's codex cell for the auditor.
-  assert.match(codexModel(sample, 'found', 'spec-auditor', shell), /^model gpt-6\.2-astra, /);
+  assert.equal(readState(sample).orchestrator.options.delegation.source, 'codex default', 'the run keeps its Codex delegation');
 });
 
-test('node-brief (codex): a direct step with delegates dispatches each through spawn_agent, beside its definition, model and effort', t => {
+test('node-brief (codex run, source tree): a direct step with delegates dispatches each through the Task tool, beside its model and effort', t => {
   const { sample, shell, brief } = codexRun(t);
   const result = brief('delegating');
   assert.equal(result.code, 0, result.stderr);
   const lines = fromHeader(result.stdout);
-  assert.equal(lines[1], 'runs: direct:delegating — inline, its delegates dispatched through spawn_agent');
+  assert.equal(lines[1], 'runs: direct:delegating — inline, its delegates dispatched through the Task tool');
   const at = lines.findIndex(line => line.startsWith('delegates: '));
-  assert.equal(lines[at], 'delegates: dispatch each agent below through spawn_agent, pointed at the definition beside it, on the model and effort beside it, '
-    + 'whatever the size of the project or the task — never do its work in this session. '
-    + 'The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=delegating pasted unedited');
-  const model = agent => codexModel(sample, 'delegating', agent, shell);
-  assert.deepEqual([definitionOf(lines[at + 1]), ...lines.slice(at + 2, at + 5)], [
-    `- spec-auditor: definition ${path.join('<root>', 'plugins', 'maister', 'agents', 'spec-auditor.md')}, ${model('spec-auditor')}`,
-    `- Explore: no definition: the prompt alone, ${model('Explore')}`,
-    `- ghost-agent: definition not found, ${model('ghost-agent')}`,
-    STOP('ghost-agent'),
+  assert.ok(lines[at].startsWith('delegates: dispatch each agent below through the Task tool, on the model and effort beside it, '), lines[at]);
+  const model = agent => modelFor(sample, 'delegating', agent, shell);
+  assert.deepEqual(lines.slice(at + 1, at + 4), [
+    `- maister:spec-auditor: ${model('spec-auditor')}`,
+    `- Explore: ${model('Explore')}`,
+    `- maister:ghost-agent: ${model('ghost-agent')}`,
   ]);
 });
 
-test('node-brief (codex): an agent with no definition file stops the step under its line and warns once on stderr, exit 0', t => {
+test('node-brief (codex run, source tree): an agent with no definition file stops nothing and warns nothing', t => {
   const { brief } = codexRun(t);
-  for (const [node, under] of [['missing', 'runs: agent:ghost-agent — '], ['delegating', '- ghost-agent: ']]) {
+  for (const node of ['found', 'builtin', 'missing', 'delegating']) {
     const result = brief(node);
     assert.equal(result.code, 0, result.stderr);
-    const lines = fromHeader(result.stdout);
-    const at = lines.findIndex(line => line.startsWith(under));
-    assert.ok(at > 0, result.stdout);
-    assert.equal(lines[at + 1], STOP('ghost-agent'), `${node}: directly under its line`);
-    assert.equal(lines.filter(line => line.startsWith('stop: ')).length, 1, node);
-    const warnings = result.stderr.split('\n').filter(line => line.includes('node-brief-agent-undefined'));
-    assert.deepEqual(warnings, [`warning: node-brief-agent-undefined: ghost-agent ${UNDEFINED}; on Codex an agent is dispatched by its definition`], node);
-  }
-  // An agent with a definition, or a built-in type, stops nothing and warns nothing.
-  for (const node of ['found', 'builtin']) {
-    const result = brief(node);
+    assert.ok(!result.stdout.split('\n').includes(STOP('ghost-agent')), node);
     assert.doesNotMatch(result.stdout, /^stop: /m, node);
-    assert.doesNotMatch(result.stderr, /node-brief-agent-undefined/, node);
+    assert.ok(!result.stderr.includes(UNDEFINED), node);
   }
 });
 
-test('node-brief (codex): the Codex convention row stands in for the agent row, joins a direct step with delegates, and never prints on another host', t => {
+test('node-brief (codex run, source tree): the agent row prints, the Codex row never does, nor on a Claude Code or Copilot run', t => {
   const { brief } = codexRun(t);
   const row = codexRow();
-  for (const node of ['found', 'builtin', 'missing']) {
-    const lines = brief(node).stdout.split('\n');
-    assert.ok(lines.includes(row), `${node}: the Codex row`);
-    assert.ok(!lines.some(line => line.startsWith('convention (`agent:` step):')), `${node}: in place of the agent row`);
+  for (const node of ['found', 'builtin', 'missing', 'delegating']) {
+    const result = brief(node);
+    assert.ok(!result.stdout.split('\n').includes(row), `${node}: no Codex row`);
+    assert.doesNotMatch(result.stdout, /spawn_agent|on Codex|definition not found/, node);
   }
-  assert.ok(brief('delegating').stdout.split('\n').includes(row), 'beside the direct step row');
+  assert.ok(brief('found').stdout.split('\n').includes(`convention (\`agent:\` step): ${conventions()['\`agent:\` step']}`), 'the agent row');
   // Its opening is the code's, so the conventions table keeps its rows.
   assert.equal(Object.hasOwn(conventions(), CODEX_ROW), false);
 
@@ -1507,33 +1488,20 @@ test('node-brief (codex): the Codex convention row stands in for the agent row, 
       assert.doesNotMatch(result.stdout, /spawn_agent|on Codex|definition not found|^stop: /m, `${label} ${node}`);
       assert.doesNotMatch(result.stderr, /node-brief-agent-undefined/, `${label} ${node}`);
     }
-    assert.ok(other.brief('found').stdout.split('\n').includes(`convention (\`agent:\` step): ${conventions(skill)['`agent:` step']}`), label);
+    assert.ok(other.brief('found').stdout.split('\n').includes(`convention (\`agent:\` step): ${conventions(skill)['\`agent:\` step']}`), label);
   }
 });
 
-test('node-brief (codex): the Codex convention row prints whole on every brief of a session, and the conventions marker never holds it', t => {
-  const { sample, brief } = codexRun(t, { env: { CODEX_SESSION_ID: CODEX_SESSION } });
-  const row = codexRow();
-  const marker = path.join(sample.root, '.maister', 'display', 'sessions', `${CODEX_SESSION}.conventions`);
-  const first = brief('found');
-  assert.equal(first.code, 0, first.stderr);
-  assert.ok(first.stdout.split('\n').includes(row));
-  const kept = JSON.parse(fs.readFileSync(marker, 'utf8')).rows;
-  assert.ok(kept.length > 0, 'the marker keeps the other rows it printed whole');
-  assert.equal(kept.includes(CODEX_ROW), false, 'the marker does not hold the Codex row');
+test('node-brief (codex run, source tree): Codex\'s session variable names no conventions marker, and Claude Code\'s does', t => {
+  const codex = codexRun(t, { env: { CODEX_SESSION_ID: CODEX_SESSION } });
+  assert.equal(codex.brief('found').code, 0);
+  const sessions = path.join(codex.sample.root, '.maister', 'display', 'sessions');
+  assert.equal(fs.existsSync(path.join(sessions, `${CODEX_SESSION}.conventions`)), false, 'the source tree never reads CODEX_SESSION_ID');
 
-  // A second brief of an agent step in the same session, and a marker that holds the key all the same.
-  for (const rows of [kept, [...kept, CODEX_ROW]]) {
-    fs.writeFileSync(marker, JSON.stringify({ version: 1, rows }));
-    const again = brief('missing');
-    assert.equal(again.code, 0, again.stderr);
-    const lines = again.stdout.split('\n');
-    assert.ok(lines.includes(row), 'printed whole again');
-    const inForce = lines.find(line => line.startsWith('conventions in force ('));
-    assert.ok(inForce, 'the other rows keep the once-per-session rule');
-    assert.ok(!inForce.includes(CODEX_ROW), inForce);
-    assert.equal(JSON.parse(fs.readFileSync(marker, 'utf8')).rows.includes(CODEX_ROW), rows.includes(CODEX_ROW), 'the brief adds no key of it');
-  }
+  const claude = codexRun(t, { env: { CLAUDE_CODE_SESSION_ID: CODEX_SESSION } });
+  assert.equal(claude.brief('found').code, 0);
+  const marker = path.join(claude.sample.root, '.maister', 'display', 'sessions', `${CODEX_SESSION}.conventions`);
+  assert.ok(JSON.parse(fs.readFileSync(marker, 'utf8')).rows.includes('`agent:` step'), 'the marker keeps the agent row');
 });
 
 /** The in-node classing policy with a row whose second family needs the reader's agreement, as the choice guard's tests read it. */
@@ -1559,60 +1527,48 @@ function readerRun(t, engine) {
   fs.copyFileSync(path.join(DEFINITIONS, 'in-node-questions.yml'), definition);
   fs.writeFileSync(definition.replace(/\.yml$/, '.md'), fs.readFileSync(path.join(DEFINITIONS, 'in-node-questions.md'), 'utf8')
     .replace('**With question sets** (`review-wanted`)', '**With question sets** (clarification, `review-wanted`)'));
-  const shell = { MAISTER_HOST: 'codex', HOME: sample.root, USERPROFILE: sample.root };
+  const shell = { HOME: sample.root, USERPROFILE: sample.root };
   const orchestrator = { options: { ceiling: 'advice' }, driver: { kind: 'cockpit', cwd: '/work', features: ['question-sets'] } };
-  const frozen = run(engine, ['write-state', `--state=${sample.state}`], freezePatch({ definition, orchestrator }).patch, shell);
+  const frozen = run(engine, ['write-state', `--state=${sample.state}`, '--host=codex'], freezePatch({ definition, orchestrator }).patch, shell);
   assert.equal(frozen.code, 0, frozen.stderr);
   return { sample, shell, brief: node => run(engine, ['node-brief', `--state=${sample.state}`, `--node=${node}`], undefined, shell) };
 }
 
-test('node-brief (codex): the explainer writer line names the writer through spawn_agent and its definition', t => {
+test('node-brief (codex run, source tree): the explainer writer line names the writer by Claude Code\'s agent type', t => {
   const dev = scratch(t);
-  const shell = { MAISTER_HOST: 'codex', HOME: dev.root, USERPROFILE: dev.root };
-  const frozen = verb(['write-state', `--state=${dev.state}`], freezePatch({ definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } }).patch, shell);
+  const shell = { HOME: dev.root, USERPROFILE: dev.root };
+  const frozen = verb(['write-state', `--state=${dev.state}`, '--host=codex'], freezePatch({ definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } }).patch, shell);
   assert.equal(frozen.code, 0, frozen.stderr);
   const result = verb(['node-brief', `--state=${dev.state}`, '--node=finalization'], undefined, shell);
   assert.equal(result.code, 0, result.stderr);
   const lines = result.stdout.split('\n');
   const at = lines.findIndex(line => line.startsWith('explainer writer: '));
-  assert.equal(definitionOf(lines[at]), `explainer writer: explainer-writer through spawn_agent, definition ${path.join('<root>', 'plugins', 'maister', 'agents', 'explainer-writer.md')}, `
-    + `${codexModel(dev, 'finalization', 'explainer-writer', shell)} — the call that writes the page, as the \`writes an explainer\` row says; its prompt carries the step's run-context and this check script as check_script`);
+  assert.equal(lines[at], `explainer writer: maister:explainer-writer, ${modelFor(dev, 'finalization', 'explainer-writer', shell)} — the call that writes the page, as the \`writes an explainer\` row says; `
+    + 'its prompt carries the step\'s run-context and this check script as check_script');
   assert.ok(lines[at + 1].startsWith('- check_script: '), 'the rest of the lines unchanged');
+  assert.doesNotMatch(result.stdout, /spawn_agent/);
 });
 
-test('node-brief (codex): the families, reader and technical lines name the question reader through spawn_agent and its definition', t => {
-  const engine = READER.engine;
-  const plugin = path.resolve(path.dirname(engine), '..', '..', '..');
-  const { sample, shell, brief } = readerRun(t, engine);
+test('node-brief (codex run, source tree): the families, reader and technical lines name the question reader by Claude Code\'s agent type', t => {
+  const { sample, shell, brief } = readerRun(t, READER.engine);
   const result = brief('scoping');
   assert.equal(result.code, 0, result.stderr);
   const lines = result.stdout.split('\n');
-  const reader = `question-reader through spawn_agent, definition ${path.join('<plugin>', 'agents', 'question-reader.md')}, ${codexModel(sample, 'scoping', 'question-reader', shell)}`;
-  const line = start => {
+  const reader = `maister:question-reader, ${modelFor(sample, 'scoping', 'question-reader', shell)}`;
+  for (const start of ['families (scope-choice): ', 'reader (review-wanted): ', 'technical: ']) {
     const found = lines.find(each => each.startsWith(start));
     assert.ok(found, `${start} in ${result.stdout}`);
-    return definitionOf(found, plugin).replaceAll('<root>', '<plugin>');
-  };
-  assert.ok(line('families (scope-choice): ').includes(` — a family marked as needing the reader's agreement is taken only with the verdict of ${reader}; never for a question worded as a choice (`));
-  assert.ok(line('reader (review-wanted): ').startsWith(`reader (review-wanted): a clarification is settled as a fact only with the verdict of ${reader} — dispatch it for each question`));
-  assert.ok(line('technical: ').startsWith(`technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${reader} — dispatch it for each marked question`));
-  assert.doesNotMatch(result.stdout, /maister:question-reader|^stop: /m);
+    assert.ok(found.includes(`the verdict of ${reader}`), found);
+  }
+  assert.doesNotMatch(result.stdout, /spawn_agent|^stop: /m);
 });
 
-test('node-brief (codex): a question reader with no definition file prints the not-found form, the stop line under each line, and one warning', t => {
+test('node-brief (codex run, source tree): a question reader with no definition file prints no stop line and no warning', t => {
   const engine = scratchPlugin(t, { policy: READER_POLICY });
   fs.rmSync(path.resolve(path.dirname(engine), '..', '..', '..', 'agents', 'question-reader.md'));
-  const { sample, shell, brief } = readerRun(t, engine);
+  const { brief } = readerRun(t, engine);
   const result = brief('scoping');
   assert.equal(result.code, 0, result.stderr);
-  const lines = result.stdout.split('\n');
-  const model = codexModel(sample, 'scoping', 'question-reader', shell);
-  const reader = `question-reader through spawn_agent, definition not found, ${model}`;
-  for (const start of ['families (scope-choice): ', 'reader (review-wanted): ', 'technical: ']) {
-    const at = lines.findIndex(each => each.startsWith(start));
-    assert.ok(at >= 0 && lines[at].includes(`the verdict of ${reader}`), `${start}: ${lines[at]}`);
-    assert.equal(lines[at + 1], STOP('question-reader'), `${start}: the stop line directly under it`);
-  }
-  assert.deepEqual(result.stderr.split('\n').filter(each => each.includes('node-brief-agent-undefined')),
-    [`warning: node-brief-agent-undefined: question-reader ${UNDEFINED}; on Codex an agent is dispatched by its definition`]);
+  assert.ok(!result.stdout.split('\n').includes(STOP('question-reader')));
+  assert.doesNotMatch(result.stderr, /node-brief-agent-undefined/);
 });

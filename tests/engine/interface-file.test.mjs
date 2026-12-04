@@ -583,12 +583,13 @@ test('the file is at interface version 2.24, one minor step over the published 2
 test('the host block equals the engine\'s declarations, in the source file and in the Copilot build\'s', async () => {
   const shapes = await import(pathToFileURL(path.join(SOURCE, 'skills/workflow-engine/scripts/lib/interface-shapes.mjs')).href);
   const expected = {
-    variable: shapes.MAISTER_HOST,
     hosts: shapes.HOSTS,
     session: { variable: shapes.MAISTER_SESSION_ID, own: shapes.OWN_SESSION_VARIABLES },
   };
   assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex']);
+  assert.equal(expected.session.variable, 'MAISTER_SESSION_ID');
   assert.deepEqual(INTERFACE.host, expected);
+  assert.equal(Object.hasOwn(INTERFACE.host, 'variable'), false, 'no variable declares a session\'s host');
   const variant = JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'));
   assert.deepEqual(variant.host, expected, 'the Copilot build carries the same block');
 });

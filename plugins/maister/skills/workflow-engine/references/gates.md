@@ -585,11 +585,10 @@ request's own `asked_at`. The marker may carry one more key, `asked_by_session`:
 session that suspended on the gate, in that session's own word, taken by one order:
 `MAISTER_SESSION_ID` when whoever launched the session set it, else the variable of the session's
 own host — `CLAUDE_CODE_SESSION_ID` on Claude Code and on Copilot, `CODEX_SESSION_ID` on Codex — and
-never another host's. The session's host is the one `MAISTER_HOST` declares (`claude`, `copilot` or
-`codex`), else the one this build ships for. A `MAISTER_SESSION_ID` that cannot name a file is no
-id, and the host's variable is not tried after it. With no host declared and both
-`CLAUDE_CODE_SESSION_ID` and `CODEX_SESSION_ID` present, the engine cannot tell which session is
-the inner one and records no id. A reader that names the asking session follows the same order.
+never another host's. The session's host is the stamp of the plugin tree it runs (`claude`,
+`copilot` or `codex`): each host loads the tree built for it, so nothing declares a host at run
+time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
+tried after it. A reader that names the asking session follows the same order.
 The display files — the run pointer and the conventions marker — are not named by this order: they
 are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
 it is cleared with the marker when the answer is folded. It never writes, and is never read as,

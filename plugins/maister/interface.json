@@ -2613,8 +2613,7 @@
         "copilot": "CLAUDE_CODE_SESSION_ID"
       },
       "variable": "MAISTER_SESSION_ID"
-    },
-    "variable": "MAISTER_HOST"
+    }
   },
   "interface_version": "2.24",
   "mcp": {

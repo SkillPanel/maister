@@ -463,61 +463,55 @@ const OWN_ID = 'own-session-1';
 const HANDED_ID = 'handed-session-1';
 const OTHER_ID = 'other-host-session-1';
 
-test('session host: MAISTER_HOST when it names a host the engine knows, else the shipped host', () => {
-  for (const [env, expected] of [
-    [{ MAISTER_HOST: 'claude' }, 'claude'],
-    [{ MAISTER_HOST: 'copilot' }, 'copilot'],
-    [{ MAISTER_HOST: 'codex' }, 'codex'],
-    [{}, SHIPPED_HOST],
-    [{ MAISTER_HOST: '' }, SHIPPED_HOST],
-    [{ MAISTER_HOST: 'otherhost' }, SHIPPED_HOST],
-    [{ MAISTER_HOST: 'Codex' }, SHIPPED_HOST],
-  ]) assert.equal(sessionHost(env), expected, JSON.stringify(env));
+test('session host: the host this tree ships for, whatever session variables the environment holds', () => {
+  assert.equal(sessionHost(), SHIPPED_HOST);
+  assert.equal(SHIPPED_HOST, 'claude', 'the source tree is Claude Code\'s');
+  for (const env of [{}, { CODEX_SESSION_ID: OWN_ID }, { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }]) {
+    assert.equal(sessionHost(env), SHIPPED_HOST, JSON.stringify(env));
+  }
 });
 
-test('hostSession: MAISTER_SESSION_ID first, else the session host\'s own variable, else no id', () => {
-  for (const [label, env, expected] of [
-    ['handed in on Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
-    ['handed in on a declared copilot', { MAISTER_HOST: 'copilot', CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
-    ['handed in on a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
-    ['handed in with no host variable', { MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
-    ['a malformed handed-in id is no id, and the own variable is not tried', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, null],
-    ['an empty handed-in id is not set', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '' }, OWN_ID],
-    ['Codex\'s own variable under codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID }, OWN_ID],
-    ['Claude Code\'s variable under codex is no id', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID }, null],
-    ['Codex\'s variable under claude is no id', { MAISTER_HOST: 'claude', CODEX_SESSION_ID: OTHER_ID }, null],
-    ['Codex\'s variable with no host declared is no id', { CODEX_SESSION_ID: OTHER_ID }, null],
-    ['the guard: no host declared and both host variables set', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, null],
-    ['the guard leaves the handed-in id alone', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, HANDED_ID],
-    ['a declared claude lifts the guard', { MAISTER_HOST: 'claude', CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, OWN_ID],
-    ['a declared codex lifts the guard', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, OWN_ID],
-    ['a host that names no host is no declaration: the guard holds', { MAISTER_HOST: 'otherhost', CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, null],
-    ['CODEX_THREAD_ID is never read', { MAISTER_HOST: 'codex', CODEX_THREAD_ID: OWN_ID }, null],
-    ['a malformed own id is no id', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: 'two words' }, null],
-  ]) assert.equal(hostSession(env), expected, label);
+test('hostSession: MAISTER_SESSION_ID first, else the host\'s own variable alone, else no id', () => {
+  for (const [label, env, host, expected] of [
+    ['handed in on Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
+    ['handed in on copilot', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'copilot', HANDED_ID],
+    ['handed in on codex', { CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'codex', HANDED_ID],
+    ['handed in with no host variable', { MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
+    ['a malformed handed-in id is no id, and the own variable is not tried', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, undefined, null],
+    ['an empty handed-in id is not set', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '' }, undefined, OWN_ID],
+    ['Codex\'s own variable under codex', { CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['Claude Code\'s variable under codex is no id', { CLAUDE_CODE_SESSION_ID: OTHER_ID }, 'codex', null],
+    ['Codex\'s variable under claude is no id', { CODEX_SESSION_ID: OTHER_ID }, 'claude', null],
+    ['Codex\'s variable on the source tree is no id', { CODEX_SESSION_ID: OTHER_ID }, undefined, null],
+    ['Codex\'s variable beside Claude Code\'s on the source tree: Claude Code\'s', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, undefined, OWN_ID],
+    ['Claude Code\'s variable beside Codex\'s under codex: Codex\'s', { CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['both host variables leave the handed-in id first', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
+    ['CODEX_THREAD_ID is never read', { CODEX_THREAD_ID: OWN_ID }, 'codex', null],
+    ['a malformed own id is no id', { CODEX_SESSION_ID: 'two words' }, 'codex', null],
+  ]) assert.equal(hostSession(env, host), expected, label);
 });
 
-test('hostOwnSession: never MAISTER_SESSION_ID, set or malformed; otherwise the own-variable rule and the guard', () => {
-  for (const [label, env, expected] of [
-    ['handed in on Claude Code: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, OWN_ID],
-    ['handed in on a declared codex: the host\'s own id', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, OWN_ID],
-    ['handed in alone: no id', { MAISTER_SESSION_ID: HANDED_ID }, null],
-    ['a malformed handed-in id: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, OWN_ID],
-    ['Claude Code\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID }, OWN_ID],
-    ['Codex\'s own variable under codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID }, OWN_ID],
-    ['Claude Code\'s variable under codex is no id', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID }, null],
-    ['Codex\'s variable under copilot is no id', { MAISTER_HOST: 'copilot', CODEX_SESSION_ID: OTHER_ID }, null],
-    ['the guard', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, null],
-    ['a declared codex lifts the guard', { MAISTER_HOST: 'codex', CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, OWN_ID],
-    ['CODEX_THREAD_ID is never read', { MAISTER_HOST: 'codex', CODEX_THREAD_ID: OWN_ID }, null],
-  ]) assert.equal(hostOwnSession(env), expected, label);
+test('hostOwnSession: never MAISTER_SESSION_ID, set or malformed; otherwise the host\'s own variable alone', () => {
+  for (const [label, env, host, expected] of [
+    ['handed in on Claude Code: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, OWN_ID],
+    ['handed in on codex: the host\'s own id', { CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'codex', OWN_ID],
+    ['handed in alone: no id', { MAISTER_SESSION_ID: HANDED_ID }, undefined, null],
+    ['a malformed handed-in id: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, undefined, OWN_ID],
+    ['Claude Code\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID }, undefined, OWN_ID],
+    ['Codex\'s own variable under codex', { CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['Claude Code\'s variable under codex is no id', { CLAUDE_CODE_SESSION_ID: OTHER_ID }, 'codex', null],
+    ['Codex\'s variable under copilot is no id', { CODEX_SESSION_ID: OTHER_ID }, 'copilot', null],
+    ['Codex\'s variable beside Claude Code\'s on the source tree: Claude Code\'s', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, OWN_ID],
+    ['Claude Code\'s variable beside Codex\'s under codex: Codex\'s', { CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['CODEX_THREAD_ID is never read', { CODEX_THREAD_ID: OWN_ID }, 'codex', null],
+  ]) assert.equal(hostOwnSession(env, host), expected, label);
 });
 
 test('display: the pointer and the conventions marker are named by the host\'s own id, never by MAISTER_SESSION_ID', t => {
   const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
   for (const [label, env] of [
     ['Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }],
-    ['a declared codex', { MAISTER_HOST: 'codex', CODEX_SESSION_ID: OWN_ID, CLAUDE_CODE_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }],
+    ['Codex\'s variable beside Claude Code\'s', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }],
   ]) {
     const run = scratch(t);
     const { patch } = freezePatch({ definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });

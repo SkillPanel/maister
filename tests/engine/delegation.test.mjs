@@ -194,9 +194,9 @@ for (const [label, kind] of [['a cockpit', 'cockpit'], ['a legacy dispatch drive
   });
 }
 
-test('a session that declares codex in MAISTER_HOST freezes Codex\'s record with no --host', t => {
+test('--host=codex freezes Codex\'s record with no note, whatever host variables the shell carries', t => {
   const run = scratch(t);
-  const result = freezeWith(run, { env: { MAISTER_HOST: 'codex' } });
+  const result = freezeWith(run, { host: 'codex', env: { CLAUDE_CODE_SESSION_ID: 'outer-session', CODEX_SESSION_ID: 'own-session' } });
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stderr, '');
   assert.deepEqual(delegationOf(run), CODEX);
@@ -212,7 +212,7 @@ test('a Codex run narrows to inline with a reason; the depth and the source stay
   assert.deepEqual(delegationOf(run), { ...CODEX, mode: 'inline', reason });
 });
 
-test('runHost reads the host from the record, and the session\'s host when the run records none', () => {
+test('runHost reads the host from the record, and the host the build ships for when the run records none', () => {
   const recorded = delegation => ({ orchestrator: { options: { delegation } } });
   for (const [delegation, expected] of [
     [CODEX, 'codex'],
@@ -223,16 +223,15 @@ test('runHost reads the host from the record, and the session\'s host when the r
     [{ mode: 'nested', depth: 3, source: 'claude default' }, 'claude'],
     [{ mode: 'inline', depth: 1, source: DEPTH_ENV }, 'claude'],
   ]) {
-    assert.equal(runHost(recorded(delegation), { MAISTER_HOST: 'copilot' }), expected, delegation.source);
+    assert.equal(runHost(recorded(delegation)), expected, delegation.source);
   }
-  for (const [env, expected] of [[{}, 'claude'], [{ MAISTER_HOST: 'codex' }, 'codex'], [{ MAISTER_HOST: 'copilot' }, 'copilot'], [{ MAISTER_HOST: 'otherhost' }, 'claude']]) {
-    assert.equal(runHost({ orchestrator: { options: {} } }, env), expected, JSON.stringify(env));
-    assert.equal(runHost({}, env), expected, JSON.stringify(env));
-  }
+  // The source tree is Claude Code's.
+  assert.equal(runHost({ orchestrator: { options: {} } }), 'claude');
+  assert.equal(runHost({}), 'claude');
 });
 
-test('a child run of a Codex parent freezes codex, whatever its session declares', t => {
-  for (const declared of [{}, { MAISTER_HOST: 'claude' }, { MAISTER_HOST: 'copilot' }]) {
+test('a child run of a Codex parent freezes codex, whatever session variables its shell carries', t => {
+  for (const declared of [{}, { CLAUDE_CODE_SESSION_ID: 'outer-session' }, { CODEX_SESSION_ID: 'own-session' }]) {
     const run = scratch(t, { type: 'handoff-parent', name: '2026-01-05-handoff' });
     fs.cpSync(path.join(FIXTURES, 'subrun-handoff'), path.join(run.root, '.maister', 'workflows'), { recursive: true });
     const { patch } = freezePatch({

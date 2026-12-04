@@ -296,7 +296,9 @@ test('a Codex run is held to the map\'s codex set, and the other hosts\' sets ar
   assert.match(listed.stderr, /state-delegates-unrecorded/);
 });
 
-test('the refusal of a missing delegate names spawn_agent on a Codex run, and the Task tool on the other hosts, the rest of it the same', t => {
+test('the refusal of a missing delegate names the Task tool on the source tree, a run frozen on Codex included', t => {
+  // The wording follows the tree's stamp, the session's host, not the run's
+  // record: the session resuming a Codex run here dispatches through the Task tool.
   const refusals = {};
   for (const host of ['claude', 'copilot', 'codex']) {
     const run = perHostRun(t, ['spec-auditor'], host);
@@ -309,7 +311,6 @@ test('the refusal of a missing delegate names spawn_agent on a Codex run, and th
   }
   assert.match(refusals.claude, /Dispatch each missing agent through the Task tool as the brief's delegates: line says/);
   assert.equal(refusals.copilot, refusals.claude);
-  assert.match(refusals.codex, /Dispatch each missing agent through spawn_agent as the brief's delegates: line says/);
-  assert.doesNotMatch(refusals.codex, /Task tool/);
-  assert.equal(refusals.codex, refusals.claude.replace('through the Task tool', 'through spawn_agent'));
+  assert.equal(refusals.codex, refusals.claude);
+  assert.doesNotMatch(refusals.codex, /spawn_agent/);
 });
