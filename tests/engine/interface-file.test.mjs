@@ -588,6 +588,7 @@ test('the host block equals the engine\'s declarations, in the source file and i
   };
   assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex']);
   assert.equal(expected.session.variable, 'MAISTER_SESSION_ID');
+  assert.deepEqual(expected.session.own, { claude: 'CLAUDE_CODE_SESSION_ID', copilot: 'COPILOT_AGENT_SESSION_ID', codex: 'CODEX_SESSION_ID' });
   assert.deepEqual(INTERFACE.host, expected);
   assert.equal(Object.hasOwn(INTERFACE.host, 'variable'), false, 'no variable declares a session\'s host');
   const variant = JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'));

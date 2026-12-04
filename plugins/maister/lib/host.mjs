@@ -15,7 +15,7 @@ export const MAISTER_SESSION_ID = 'MAISTER_SESSION_ID';
 /** The variable each host names its own session in. */
 export const OWN_SESSION_VARIABLES = {
   claude: 'CLAUDE_CODE_SESSION_ID',
-  copilot: 'CLAUDE_CODE_SESSION_ID',
+  copilot: 'COPILOT_AGENT_SESSION_ID',
   codex: 'CODEX_SESSION_ID',
 };
 

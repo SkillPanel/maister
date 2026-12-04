@@ -92,7 +92,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { parseDefinition } from './definition.mjs';
-import { BUILT_IN_AGENTS, HOSTS, locateTarget, pluginRoot } from './graph.mjs';
+import { BUILT_IN_AGENTS, HOSTS, locateTarget, pluginManifest, pluginRoot } from './graph.mjs';
 import { HANDED_IN_LADDER, HANDED_IN_VARIABLE, keysOf } from './interface-shapes.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
@@ -952,12 +952,8 @@ export function shippedHost() {
  * it ships is dispatched by, before a colon and the agent's name.
  */
 export function shippedPluginName() {
-  try {
-    const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot(), '.claude-plugin', 'plugin.json'), 'utf8'));
-    return typeof manifest?.name === 'string' && manifest.name !== '' ? manifest.name : 'maister';
-  } catch {
-    return 'maister';
-  }
+  const name = pluginManifest(pluginRoot())?.name;
+  return typeof name === 'string' && name !== '' ? name : 'maister';
 }
 
 // ---------------------------------------------------------------------------

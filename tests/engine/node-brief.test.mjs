@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, freeze, freezePatch, maskRoot, reach, readState, scratch, scratchPlugin, sharedPlugin, run, sibling, variantRoot, verb, walkTo, write } from '../helpers.mjs';
+import { conventionsShown, forgetConventionsShown, markConventionsShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 
 // The brief a step reads before it runs: the facts the engine derives for it —
 // how it runs, its guard, its attempt, its inputs filled in, the files it
@@ -810,6 +811,42 @@ test('node-brief: a session is shown each convention row whole once, and again a
   assert.ok(!fs.existsSync(marker), 'the hook removed the marker');
   assert.ok(whole(header(one('gap-analysis')), STEP_ROWS), 'the first brief after a compaction prints the rows whole');
   assert.ok(fs.existsSync(path.join(dev.root, '.maister/display/.gitignore')), 'the marker is ignored by git with the other display files');
+});
+
+test('node-brief (copilot build): the session\'s own id points it at the run, but no conventions marker is kept, so every brief prints the rows whole', t => {
+  const variant = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const variantRows = conventions(path.join(variantRoot(), 'skills/workflow-engine/references/node-conventions.md'));
+  const dev = scratch(t);
+  freeze(dev, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
+  const shell = { COPILOT_AGENT_SESSION_ID: 'copilot-session-1', CLAUDE_CODE_SESSION_ID: 'outer-session-1' };
+  const wrote = run(variant, ['write-state', `--state=${dev.state}`], { orchestrator: { options: { html_output: false } } }, shell);
+  assert.equal(wrote.code, 0, wrote.stderr);
+  const sessions = path.join(dev.root, '.maister/display/sessions');
+  assert.deepEqual(fs.readdirSync(sessions).filter(name => name !== '.gitignore'), ['copilot-session-1.json'], 'Copilot\'s own variable names the pointer, never the inherited one');
+  const STEP_ROWS = ['`agent:` step', 'every step', 'asks', 'feeds a checkpoint'];
+  for (let i = 0; i < 2; i += 1) {
+    const result = run(variant, ['node-brief', `--state=${dev.state}`, '--node=gap-analysis'], undefined, shell);
+    assert.equal(result.code, 0, result.stderr);
+    const lines = result.stdout.slice(0, result.stdout.indexOf('\n\n')).split('\n');
+    for (const key of STEP_ROWS) assert.ok(lines.includes(`convention (${key}): ${variantRows[key]}`), `brief ${i + 1} prints ${key} whole`);
+    assert.ok(!lines.some(line => line.startsWith('conventions in force (')), `brief ${i + 1} names no row as shown`);
+  }
+  assert.deepEqual(fs.readdirSync(sessions).filter(name => name.endsWith('.conventions')), [], 'no marker on Copilot');
+});
+
+test('the conventions marker on Codex, by the host argument: none read, none written, none removed', t => {
+  const root = scratch(t).root;
+  const sessions = path.join(root, '.maister/display/sessions');
+  assert.equal(conventionsShown({ root, host: 'codex', session: 'codex-session-1' }), null, 'no row counts as shown');
+  assert.deepEqual(markConventionsShown({ root, host: 'codex', session: 'codex-session-1', rows: new Set(['asks']) }), []);
+  assert.equal(fs.existsSync(path.join(sessions, 'codex-session-1.conventions')), false);
+  markConventionsShown({ root, host: 'claude', session: 'codex-session-1', rows: new Set(['asks']) });
+  assert.deepEqual([...conventionsShown({ root, host: 'claude', session: 'codex-session-1' })], ['asks'], 'Claude Code keeps it');
+  assert.deepEqual(forgetConventionsShown({ root, host: 'codex', session: 'codex-session-1' }), []);
+  assert.equal(fs.existsSync(path.join(sessions, 'codex-session-1.conventions')), true, 'Codex removes nothing either');
+  assert.equal(conventionsShown({ root, host: 'copilot', session: 'codex-session-1' }), null, 'nor does Copilot read one');
+  forgetConventionsShown({ root, host: 'claude', session: 'codex-session-1' });
+  assert.equal(fs.existsSync(path.join(sessions, 'codex-session-1.conventions')), false);
 });
 
 // ---------------------------------------------------------------------------

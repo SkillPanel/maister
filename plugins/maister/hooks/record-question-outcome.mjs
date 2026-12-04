@@ -31,6 +31,11 @@
  * Every tied result replaces the earlier note, written to a temporary file and
  * renamed into place. Set-aside copies of a run are never tied.
  *
+ * On Codex (`request_user_input`) the result is a JSON string of the labels the
+ * person chose, which `codexNote` maps back to option ids through the label map
+ * the engine wrote beside the record (`.ask.labels.json`), which this hook only
+ * reads; the note it writes has the same shape.
+ *
  * It acts for the main session only, prints nothing, never blocks and fails
  * open: input it cannot read, no run, or any error, and it writes nothing.
  * Registered for the Copilot variant only (`platforms/copilot-cli/hooks.json`).
@@ -40,6 +45,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const HOOK_SHAPE = 'claude';
 
@@ -48,6 +54,7 @@ const FRESH_MS = 10 * 60 * 1000;
 const RECORD = '.ask.json';
 const USED = '.ask.used.json';
 const NOTE = '.ask.result.json';
+const LABELS = '.ask.labels.json';
 const STATE = 'orchestrator-state.yml';
 const SET_ASIDE = /\.(moved|failed)-\d+$/;
 
@@ -160,6 +167,74 @@ function noteOf(input, call) {
   return note;
 }
 
+/** The label Codex's picker offers when no option fits, and the prefix of the note a person types under it. */
+const NONE_OF_THE_ABOVE = 'None of the above';
+const USER_NOTE = /^user_note:\s*/;
+
+/**
+ * The note for a Codex `request_user_input` result, `{"answers":{"<id>":
+ * {"answers":[…]}}}` as a JSON string (or the parsed object), read through
+ * `labels`, the label map of the call (per question id, each label mapped to
+ * its option id, or to `{question, option}` for an item of a split
+ * multi-select). A label is read with a trailing `(Recommended)` dropped; one
+ * the map does not hold is no answer. None of the above with a `user_note:`
+ * entry is the person's own words, listed in `typed`; with no note it is no
+ * answer. An empty `answers` object is nobody answering (`host`); a result
+ * with no `answers` object, or one that cannot be read, is `none`, and so is
+ * one where no question was answered. Answers are keyed by the question id the
+ * engine records — a split item's under its original question, its options
+ * joined with `, ` — as a single value when the call asked one question.
+ * Pure: reads no file.
+ */
+export function codexNote(response, labels, at = new Date().toISOString()) {
+  const map = labels !== null && typeof labels === 'object' ? labels : {};
+  const recorded = id => {
+    const first = map[id] && typeof map[id] === 'object' ? Object.values(map[id])[0] : undefined;
+    return first !== null && typeof first === 'object' && typeof first.question === 'string' ? first.question : id;
+  };
+  const asked = [...new Set(Object.keys(map).map(recorded))];
+  const note = { outcome: 'none', at, questions: asked };
+  let result = response;
+  try {
+    if (typeof result === 'string') result = JSON.parse(result);
+  } catch {
+    return note;
+  }
+  const answers = result?.answers;
+  if (answers === null || typeof answers !== 'object' || Array.isArray(answers)) return note;
+  if (Object.keys(answers).length === 0) {
+    note.outcome = 'host';
+    return note;
+  }
+  const values = new Map();
+  const typed = new Set();
+  const add = (question, value) => values.set(question, values.has(question) ? `${values.get(question)}, ${value}` : value);
+  for (const [id, entry] of Object.entries(answers)) {
+    const given = Array.isArray(entry?.answers) ? entry.answers.filter(each => typeof each === 'string') : [];
+    const own = given.find(each => USER_NOTE.test(each))?.replace(USER_NOTE, '').trim() ?? '';
+    for (const label of given.filter(each => !USER_NOTE.test(each))) {
+      const plain = label.trim().replace(/\s*\(recommended\)$/i, '');
+      if (plain === NONE_OF_THE_ABOVE) {
+        if (own !== '') {
+          add(recorded(id), own);
+          typed.add(recorded(id));
+        }
+        continue;
+      }
+      const target = map[id]?.[plain];
+      if (typeof target === 'string') add(id, target);
+      else if (target !== null && typeof target === 'object' && typeof target.question === 'string' && typeof target.option === 'string') add(target.question, target.option);
+    }
+  }
+  if (values.size === 0) return note;
+  const ids = [...values.keys()];
+  note.outcome = 'person';
+  note.questions = ids;
+  note.answers = asked.length <= 1 && ids.length === 1 ? values.get(ids[0]) : Object.fromEntries(values);
+  if (typed.size > 0) note.typed = [...typed];
+  return note;
+}
+
 const mtime = file => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
@@ -238,19 +313,35 @@ function writeNote(dir, note) {
   }
 }
 
-try {
-  const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-  const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
-  if (agentType === '') {
-    let call = null;
-    try { call = argumentsOf(input); } catch { /* a call it cannot read is a free-form one */ }
-    const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
-    const note = noteOf(input, call);
-    for (const run of tiedRuns(root, call, Date.now())) {
-      try { writeNote(run.dir, note); } catch { /* one run's failure leaves the others */ }
+function main() {
+  try {
+    const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
+    if (agentType === '') {
+      let call = null;
+      try { call = argumentsOf(input); } catch { /* a call it cannot read is a free-form one */ }
+      const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
+      const note = HOOK_SHAPE === 'codex' ? null : noteOf(input, call);
+      for (const run of tiedRuns(root, call, Date.now())) {
+        // On Codex each run's note is read through that run's own label map.
+        const written = note ?? codexNote(input?.tool_response, readJson(path.join(run.dir, LABELS)));
+        try { writeNote(run.dir, written); } catch { /* one run's failure leaves the others */ }
+      }
     }
+  } catch {
+    // Fail open: nothing is recorded.
   }
-} catch {
-  // Fail open: nothing is recorded.
+  process.exitCode = 0;
 }
-process.exitCode = 0;
+
+/** The path a script was started by, resolved through links, as the module's own URL is. */
+function invokedPath(arg) {
+  try {
+    return fs.realpathSync(arg);
+  } catch {
+    return path.resolve(arg);
+  }
+}
+
+// Run as a hook, not when a test imports `codexNote`.
+if (process.argv[1] && invokedPath(process.argv[1]) === fileURLToPath(import.meta.url)) main();

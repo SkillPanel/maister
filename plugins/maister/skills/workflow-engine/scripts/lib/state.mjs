@@ -580,7 +580,7 @@ const WORKFLOW_CONTEXT = {
  * writer keeps `task_groups` on the summary of the step that runs the plan
  * from them (`taskGroupsOf`).
  */
-export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null }) {
+export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -619,7 +619,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
     const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null };
-    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups)) allowed.add(key);
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
     // Before the state commit, so a refusal out of the index leaves the state
@@ -1651,19 +1651,21 @@ function fallbackExecutor(doc) {
  *
  * `host` is the `--host` the call named, or null; only the freeze reads it
  * (`seedDelegation`). `moveBase` is `writeState`'s option of that name, checked;
- * `taskGroups` its option of that name.
+ * `taskGroups` its option of that name. `shipped` is the host this copy ships
+ * for (`SHIPPED_HOST`) unless a caller names another; the answer evidence reads
+ * it, never the freeze's `host`.
  */
-function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null) {
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
   // The run's frozen graph, proven, for the checks that need the definition;
   // resolved at most once per write, and only if one of them asks.
   const graphOf = frozenGraphOf(doc, runDir);
-  // Who answered the run's last question, on the Copilot build only, read
-  // from the state before any part of the patch lands (`answerEvidence`):
-  // null leaves every path below as it was.
-  const prior = SHIPPED_HOST === 'copilot' && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
-  out.evidence = prior === null ? null : answerEvidence(runDir, prior);
+  // Who answered the run's last question, on the Copilot and Codex builds
+  // only, read from the state before any part of the patch lands
+  // (`answerEvidence`): null leaves every path below as it was.
+  const prior = NOTE_HOSTS.has(shipped) && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
+  out.evidence = prior === null ? null : answerEvidence(runDir, prior, shipped);
   // Before any pass reads `patch.nodes`: a closing patch's unexecuted nodes
   // sent `skipped` are recorded as the `stopped` a run's end leaves them.
   patch = stopUnexecuted(doc, patch, runDir, notes);
@@ -5220,9 +5222,12 @@ export function answerVia(state) {
   return DRIVEN_VIA.has(kind) ? kind : 'terminal';
 }
 
+/** The hosts whose after-question hook leaves a note the state writer reads. */
+const NOTE_HOSTS = new Set(['copilot', 'codex']);
+
 /**
- * The note the Copilot build's after-question hook leaves beside the run's
- * state: who answered the last question the session asked with the question
+ * The note the Copilot and Codex builds' after-question hook leaves beside the
+ * run's state: who answered the last question the session asked with the question
  * tool — `{outcome: person|host|none, at, questions, answers?, typed?}`, plus
  * `bound: true` once a write has used part of it. Retired, it is renamed to
  * ASK_RESULT_USED: by the next question `--ask` prints (`workflow.mjs`) and by
@@ -5234,10 +5239,14 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * What the run holds about who answered its last question, read from the
  * state before a write's patch lands; null when there is nothing to judge, and
  * the write takes every path it took before the hook existed. It is null
- * unless this is the Copilot build, the run directory is known, the run is
- * answered in session (`answerVia` is `terminal`), and the run holds a note
- * (ASK_RESULT) or a retired one (ASK_RESULT_USED): a run the hook never
- * reported on has no evidence either way.
+ * unless `host` (the host this copy ships for, unless a caller names another)
+ * is Copilot or Codex, the run directory is known, the run is answered in
+ * session (`answerVia` is `terminal`), and the run holds a note (ASK_RESULT)
+ * or, on Copilot, a retired one (ASK_RESULT_USED): a run the hook never
+ * reported on has no evidence either way. On Codex only a current note counts,
+ * so with none, or only a retired one, a typed answer stands on the session's
+ * word, as on Claude Code; Codex's typed reply to a question is the fallback
+ * when its question tool is refused.
  *
  * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
  * current note whose outcome is `person` — `questions` the property ids the
@@ -5250,8 +5259,8 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * (the host answered, nobody was there), and `questions` the property ids that
  * note asked; for anything else `host` is false and `questions` empty.
  */
-export function answerEvidence(runDir, state) {
-  if (SHIPPED_HOST !== 'copilot' || runDir === null || runDir === undefined) return null;
+export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
+  if (!NOTE_HOSTS.has(host) || runDir === null || runDir === undefined) return null;
   let text = null;
   try {
     text = fs.readFileSync(path.join(runDir, ASK_RESULT), 'utf8');
@@ -5259,7 +5268,7 @@ export function answerEvidence(runDir, state) {
     // A note that is there but cannot be read is still the hook's report.
     if (err?.code !== 'ENOENT') text = '';
   }
-  if (text === null && !fs.existsSync(path.join(runDir, ASK_RESULT_USED))) return null;
+  if (text === null && (host === 'codex' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
   if (answerVia(state) !== 'terminal') return null;
   let note = null;
   try {

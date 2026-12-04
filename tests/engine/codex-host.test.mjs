@@ -35,6 +35,12 @@ test('the Codex host with no id of its own: an inherited Claude Code id is no id
 test('MAISTER_SESSION_ID comes first on every host', () => {
   assert.equal(hostSession({ ...CODEX_SHELL, MAISTER_SESSION_ID: HANDED }, 'codex'), HANDED);
   assert.equal(hostSession({ CLAUDE_CODE_SESSION_ID: OUTER, MAISTER_SESSION_ID: HANDED }), HANDED);
+  assert.equal(hostSession({ COPILOT_AGENT_SESSION_ID: OWN, MAISTER_SESSION_ID: HANDED }, 'copilot'), HANDED);
+});
+
+test('the Copilot host: the session is COPILOT_AGENT_SESSION_ID, never an inherited Claude Code or Codex id', () => {
+  assert.equal(hostSession({ ...CODEX_SHELL, COPILOT_AGENT_SESSION_ID: 'copilot-session-7' }, 'copilot'), 'copilot-session-7');
+  assert.equal(hostSession(CODEX_SHELL, 'copilot'), null);
 });
 
 for (const [label, driver, codex, claude] of [

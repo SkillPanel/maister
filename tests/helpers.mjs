@@ -186,6 +186,8 @@ function isolated(env) {
   // A suite run from inside a session would otherwise write that session's run
   // pointer into every scratch project; a test that wants one names its own.
   delete childEnv.CLAUDE_CODE_SESSION_ID;
+  // The same for a suite run from inside a Copilot CLI session, under the Copilot build.
+  delete childEnv.COPILOT_AGENT_SESSION_ID;
   // The in-flight record stamps the host's process; a test that wants one names its own.
   delete childEnv.CLAUDE_PID;
   // The freeze reads the subagent depth from it; a test that wants one names its own.
@@ -205,6 +207,10 @@ function isolated(env) {
   // Codex names its own version in it; no scratch run should see the
   // operator's, and a test that wants one names its own.
   delete childEnv.CODEX_VERSION;
+  // Codex's home is swept for the operator's skills and plugins; a suite run
+  // from inside a Codex session would otherwise read that session's, and a
+  // test that wants one names its own.
+  delete childEnv.CODEX_HOME;
   return Object.assign(childEnv, env);
 }
 

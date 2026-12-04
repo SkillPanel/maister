@@ -47,13 +47,16 @@
  *   keyed by the session because the session is its caller: one fixed file for the
  *   project would be shared by two sessions running two workflows there, and each
  *   would draw the other's run. Without a session id — no host that sets one —
- *   none is written.
+ *   none is written. Its one reader is Claude Code's hooks module
+ *   (`display.mjs`), which the other hosts' builds do not ship; it is written
+ *   on every host all the same, named by that host's own session id.
  * - `<project>/.maister/display/sessions/<session id>.conventions`, from
- *   `node-brief`: the node convention rows this session's briefs printed whole,
- *   so a later brief names them instead of printing them again. `resume-check`
- *   and the post-compaction hook remove it, so the next brief prints them whole
- *   again. Without a session id none is written, and every brief prints them
- *   whole.
+ *   `node-brief`, on Claude Code only: the node convention rows this session's
+ *   briefs printed whole, so a later brief names them instead of printing them
+ *   again. `resume-check` and the post-compaction hook remove it, so the next
+ *   brief prints them whole again. Copilot CLI and Codex start no session after
+ *   a compaction and run no post-compaction hook, so nothing would clear it
+ *   there: they keep none. Without one every brief prints the rows whole.
  *
  * Every write here is a projection of something that already landed, so a
  * failure is a warning and never a refusal, on the dashboard's terms: the state
@@ -117,7 +120,9 @@ export function hostSession(env = process.env, host = SHIPPED_HOST) {
  * whether it is set beside the host's own or alone. Null when that variable
  * names none that can name a file. The run pointer and the conventions marker
  * beside it take it here, because the display finds them by the host's own
- * session id; they never follow `MAISTER_SESSION_ID`.
+ * session id; they never follow `MAISTER_SESSION_ID`. Each host's variable is
+ * `OWN_SESSION_VARIABLES`'s: `CLAUDE_CODE_SESSION_ID` on Claude Code,
+ * `COPILOT_AGENT_SESSION_ID` on Copilot CLI and `CODEX_SESSION_ID` on Codex.
  */
 export function hostOwnSession(env = process.env, host = SHIPPED_HOST) {
   return sessionId(env[OWN_SESSION_VARIABLES[host]]);
@@ -264,13 +269,23 @@ export function publishPointer({ runDir, root, now, session = hostOwnSession() }
 export const CONVENTIONS_SHOWN = '.conventions';
 
 /**
- * The convention rows this session's briefs have printed whole since its last
- * resume or compaction, as a Set of their first cells; null without a session
- * id that can name a file, which means none counts as shown. A marker that
- * cannot be read counts as empty: the rows print whole again.
+ * The host whose sessions keep a conventions marker: Claude Code, whose
+ * post-compaction hook clears it. `host` is this copy's stamp unless a caller
+ * names another.
  */
-export function conventionsShown({ root, session = hostOwnSession() }) {
-  if (typeof session !== 'string' || !SESSION_ID.test(session)) return null;
+function keepsMarker(host) {
+  return host === 'claude';
+}
+
+/**
+ * The convention rows this session's briefs have printed whole since its last
+ * resume or compaction, as a Set of their first cells; null on a host that
+ * keeps no marker (`keepsMarker`) or without a session id that can name a
+ * file, which means none counts as shown. A marker that cannot be read counts
+ * as empty: the rows print whole again.
+ */
+export function conventionsShown({ root, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
+  if (!keepsMarker(host) || typeof session !== 'string' || !SESSION_ID.test(session)) return null;
   try {
     const doc = JSON.parse(fs.readFileSync(path.join(root, SESSIONS_DIR, `${session}${CONVENTIONS_SHOWN}`), 'utf8'));
     return new Set(Array.isArray(doc?.rows) ? doc.rows.filter(row => typeof row === 'string') : []);
@@ -279,20 +294,20 @@ export function conventionsShown({ root, session = hostOwnSession() }) {
   }
 }
 
-/** Record `rows` as printed whole in this session. Returns the warnings, as `publishPointer` does. */
-export function markConventionsShown({ root, rows, session = hostOwnSession() }) {
+/** Record `rows` as printed whole in this session; nothing on a host that keeps no marker. Returns the warnings, as `publishPointer` does. */
+export function markConventionsShown({ root, rows, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
   const warnings = [];
-  if (typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
+  if (!keepsMarker(host) || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}${CONVENTIONS_SHOWN}`;
   attempt(warnings, path.join(SESSIONS_DIR, file).split(path.sep).join('/'),
     () => publish(path.join(root, SESSIONS_DIR), file, { version: VERSION, rows: [...rows] }, path.dirname(path.join(root, SESSIONS_DIR))));
   return warnings;
 }
 
-/** Forget what this session was shown, so its next brief prints every row whole. Returns the warnings. */
-export function forgetConventionsShown({ root, session = hostOwnSession() }) {
+/** Forget what this session was shown, so its next brief prints every row whole; nothing on a host that keeps no marker. Returns the warnings. */
+export function forgetConventionsShown({ root, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
   const warnings = [];
-  if (typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
+  if (!keepsMarker(host) || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}${CONVENTIONS_SHOWN}`;
   attempt(warnings, path.join(SESSIONS_DIR, file).split(path.sep).join('/'), () => remove(path.join(root, SESSIONS_DIR, file)));
   return warnings;

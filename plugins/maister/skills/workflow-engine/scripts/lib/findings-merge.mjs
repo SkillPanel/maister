@@ -93,7 +93,7 @@ import path from 'node:path';
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf, writeState } from './state.mjs';
 import { parseHunks, patch, repoOf } from './git-tree.mjs';
-import { MERGED_FILE, VERIFICATION, briefCycles, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
+import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
 
 /** The one severity scale, most severe first. */
 export const SEVERITIES = ['critical', 'warning', 'info'];
@@ -347,7 +347,8 @@ function runDirOf({ state, taskPath }) {
 
 /**
  * The fix of a cycle, `{from, to, files, hunks}` or null, read from its brief
- * with the hunks worked out from git once per cycle. `hunks` is null when git
+ * with the hunks worked out from git once per cycle, through the snapshots'
+ * object folder when the brief names one (`snapshot_objects`). `hunks` is null when git
  * cannot answer: the fix is then matched by its files alone, and one warning
  * says so.
  */
@@ -357,13 +358,14 @@ function fixReader(run, dir, warnings) {
   let warned = false;
   return cycle => {
     if (known.has(cycle)) return known.get(cycle);
-    const fix = readJson(path.join(dir, `review-brief-${cycle}.json`))?.fix;
+    const brief = readJson(path.join(dir, `review-brief-${cycle}.json`));
+    const fix = brief?.fix;
     let found = null;
     if (isPlainObject(fix)) {
       if (repo === undefined) repo = repoOf(run.projectRoot);
       const diff = repo === null || typeof fix.from !== 'string' || typeof fix.to !== 'string'
         ? { ok: false, error: repo === null ? 'the project is not in a git repository' : 'the brief names no snapshots' }
-        : patch(repo, fix.from, fix.to);
+        : patch(repo, fix.from, fix.to, objectsOf(brief));
       if (!diff.ok && !warned) {
         warnings.push(`findings-merge-fix-hunks: ${diff.error}; the fix of cycle ${cycle} is matched by its files alone`);
         warned = true;

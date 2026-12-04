@@ -104,6 +104,10 @@ reviewers' shared contract is
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>
    --fixed-issues=<ids>` on a re-check. It prints the brief's path. A `warning: review-brief-…`
    line names a part it could not fill; the reviews fall back for that part alone.
+   `warning: review-brief-snapshot-objects` says the repository refused the snapshot's objects and
+   the brief names the run's folder holding them, `snapshot_objects`: a git command of yours that
+   reads a snapshot tree sets `GIT_OBJECT_DIRECTORY` to it, whose `info/alternates` names the
+   repository's own objects as its alternate. The reviewers read it from the brief.
    `review-brief-no-base`: you cannot ask, so end with a decision of kind `findings` naming one
    artifact finding — "the run recorded no base commit" — whose options are the merge base with
    the default branch and `HEAD`. Any other refusal: say so in the report and run the cycle

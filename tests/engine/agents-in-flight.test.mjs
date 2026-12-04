@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, ROOT, freezePatch, scratch, verb, write } from '../helpers.mjs';
+import { FIXTURES, ROOT, freezePatch, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
 import { hostProcess } from '../../plugins/maister/skills/workflow-engine/scripts/lib/runner.mjs';
 
 // Agents a runner sent and that have not reported, in code. On a host that
@@ -543,6 +543,15 @@ test('a record written on the source tree carries Claude Code\'s session and pro
     const step = verb(['runner-step', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`], undefined, { ...shell, CLAUDE_PID: '4202' });
     assert.equal(JSON.parse(step.stdout).next, 'dispatch', `${label}: a new CLAUDE_PID is a new process`);
   }
+});
+
+test('a record written on the Copilot build carries COPILOT_AGENT_SESSION_ID, never an inherited Claude Code id', t => {
+  const variant = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const run = implementing(t);
+  const shell = { COPILOT_AGENT_SESSION_ID: 'copilot-session-1', CLAUDE_CODE_SESSION_ID: SESSION };
+  const sent = runScript(variant, ['in-flight', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`, `--record=${GROUPS}`], undefined, shell);
+  assert.equal(sent.code, 0, sent.stderr);
+  assert.equal(flightFile(run).agents['group-1'].session, 'copilot-session-1');
 });
 
 test('hostProcess: Codex names no host process, so an inherited CLAUDE_PID is never read there', () => {

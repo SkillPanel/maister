@@ -2610,7 +2610,7 @@
       "own": {
         "claude": "CLAUDE_CODE_SESSION_ID",
         "codex": "CODEX_SESSION_ID",
-        "copilot": "CLAUDE_CODE_SESSION_ID"
+        "copilot": "COPILOT_AGENT_SESSION_ID"
       },
       "variable": "MAISTER_SESSION_ID"
     }

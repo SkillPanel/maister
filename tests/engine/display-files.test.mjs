@@ -474,7 +474,10 @@ test('session host: the host this tree ships for, whatever session variables the
 test('hostSession: MAISTER_SESSION_ID first, else the host\'s own variable alone, else no id', () => {
   for (const [label, env, host, expected] of [
     ['handed in on Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
-    ['handed in on copilot', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'copilot', HANDED_ID],
+    ['handed in on copilot', { COPILOT_AGENT_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'copilot', HANDED_ID],
+    ['Copilot\'s own variable under copilot', { COPILOT_AGENT_SESSION_ID: OWN_ID }, 'copilot', OWN_ID],
+    ['Claude Code\'s variable under copilot is no id', { CLAUDE_CODE_SESSION_ID: OTHER_ID }, 'copilot', null],
+    ['Copilot\'s variable on the source tree is no id', { COPILOT_AGENT_SESSION_ID: OTHER_ID }, undefined, null],
     ['handed in on codex', { CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'codex', HANDED_ID],
     ['handed in with no host variable', { MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
     ['a malformed handed-in id is no id, and the own variable is not tried', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, undefined, null],
@@ -501,6 +504,9 @@ test('hostOwnSession: never MAISTER_SESSION_ID, set or malformed; otherwise the 
     ['Codex\'s own variable under codex', { CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
     ['Claude Code\'s variable under codex is no id', { CLAUDE_CODE_SESSION_ID: OTHER_ID }, 'codex', null],
     ['Codex\'s variable under copilot is no id', { CODEX_SESSION_ID: OTHER_ID }, 'copilot', null],
+    ['handed in on copilot: the host\'s own id', { COPILOT_AGENT_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'copilot', OWN_ID],
+    ['Claude Code\'s variable beside Copilot\'s under copilot: Copilot\'s', { CLAUDE_CODE_SESSION_ID: OTHER_ID, COPILOT_AGENT_SESSION_ID: OWN_ID }, 'copilot', OWN_ID],
+    ['Copilot\'s variable under codex is no id', { COPILOT_AGENT_SESSION_ID: OTHER_ID }, 'codex', null],
     ['Codex\'s variable beside Claude Code\'s on the source tree: Claude Code\'s', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, OWN_ID],
     ['Claude Code\'s variable beside Codex\'s under codex: Codex\'s', { CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
     ['CODEX_THREAD_ID is never read', { CODEX_THREAD_ID: OWN_ID }, 'codex', null],

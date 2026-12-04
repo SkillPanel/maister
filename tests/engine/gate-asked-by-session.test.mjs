@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, freeze, readDashboard, readState, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
 import { pendingMarker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { hostSession } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
@@ -186,4 +186,18 @@ test('cockpit: the marker names the handed-in session while the pointer keeps th
     const sessions = path.join(run.root, '.maister/display/sessions');
     assert.deepEqual(fs.readdirSync(sessions).filter(name => name.endsWith('.json')), [`${own}.json`], label);
   }
+});
+
+test('cockpit (copilot build): the marker and the pointer name COPILOT_AGENT_SESSION_ID, never an inherited Claude Code id', t => {
+  const variant = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const COPILOT_OWN = 'copilot-session-1';
+  const env = { COPILOT_AGENT_SESSION_ID: COPILOT_OWN, CLAUDE_CODE_SESSION_ID: SESSION };
+  const run = driven(t, { kind: 'cockpit', cwd: '/work' });
+  const marker = pendingMarker({ node: 'approval', since: SINCE, doc: readState(run), session: hostSession(env, 'copilot') });
+  assert.equal(marker.asked_by_session, COPILOT_OWN);
+  const result = runScript(variant, ['write-state', `--state=${run.state}`], { orchestrator: { gate_pending: marker }, nodes: { approval: { status: 'suspended' } } }, env);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(readState(run).orchestrator.gate_pending.asked_by_session, COPILOT_OWN);
+  const sessions = path.join(run.root, '.maister/display/sessions');
+  assert.deepEqual(fs.readdirSync(sessions).filter(name => name.endsWith('.json')), [`${COPILOT_OWN}.json`]);
 });

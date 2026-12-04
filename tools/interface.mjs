@@ -192,7 +192,7 @@ export async function describe(root) {
     skills: names(path.join(root, 'skills'), entry => entry.isDirectory() && fs.existsSync(path.join(root, 'skills', entry.name, 'SKILL.md'))),
     commands: names(path.join(root, 'commands'), entry => entry.isFile() && entry.name.endsWith('.md'), name => name.slice(0, -3)),
     hooks: hooksOf(root),
-    mcp: mcpOf(root),
+    mcp: mcpOf(root, graph.pluginManifest),
     mockup_studio: {
       workflow: studio.WORKFLOW_NAME,
       node: studio.TURN_NODE,
@@ -353,9 +353,13 @@ function hooksOf(root) {
   return { events, modules };
 }
 
-/** The MCP servers the tree ships, and the MCP tool names its shipped files name. */
-function mcpOf(root) {
-  const manifest = readJson(path.join(root, '.claude-plugin/plugin.json')) ?? {};
+/**
+ * The MCP servers the tree ships, and the MCP tool names its shipped files name.
+ * The manifest is the one the engine reads (`pluginManifest`): Codex's tree
+ * carries `.codex-plugin/plugin.json`, the others `.claude-plugin/plugin.json`.
+ */
+function mcpOf(root, pluginManifest) {
+  const manifest = pluginManifest(root) ?? {};
   const bundled = readJson(path.join(root, '.mcp.json')) ?? {};
   const servers = [...new Set([
     ...Object.keys(isMap(manifest.mcpServers) ? manifest.mcpServers : {}),
