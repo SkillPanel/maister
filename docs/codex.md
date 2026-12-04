@@ -51,21 +51,25 @@ codex plugin marketplace upgrade
 
 This fetches the branch each marketplace was added at and reinstalls its plugins from it. When
 nothing new was published it says everything is up to date. Then start a new session, so the
-session's instructions match the new files. Codex may ask you to trust the hooks again after an
-update (see [Trusting the hooks](#trusting-the-hooks)).
+session's instructions match the new files. Every update asks you to trust the hooks again (see
+[Trusting the hooks](#trusting-the-hooks)).
 
 ### Trusting the hooks
 
 Maister's hooks give a session its instructions at the start, stop a subagent's destructive
 commands, and record who answered each question. Codex runs a plugin's hooks only once you trust
-them. The first session after the install opens with **Hooks need review**: choose **Review
+them. In a project Codex has not opened before, the first session asks **Trust this folder?**
+first; trust the folder, and the session then opens with **Hooks need review**: choose **Review
 hooks** to read each one first, or **Trust all and continue**. If you choose **Continue without
 trusting**, the plugin's skills still load, but none of its hooks runs: no instructions at the
 start, no destructive-command guard and no record of your answers, so a checkpoint you answer may
 be refused.
 
-Codex keeps the trust per hook and asks again when a hook's command changes. An update can change
-it, so expect the same question in the first session after an update, and trust the hooks again.
+Codex keeps the trust per hook and asks again when a hook's command changes. Each of Maister's
+four hooks runs from the folder its version is installed in, so every update changes all four
+commands: the first session after an update asks again, and the session-start instructions, the
+destructive-command guard and the record of your answers stay off until you trust the hooks
+again. To review or trust them later, open the `/hooks` screen, pick a hook and press `t`.
 
 ## First run
 
