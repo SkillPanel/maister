@@ -183,6 +183,8 @@ function noteOf(input, call) {
 /** The label Codex's picker offers when no option fits, and the prefix of the note a person types under it. */
 const NONE_OF_THE_ABOVE = 'None of the above';
 const USER_NOTE = /^user_note:\s*/;
+/** The note a Codex question tells the person to write for its full brief: a request, never an answer. */
+const DETAILS = /^details$/i;
 
 /**
  * The note for a Codex `request_user_input` result, `{"answers":{"<id>":
@@ -191,8 +193,8 @@ const USER_NOTE = /^user_note:\s*/;
  * its option id, or to `{question, option}` for an item of a split
  * multi-select). A label is read with a trailing `(Recommended)` dropped; one
  * the map does not hold is no answer. None of the above with a `user_note:`
- * entry is the person's own words, listed in `typed`; with no note it is no
- * answer. An empty `answers` object is nobody answering (`host`); a result
+ * entry is the person's own words, listed in `typed`; with no note, or with
+ * the note "details" that asks for the full brief, it is no answer. An empty `answers` object is nobody answering (`host`); a result
  * with no `answers` object, or one that cannot be read, is `none`, and so is
  * one where no question was answered. Answers are keyed by the question id the
  * engine records — a split item's under its original question, its options
@@ -228,7 +230,7 @@ export function codexNote(response, labels, at = new Date().toISOString()) {
     for (const label of given.filter(each => !USER_NOTE.test(each))) {
       const plain = label.trim().replace(/\s*\(recommended\)$/i, '');
       if (plain === NONE_OF_THE_ABOVE) {
-        if (own !== '') {
+        if (own !== '' && !DETAILS.test(own)) {
           add(recorded(id), own);
           typed.add(recorded(id));
         }

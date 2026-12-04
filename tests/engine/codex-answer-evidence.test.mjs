@@ -40,6 +40,15 @@ test('the parse: None of the above with a note is the person\'s own words; with 
   assert.equal(codexNote(result({ decision: { answers: ['None of the above', 'user_note:   '] } }), LABELS, at).outcome, 'none', 'a blank note is no note');
 });
 
+test('the parse: None of the above with the note "details" asks for the brief and is no answer', () => {
+  for (const words of ['details', '  Details ', 'DETAILS']) {
+    const asked = codexNote(result({ decision: { answers: ['None of the above', `user_note: ${words}`] } }), LABELS, at);
+    assert.deepEqual(asked, { outcome: 'none', at, questions: ['decision'] }, JSON.stringify(words));
+  }
+  const reasoned = codexNote(result({ decision: { answers: ['None of the above', 'user_note: details are wrong, revise'] } }), LABELS, at);
+  assert.equal(reasoned.outcome, 'person', 'a note that says more than "details" is the person\'s own words');
+});
+
 test('the parse: an empty result is nobody answering; anything unreadable is no answer', () => {
   assert.deepEqual(codexNote(result({}), LABELS, at), { outcome: 'host', at, questions: ['decision'] });
   assert.equal(codexNote('{"accepted":true}', LABELS, at).outcome, 'none');
@@ -111,6 +120,13 @@ test('the typed read on Codex: with no current note the answer stands; a current
     assert.equal(refused.errors[0].code, 'state-answer-needs-person');
     assert.equal(fs.readFileSync(run.state, 'utf8'), before, 'nothing written');
   }
+
+  const details = atCheckpoint(t);
+  const asked = codexNote(result({ decision: { answers: ['None of the above', 'user_note: details'] } }), LABELS, at);
+  fs.writeFileSync(path.join(details.dir, NOTE), `${JSON.stringify(asked)}\n`);
+  const own = writeState({ state: details.state, patch: CONTINUE, shipped: 'codex' });
+  assert.equal(own.ok, false, 'a details request does not cover the session\'s own pick');
+  assert.equal(own.errors[0].code, 'state-answer-needs-person');
 
   const claude = atCheckpoint(t);
   note(claude.dir, 'host');
