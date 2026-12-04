@@ -365,6 +365,7 @@ test('the Codex tree asks with request_user_input: its shape after the frontmatt
   }
   const init = squash(read(codex, 'skills/init/SKILL.md'));
   assert.ok(init.includes('add `default_mode_request_user_input = true` under `[features]` in `.codex/config.toml`'));
+  assert.ok(init.includes('Codex\'s default sandbox keeps `.codex` read-only, so a file edit there fails: make the write one shell command that asks to run outside the sandbox, and ask for that approval as soon as the person says yes'));
   assert.ok(init.includes('On no, write nothing.'));
   assert.ok(init.includes('takes effect once Codex trusts this project'));
   assert.doesNotMatch(read(variantRoot(), 'skills/init/SKILL.md'), /default_mode_request_user_input/, 'Copilot\'s init asks no such thing');

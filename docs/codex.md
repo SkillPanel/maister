@@ -101,7 +101,9 @@ It writes:
 - `AGENTS.md`: a section pointing Codex at `.maister/docs/`, added to the file if it already
   exists. Codex does not expand an `@` import, so the section tells the session to read
   `.maister/docs/INDEX.md` before it works;
-- `.codex/config.toml`, when you turned the picker on for the project.
+- `.codex/config.toml`, when you turned the picker on for the project. Codex's default sandbox
+  keeps `.codex` read-only, so this write asks you to approve running it outside the sandbox
+  (see [Permissions and the sandbox](#permissions-and-the-sandbox)).
 
 Commit them, so the rest of the team shares them. Run `init` again to refresh the docs later; it
 offers to keep your edits.
@@ -203,11 +205,15 @@ stays open; the run asks it again.
 Maister runs under Codex's own approval and sandbox settings and adds none of its own, apart from
 the destructive-command guard below.
 
-In Codex's default sandbox the project's `.git` folder is read-only and the network is off. So:
+In Codex's default sandbox the project's `.git` and `.codex` folders are read-only and the network
+is off. So:
 
 - **A commit asks.** A step that writes to git, such as a commit at the end of a run or
   `$maister:update-branch`, asks you to approve running outside the sandbox. Approve it, or run
   that step yourself.
+- **Turning the picker on asks.** When you say yes to the picker in `$maister:init`, the line it
+  adds to `.codex/config.toml` asks you to approve running outside the sandbox. Approve it, or add
+  the line yourself.
 - **The web asks.** A research step that fetches a page asks for network access, and a session
   with no web tool reads only what is in the project. Put the sources a research task needs in its
   question.
