@@ -62,8 +62,8 @@ them. In a project Codex has not opened before, the first session asks **Trust t
 first; trust the folder, and the session then opens with **Hooks need review**: choose **Review
 hooks** to read each one first, or **Trust all and continue**. If you choose **Continue without
 trusting**, the plugin's skills still load, but none of its hooks runs: no instructions at the
-start, no destructive-command guard and no record of your answers, so a checkpoint you answer may
-be refused.
+start and no destructive-command guard, and your answers are taken on the session's word, with no
+record of who answered each question.
 
 Codex keeps the trust per hook and asks again when a hook's command changes. Each of Maister's
 four hooks runs from the folder its version is installed in, so every update changes all four
@@ -286,8 +286,10 @@ as `$maister:<name>`: `$maister:workflow-author` writes and checks a workflow or
 **A skill is missing from the `$` picker.** Check that `maister` is installed and enabled with
 `codex plugin list`, then start a new session.
 
-**Nothing happens at the start of a session, and a checkpoint you answered is refused.** The hooks
-are not trusted. Start a new session and trust them when Codex asks, as in
+**A session starts with no Maister instructions, and a subagent's destructive command is not
+blocked.** The hooks are not trusted, so neither the start reminder nor the guard runs, and the
+run records your answers on the session's word with no record of who answered. Trust them on the
+`/hooks` screen, or start a new session and trust them when Codex asks, as in
 [Trusting the hooks](#trusting-the-hooks).
 
 **Every question is printed as text.** The picker is off. Turn it on as in
