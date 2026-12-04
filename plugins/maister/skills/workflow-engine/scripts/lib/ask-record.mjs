@@ -48,6 +48,19 @@ const NOTE_HOSTS = new Set(['copilot', 'codex']);
 export const QUESTION_LINE = {
   claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
   copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+  codex: 'question: printed below — request_user_input\'s arguments, whole: pass them exactly as printed, never rebuilt. Refused, or answered empty or with None of the above and no note, nobody answered: ask again through the engine, then ask as typed text and end the turn',
+};
+
+/**
+ * On Codex, the lines above a question the question tool cannot ask, printed
+ * after the call: `check`, a decision area's what-to-check, asked only when
+ * "Investigate first" is chosen; `property`, a free-text question a node's own
+ * section names beside a set. Each says the reply is taken on the session's
+ * word, since no note says who typed it.
+ */
+export const TYPED_LINE = {
+  check: 'check: only when the answer is "Investigate first", send the question below as your message, word for word, and end the turn: the reply is the area\'s check, what to look at, taken on your word',
+  property: 'typed: a free-text question this step\'s own section names beside the set is not in the call: after the answer, send it as your message, word for word, and end the turn: the reply is that property\'s value, taken on your word',
 };
 
 /**
@@ -82,10 +95,29 @@ export function askText(call) {
 /**
  * What a verb prints for a call whose text is `text`: on Copilot its
  * `question:` line, a blank line and the call, as a gate's brief prints them;
- * on Claude Code the call alone. The record never holds the line.
+ * on Codex its `question:` line, then `lines` (what each answer means), a
+ * blank line and the call; on Claude Code the call alone. The record never
+ * holds the lines.
  */
-export function printedAsk(text, host = SHIPPED_HOST) {
+export function printedAsk(text, host = SHIPPED_HOST, lines = []) {
+  if (host === 'codex') return `${[QUESTION_LINE.codex, ...lines].join('\n')}\n\n${text}`;
   return host === 'copilot' ? `${QUESTION_LINE.copilot}\n\n${text}` : text;
+}
+
+/**
+ * The ids that make a Codex call the same question: each question's id and
+ * the labels it offers, each without its `(Recommended)` mark, sorted. A Codex
+ * call carries no option ids, so the hooks tie a call to its record by these.
+ * Null for a call that is not one.
+ */
+export function codexSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.id),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
+  ]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return JSON.stringify(ids);
 }
 
 /**

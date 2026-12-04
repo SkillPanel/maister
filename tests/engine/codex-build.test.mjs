@@ -320,6 +320,42 @@ test('the Codex tree names no Task tool, subagent_type, plan-mode tool or web to
   assert.match(refused.stderr, /build: skills\/reviews-spec\/SKILL\.md still names subagent_type|build: .*still names subagent_type/);
 });
 
+test('the Codex tree asks with request_user_input: its shape after the frontmatter of each skill asking its own questions, the Terminal-mode schema and fallback, the picker opt-in in init; a source naming no AskUserQuestion stops the build', t => {
+  const codex = codexRoot();
+  for (const file of [...markdown(path.join(codex, 'skills')), ...markdown(path.join(codex, 'agents'))]) {
+    assert.doesNotMatch(read(file, ''), /AskUserQuestion/, path.relative(codex, file));
+  }
+  const RULE = /^---\n[\s\S]*?\n---\n\n\*\*Questions on this host\.\*\* Codex's question tool, `request_user_input`, takes /;
+  for (const skill of ['init', 'standards-update', 'standards-discover', 'quick-design']) {
+    const text = read(codex, `skills/${skill}/SKILL.md`);
+    assert.match(text, RULE, `${skill} carries the tool's shape after its frontmatter`);
+    assert.match(squash(text), /a multi-select is one yes-or-no question per item, "Yes" first, three to a call/);
+  }
+  for (const skill of ['workflow-engine', 'development', 'research']) {
+    assert.doesNotMatch(read(codex, `skills/${skill}/SKILL.md`), /Questions on this host/, `${skill} names the tool in the gate rule alone`);
+  }
+  assert.match(read(codex, 'skills/development/SKILL.md'), /invoking `request_user_input` at a gate/);
+  const terminal = read(codex, 'skills/workflow-engine/references/gates.md').split('## Terminal mode')[1].split('\n## ')[0];
+  assert.doesNotMatch(terminal, /requestedSchema/, 'Copilot\'s form is not Codex\'s');
+  for (const words of ['{questions: [{id, header, question,', 'three questions', 'request_user_input_async', 'An empty result never counts as an answer', 'asked again whole from its first page']) {
+    assert.ok(squash(terminal).includes(words), `Terminal mode says: ${words}`);
+  }
+  const init = squash(read(codex, 'skills/init/SKILL.md'));
+  assert.ok(init.includes('add `default_mode_request_user_input = true` under `[features]` in `.codex/config.toml`'));
+  assert.ok(init.includes('On no, write nothing.'));
+  assert.ok(init.includes('takes effect once Codex trusts this project'));
+  assert.doesNotMatch(read(variantRoot(), 'skills/init/SKILL.md'), /default_mode_request_user_input/, 'Copilot\'s init asks no such thing');
+
+  const root = scratchRoot(t);
+  for (const file of markdown(path.join(root, 'plugins/maister'))) {
+    const text = fs.readFileSync(file, 'utf8');
+    if (text.includes('AskUserQuestion')) fs.writeFileSync(file, text.replaceAll('AskUserQuestion', 'the question tool'));
+  }
+  const refused = build(['--out', slash(path.join(tempDir(t), 'codex'))], root);
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.match(refused.stderr, /^build: no file names AskUserQuestion; the rewrite to request_user_input found no text to rewrite$/m);
+});
+
 // ---------------------------------------------------------------------------
 // the variant lint and the browser-tool lint on the Codex tree
 // ---------------------------------------------------------------------------
@@ -360,6 +396,7 @@ const OFFENCES = [
   ['EnterPlanMode', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nCall `EnterPlanMode`.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code plan-mode tool, which Codex has none of'],
   ['ExitPlanMode', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nCall `ExitPlanMode`.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code plan-mode tool, which Codex has none of'],
   ['WebFetch', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nUse WebFetch.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code web tool; write "a web tool if the session offers one"'],
+  ['AskUserQuestion', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nAsk with AskUserQuestion.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names AskUserQuestion; Codex asks with `request_user_input`'],
   ['a host marker left', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\n<!-- codex\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: carries a host marker the build should have resolved'],
   ['a picker marker left', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\n<!-- plain-picker\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: carries a picker marker or the rich profile the build should have resolved'],
   ['a skill named that the build lacks', { 'dist/codex/README.md': 'Type `$maister:ghost`.\n' }, 'FAIL: dist/codex/README.md:1: `$maister:ghost` names no skill of the build'],

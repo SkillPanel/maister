@@ -214,6 +214,12 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   none — only a cockpit whose features list `question-sets` does, dispatched or not. Nothing is written. Do not
   suspend: in a terminal run ask the questions in session; under any other driver take the
   default the node's *Without question sets* line names and record it `by: default`.
+- **`gate-brief-page-oversized`** (a Codex build only): the page holds more questions than one
+  call of Codex's question tool takes — three at most, a multi-select counted as one yes-or-no
+  question per option — or a multi-select beside another question. Nothing is written and the
+  patch file is kept. Page the set (`references/in-node-questions.md` § *In-node questions*):
+  at most three questions a page, a multi-select alone on its page with at most three of its
+  options and its id unchanged, one `--ask` each.
 - **`gate-brief-rounds-spent`**: the node has had three question sets answered in this attempt —
   its first request and two follow-up rounds (`references/in-node-questions.md` § *When a
   question suspends*). Nothing is written and nothing is asked. Do not suspend: take the default
@@ -381,6 +387,22 @@ suggestions, the question as words under a `question:` line that says to send th
 message, since that tool lists two options at the least. Either way a `send it:` line gives the
 `gate-revise` call the note goes in.
 <!-- /rich-picker -->
+<!-- codex
+On a Codex build the `plain` profile's `form` is the call of Codex's question tool,
+`request_user_input` — `{questions: [{id, header, question, options[{label, description}]}]}`,
+one question `decision`, its header within 12 characters, two or three of the gate's own
+options with the recommended one first and marked, the rest named in the question, and no More
+details option, which the question's last line asks for through None of the above's note — and
+`labels` beside it, the label map: each label, its mark dropped, to the option id it stands for.
+`--ask` writes the map to `.ask.labels.json` before the record, and prints the call below the
+`question:` line and one `answer "<label>":` line an option, as the `rich` profile's do, then
+one for None of the above. `--note=<revise option>` prints a single choice of up to three
+suggestions, question `note`, under one `note "<label>":` line each, the None of the above line
+and the `send it:` line; with fewer than two it prints the question as words, as the `rich`
+profile does, and records nothing. `--patch-file` prints the set's call, a multi-select split
+into one yes-or-no question per option, then the `typed:` line for a free-text question the node
+names beside the set; a page of more than three questions is refused (`gate-brief-page-oversized`).
+-->
 With
 `--patch-file` and a running node, the node's question
 set as one call — a property per question, keyed by its id and titled by its header, its
@@ -441,7 +463,7 @@ questions.
    > it one line at most? If you rebuilt, shortened, reworded or dropped any of it, STOP and
    > pass the JSON as given. Then ask.
 <!-- /rich-picker -->
-<!-- plain-picker
+<!-- copilot
    The question tool takes a message and a form, and `gate-brief --ask` prints its call as
    JSON, below a `question:` line: the JSON is the call's arguments, whole — the question
    whole as the `message`, and one property, `decision`, whose choices are the options in
@@ -462,6 +484,39 @@ questions.
    > exactly the JSON `--ask` printed — every choice with its title, `(Recommended)` on one, More
    > details last? Is what you wrote before it one line at most? If you rebuilt, shortened,
    > reworded or added to it, STOP and pass the JSON as given. Then ask.
+-->
+<!-- codex
+   The question tool is `request_user_input`, and `gate-brief --ask` prints its call as JSON,
+   below a `question:` line and the `answer` lines: `{questions: [{id, header, question,
+   options: [{label, description}]}]}`, one question with the id `decision`, a header of 12
+   characters or fewer, the question whole — the glance, the ask, then how to ask for the brief —
+   and two or three of the gate's own options, the recommended one first, its label ending
+   `(Recommended)`. **Pass the JSON as the arguments, unchanged.** One call holds three questions
+   at most and a question three options of its own: an option past three is named in the
+   question, and Codex adds None of the above, with a note, itself, so never add Other or More
+   details. The tool returns the label chosen; its `answer` line says what to record. A None of
+   the above note is the person's own words: "details" is More details, an option's name is that
+   option. The engine keeps the call beside the run's state with its label map, and this host's
+   hook hands the call over and records who answered from the map; that is a safety net, not a
+   reason to send less.
+
+   **When nobody answers.** The tool is refused while Codex's question picker is off (`init`
+   offers to turn it on). A refused call, an empty result (outcome `host`: nobody answered) and
+   None of the above with no note (outcome `none`) are never an answer, and a note saying so
+   refuses whatever you would record. **An empty result never counts as an answer.** So ask again
+   through the engine first: run the brief's `ask again:` call (an in-node set's or an area's
+   own `--ask` call, which have no `ask again:` line), which prints the question again, records
+   it afresh and retires the note. Then ask it as typed text — with `request_user_input_async`,
+   or as plain text, the question and each option on a line of its own — and end the turn. The
+   person's reply next turn is the answer, taken on your word: record the option it names. A
+   split multi-select whose page came back `none` or `host`, or whose first page was refused, is
+   asked again whole from its first page (`references/in-node-questions.md` § *In-node
+   questions*).
+
+   > **SELF-CHECK before the `request_user_input` call** (the gate SELF-CHECK): are the arguments
+   > exactly the JSON `--ask` printed — three options at most, `(Recommended)` on one, no Other
+   > and no More details? Is what you wrote before it one line at most? If you rebuilt,
+   > shortened, reworded or added to it, STOP and pass the JSON as given. Then ask.
 -->
 
    Where the picker has no header or no description, leave them out; the labels still carry the
@@ -886,12 +941,24 @@ question tool call, which lists two options at the least, and no options of your
 reply is the note; a reply of "yes" sends the one suggestion the question names. The `send it:`
 line above the question is the call below, spelled for this gate and option.
 <!-- /rich-picker -->
-<!-- plain-picker
+<!-- copilot
 `gate-brief --ask --note=<the revise option>` prints that question's call: pass the JSON it prints
 as the arguments, whole and unchanged, as at the gate. Its one property, `note`, offers the suggestions,
 any of them, none recommended; the note is the chosen values joined by `; `, then any text typed
 through Other. With fewer than two suggestions the property is text, and the reply is the note —
 a reply of "yes" sends the one suggestion the question names.
+-->
+<!-- codex
+The gate's `answer` line for that option names the call that prints the question: run it, alone,
+and ask what it prints. With two suggestions or more it prints a `request_user_input` call of one
+question, `note`, a single choice of up to three suggestions, none recommended, under one `note`
+line for the note each label sends: the note is the chosen suggestion's, or None of the above's
+note, the person's own words. With fewer it prints the question as words, under a line that says
+so: send them as your message, word for word, and end the turn — no question tool call — and the
+reply is the note, taken on your word; a reply of "yes" sends the one suggestion the question
+names. An empty result, or None of the above with no note, is no note: run the same call again,
+then ask the note as typed text. The `send it:` line is the call below, spelled for this gate and
+option.
 -->
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
 A send-back with no person's answer to it is refused with the writer's `state-answer-needs-person`

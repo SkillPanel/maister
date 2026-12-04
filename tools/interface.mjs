@@ -41,7 +41,11 @@
  *   (`lib/interface-shapes.mjs`);
  * - `host`: the hosts the engine knows, the variable a launcher hands the
  *   asking session's id in and the variable each host names its own session
- *   in (`lib/interface-shapes.mjs`, from `lib/host.mjs`);
+ *   in (`lib/interface-shapes.mjs`, from `lib/host.mjs`), and under
+ *   `questions.codex` the question call a Codex build prints — the tool, its
+ *   limits, a question's keys, the label map's file, the `question:` line and
+ *   the lines above a typed question (`lib/interface-shapes.mjs`, from
+ *   `lib/ask-record.mjs`);
  * - `mockup_studio`: the mockup studio's workflow, its layout, the shape of
  *   every file a turn writes, the capture constants with the reasons a screen
  *   is not pictured, and the script with the verbs a reader of a mockups
@@ -240,6 +244,15 @@ export async function describe(root) {
       session: {
         variable: shapes.MAISTER_SESSION_ID,
         own: shapes.OWN_SESSION_VARIABLES,
+      },
+      questions: {
+        codex: {
+          ...shapes.CODEX_ASK,
+          keys: declared(shapes.CODEX_QUESTION),
+          label_map: shapes.ASK_LABELS,
+          line: shapes.QUESTION_LINE.codex,
+          typed: shapes.TYPED_LINE,
+        },
       },
     },
     workflows: builtins,

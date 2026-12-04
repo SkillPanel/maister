@@ -1359,8 +1359,8 @@ for (const [name, host, treeOf] of FOLD_TREES) {
 
   test(`node-brief (${name}): one constant switches each host back — the exported foldedAsk gives the ask it line word for word where the host's entry is false`, async t => {
     const lib = await import(pathToFileURL(path.join(treeOf(), 'skills', 'workflow-engine', 'scripts', 'lib', 'node-brief.mjs')).href);
-    assert.deepEqual(lib.FOLDED_QUESTION, { claude: true, copilot: true });
-    assert.deepEqual(lib.QUESTION_LINE, QUESTION_LINES, 'Claude Code\'s line names the previews, and Copilot\'s type and required');
+    assert.deepEqual(lib.FOLDED_QUESTION, { claude: true, copilot: true, codex: true });
+    assert.deepEqual({ claude: lib.QUESTION_LINE.claude, copilot: lib.QUESTION_LINE.copilot }, QUESTION_LINES, 'Claude Code\'s line names the previews, and Copilot\'s type and required');
     const early = skipGuardRun(t, false);
     // Today's line, as a gate that is not yet due prints it.
     const askIt = nodeBrief(early.state, 'findings-approval', engineOf(treeOf())).stdout.split('\n').find(line => line.startsWith('ask it: '));

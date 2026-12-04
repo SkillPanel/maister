@@ -585,7 +585,22 @@ test('the host block equals the engine\'s declarations, in the source file and i
   const expected = {
     hosts: shapes.HOSTS,
     session: { variable: shapes.MAISTER_SESSION_ID, own: shapes.OWN_SESSION_VARIABLES },
+    questions: {
+      codex: {
+        ...shapes.CODEX_ASK,
+        keys: {
+          id: { type: 'string', required: true },
+          header: { type: 'string', required: true },
+          question: { type: 'string', required: true },
+          options: { type: 'array', required: true, items: { type: 'object', keys: { label: { type: 'string', required: true }, description: { type: 'string', required: true } } } },
+        },
+        label_map: '.ask.labels.json',
+        line: shapes.QUESTION_LINE.codex,
+        typed: shapes.TYPED_LINE,
+      },
+    },
   };
+  assert.deepEqual(shapes.CODEX_ASK, { tool: 'request_user_input', questions: 3, options: 3, header: 12 });
   assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex']);
   assert.equal(expected.session.variable, 'MAISTER_SESSION_ID');
   assert.deepEqual(expected.session.own, { claude: 'CLAUDE_CODE_SESSION_ID', copilot: 'COPILOT_AGENT_SESSION_ID', codex: 'CODEX_SESSION_ID' });

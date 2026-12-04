@@ -23,7 +23,7 @@
  */
 
 import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
-import { GATE_KINDS } from './display.mjs';
+import { GATE_KINDS, HEADER_MAX } from './display.mjs';
 
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
 export const CHECKPOINT_VERSION = 1;
@@ -406,6 +406,33 @@ export const HANDED_IN_VARIABLE = 'MAISTER_SUBAGENTS';
  * the line the build stamps, which code outside the engine reads too.
  */
 export { HOSTS, MAISTER_SESSION_ID, OWN_SESSION_VARIABLES } from '../../../../lib/host.mjs';
+
+/**
+ * Codex's question tool as the engine prints its call on a Codex build:
+ * `{questions: [CODEX_QUESTION]}`, at most `CODEX_ASK.questions` questions to
+ * a call — a split multi-select's item questions counted after the split —
+ * each with two to `CODEX_ASK.options` options of its own, the recommended
+ * first, and a header of `CODEX_ASK.header` characters or fewer. Codex adds
+ * None of the above, with a note, itself. A gate's question is `decision`, a
+ * revise note's `note`; the label map written beside the record maps each
+ * label back to the option id it stands for. The builders take the limits
+ * from here.
+ */
+export const CODEX_ASK = { tool: 'request_user_input', questions: 3, options: 3, header: HEADER_MAX };
+
+/** One option of a Codex question: what a person reads, and the one sentence beside it. */
+export const CODEX_OPTION = { label: text, description: text };
+
+/** One question of a Codex call. */
+export const CODEX_QUESTION = {
+  id: text,
+  header: text,
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: CODEX_OPTION } },
+};
+
+/** The question record's label map, and the lines a Codex brief prints above a call and above a typed question. */
+export { ASK_LABELS, QUESTION_LINE, TYPED_LINE } from './ask-record.mjs';
 
 /** Where the state records a handed-in ladder, written by the freeze alone. */
 export const HANDED_IN_STATE_KEY = 'orchestrator.options.subagents.handed_in';

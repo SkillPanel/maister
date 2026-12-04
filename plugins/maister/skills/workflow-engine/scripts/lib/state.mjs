@@ -5337,9 +5337,21 @@ function chose({ answers, typed }, option) {
  * write records …" — `an answer at <gate>`, `<gate> skipped while it is still
  * on the run's path`, or for an in-step question `an answer to <id>, which the
  * run's policy classes for approval` with `subject: 'question'`. `skip` adds
- * the clause for a checkpoint recorded skipped.
+ * the clause for a checkpoint recorded skipped. On Codex (`host`, the host
+ * this copy ships for unless a caller names one) the way on is to ask again
+ * through the engine, then as typed text: Codex has no autopilot to switch off.
  */
-export function needsPerson(what, { subject = 'checkpoint', skip = false } = {}) {
+export function needsPerson(what, { subject = 'checkpoint', skip = false, host = SHIPPED_HOST } = {}) {
+  if (host === 'codex') {
+    // Codex has no autopilot: a note that is no person's answer came back from
+    // the tool empty, with None of the above and no note, or naming another option.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but request_user_input returned no person's answer to it — it came back empty, with None of the above and no note, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with request_user_input, or as typed text with request_user_input_async or plain text and end the turn, and record the answer the person gives. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
   return new Refusal('state-answer-needs-person',
     `this write records ${what}, but the question tool returned no person's answer to it — under Copilot's autopilot `
     + 'it reports that nobody is available; a skipped, declined, cancelled or failed question, or one never asked with '

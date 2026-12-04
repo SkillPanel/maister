@@ -406,6 +406,59 @@ find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
   render_host_passages codex "$f"
 done
 
+# 9c. Questions. Codex's question tool is `request_user_input`: at most three
+#     questions to a call, each with two or three options of its own and a
+#     header of 12 characters or fewer, Codex's own None of the above beside
+#     them, and no form, free-text field or multi-select. Every AskUserQuestion
+#     becomes it. A skill or an agent that asks questions of its own — it
+#     names the tool outside the gate rule, asks a multi-select or lays a
+#     question out as another tool's form — gets the tool's shape after its
+#     frontmatter, with how a question written for another tool is asked
+#     here: a form's properties as the call's questions, further pages of
+#     three, options past three named in the question, a free-text answer as
+#     typed text after the call, and a multi-select as one yes-or-no question
+#     per item, three to a call. Either finding nothing to change stops the
+#     build, and so does an AskUserQuestion left.
+node - "$OUT" <<'JS'
+const fs = require('fs');
+const path = require('path');
+const out = process.argv[2];
+const markdown = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+  const full = path.join(dir, entry.name);
+  return entry.isDirectory() ? markdown(full) : entry.name.endsWith('.md') ? [full] : [];
+});
+const files = [...markdown(path.join(out, 'skills')), ...markdown(path.join(out, 'agents'))];
+const RULE = '**Questions on this host.** Codex\'s question tool, `request_user_input`, takes `{questions: [{id, header, question, options: [{label, description}]}]}`: '
+  + 'at most three questions to a call, each with two or three options of its own, the recommended one first with its label ending `(Recommended)`, and a header of 12 characters or fewer. '
+  + 'Codex adds None of the above, with a note for the person\'s own words, itself, so no option is Other; the tool has no form, no free-text field and no multi-select. '
+  + 'Where this file asks otherwise, ask this way: a form\'s properties are the call\'s questions, more than three questions go in further calls of three, options past three are named in the question for the person to give in the note, '
+  + 'a free-text answer is asked as typed text after the call, and a multi-select is one yes-or-no question per item, "Yes" first, three to a call, the items answered yes being the selection. '
+  + 'A call the engine prints is passed whole, as printed. A refused call, an empty result or None of the above with no note is no answer: ask again, then as typed text with `request_user_input_async` or plain text, and end the turn.';
+// The gate rule names the tool in every orchestrator's hand-off; it asks nothing of its own.
+const GATE_RULE = /^\*\*`→ MANDATORY GATE`.*$/gm;
+let renamed = 0;
+let ruled = 0;
+let bad = false;
+for (const file of files) {
+  let text = fs.readFileSync(file, 'utf8');
+  text = text.replace(/AskUserQuestion/g, () => { renamed += 1; return 'request_user_input'; });
+  const own = text.replace(GATE_RULE, '');
+  const front = /^---\n[\s\S]*?\n---\n/.exec(text);
+  if (front && /request_user_input|multi-select|requestedSchema|`oneOf`/i.test(own)) {
+    text = `${front[0]}\n${RULE}\n${text.slice(front[0].length)}`;
+    ruled += 1;
+  }
+  fs.writeFileSync(file, text);
+}
+if (renamed === 0) { process.stderr.write('build: no file names AskUserQuestion; the rewrite to request_user_input found no text to rewrite\n'); bad = true; }
+if (ruled === 0) { process.stderr.write('build: no skill or agent asks a question of its own; the rule of request_user_input\'s shape found no file to go in\n'); bad = true; }
+process.exit(bad ? 1 : 0);
+JS
+if grep -rln --include='*.md' 'AskUserQuestion' "$OUT" >&2; then
+  echo "build: AskUserQuestion survives in the files above; Codex asks with request_user_input" >&2
+  exit 1
+fi
+
 # The variant's own install surface, copied last: it is written for Codex
 # already, and no substitution applies to it.
 cp "$ROOT/platforms/codex/README.md" "$OUT/README.md"

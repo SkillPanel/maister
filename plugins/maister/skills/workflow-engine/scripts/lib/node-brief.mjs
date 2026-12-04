@@ -51,9 +51,10 @@
  *   recorded. The step proposes one in its summary's `gate_family`, and the
  *   closing patch then shows the key.
  * - An `ask with:` line under the `asks` line only for a run asked in session
- *   on Copilot, whose question tool takes a message and a form: it names the
- *   one command that builds the form, with the run's real paths, at the point
- *   of asking. A session that composed the form itself from memory dropped the
+ *   on a Copilot or a Codex tree — by the tree's stamp, not the host the run
+ *   was frozen on — whose question tool takes a call the engine builds: it
+ *   names the one command that builds it, with the run's real paths, at the
+ *   point of asking. A session that composed the form itself from memory dropped the
  *   descriptions and the recommendation the engine's form carries. Claude
  *   Code's picker is composed in the session, so its brief has no such line.
  * - A `direct:` step's `delegates:` line only when its `brief:` declares
@@ -189,7 +190,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { answerLines, callOf } from './checkpoint.mjs';
+import { answerLines, callOf, codexAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -621,14 +622,14 @@ function askItLine(state, node, doc) {
 }
 
 /** The flags that print each host's question as its tool's arguments. */
-const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask' };
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
  */
-export const FOLDED_QUESTION = { claude: true, copilot: true };
+export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true };
 
 /** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
 export { QUESTION_LINE };
@@ -663,16 +664,19 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
  * takes it — `{text, answers}` — or null with one warning when it cannot be
  * built: the call `gate-brief --ask` prints for the host, under the `rich`
  * profile on Claude Code, where `answers` are the lines saying what each
- * answer means, since that tool's arguments carry no ids. On Copilot the
- * call's record is written beside the state and the previous answer's note
- * retired; Claude Code has no hook to hand a record to, so none is kept.
- * Either way the panel is published, as the verb's own forms publish it.
- * Nothing is written for a question that is not built.
+ * answer means, since that tool's arguments carry no ids — and on Codex too,
+ * whose tool returns the labels a person chose. On Copilot and Codex the
+ * call's record is written beside the state, on Codex its label map first,
+ * and the previous answer's note retired; Claude Code has no hook to hand a
+ * record to, so none is kept. Either way the panel is published, as the
+ * verb's own forms publish it. Nothing is written for a question that is not
+ * built.
  */
 function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const copilot = host === 'copilot';
+  const codex = host === 'codex';
   // A refusal of the question is never the brief's: it becomes the warning below.
-  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot ? 'plain' : 'rich', doc });
+  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex ? 'plain' : 'rich', doc });
   if (!ok) {
     const code = errors?.[0]?.code ?? 'unknown';
     warnings.push(`node-brief-question-unbuilt: ${code}: the question could not be built; ask it with the ask it line`);
@@ -688,6 +692,13 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     }
   }
   if (copilot) return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers: [] };
+  if (codex) {
+    // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    const target = gateTarget(state, node);
+    const answers = codexAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.codex} --note=${id}`, details: `gate-brief ${target} --details` });
+    return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
+  }
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
   const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
@@ -1149,9 +1160,9 @@ function typeText(type) {
 /**
  * `asks (<driver>): <ids>` for the question ids the node's section declares;
  * when nobody can be asked, the same ids and a pointer at the Without line of
- * each, which states the default that stands in. Asked in session on Copilot,
- * an `ask with:` line follows, naming the command that turns the node's set
- * into the question tool's call.
+ * each, which states the default that stands in. Asked in session on a
+ * Copilot or a Codex tree, an `ask with:` line follows, naming the command
+ * that turns the node's set into the question tool's call.
  */
 function askLines(origin, resolved, context, node) {
   const { doc, state, runDir } = context;
@@ -1162,7 +1173,7 @@ function askLines(origin, resolved, context, node) {
   if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, ...technicalLine(node, context)];
   if (!canAsk(doc)) return [`asks (nobody can be asked): ${ids.join(', ')} — the Without line of each applies${asksTail('When nobody can be asked')}`, ...families];
   const lines = [`asks (in session): ${ids.join(', ')}${asksTail('In-node questions')}`, ...families];
-  if (runHost(doc) === 'copilot') lines.push(askWithLine(state, runDir, node));
+  if (shippedHost() !== 'claude') lines.push(askWithLine(state, runDir, node, shippedHost()));
   return lines;
 }
 
@@ -1253,11 +1264,17 @@ const QUESTION_READER = 'question-reader';
 
 /**
  * The `ask with:` line: the patch file the set is written to and the
- * `gate-brief` call whose whole output is the question tool's arguments.
+ * `gate-brief` call whose whole output is the question tool's arguments, by
+ * the host this tree ships for. On Codex a call holds three questions at most,
+ * so the line says how a set is paged.
  */
-function askWithLine(state, runDir, node) {
+function askWithLine(state, runDir, node, host) {
   const patch = quoted(path.join(runDir, '.state-patch.json'));
-  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
+  const call = `node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch}`;
+  if (host === 'codex') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it — at most three questions a page, a multi-select alone on its page with at most three of its options — then run ${call} once a page and pass the request_user_input call it prints whole, as printed — never compose the call yourself`;
+  }
+  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }
 
 /**
