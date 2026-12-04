@@ -4,6 +4,125 @@ Notable changes per release, newest first. Anything you have to *do* on upgrade 
 under **Upgrading**; read that section before you install a new version over a project with work
 in flight.
 
+## 3.1.0
+
+Maister 3.1 adds to 3.0 and removes nothing. The commands keep their names and flags, and your
+`.maister/` directory, `.maister/config.yml`, your own workflows and your overlays work unchanged,
+with nothing to convert. A run started on 3.0.0 resumes on 3.1, but read **Upgrading** below before
+you update with runs in flight: its checkpoints can show less than they did.
+
+### What's new
+
+- **Pages Maister draws itself.** With HTML pages on, the page beside each main document (the
+  specification, the plan, the design decisions, the verification report and the others a workflow
+  lists) is now drawn by Maister from the Markdown and the run's record, after every change to the
+  run, so it always matches its document. A page reads in full with no script. The specification,
+  the design decisions and the implementation plan each have a layout of their own, and the plan's
+  page shows its waves from the work log. A model writes only the explainer pages. With scripts on,
+  every page of a run, explainers included, carries one bar: the run's title, a link to the
+  dashboard and a "Pages" menu. Both hosts get the same pages. See
+  [Workflows](https://github.com/SkillPanel/maister/blob/master/docs/workflows.md).
+- **A redrawn dashboard.** `dashboard.html`, with its script `dashboard.js` beside it, opens on one
+  band that says where the run stands (Starting, Running, Needs you, Done or Stopped) with the
+  question when a checkpoint waits, and a "Documents" card lists every document with its page.
+  Resuming a run that has not ended copies the current dashboard in and draws its pages again, and
+  says so in one line; a run that has ended is left as it is.
+- **The mockup shell.** Every mockup version is published into one shell, `index.html` in the
+  mockups folder: the screens listed by decision area, a start view with a picture of each screen,
+  desktop and phone frames, Compare, each screen's notes, a version picker and, for prototypes,
+  Live and Still. It needs no server. Each screen's own page is now the screen alone. Three new
+  calls of `/maister:mockup-studio`: `--shell` writes the shell for a folder of older versions,
+  `--view` serves the folder on a local address (`--view --stop` ends it), and `--capture` takes a
+  version's pictures again. See
+  [Mockups](https://github.com/SkillPanel/maister/blob/master/docs/mockups.md).
+- **A picture of every screen.** After it publishes an HTML version, a mockup turn takes a picture
+  of each screen it changed into the version's `captures/` folder, copies the others' from the
+  version it built on, and looks at them before it closes. This is part of every turn: in the
+  mockup studio, in development, in product design and in quick design. It needs a browser tool;
+  without one the version is still published and says that no pictures were taken.
+- **Mockups closer to your product.** A mockup of an existing screen now starts from that screen as
+  it is, which the grounding pack records, and a turn rebuilds the pack when the files behind the
+  screen it changes have changed. A screen can have a phone version, drawn when you ask for a phone,
+  mobile or responsive layout, or when the grounding pack records your layout by width.
+  `--context=<dir>` hands a turn a folder of source material, such as PDFs, images or notes, which
+  it reads and never changes. A turn given no `--fidelity` keeps the fidelity of the version it
+  builds on, so a note on a prototype gives the next prototype.
+- **Sketches grouped by decision.** Product design and quick design list their sketches under each
+  decision area and option; quick design writes its areas as `decision-areas.json` beside
+  `decision.md`. Product design's direction checkpoint lists each chosen sketch by its area and
+  alternative, with its phone version when it has one. "Investigate first" is listed on every
+  product-design area question that carries sketches; on Claude Code, type *details* there for the
+  full write-up.
+- **Fewer and plainer questions.** A point that the code, the docs, a standard or an earlier answer
+  already settles is no longer asked: the next checkpoint lists it under "Decided by the run" with
+  what settled it. A purely technical choice says that it is one. Questions no longer carry file
+  paths or instructions on how to answer, and on Claude Code the recommended option's preview ends
+  with why it is recommended. Open items at a checkpoint say who settles them, a matter a later step
+  handles is shown once, and a folder holding a single document is listed as that document.
+- **Fix the findings first.** Development's verification checkpoint offers, beside continue and
+  stop, to make the fixes you name and verify the whole change again.
+- **A plainer publishing checkpoint.** With `--publish`, development's plan checkpoint asks "Plan
+  ready. Build it and push the branch?". `--part=NAME` says the run builds one part of a larger
+  delivery, and the question then names that part's plan and branch.
+- **Models handed in when a session starts.** A script, CI job or launcher that starts Claude Code
+  or Copilot CLI can set `MAISTER_SUBAGENTS` to say which models the subagent tiers use, whatever
+  project the session opens. It wins over the project's settings, a run keeps the one it started
+  with, and one with a mistake is set aside with a warning while the project's settings apply. See
+  [Configuration](https://github.com/SkillPanel/maister/blob/master/docs/configuration.md#models-handed-in-when-a-session-starts).
+- **Agents stop what they start.** A server, watcher, container or browser an agent starts is
+  stopped before the agent returns, even when it fails, and a process it did not start, such as your
+  own dev server, is left alone. One it could not stop is listed in the verification report or the
+  work log with its process id and port.
+- **Standards you can trace.** Each task group's report lists the standards it applied in a table:
+  the file, the rule and how it was applied. A lesson you add through `/maister:standards-update`
+  records in its candidate file the standards file and the rule it went into and who added it.
+  `/maister:init` copies the starter standards with every folder and file writable, so a plugin
+  installed read-only no longer leaves you standards you cannot edit.
+- **GitHub Copilot CLI.** A run's question is printed as one block to pass to `ask_user` whole, so
+  the first question no longer fails over a dropped field. The README points to
+  [approving the engine's commands](https://github.com/SkillPanel/maister/blob/master/docs/copilot.md#approving-the-engines-commands),
+  which keeps a run from stopping at each step to ask.
+- **Quieter runs.** Starting research inside another run, merging the review findings and starting
+  a workflow from its own command no longer print warnings or refusals that asked nothing of you.
+- **For workflow authors.** A definition can say what kind of checkpoint each gate is, under
+  `display.gate_kinds`; it is optional, `/maister:workflow-author nodes` and `preview` show it, and
+  `check` notes a gate without one. A definition with a `part` input can word a gate's question for
+  one part under `display.part_asks`. A workflow that opens on a checkpoint is now asked with a
+  recommendation instead of refused. Maister draws every page a definition's `html_companions`
+  declares, so a file a step writes at that path is replaced by the drawn page. The plugin's
+  `interface.json` grew by additions only, among them the shape of the standard candidate store and
+  the mockup studio's files. See
+  [Extending Maister](https://github.com/SkillPanel/maister/blob/master/docs/extending.md).
+
+### Upgrading
+
+1. **Update the plugin.** From your shell:
+
+   ```bash
+   claude plugin marketplace update maister-plugins
+   claude plugin update maister@maister-plugins
+   ```
+
+   Then run `/reload-plugins` or start a new session. On Copilot CLI:
+   `copilot plugin update maister@maister-plugins`. Nothing in your project needs converting.
+2. **Runs in flight.** A run started on 3.0.0 resumes on 3.1 and keeps the steps it started with.
+   Resuming one that has not ended draws its dashboard and its pages again in the 3.1 style and
+   says so in one line; explainer pages written on 3.0.0 are left as they were. A run reads its
+   workflow's definition from the plugin files it started on. Copilot CLI replaces those files when
+   it updates, and Claude Code removes an earlier version's files 14 days after the update. Once
+   they are gone, the checkpoints of a development, performance, migration or mockup-studio run
+   started on 3.0.0 say that the definition changed since the run started and cannot name the next
+   step; the run goes on and every checkpoint is still asked. Research and product-design runs are
+   not affected. To avoid it, finish those runs before you update. See
+   [Troubleshooting](https://github.com/SkillPanel/maister/blob/master/docs/troubleshooting.md#a-checkpoint-says-the-workflow-changed-since-the-run-started).
+3. **Mockup folders from 3.0.0** keep their versions and pages, but have no shell until the next
+   turn publishes there or `/maister:mockup-studio --shell --task=<folder>` writes it. Their
+   versions have no pictures, and `--capture` declines them. The first turn on top of one draws
+   every screen again and takes every picture, which needs a browser tool.
+4. **Standards a 3.0.0 setup left read-only.** If adding a standard fails with a permission error,
+   make `.maister/docs/standards/` writable once, for example
+   `chmod -R u+w .maister/docs/standards`.
+
 ## 3.0.0
 
 Maister 3.0 runs every workflow on a workflow engine. Each of the six built-in workflows
