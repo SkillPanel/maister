@@ -126,7 +126,10 @@ asked whatever the guard reads, and validation warns `skip-guard-not-pure`. Guar
 decides something on an input or on another gate's answer. A definition may also say what kind
 of checkpoint each gate is, under `display.gate_kinds` — `approve: documentation-approval`, say,
 one of the ten kinds the grammar lists. A tool that shows or routes checkpoints reads it from the
-gate's request; it labels the gate and never changes who may answer it or how it is asked. The definition's `name` is lower-case
+gate's request; it labels the gate and never changes who may answer it or how it is asked. The
+block is optional, and a gate no kind fits is left out of it; `/maister:workflow-author check`
+notes each gate that has none. A definition with a `part` input can also give a gate a question of
+its own for a run that builds one part of a larger delivery, under `display.part_asks`. The definition's `name` is lower-case
 letters, digits and dashes, starting with a letter, and matches the file name; `version: 1` is
 the bare number, never quoted; and each entry under `inputs:` declares its `type` as `string`,
 `bool` or `path`. A declared artifact is a literal path relative to the run's task directory:
@@ -259,7 +262,8 @@ findable:
   [grammar's § 3.2](../plugins/maister/skills/workflow-engine/references/grammar.md) describes.
   The page is the declared path with `.html` in place of `.md`. The engine draws it from the
   markdown after every change to the run, so a page is complete with no script, matches its
-  document, and is never written by a step or an agent of yours. A definition without the block
+  document, and is never written by a step or an agent of yours: a file a step writes at that
+  path is replaced by the drawn page. A definition without the block
   owes nothing, and the block sits outside the graph hash, so adding it moves no frozen run. The
   project's `workflows.<name>.html_companions` in `.maister/config.yml` changes which documents are
   drawn, and `html_output: false` turns every page off.
@@ -528,8 +532,9 @@ carries its own, because its hooks and tool names are that host's: `copilot/inte
 
 It lists the agents, skills and commands the plugin ships, its hooks, the MCP tool names it calls,
 the built-in workflows, the engine's verbs with their flags and the refusal codes each can raise,
-the state file's schema version with the keys and statuses the engine writes, and the shapes of a
-checkpoint and a gate request. It is generated from the plugin's code at build time and never
+the state file's schema version with the keys and statuses the engine writes, the shapes of a
+checkpoint and a gate request, the files of the mockup studio and the shape of the standard
+candidate store in `.maister/standard-candidates/`. It is generated from the plugin's code at build time and never
 edited by hand.
 
 **Versioning.** `interface_version` is `MAJOR.MINOR`, worked out by the build against the file it

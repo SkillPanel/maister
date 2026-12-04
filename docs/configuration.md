@@ -37,7 +37,7 @@ any other key that is missing. Five keys are read:
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `html_output` | `true` or `false` | `true` | With `false`, runs write no dashboard (`dashboard.html`, `dashboard.js`, `dashboard-data.js`), open nothing in a browser, and Maister draws no page for a document and no step writes an explainer page. The Markdown documents and the run's state file are written either way. |
-| `mockup_format` | `html` or `ascii` | `html` | How UI mockups are drawn when a run makes them: HTML pages with a gallery, or ASCII in the terminal, which needs no browser. A written scope is chosen per turn, never here. Details: [Mockups](mockups.md). |
+| `mockup_format` | `html` or `ascii` | `html` | How UI mockups are drawn when a run makes them: HTML pages you browse in the mockup shell, or ASCII in the terminal, which needs no browser. A written scope is chosen per turn, never here. Details: [Mockups](mockups.md). |
 | `subagents` | map | Maister's own table | Which model and effort each subagent runs on, per host. See [Subagent models](#subagent-models). |
 | `project` | map | none | What the project is, so the reviewers check what applies to it. See [The project profile](#the-project-profile). |
 | `workflows` | map | none | Per workflow, which of its documents Maister draws a page for and which of its approvals are taken without asking. See [Turning off a workflow's pages and approvals](#turning-off-a-workflows-pages-and-approvals). |
@@ -106,13 +106,14 @@ them runs.
 
 With `html_output` on, Maister draws an `.html` page beside the main documents' `.md`, for reading,
 after every change to the run: the specification, the plan and the verification report in development, performance and
-migration, and the browser check reports in development; the research report, the research explainer, the solution
+migration, and the browser check reports in development; the research report, the solution
 exploration, the design and the decision log in research; the alternatives, the design decisions,
 the specification and the brief in product design. Some steps also write an explainer, one page
 that answers one question from several documents: the research explainer, the specification and
 change explainers in development, the performance explainer, and the product explainer in product
-design. A drawn page is complete with no script, and one bar leads between a run's pages: the run's
-title, a link to the dashboard and a "Pages" menu. A model writes only the explainers, and Maister
+design. A drawn page reads in full with no script. With scripts on, one bar leads between a run's
+pages: the run's title, a link to the dashboard and a "Pages" menu; the dashboard itself needs
+scripts. A model writes only the explainers, and Maister
 fills the bar and the styles into them. The `workflows` key can turn the drawn pages and the
 explainers off for one workflow; see the next section.
 

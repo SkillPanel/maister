@@ -16,7 +16,7 @@ Maister gives a coding agent a working method. You describe a task. A workflow r
 > **Upgrading from 2.x?** Version 3 needs Node.js 20, does not resume tasks started on 2.x, and on GitHub Copilot CLI replaces the `maister-copilot` plugin with `maister`. Read [Upgrading from 2.x](docs/upgrading-from-2x.md) before you update.
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: a band saying the run is done, then its phases, documents, verification result and the decisions made" width="860">
+  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: its phases, explainer pages, verification result and the decisions made" width="860">
 </p>
 
 ## Quick start
@@ -285,7 +285,7 @@ Every setting in `.maister/config.yml`, the task directory layout and the subage
 | Implementation and verification | Each loop runs in a subagent of its own | The loops run in your session |
 | Browser steps | `playwright-cli`, a Playwright MCP server, Claude in Chrome or the desktop app's browser | `playwright-cli` |
 
-Browser checks, user guides with screenshots and the mockup looks and pictures use the browser tool your session already has. Maister ships none, and without one those steps are offered without the browser.
+Browser checks, user guides with screenshots and the mockup looks and pictures use the browser tool your session already has. Maister ships none. Without one, the browser checks and the user guide are offered without the browser, and a mockup version is still published, with no look and no pictures, and says so.
 
 More in [Maister on GitHub Copilot CLI](docs/copilot.md).
 

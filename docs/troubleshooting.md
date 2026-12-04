@@ -149,6 +149,35 @@ shown once; a second resume says nothing.
 **Fix.** Nothing; this is intended. The run's state is not changed. A run that has completed,
 failed or stopped is read as it is and nothing in its folder is written, so its old pages stay.
 
+## A checkpoint says the workflow changed since the run started
+
+**Symptom.** A resumed run's checkpoint shows "Next: unknown — the definition changed since the
+freeze", with a warning that names the definition the run started from.
+
+**Cause.** A run keeps the steps it started with, and reads its workflow's definition from where it
+was when the run started. When that file is gone or edited, the run reads the definition there is
+now, and when that one differs it cannot name the next step from it. For a built-in workflow this
+happens after a plugin update: Copilot CLI replaces the plugin's files when it updates, and Claude
+Code removes an earlier version's files 14 days after the update. For a workflow of your own, it
+happens when its file was edited while the run was open.
+
+**Fix.** The run goes on, and every checkpoint is still asked. To avoid it, finish the runs you
+have open before you update the plugin, or before you edit a workflow of your own. For your own
+workflow, putting its file back as it was when the run started brings the full checkpoint back;
+otherwise start a new run, which uses the definition as it is now.
+
+## A standards file cannot be written
+
+**Symptom.** Adding or changing a standard fails with a permission error on a file under
+`.maister/docs/standards/`.
+
+**Cause.** The project's standards were copied from a plugin installed read-only and kept its
+read-only modes. `/maister:init` now copies them writable, but files an earlier version copied
+stay as they are.
+
+**Fix.** Make the standards writable once, for example `chmod -R u+w .maister/docs/standards` on
+macOS or Linux, then run the command again.
+
 ## A workflow does not work in plan mode
 
 **Symptom.** A workflow started in Claude Code's plan mode cannot create its task directory or

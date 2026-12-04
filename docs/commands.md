@@ -279,7 +279,8 @@ the version folder, the shell and the grounding pack are explained in [Mockups](
 | `--format=<html\|ascii\|scope>` | Overrides `mockup_format` in `.maister/config.yml` for one turn; without either, `html`. `scope` writes a written scope instead of screens, and is never the project default |
 
 Any other flag is named as not taken and the call runs without it. A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing and shows the command to use. Run from inside a task folder that already
-holds versions, `--turn` works as if `--task` named that folder.
+holds versions, `--turn`, `--capture`, `--shell` and `--view` work as if `--task` named that folder.
+Each call does one of these; a call that carries two of them says so and runs nothing.
 
 The same turn runs as a workflow with `/maister:run mockup-studio`, taking the inputs `note`,
 `task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding`, `areas` (a decision areas file, to list the screens under its areas and options) and `context` (a folder of source material, read and never changed).
@@ -367,7 +368,7 @@ document.
 
 | Argument or flag | Description |
 |------------------|-------------|
-| No argument | Proposes conventions from your conversation. In a fresh session with nothing to scan, offers the standard candidates the most recent workflow run left in its task folder |
+| No argument | Proposes conventions from your conversation. In a fresh session with nothing to scan, offers the open standard candidates of the most recent workflow run that still has some, from `.maister/standard-candidates/` |
 | `"description"` | The standard or the fact to record, for example `"prefer named exports over default exports"` |
 | `"split <path>"` | Proposes splitting a standards file that has grown past its size guidance |
 | `--from=PATH` | Import standards from another project's `.maister/docs/standards/`: shows what is new or changed and lets you choose |
