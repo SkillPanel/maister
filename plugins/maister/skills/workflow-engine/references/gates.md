@@ -506,9 +506,10 @@ questions.
    refuses whatever you would record. **An empty result never counts as an answer.** So ask again
    through the engine first: run the brief's `ask again:` call (an in-node set's or an area's
    own `--ask` call, which have no `ask again:` line), which prints the question again, records
-   it afresh and retires the note. Then ask it as typed text — with `request_user_input_async`,
-   or as plain text, the question and each option on a line of its own — and end the turn. The
-   person's reply next turn is the answer, taken on your word: record the option it names. A
+   it afresh and retires the note. Then ask it as plain text in your message, the question and
+   each option on a line of its own, and end the turn: no other tool asks it. The person types
+   the answer in the next turn, and that reply is the answer, taken on your word: record the
+   option it names. A
    split multi-select whose page came back `none` or `host`, or whose first page was refused, is
    asked again whole from its first page (`references/in-node-questions.md` § *In-node
    questions*).

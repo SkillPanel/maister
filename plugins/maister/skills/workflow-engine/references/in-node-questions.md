@@ -275,8 +275,8 @@ the set as plain text, with no `**` and no backticks.
 
 A refused call, an empty result (`host`) or None of the above with no note (`none`) is never
 an answer: run the page's own `--ask` call again — it records the page afresh and retires the
-note — then ask the page as typed text, with `request_user_input_async` or as plain text, and
-end the turn; the reply next turn is the answer, on your word. After an outcome of `none` or `host` on any page of a split multi-select, or a refused call on its
+note — then ask the page as plain text in your message, and end the turn; the person types the
+answer in the next turn, and that reply is the answer, on your word. After an outcome of `none` or `host` on any page of a split multi-select, or a refused call on its
 first page, ask the whole split question again from its first page: that page's record retires
 the note, and the later pages build it again.
 -->
@@ -395,7 +395,7 @@ under `convergence-decisions-<area id>`. More details is asked through None of t
 "details": run the same command with `--details` added, print its output as given, then ask the
 same area again with the same arguments; nothing is recorded. A refused call, an empty result or
 None of the above with no note is no answer: run the same `--ask` call again, then ask the area as
-typed text, with `request_user_input_async` or as plain text, and end the turn.
+plain text in your message, and end the turn; the person types the answer in the next turn.
 -->
 <!-- rich-picker -->
 The `rich` profile offers the recommended alternative and its strongest rivals, each with its

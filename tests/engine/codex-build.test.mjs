@@ -360,9 +360,14 @@ test('the Codex tree asks with request_user_input: its shape after the frontmatt
   assert.match(read(codex, 'skills/development/SKILL.md'), /invoking `request_user_input` at a gate/);
   const terminal = read(codex, 'skills/workflow-engine/references/gates.md').split('## Terminal mode')[1].split('\n## ')[0];
   assert.doesNotMatch(terminal, /requestedSchema/, 'Copilot\'s form is not Codex\'s');
-  for (const words of ['{questions: [{id, header, question,', 'three questions', 'request_user_input_async', 'An empty result never counts as an answer', 'asked again whole from its first page']) {
+  for (const words of ['{questions: [{id, header, question,', 'three questions', 'Then ask it as plain text in your message', 'The person types the answer in the next turn', 'An empty result never counts as an answer', 'asked again whole from its first page']) {
     assert.ok(squash(terminal).includes(words), `Terminal mode says: ${words}`);
   }
+  // The typed fallback is a plain-text question and the end of the turn, never a tool that queues it.
+  for (const file of [...markdown(path.join(codex, 'skills')), ...markdown(path.join(codex, 'agents'))]) {
+    assert.doesNotMatch(read(file, ''), /request_user_input_async/, path.relative(codex, file));
+  }
+  assert.ok(squash(read(codex, 'skills/init/SKILL.md')).includes('then as plain text in your message, and end the turn; the person types the answer in the next turn.'), 'the injected question rule');
   const init = squash(read(codex, 'skills/init/SKILL.md'));
   assert.ok(init.includes('add `default_mode_request_user_input = true` under `[features]` in `.codex/config.toml`'));
   assert.ok(init.includes('Codex\'s default sandbox keeps `.codex` read-only, so a file edit there fails: make the write one shell command that asks to run outside the sandbox, and ask for that approval as soon as the person says yes'));

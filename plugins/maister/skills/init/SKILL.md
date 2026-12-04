@@ -37,9 +37,9 @@ Initialize `.maister/docs/` with intelligent project analysis and meaningful doc
 <!-- codex
 **Codex's question picker.** Once per `init`, before anything else is asked: read the project's
 `.codex/config.toml`. When its `[features]` table already holds `default_mode_request_user_input =
-true`, say so in one line and ask nothing. Otherwise ask, as typed text — with
-`request_user_input_async`, or as plain text — since `request_user_input` is refused until the
-picker is on, and end the turn: "Turn on Codex's question picker for this project? Maister's
+true`, say so in one line and ask nothing. Otherwise ask as plain text in your message, since
+`request_user_input` is refused until the picker is on, and end the turn; the person types the
+answer in the next turn: "Turn on Codex's question picker for this project? Maister's
 checkpoints and questions are then a list to pick from, instead of typed answers. It adds one line
 to .codex/config.toml. Yes or no?" On yes, add `default_mode_request_user_input = true` under
 `[features]` in `.codex/config.toml`: create the file or the table when it is missing, and keep

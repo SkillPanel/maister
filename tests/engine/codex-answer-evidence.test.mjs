@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { FIXTURES, freeze, reach, readState, scratch } from '../helpers.mjs';
 import { codexNote } from '../../plugins/maister/hooks/record-question-outcome.mjs';
-import { answerEvidence, writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
+import { answerEvidence, needsPerson, writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
 // Codex's question tool, `request_user_input`, returns the labels a person
 // chose, `{"answers":{"<id>":{"answers":[…]}}}` as a JSON string, while the
@@ -90,6 +90,13 @@ test('answerEvidence on Codex: null with no current note, a retired one included
   fs.writeFileSync(path.join(run.dir, NOTE), '');
   assert.deepEqual(answerEvidence(run.dir, {}, 'codex'), { person: false, host: false, questions: [] });
   assert.equal(answerEvidence(run.dir, {}, 'claude'), null, 'Claude Code reads no note');
+});
+
+test('the refusal on Codex says to ask again, then as plain text with the turn ended, never through a tool that queues the question', () => {
+  const { message, code } = needsPerson('an answer at review-approval', { host: 'codex' });
+  assert.equal(code, 'state-answer-needs-person');
+  assert.match(message, /then ask it with request_user_input, or as plain text in your message and end the turn, and record the answer the person types in the next turn\./);
+  assert.doesNotMatch(message, /request_user_input_async|autopilot/);
 });
 
 /** A run of the review loop with its review done, its checkpoint next. */

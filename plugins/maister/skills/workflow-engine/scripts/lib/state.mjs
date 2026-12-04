@@ -5349,7 +5349,7 @@ export function needsPerson(what, { subject = 'checkpoint', skip = false, host =
       `this write records ${what}, but request_user_input returned no person's answer to it — it came back empty, with None of the above and no note, `
       + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
       + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
-      + 'then ask it with request_user_input, or as typed text with request_user_input_async or plain text and end the turn, and record the answer the person gives. '
+      + 'then ask it with request_user_input, or as plain text in your message and end the turn, and record the answer the person types in the next turn. '
       + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
   }
   return new Refusal('state-answer-needs-person',

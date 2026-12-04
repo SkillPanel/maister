@@ -490,7 +490,7 @@ const RULE = '**Questions on this host.** Codex\'s question tool, `request_user_
   + 'Codex adds None of the above, with a note for the person\'s own words, itself, so no option is Other; the tool has no form, no free-text field and no multi-select. '
   + 'Where this file asks otherwise, ask this way: a form\'s properties are the call\'s questions, more than three questions go in further calls of three, options past three are named in the question for the person to give in the note, '
   + 'a free-text answer is asked as typed text after the call, and a multi-select is one yes-or-no question per item, "Yes" first, three to a call, the items answered yes being the selection. '
-  + 'A call the engine prints is passed whole, as printed. A refused call, an empty result or None of the above with no note is no answer: ask again, then as typed text with `request_user_input_async` or plain text, and end the turn.';
+  + 'A call the engine prints is passed whole, as printed. A refused call, an empty result or None of the above with no note is no answer: ask again, then as plain text in your message, and end the turn; the person types the answer in the next turn.';
 // The gate rule names the tool in every orchestrator's hand-off; it asks nothing of its own.
 const GATE_RULE = /^\*\*`→ MANDATORY GATE`.*$/gm;
 let renamed = 0;

@@ -38,7 +38,7 @@
  * used the record up as before it; the note it writes has the same shape. A
  * call is tied to its record by its question ids and labels, and the main
  * session is the payload with no `agent_id`. Only a result holding an
- * `answers` object is an answer: `request_user_input_async`'s
+ * `answers` object is an answer: any other result, such as
  * `{"accepted":true}`, or a refusal's text, writes no note (Codex fires no
  * PostToolUse for a refused call). A later page of a split multi-select —
  * every question an item of one split question whose id the current

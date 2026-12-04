@@ -191,11 +191,11 @@ test('outcome: a split item\'s yes answers fold into the original question id; a
   assert.deepEqual({ ...readIn(dir, NOTE), at: '<at>' }, { outcome: 'none', at: '<at>', questions: [SPLIT] });
 });
 
-test('outcome: request_user_input_async\'s accepted:true writes no note, and a refused call leaves none', t => {
+test('outcome: a result with no answers object (accepted:true) writes no note, and a refused call leaves none', t => {
   const root = projectRoot(t);
   const dir = codexRun(root, '2026-12-04-a', { '.ask.json': PRINTED, [LABELS]: PRINTED_LABELS });
   const asynchronous = hook('record-question-outcome.mjs', {
-    hook_event_name: 'PostToolUse', tool_name: 'request_user_input_async', cwd: root,
+    hook_event_name: 'PostToolUse', tool_name: 'request_user_input', cwd: root,
     tool_input: { questions: [{ title: 'Approve specification?', options: ['Continue to planning (Recommended)', 'Stop here'] }] },
     tool_response: '{"accepted":true}',
   });
