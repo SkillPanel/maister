@@ -155,6 +155,21 @@ test('standards prompts: the built-in edits for docs-operator are composed in th
   assert.ok(step.includes('Never build them with a shell heredoc or an inline interpreter'), 'never a heredoc or an inline interpreter');
 });
 
+test('standards prompts: the first setup copies the standards with the script\'s copy verb, never a shell copy', () => {
+  const setup = slice(read('skills/docs-manager/SKILL.md'), '### 1. Initialize Documentation in Project', '### 2.', 'docs-manager');
+  assert.ok(setup.includes('`node <scripts folder>/standards.mjs copy --chosen="<the selected folders, comma-separated>"`'), 'the step names the verb');
+  assert.ok(setup.includes('with `--from=<standards_source_path>` when one is given'), 'another project\'s standards go through the verb too');
+  assert.ok(setup.includes('Never copy with a shell command: a shell copy keeps the source\'s file modes'), 'a shell copy is ruled out, with its reason');
+  const prompt = slice(read(INIT), '## PHASE 5', '## PHASE 6', 'init');
+  assert.ok(prompt.includes('with the copy verb of standards.mjs beside the check, never a shell copy'), 'init\'s prompt names the verb');
+});
+
+test('standards prompts: the analyzer leaves the group resolver to its caller, and reads a script\'s JSON whole', () => {
+  const signals = slice(read('agents/project-analyzer.md'), '#### Group signals', '| Signal |', 'project-analyzer');
+  assert.ok(signals.includes('the caller runs the standards group resolver with them, so the analysis needs no run of it'), 'the resolver is the caller\'s to run');
+  assert.ok(signals.includes('read its JSON output as printed, whole — never through `head`, grep, `Select-String` or another filter, which differ by shell'), 'a script\'s JSON is read whole, never through a shell filter');
+});
+
 test('standards prompts: init\'s summary names each recommended group that was not copied with its discover command', () => {
   const init = read(INIT);
   assert.ok(init.includes('Store the selection for Phase 5, and the groups the resolver recommended for Phase 7\'s summary.'), 'Phase 4 keeps the recommended set');
@@ -163,7 +178,10 @@ test('standards prompts: init\'s summary names each recommended group that was n
   assert.ok(summary.includes('one line each with the command that adds it later, `/maister:standards-discover --scope=<group>`'), 'each line carries the discover command');
   assert.ok(summary.includes('a group Phase 4 never recommended is not named'), 'a group never recommended is not named');
   assert.ok(summary.includes('the line is left out when `not_copied` is empty, as it is when every recommended group was copied'), 'the line is left out when every recommended group was copied');
-  assert.ok(summary.includes('run the resolver again with Phase 4\'s flags plus `--chosen="<the selection Phase 5 copied>"`; its `not_copied` lists each group Phase 4 recommended that was not copied'), 'the names come from the resolver');
+  assert.ok(summary.includes('run the resolver again with Phase 4\'s flags plus `--chosen="<the selection Phase 5 copied>"` and read `not_copied` from its JSON output as printed, whole'), 'the names come from the resolver');
+  assert.ok(summary.includes('never through grep, `Select-String` or another filter'), 'the list is read whole, never through a shell filter');
+  assert.ok(slice(init, '## PHASE 4', '## PHASE 5', 'init').includes('Read its JSON output as printed, whole — never through grep, `Select-String` or another filter'), 'Phase 4 reads the resolver whole too');
+  assert.ok(summary.includes('It lists each group Phase 4 recommended that was not copied'), 'the list holds the recommended groups not copied');
   assert.ok(summary.includes('Name exactly those') && summary.includes('nor any group the list does not hold'), 'no other group is named');
 });
 

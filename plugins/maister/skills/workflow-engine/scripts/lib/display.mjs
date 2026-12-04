@@ -1,12 +1,14 @@
 /**
  * The display data: what a viewer draws beside a node and what it calls it.
  *
- * A definition's top-level `display:` block carries four sub-maps: `icons`, one
+ * A definition's top-level `display:` block carries these sub-maps: `icons`, one
  * of the seven hints a viewer knows how to draw, and `titles`, the words an
  * operator reads in place of the id, each keyed by node id; `option_labels`,
  * keyed by gate id and then option id, the words an operator picks in place of
- * an option id; and `headers`, keyed by gate id, the short chip a picker shows
- * above a gate's question. None is graph data. All stay outside the canonical
+ * an option id; `headers`, keyed by gate id, the short chip a picker shows
+ * above a gate's question; `part_asks`, keyed by gate id, the question asked of
+ * a run given a part; and `gate_kinds`, keyed by gate id, what kind of
+ * checkpoint the gate is. None is graph data. All stay outside the canonical
  * node list and therefore outside the hash, so correcting a glyph, a title or a
  * label moves no frozen run and no chain. An answer is still recorded by its
  * option id: a label is only what the operator reads.
@@ -26,6 +28,15 @@
  * so both read this one list.
  */
 export const ICON_HINTS = ['analysis', 'spec', 'plan', 'code', 'verify', 'docs', 'done'];
+
+/**
+ * The kinds of checkpoint a gate may be declared as, by what it approves. A
+ * closed list: a reader outside the run routes and labels a checkpoint by its
+ * kind, so a name it has never seen would be a gate it cannot place. The
+ * validator refuses anything else and the merge filters to them. A kind is a
+ * label and nothing more: nothing that classes a gate reads it.
+ */
+export const GATE_KINDS = ['scope-approval', 'direction-approval', 'design-approval', 'technical-design', 'specification', 'plan-approval', 'code-approval', 'verification-approval', 'findings-approval', 'documentation-approval'];
 
 /**
  * The characters a title may not carry. A title is one line: the gate brief's
@@ -77,6 +88,29 @@ export function isHeader(value) {
   return isTitle(value) && [...value].length <= HEADER_MAX;
 }
 
+/** The one reference a part ask takes: the run's `part` input, the name of the part it builds. */
+export const PART_REFERENCE = '${inputs.part}';
+
+/**
+ * Whether a part ask is one a reader may show: a one-line question holding the
+ * part's name, and no other reference, which would reach the person as typed.
+ */
+export function isPartAsk(value) {
+  return isTitle(value) && value.includes(PART_REFERENCE) && !value.replaceAll(PART_REFERENCE, '').includes('${');
+}
+
+/**
+ * The question `gate` asks a run that is one part of a larger delivery: its
+ * part ask with the part's name in place of the reference, on one line. Null
+ * when the gate has no part ask or the run was given no part, so the gate's
+ * own question stands.
+ */
+export function partAskOf({ part_asks: asks } = {}, gate, part) {
+  const name = typeof part === 'string' ? part.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+  if (name === '' || !asks || !Object.hasOwn(asks, gate)) return null;
+  return asks[gate].replaceAll(PART_REFERENCE, name);
+}
+
 /**
  * An option id made readable as a choice: dashes become spaces and only the
  * first word is capitalized, so `continue-past-analysis` reads `Continue past
@@ -109,6 +143,11 @@ export function headerOf({ headers, titles }, gate, closing = null) {
   return own.length <= HEADER_MAX ? own.join('') : `${own.slice(0, HEADER_MAX - 1).join('').trimEnd()}…`;
 }
 
+/** The kind `gate` is declared as, one of `GATE_KINDS`, or null when the definition declares none. */
+export function gateKindOf({ gate_kinds: kinds } = {}, gate) {
+  return kinds && Object.hasOwn(kinds, gate) ? kinds[gate] : null;
+}
+
 /**
  * The word a viewer shows for the run's delegation record, `nested` or
  * `inline`, read off `orchestrator.options.delegation.mode` of a parsed state
@@ -126,9 +165,10 @@ const DELEGATION_MODES = ['nested', 'inline'];
 
 /**
  * The display a resolved graph carries: `{icons, titles, option_labels,
- * headers}`, each a null-prototyped map keyed by node id — `option_labels` one
- * level deeper, by option id, and merged option by option, so an overlay can
- * relabel one option of a gate and keep the base's label for the other.
+ * headers, part_asks, gate_kinds}`, each a null-prototyped map keyed by node id —
+ * `option_labels` one level deeper, by option id, and merged option by option,
+ * so an overlay can relabel one option of a gate and keep the base's label for
+ * the other.
  *
  * Base first, then each overlay's own `display:`, then the `display:` of each
  * overlay's selected profile — the order the resolver applies operations in, so
@@ -148,6 +188,8 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
   const titles = Object.create(null);
   const labels = Object.create(null);
   const headers = Object.create(null);
+  const partAsks = Object.create(null);
+  const kinds = Object.create(null);
   const blocks = [docOf(definition)?.display];
   for (const overlay of overlays) blocks.push(docOf(overlay)?.display);
   if (profile !== null) {
@@ -175,8 +217,14 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     for (const [gate, header] of Object.entries(isMap(block.headers) ? block.headers : {})) {
       if (isHeader(header)) headers[gate] = header;
     }
+    for (const [gate, ask] of Object.entries(isMap(block.part_asks) ? block.part_asks : {})) {
+      if (isPartAsk(ask)) partAsks[gate] = ask;
+    }
+    for (const [gate, kind] of Object.entries(isMap(block.gate_kinds) ? block.gate_kinds : {})) {
+      if (typeof kind === 'string' && GATE_KINDS.includes(kind)) kinds[gate] = kind;
+    }
   }
-  return { icons, titles, option_labels: labels, headers };
+  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, gate_kinds: kinds };
 }
 
 function docOf(source) {

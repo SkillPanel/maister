@@ -60,7 +60,7 @@ import { fileURLToPath } from 'node:url';
 
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { isArtifactKey, isMarkdown } from './companions.mjs';
-import { HEADER_MAX, ICON_HINTS, isHeader, isTitle } from './display.mjs';
+import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isTitle } from './display.mjs';
 
 /**
  * The picker option that asks for the whole brief, beside a gate's own options.
@@ -208,7 +208,7 @@ const TUNABLE = ['with', 'provider'];
 const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
-const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers'];
+export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds'];
 
 /**
  * The keys of one node's entry in the top-level `brief:` block: what the node's
@@ -349,6 +349,7 @@ const WARN = {
   labelUnknownNode: (path, node) => `option-label-unknown-node:${path}:${node}`,
   labelUnknownOption: (path, node) => `option-label-unknown-option:${path}:${node}`,
   headerUnknownNode: (path, node) => `header-unknown-node:${path}:${node}`,
+  partAskUnknownNode: (path, node) => `part-ask-unknown-node:${path}:${node}`,
   companionUnknownNode: (path, node) => `html-companion-unknown-node:${path}:${node}`,
   companionUnknownArtifact: (path, node) => `html-companion-unknown-artifact:${path}:${node}`,
   companionNotMarkdown: (path, node) => `html-companion-not-markdown:${path}:${node}`,
@@ -2197,6 +2198,11 @@ function checkOutputs(outputs, nodes, file, errors, removed, warnings) {
  * An option label is a title keyed by gate and then option. A header is a title
  * of at most `HEADER_MAX` characters, because a picker's chip shows no more.
  *
+ * A gate kind is one member of `GATE_KINDS`, closed as an error for the reason
+ * the icon hints are: a reader outside the run routes and labels a checkpoint
+ * by its kind, and a spelling it does not know would pass here and be ignored
+ * there.
+ *
  * The values are checked on their own, per block — the base's in `checkGraph`,
  * an overlay's and each of its profiles' in `checkOps`, so standalone mode sees
  * them too. Whether the node exists is checked separately, against the resolved
@@ -2206,7 +2212,7 @@ function checkDisplayValues(display, file, prefix, errors) {
   if (display === undefined || display === null) return;
   const at = `${prefix}display`;
   if (!isMap(display)) {
-    fail(errors, file, at, `display is a mapping of icons, titles, option labels and headers; ${describe(display)} is not`);
+    fail(errors, file, at, `display is a mapping of icons, titles, option labels, headers and gate kinds; ${describe(display)} is not`);
     return;
   }
   // Closed like every other level: a `heroes` or a misspelt `title` would
@@ -2254,6 +2260,36 @@ function checkDisplayValues(display, file, prefix, errors) {
         if (isTitle(label)) continue;
         fail(errors, file, `${at}.option_labels.${gate}.${option}`,
           `an option label is a non-empty string on one line; ${typeof label === 'string' ? JSON.stringify(label) : describe(label)} is not`, gate);
+      }
+    }
+  }
+  // A part ask is the one question that carries a value of the run: the name
+  // of the part it builds, and nothing else, which would reach the person as typed.
+  const partAsks = display.part_asks;
+  if (partAsks !== undefined && partAsks !== null && !isMap(partAsks)) {
+    fail(errors, file, `${at}.part_asks`,
+      `display.part_asks is a mapping of gate id to the question asked of a run given a part; ${describe(partAsks)} is not`);
+  } else {
+    for (const [gate, ask] of Object.entries(partAsks ?? {})) {
+      if (isPartAsk(ask)) continue;
+      fail(errors, file, `${at}.part_asks.${gate}`,
+        `a part ask is a question on one line that names the part as ${PART_REFERENCE} and holds no other reference; `
+        + `${typeof ask === 'string' ? JSON.stringify(ask) : describe(ask)} is not`, gate);
+    }
+  }
+  const kinds = display.gate_kinds;
+  if (kinds !== undefined && kinds !== null && !isMap(kinds)) {
+    fail(errors, file, `${at}.gate_kinds`,
+      `display.gate_kinds is a mapping of gate id to gate kind; ${describe(kinds)} is not`);
+  } else {
+    for (const [gate, kind] of Object.entries(kinds ?? {})) {
+      const dotted = `${at}.gate_kinds.${gate}`;
+      if (typeof kind !== 'string' || kind === '') {
+        fail(errors, file, dotted, `a gate kind is one of ${GATE_KINDS.join(', ')}; ${describe(kind)} is not`, gate);
+      } else if (!GATE_KINDS.includes(kind)) {
+        fail(errors, file, dotted,
+          `"${kind}" is not a gate kind; the admitted values are ${GATE_KINDS.join(', ')}`
+          + ' — leave the gate out when none fits rather than a new name, because a reader routes and labels by these alone', gate);
       }
     }
   }
@@ -2313,6 +2349,46 @@ function checkDisplayNodes({ prefix, block }, nodes, warnings) {
       if (!gateOf(gate)) warnings.push(WARN.headerUnknownNode(`${prefix}display.headers.${gate}`, gate));
     }
   }
+  if (isMap(block.part_asks)) {
+    for (const gate of Object.keys(block.part_asks)) {
+      if (!gateOf(gate)) warnings.push(WARN.partAskUnknownNode(`${prefix}display.part_asks.${gate}`, gate));
+    }
+  }
+}
+
+/**
+ * A gate kind against the resolved graph: a key that names no node, or a node
+ * that is not a gate, is an **error**, where every other display entry for an
+ * absent node warns. The grounds differ: a title for a missing node is unread
+ * data, while a kind is what a reader outside the run places a checkpoint by,
+ * so one that names no gate is a checkpoint the author believes is placed and
+ * is not. A gate an overlay's or the selected profile's `disable` removed is
+ * passed over in silence, for the reason `checkCompanionNodes` gives: a base
+ * that declares a kind for an optional gate stays clean under every overlay
+ * that trims it. The error names the file whose block carries the key.
+ */
+function checkGateKindNodes({ file, prefix, block }, nodes, removed, errors) {
+  if (!isMap(block) || !isMap(block.gate_kinds)) return;
+  for (const gate of Object.keys(block.gate_kinds)) {
+    const dotted = `${prefix}display.gate_kinds.${gate}`;
+    if (!nodes.has(gate)) {
+      if (!removed.has(gate)) fail(errors, file, dotted,
+        `gate_kinds names "${gate}", which no node declares; a kind belongs to a gate of this definition`, gate);
+    } else if (nodes.get(gate)?.type !== 'gate') {
+      fail(errors, file, dotted, `gate_kinds names "${gate}", which is not a gate; only a gate has a kind`, gate);
+    }
+  }
+}
+
+/**
+ * A part ask names the run's part, so the definition declares the input that
+ * carries it: without one no run could ever be asked the question.
+ */
+function checkPartInput({ prefix, block }, inputs, file, errors) {
+  if (!isMap(block) || !isMap(block.part_asks) || !Object.keys(block.part_asks).length) return;
+  if (isMap(inputs) && isMap(inputs.part) && inputs.part.type === 'string') return;
+  fail(errors, file, `${prefix}display.part_asks`,
+    'part_asks words a question for a run given a part, and this definition declares no string input named part: declare part: {type: string, required: false} under inputs');
 }
 
 /**
@@ -2708,6 +2784,9 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
   checkOutputs(outputs, nodes, file, errors, removed, warnings);
   checkDisplayValues(displays[0].block, file, '', errors);
   for (const display of displays) checkDisplayNodes(display, nodes, warnings);
+  for (const display of displays) checkPartInput(display, inputs, file, errors);
+  // Only an author acts on a kind that names no gate: a frozen run's re-read leaves it out.
+  if (!reread) for (const display of displays) checkGateKindNodes(display, nodes, removed, errors);
   checkCompanionValues(companions[0].block, file, '', errors);
   for (const block of companions) checkCompanionNodes(block, nodes, removed, warnings);
   checkBriefValues(briefs[0].block, file, '', errors, { layered: false });

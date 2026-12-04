@@ -105,7 +105,7 @@ enabled by managed settings can be changed only by the administrator who manages
 ## Browser steps are offered without the browser
 
 **Symptom.** Where a run would offer the browser checks, a user guide with screenshots or the
-HTML mockup gallery, it says there is no browser tool in the session and recommends going on
+looks and pictures of the HTML mockups, it says there is no browser tool in the session and recommends going on
 without it.
 
 **Cause.** Maister ships no browser tool. It uses whichever one the session has: `playwright-cli`,
@@ -116,6 +116,64 @@ browser. A session with none is warned, and the run goes on; it never fails for 
 in, and how to install them are in [Configuration](configuration.md). On Copilot CLI, use
 `playwright-cli`. To skip browsers altogether for mockups, set `mockup_format: ascii` in
 `.maister/config.yml`.
+
+## A document has no page, or a page looks out of date
+
+**Symptom.** A run's document has no page beside it, the dashboard lists it as a file with "no
+page", or a page does not show the latest change to its document. At the end of a run, the closing
+message lists a page that is missing under what needs you.
+
+**Cause.** Maister draws a page for each main document itself, from its Markdown, after every
+change to the run. No step writes one. A page is missing when the folder could not be written to,
+when an earlier draw left a temporary file beside it, or when the run's configuration turns the
+page off (`html_output: false`, or an empty list for the document under `workflows` in
+`.maister/config.yml`). A page for a document that has no page declared for it is never drawn.
+
+**Fix.** Free the path the message names, then carry on: the next change to the run draws every
+page again. A run that is waiting needs only a resume (`/maister:work <task folder>`), which draws
+the pages again. To have the pages drawn at once, tell the session to draw the run's pages again.
+Check the two settings above when a page never appears. A run that has ended is never drawn again,
+so its pages stay as they were.
+
+## A resumed run looks different
+
+**Symptom.** After you resume a run started on an earlier 3.x version, its dashboard and pages look
+different from before, and the session prints one line, for example "Pages drawn again: 6 document
+pages, 1 explainer and the dashboard". The line counts document pages and explainers apart and
+names only what was written.
+
+**Cause.** A resume of a run that has not ended copies the current dashboard and its script into
+the run and draws every page again, so the run shows what the current plugin draws. The line is
+shown once; a second resume says nothing.
+
+**Fix.** Nothing; this is intended. The run's state is not changed. A run that has completed,
+failed or stopped is read as it is and nothing in its folder is written, so its old pages stay.
+
+## A checkpoint says the workflow changed since the run started
+
+**Symptom.** A resumed run's checkpoint shows "Next: unknown — the definition changed since the
+freeze", with a warning that names the definition the run started from.
+
+**Cause.** The plugin was updated, or your own workflow's file was edited, while the run was open,
+so the run now reads a definition that differs from the one it started with, and cannot name its
+next step from it.
+
+**Fix.** The run goes on, and every checkpoint is still asked. To avoid it, finish the runs you
+have open before you update the plugin, or before you edit a workflow of your own. For your own
+workflow, putting its file back as it was when the run started brings the full checkpoint back;
+otherwise start a new run, which uses the definition as it is now.
+
+## A standards file cannot be written
+
+**Symptom.** Adding or changing a standard fails with a permission error on a file under
+`.maister/docs/standards/`.
+
+**Cause.** The project's standards were copied from a plugin installed read-only and kept its
+read-only modes. `/maister:init` now copies them writable, but files an earlier version copied
+stay as they are.
+
+**Fix.** Make the standards writable once, for example `chmod -R u+w .maister/docs/standards` on
+macOS or Linux, then run the command again.
 
 ## A workflow does not work in plan mode
 

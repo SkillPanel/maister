@@ -3,8 +3,9 @@
  * the orchestrator copies a value instead of working one out.
  *
  * Why this module exists. The precedence order of the `subagents` block —
- * plan tier, profile, overlay, the project's workflow, node and agent scopes,
- * then the shipped defaults and the host — is the engine's (`subagents.mjs`).
+ * plan tier, the ladder handed to the session, profile, overlay, the project's
+ * workflow, node and agent scopes, then the shipped defaults and the host — is
+ * the engine's (`subagents.mjs`).
  * A fan-out runs this verb just before it dispatches and copies each line's
  * values into its calls, next to the agent type, so the value is in context at
  * the moment of the call and survives a compaction.
@@ -12,10 +13,11 @@
  * Two modes. With `--state`, the run's frozen block is read, with its workflow
  * and the node named by `--node` as the scope, and the groups its work log
  * records per rung as the budget's count; a `config.yml` that has changed
- * since the freeze adds one note, and the run keeps what it froze. Without
- * `--state` — a skill run outside any run — the project's `config.yml` is read
- * and judged as a freeze would, its findings returned as warnings, and the
- * workflow and node scopes do not apply.
+ * since the freeze adds one note, and so does a ladder handed to the session
+ * that is not the one the run froze — the run keeps what it froze. Without
+ * `--state` — a skill run outside any run — the project's `config.yml` and the
+ * ladder handed to the session are read and judged as a freeze would, their
+ * findings returned as warnings, and the workflow and node scopes do not apply.
  *
  * The text, one line per agent, in the order asked:
  *
@@ -40,9 +42,16 @@ import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
 import { projectRoot } from './graph.mjs';
 import { projectRootOf } from './state.mjs';
-import { currentProjectBlock, frozenSubagents, modelShown, projectPart, resolveAgent, rungsUsed, sameBlock } from './subagents.mjs';
+import { HANDED_IN_ENV, currentProjectBlock, frozenSubagents, modelShown, projectPart, readHandedIn, resolveAgent, rungsUsed, sameBlock } from './subagents.mjs';
 
 const CHANGED = "note: .maister/config.yml's subagents block changed since this run started; this run keeps the settings it froze, and the edits apply to the next run";
+
+/** The note for a session whose handed-in ladder is not the run's, by what the run froze and what the session holds. */
+const HANDED = {
+  other: `note: the ladder handed to this session (${HANDED_IN_ENV}) is not the one this run started with; this run keeps the one it froze, and the new one applies to the next run`,
+  gone: `note: this run started with a ladder handed to its session (${HANDED_IN_ENV}), and this session holds none; this run keeps the one it froze`,
+  late: `note: a ladder is handed to this session (${HANDED_IN_ENV}), and this run started without one; this run keeps the settings it froze, and the ladder applies to the next run`,
+};
 
 /**
  * Resolve each of `agents` for `host`. Returns `{ok, text, errors, warnings}`;
@@ -78,6 +87,8 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
     const runDir = path.dirname(path.resolve(state));
     used = rungsUsed(runDir);
     if (!sameBlock(currentProjectBlock(projectRootOf(runDir)), projectPart(block))) notes.push(CHANGED);
+    const drift = handedDrift(block, readHandedIn({ project: projectRootOf(runDir) }));
+    if (drift !== null) notes.push(HANDED[drift]);
   } else {
     const frozen = frozenSubagents({ project: projectRoot() });
     block = frozen.block;
@@ -97,6 +108,18 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
   }
   const text = [...lines, ...(notes.length ? ['', ...new Set(notes)] : [])].map(line => `${line}\n`).join('');
   return { ok: true, text, errors: [], warnings };
+}
+
+/**
+ * How the ladder the session holds now differs from the one the run froze:
+ * `other`, `gone`, `late`, or null when they are the same one — told by the
+ * fingerprint, so a path whose file reads the same is the same ladder.
+ */
+function handedDrift(block, now) {
+  const frozen = isPlainObject(block) && isPlainObject(block.handed_in) ? block.handed_in : null;
+  if (frozen === null) return now === null ? null : 'late';
+  if (now === null) return 'gone';
+  return (frozen.fingerprint ?? null) === now.fingerprint ? null : 'other';
 }
 
 function budgetNote(agent, { tier, limit, used }) {

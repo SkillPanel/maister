@@ -10,8 +10,9 @@ import { ENGINE_DIR, freeze, scratch, verb, delegating, write as writeState } fr
 const write = (run, patch) => writeState(run, delegating(patch));
 
 // A research run with the HTML output on reached RUN-COMPLETE without the
-// research report's HTML companion, and nothing in the engine said so. These
-// tests replay that run: the report's markdown is on disk, its companion is not.
+// research report's page, and nothing in the engine said so. These tests
+// replay that run: the report's markdown is on disk, and the engine's draw of
+// its page is kept from writing it, its temp file left beside it.
 
 const RESEARCH = path.join(ENGINE_DIR, 'workflows/research.yml');
 const FOUNDATION = ['planning/research-brief.md', 'planning/research-plan.md', 'planning/sources.md', 'analysis/synthesis.md', 'outputs/research-report.md'];
@@ -22,11 +23,12 @@ function put(dir, relative) {
   fs.writeFileSync(file, '# Report\n');
 }
 
-/** A research run whose foundation wrote every markdown artifact and no HTML companion. */
+/** A research run whose foundation wrote every markdown artifact, the report's page blocked from being drawn. */
 function foundationWritten(t, { html = true } = {}) {
   const run = scratch(t, { type: 'research', name: '2026-10-11-companion-incident' });
   freeze(run, { definition: RESEARCH, inputs: { question: 'Which store keeps notes safe?' }, orchestrator: { options: { html_output: html } } });
   for (const file of FOUNDATION) put(run.dir, file);
+  put(run.dir, 'outputs/research-report.html.tmp');
   fs.mkdirSync(path.join(run.dir, 'analysis/findings'), { recursive: true });
   return run;
 }
@@ -36,7 +38,7 @@ const FOUNDATION_DONE = delegating({
   node_summaries: { 'research-foundation': { summary: 'The store is safe under load.' } },
 });
 
-test('write-state names the companion a completing node owes and did not write', t => {
+test('write-state names the page a completing node owes that the draw could not write', t => {
   const run = foundationWritten(t);
   const result = verb(['write-state', `--state=${run.state}`], FOUNDATION_DONE);
   assert.equal(result.code, 0, result.stderr);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { deriveProgress } from '../../plugins/maister/skills/workflow-engine/scripts/lib/dashboard.mjs';
-import { freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // `wave-start` and `group-done`: the implementation phase's bookkeeping, one
 // call per moment. Each test runs the verbs as subprocesses against a scratch
@@ -109,7 +109,7 @@ test('group-done: marks the group, logs its entry under its wave, syncs and re-p
   const before = readState(run).orchestrator.updated;
   const { code, report, stderr } = groupDone(run, '1', '**Steps**: 1.1 through 1.2 completed\n**Tests**: 4 passed\n');
   assert.equal(code, 0, stderr);
-  assert.deepEqual(report.groups, [{ group: 1, wave: 1, marked: 2, logged: true }]);
+  assert.deepEqual(report.groups, [{ group: 1, wave: 1, marked: 2, logged: true, standards: null }]);
   assert.deepEqual(report.sync, { ok: true, skipped: 'no-companion' });
   assert.equal(report.reprojected, true);
   assert.match(read(run.plan), /- \[x\] 1\.1 Write the parser tests\n- \[x\] 1\.2/);
@@ -129,7 +129,7 @@ test('group-done: a repeated call is idempotent — the plan and the log keep th
   const log = read(run.log);
   const again = groupDone(run, '1', 'Done.');
   assert.equal(again.code, 0, again.stderr);
-  assert.deepEqual(again.report.groups, [{ group: 1, wave: 1, marked: 0, logged: false }]);
+  assert.deepEqual(again.report.groups, [{ group: 1, wave: 1, marked: 0, logged: false, standards: null }]);
   assert.equal(read(run.plan), plan);
   assert.equal(read(run.log), log);
 });
@@ -183,7 +183,7 @@ test('group-done: a group sent back and run again in a later wave is logged agai
   fs.appendFileSync(run.log, '\n## 2026-01-05T10:00:00Z - Group 1 Reverted (wave 1): the parser broke the build\n');
   waveStart(run, 2, '1');
   const again = groupDone(run, '1', 'Second attempt.');
-  assert.deepEqual(again.report.groups, [{ group: 1, wave: 2, marked: 2, logged: true }]);
+  assert.deepEqual(again.report.groups, [{ group: 1, wave: 2, marked: 2, logged: true, standards: null }]);
   assert.match(read(run.log), /Group 1 Complete \(wave 2\)\n\nSecond attempt\.\n$/);
 });
 
@@ -267,19 +267,23 @@ test('group-done and wave-start: a standalone plan has nothing to re-project', t
   assert.equal(fs.existsSync(run.state), false);
 });
 
-test('group-done: the companion is synced in the same call, and a missing marker is logged', t => {
-  const run = planned(t);
-  fs.writeFileSync(path.join(path.dirname(run.plan), 'implementation-plan.html'),
-    '<section data-group="1" class="group todo"><li data-step="1.1" class="step todo"></li><li data-step="1.2" class="step todo"></li></section>\n');
+test('group-done: the plan\'s page is drawn again in the same call, its boxes ticked, and nothing is logged of it', t => {
+  const run = planned(t, { standalone: true });
+  // A run whose definition declares the plan's page.
+  freeze(run, { definition: path.join(FIXTURES, 'pages/plan.yml') });
+  const page = path.join(path.dirname(run.plan), 'implementation-plan.html');
+  fs.writeFileSync(page, '<section data-group="1" class="group todo"><li data-step="1.1" class="step todo"></li></section>\n');
   waveStart(run, 1, '1,2');
   const one = groupDone(run, '1', 'Done.');
-  assert.deepEqual(one.report.sync, { ok: true, written: true, missing_groups: ['2', '3'] });
-  assert.match(read(path.join(path.dirname(run.plan), 'implementation-plan.html')), /data-group="1" class="group done"/);
-  assert.match(one.stderr, /^warning: plan-sync-missed: .*Group 2, 3/m);
-  assert.doesNotMatch(read(run.log), /HTML plan sync missed markers for Group 1/);
+  assert.equal(one.code, 0, one.stderr);
+  assert.deepEqual(one.report.sync, { ok: true, written: true, missing_groups: [] });
+  const html = read(page);
+  assert.doesNotMatch(html, /data-(?:group|step)="/, 'the hand-written markers are gone');
+  assert.match(html, /data-mark="done">[^<]*<\/span><span>1\.1<\/span>/, 'the step\'s box is ticked beside its label');
+  assert.doesNotMatch(one.stderr, /plan-sync-missed/);
   const two = groupDone(run, '2', 'Done.');
   assert.equal(two.code, 0);
-  assert.match(read(run.log), /Group 2 Complete \(wave 1\)\n\nDone\.\n\nHTML plan sync missed markers for Group 2\.\n$/);
+  assert.match(read(run.log), /Group 2 Complete \(wave 1\)\n\nDone\.\n$/);
 });
 
 test('resume: the verbs leave the state a hand-kept log and an empty write leave', t => {
@@ -298,8 +302,12 @@ test('resume: the verbs leave the state a hand-kept log and an empty write leave
   fs.appendFileSync(hand.log, '\n## 2026-01-05T09:20:00Z - Group 1 Complete (wave 1)\n\nDone.\n');
   write(hand, {});
 
+  // The one thing the verbs add: the group's return on the step's summary,
+  // which no hand-kept log records.
+  assert.deepEqual(readState(verbs).node_summaries.implementation.task_groups, [{ group: 1, wave: 1, standards_applied: null }]);
   const unclocked = run => {
     const doc = readState(run);
+    delete doc.node_summaries;
     delete doc.orchestrator.updated;
     delete doc.orchestrator.created;
     for (const node of Object.values(doc.workflow.nodes)) {
@@ -311,6 +319,172 @@ test('resume: the verbs leave the state a hand-kept log and an empty write leave
   assert.deepEqual(unclocked(verbs), unclocked(hand));
   const check = run => JSON.parse(verb(['resume-check', `--state=${run.state}`]).stdout);
   assert.deepEqual({ ...check(verbs), root: null, dashboard: null, task_path: null, next: null, step_call: null }, { ...check(hand), root: null, dashboard: null, task_path: null, next: null, step_call: null });
-  assert.deepEqual(deriveProgress(read(verbs.plan), read(verbs.log)), deriveProgress(read(hand.plan), read(hand.log)));
-  assert.deepEqual(progress(verbs), progress(hand));
+  // A group's `at` and a wave's `started` are the log's own stamps, clock fields too.
+  const unstamped = derived => ({
+    ...derived,
+    groups: derived.groups.map(({ at, ...group }) => group),
+    waves: derived.waves.map(({ started, ...wave }) => ({ ...wave, started: started === null ? null : 'stamp' })),
+  });
+  assert.deepEqual(unstamped(deriveProgress(read(verbs.plan), read(verbs.log))), unstamped(deriveProgress(read(hand.plan), read(hand.log))));
+  assert.deepEqual(unstamped(progress(verbs)), unstamped(progress(hand)));
+});
+
+// ---------------------------------------------------------------------------
+// the standards each group applied
+// ---------------------------------------------------------------------------
+
+const API = '.maister/docs/standards/backend/api.md';
+const NAMING = '.maister/docs/standards/global/naming.md';
+
+/** A planned run whose project holds two standards files. */
+function withStandards(t, options) {
+  const run = planned(t, options);
+  for (const [rel, content] of Object.entries({
+    [API]: '## API\n\n### Paginate list endpoints\n\nCap the page size.\n',
+    [NAMING]: '## Naming\n\n### Name a file for what it holds\n\nNo process ids.\n',
+  })) {
+    fs.mkdirSync(path.dirname(path.join(run.root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(run.root, rel), content);
+  }
+  return run;
+}
+
+/** Write a group's report as its implementer does, its applied standards as the table's rows. */
+function report(run, slug, rows) {
+  const dir = path.join(path.dirname(run.plan), 'group-reports');
+  fs.mkdirSync(dir, { recursive: true });
+  const body = rows === 'None' ? ['None'] : ['| File | Rule | Source | How it was applied |', '|------|------|--------|--------------------|', ...rows];
+  fs.writeFileSync(path.join(dir, `group-${slug}.md`), [`## Group ${slug} Execution Report`, '', '### Status: SUCCESS', '', '### Standards Applied', '', ...body, '', '### Test Results', '', 'ok', ''].join('\n'));
+}
+
+const taskGroups = (run, node = 'implementation') => readState(run).node_summaries?.[node]?.task_groups;
+
+test('group-done: the standards a group\'s report names as applied are recorded on the step\'s summary, one item per group', t => {
+  const run = withStandards(t);
+  waveStart(run, 1, '1,3');
+  report(run, '1', [`| ${API} | Paginate list endpoints | plan | the list endpoint caps its page |`, '| standards/global/naming.md | | discovered, step 1.2 | followed throughout |']);
+  const first = groupDone(run, '1', 'Done.');
+  assert.equal(first.code, 0, first.stderr);
+  assert.doesNotMatch(first.stderr, /standard/);
+  assert.deepEqual(first.report.groups, [{ group: 1, wave: 1, marked: 2, logged: true, standards: 2 }]);
+  assert.deepEqual(taskGroups(run), [
+    { group: 1, wave: 1, standards_applied: [{ file: API, rule: 'Paginate list endpoints' }, { file: NAMING, rule: null }] },
+  ]);
+
+  report(run, '3', 'None');
+  const third = groupDone(run, '3', 'Done.');
+  assert.deepEqual(third.report.groups.map(group => group.standards), [0]);
+  waveStart(run, 2, '2');
+  const second = groupDone(run, '2', 'Done.');
+  assert.match(second.stderr, /^warning: standards-unread: Group 2: group-reports\/group-2\.md cannot be read, so its standards are not recorded$/m);
+  assert.deepEqual(taskGroups(run), [
+    { group: 1, wave: 1, standards_applied: [{ file: API, rule: 'Paginate list endpoints' }, { file: NAMING, rule: null }] },
+    { group: 2, wave: 2, standards_applied: null },
+    { group: 3, wave: 1, standards_applied: [] },
+  ], 'in the plan\'s order: none applied is an empty list, a report that could not be read is null');
+  assert.doesNotMatch(JSON.stringify(readDashboard(run)), /task_groups|standards_applied/, 'nothing of it is drawn');
+});
+
+test('group-done: a row it cannot use is a warning and the group is still recorded; a repeated call writes the same record', t => {
+  const run = withStandards(t);
+  waveStart(run, 1, '1');
+  report(run, '1', ['| CONTRIBUTING.md | | plan | outside the docs |', `| ${API} | No such rule | plan | x |`, '| .maister/docs/standards/gone.md | | plan | x |']);
+  const { code, report: result, stderr } = groupDone(run, '1', 'Done.');
+  assert.equal(code, 0, stderr);
+  assert.match(stderr, /^warning: standard-file-outside: Group 1: CONTRIBUTING\.md is not a path from the project root inside \.maister\/docs\/; the row is dropped$/m);
+  assert.match(stderr, new RegExp(`^warning: standard-rule-unknown: Group 1: ${API.replace(/\./g, '\\.')} holds no rule headed No such rule; the file is recorded without a rule$`, 'm'));
+  assert.match(stderr, /^warning: standard-file-missing: Group 1: \.maister\/docs\/standards\/gone\.md is not a file in the project; the row is dropped$/m);
+  assert.equal(result.groups[0].standards, 1);
+  assert.deepEqual(taskGroups(run), [{ group: 1, wave: 1, standards_applied: [{ file: API, rule: null }] }]);
+
+  const state = read(run.state).replace(/^ {2}updated: .*$/m, '');
+  groupDone(run, '1', 'Done.');
+  assert.equal(read(run.state).replace(/^ {2}updated: .*$/m, ''), state);
+});
+
+test('group-done: a group that returns again replaces its item, and one sent back leaves the list at the next wave start', t => {
+  const run = withStandards(t);
+  waveStart(run, 1, '1,3');
+  report(run, '1', [`| ${API} | Paginate list endpoints | plan | x |`]);
+  report(run, '3', [`| ${NAMING} | | plan | x |`]);
+  groupDone(run, '1,3', '## Group 1\nDone.\n\n## Group 3\nDone.\n');
+  assert.deepEqual(taskGroups(run).map(item => item.group), [1, 3]);
+
+  // Group 1 is undone: its checkboxes cleared, as a revert leaves them.
+  fs.writeFileSync(run.plan, read(run.plan).replace(/- \[x\] 1\./g, '- [ ] 1.'));
+  waveStart(run, 2, '1');
+  assert.deepEqual(taskGroups(run), [{ group: 3, wave: 1, standards_applied: [{ file: NAMING, rule: null }] }]);
+
+  report(run, '1', [`| ${NAMING} | Name a file for what it holds | plan | x |`]);
+  groupDone(run, '1', 'Done again.');
+  assert.deepEqual(taskGroups(run), [
+    { group: 1, wave: 2, standards_applied: [{ file: NAMING, rule: 'Name a file for what it holds' }] },
+    { group: 3, wave: 1, standards_applied: [{ file: NAMING, rule: null }] },
+  ]);
+});
+
+test('group-done: the record is the writer\'s — the step\'s own summary write keeps it, and a list a patch sends is dropped', t => {
+  const run = withStandards(t);
+  waveStart(run, 1, '1');
+  report(run, '1', [`| ${API} | Paginate list endpoints | plan | x |`]);
+  groupDone(run, '1', 'Done.');
+  const recorded = taskGroups(run);
+
+  const sent = write(run, { node_summaries: { implementation: { headline: 'One group landed.', summary: 'Group 1.', task_groups: [{ group: 9, wave: 9, standards_applied: [] }] } } });
+  assert.match(sent.stderr, /^note: ignored the supplied node_summaries\.implementation\.task_groups; the writer records it from each group return, so no patch sets it$/m);
+  const summary = readState(run).node_summaries.implementation;
+  assert.deepEqual(summary.task_groups, recorded);
+  assert.equal(summary.headline, 'One group landed.');
+});
+
+test('group-done: a group id that is no whole number is recorded as written, from the report its slug names', t => {
+  const run = withStandards(t);
+  fs.writeFileSync(run.plan, PLAN.replace('### Task Group 2: Writer', '### Task Group M.1: Writer').replace(/- \[( |~)\] 2\./g, '- [$1] M.1.'));
+  waveStart(run, 1, 'M.1');
+  report(run, 'm-1', [`| ${API} | Paginate list endpoints | plan | x |`]);
+  const { code, report: result, stderr } = groupDone(run, 'M.1', 'Done.');
+  assert.equal(code, 0, stderr);
+  assert.equal(result.groups[0].standards, 1);
+  assert.deepEqual(taskGroups(run), [{ group: 'M.1', wave: 1, standards_applied: [{ file: API, rule: 'Paginate list endpoints' }] }]);
+});
+
+test('group-done: the step that runs the plan is found under any name, and a run with none says so', t => {
+  const named = withStandards(t, { standalone: true });
+  freeze(named, { definition: path.join(FIXTURES, 'definitions/standards-applied.yml') });
+  waveStart(named, 1, '1');
+  report(named, '1', [`| ${API} | Paginate list endpoints | plan | x |`]);
+  const done = groupDone(named, '1', 'Done.');
+  assert.equal(done.code, 0, done.stderr);
+  assert.deepEqual(taskGroups(named, 'build'), [{ group: 1, wave: 1, standards_applied: [{ file: API, rule: 'Paginate list endpoints' }] }]);
+
+  const none = withStandards(t, { standalone: true });
+  freeze(none, { definition: path.join(FIXTURES, 'definitions/optional-step.yml') });
+  waveStart(none, 1, '1');
+  report(none, '1', [`| ${API} | Paginate list endpoints | plan | x |`]);
+  const unrecorded = groupDone(none, '1', 'Done.');
+  assert.equal(unrecorded.code, 0, unrecorded.stderr);
+  assert.match(unrecorded.stderr, /^warning: standards-unrecorded: the run names no step that runs the plan, so the groups' standards are not recorded$/m);
+  assert.equal(Object.hasOwn(readState(none), 'node_summaries'), false);
+});
+
+test('group-done: a plan with no run reads no report and records nothing', t => {
+  const run = withStandards(t, { standalone: true });
+  waveStart(run, 1, '1');
+  report(run, '1', ['| CONTRIBUTING.md | | plan | would be a warning in a run |']);
+  const { code, report: result, stderr } = groupDone(run, '1', 'Done.');
+  assert.equal(code, 0, stderr);
+  assert.equal(stderr, '');
+  assert.deepEqual(result.groups, [{ group: 1, wave: 1, marked: 2, logged: true }], 'with no run the result is what it always was');
+  assert.equal(result.reprojected, 'no-run');
+});
+
+test('group-done: a table past the cap is cut there, and the item says how many standards it holds', t => {
+  const run = withStandards(t);
+  waveStart(run, 1, '1');
+  const rows = [];
+  for (let n = 1; n <= 70; n += 1) rows.push(`| ${n % 2 ? API : NAMING} | | plan | row ${n} |`);
+  report(run, '1', rows);
+  const { stderr } = groupDone(run, '1', 'Done.');
+  assert.match(stderr, /^warning: standards-truncated: Group 1: the Standards Applied table holds 70 rows; the first 64 are read and the other 6 dropped$/m);
+  assert.deepEqual(taskGroups(run), [{ group: 1, wave: 1, standards_applied: [{ file: API, rule: null }, { file: NAMING, rule: null }], standards_kept: 2 }]);
 });

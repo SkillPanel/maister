@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freeze, run as runScript, scratch, variantRoot, verb, delegating, write as writeState } from '../helpers.mjs';
-import { askText, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
+import { QUESTION_LINE, askText, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 
 // `gate-brief --ask` hands a labels-only question tool its call and nothing
 // else: a session handed the call beside the parts it is built from rebuilt it
@@ -164,8 +164,10 @@ test('ask-record: printCall records the printed bytes through the module, and re
 
   const variant = runScript(path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), ['gate-brief', `--state=${copilotRun.state}`, '--node=specification-approval', '--ask']);
   assert.equal(variant.code, 0, variant.stderr);
-  assert.equal(fs.readFileSync(recordOf(copilotRun), 'utf8'), variant.stdout);
-  assert.equal(variant.stdout, `${JSON.stringify(JSON.parse(variant.stdout), null, 2)}\n`, 'the bytes are the two-space JSON plus one newline');
+  const recorded = fs.readFileSync(recordOf(copilotRun), 'utf8');
+  assert.equal(variant.stdout, `${QUESTION_LINE.copilot}\n\n${recorded}`, 'the Copilot build prints its question line, a blank line and the call');
+  assert.equal(recorded, `${JSON.stringify(JSON.parse(recorded), null, 2)}\n`, 'the record is the two-space JSON plus one newline, without the line');
+  assert.equal(recorded, source.stdout, 'the call is the one the source build prints alone');
   assert.equal(fs.existsSync(note(copilotRun.dir)), false, 'the Copilot build retires the note');
   assert.equal(fs.existsSync(used(copilotRun.dir)), true);
 
@@ -318,6 +320,48 @@ test('ask --patch-file: a set that fails its check is refused and the file kept;
   const driven = brief(run, 'verification-options', '--request', `--patch-file=${file}`);
   assert.equal(driven.code, 1);
   assert.match(driven.stderr, /^gate-brief-questions-unsupported/);
+});
+
+// ---- the question line above the call, on Copilot
+// A session handed the JSON alone left `type` and `required` out of its first
+// call, so every call the Copilot build prints sits below the line a gate's
+// brief carries. Claude Code's output is the call alone, as before.
+
+test('ask: the Copilot build prints its question line above the gate\'s call, a note\'s and a question set\'s; --details carries none', t => {
+  const engine = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const viaVariant = (run, node, ...flags) => runScript(engine, ['gate-brief', `--state=${run.state}`, `--node=${node}`, ...flags]);
+  const lined = (result, record) => {
+    assert.equal(result.code, 0, result.stderr);
+    const [line, blank, ...rest] = result.stdout.split('\n');
+    assert.equal(line, QUESTION_LINE.copilot);
+    assert.equal(blank, '');
+    const call = JSON.parse(rest.join('\n'));
+    assert.deepEqual(Object.keys(call), CALL_KEYS, 'below the line, the call and nothing else');
+    assert.equal(call.requestedSchema.type, 'object');
+    assert.ok(Array.isArray(call.requestedSchema.required));
+    assert.equal(fs.readFileSync(record, 'utf8'), rest.join('\n'), 'the record holds the call alone');
+  };
+
+  const gate = atSpecGate(t);
+  lined(viaVariant(gate, 'specification-approval', '--ask'), recordOf(gate));
+  lined(viaVariant(gate, 'specification-approval', '--ask', '--note=revise-specification'), recordOf(gate));
+  const details = viaVariant(gate, 'specification-approval', '--ask', '--details');
+  assert.equal(details.code, 0, details.stderr);
+  assert.ok(!details.stdout.includes(QUESTION_LINE.copilot), 'the full brief is text, with no question line');
+  assert.equal(details.stdout, brief(gate, 'specification-approval', '--ask', '--details').stdout);
+
+  const set = asking(t);
+  const file = path.join(set.dir, '.state-patch.json');
+  fs.writeFileSync(file, JSON.stringify(USER_GUIDE));
+  lined(viaVariant(set, 'verification-options', '--ask', `--patch-file=${file}`), recordOf(set));
+
+  // Control: the source build prints the call alone, for the same gate.
+  const source = brief(gate, 'specification-approval', '--ask');
+  assert.equal(source.stdout, fs.readFileSync(recordOf(gate), 'utf8'));
+  assert.ok(!source.stdout.includes('question:'));
+  // The function itself: the line for Copilot, the text untouched for Claude Code.
+  assert.equal(printedAsk('{}\n', 'claude'), '{}\n');
+  assert.equal(printedAsk('{}\n', 'copilot'), `${QUESTION_LINE.copilot}\n\n{}\n`);
 });
 
 // ---- the printed call, recorded for the host's hand-over

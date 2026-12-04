@@ -27,7 +27,7 @@ that you have to plan for: Node.js is now required, and a task started on 2.x is
 2. **Install Node.js 20 or newer** where you run Claude Code or Copilot CLI. `node --version` shows
    what you have. Without it, a workflow command stops before it creates anything and says why.
 3. **Add a browser tool if you use browser checks**, user documentation with screenshots, or the
-   mockup gallery. Any one of these works:
+   looks and pictures of the HTML mockups. Any one of these works:
    - `playwright-cli`: `npm install -g @playwright/cli`
    - a Playwright MCP server: `claude mcp add playwright -- npx @playwright/mcp@latest`
    - Claude in Chrome, or the Claude desktop app's built-in browser

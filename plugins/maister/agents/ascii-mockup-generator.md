@@ -61,6 +61,8 @@ Note: [what this turn changes or adds]
 Scope (optional): [slugs to change or add]
 Context: [spec, gap analysis, brief or other context paths and excerpts]
 Grounding: [what the turn bound: tokens, shell, strings, standard paths]
+References (optional): [for each existing screen the turn changes: its name, and the absolute path of its reference page, or "none"]
+Phone versions (optional): [the screens that get a phone version, or "none"]
 Feature Type: [new-feature / enhancement]
 ```
 
@@ -69,7 +71,9 @@ Feature Type: [new-feature / enhancement]
 2. **With an Against document**, start from it: every screen in it stays, word for word with its slug, unless the Note or Scope changes it. Change only what the note asks; add new screens; leave a screen out only when the note asks to remove it.
 3. **Without one**, draw every screen the Note and Context imply.
 4. Each screen section opens with an anchor equal to its slug (see *Create Mockup Document*). A screen from the Against document keeps its slug; a new one takes its title in lowercase words joined by single hyphens (never `index` or `prototype`).
-5. Return the screens (see *Return Value*).
+5. **A screen that changes an existing screen starts from that screen.** Read its reference page from References and draw the screen as that page with only the change the Note asks for: the same frame, the same sections in the same order, the same copy and states. Where References gives "none" for it, read the files that produce the screen in the project instead, and never draw it from its name alone. An existing screen is a screen of its own in the document, whole: never a fragment of it under another screen.
+6. **A phone version is a screen of its own.** For each screen Phone versions names, draw a second screen in a frame about 40 columns wide, under its own slug and a title that says what it is: the same sections in the same order with the same copy, laid out for the width. One that changes an existing screen starts from the same reference page as its screen. With no Phone versions line, or "none", draw none.
+7. Return the screens (see *Return Value*).
 
 ## Workflow Principles
 
@@ -300,7 +304,7 @@ End with the screens of the document, in document order, for the turn's input fi
 ]}
 ```
 
-`changed` is true for a screen that is new or that you changed from the Against document, false for one carried word for word; without an Against document every screen is changed. `description` is one line, the way an index row would describe the screen. A screen of the Against document you left out is simply absent: the turn lists it as dropped.
+`changed` is true for a screen that is new or that you changed from the Against document, false for one carried word for word; without an Against document every screen is changed. A screen that changes an existing screen also carries `existing`, that screen's name as References gave it, and `base`, the name of its reference page's file without `.html`; with "none" for a reference page it carries `existing` alone. A screen with a phone version carries `phone`, the slug of that screen, which is listed as a screen of its own with the same `existing` and `base`. `description` is one line, the way an index row would describe the screen. A screen of the Against document you left out is simply absent: the turn lists it as dropped.
 
 ## Important Guidelines
 

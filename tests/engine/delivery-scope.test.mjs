@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, freeze, readState, scratch, scratchTree, verb, walkTo, write } from '../helpers.mjs';
-import { scopeProblems } from '../../plugins/maister/skills/workflow-engine/scripts/lib/delivery-scope.mjs';
+import { scopeNotes, scopeProblems } from '../../plugins/maister/skills/workflow-engine/scripts/lib/delivery-scope.mjs';
 
 // The delivery scope check. Product design's brief writes the scope a delivery
 // is planned from, in the shape its reference fixes: lists of entries, each
@@ -20,7 +20,7 @@ const MANIFEST = path.join(FIXTURES, 'delivery-scope/umbrella.yml');
 const SINGLE_SCOPE = path.join(FIXTURES, 'runs/team-calendar-sharing/outputs/delivery-scope.yml');
 const SCOPE = 'outputs/delivery-scope.yml';
 
-const MEMBERS_MAP = 'members is a map keyed by member name; write a list of {name, statement, depends_on}';
+const MEMBERS_MAP = 'members is a map keyed by member name; write a list of {name, title, statement, depends_on}';
 const OUT_MAP = 'out_of_scope is a map keyed by member name; write a list of {name, reason}';
 
 /** A project holding `scope` as its scope file, and the workspace manifest when `workspace`; the problems the check finds. */
@@ -40,12 +40,20 @@ function workspaceScope(edit = text => text) {
 // the check, file by file
 // ---------------------------------------------------------------------------
 
-test('scope check: the reference example passes in a workspace that declares its three members', t => {
+test('scope check: the reference example, each member with its title, passes in a workspace that declares its three members', t => {
   assert.deepEqual(problemsOf(t, workspaceScope(), { workspace: true }), []);
 });
 
-test('scope check: a single-repository scope passes with no manifest', t => {
-  assert.deepEqual(problemsOf(t, fs.readFileSync(SINGLE_SCOPE, 'utf8')), []);
+test('scope check: a single-repository scope written without a title passes with no manifest', t => {
+  const scope = fs.readFileSync(SINGLE_SCOPE, 'utf8');
+  assert.doesNotMatch(scope, /title:/, 'the fixture stands for a file written before the key existed');
+  assert.deepEqual(problemsOf(t, scope), []);
+});
+
+test('scope check: a title on some members and not on others passes', t => {
+  const scope = workspaceScope(text => text.replace('    title: "Share dialog and guest calendar view"\n', ''));
+  assert.match(scope, /title:/);
+  assert.deepEqual(problemsOf(t, scope, { workspace: true }), []);
 });
 
 test('scope check: the map form keyed by member name gets the two fixable lines and nothing else', t => {
@@ -69,6 +77,12 @@ const RULES = [
     ['members[1] (web).depends_on is missing; write depends_on: [] or the in-scope members whose work comes first']],
   ['an out-of-scope entry without its reason', text => text.replace('{name: mobile, reason: "Guests use the web view; the app is unchanged"}', '{name: mobile}'),
     ['out_of_scope[0] (mobile).reason is missing; write why it is left out, in one line']],
+  ['a title that is not text', text => text.replace('title: "Share dialog and guest calendar view"', 'title: [Share dialog, guest calendar view]'),
+    ['members[1] (web).title is a list; write the change\'s short name, as text']],
+  ['an empty title', text => text.replace('title: "Share dialog and guest calendar view"', 'title: ""'),
+    ['members[1] (web).title is empty; write the change\'s short name, as text']],
+  ['a title on two lines', text => text.replace('title: "Share dialog and guest calendar view"', 'title: "Share dialog\\nand guest calendar view"'),
+    ['members[1] (web).title spans more than one line; write the change\'s short name, on one line']],
   ['a statement on two lines', text => text.replace('"Add the share dialog and the guest calendar view"', '"Add the share dialog\\nand the guest calendar view"'),
     ['members[1] (web).statement spans more than one line; write the work in that member, in one line, on one line']],
   ['a dependency on an out-of-scope member', text => text.replace('depends_on: [api]', 'depends_on: [mobile]'),
@@ -88,7 +102,7 @@ const RULES = [
     ['mobile is a workspace member listed nowhere; add it to members, or to out_of_scope with a reason',
       'mobile-app is not a member the workspace manifest declares; use the manifest\'s member names, spelled exactly']],
   ['an empty members list', text => text.replace(/members:\n(?: {2}.*\n)+/, 'members: []\n'),
-    ['members is empty; write at least one entry {name, statement, depends_on}, the member the work lands in',
+    ['members is empty; write at least one entry {name, title, statement, depends_on}, the member the work lands in',
       'api is a workspace member listed nowhere; add it to members, or to out_of_scope with a reason',
       'web is a workspace member listed nowhere; add it to members, or to out_of_scope with a reason']],
 ];
@@ -109,6 +123,39 @@ test('scope check: with no manifest the membership rules hold nobody, and a key 
 test('scope check: a manifest that does not read judges no membership', t => {
   const root = scratchTree(t, { 'scope.yml': workspaceScope(text => text.replace(/out_of_scope:\n.*\n/, 'out_of_scope: []\n')), [path.join('.maister', 'umbrella.yml')]: 'members: [\n' });
   assert.deepEqual(scopeProblems({ file: path.join(root, 'scope.yml'), projectRoot: root }), []);
+});
+
+// ---------------------------------------------------------------------------
+// a title's length: guidance, noted and never refused
+// ---------------------------------------------------------------------------
+
+const LONG_TITLE = 'Stop duplicate child enrollments from breaking path progress by locking the parent';
+const LONG_NOTE = `members[1] (web).title runs to ${LONG_TITLE.length} characters; a title names the change in about 60, and statement holds the rest`;
+
+/** The workspace scope with the web member's title replaced. */
+function titled(title) {
+  return workspaceScope(text => text.replace('title: "Share dialog and guest calendar view"', `title: "${title}"`));
+}
+
+/** The notes the check has for `scope`, as a file in a scratch folder. */
+function notesOf(t, scope) {
+  const root = scratchTree(t, { 'scope.yml': scope });
+  return scopeNotes({ file: path.join(root, 'scope.yml') });
+}
+
+test('scope notes: a title past sixty characters is one note naming the member and the length, and never a problem', t => {
+  assert.ok(LONG_TITLE.length > 60);
+  assert.deepEqual(notesOf(t, titled(LONG_TITLE)), [LONG_NOTE]);
+  assert.deepEqual(problemsOf(t, titled(LONG_TITLE), { workspace: true }), []);
+});
+
+test('scope notes: a title of sixty characters, a scope without titles and a file that does not read get none', t => {
+  assert.deepEqual(notesOf(t, titled('x'.repeat(60))), []);
+  assert.deepEqual(notesOf(t, workspaceScope()), []);
+  assert.deepEqual(notesOf(t, fs.readFileSync(SINGLE_SCOPE, 'utf8')), []);
+  assert.deepEqual(notesOf(t, fs.readFileSync(MAP_FORM, 'utf8')), []);
+  assert.deepEqual(notesOf(t, 'version: 1\nmembers: [\n'), []);
+  assert.deepEqual(scopeNotes({ file: path.join(scratchTree(t), 'absent.yml') }), []);
 });
 
 // ---------------------------------------------------------------------------
@@ -166,6 +213,29 @@ test('closing write: once the file holds the shape, the same write closes the br
   const asked = gateBrief(run);
   assert.equal(asked.code, 0, asked.stderr);
   assert.ok(JSON.parse(asked.stdout).options.some(option => option.id === 'approve-brief'), asked.stdout);
+});
+
+test('closing write: a title that runs long is noted beside a write that lands, and the gate is still asked', t => {
+  const run = atBrief(t, { workspace: true });
+  fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, SCOPE), titled(LONG_TITLE));
+  const result = write(run, CLOSE_BRIEF);
+  assert.ok(result.stderr.split('\n').includes(`note: ${SCOPE}: ${LONG_NOTE}`), result.stderr);
+  assert.doesNotMatch(result.stderr, /delivery-scope-invalid/);
+  assert.equal(readState(run).workflow.nodes.brief.status, 'completed');
+  const asked = gateBrief(run);
+  assert.equal(asked.code, 0, asked.stderr);
+  assert.ok(JSON.parse(asked.stdout).options.some(option => option.id === 'approve-brief'), asked.stdout);
+});
+
+test('closing write: a scope whose titles are short, or that has none, closes with no note on the scope', t => {
+  for (const [from, workspace] of [[WORKSPACE_SCOPE, true], [SINGLE_SCOPE, false]]) {
+    const run = atBrief(t, { workspace });
+    writeScope(run, from);
+    const result = write(run, CLOSE_BRIEF);
+    assert.doesNotMatch(result.stderr, /delivery-scope\.yml/, result.stderr);
+    assert.equal(readState(run).workflow.nodes.brief.status, 'completed');
+  }
 });
 
 test('closing write: a workspace run refuses a scope that leaves a manifest member out', t => {

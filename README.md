@@ -16,7 +16,7 @@ Maister gives a coding agent a working method. You describe a task. A workflow r
 > **Upgrading from 2.x?** Version 3 needs Node.js 20, does not resume tasks started on 2.x, and on GitHub Copilot CLI replaces the `maister-copilot` plugin with `maister`. Read [Upgrading from 2.x](docs/upgrading-from-2x.md) before you update.
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: its phases, explainer pages, verification result and the decisions made" width="860">
+  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: the Done band with its verification result, every phase with its summary, the verification findings, decisions and open risks beside them, and the Documents card that opens each page" width="860">
 </p>
 
 ## Quick start
@@ -50,6 +50,8 @@ copilot plugin install maister@maister-plugins
 ```
 
 Commands are typed the same way as on Claude Code: `/maister:init`, `/maister:development`. [Maister on GitHub Copilot CLI](docs/copilot.md) covers the rest, including the one-time reinstall if you used the earlier `maister-copilot` plugin.
+
+Copilot asks before the workflow engine's `node` commands; [Approving the engine's commands](docs/copilot.md#approving-the-engines-commands) shows how to keep a run flowing.
 
 </details>
 
@@ -96,7 +98,8 @@ Everything a run produces is a file in your repository:
 ```text
 .maister/tasks/development/2026-03-24-orders-csv-export/
 ├── orchestrator-state.yml     where the run is; what a resume reads
-├── dashboard.html             the run in a browser: phases, decisions, risks
+├── dashboard.html             the run in a browser: where it stands, phases, documents, decisions, risks
+├── dashboard.js               the dashboard's script, beside the page
 ├── analysis/                  codebase analysis, gap analysis
 ├── implementation/            spec.md, implementation-plan.md, work-log.md
 └── verification/              test results, the three reviews, the report
@@ -187,7 +190,7 @@ The project profile and the reviewers' models are set in [Configuration](docs/co
 ## Design before you build
 
 - **`/maister:product-design`** turns a rough idea into a brief. It explores the project, proposes the scope, asks each design decision with sketches of its options, and ends with the final screens.
-- **`/maister:mockup-studio`** draws one new version of a set of mockups each time you call it, and keeps every earlier version. Screens are drawn in your product's own colours, fonts, layout and copy, harvested from the codebase. They come as HTML pages with a gallery, or as ASCII in the terminal; for one turn it can also write a scope as text, a list of what is in and out, with each change marked.
+- **`/maister:mockup-studio`** draws one new version of a set of mockups each time you call it, and keeps every earlier version. Screens are drawn in your product's own colours, fonts, layout and copy, harvested from the codebase. They come as HTML pages you browse in a shell, or as ASCII in the terminal; for one turn it can also write a scope as text, a list of what is in and out, with each change marked.
 - **`/maister:quick-design`** settles one small question: the options, a recommendation, your decision, a one-page record.
 
 Product design and quick design feed development. Pass the task with `--design`, and the chosen screens become binding references for the plan, the implementation and the browser checks.
@@ -282,7 +285,7 @@ Every setting in `.maister/config.yml`, the task directory layout and the subage
 | Implementation and verification | Each loop runs in a subagent of its own | The loops run in your session |
 | Browser steps | `playwright-cli`, a Playwright MCP server, Claude in Chrome or the desktop app's browser | `playwright-cli` |
 
-Browser checks, user guides with screenshots and the mockup gallery use the browser tool your session already has. Maister ships none, and without one those steps are offered without the browser.
+Browser checks, user guides with screenshots and the mockup looks and pictures use the browser tool your session already has. Maister ships none. Without one, the browser checks and the user guide are offered without the browser, and a mockup version is still published, with no look and no pictures, and says so.
 
 More in [Maister on GitHub Copilot CLI](docs/copilot.md).
 

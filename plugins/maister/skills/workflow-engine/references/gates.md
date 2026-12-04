@@ -55,7 +55,8 @@ Send the answer only**: never compose provenance stamps, triage, settlement or a
   - An answer without `on_behalf_of` is recorded as it always was.
 - **Triage**, under a policy that classifies the gate (`references/writing-state.md` § *What
   the freeze write adds*) and whose hash is the run's recorded `policy_hash`: the writer adds
-  `triage` to the answer item, and right after it one settlement item per value the chosen
+  `triage` to the answer item, read with the family a step the gate closes proposed for it
+  (`gate_family`, below), and right after it one settlement item per value the chosen
   continue `sets`; the gate's answer is still its last decision with an `option`.
 - **Approvals.** A continue at a gate — or at `held-approval` — while choices are held for
   approval (`references/in-node-questions.md` § *When the policy classes a question*) approves
@@ -82,10 +83,14 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `prior-context` prints and leave out each decision or risk an earlier node already holds,
     including an artifact's own Key Decisions that carry an earlier choice forward. A node that
     builds on an earlier answer says so in `summary`; a node that settles an earlier risk
-    retags it `resolved` on the node that raised it.
+    retags it `resolved` on the node that raised it. The one item repeated is an earlier
+    `open` risk a later step settles (`references/node-summaries.md` § *What a risk is*).
   - **Only `open` and `stop` risks become a revise's suggested notes**, so give each its
-    `change`: `{risk: "list(null) now throws", tag: open, change: "keep list(null) returning
-    every note"}`.
+    `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
+    all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
+    given: list(null) returns all"}`. How a risk and its change read is
+    `references/node-summaries.md` § *In the reader's words*, and how an `open` one names the
+    option that settles it and the note to send is its § *What a risk is*.
   - **`artifacts`** name each `path` and `html` relative to the task directory, the way the
     dashboard beside them links it: `outputs/research-report.md`. The `writes:` line prints a declared
     path repository-relative, for the delegate; drop the task path before listing it. Each may
@@ -109,8 +114,19 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
+  - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
+    that gate decides more than the node settled. A gate that only confirms answers a person
+    already gave reads as the policy's own family for it, and the key is left out; one whose
+    continue adopts, adds or changes something is proposed the stricter family whose description
+    fits. The families a proposal can take are on the brief's `gate families (<gate>):` line,
+    under the `feeds:` line: with no such line there is nothing to propose. A proposal only
+    raises the gate, by the rule a question's family follows (`references/in-node-questions.md`
+    § *When the policy classes a question*); `null` withdraws one an earlier write made. The
+    gate's request and its recorded answer then carry the family applied in `triage`, and
+    `proposed` beside it whenever a step proposed one.
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
-    risk with the fix as its `change`; an item left for later a `followup` risk; an accepted one a
+    risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
+    option as its `option` and the fix to ask for as its `note`; an item left for later a `followup` risk; an accepted one a
     `tradeoff` risk; a spent budget with a critical issue still open a `stop` risk, which makes
     Stop the gate's recommended answer. Each done-when line of the task — its acceptance criteria
     or "done when" lines — that the verification could not confirm with evidence (a passing test,
@@ -118,9 +134,11 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     line>"), and the node's `recommends` is `{option: null, reason}` naming how many.
 
   Items written as strings are still read (`open:`, `tradeoff:`, `followup:`, `left for later:`,
-  `recommend stop:` prefixes; untagged reads as `open`); write new items typed. The writer
+  `recommend stop:` prefixes; untagged reads as `open`); write new items typed, which is the only
+  way to write a `later` one (`references/node-summaries.md` § *What a risk is*). The writer
   refuses an unknown `by`, tag or role, a fix naming neither its finding nor its change, or a
   `recommends` that is not a continue or a revise of a gate waiting on this node, or null, or lacks a one-line reason,
+  or a `gate_family` that is not a family's name or sits on a node no gate closes,
   with `state-summary-item-invalid`. The engine's `feeds a checkpoint` convention names what
   belongs in each field, and the node's *Summary* part adds what is its own.
 - **Every answer the user gives inside a node is recorded** on that node's summary, one
@@ -137,7 +155,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **Run `gate-brief --state=<state> --node=<gate>` in its own call** — `gate-request
   --node=<gate>` in its place when a driver suspends on it, and when the gate is asked in session
 <!-- rich-picker -->
-  with `--json --picker=rich`
+  with `--ask --picker=rich`
 <!-- /rich-picker -->
 <!-- plain-picker
   with `--ask`
@@ -148,10 +166,10 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   user is asked. Never write a gate question by hand.
 <!-- claude-code -->
   A due gate asked in session needs no call of its own: the brief the closing write's `--next`
-  or `node-brief` prints already ends with its question, below `question:`, `ask again:` and
-  `details:` lines (*Terminal mode*). Only a gate not yet due, a driven gate, a gate under
-  drift or a question that could not be built keeps an `ask it:` line, whose call is run as
-  printed.
+  or `node-brief` prints already ends with its question, the `--ask` call, below `question:`,
+  `answer`, `ask again:` and `details:` lines (*Terminal mode*). Only a gate not yet due, a
+  driven gate, a gate under drift or a question that could not be built keeps an `ask it:`
+  line, whose call is run as printed.
 <!-- /claude-code -->
 <!-- copilot
   A due gate asked in session needs no call of its own: the brief the closing write's `--next`
@@ -164,7 +182,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   through `write-state`, then run the verb again. The value-missing patch carries the node's
   whole `values` map, because a node's values are replaced whole on patch. A missing gate value
   names no patch: record that gate's answer again — the gate `completed`, the chosen option
-  under its `decisions` — and the writer records the values the option sets.
+  under `node_summaries.<gate>.decisions` — and the writer records the values the option sets.
 - **`gate-guard-false`**: the gate's guard reads false and nothing asks it anyway — neither the
   skip-guard rule (`references/grammar.md` § 7) nor a held choice, which asks only a gate whose
   guard reads a step's value. Nothing is written; `gate-request` refuses the same gate and keeps
@@ -214,16 +232,15 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`gate-brief-nothing-held`**: `--node=held-approval`, and nothing is held for approval. Nothing
   was written. Publish the close-out when the run is dispatched, write the closing patch and run
   `run-complete`.
-- **`gate-brief-no-graph`**: nothing says what the gate closes and no node before it carries a
-  summary. Either its needs name no step — a checkpoint asked before any step it closes — or the
-  definition cannot be read and the freeze recorded no needs; the message names which. No write
-  fixes the brief. Ask the gate with its `ask:` alone and its own
+- **`gate-brief-no-graph`**: the definition cannot be read, so the gate has no options to offer,
+  and no node before it carries a summary. No write fixes the brief. Ask the gate with its `ask:` alone and its own
   options — in session the question is the `ask:` word for word; driven, the request's `question` is
   the `ask:` and it carries no `context` — and say nothing about the refusal: its code, its message
   and the missing summary never appear in anything the person reads. The run keeps it instead:
   before asking, and driven before `gate-request`, send the patch the message names through
   `write-state` — one `followup` risk on the gate's own summary, in the operator's words. This is
-  the one gate a driven session composes its request for, from those two fields alone.
+  the one gate a driven session composes its request for, from those two fields alone: each option
+  is its `id` and a `label`, and `gate-request` adds what choosing it does.
 - **A `gate-brief-graph-drift` warning** means the definition changed since the freeze. Relay
   the warning as it is. The brief still renders, *Next* says the next node is unknown, and the
   gate is still asked. A `gate-brief-needs-unknown` warning beside it says the summary is the
@@ -237,15 +254,28 @@ decisions and risks pooled and tagged with the node that recorded them. A `stop`
 of them makes the stop option the recommended one. One exception: when a node the gate needs
 asked the decision areas of a node behind it, that node's `open` risks are left out. They were
 written before any answer, and the asking node's own risks, written after the answers, say what
-is still open. A summary further back never stands in for
+is still open. A matter one node left `open` and a later one tags `later` in the same words is
+shown once, as the later node reads it (`references/node-summaries.md` § *What a risk is*). A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.
 
+**A checkpoint that closes no step is briefed like any other.** Its needs name none — the gate a
+run opens with — and nothing before it recorded a summary, so its *Done* line says there is
+nothing to report yet. Everything else is a gate's own: the options with what each does, *Next*,
+and a recommended continue whose reason says nothing has run yet.
+
+**Every checkpoint says what it recommends and why.** `recommended` is `{option, reason}` on every
+checkpoint the verb builds, the reason one line: the closing step's own when its `recommends`
+named the option — that reason also rides on the option, as `reason` — else generated from what
+is open and where the option leads. The request marks that option alone. The one checkpoint
+that marks none is the one that withholds its continue (*`recommends`*, above), and it carries
+the reason why.
+
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance each continue
 previews — *Done*, *Found* (the closed step's `summary`, left out when *Done* was drawn from
-it), *Next*, *Review*, stories to confirm, open risks, fixes, decisions and the user's own choices, every item whole
+it), *Next*, *Review*, stories to confirm, open risks, a count of what a later step handles, fixes, decisions and the user's own choices, every item whole
 and those that do not fit counted toward More details —
 the revise and stop previews, More details, and the held choices, which lead every surface
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
@@ -261,13 +291,13 @@ the panel an editor extension draws above the question. With no form, the brief 
 1,600 characters — the trailing `rules:` line the verb adds sits outside that budget.
 
 `--checkpoint` prints the **checkpoint**, the one structured object every other form projects
-from, as JSON: `{version, kind, node, header, ask, headline, progress, next, subject?, review,
+from, as JSON: `{version, kind, node, gate_kind?, header, ask, headline, progress, next, subject?, review,
 closed, fixes, held?, decisions, risks, recommended, evidence?, options, grants, approves, run,
-truncated}` — `subject` present only when the gate approves a known output, `held` only when a
+truncated}` — `gate_kind` present only when the definition declares the gate's kind, `subject` present only when the gate approves a known output, `held` only when a
 choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
-`risks` by tag, and each option carrying its `consequence` (a continue that sets gate values
+`risks` by tag (a `later` item with the `step` that settles it and its `step_title`, an `open` one with the `option` and `note` it named), and each option carrying its `consequence` (a continue that sets gate values
 also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`, a stop its
 `keeps` and `not_run`).
 
@@ -279,6 +309,35 @@ node declares with a literal path on disk is the subject. `path` is run-relative
 `review` uses, a folder ending in `/`. A reader leads with it, and meets an unknown kind with a
 link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
+
+**A review file's page is the one the engine drew.** Each document in `review` names its page
+when one is on disk. The engine draws a declared document's page at every state write and
+writes it only when its text changed, so a drawn page older than its markdown is no fault. A
+page is marked stale, with a `companion-stale` warning, in two cases: one the engine does not
+draw that is older than its markdown, and a drawn one that is older and no longer reads as the
+draw gives it, which is what a draw that failed leaves behind (`references/writing-state.md` §
+*A missing page*).
+
+`gate_kind` is the kind of checkpoint the definition declares the gate to be, one of the
+grammar's gate kinds (`references/grammar.md` § 3.1); the request carries it at its top level
+too. **It is for routing and labels only**: the engine classes a gate from the policy and the
+run, never from its kind, so a gate with any kind is classed as the same gate with none, and a
+reader that decides who may answer treats the kind as the label it is. The closing checkpoint
+`held-approval` is no gate of a definition and carries none.
+
+**A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
+`review` list, and so the request's `context.artifacts` and every `Review:` line, holds one
+entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the
+three-file cap: the alternative the step's `decision_areas` records for the area, the page drawn
+for an approach asked for midway, and every sketch of an area with no choice yet, since that
+choice is still to make. An approach asked for midway is named by its screen's title in the
+mockup manifest, and by the step's own words for it only when the manifest names no such screen.
+A chosen sketch whose screen names a phone version there is followed by that page, labelled
+`<area>: <alternative> (phone)`. The areas are read from the step's summary, or from its node
+entry when a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
+drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
+holds the sketches nobody chose too. When the areas file does not load, the step recorded no
+areas or no such page is on disk, the list and the subject stay as the steps registered them.
 
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
 options[{id, label, description, recommended, preview}], details, more_details, errors,
@@ -297,11 +356,25 @@ question, multi_select, options}`, its `options` empty when there are fewer than
 suggestions, its question then asking for the note typed.
 
 `--ask` prints the `plain` profile's `form` alone, as JSON — the arguments of a message-and-form
-question tool's call and nothing else, so the whole output is the call. With `--note=<revise
+question tool's call and nothing else, so the JSON is the whole call; the Copilot build prints
+it below the brief's `question:` line and a blank line. With `--note=<revise
 option>` it prints that revise's note question the same way, one property `note`: an array of
 the suggestions, each its note as value and title, or text when there are fewer than two.
 `--details` stands alone: it prints `more_details` as plain text, writes no `.ask.json` and
-retires no note (`--ask --details` prints the same text). `--note` goes only with `--ask`. With
+retires no note (`--ask --details` prints the same text). `--note` goes only with `--ask`.
+<!-- rich-picker -->
+Under the `rich` profile `--ask` prints the call of a question tool that shows a preview beside
+each option: the `question:` line, one `answer "<label>":` line an option — the write that
+records a continue or a stop, its patch whole, the call that prints a revise's note question,
+More details as never recorded — a blank line, then `{questions: [{question, header, multiSelect,
+options[{label, description, preview}]}]}` and nothing else, with no `.ask.json`. Its
+`--note=<revise option>` prints that revise's note question: the same shape, multi-select,
+under one `note "<label>":` line for the note each suggestion sends; or, with fewer than two
+suggestions, the question as words under a `question:` line that says to send them as a
+message, since that tool lists two options at the least. Either way a `send it:` line gives the
+`gate-revise` call the note goes in.
+<!-- /rich-picker -->
+With
 `--patch-file` and a running node, the node's question
 set as one call — a property per question, keyed by its id and titled by its header, its
 description the question, why it is asked, a line per described option and the recommendation,
@@ -314,7 +387,8 @@ needed for that: it is asked in session.
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
 disk, logs left out, at most ten, the checkpoint carrying the same list; absent when there is
 none — and ending with `triage` when the applied
-policy classes the gate and its hash is the run's `policy_hash`, each revise suggestion as
+policy classes the gate and its hash is the run's `policy_hash` (its `family` the one applied,
+its `proposed` the one a closing step's `gate_family` named), each revise suggestion as
 `{label, note, recommended}`; with `--reask=<revise option>` its question opens with a sentence
 saying that option needs a note, every option still offered — the request a driven revise that
 came without its note is asked again with (*Revising at a gate*), never beside `--patch-file`.
@@ -334,32 +408,40 @@ questions.
 
 ## Terminal mode — asked and answered in one turn
 
-1. **Asks it in session** with `AskUserQuestion`, built from `gate-brief --json`. **What you
+1. **Asks it in session** with `AskUserQuestion`, from the call `gate-brief --ask` prints. **What you
    write before it is one lead-in line at most** ("The specification is ready."), never a brief
    of your own. The picker carries everything the user needs: the ask, the glance, what each
    option does, and the full brief one More details away. A second brief written above it only
    repeats what the user is about to read.
 
 <!-- rich-picker -->
-   **The picker is built field by field, never by hand.** `question` is the question, verbatim.
-   `header` is the header. `options` are the options, in the order given, each shown by its
-   `label` exactly as given — the recommended one first, already reading `(Recommended)`.
-   Pass each option's `description`, and each option's `preview` as that option's preview, as
-   given. Each continue option's preview is the glance; revise, stop and More details preview what
-   choosing them does. Claude Code shows a preview beside the options while that option is
-   focused, and shows no descriptions once any option has a preview.
+   **The printed block is the call.** `gate-brief --ask` under the `rich` profile prints the
+   question tool's arguments and nothing else: one question, its header, and the options in
+   order — the recommended one first, already reading `(Recommended)` — each with its `label`,
+   its `description` and its `preview`. **Pass the JSON as the arguments, unchanged, every
+   `preview` whole**: pick nothing out of it, and never reword, shorten or drop any of it. The
+   preview is the brief the person decides from, so no gate is a question that labels and
+   descriptions suffice for: each continue option's preview is the glance; revise, stop and
+   More details preview what choosing them does. Claude Code shows a preview beside the
+   options while that option is focused, and shows no descriptions once any option has a
+   preview, so the recommended option's preview ends with the reason its description carries
+   (`Why recommended: …`). The `answer "<label>":` lines above the block say what each answer
+   means: the write that records it, to send as printed, the call that prints a revise's note
+   question, and that More details is never recorded.
 
-   > **SELF-CHECK before the `AskUserQuestion` call** (the gate SELF-CHECK): is the question the
-   > one line given, and is every option's preview passed as given, unshortened? Is what you wrote
-   > before it one line at most? If not, STOP and fix the call. Then ask.
+   > **SELF-CHECK before the `AskUserQuestion` call** (the gate SELF-CHECK): are the arguments
+   > exactly the JSON printed — every option with its preview, whole? Is what you wrote before
+   > it one line at most? If you rebuilt, shortened, reworded or dropped any of it, STOP and
+   > pass the JSON as given. Then ask.
 <!-- /rich-picker -->
 <!-- plain-picker
-   The question tool takes a message and a form, and `gate-brief --ask` prints its call and
-   nothing else: the whole output is the call's arguments — the question whole as the
-   `message`, and one property, `decision`, whose choices are the options in order, each
-   option's id as the value and its label as the title, the recommended one first, reading
-   `(Recommended)`, and the default, More details last. **Pass the output as the arguments,
-   unchanged.** There is nothing else to build it from: never run `gate-brief --json` for a gate
+   The question tool takes a message and a form, and `gate-brief --ask` prints its call as
+   JSON, below a `question:` line: the JSON is the call's arguments, whole — the question
+   whole as the `message`, and one property, `decision`, whose choices are the options in
+   order, each option's id as the value and its label as the title, the recommended one first,
+   reading `(Recommended)`, and the default, More details last. **Pass the JSON as the
+   arguments, unchanged, its `requestedSchema` with `type` and `required` included.** There is
+   nothing else to build it from: never run `gate-brief --json` for a gate
    asked in session, never turn the choices into a bare list of ids, never drop More details,
    and never reword, shorten or move the message. Read the whole output, never through `head`,
    `tail` or a script that picks fields out of it. A revise's note is asked after the revise is
@@ -370,9 +452,9 @@ questions.
    a reason to send less — a question asked again without a new `--ask` is shown as you wrote it.
 
    > **SELF-CHECK before the `AskUserQuestion` call** (the gate SELF-CHECK): are the arguments
-   > exactly the `--ask` output — every choice with its title, `(Recommended)` on one, More
+   > exactly the JSON `--ask` printed — every choice with its title, `(Recommended)` on one, More
    > details last? Is what you wrote before it one line at most? If you rebuilt, shortened,
-   > reworded or added to it, STOP and pass the output as given. Then ask.
+   > reworded or added to it, STOP and pass the JSON as given. Then ask.
 -->
 
    Where the picker has no header or no description, leave them out; the labels still carry the
@@ -380,19 +462,20 @@ questions.
    `more-details` option is never recorded**: it is the More details request (`references/in-node-questions.md` § *In-node
    questions*), and the writer refuses it as an answer.
 <!-- claude-code -->
-   **The brief prints the question.** A due gate's brief ends with the question, below its
-   `question:`, `ask again:` and `details:` lines, as `gate-brief --json --picker=rich` prints it
-   without `more_details`: pass it to the question tool as printed, never rebuilt. After a brief
-   that printed a question, make no other call that prints one — another brief, `gate-brief
-   --json` — before asking it. Run `ask again:` only to ask again, and an `ask it:` call by hand
-   only when the brief printed an `ask it:` line instead of the question. More details is the `details:`
-   call: write its output out as your message, as given, then ask this gate again with the
-   same picker, in the same turn. A typed "details" is the same request.
+   **The brief prints the question.** A due gate's brief ends with the question, that call,
+   below its `question:`, `answer`, `ask again:` and `details:` lines: pass it to the question
+   tool whole, as printed, never rebuilt. After a brief that printed a question, make no other
+   call that prints one — another brief, `gate-brief --ask` or `--json` — before asking it. Run
+   `ask again:` only to ask again, and an `ask it:` call by hand only when the brief printed an
+   `ask it:` line instead of the question. More details is the `details:` call: write its
+   output out as your message, as given, then ask this gate again with the same call, in the
+   same turn. A typed "details" is the same request.
 <!-- /claude-code -->
 <!-- copilot
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
    call, below its `question:`, `ask again:` and `details:` lines: pass it to the question tool
-   as printed, never rebuilt. After a brief that printed a question, make no other call that
+   whole, as printed — its `requestedSchema` with `type` and `required` included — never
+   rebuilt. After a brief that printed a question, make no other call that
    prints one — another brief, `gate-brief --ask` or `--json` — before asking it: such a call
    overwrites `.ask.json` and retires the answer note. Run the question call by hand only after
    the details print, after a revise's note (`--ask --note`), and when the brief printed an
@@ -400,11 +483,15 @@ questions.
    out as your message, as given, then run `ask again:` and ask what it prints, in the same
    turn. A typed "details" is the same request.
 -->
-   When `options` is empty — the definition changed and no longer holds the
+   When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.
-2. **Records the answer** as one item of the gate's `decisions`, `{option: <the chosen id>}`,
-   and marks the node `completed`, in one write. That is the one shape of a gate answer: never a
-   flat `answer:` on the summary, which the writer folds into this item anyway. The writer adds
+2. **Records the answer** as one item of `node_summaries.<gate>.decisions`, `{option: <the chosen id>}`,
+   and marks the node `completed`, in one write:
+   `{"nodes": {"<gate>": {"status": "completed"}}, "node_summaries": {"<gate>": {"decisions": [{"option": "<the chosen id>"}]}}}`.
+   That is the one shape and the one place of a gate answer: never a
+   flat `answer:` on the summary, which the writer folds into this item anyway, and never on the gate's entry under `nodes`,
+   where no reader looks — the writer refuses an answer sent there (`state-summary-item-invalid`), since the gate would
+   complete with no answer and the values its answer sets would not be recorded. The writer adds
    the option's label as the gate showed it as `decision` (a bare "Continue" completed with
    where it leads, a stop under a parent scoped to it), `by: operator`, and the person's name as `answered_by`
    with `via` `dispatch` in a dispatched run, `cockpit` under a cockpit driving its run directly, `terminal` otherwise. When the chosen continue sets gate values, the writer records them on
@@ -486,8 +573,14 @@ link (W3) both complete **before** the write that projects the dashboard and bef
 
 **The `gate-request` verb** derives everything from `--state` — the run directory, the `gates/`
 directory and the frozen graph the node id is checked against. A document sent in place of
-`--node` is `{node, kind, question, context?, options[], the multi-choice flag, run_id?}`; the
-verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. `since` is the
+`--node` is `{node, kind, question, context?, options[], the multi-choice flag, run_id?}` — the
+flag read under the question tool's own spelling too, on the request and on each question, with a
+`note:` line, and written under the request's — and the
+verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. It also
+sets each option's `effect` — `continue`, `revise` or `stop` — from the frozen definition, for a
+gate, the closing checkpoint and a node's question set alike, so that a reader of the request finds
+what every option does without the definition: a document need not state it, and one that states
+another is corrected. An option the definition does not give the gate is left as sent. `since` is the
 request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
 session that suspended on the gate, in that session's own word, taken from the host's
 `CLAUDE_CODE_SESSION_ID`. It is optional — written only on a `cockpit` or `dispatch` run whose host
@@ -566,7 +659,8 @@ an immediate re-validation through the writer.
    request's answer — then `node_summaries.<node>` and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
    the decision was recorded. Every text value typed into the summary is double-quoted, as the
-   writer spells it: `headline: "Approved: continue to close-out."`. A plain value holding
+   writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
+   in the copied answer block keep the quotes the answer file gives them. A plain value holding
    `: ` is a nested mapping to a YAML parser, which then cannot read the file at all.
 5. The very next action is the **re-validation write**: `write-state --state=<state> --next` with
    `{}` as the patch file's body (engine § *The invocation contract*), described as
@@ -757,18 +851,19 @@ before writing anything, and ask it at once: the question is the very next call 
 answer. Read none of the stretch's artifacts, compose no suggestions of your own and print
 nothing in between.
 <!-- rich-picker -->
-It is built from the `gate-brief --json` output the gate was asked from, which already holds
-everything it needs, so run no second `gate-brief`. Ask it multi-select, built field by field
-from that option's `note_question` — its `header`, its `question`, and its `options` in the
-order given, each by its `label` and, where it has one, its `description`. No suggestion is
-recommended, marked `(Recommended)` or chosen in advance. The note is the chosen suggestions'
-`note`s — `note_question.options` and `suggestions` are in the same order — joined by `; `,
-then any text typed through Other. When `note_question.options` is empty, ask its `question` as
-text, verbatim, and the reply is the note — a reply of "yes" sends the one suggestion's `note`.
+The gate's `answer` line for that option names the call that prints the question: run it, alone,
+and ask what it prints. With two suggestions or more it prints the question tool's arguments —
+pass them whole and unchanged, as at the gate, no suggestion recommended or chosen in advance —
+under one `note` line for the note each option sends: the note is the chosen options' notes
+joined by `; `, then any text typed through Other. With fewer it prints the question as words,
+under a line that says so: send them as your message, word for word, and end the turn — no
+question tool call, which lists two options at the least, and no options of your own. The
+reply is the note; a reply of "yes" sends the one suggestion the question names. The `send it:`
+line above the question is the call below, spelled for this gate and option.
 <!-- /rich-picker -->
 <!-- plain-picker
-`gate-brief --ask --note=<the revise option>` prints that question's call: pass its whole output
-as the arguments, unchanged, as at the gate. Its one property, `note`, offers the suggestions,
+`gate-brief --ask --note=<the revise option>` prints that question's call: pass the JSON it prints
+as the arguments, whole and unchanged, as at the gate. Its one property, `note`, offers the suggestions,
 any of them, none recommended; the note is the chosen values joined by `; `, then any text typed
 through Other. With fewer than two suggestions the property is text, and the reply is the note —
 a reply of "yes" sends the one suggestion the question names.

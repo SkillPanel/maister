@@ -6,10 +6,11 @@ drifts from turn to turn, so they are harvested once into a **grounding pack** t
 and that records what it was built from so a turn can tell when it has gone stale.
 
 Two entries build it: `--ground` always rebuilds it from scratch, whatever its status, in a fresh
-`grounding-pack-builder` agent, and a turn builds it only when `ground-status` says `missing`. A
-turn never rebuilds an existing pack, stale or not. A development run whose change touched a
-recorded source runs `--ground` once at its end, at finalization, and commits the refreshed pack
-with the change.
+`grounding-pack-builder` agent, and a turn builds it when `ground-status` says `missing`. A turn
+rebuilds an existing pack in one case only: the pack is stale for an existing screen the turn
+changes (*Staleness*), so the screen it would start from is no longer the product's. A pack stale
+in any other way is used as it is. A development run whose change touched a recorded source runs
+`--ground` once at its end, at finalization, and commits the refreshed pack with the change.
 
 ---
 
@@ -20,11 +21,11 @@ runs in — in a multi-repository workspace, in each member repository, never in
 
 | Path | Holds | Binding |
 |---|---|---|
-| `tokens.md` | the resolved values: hex colours with their token names, font families and sizes, spacing and radii, shadows, and component recipes (what a primary button, a card, an input look like, by the class or component name the code uses) | yes — a turn uses these values and names, never invented ones |
+| `tokens.md` | the resolved values: hex colours with their token names, font families and sizes, spacing and radii, shadows, and component recipes (what a primary button, a card, an input look like, by the class or component name the code uses); and, under a `## Responsive` heading, how the product lays out by width | yes — a turn uses these values and names, never invented ones |
 | `shell.html` | the app shell as one still page: header, navigation, sidebar and content frame, with a marked slot for the screen | yes — every screen is drawn inside it |
 | `strings/` | i18n strings, copied or excerpted per locale or feature | realistic copy, not lorem ipsum |
-| `reference/` | a few still HTML pages of existing screens, to match density and layout | guidance |
-| `grounding.json` | what the pack was built from, and its digest | written by `ground-seal` only |
+| `reference/` | still HTML pages of existing screens, one `<slug>.html` per screen, each recorded with the source files that produce that screen | yes, for a screen that changes that screen: it starts from the page. Guidance on density and layout for every other screen |
+| `grounding.json` | what the pack was built from, which sources back which reference page, and its digest | written by `ground-seal` and `ground-add` only |
 
 **Images stay where they are.** Screenshots, logos and icons are recorded in `grounding.json` by
 path and hash, never copied into the pack. The folder is committed with the project, and docs
@@ -66,11 +67,23 @@ minimal `shell.html` — a header and a content frame in the project's tokens �
 `tokens.md` that the shell is heuristic, so a later `--ground` in a project that grew a layout
 replaces it.
 
+**Responsive layout** — written in `tokens.md` under a `## Responsive` heading, from the theme and
+shell sources: the breakpoints by name and width, and what the shell does under the narrowest one
+(the sidebar becomes a drawer behind a menu button, the navigation moves to a bottom bar). A
+product with one fixed layout says so there in a line. This record is what tells a turn to draw
+phone versions, and how the shell looks in one.
+
 **Strings** — the i18n catalogue (`locales/`, `i18n/`, `messages/`, `*.po`, `en.json`): the
 navigation labels and the strings of the features most mockups touch.
 
-**Reference pages** — two or three existing screens worth matching, drawn as still HTML with the
-pack's tokens. They are pictures of the product, not code from it.
+**Reference pages** — existing screens, each drawn as one still HTML page, `reference/<slug>.html`,
+with the pack's tokens inside the pack's shell. A page is a picture of the product, not code from
+it, and it is drawn from the source files that produce the screen, read now: its component tree,
+every section in the order the screen shows them, the copy from the strings, and the states those
+files render — a fold open or closed as it starts, an error, an empty list. Nothing is left out to
+keep the page short: a section missing here is missing from every mockup that starts from it. A
+build draws two or three screens worth matching and every screen it is asked to cover, and records
+each page with the files it was drawn from (*Sealing*).
 
 **Start from what a run already found.** When the task folder holds an
 `analysis/codebase-analysis.md`, take its design-system findings first and search only for the
@@ -104,7 +117,10 @@ reads it on every call — cannot un-read it, and a rebuild in that session writ
 memory: values carried over unchecked, content dropped that memory did not hold. So `--ground`
 hands the build to the `grounding-pack-builder` agent, which never saw the old pack and is given
 only the pack path, the project root and the plugin root. A turn's build of a `missing` pack stays
-in the turn: there is no old pack to remember.
+in the turn: there is no old pack to remember. A turn that rebuilds a pack stale for its screens
+hands the build over the same way, the prompt adding only the names of the existing screens the
+turn changes, which the builder covers among its reference pages. A session that cannot dispatch
+an agent does not rebuild in its own place, where the old pack may already have been read.
 
 **Putting the old pack back.** A caller that needs the old pack on failure copies the whole folder
 before the build, and restores by replacing the folder with that copy — the folder removed, the
@@ -117,10 +133,13 @@ copy put in its place — so no file the build wrote, the marker included, stays
 The digest and the source hashes are computed by code, never by the model.
 
 1. Clear the pack with `ground-clear`, then write its files afresh (*Building afresh*).
-2. Write `<pack>/.sources.json` with the file tool: `{sources, images}`. Each source is
+2. Write `<pack>/.sources.json` with the file tool: `{sources, images, references}`. Each source is
    `{path, kind, package?}`, `kind` one of `theme`, `tokens`, `lockfile`, `shell` or `i18n`, the path
    relative to the project root; a `package-lock.json` source names its `package`. Each image is
-   `{path}`.
+   `{path}`. Each reference is `{slug, title, sources}`: the page `reference/<slug>.html`, the name
+   the product shows for the screen, and the paths of the files that produce it. A reference's
+   source that `sources` does not list is recorded with the kind `screen`, so those files need no
+   entry of their own.
 3. Run `turn.mjs ground-seal --pack=<pack> --root=<project root>`. It hashes every source and image,
    computes the digest over them and the pack's own files, writes `grounding.json` and deletes
    `.sources.json` and the build marker. It prints the digest and the counts. A refusal keeps the input file; its
@@ -148,6 +167,16 @@ plugin's. A schema version above the plugin's reports `schema-newer` and stays f
 used and never rebuilt by a turn. There is no time-based expiry, and images never make a pack stale;
 only `--ground` replaces them.
 
+**Stale for which screens.** The pack records which sources back which screen: a reference's own
+sources back the screen it pictures, and the `shell`, `theme`, `tokens` and `lockfile` sources back
+every screen, as its frame and its look. `ground-status` prints `references`, each recorded one
+with whether a source of its own changed or went. With `--existing=<names>`, the existing screens a
+turn changes, comma-separated, it also prints `existing`: the `matched` names, each with its
+reference, the `unmatched` ones, and `stale` with the `sources` responsible — the changed or gone
+sources that back a matched screen. A name matches a reference by its slug, by its title or as one
+of its source paths. A changed string catalogue alone, or a source only other screens' references
+list, is stale for none of them.
+
 **What a run changed** is a separate question. With `--state=<run's orchestrator-state.yml>`,
 `ground-status` also prints `base`, the run's current base commit (`task.base_commit`: the commit the run started from, moved by `move-base` after a merge; null when
 the run recorded none), and `touched`: the recorded sources whose content at that commit differs
@@ -157,12 +186,38 @@ base git cannot read is refused as `base-unknown`.
 
 ---
 
+## Adding one reference
+
+A sealed pack takes one more reference page without a rebuild: the page of an existing screen it
+has none for.
+
+1. Find the files that produce the screen and draw `reference/<slug>.html` from them, as *What to
+   harvest* says of a reference page, with the pack's tokens inside its shell.
+2. Write `<pack>/.reference.json` with the file tool: `{slug, title, sources}`, as a reference in
+   *Sealing*.
+3. Run `turn.mjs ground-add --pack=<pack> --root=<project root>`. It hashes the page's sources,
+   records the reference, takes the digest again over the pack as it now is and deletes the input.
+   It prints the new digest, which is the pack's from then on.
+
+What was sealed stays as it was sealed. No recorded hash is taken again, so adding never makes a
+stale pack read fresh. A reference the pack already has is never replaced this way, and a source
+the pack records with other content is refused (`source-changed`): the pack is then stale for this
+screen, which is a rebuild's work, not an addition's. The session that adds may have read the pack:
+there is no old page of this screen to remember. A rebuild keeps what was added, since the builder
+draws every recorded reference again. The refusals and their recoveries are in `turn-contract.md`
+§ *Refusals*.
+
+---
+
 ## The per-turn read
 
 After `ground-status`, a turn reads:
 
 - **the pack** — `tokens.md` is binding: every colour, font, radius and shadow on a screen comes
-  from it, by name. `shell.html` frames every screen, drawn into each screen's own html. `strings/` gives the copy;
+  from it, by name. `shell.html` frames every screen, drawn into each screen's own html. `strings/` gives the copy.
+  The product is responsive when `tokens.md` records breakpoints under its `## Responsive` heading;
+  a pack with no such heading, or one that records a fixed layout, says it is not, and a rebuild
+  records it;
 - **the standards** `.maister/docs/INDEX.md` lists for frontend, UI and UX — paths under
   `standards/frontend/` or `standards/design/`, or headings about components, accessibility,
   responsive layout, CSS or themes. Their rules bind the screens as the pack does;
@@ -173,7 +228,7 @@ After `ground-status`, a turn reads:
 
 What was bound goes in the turn's notes as one line: "Bound to the grounding pack (digest
 `<first 8>`), 2 frontend standards and the shadcn theme." A deliberate departure from a token or a
-standard is an annotation on the screen, with its reason.
+standard is said in the screen's notes line or the turn's notes, with its reason.
 
 ---
 
@@ -185,7 +240,10 @@ The scripts return codes only; the turn writes the sentences into `.turn.json`'s
   machines reuse it."
 - with a stale pack: "The grounding pack is stale (<reasons>); run /maister:mockup-studio --ground to
   refresh it." — the reasons in words: which sources changed or went, or that the pack's schema is
-  older than the plugin's.
+  older than the plugin's;
+- after rebuilding a pack stale for the turn's screens: "Rebuilt the grounding pack at `<path>`,
+  stale for <the screens> (<the changed sources>); commit it so later turns and machines reuse it."
+- after adding a reference: "Added the reference `<slug>` to the grounding pack; commit it."
 
 The manifest records the digest and the staleness either way.
 

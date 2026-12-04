@@ -30,6 +30,983 @@
     "user-docs-generator",
     "verification-runner"
   ],
+  "candidate_store": {
+    "closed": {
+      "applied": {
+        "by": {
+          "required": false,
+          "type": "string"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "file": {
+          "required": false,
+          "type": "string"
+        },
+        "rule": {
+          "required": false,
+          "type": "string"
+        }
+      },
+      "dismissed": {
+        "by": {
+          "required": true,
+          "type": "string"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "reason": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "merged": {
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "into": {
+          "required": true,
+          "type": "string"
+        }
+      }
+    },
+    "location": ".maister/standard-candidates",
+    "queue": {
+      "closed_counts": {
+        "applied": {
+          "required": true,
+          "type": "integer"
+        },
+        "dismissed": {
+          "required": true,
+          "type": "integer"
+        },
+        "expired": {
+          "required": true,
+          "type": "integer"
+        },
+        "merged": {
+          "required": true,
+          "type": "integer"
+        }
+      },
+      "closed_entry": {
+        "action": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "new",
+            "extend"
+          ]
+        },
+        "caught_by": {
+          "required": true,
+          "type": "string|null"
+        },
+        "closed": {
+          "required": true,
+          "see": "closing_record",
+          "type": "object"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "destination": {
+          "required": true,
+          "type": "string"
+        },
+        "dir": {
+          "required": true,
+          "type": "string"
+        },
+        "extends": {
+          "required": true,
+          "type": "string|null"
+        },
+        "id": {
+          "required": true,
+          "type": "string"
+        },
+        "label": {
+          "required": true,
+          "type": "string"
+        },
+        "rule": {
+          "required": true,
+          "type": "string"
+        },
+        "run": {
+          "required": true,
+          "type": "string"
+        },
+        "seen_in": {
+          "items": {
+            "type": "string"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "state": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "applied",
+            "dismissed",
+            "merged",
+            "expired"
+          ]
+        }
+      },
+      "closed_flag": "--closed",
+      "closing_record": {
+        "by": {
+          "required": true,
+          "type": "string|null"
+        },
+        "date": {
+          "required": true,
+          "type": "string|null"
+        },
+        "file": {
+          "required": true,
+          "type": "string|null"
+        },
+        "into": {
+          "required": true,
+          "type": "string|null"
+        },
+        "reason": {
+          "required": true,
+          "type": "string|null"
+        },
+        "rule": {
+          "required": true,
+          "type": "string|null"
+        }
+      },
+      "document": {
+        "closed": {
+          "required": true,
+          "see": "closed_counts",
+          "type": "object"
+        },
+        "problems": {
+          "items": {
+            "keys": {
+              "message": {
+                "required": true,
+                "type": "string"
+              },
+              "path": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "queue": {
+          "items": {
+            "see": "entry",
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        }
+      },
+      "document_with_closed": {
+        "closed": {
+          "required": true,
+          "see": "closed_counts",
+          "type": "object"
+        },
+        "closed_candidates": {
+          "items": {
+            "see": "closed_entry",
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "keys": {
+              "message": {
+                "required": true,
+                "type": "string"
+              },
+              "path": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "queue": {
+          "items": {
+            "see": "entry",
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        }
+      },
+      "entry": {
+        "action": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "new",
+            "extend"
+          ]
+        },
+        "caught_by": {
+          "required": true,
+          "type": "string|null"
+        },
+        "date": {
+          "required": true,
+          "type": "string"
+        },
+        "destination": {
+          "required": true,
+          "type": "string"
+        },
+        "dir": {
+          "required": true,
+          "type": "string"
+        },
+        "extends": {
+          "required": true,
+          "type": "string|null"
+        },
+        "id": {
+          "required": true,
+          "type": "string"
+        },
+        "label": {
+          "required": true,
+          "type": "string"
+        },
+        "reason": {
+          "required": true,
+          "type": "string|null"
+        },
+        "recommended": {
+          "required": true,
+          "type": "boolean"
+        },
+        "rule": {
+          "required": true,
+          "type": "string"
+        },
+        "run": {
+          "required": true,
+          "type": "string"
+        },
+        "seen_in": {
+          "items": {
+            "type": "string"
+          },
+          "required": true,
+          "type": "array"
+        }
+      }
+    },
+    "record": {
+      "action": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "new",
+          "extend"
+        ]
+      },
+      "caught_by": {
+        "required": true,
+        "type": "string|null"
+      },
+      "closed": {
+        "required": true,
+        "see": "closed",
+        "type": "object|null"
+      },
+      "destination": {
+        "required": true,
+        "type": "string"
+      },
+      "extends": {
+        "required": true,
+        "type": "string|null"
+      },
+      "guards": {
+        "required": true,
+        "type": "string|null",
+        "values": [
+          "security",
+          "data-loss",
+          null
+        ]
+      },
+      "id": {
+        "required": true,
+        "type": "string"
+      },
+      "label": {
+        "required": true,
+        "type": "string"
+      },
+      "line": {
+        "required": true,
+        "type": "string"
+      },
+      "seen_in": {
+        "items": {
+          "keys": {
+            "date": {
+              "required": true,
+              "type": "string"
+            },
+            "evidence": {
+              "required": true,
+              "type": "string"
+            },
+            "run": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "state": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "open",
+          "applied",
+          "dismissed",
+          "merged"
+        ]
+      }
+    },
+    "reported_states": [
+      "open",
+      "applied",
+      "dismissed",
+      "merged",
+      "expired"
+    ],
+    "rule_edits": {
+      "file": {
+        "keys": {
+          "edits": {
+            "items": {
+              "keys": {
+                "base": {
+                  "required": false,
+                  "type": "string|null"
+                },
+                "by": {
+                  "required": true,
+                  "type": "string"
+                },
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": false,
+                  "type": "string"
+                },
+                "rule": {
+                  "required": true,
+                  "type": "string"
+                },
+                "text": {
+                  "required": false,
+                  "type": "string|null"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "version": {
+            "required": true,
+            "type": "integer",
+            "values": [
+              1
+            ]
+          }
+        },
+        "kinds": [
+          "replace",
+          "add",
+          "retire"
+        ],
+        "version": 1
+      },
+      "flags": [
+        "edits",
+        "check",
+        "out",
+        "root"
+      ],
+      "invalid": {
+        "edit-duplicate-rule": "edits <n> and <m> both edit <rule> in <file>",
+        "edit-file-outside": "edit <n>'s file <file> is not a path from the project root inside .maister/docs/",
+        "edit-missing-field": "edit <n> has no <fields>",
+        "edit-no-text": "edit <n> has neither base nor text",
+        "edit-not-an-object": "edit <n> is not an object",
+        "edit-text-not-a-rule": "edit <n>'s <key> is not one rule: it opens with its ### line and holds no other #, ## or ### heading",
+        "edit-unknown-key": "edit <n> has an unknown key <key>; the keys are file, rule, base, text, by and reason",
+        "edits-bad-version": "<path>: version is <value>, and version 1 is the one read",
+        "edits-not-a-list": "<path>: edits is not a list",
+        "edits-unknown-key": "<path>: unknown key <key>; the keys are version and edits",
+        "edits-unreadable": "<path>: could not read the edits: <error>"
+      },
+      "refusals": {
+        "edit-base-moved": "<file> \"<rule>\": the rule no longer reads as the base text the edit was made from; nothing of this edit was written",
+        "edit-file-missing": "<file> is not a file in the project",
+        "edit-rule-ambiguous": "<file> holds more than one rule headed <rule>",
+        "edit-rule-exists": "<file> already holds a rule headed <heading>",
+        "edit-rule-missing": "<file> holds no rule headed <rule>"
+      },
+      "report": {
+        "applied": {
+          "items": {
+            "keys": {
+              "by": {
+                "required": true,
+                "type": "string"
+              },
+              "file": {
+                "required": true,
+                "type": "string"
+              },
+              "heading": {
+                "required": true,
+                "type": "string|null"
+              },
+              "index": {
+                "required": true,
+                "type": "integer"
+              },
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "replace",
+                  "add",
+                  "retire"
+                ]
+              },
+              "rule": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "check": {
+          "required": true,
+          "type": "boolean"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "invalid": {
+          "items": {
+            "keys": {
+              "code": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "edits-unreadable",
+                  "edits-bad-version",
+                  "edits-not-a-list",
+                  "edits-unknown-key",
+                  "edit-not-an-object",
+                  "edit-unknown-key",
+                  "edit-missing-field",
+                  "edit-no-text",
+                  "edit-text-not-a-rule",
+                  "edit-file-outside",
+                  "edit-duplicate-rule"
+                ]
+              },
+              "index": {
+                "required": true,
+                "type": "integer|null"
+              },
+              "message": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "ok": {
+          "required": true,
+          "type": "boolean"
+        },
+        "refused": {
+          "items": {
+            "keys": {
+              "by": {
+                "required": true,
+                "type": "string"
+              },
+              "code": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "edit-base-moved",
+                  "edit-rule-missing",
+                  "edit-rule-ambiguous",
+                  "edit-rule-exists",
+                  "edit-file-missing"
+                ]
+              },
+              "current": {
+                "required": true,
+                "type": "string|null"
+              },
+              "file": {
+                "required": true,
+                "type": "string"
+              },
+              "index": {
+                "required": true,
+                "type": "integer"
+              },
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "replace",
+                  "add",
+                  "retire"
+                ]
+              },
+              "message": {
+                "required": true,
+                "type": "string"
+              },
+              "rule": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        }
+      },
+      "script": "skills/docs-manager/scripts/standards.mjs",
+      "verb": "edits"
+    },
+    "script": "skills/standards-update/scripts/candidates.mjs",
+    "sighting": {
+      "date": {
+        "required": true,
+        "type": "string"
+      },
+      "evidence": {
+        "required": true,
+        "type": "string"
+      },
+      "run": {
+        "required": true,
+        "type": "string"
+      }
+    },
+    "states": [
+      "open",
+      "applied",
+      "dismissed",
+      "merged"
+    ],
+    "verbs": {
+      "applied": {
+        "flags": [
+          "id",
+          "file",
+          "rule",
+          "by",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "file-missing": "<file> is not a file in the project",
+          "file-outside": "--file takes a path from the project root inside the project, not <value>",
+          "merged": "<id> is merged into <into>",
+          "not-in-store": "<id> is not a candidate in the store",
+          "rule-missing": "<file> holds no rule headed <rule>"
+        }
+      },
+      "close": {
+        "flags": [
+          "run",
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      },
+      "decisions": {
+        "file": {
+          "keys": {
+            "decisions": {
+              "items": {
+                "keys": {
+                  "by": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "decision": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "apply",
+                      "dismiss"
+                    ]
+                  },
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "required": false,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "version": {
+              "required": true,
+              "type": "integer",
+              "values": [
+                1
+              ]
+            }
+          },
+          "version": 1
+        },
+        "flags": [
+          "decisions",
+          "out",
+          "tasks",
+          "today"
+        ],
+        "invalid": {
+          "decision-bad-decision": "decision <n>'s decision is <value>, not apply or dismiss",
+          "decision-duplicate-id": "decisions <n> and <m> both name <id>",
+          "decision-missing-field": "decision <n> has no <fields>",
+          "decision-no-reason": "decision <n> dismisses <id> without a reason",
+          "decision-not-an-object": "decision <n> is not an object",
+          "decision-unknown-key": "decision <n> has an unknown key <key>; the keys are id, decision, by and reason",
+          "decisions-bad-version": "<path>: version is <value>, and version 1 is the one read",
+          "decisions-not-a-list": "<path>: decisions is not a list",
+          "decisions-unknown-key": "<path>: unknown key <key>; the keys are version and decisions",
+          "decisions-unreadable": "<path>: could not read the decisions: <error>"
+        },
+        "left_out": {
+          "already-applied": "<id> is already applied",
+          "already-dismissed": "<id> is already dismissed",
+          "merged": "<id> is merged into <into>",
+          "unknown-id": "<id> is not a candidate in the store"
+        },
+        "refusals": {},
+        "report": {
+          "apply": {
+            "items": {
+              "keys": {
+                "action": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "new",
+                    "extend"
+                  ]
+                },
+                "by": {
+                  "required": true,
+                  "type": "string"
+                },
+                "destination": {
+                  "required": true,
+                  "type": "string"
+                },
+                "extends": {
+                  "required": true,
+                  "type": "string|null"
+                },
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "label": {
+                  "required": true,
+                  "type": "string"
+                },
+                "line": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string|null"
+                },
+                "rule": {
+                  "required": true,
+                  "type": "string"
+                },
+                "seen_in": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "required": true,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "dismiss": {
+            "items": {
+              "keys": {
+                "by": {
+                  "required": true,
+                  "type": "string"
+                },
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "label": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "invalid": {
+            "items": {
+              "keys": {
+                "code": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "decisions-unreadable",
+                    "decisions-bad-version",
+                    "decisions-not-a-list",
+                    "decisions-unknown-key",
+                    "decision-not-an-object",
+                    "decision-unknown-key",
+                    "decision-missing-field",
+                    "decision-bad-decision",
+                    "decision-no-reason",
+                    "decision-duplicate-id"
+                  ]
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer|null"
+                },
+                "message": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "left_out": {
+            "items": {
+              "keys": {
+                "code": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "unknown-id",
+                    "merged",
+                    "already-applied",
+                    "already-dismissed"
+                  ]
+                },
+                "decision": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "apply",
+                    "dismiss"
+                  ]
+                },
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "index": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "message": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "keys": {
+                "message": {
+                  "required": true,
+                  "type": "string"
+                },
+                "path": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          }
+        }
+      },
+      "dismiss": {
+        "flags": [
+          "id",
+          "run",
+          "all",
+          "reason",
+          "by",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "already-applied": "<id> is already applied",
+          "merged": "<id> is merged into <into>",
+          "not-in-store": "<id> is not a candidate in the store"
+        }
+      },
+      "file": {
+        "flags": [
+          "run",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "run-file-unreadable": "could not read the candidates: <error>"
+        }
+      },
+      "import": {
+        "flags": [
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      },
+      "latest": {
+        "flags": [
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      },
+      "merge": {
+        "flags": [
+          "into",
+          "id",
+          "tasks",
+          "today"
+        ],
+        "refusals": {
+          "already-applied": "<id> is already applied",
+          "dismissed": "<id> is dismissed",
+          "merge-into-itself": "<id> cannot be merged into itself",
+          "merge-target-closed": "<closed>, so nothing can be merged into it",
+          "merged": "<id> is merged into <into>",
+          "not-in-store": "<id> is not a candidate in the store"
+        }
+      },
+      "queue": {
+        "flags": [
+          "tasks",
+          "skip",
+          "today",
+          "json",
+          "closed"
+        ],
+        "refusals": {}
+      },
+      "show": {
+        "flags": [
+          "run",
+          "tasks",
+          "today"
+        ],
+        "refusals": {}
+      }
+    }
+  },
   "checkpoint": {
     "keys": {
       "gate": {
@@ -59,6 +1036,22 @@
         "fixes": {
           "required": true,
           "type": "array"
+        },
+        "gate_kind": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "scope-approval",
+            "direction-approval",
+            "design-approval",
+            "technical-design",
+            "specification",
+            "plan-approval",
+            "code-approval",
+            "verification-approval",
+            "findings-approval",
+            "documentation-approval"
+          ]
         },
         "grants": {
           "required": true,
@@ -109,6 +1102,150 @@
           "type": "array"
         },
         "risks": {
+          "keys": {
+            "followup": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "later": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "step": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "step_title": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "open": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "note": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "option": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "resolved": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "stop": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "tradeoff": {
+              "items": {
+                "keys": {
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "node": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            }
+          },
           "required": true,
           "type": "object"
         },
@@ -248,6 +1385,21 @@
           "dispatch-model-not-a-run",
           "dispatch-model-state-unreadable",
           "dispatch-model-unknown-node"
+        ]
+      },
+      "draw-pages": {
+        "flags": [
+          "file",
+          "state"
+        ],
+        "refusals": [
+          "draw-pages-file-kind",
+          "draw-pages-file-outside",
+          "draw-pages-file-unreadable",
+          "draw-pages-not-a-run",
+          "draw-pages-page-unwritable",
+          "draw-pages-run-ended",
+          "draw-pages-state-unreadable"
         ]
       },
       "finding-brief": {
@@ -552,7 +1704,8 @@
         "flags": [
           "name",
           "overlay",
-          "profile"
+          "profile",
+          "state"
         ],
         "refusals": []
       },
@@ -1073,6 +2226,9 @@
     }
   },
   "gate_request": {
+    "aliases": {
+      "multiSelect": "multi_select"
+    },
     "keys": {
       "cites": {
         "items": {
@@ -1133,6 +2289,22 @@
         },
         "required": false,
         "type": "array"
+      },
+      "gate_kind": {
+        "required": false,
+        "type": "string",
+        "values": [
+          "scope-approval",
+          "direction-approval",
+          "design-approval",
+          "technical-design",
+          "specification",
+          "plan-approval",
+          "code-approval",
+          "verification-approval",
+          "findings-approval",
+          "documentation-approval"
+        ]
       },
       "kind": {
         "required": true,
@@ -1216,6 +2388,13 @@
       "questions": {
         "items": {
           "keys": {
+            "addressee": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "technical"
+              ]
+            },
             "cites": {
               "items": {
                 "keys": {
@@ -1253,6 +2432,10 @@
               },
               "required": false,
               "type": "array"
+            },
+            "gallery": {
+              "required": false,
+              "type": "string"
             },
             "id": {
               "required": true,
@@ -1324,6 +2507,27 @@
             "question": {
               "required": true,
               "type": "string"
+            },
+            "sketches": {
+              "items": {
+                "keys": {
+                  "option": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "path": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "section": {
+                    "required": false,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
             }
           },
           "type": "object"
@@ -1337,16 +2541,50 @@
       },
       "triage": {
         "required": false,
+        "see": "gate_triage",
         "type": "object"
       }
     }
   },
   "generated": "Generated by make build from this plugin's code; never edited by hand. interface_version is MAJOR.MINOR: a minor step only adds (a key, a verb, a refusal, a name, a value); a major step removes something, or changes a type, a required flag or a value.",
   "grammar": {
+    "display_keys": [
+      "icons",
+      "titles",
+      "option_labels",
+      "headers",
+      "part_asks",
+      "gate_kinds"
+    ],
+    "gate_kinds": [
+      "scope-approval",
+      "direction-approval",
+      "design-approval",
+      "technical-design",
+      "specification",
+      "plan-approval",
+      "code-approval",
+      "verification-approval",
+      "findings-approval",
+      "documentation-approval"
+    ],
+    "gate_kinds_read": {
+      "definition": {
+        "flag": "name",
+        "key": "gate_kinds",
+        "verb": "locate"
+      },
+      "run": {
+        "flag": "state",
+        "key": "gate_kinds",
+        "verb": "locate"
+      }
+    },
     "guard_operators": [
       "||",
       "&&"
-    ]
+    ],
+    "part_reference": "${inputs.part}"
   },
   "hooks": {
     "events": {
@@ -1362,7 +2600,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.16",
+  "interface_version": "2.23",
   "mcp": {
     "servers": [],
     "tools": [
@@ -1372,12 +2610,30 @@
     ]
   },
   "mockup_studio": {
+    "capture": {
+      "desktop_width": 1280,
+      "max_bytes": 2097152,
+      "max_height": 6000,
+      "not_pictured_reasons": [
+        "missing",
+        "not-png",
+        "wrong-width",
+        "too-tall",
+        "too-large",
+        "blank",
+        "no-browser-tool"
+      ],
+      "phone_width": 390,
+      "pixel_ratio": 1,
+      "still_fragment": "still"
+    },
     "degraded_reasons": [
       "no-node",
       "render-touches-dom",
       "render-failed",
       "grounding-unavailable",
-      "incomplete"
+      "incomplete",
+      "reference-missing"
     ],
     "fidelities": [
       "sketch",
@@ -1415,6 +2671,30 @@
           "required": true,
           "type": "array"
         },
+        "references": {
+          "items": {
+            "keys": {
+              "slug": {
+                "required": true,
+                "type": "string"
+              },
+              "sources": {
+                "items": {
+                  "type": "string"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "title": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
         "schema_version": {
           "required": true,
           "type": "integer"
@@ -1434,7 +2714,8 @@
                   "tokens",
                   "lockfile",
                   "shell",
-                  "i18n"
+                  "i18n",
+                  "screen"
                 ]
               },
               "package": {
@@ -1466,9 +2747,21 @@
         "required": false,
         "type": "string|null"
       },
+      "areas": {
+        "input_type": "path",
+        "maps_to": "areas",
+        "required": false,
+        "type": "string|null"
+      },
       "brief": {
         "input_type": "string",
         "maps_to": "brief",
+        "required": false,
+        "type": "string|null"
+      },
+      "context": {
+        "input_type": "path",
+        "maps_to": "context",
         "required": false,
         "type": "string|null"
       },
@@ -1545,6 +2838,8 @@
         "dir": "versions/<version>",
         "files": {
           "ascii": "versions/<version>/ascii-mockups.md",
+          "base": "versions/<version>/base/<reference>.html",
+          "captures": "versions/<version>/captures/<slug>-<width>.png",
           "gallery": "versions/<version>/index.html",
           "manifest": "versions/<version>/manifest.json",
           "mockups_json": "versions/<version>/.mockups.json",
@@ -1558,9 +2853,55 @@
           "versions/<version>/.turn.json",
           "versions/<version>/.frames.json"
         ]
+      },
+      "viewer": {
+        "data": "viewer-data.js",
+        "note": "Both files are written at every publish and by the shell verb, whatever the version's format; a preview writes neither. The data file's keys are the shell's own and are not published.",
+        "shell": "index.html"
       }
     },
     "manifest": {
+      "areas": {
+        "items": {
+          "keys": {
+            "id": {
+              "required": true,
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "keys": {
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "screens": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": true,
+                    "type": "array"
+                  },
+                  "title": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "title": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
       "created": {
         "required": true,
         "type": "string"
@@ -1573,7 +2914,8 @@
             "render-touches-dom",
             "render-failed",
             "grounding-unavailable",
-            "incomplete"
+            "incomplete",
+            "reference-missing"
           ]
         },
         "required": false,
@@ -1616,12 +2958,40 @@
         "required": false,
         "type": "string"
       },
+      "reuse": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "screens": {
         "items": {
           "keys": {
+            "base": {
+              "required": false,
+              "type": "string"
+            },
             "behaviour": {
               "items": {
                 "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "captures": {
+              "items": {
+                "keys": {
+                  "file": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "width": {
+                    "required": true,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
               },
               "required": false,
               "type": "array"
@@ -1630,7 +3000,23 @@
               "required": true,
               "type": "boolean"
             },
+            "existing": {
+              "required": false,
+              "type": "string"
+            },
             "live": {
+              "required": false,
+              "type": "string"
+            },
+            "notes": {
+              "required": false,
+              "type": "string"
+            },
+            "page": {
+              "required": false,
+              "type": "string"
+            },
+            "phone": {
               "required": false,
               "type": "string"
             },
@@ -1729,6 +3115,7 @@
       "fresh_run": true,
       "inputs": {
         "against": "the previous run's values.version, or latest in versions/index.json",
+        "fidelity": "the previous run's values.fidelity, unless the new turn names one",
         "note": "the new note",
         "output_subdir": "the same as the previous turn",
         "task_path": "the same as the previous turn"
@@ -1756,7 +3143,8 @@
             "render-touches-dom",
             "render-failed",
             "grounding-unavailable",
-            "incomplete"
+            "incomplete",
+            "reference-missing"
           ]
         },
         "required": false,
@@ -1882,6 +3270,262 @@
         }
       }
     },
+    "script": "skills/mockup-studio/scripts/turn.mjs",
+    "verbs": {
+      "capture": {
+        "check": {
+          "call": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "check"
+            ]
+          },
+          "close": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "copied": {
+            "required": true,
+            "type": "integer"
+          },
+          "not_pictured": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "missing",
+                    "not-png",
+                    "wrong-width",
+                    "too-tall",
+                    "too-large",
+                    "blank",
+                    "no-browser-tool"
+                  ]
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "removed": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "missing",
+                    "not-png",
+                    "wrong-width",
+                    "too-tall",
+                    "too-large",
+                    "blank",
+                    "no-browser-tool"
+                  ]
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "summary": {
+            "required": true,
+            "type": "string"
+          },
+          "taken": {
+            "required": true,
+            "type": "integer"
+          },
+          "version": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "flags": [
+          "task-path",
+          "subdir",
+          "version",
+          "screens"
+        ],
+        "other_refusals": [
+          "index-malformed",
+          "folder-unwritable"
+        ],
+        "plan": {
+          "call": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "plan"
+            ]
+          },
+          "captures_dir": {
+            "required": true,
+            "type": "string"
+          },
+          "copied": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "parent": {
+            "required": true,
+            "type": "string|null"
+          },
+          "present": {
+            "required": true,
+            "type": "integer"
+          },
+          "take": {
+            "items": {
+              "keys": {
+                "address": {
+                  "required": true,
+                  "type": "string"
+                },
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "served": {
+                  "required": true,
+                  "type": "string"
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "window_height": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "version": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "refusals": {
+          "capture-browser-tool-found": "--no-browser-tool says this session has no browser tool, but <tool> is on this machine and runs through the shell. Nothing was checked and nothing was removed; take the pictures capture --plan lists with it, then run capture --check without --no-browser-tool, which gives a picture still not there as missing.",
+          "capture-not-html": "<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.",
+          "capture-screen-unknown": "--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.",
+          "capture-undeclared": "The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.",
+          "capture-version-unknown": "<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one."
+        },
+        "switches": [
+          "plan",
+          "check",
+          "retake",
+          "no-browser-tool"
+        ]
+      },
+      "shell": {
+        "flags": [
+          "task-path",
+          "subdir"
+        ],
+        "other_refusals": [
+          "index-locked",
+          "index-malformed",
+          "folder-unwritable"
+        ],
+        "refusals": {
+          "shell-folder-unknown": "<folder> has no versions/index.json, so no turn has published into it. Nothing was written; pass the task folder and --subdir of a mockups folder, or publish a first version with a turn."
+        },
+        "result": {
+          "data": {
+            "required": true,
+            "type": "string"
+          },
+          "latest": {
+            "required": true,
+            "type": "string|null"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "root": {
+            "required": true,
+            "type": "string"
+          },
+          "shell": {
+            "required": true,
+            "type": "string"
+          },
+          "versions": {
+            "required": true,
+            "type": "integer"
+          }
+        },
+        "switches": []
+      }
+    },
     "versions_index": {
       "bookmarked": {
         "required": false,
@@ -1971,6 +3615,53 @@
       "performance_context",
       "migration_context"
     ],
+    "gate_triage": {
+      "keys": {
+        "band": {
+          "required": false,
+          "type": "string"
+        },
+        "class": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "decide-alone",
+            "record",
+            "consult",
+            "approve"
+          ]
+        },
+        "family": {
+          "required": true,
+          "type": "string"
+        },
+        "floor": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
+        "proposed": {
+          "required": false,
+          "type": "string"
+        },
+        "raised_by": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "floor",
+            "band",
+            "wording",
+            "reader"
+          ]
+        },
+        "version": {
+          "required": true,
+          "type": "integer"
+        }
+      }
+    },
     "node_keys": [
       "kind",
       "status",
@@ -2099,6 +3790,131 @@
       }
     },
     "schema_version": 1,
+    "summary_gate_keys": {
+      "gate_family": {
+        "required": false,
+        "type": "string|null"
+      }
+    },
+    "summary_risk": {
+      "keys": {
+        "change": {
+          "required": false,
+          "type": "string|null"
+        },
+        "note": {
+          "required": false,
+          "type": "string"
+        },
+        "option": {
+          "required": false,
+          "type": "string"
+        },
+        "risk": {
+          "required": true,
+          "type": "string"
+        },
+        "step": {
+          "required": false,
+          "type": "string"
+        },
+        "tag": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "tags": [
+        "open",
+        "tradeoff",
+        "followup",
+        "stop",
+        "resolved",
+        "later"
+      ]
+    },
+    "summary_standards": {
+      "cap": 64,
+      "keys": {
+        "standards_applied": {
+          "items": {
+            "keys": {
+              "file": {
+                "required": true,
+                "type": "string"
+              },
+              "rule": {
+                "required": true,
+                "type": "string|null"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array|null"
+        },
+        "standards_from": {
+          "required": false,
+          "type": "string|null"
+        },
+        "standards_kept": {
+          "required": false,
+          "type": "integer"
+        },
+        "task_groups": {
+          "items": {
+            "keys": {
+              "group": {
+                "required": true,
+                "type": "integer|string"
+              },
+              "standards_applied": {
+                "items": {
+                  "keys": {
+                    "file": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "rule": {
+                      "required": true,
+                      "type": "string|null"
+                    }
+                  },
+                  "type": "object"
+                },
+                "required": true,
+                "type": "array|null"
+              },
+              "standards_kept": {
+                "required": false,
+                "type": "integer"
+              },
+              "wave": {
+                "required": true,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        }
+      },
+      "notes": {
+        "standard-file-missing": "<subject>: <file> is not a file in the project; the row is dropped",
+        "standard-file-outside": "<subject>: <value> is not a path from the project root inside .maister/docs/; the row is dropped",
+        "standard-row-malformed": "<subject>: a row of the Standards Applied table names no file; the row is dropped",
+        "standard-rule-unknown": "<subject>: <file> holds no rule headed <rule>; the file is recorded without a rule",
+        "standards-truncated": "<subject>: the Standards Applied table holds <rows> rows; the first <cap> are read and the other <dropped> dropped",
+        "standards-unread": "<subject>: <report> <reason>, so its standards are not recorded",
+        "standards-unrecorded": "the run names no step that runs the plan, so the groups' standards are not recorded"
+      },
+      "section": "Standards Applied",
+      "writer_keys": [
+        "standards_applied",
+        "standards_kept",
+        "task_groups"
+      ]
+    },
     "summary_writer_keys": {
       "asked_triage": {
         "required": false,
@@ -2133,6 +3949,48 @@
       "sets",
       "answered_in"
     ]
+  },
+  "subagents": {
+    "handed_in": {
+      "keys": {
+        "agents": {
+          "required": false,
+          "type": "object"
+        },
+        "tiers": {
+          "required": false,
+          "type": "object"
+        }
+      },
+      "record": {
+        "agents": {
+          "required": false,
+          "type": "object"
+        },
+        "applied": {
+          "required": true,
+          "type": "boolean"
+        },
+        "fingerprint": {
+          "required": false,
+          "type": "string"
+        },
+        "source": {
+          "required": true,
+          "type": "string",
+          "values": [
+            "env",
+            "file"
+          ]
+        },
+        "tiers": {
+          "required": false,
+          "type": "object"
+        }
+      },
+      "state_key": "orchestrator.options.subagents.handed_in",
+      "variable": "MAISTER_SUBAGENTS"
+    }
   },
   "update_branch": {
     "result": {

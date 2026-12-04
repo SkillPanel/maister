@@ -33,7 +33,6 @@ The Task prompt MUST include:
 | `task_path` | Orchestrator | Absolute path to task directory |
 | `task_characteristics` | Orchestrator state | Detected characteristics from gap-analyzer |
 | `task_description` | User input | What's being built |
-| `html` | the `run-context` block pasted in the prompt | `html: <absolute path>`: write the companion(s) following that style guide. `html: off`: this run or this node owes none |
 
 **Accumulated Context** (Pattern 7):
 - Earlier phases: the passage pasted unedited from `prior-context` (specification, gap analysis, codebase analysis, design)
@@ -123,10 +122,10 @@ Common patterns:
 
 ```markdown
 ### Task Group N: [Layer Name]
-**Dependencies:** [group numbers or "None"]
-**Files to Modify:** [comma-separated paths from repo root, or "None" for review-only groups]
+**Dependencies:** [group ids separated by commas, or "None"]
+**Files to Modify:** [paths from repo root separated by commas, or "None" for review-only groups]
 **Tier:** [light|standard|deep] — [reason, one clause]
-**Serves:** [the spec's Core Requirement ids this group delivers, or "None" for review-only groups]
+**Serves:** [the spec's Core Requirement ids this group delivers, separated by commas, or "None" for review-only groups]
 **Visual References:** [REQUIRED when `design-context/INDEX.md` exists AND group touches UI; OMIT entire section otherwise]
 - mockup: analysis/design-context/mockups/[file]
   element: [screen-id or component-id from INDEX.md, e.g. screen:login]
@@ -151,6 +150,10 @@ Common patterns:
 - [Specific completion markers]
 - (when Visual References present) Implementation matches each `acceptance` criterion declared above
 ```
+
+#### The fixed shape
+
+The plan's page and the executor read these lines as written, so every group, the last included, keeps them in this form: `**Dependencies:**` as group ids of this plan separated by commas, or "None" — never "All previous groups" or a phrase; `**Files to Modify:**` as paths separated by commas, or "None"; `**Tier:**` opening with light, standard or deep; `**Serves:**` as requirement ids separated by commas, or "None"; `**Acceptance Criteria:**` on a line of its own followed by a list. Keep the heading `### Task Group <id>: <title>` and at least one checkbox step per group.
 
 #### Visual References Field (Conditional)
 
@@ -187,9 +190,10 @@ The reason is one clause naming what put the group on its tier ("copies the exis
 
 ```markdown
 ### Task Group N: Test Review & Gap Analysis
-**Dependencies:** All previous groups
+**Dependencies:** [the id of every earlier group, separated by commas, e.g. 1, 2, 3]
 **Files to Modify:** [test directories or files this group will append to, e.g. `tests/**/*.test.ts`]
 **Tier:** [light|standard|deep] — [reason, one clause]
+**Serves:** None
 
 - [ ] N.0 Review and fill critical gaps
   - [ ] N.1 Review tests from previous groups (6-24 existing tests)
@@ -255,6 +259,12 @@ Expected Tests: [calculation]
 
 ---
 
+### Phase 4.4: Shape check
+
+Once `implementation-plan.md` is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task_path>/implementation/implementation-plan.md`. It prints one `shape-departure:` line for each place a group departs from the fixed shape above, whether or not the run draws the page, and never changes the document. Correct what the lines name, once, then run it again. A line that remains goes into `warnings`. A `no-page:` line is not a failure: the run draws no page for the document.
+
+---
+
 ### Phase 4.5: Create Task Group Items
 
 After writing the implementation plan file, create structured task items for group-level tracking:
@@ -306,20 +316,7 @@ Source: `analysis/design-context/INDEX.md`
 
 ### Phase 4.7: Requirement Coverage
 
-Before the companion, check that every Core Requirement id in `implementation/spec.md` is served by at least one task group whose `Serves:` line names it. Add or extend a group for any that is not. A requirement the plan cannot serve — out of this repository's reach, or contradicted by the spec — goes into `warnings` with its id and the reason, never silently.
-
----
-
-### Phase 4.8: HTML Companion Report
-
-After the plan (and coverage matrix, when applicable) is written, write `implementation/implementation-plan.html` — the user-facing companion:
-
-Your companion follows the `html:` line of the run context in your prompt. With a path, read that guide and write `implementation/implementation-plan.html`. With `off`, write only the markdown and return `companion: disabled`. With no `html:` line at all, write the markdown, return `companion: not-requested` and add a warning saying the run context was missing from the prompt — never read the absence as off. A companion that fails never fails the markdown: keep the md and return `companion: failed` with the reason in warnings. `html_path` is null unless the companion is written.
-
-1. **Follow the style guide**: self-contained single file, standard CSS block, no external resources, relative links only.
-2. **Lead with** the TL;DR block and group/step counts; then task-group cards showing dependencies (arrow glyphs or inline SVG), per-group step checklists, files-to-modify as `<code>` chips, visual-references when present, and the coverage matrix as a table when `visual-coverage.md` exists. Link to `implementation-plan.md` in the header.
-3. **Progress markers (REQUIRED)**: render every task group and step with the style guide's Progress-Sync Convention — `<section data-group="N" class="group todo">` / `<li data-step="N.M" class="step todo">`, glyphs via CSS only. The implementation phase's `group-done` records flip `todo`→`done` on these markers as groups complete; without them the companion goes stale during execution.
-4. **Same content as the md** — restructure and visualize, never add groups or steps absent from the plan.
+Before returning, check that every Core Requirement id in `implementation/spec.md` is served by at least one task group whose `Serves:` line names it. Add or extend a group for any that is not. A requirement the plan cannot serve — out of this repository's reach, or contradicted by the spec — goes into `warnings` with its id and the reason, never silently.
 
 ---
 
@@ -351,7 +348,7 @@ Before completing, verify:
 - All groups start with tests (X.1)
 - All groups end with test verification (X.n)
 - Test limits specified (2-8 per group)
-- Dependencies marked correctly
+- Dependencies marked correctly, as group ids or "None" (the last group too)
 - Files to Modify declared for every group (use `"None"` only for pure-review groups)
 - Tier declared for every group, with its reason
 - Reusable components referenced
@@ -368,7 +365,6 @@ Before completing, verify:
 | File | Content |
 |------|---------|
 | `implementation/implementation-plan.md` | Complete implementation plan |
-| `implementation/implementation-plan.html` | Operator-facing HTML companion, when `html:` is a path |
 | `implementation/visual-coverage.md` | Coverage matrix (only when `analysis/design-context/INDEX.md` exists) |
 
 ### Task Items Created
@@ -382,11 +378,9 @@ Before completing, verify:
 status: "success" | "failed"
 headline: "[...]"   # one sentence, at most 220 characters: the plan's groups and their order; the node summary's headline
 plan_path: "implementation/implementation-plan.md"
-companion: "written" | "disabled" | "failed" | "not-requested"
-html_path: "implementation/implementation-plan.html"  # null unless companion is written
 
 summary:
-  task_groups: [count]
+  task_group_count: [count]
   total_steps: [count]
   expected_tests: [range, e.g., "16-34"]
   has_testing_group: true | false

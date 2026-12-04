@@ -1,11 +1,14 @@
 # A workspace of three members: two in scope, the web client after the API it
-# calls, and one left out with its reason.
+# calls, and one left out with its reason. Each member in scope carries the
+# optional title beside its statement.
 version: 1
 members:
   - name: api
+    title: "Guest sharing with a permission check"
     statement: "Add the guest-sharing endpoint and its permission check"
     depends_on: []
   - name: web
+    title: "Share dialog and guest calendar view"
     statement: "Add the share dialog and the guest calendar view"
     depends_on: [api]
 out_of_scope:

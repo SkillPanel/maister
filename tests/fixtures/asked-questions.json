@@ -85,6 +85,7 @@
             "options": [
               "continue-to-browser-checks",
               "continue-past-verification",
+              "fix-findings",
               "stop-development"
             ],
             "transport": "gate-request"
@@ -232,6 +233,7 @@
             "options": [
               "continue-to-browser-checks",
               "continue-past-verification",
+              "fix-findings",
               "stop-development"
             ],
             "transport": "gate-request"
@@ -378,8 +380,8 @@
             "options": [
               "continue-to-browser-checks",
               "continue-past-verification",
-              "stop-development",
-              "more-details"
+              "fix-findings",
+              "stop-development"
             ],
             "transport": "picker"
           }
@@ -503,6 +505,7 @@
         "options": [
           "continue-past-verification",
           "continue-to-browser-checks",
+          "fix-findings",
           "stop-development"
         ]
       },

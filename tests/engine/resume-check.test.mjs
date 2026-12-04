@@ -96,11 +96,13 @@ test('resume-check: a run the engine froze resumes, with its name, overlays and 
   assert.equal(result.json.dashboard, pathToFileURL(path.join(run.dir, 'dashboard.html')).href);
 });
 
-test('resume-check: a run without a dashboard reports none, so a resume shows no link', t => {
+test('resume-check: a run without a dashboard reports none, so a resume shows no link; one whose page went missing has it copied again', t => {
   const run = scratch(t);
   freeze(run);
   fs.rmSync(path.join(run.dir, 'dashboard.html'));
-  assert.equal(resumeCheck(run).json.dashboard, null, 'the viewer is missing');
+  const resumed = resumeCheck(run).json;
+  assert.equal(resumed.dashboard, pathToFileURL(path.join(run.dir, 'dashboard.html')).href, 'a run that has not ended has its viewer copied again');
+  assert.equal(resumed.redrawn, 'Pages drawn again: the dashboard');
   const off = scratch(t, { name: '2026-01-06-off' });
   freeze(off, { orchestrator: { options: { html_output: false } } });
   assert.equal(resumeCheck(off).json.dashboard, null, 'html_output is false');
@@ -246,7 +248,7 @@ function pointerOf(root, session) {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 }
 
-test('resume-check: a run it accepts points the session at it, as a state write does, and changes nothing in the run', t => {
+test('resume-check: a run it accepts points the session at it, as a state write does, and changes nothing in a run whose pages are current', t => {
   const run = scratch(t);
   freeze(run);
   const before = snapshot(run.dir);
@@ -379,9 +381,16 @@ test('resume-check next: a run with a dashboard shows it once, then resumes the 
 
 test('resume-check next: a run with neither a dashboard nor a gate resumes the ready set alone', t => {
   const run = scratch(t);
+  freeze(run, { orchestrator: { options: { html_output: false } } });
+  assert.equal(resumeCheck(run).json.next, NEXT_READY);
+});
+
+test('resume-check next: a dashboard copied again is shown once, directly after the dashboard\'s address', t => {
+  const run = scratch(t);
   freeze(run);
   fs.rmSync(path.join(run.dir, 'dashboard.html'));
-  assert.equal(resumeCheck(run).json.next, NEXT_READY);
+  assert.equal(resumeCheck(run).json.next, `${NEXT_DASHBOARD(run)}; show Pages drawn again: the dashboard once; ${NEXT_READY}`);
+  assert.equal(resumeCheck(run).json.next, `${NEXT_DASHBOARD(run)}; ${NEXT_READY}`, 'a second resume says nothing');
 });
 
 test('resume-check next: an unapplied revise comes first, then the dashboard, then the ready set', t => {
@@ -390,7 +399,7 @@ test('resume-check next: an unapplied revise comes first, then the dashboard, th
   assert.equal(result.json.revision.applied, false);
   assert.equal(result.json.next, `${NEXT_REVISE}; ${NEXT_DASHBOARD(run)}; ${NEXT_READY}`);
   fs.rmSync(path.join(run.dir, 'dashboard.html'));
-  assert.equal(resumeCheck(run).json.next, `${NEXT_REVISE}; ${NEXT_READY}`);
+  assert.equal(resumeCheck(run).json.next, `${NEXT_REVISE}; ${NEXT_DASHBOARD(run)}; show Pages drawn again: the dashboard once; ${NEXT_READY}`);
 });
 
 test('resume-check next: an applied revise adds no clause', t => {

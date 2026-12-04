@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, freeze, freezePatch, legacyMirror, reach, readDashboard, readState, scratch, sibling, verb, write } from '../helpers.mjs';
+import { quotedText } from '../../plugins/maister/lib/canonical.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
 
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
@@ -205,29 +206,40 @@ test('banner: a retried freeze, the identical patch sent again, is a no-op with 
 // The freeze installs the dashboard viewer beside the data it projects, so an
 // engine-driven run directory opens like any other.
 const VIEWER = path.join(ENGINE_DIR, '..', 'orchestrator-framework', 'assets', 'dashboard.html');
+const VIEWER_SCRIPT = path.join(ENGINE_DIR, '..', 'orchestrator-framework', 'assets', 'dashboard.js');
 const FROZEN = () => freezePatch({ task: { title: 'Viewer' } }).patch;
 
-test('viewer: the freeze copies dashboard.html into the run directory and reports it after the banner', t => {
+test('viewer: the freeze copies dashboard.html and dashboard.js into the run directory and reports them after the banner', t => {
   const run = scratch(t);
   const result = write(run, FROZEN());
   assert.equal(fs.readFileSync(path.join(run.dir, 'dashboard.html'), 'utf8'), fs.readFileSync(VIEWER, 'utf8'));
+  assert.equal(fs.readFileSync(path.join(run.dir, 'dashboard.js'), 'utf8'), fs.readFileSync(VIEWER_SCRIPT, 'utf8'));
   const [banner, paths] = result.stdout.split('\n\n');
   assert.match(paths, /^dashboard\.html$/m);
+  assert.match(paths, /^dashboard\.js$/m);
   assert.match(banner, /^Maister run started: /m);
 });
 
-test('viewer: the freeze never overwrites a dashboard.html already there', t => {
+test('viewer: the freeze never overwrites a dashboard.html or a dashboard.js already there, and copies the other', t => {
   const run = scratch(t);
   fs.writeFileSync(path.join(run.dir, 'dashboard.html'), '<!-- the operator\'s own -->\n');
   const result = write(run, FROZEN());
   assert.equal(fs.readFileSync(path.join(run.dir, 'dashboard.html'), 'utf8'), '<!-- the operator\'s own -->\n');
   assert.doesNotMatch(result.stdout, /^dashboard\.html$/m);
+  assert.match(result.stdout, /^dashboard\.js$/m);
+  const other = scratch(t);
+  fs.writeFileSync(path.join(other.dir, 'dashboard.js'), '// the operator\'s own\n');
+  const second = write(other, FROZEN());
+  assert.equal(fs.readFileSync(path.join(other.dir, 'dashboard.js'), 'utf8'), '// the operator\'s own\n');
+  assert.doesNotMatch(second.stdout, /^dashboard\.js$/m);
+  assert.match(second.stdout, /^dashboard\.html$/m);
 });
 
 test('viewer: no copy when html_output is false', t => {
   const run = scratch(t);
   const result = write(run, { ...FROZEN(), orchestrator: { options: { html_output: false } } });
   assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.html')), false);
+  assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.js')), false);
   assert.doesNotMatch(result.stdout, /^dashboard\.html$/m);
 });
 
@@ -235,9 +247,11 @@ test('viewer: a later write that is not the freeze copies nothing', t => {
   const run = scratch(t);
   write(run, FROZEN());
   fs.rmSync(path.join(run.dir, 'dashboard.html'));
+  fs.rmSync(path.join(run.dir, 'dashboard.js'));
   const result = write(run, { nodes: { analysis: { status: 'running' } } });
   assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.html')), false);
-  assert.doesNotMatch(result.stdout, /^dashboard\.html$/m);
+  assert.equal(fs.existsSync(path.join(run.dir, 'dashboard.js')), false);
+  assert.doesNotMatch(result.stdout, /^dashboard\.(html|js)$/m);
 });
 
 test('viewer: a link already named dashboard.html is left alone, dangling or not, and the freeze lands', t => {
@@ -451,7 +465,7 @@ test('a phase_summaries write is ignored with one note, and the rest lands', t =
   freeze(run);
   const result = verb(['write-state', `--state=${run.state}`], {
     context: { risk_level: 'low' },
-    node_summaries: { analysis: { summary: 'Scoped.', decisions: ['keep the parser'], risks: [] } },
+    node_summaries: { analysis: { summary: 'Scoped.', decisions: [{ decision: 'keep the parser', by: 'run', rationale: 'The task says the parser stays.' }], risks: [] } },
     phase_summaries: { analysis: { node: 'analysis', summary: 'Scoped.', decisions: ['keep the parser'], risks: [] } },
   });
   assert.equal(result.code, 0, result.stderr);
@@ -460,7 +474,7 @@ test('a phase_summaries write is ignored with one note, and the rest lands', t =
   ]);
   const state = readState(run);
   assert.deepEqual(state.task_context, { risk_level: 'low' });
-  assert.deepEqual(state.node_summaries.analysis.decisions, ['keep the parser']);
+  assert.deepEqual(state.node_summaries.analysis.decisions.map(each => each.decision), ['keep the parser']);
 });
 
 test('a context holding only phase_summaries is dropped with one note and creates no context block', t => {
@@ -1167,6 +1181,74 @@ test('write-state: a dispatch driver\'s dispatch_id survives the freeze and ever
 // typed summary items: headline, decisions by source, risks by tag, roles, metrics
 // ---------------------------------------------------------------------------
 
+/** The `run-decision-unreasoned` warning lines of a write, in order. */
+const unreasoned = result => result.stderr.split('\n').filter(line => line.startsWith('warning: run-decision-unreasoned:'));
+
+test('write-state: a by: run decision that names nothing lands with a warning, never a refusal', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { decisions: [
+    { decision: 'Removal marks the entry instead of erasing it, with restore and no confirmation prompt', by: 'run' },
+  ] } } });
+  assert.deepEqual(unreasoned(result), [
+    'warning: run-decision-unreasoned:analysis — one decision recorded by: run names nothing that settles it: '
+    + '"Removal marks the entry instead of erasing it, with restore and no confirmation…". The write landed as sent. '
+    + 'A step settles only what the code, a project standard, a project document or an earlier answer decides, or housekeeping, '
+    + 'and names it as the item\'s rationale; a recommendation or a finding belongs in summary, and a choice is asked or kept as an open risk '
+    + '(references/in-node-questions.md § A fact is what no answer would change). Send node_summaries.analysis.decisions again, corrected.',
+  ]);
+  assert.deepEqual(readState(run).node_summaries.analysis.decisions.map(each => each.decision), [
+    'Removal marks the entry instead of erasing it, with restore and no confirmation prompt',
+  ], 'the item is recorded as sent');
+});
+
+test('write-state: several bare by: run decisions are one warning, counting them and quoting the first', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { decisions: [
+    { decision: 'Names match exactly, case included', by: 'run', rationale: 'The store compares names as stored (src/store.js).', question_id: 'clarifications-name-matching' },
+    { decision: 'Targeted commands with explicit ids', by: 'run' },
+    'Only strict local times',
+    { decision: 'Triggers as well as code checks', rationale: '   ' },
+  ] } } });
+  const lines = unreasoned(result);
+  assert.equal(lines.length, 1, result.stderr);
+  assert.match(lines[0], /^warning: run-decision-unreasoned:analysis — 3 decisions recorded by: run name nothing that settles them, the first "Targeted commands with explicit ids"\. /);
+  assert.equal(readState(run).node_summaries.analysis.decisions.length, 4, 'every item landed');
+});
+
+test('write-state: a decision that names what settles it, or that the run did not settle, draws no warning', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { decisions: [
+    { decision: 'A new migration adds an index on task names', by: 'run', rationale: 'The database query standard requires an index for a new filter.', question_id: 'clarifications-task-index' },
+    { decision: 'User guide off', by: 'default', question_id: 'user-docs' },
+    { decision: 'A stale heading was a typo', by: 'audit' },
+    { decision: 'Keep the public API', by: 'operator', question_id: 'clarifications-api', question: 'Keep the public API?', answer: 'Keep it', as_recommended: true },
+    'defaulted: scope-decisions -> Keep display-only',
+    { decision: 'Continue as is', by: 'run', actor: { kind: 'host', id: 'copilot' }, question_id: 'next-pass' },
+  ] } } });
+  assert.deepEqual(unreasoned(result), [], result.stderr);
+});
+
+test('write-state: a bare by: run decision the node already holds warns once, and a corrected list replaces it', t => {
+  const run = scratch(t);
+  freeze(run);
+  const bare = { decision: 'Soft delete with restore', by: 'run' };
+  assert.equal(unreasoned(write(run, { node_summaries: { analysis: { decisions: [bare] } } })).length, 1);
+  assert.deepEqual(unreasoned(write(run, { node_summaries: { analysis: { summary: 'Three gaps.', decisions: [bare] } } })), [],
+    'the same list sent again with the closing fields says nothing new');
+  const corrected = write(run, { node_summaries: { analysis: {
+    summary: 'Three gaps. Soft delete with restore is recommended.',
+    decisions: [],
+    risks: [{ risk: 'Soft delete with restore is taken if you continue', tag: 'open', change: 'erase the entry instead' }],
+  } } });
+  assert.deepEqual(unreasoned(corrected), []);
+  const entry = readState(run).node_summaries.analysis;
+  assert.deepEqual(entry.decisions ?? [], [], 'the recommendation is no longer listed as decided');
+  assert.equal(entry.risks[0].change, 'erase the entry instead');
+});
+
 test('write-state: decision_areas is refused in any shape but one map per area, on a node summary', t => {
   const run = scratch(t);
   freeze(run);
@@ -1214,11 +1296,10 @@ test('write-state: a summary takes a headline, typed decisions and risks, artifa
 
 for (const [label, entry, at] of [
   ['an unknown decision source', { summary: 'S.', decisions: [{ decision: 'x', by: 'agent' }] }, /decisions\[0\]\.by is "agent", which is not one of operator, run, audit, default/],
-  ['an unknown risk tag', { summary: 'S.', risks: [{ risk: 'x', tag: 'blocker' }] }, /risks\[0\]\.tag is "blocker", which is not one of open, tradeoff, followup, stop, resolved/],
+  ['an unknown risk tag', { summary: 'S.', risks: [{ risk: 'x', tag: 'blocker' }] }, /risks\[0\]\.tag is "blocker", which is not one of open, tradeoff, followup, stop, resolved, later\. /],
   ['a risk object with no tag', { summary: 'S.', risks: [{ risk: 'x' }] }, /risks\[0\]\.tag is null/],
   ['an empty headline', { summary: 'S.', headline: '  ' }, /headline is "  ", which is not one non-empty sentence on one line, at most 220 characters/],
   ['a headline that is not text', { summary: 'S.', headline: 42 }, /headline is 42, which is not one non-empty sentence/],
-  ['an unknown artifact role', { summary: 'S.', artifacts: [{ path: 'a.md', role: 'draft' }] }, /artifacts\[0\]\.role is "draft", which is not one of primary, review, evidence, log/],
   ['a metric with no value', { summary: 'S.', metrics: [{ label: 'Tests' }] }, /metrics\[0\] is/],
   ['an as_recommended that is not a boolean', { summary: 'S.', decisions: [{ decision: 'x', by: 'operator', as_recommended: 'yes' }] }, /as_recommended is "yes"/],
   ['fixes that are not a list', { summary: 'S.', fixes_applied: 'released the lock' }, /fixes_applied is "released the lock", which is not a list of \{finding, change\}/],
@@ -1260,6 +1341,21 @@ test('write-state: a headline with no sentence end that fits is cut at a word; o
   assert.equal(readState(run).node_summaries.analysis.headline, 'Two gaps found; the patch closes both.');
 });
 
+test('write-state: an artifact role no reader knows is dropped with a note, the artifact kept; a known role stays', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { node_summaries: { analysis: { summary: 'S.', artifacts: [
+    { path: 'analysis/report.md', label: 'Report', role: 'primary' },
+    { path: 'analysis/notes.md', label: 'Notes', role: 'support' },
+  ] } } });
+  assert.match(result.stderr, /^note: dropped the role "support" of node_summaries\.analysis\.artifacts\[1\], which is not one of primary, review, evidence, log; the artifact is listed with no role$/m);
+  const [kept, dropped] = readState(run).node_summaries.analysis.artifacts;
+  assert.equal(kept.role, 'primary');
+  assert.equal(dropped.path, 'analysis/notes.md');
+  assert.equal(dropped.label, 'Notes');
+  assert.ok(!Object.hasOwn(dropped, 'role'), JSON.stringify(dropped));
+});
+
 test('write-state: a headline that already fits is kept as sent, with no note', t => {
   const run = scratch(t);
   freeze(run);
@@ -1280,7 +1376,7 @@ test('write-state: a headline holding YAML indicators is written double-quoted a
   for (const [headline, expected] of cases) {
     write(run, { node_summaries: { analysis: { summary: 'S.', headline } } });
     const lines = fs.readFileSync(run.state, 'utf8').split('\n');
-    assert.ok(lines.includes(`    headline: ${JSON.stringify(expected)}`), headline);
+    assert.ok(lines.includes(`    headline: ${quotedText(expected)}`), headline);
     assert.equal(readState(run).node_summaries.analysis.headline, expected, headline);
   }
 });
@@ -1293,6 +1389,67 @@ test('write-state: the run\'s own context block sent top-level is written as con
   const state = readState(run);
   assert.equal(state.task_context.risk_level, 'low');
   assert.equal(state.workflow.nodes.analysis.status, 'running', 'the rest of the patch lands');
+});
+
+const NESTED_NOTE = block => new RegExp(`^note: wrote the keys sent under context\\.${block} as ${block}'s own keys: context already writes this run's ${block}; send them directly under context$`, 'm');
+
+test('write-state: the run\'s own context block named again inside context has its keys written as the block\'s, with a note', t => {
+  const run = scratch(t);
+  freeze(run);
+  const result = write(run, { context: { task_context: { risk_level: 'low', scope: ['api', 'cli'] }, owner: 'dana' }, nodes: { analysis: { status: 'running' } } });
+  assert.match(result.stderr, NESTED_NOTE('task_context'));
+  const changed = result.stdout.trim().split('\n');
+  for (const key of ['task_context.risk_level', 'task_context.scope', 'task_context.owner']) assert.ok(changed.includes(key), `${key} in ${changed}`);
+  assert.ok(!changed.includes('task_context.task_context'), String(changed));
+  const state = readState(run);
+  assert.deepEqual(state.task_context, { owner: 'dana', risk_level: 'low', scope: ['api', 'cli'] }, 'the key sent beside it stays, and nothing is nested');
+  assert.equal(state.workflow.nodes.analysis.status, 'running', 'the rest of the patch lands');
+
+  // Sent as it should be, the write carries no such note.
+  assert.doesNotMatch(write(run, { context: { risk_level: 'high' } }).stderr, /own keys/);
+});
+
+test('write-state: the nested block is one rule for every run: a workflow of its own name, and the block sent top-level', t => {
+  const own = scratch(t);
+  const { patch } = freezePatch({ definition: DECLARED, inputs: { subject: 'acme-api' } });
+  // In the freeze write itself, where the name comes from the patch.
+  assert.match(write(own, { ...patch, context: { survey_context: { risk_level: 'low' } } }).stderr, NESTED_NOTE('survey_context'));
+  assert.deepEqual(readState(own).survey_context, { risk_level: 'low' });
+
+  const run = scratch(t);
+  freeze(run);
+  const both = write(run, { task_context: { task_context: { risk_level: 'low' } } });
+  assert.match(both.stderr, /^note: wrote the supplied task_context as context/m);
+  assert.match(both.stderr, NESTED_NOTE('task_context'));
+  assert.deepEqual(readState(run).task_context, { risk_level: 'low' });
+
+  // The retired mirror is dropped from the nested map as from any other.
+  const mirror = write(run, { context: { task_context: { phase_summaries: { analysis: {} }, scope: 'api' } } });
+  assert.match(mirror.stderr, /phase_summaries/);
+  assert.deepEqual(readState(run).task_context, { risk_level: 'low', scope: 'api' });
+});
+
+test('write-state: only a map under the run\'s own block name is taken as the block; anything else stays a key as sent', t => {
+  const run = scratch(t);
+  freeze(run);
+  // Another block's name is a key of this run's block, and a value that is no map is no block.
+  for (const context of [{ research_context: { research_type: 'technical' } }, { task_context: 'low' }, { task_context: ['low'] }]) {
+    const result = write(run, { context });
+    assert.doesNotMatch(result.stderr, /own keys/, JSON.stringify(context));
+    const [key, value] = Object.entries(context)[0];
+    assert.deepEqual(readState(run).task_context[key], value, JSON.stringify(context));
+  }
+  // Null clears the key, which is how a copy an earlier write nested is removed.
+  write(run, { context: { task_context: null } });
+  assert.equal(readState(run).task_context.task_context, null);
+});
+
+test('refusal: a context key sent both under context and under the block named inside it', t => {
+  const run = scratch(t);
+  freeze(run);
+  write(run, { context: { scope: 'api' } });
+  const result = refused(run, { context: { risk_level: 'high', task_context: { risk_level: 'low', scope: 'cli' } } });
+  assert.match(result.stderr, /^state-patch-invalid: the patch sends risk_level twice, under context and under context\.task_context, which names the same block\. Nothing was written\. Send each key once, directly under context$/m);
 });
 
 test('refusal: another workflow\'s context block, or one sent beside context, is still an unknown key', t => {

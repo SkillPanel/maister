@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE, FIXTURES, freezePatch, readDashboard, readState, run as runEngine, scratch, variantRoot, verb, walkTo } from '../helpers.mjs';
+import { ENGINE, FIXTURES, ROOT, freezePatch, readDashboard, readState, run as runEngine, scratch, variantRoot, verb, walkTo } from '../helpers.mjs';
 
 /** One verb on the source engine, or on `engine` (the Copilot build's) when given. */
 const call = (args, stdin, env = {}, engine = undefined) => runEngine(engine ?? ENGINE, args, stdin, env);
@@ -49,9 +49,12 @@ function brief(run, node, engine = undefined) {
 }
 
 const LINE = "Implementation plan approved by the project's config";
-// A due gate's question is folded into its brief: this line, then `ask again:`
-// and `details:`, and the question printed last below them.
-const QUESTION = 'question: printed last, below — ask it with the question tool exactly as printed, never rebuilt';
+// A due gate's question is folded into its brief: this line, a line for what
+// each answer means, then `ask again:` and `details:`, and the question
+// printed last below them.
+const QUESTION = "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt";
+/** The question line, the answer lines and `ask again:`, one after the other. */
+const ASKED = new RegExp(`^${QUESTION.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n(answer "[^\\n]*\\n)+ask again: gate-brief `, 'm');
 
 test("a listed gate is recorded by: config with the line as its headline, and the brief asks nothing", t => {
   const { run } = frozen(t);
@@ -93,7 +96,8 @@ test('a gate whose step recommends revising is asked, the reason first', t => {
   planned(run, { recommends: { option: 'revise-plan', reason: 'The plan misses the migration.' } });
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^ask it:/m);
-  assert.ok(out.includes(`say: The project's config would continue, but plan recommends revising; the gate is asked as usual.\n${QUESTION}\nask again: gate-brief `), out);
+  assert.ok(out.includes(`say: The project's config would continue, but plan recommends revising; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.match(out, ASKED);
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 
@@ -102,7 +106,8 @@ test('a gate whose step recorded a stop risk is asked, the reason first', t => {
   planned(run, { risks: [{ risk: 'The plan deletes production data.', tag: 'stop' }] });
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^ask it:/m);
-  assert.ok(out.includes(`say: The project's config would continue, but plan recorded a risk that recommends stopping; the gate is asked as usual.\n${QUESTION}\nask again: gate-brief `), out);
+  assert.ok(out.includes(`say: The project's config would continue, but plan recorded a risk that recommends stopping; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.match(out, ASKED);
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 
@@ -121,7 +126,7 @@ test('a gate whose continue grants is dropped at the freeze and asked as usual',
   send(run, { nodes: { 'plan-approval': { status: 'skipped' } } });
   const publish = brief(run, 'plan-approval-publish');
   assert.doesNotMatch(publish, /^ask it:/m);
-  assert.ok(publish.includes(`${QUESTION}\nask again: gate-brief `), publish);
+  assert.match(publish, ASKED);
   assert.doesNotMatch(publish, /^decided:/m);
 });
 
@@ -136,7 +141,7 @@ test('an unknown gate and a gate with two continues are reported at the freeze; 
   planned(run);
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^ask it:/m);
-  assert.ok(out.includes(`${QUESTION}\nask again: gate-brief `), out);
+  assert.match(out, ASKED);
 });
 
 test('a gate not yet due is never continued', t => {
@@ -155,7 +160,7 @@ test('a resumed run keeps the auto_continue it started with', t => {
   planned(run);
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^ask it:/m);
-  assert.ok(out.includes(`${QUESTION}\nask again: gate-brief `), out);
+  assert.match(out, ASKED);
 });
 
 test('a driven run continues the same way, recorded the same way, and writes no gate request', t => {
@@ -224,7 +229,8 @@ test('every gate-brief form refuses a gate the config continued, names the line 
     assert.match(result.stderr, /^gate-brief-already-answered: --node=plan-approval was continued by the project's config \(workflows\.config-workflow\.auto_continue\)/, label);
     assert.ok(result.stderr.includes(LINE), label);
     assert.ok(result.stderr.includes('next: plan-approval-publish (Approve implementation plan and publish) — run node-brief for it'), label);
-    assert.doesNotMatch(result.stdout, /"options"|decision/, label);
+    // Less the checkout's own path, which the JSON form names its rules by and which may hold either word.
+    assert.doesNotMatch(result.stdout.replaceAll(ROOT, ''), /"options"|decision/, label);
   }
   assert.equal(bytes(run), before);
   assert.equal(fs.existsSync(path.join(run.dir, '.ask.json')), false, 'no question call is kept');

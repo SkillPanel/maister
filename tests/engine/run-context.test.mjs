@@ -30,7 +30,7 @@ const scratchOf = dir => `scratch: make any throwaway file — a helper script, 
 const shortScratchOf = dir => `scratch: make any throwaway file in the directory node ${ENGINE_SCRIPT} scratch-dir --for=<what it holds> --state=${path.join(dir, 'orchestrator-state.yml')} makes and prints, inside the run and ignored by git; `
   + 'name every path absolute and never cd; your instructions carry the rest of the rule';
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines, conclusions in plain words), '
-  + '## Key Decisions (- decision — rationale) and ## Open Questions / Risks (- risk → what would change), omitting an empty section; '
+  + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
   + 'a risk that waits on a choice is written to the reader ("you have not yet chosen…") and never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
@@ -70,7 +70,7 @@ function fixtureRun(t, { html = true, definition = RUN_CONTEXT } = {}) {
   return run;
 }
 
-test('run-context: the exact block, HTML on, for a node owing two companions', t => {
+test('run-context: the exact block, HTML on, for a node the engine draws two pages for: html off, both pages listed', t => {
   const run = scratch(t);
   freeze(run, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' }, orchestrator: { task_path: '.maister/tasks/development/2026-01-05-sample' } });
   const result = runContext(run, 'e2e-verification');
@@ -78,7 +78,7 @@ test('run-context: the exact block, HTML on, for a node owing two companions', t
   assert.equal(result.stderr, '');
   assert.equal(result.stdout, block({
     taskPath: run.dir,
-    html: GUIDE,
+    html: 'off',
     companions: ['verification/e2e-verification-report.html', 'verification/visual-fidelity.html'],
     short: true, // the step's agent is the plugin's own e2e-test-verifier
   }));
@@ -105,7 +105,7 @@ test('run-context: html_output false turns html off and owes nothing', t => {
   // On, the same node owes its two markdown files' pages, in declaration order.
   const on = fixtureRun(t);
   assert.equal(runContext(on, 'draft').stdout,
-    block({ taskPath: on.dir, html: GUIDE, companions: ['analysis/notes.html', 'analysis/report.html'] }));
+    block({ taskPath: on.dir, html: 'off', companions: ['analysis/notes.html', 'analysis/report.html'] }));
 });
 
 test('run-context: a definition without the block owes nothing; one that cannot be re-read says so', t => {
@@ -127,7 +127,7 @@ test('run-context: a definition without the block owes nothing; one that cannot 
   assert.equal(unread.code, 0, unread.stderr);
   assert.equal(unread.stdout, block({
     taskPath: copied.dir,
-    html: GUIDE,
+    html: 'off',
     companions: 'unknown — the definition this run froze cannot be re-read',
   }));
   assert.equal(unread.stderr, `warning: run-context-definition-unread: ${copied.state}\n`);
@@ -250,7 +250,7 @@ test('run-context: a sub-run node names its companion in the child\'s directory 
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout, block({
     taskPath: run.dir,
-    html: GUIDE,
+    html: 'off',
     companions: ['analysis/findings.html (in the sub-run\'s task directory)'],
   }));
 
@@ -260,7 +260,7 @@ test('run-context: a sub-run node names its companion in the child\'s directory 
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout, block({
     taskPath: run.dir,
-    html: GUIDE,
+    html: 'off',
     companions: [`${child.path}/analysis/findings.html`],
   }));
 });
@@ -350,9 +350,9 @@ test('run-context: a run frozen through an overlay and a profile owes what the m
   freeze(run, { definition: check, overlays: [overlay], orchestrator: { driver, options } });
   const extra = runContext(run, 'extra');
   assert.equal(extra.code, 0, extra.stderr);
-  assert.equal(extra.stdout, block({ taskPath: run.dir, html: GUIDE, companions: ['verification/extra.html'] }));
+  assert.equal(extra.stdout, block({ taskPath: run.dir, html: 'off', companions: ['verification/extra.html'] }));
   assert.equal(runContext(run, 'review').stdout,
-    block({ taskPath: run.dir, html: GUIDE, companions: ['review/notes.html', 'review/log.html'] }));
+    block({ taskPath: run.dir, html: 'off', companions: ['review/notes.html', 'review/log.html'] }));
 
   // A profile's block has the last word: an empty list clears the node, which then reads as owing nothing.
   const lean = scratch(t, { type: 'companion-check', name: '2026-01-05-lean' });
@@ -361,7 +361,7 @@ test('run-context: a run frozen through an overlay and a profile owes what the m
   freeze(lean, { definition: check, overlays: [leanOverlay], profile: 'lean', orchestrator: { driver, options } });
   assert.equal(runContext(lean, 'review').stdout, block({ taskPath: lean.dir, html: 'off' }));
   assert.equal(runContext(lean, 'draft').stdout,
-    block({ taskPath: lean.dir, html: GUIDE, companions: ['analysis/report.html'] }));
+    block({ taskPath: lean.dir, html: 'off', companions: ['analysis/report.html'] }));
 });
 
 test('run-context: a node dispatched into a member repository, like a gate, prints html off and no companions', t => {
@@ -376,7 +376,7 @@ test('run-context: a node dispatched into a member repository, like a gate, prin
   assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off' }));
   // A sibling that owes a page in the same run still lists it.
   assert.equal(runContext(run, 'review').stdout,
-    block({ taskPath: run.dir, html: GUIDE, companions: ['review/notes.html', 'review/log.html'] }));
+    block({ taskPath: run.dir, html: 'off', companions: ['review/notes.html', 'review/log.html'] }));
 });
 
 test('run-context: a recorded path holding a line break is skipped, never printed', t => {

@@ -21,6 +21,15 @@ command stops before it creates anything and says why. Each run gets a task dire
 [Getting started](getting-started.md); every flag is in [Commands](commands.md); the task directory
 layout is in [Configuration](configuration.md).
 
+**What a step asks.** Before a step asks anything, it sorts its questions. One that the code, the
+docs, a project standard or an earlier answer already settles is not asked: the step takes the
+answer, and the next checkpoint lists it under "Decided by the run", with what settles it under
+More details. To change one, send the step back from that checkpoint with a note naming it. A
+choice that changes what the product does, or who may do it, is asked. A choice that only shapes
+how it is built, and that no standard or existing code decides, is asked too, and says that it is
+a technical choice. A step's own recommendation is never listed as decided: it stays a
+recommendation until you choose. This holds whoever approves the run's checkpoints.
+
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The
 run carries on from where it stopped. There is no way to start a run part way through:
@@ -32,6 +41,15 @@ in it. See [Upgrading from 2.x](upgrading-from-2x.md).
 
 In the lists below, *(when …)* marks a step that runs only in that case. A skipped step keeps its
 place on the dashboard.
+
+**The pages of a run.** With HTML pages on, Maister draws a page beside each main document of a
+run, for reading in a browser: the specification, the plan, the design decisions and the reports.
+Maister draws them itself from the Markdown, after every change to the run, so a page is complete
+the moment it is drawn, needs no script to read, and always matches its document. No step writes
+one. With scripts on, one bar leads between a run's pages: the run's title, a link back to the dashboard and a
+"Pages" menu listing every page the run has. Explainer pages, each one page that answers one
+question from several documents, are the only pages a model writes, and Maister fills the bar and
+the styles into them. The pages the run has are listed under "Documents" on the dashboard.
 
 ---
 
@@ -85,8 +103,9 @@ Always asked:
 - **Implementation plan** — continue to the implementation, revise the plan, or stop. With
   `--publish`, continuing also approves publishing (below).
 - **Implementation** — continue or stop.
-- **Verification** — *Continue to the browser checks* or *Continue without browser checks*; or
-  stop. `--e2e` / `--no-e2e` set which continue is recommended.
+- **Verification** — *Continue to the browser checks* or *Continue without browser checks*;
+  *Fix the findings first*, which sends the run back to fix what you name and verify the change
+  again; or stop. `--e2e` / `--no-e2e` set which continue is recommended.
 
 Asked when their step ran: **Failing test** (continue or stop), **UI mockups** (continue, revise
 the mockups, or stop), **Browser checks** (continue or stop), **User documentation** (continue or stop).
@@ -114,9 +133,10 @@ instructions such as `Implement only phase 1`.
 ### What it leaves behind
 
 The specification, the plan, the work log and the verification report, plus the reports of the
-optional steps that ran (layout: [Configuration](configuration.md)). With HTML pages on, two
-explainer pages too, each one page that answers one question from several documents, every figure
-one a source states and every section linked to its evidence:
+optional steps that ran (layout: [Configuration](configuration.md)). With HTML pages on, each
+document has its page beside it, and two explainer pages too, each one page that answers one
+question from several documents, every figure one a source states and every section linked to its
+evidence:
 
 - `implementation/spec-explainer.html`, written once the audit is done, before the specification
   checkpoint: what the change will do, what the audited spec commits to, what the audit fixed, and
@@ -131,7 +151,8 @@ commit, review the diff, open a pull request, deploy.
 **Publishing.** With `--publish`, the plan checkpoint's continue also approves publishing. When the
 run finishes it commits what it changed on its own branch (never the default branch: it creates a
 branch for the task first), pushes it and opens one pull request, or updates the one already open
-from that branch. Nothing is ever merged.
+from that branch. Nothing is ever merged. When the run builds one part of a larger delivery,
+`--part=NAME` names it, and the plan checkpoint asks about that part's plan and branch.
 
 **Standard candidates.** While implementing, each task group notes what the next change should know
 that no standard holds yet: a convention, a pitfall met, an important fact about the code. At
@@ -185,7 +206,7 @@ All always asked: **Bottleneck analysis**, **Specification** (after its audit) a
 **Verification** (continue or stop).
 
 It leaves the bottleneck analysis, the specification, the plan, the work log, the verification
-report and `standard-candidates.json`. With HTML pages on, finalization also writes
+report and `standard-candidates.json`. With HTML pages on, finalization also leaves
 `verification/performance-explainer.html`: one page on what was slow, what changed and how much
 faster it is, every figure one the analysis or the verification measured or states.
 
@@ -286,9 +307,9 @@ a "Not sure yet" that does not block. From then on it asks one question per deci
 three checkpoints.
 
 Options differ in what a person sees and does, never in schema or API. An area whose options look
-different is sketched first, one small page per option. Answer an area with an option, or in your own
-words: start with "Check" and what to look at, and the run checks it from the code or the docs and
-asks that area again; name an approach that is not listed, and it becomes the choice.
+different is sketched first, one small page per option. Answer an area with an option, or choose
+"Investigate first": the run checks what you name, or what is least certain, from the code or the
+docs and asks that area again. Name an approach that is not listed, and it becomes the choice.
 
 For a single bounded design question, `/maister:quick-design` is lighter: it runs in the session,
 asks one question set and writes a one-page `decision.md` under `.maister/tasks/design/` (see
@@ -316,7 +337,8 @@ All three are always asked.
   feature specification**, for several interacting screens or rules. It also offers **Correct the
   scope**, **Revise the problem**, and **Use quick-design instead**, which ends the run and names
   the `/maister:quick-design` command to run next.
-- **Design direction** — continue, revise the direction, or stop.
+- **Design direction** — continue, revise the direction, or stop. Its review list names each
+  chosen sketch as *area: alternative*, followed by its phone version when it has one.
 - **Brief and screens** — approve the brief, change the screens and the brief, change the brief
   only, or stop.
 
@@ -329,7 +351,8 @@ screens. The mockups follow `mockup_format` in `.maister/config.yml`: HTML by de
 anything left out with the reason), also written as `outputs/delivery-scope.yml`. Approving the brief
 approves the scope. With HTML pages on, `outputs/product-explainer.html` beside it is the page for
 stakeholders: what is being built, what was decided and why, on one page linked to its evidence. The final screens replace the sketches in `analysis/mockups/`, and every version
-stays under `analysis/mockups/versions/`. Pass the task directory to development:
+stays under `analysis/mockups/versions/`, with its pictures in `captures/` when a browser tool took
+them; `analysis/mockups/index.html` is the shell to browse them in. Pass the task directory to development:
 
 ```
 /maister:development .maister/tasks/product-design/2026-03-10-api-dashboard
@@ -347,7 +370,7 @@ outside a development or product-design run, or to iterate on a set you already 
 /maister:mockup-studio --turn "Draw the settings page"
 ```
 
-Versions, the gallery, the grounding pack and the HTML and ASCII formats, and the written scope the studio can write for one turn, are covered in
+Versions, the shell, the grounding pack and the HTML and ASCII formats, and the written scope the studio can write for one turn, are covered in
 [Mockups](mockups.md).
 
 ---

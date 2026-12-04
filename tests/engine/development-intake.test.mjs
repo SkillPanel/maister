@@ -15,7 +15,7 @@ import { ENGINE_DIR, ROOT, verb } from '../helpers.mjs';
 
 const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 const AGENTS = path.join(ROOT, 'plugins/maister/agents');
-const DEVELOPMENT_HASH = 'sha256:e0219aa6c15534d7e0cb8a117943c6eec8036a5ee06d89f0b83ac5cede1056d4';
+const DEVELOPMENT_HASH = 'sha256:75d23dbd6f811df3cb0c8441b4bb97b8969ca1ba34b362be46a782c4c6caf868';
 
 /** A file's text with its line wrapping gone, so a sentence is matched wherever it breaks. */
 function flat(text) {

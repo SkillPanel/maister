@@ -101,7 +101,12 @@ Breaking changes found by reading the code go to
 **Summary.** A `headline` naming the recommended strategy and the risk level; a
 `summary` of one labelled line each for the current system, the target system,
 the migration type, the number of gaps, the strategy and the risk level; the
-strategy and the type as `by: run` decisions. The entry carries
+type as a `by: run` decision, its `rationale` what settles it: the invocation
+supplied it, or the description or the code shows it. The strategy is a
+recommendation, never a `decisions` item: it stays in the headline and
+`summary`, and goes in `risks` as `open`, its `change` the strongest other
+strategy ("Phased is the strategy taken if you continue", change: "take
+dual-run instead"). The entry carries
 the gap list, the strategy and the risk level.
 
 **Re-run.** Keep the migration type unless the note changes it, and write the
@@ -137,9 +142,11 @@ assumption; ask only those that are choices by the fact-or-choice test (engine
 the approved gap analysis already settles the rest. Ask them as one question
 listing each open assumption on its own line with what it rests on, offering
 **"Accept all N as stated (Recommended)"** first, then "Go through them one by
-one", one tab each, and More details. With none open, nothing is asked. In a
-run whose policy classes questions, the classing write still carries every
-assumption, and the policy decides. `analysis/requirements.md`, and the
+one", one tab each, and More details. With none open, nothing is asked. An
+assumption the approved gap analysis settles is a fact in every run (same
+reference, *The sort is the same at every ask level*) and is never sent for
+classing: in a run whose policy classes questions, only the open ones are
+sent. `analysis/requirements.md`, and the
 specification after it, mark each assumption confirmed by the person or a
 stated assumption rather than settled fact.
 
@@ -216,8 +223,8 @@ returns. A summary whose `stopped` is set is a stop: record it as one.
 
 After the skill returns, run the engine's `sync-plan` verb once,
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs sync-plan --plan=<task path>/implementation/implementation-plan.md`:
-idempotent, and a no-op without a companion, it catches a wave whose sync was
-missed.
+idempotent, it draws the plan's page again from the plan, so the page shows
+every group's checkboxes as they stand.
 
 **Summary.** A `headline` naming the steps completed, the test result and
 whether the rollback is still ready; the steps completed, the files changed,
@@ -234,7 +241,7 @@ suite.
 
 ## `verification`
 
-**Does.** Pass no style guide path; the verifier resolves its own. Invoke it
+**Does.** Pass no style guide path; the engine draws the report's page. Invoke it
 with `fixes: off`: it runs one verification cycle, through the verification
 runner when the run records `nested` delegation and here otherwise, and fixes
 nothing — the fix loop is `issue-resolution`'s.
@@ -314,7 +321,8 @@ recommend **"Stop here (Recommended): roll back with the plan's rollback
 steps"** under `verification-go-on`, with the approval-class triage; with no
 critical issue left, recommend "Continue as is" — under `verification-go-on`
 with warnings open, under `verification-fix-loop` with only info. "Stop here"
-writes a `stop` risk naming the issue and `analysis/rollback-plan.md`.
+writes a `stop` risk that opens with the issue and names the rollback plan
+after it, with its path, `analysis/rollback-plan.md`.
 
 A data integrity issue is neither fixable nor a finding question: it halts the
 loop before anything else is asked, and is never fixed without the user or by
@@ -322,7 +330,7 @@ default. Under a terminal driver, ask one question naming the table, the check
 that failed and by how much, offering **"Stop and roll back (Recommended)"** —
 the run stops at the next checkpoint and the plan's rollback steps undo the
 migration — then **"Continue anyway: I accept the data risk"**. "Stop and roll
-back" writes a `stop` risk naming the issue and `analysis/rollback-plan.md`;
+back" writes a `stop` risk as "Stop here" does;
 the run never rolls anything back on its own. "Continue anyway" records the
 issue as a `tradeoff` risk, and the loop goes on. With question sets, the same
 question goes through the cockpit, as a follow-up round when an earlier request
@@ -362,7 +370,7 @@ round. With a critical issue open it carries `triage: {version: 1, class: approv
 
 **Without question sets** (`verification-go-on`): nothing is asked, and a critical issue left reaches a person at `resolution-approval`. When nobody answers the stopping question — the attempt's rounds are spent, nobody can be asked, or its answer was recorded by default or by the run without the policy classing it — and a warning or critical issue is still open, the loop ends undecided: nothing is accepted on anybody's behalf, each open issue stays an `open` risk, the go-on choice is recorded as not taken, the summary recommends no way on (`recommends: {option: null, reason}`), and a critical issue left is a `stop` risk; with nothing above info open, it takes "Continue as is".
 
-**Writes.** The canonical report and its companion carry the *final* post-fix
+**Writes.** The canonical report carries the *final* post-fix
 verdict before this node completes: recompile one still showing the pre-fix
 state, never leave a side file to carry the truth.
 
@@ -372,7 +380,7 @@ run recommends stopping; the issues found, fixed and remaining by severity in
 the user chose to stop and roll back. When the loop ended undecided, the go-on
 choice is recorded as not taken (the engine's `references/in-node-questions.md` § *Findings that need a decision*) and `recommends` is
 `{option: null, reason}`; with a critical issue left, the `stop` risk names the
-issue and `analysis/rollback-plan.md`, as "Stop here" does. Nothing rolls back
+issue and the rollback plan, as "Stop here" does. Nothing rolls back
 automatically: the `stop` risk is the rollback recommendation, and
 `resolution-approval`'s stop option acts on it.
 

@@ -10,10 +10,11 @@ import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
 
 // Prose in a block position — a summary, a decision's text — is written as a
 // JSON string whenever it carries a quote, a colon, a `#` or a control
-// character, so an inner quote reaches the file as `\"`. Every reader of those
-// positions has to find the real closing quote: one that stops at the escaped
-// quote cuts the value at the next ` #` or comma, and the writer, which reads
-// held summaries back to re-emit them, then stores the cut value.
+// character. The writer spells an inner quote `\u0022`; a file written earlier,
+// or by hand, holds it as `\"`. Every reader of those positions has to find the
+// real closing quote: one that stops at the escaped quote cuts the value at the
+// next ` #` or comma, and the writer, which reads held summaries back to
+// re-emit them, then stores the cut value.
 
 const TRICKY = [
   'Keep the 5" limit # for now',
@@ -45,12 +46,12 @@ test('a summary and its decisions read back exactly, whatever quotes they carry'
   });
 });
 
-test('the controls keep the bytes the writer has always written', t => {
+test('a quoted control is spelled with the one quoting function, and a plain one stays plain', t => {
   const run = scratch(t);
   freeze(run);
   write(run, { node_summaries: { analysis: { summary: CONTROLS[0] }, approval: { summary: CONTROLS[1] } } });
   const text = fs.readFileSync(run.state, 'utf8');
-  assert.match(text, /^ {4}summary: "Two \\"quoted\\" words"$/m);
+  assert.match(text, /^ {4}summary: "Two \\u0022quoted\\u0022 words"$/m);
   assert.match(text, /^ {4}summary: A plain value$/m);
 });
 

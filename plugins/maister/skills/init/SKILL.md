@@ -91,7 +91,7 @@ The standards come in groups, one folder each. Which groups fit the project is t
 - `--monorepo` when the analyzer's architecture type or a correction says monorepo or umbrella
 - with `--standards-from`, `--standards-dir` set to the source path Phase 1 stored
 
-Write every list value in double quotes (`--signals="native-mobile,database"`); bash, PowerShell and cmd.exe all read that the same way. Paths follow init's convention for its other commands, which is the engine's invocation rule: a path holding a space, such as a `--standards-from` source, goes in single quotes.
+Write every list value in double quotes (`--signals="native-mobile,database"`); bash, PowerShell and cmd.exe all read that the same way. Paths follow init's convention for its other commands, which is the engine's invocation rule: a path holding a space, such as a `--standards-from` source, goes in single quotes. Read its JSON output as printed, whole — never through grep, `Select-String` or another filter, whose flags differ by shell.
 
 - **A refusal** (exit 1): correct the input its error names and run once more.
 - **An internal failure** (exit 2): ask as *Error Handling Principles* asks for a failed tool, with the cause in the question: "Retry (Recommended)" or "Continue with manual input". The latter offers the nine groups, the folders of the built-in standards (`<plugin root>/skills/docs-manager/docs/standards/`), paged as "Choose individually" pages them, with no option marked recommended.
@@ -117,7 +117,7 @@ Nothing is written in this phase. Store the selection for Phase 5, and the group
 
 **Invoke `docs-operator` subagent** via Task tool (subagent_type: `maister:docs-operator`, model and effort from `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:docs-operator --host=claude`, run just before) with prompt — here and in Phase 7, `[check path]` is `<plugin root>/skills/docs-manager/scripts/docs-check.mjs`, the plugin root two levels above this skill's base directory, written as an absolute path. `[standards path]` is `<plugin root>/skills/docs-manager/docs/standards/`, the built-in standards, written the same way as an absolute path, or with `--standards-from` the `[resolved path]/.maister/docs/standards/` Phase 1 stored:
 
-> "Initialize documentation structure. Standards selection: [folder names from Phase 4]. Standards source path: [standards path]. Copy each selected folder by name, whole, from that path, and no other. Do NOT copy project templates — only create the project/ directory. Project documentation will be generated in Phase 6 with real content from project analysis. Write one INDEX.md section per copied folder and none for a folder that was not copied. Check: [check path]."
+> "Initialize documentation structure. Standards selection: [folder names from Phase 4]. Standards source path: [standards path]. Copy each selected folder by name, whole, from that path, and no other, with the copy verb of standards.mjs beside the check, never a shell copy. Do NOT copy project templates — only create the project/ directory. Project documentation will be generated in Phase 6 with real content from project analysis. Write one INDEX.md section per copied folder and none for a folder that was not copied. Check: [check path]."
 
 Wait for docs-operator to complete, then continue with Steps 2 and 3 and go on to Phase 6.
 
@@ -130,8 +130,9 @@ Wait for docs-operator to complete, then continue with Steps 2 and 3 and go on t
 ```yaml
 # Maister project configuration.
 # html_output — generate the operator dashboard (dashboard.html + dashboard-data.js,
-# auto-opened in your browser) and the HTML companion reports (.html twins of spec,
-# implementation plan, verification, and research/design outputs). Set to false for
+# auto-opened in your browser) and the document pages the engine draws from the
+# markdown (.html twins of spec, implementation plan, verification, and
+# research/design outputs). Set to false for
 # markdown-only runs. Markdown artifacts, their TL;DR summary blocks, and
 # orchestrator-state.yml are produced regardless. Default: true.
 html_output: true
@@ -249,7 +250,7 @@ Wait for docs-operator to complete, then immediately continue with Step 2.
 - Project analysis results (type, language, framework, architecture), and the project description as written when Phase 3 did not ask it
 - Structure created (tree with check marks for created items)
 - Documentation status (which docs generated, which standards initialized)
-- Standards not copied: run the resolver again with Phase 4's flags plus `--chosen="<the selection Phase 5 copied>"`; its `not_copied` lists each group Phase 4 recommended that was not copied — deselected, or not held by the referenced project. Name exactly those, one line each with the command that adds it later, `/maister:standards-discover --scope=<group>`; a group Phase 4 never recommended is not named, nor any group the list does not hold, and the line is left out when `not_copied` is empty, as it is when every recommended group was copied
+- Standards not copied: run the resolver again with Phase 4's flags plus `--chosen="<the selection Phase 5 copied>"` and read `not_copied` from its JSON output as printed, whole — never through grep, `Select-String` or another filter, whose flags differ by shell. It lists each group Phase 4 recommended that was not copied — deselected, or not held by the referenced project. Name exactly those, one line each with the command that adds it later, `/maister:standards-discover --scope=<group>`; a group Phase 4 never recommended is not named, nor any group the list does not hold, and the line is left out when `not_copied` is empty, as it is when every recommended group was copied
 - Project config: whether `.maister/config.yml` was created, had the `subagents` block appended, or already held a `subagents` block and was left alone; the file count and the `Explore` tier it chose; and the `subagents` block written or appended, as written. Note that the block governs the agent calls maister makes; the explore agents a host's own plan mode starts are outside it
 - Project profile: whether the `project:` block was written or appended, or an existing one was left alone; the block written, as written, with each field it left commented out and any `warning:` line, and a line asking the user to fill in those fields, since they decide which checks the reviewers apply; and that a run freezes the profile when it starts, so a correction reaches the next run
 - Key findings (strengths, opportunities)

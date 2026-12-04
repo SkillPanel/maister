@@ -16,13 +16,19 @@
  * cosmetic defect. So a value that cannot be emitted flow-safely is refused,
  * and the refusal carries `where`, the dotted location, because a state file
  * with forty nodes gives a caller no other way to find the offending value.
+ * A collection that reader hands back as its own text — a node entry's list of
+ * quoted sentences — is not such a value: its quotes delimit its values, and
+ * it is written again byte for byte (see `scalar` and `isWholeFlow`).
  * There are two exceptions. Prose — an author's text in a dispatch envelope,
  * which only the definition reader reads: there a double quote is spelled in
  * YAML's single-quoted form rather than refused. And person text — a task
  * description or an input a person typed, in positions only the shared state
  * reader reads, which decodes a double-quoted scalar as JSON: there a value is
  * spelled as a JSON string rather than refused, so nobody is ever pushed to
- * reword what a person wrote (see `scalar`).
+ * reword what a person wrote (see `scalar`). A third is text a reader other
+ * than this plugin's own may parse — a question, an option's label — which is
+ * always quoted, whatever it holds (`quotedText`, and the `quoted` and
+ * `textKeys` options that reach it).
  *
  * Why the publish path is exclusive and self-healing. The temp names are fixed
  * per writer, so exclusivity has to come from the open rather than a unique
@@ -76,7 +82,7 @@ const FLOW_KEY = /^[A-Za-z0-9._-]+$/;
  * that a caller emitting a lone value need not invent one; every caller inside
  * a document supplies it, and `flow` extends it key by key on the way down.
  */
-export function scalar(value, where = 'the value', { prose = false, text: personText = false } = {}) {
+export function scalar(value, where = 'the value', { prose = false, text: personText = false, quoted = false } = {}) {
   if (value === undefined || value === null) return 'null';
   if (typeof value === 'boolean') return String(value);
   if (typeof value === 'number') {
@@ -85,6 +91,11 @@ export function scalar(value, where = 'the value', { prose = false, text: person
   }
 
   const text = String(value);
+  // Text a person reads in a file another program parses — a question, an
+  // option's label, its description — is always quoted and never refused:
+  // nothing it holds can then read as a collection, a number, a comment or a
+  // second key, in this plugin's reader or in a YAML parser.
+  if (quoted) return quotedText(text);
   // A person's own words — a task description, a research question, any input
   // a person typed — are stored as written and never refused: a refusal there
   // invites whoever holds the text to reword it. These positions are read only
@@ -92,16 +103,25 @@ export function scalar(value, where = 'the value', { prose = false, text: person
   // so a value the rules below would refuse or misread (a quote, a line break
   // or another control character, or a sentence that opens like a flow
   // collection) takes the JSON spelling: one line, a valid YAML double-quoted
-  // scalar, read back byte for byte. U+2028 and U+2029 are escaped too, since
-  // a YAML 1.1 reader takes them for line breaks. Every other value keeps the
-  // bytes the rules below give it.
+  // scalar, read back byte for byte (`quotedText`). Every other value keeps
+  // the bytes the rules below give it.
   if (personText && (/["\u0000-\u001f\u007f\u2028\u2029]/.test(text) || /^[[{]/.test(text))) {
-    return jsonString(text);
+    return quotedText(text);
   }
-  if (/[\n\r]/.test(text) || (!prose && text.includes('"'))) {
-    throw new Refusal('value-not-flow-safe',
-      `${where} carries a quote, a newline or a carriage return, which the one-line reader cannot parse`);
-  }
+  const unreadable = () => new Refusal('value-not-flow-safe',
+    `${where} carries a quote, a newline or a carriage return, which the one-line reader cannot parse`);
+  if (/[\n\r]/.test(text)) throw unreadable();
+  // A value already spelled as one whole flow collection is passed through:
+  // this is how a `needs`, a `values` or a list of sentences read back out of
+  // an existing entry keeps its own bytes instead of being re-quoted into a
+  // scalar — the one-line reader hands a nested collection back as its text.
+  // It is judged ahead of the quote rule below, because the quotes inside such
+  // a collection are its values' own delimiters: judged after it, an entry
+  // that held a list of quoted sentences could be written once and never
+  // again. Text that only opens like a collection — `{name, version} as the
+  // key`, `[UI] Rename` — is text, and takes the rules below.
+  if (!prose && isWholeFlow(text)) return text;
+  if (!prose && text.includes('"')) throw unreadable();
   // Prose is the text an author wrote — a dispatch's statement, a node's
   // `with:` arguments — in a document only the definition reader reads, which
   // decodes YAML's single-quoted form, doubled quote included. There a double
@@ -112,10 +132,6 @@ export function scalar(value, where = 'the value', { prose = false, text: person
   // `[UI] Rename the button` is a sentence, and passing it through raw would
   // read back as a list.
   if (prose && text.includes('"')) return `'${text.replace(/'/g, "''")}'`;
-  // A value already spelled as a balanced flow collection is passed through:
-  // this is how a `needs` or a `values` read back out of an existing entry
-  // keeps its own shape instead of being re-quoted into a scalar.
-  if (!prose && isBalancedFlow(text)) return text;
   if (BARE_FLOW.test(text) && !RESERVED.test(text) && !NUMBERISH.test(text)) return text;
   // Once a backslash is in the value the quoting style stops being cosmetic.
   // A double-quoted YAML scalar gives the backslash meaning, so `"C:\Users\x"`
@@ -136,6 +152,31 @@ export function scalar(value, where = 'the value', { prose = false, text: person
 }
 
 /**
+ * A text value as every YAML file this plugin writes spells it when it is
+ * quoted: a double-quoted scalar on one line, which is a JSON string literal
+ * too, so a YAML parser, `JSON.parse` and this plugin's own readers all decode
+ * it to the same text. It is the one quoting function: a writer decides only
+ * whether a value is quoted, never how.
+ *
+ * A quote inside the text is written `\u0022`, never `\"`, so the only quotes
+ * on the line are the two delimiters, whichever way a reader finds where the
+ * value ends: one that toggles on every `"` would end it early at an odd count
+ * of `\"`, lose the keys after it and cut the line at the next ` #`. The
+ * pattern walks escapes in pairs, so the backslash of a `\\` is never read as
+ * the start of a `\"`. `JSON.stringify` already escapes a line break and every
+ * other control character below a space; DEL, the C1 controls, U+2028, U+2029,
+ * the byte order mark and the two noncharacters after it are escaped here,
+ * since a YAML reader breaks a line at some and refuses others raw. Every
+ * other character stays as written, so the file stays readable.
+ */
+export function quotedText(text) {
+  return JSON.stringify(String(text)).replace(/\\(.)|[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g, (match, escaped) => {
+    if (escaped === undefined) return `\\u${match.charCodeAt(0).toString(16).padStart(4, '0')}`;
+    return escaped === '"' ? '\\u0022' : match;
+  });
+}
+
+/**
  * A string as a JSON string literal on one line, with U+2028 and U+2029
  * escaped as well: `JSON.stringify` leaves them raw, and a reader that splits
  * lines with a multiline regex, or a YAML 1.1 parser, takes either for a line
@@ -152,13 +193,20 @@ export function jsonString(text) {
  * `value-not-flow-safe` message locatable in a document the caller did not
  * write by hand, and it is threaded through every level, so a refusal names
  * `nodes.build.session.dir` rather than "a value somewhere".
+ *
+ * `textKeys` names the keys of a map whose values are a person's reading text
+ * — an option's label and description: every string under one is quoted
+ * (`quoted`), while the keys beside it, an id or an effect, keep the strict
+ * form and its refusals.
  */
 export function flow(value, where, options = {}) {
   if (Array.isArray(value)) return `[${value.map(item => flow(item, where, options)).join(', ')}]`;
   if (isPlainObject(value)) {
+    const textKeys = Array.isArray(options.textKeys) ? options.textKeys : [];
     const parts = Object.entries(value).map(([key, item]) => {
       assertFlowKey(key, where);
-      return `${key}: ${flow(item, `${where}.${key}`, options)}`;
+      const inner = textKeys.includes(key) ? { ...options, quoted: true } : options;
+      return `${key}: ${flow(item, `${where}.${key}`, inner)}`;
     });
     return `{${parts.join(', ')}}`;
   }
@@ -178,17 +226,50 @@ function assertFlowKey(key, where) {
   }
 }
 
-function isBalancedFlow(text) {
+/**
+ * Is this text one whole flow collection: it opens with a bracket and that
+ * bracket closes on its last character? Text that goes on after its first
+ * collection closes is not one. Brackets inside a quoted value are not
+ * counted; as in YAML, a quote opens one only where a key or a value starts,
+ * so an apostrophe inside a word is a letter; a double-quoted value's
+ * backslash escapes the character after it, and a single-quoted value's
+ * doubled quote is one quote.
+ *
+ * A double quote is held to more, since the one-line reader opens a quoted
+ * value at every one it meets: it may only delimit a whole value. One inside
+ * a word, or a closing one with anything but a separator after it, makes the
+ * text not a collection, so it goes on to the rule that refuses a quote.
+ */
+function isWholeFlow(text) {
   if (!/^[[{]/.test(text)) return false;
   let depth = 0;
-  for (const ch of text) {
-    if (ch === '{' || ch === '[') depth++;
+  let quote = null;
+  let opening = true;
+  // A double-quoted value has just closed: only a separator may follow it.
+  let closed = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if ((quote === '"' && ch === '\\') || (quote === "'" && ch === "'" && text[i + 1] === "'")) i++;
+      else if (ch === quote) {
+        closed = quote === '"';
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === ' ' || ch === '\t') continue;
+    if (closed && !',:]}'.includes(ch)) return false;
+    closed = false;
+    if (opening && (ch === '"' || ch === "'")) quote = ch;
+    else if (ch === '"') return false;
+    else if (ch === '{' || ch === '[') depth++;
     else if (ch === '}' || ch === ']') {
       depth--;
-      if (depth < 0) return false;
+      if (depth === 0) return i === text.length - 1;
     }
+    opening = ch === '{' || ch === '[' || ch === ',' || ch === ':';
   }
-  return depth === 0;
+  return false;
 }
 
 /**

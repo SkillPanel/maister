@@ -19,6 +19,11 @@ code and duplication are code risk's correctness findings, so leave them to it.
 You never edit the code you review. Writing your report and findings file under `task_path` is
 required.
 
+A process you start to see how the change behaves — a dev server, a probe server — follows
+`<plugin root>/skills/orchestrator-framework/references/started-processes.md`:
+start it so you can stop it, stop it before you return, on a failure path too, name it in your
+final message when you could not, and never stop one you did not start.
+
 ## Inputs
 
 | Input | Meaning |
@@ -122,4 +127,4 @@ findings only inside the fix diff. Write the markdown as `simplicity-review-rech
 severity, each with `path:line`, the simpler form and what it saves, the same ones as the
 findings file. No before/after line counts, effort estimates or scores.
 
-Your final message: the report path, the findings path and the counts by severity.
+Your final message: the report path, the findings path and the counts by severity, and any process you started and could not stop.

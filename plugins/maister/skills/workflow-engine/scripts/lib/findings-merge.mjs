@@ -125,8 +125,13 @@ export const SOURCES = {
 /** The reviewer file name: `<stem>-findings.json`. */
 const REVIEWER_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-findings\.json$/;
 
-/** The stem of the finding-brief's list, a findings file of another schema. */
-const NOT_A_REVIEWER = 'verification';
+/**
+ * The stems of the finding-brief lists that sit in the same folder: findings
+ * files of another schema, each a node's questions rather than a reviewer's
+ * findings — the verifier's, the spec audit's and migration's issue
+ * resolution. They are skipped without a word.
+ */
+const NOT_REVIEWERS = new Set(['verification', 'spec-audit', 'issue-resolution']);
 
 /** How far apart two findings' lines may lie and still be one defect. */
 const NEAR_LINES = 10;
@@ -437,7 +442,7 @@ function readReviewerFiles(dir, warnings) {
   const files = [];
   for (const name of names) {
     const match = REVIEWER_FILE.exec(name);
-    if (!match || match[1] === NOT_A_REVIEWER) continue;
+    if (!match || NOT_REVIEWERS.has(match[1])) continue;
     const doc = readJson(path.join(dir, name));
     if (!isPlainObject(doc) || !Number.isInteger(doc.cycle)) {
       warnings.push(`findings-merge-file-invalid: ${VERIFICATION}/${name} is not a findings file with a cycle number, and is skipped`);

@@ -2,13 +2,20 @@
  * The standards groups resolver answers two questions. Which groups of
  * standards suit this project, and which of them does its standards folder
  * already hold (`groups`)? And which built-in rules changed since the
- * project's copy was made (`built-in candidates`)?
+ * project's copy was made (`built-in candidates`)? It also makes the
+ * project's copy of the groups chosen (`copy`), and applies exact edits to
+ * rules, each refused when the rule no longer reads as the text the edit was
+ * made from (`edits`).
  *
  *   node <path to this file> groups [--kind=<kind>] [--ui=<ui>] [--deploy=<deploy>]
  *       [--data="<store>,<store>"] [--signals="<signal>,<signal>"] [--monorepo]
  *       [--root=<dir>] [--standards-dir=<dir>] [--chosen="<group>,<group>"]
  *   node <path to this file> built-in candidates [the same flags]
  *       [--add-groups="<group>,<group>"]
+ *   node <path to this file> copy --chosen="<folder>,<folder>" [--from=<dir>]
+ *       [--root=<dir>]
+ *   node <path to this file> edits --edits=<file> [--check] [--out=<file>]
+ *       [--root=<dir>]
  *
  * Run from the project root. Exec form, no shebang, zero dependencies, `node:`
  * builtins only, Node >= 20. The groups, their files, the conditions that
@@ -31,14 +38,21 @@
  *   --standards-dir          the standards folder whose groups count as present,
  *                            default `<root>/.maister/docs/standards`; a default
  *                            folder that does not exist holds nothing
- *   --chosen                 groups only: the group folders a person chose to
- *                            copy, a comma list, global and testing included
+ *   --chosen                 groups and copy: the group folders a person chose
+ *                            to copy, a comma list, global and testing included
  *                            when they were kept; an empty value (`--chosen=""`)
- *                            is none. It fills `not_copied`
+ *                            is none. It fills `not_copied`, and copy needs it
+ *   --from                   copy only: the standards folder to copy from,
+ *                            default the bundled tree
  *   --add-groups             built-in candidates only: the groups being added, a
  *                            comma list of the table's group ids; an empty value
  *                            (`--add-groups=""`) is none, and leaving the flag
  *                            out adds the recommended groups the folder lacks
+ *   --edits                  edits only: the edits file, and edits needs it
+ *   --check                  edits only, no value: write nothing, and report
+ *                            what would be applied and refused
+ *   --out                    edits only: a file the report is written to as
+ *                            well, its folder made when it is not there
  *
  * The profile. When any of --kind, --ui, --deploy or --data is given, the profile
  * is those flags alone (`source: "flags"`). With none, it is the `project:` block
@@ -135,25 +149,83 @@
  * file_title, preceding}), empties (the files its removals leave with nothing
  * but headings) and reason (one plain sentence).
  *
+ * Copy. Each folder `--chosen` names is copied whole, files and sub-folders,
+ * from the source into `<root>/.maister/docs/standards`; a name the source
+ * does not hold is made as an empty folder, the project's own group. A name is
+ * one folder name, never a path. The copy does not keep the source's modes: a
+ * read-only plugin folder would otherwise leave the project files that later
+ * steps write read-only. Every folder it makes or copies into is set to 0755
+ * and every file to 0644, a file already there made writable before it is
+ * replaced. Only files and folders are copied; a link or anything else is
+ * skipped with a warning.
+ *
+ * Output of copy, keys in this order —
+ *   ok        true
+ *   from, to  absolute paths
+ *   copied    [{folder, files}]: each chosen folder the source holds, in the
+ *             order chosen, with the number of files copied
+ *   empty     the chosen folders the source does not hold, made empty; one
+ *             already in the project is left as it is
+ *   warnings  strings
+ *
+ * Edits. The edits file is `{version: 1, edits: [{file, rule, base, text, by,
+ * reason}]}`: `file` a path from the project root, forward slashes, inside
+ * `.maister/docs/`; `rule` the `###` heading the edit is about; `base` the
+ * rule's whole section as its editor read it, its `###` line included, and
+ * `text` the whole section to write. Both make a replace; no `base` adds a
+ * rule; no `text` retires one. A file that cannot be read as an edits file is
+ * refused whole, each departure under `invalid` as `{index, code, message}`,
+ * and nothing is written. Each edit is then applied in the file's order
+ * against the file as the edits before it left it: the file's one section
+ * headed `rule` is compared with `base`, both normalised as above, and where
+ * they differ the edit is refused as `edit-base-moved` with the rule's text
+ * now; so is one whose file or rule is not there, whose heading is held
+ * twice, or whose text would give the file a second rule of one heading. A
+ * refused edit is listed under `refused` as `{index, file, rule, kind, by,
+ * code, message, current}` and the rest is applied. `text` is written as
+ * given but for its line endings, which are the file's, and its outer blank
+ * lines; a replace takes the section's place, an add goes to the end of the
+ * file after one blank line, a retire removes the section up to the next
+ * heading. An edit never creates or deletes a file. The codes, their message
+ * texts and the report's keys are declared in `lib/standards-shapes.mjs` at
+ * the plugin root, which the plugin's interface file is generated from.
+ *
+ * Output of edits, keys in this order —
+ *   ok        false only when the edits file is invalid
+ *   check     whether --check was given
+ *   applied   [{index, file, rule, kind, by, heading}]: `index` the edit's
+ *             1-based position, `kind` replace, add or retire, `heading` the
+ *             heading written, null for a retire
+ *   refused   the edits left out, as above
+ *   invalid   the departures of an invalid file
+ *   files     the files changed, or under --check that would change
+ *
  * Exit codes. 0 with the report. 1 when the input is refused — on purpose, unlike
  * docs-check.mjs, whose usage error exits 2: a refusal here is an answer the
  * caller acts on, correcting the input it names and running again. stdout then
  * holds `{ok: false, errors: [{code, message}]}` and stderr each message, prefixed
  * `standards:`. The codes: standards-unknown-verb, standards-unknown-flag,
  * standards-flag-needs-value, standards-flag-repeated, standards-bad-value,
- * standards-unknown-signal, standards-unknown-group, standards-bad-root. 2 when
+ * standards-unknown-signal, standards-unknown-group, standards-bad-root. An
+ * invalid edits file exits 1 too, with the edits report on stdout, `ok` false,
+ * and each message on stderr; an edit refused on its own does not. 2 when
  * the resolver itself cannot run — the table, the map or the bundled tree
  * cannot be read or parsed, the map names a rule the bundled tree lacks, or an
  * unexpected error — with the message on stderr only.
  *
- * Read-only: it reads the table, the map, the bundled tree, the config and the
- * standards folder, and never writes, creates or deletes a file.
+ * `groups` and `built-in candidates` are read-only: they read the table, the
+ * map, the bundled tree, the config and the standards folder, and never write,
+ * create or delete a file. `copy` writes only under the project's standards
+ * folder, and deletes nothing. `edits` writes only the files its edits name,
+ * and with `--out` its report.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { headingOf, isBlank, normalise, oneRule, parseSections, trimBlank } from '../../../lib/rule-sections.mjs';
+import { EDIT, EDITS_FLAGS, EDITS_INVALID, EDITS_REFUSED, EDITS_ROOT, EDITS_VERB, EDIT_KINDS, heldToShape, pathFromRoot, say } from '../../../lib/standards-shapes.mjs';
 import { FIELDS, projectProfile } from '../../workflow-engine/scripts/lib/project-profile.mjs';
 
 const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
@@ -165,17 +237,24 @@ const BUNDLED = path.join(DOCS, 'standards');
 const DEFAULT_STANDARDS = path.join('.maister', 'docs', 'standards');
 const GROUPS = 'groups';
 const CANDIDATES = 'built-in candidates';
-const THE_VERBS = `the verbs are ${GROUPS} and ${CANDIDATES}`;
+const COPY = 'copy';
+const EDITS = EDITS_VERB;
+const THE_VERBS = `the verbs are ${GROUPS}, ${CANDIDATES}, ${COPY} and ${EDITS}`;
+/** The modes a copied folder and file get, whatever the source's are. */
+const FOLDER_MODE = 0o755;
+const FILE_MODE = 0o644;
 const MOBILE = 'mobile';
 
 /** The profile fields the conditions read, in the profile's own order. */
 const PROFILE_FIELDS = Object.keys(FIELDS).filter(name => ['kind', 'ui', 'deploy', 'data'].includes(name));
 const ENUM_FIELDS = PROFILE_FIELDS.filter(name => Array.isArray(FIELDS[name]));
 const LIST_FLAGS = ['data', 'signals', 'add-groups', 'chosen'];
+/** The flags that take no value. */
+const BARE_FLAGS = ['monorepo', 'check'];
 const PATH_FLAGS = ['root', 'standards-dir'];
 const GROUPS_FLAGS = [...ENUM_FIELDS, 'data', 'signals', 'monorepo', ...PATH_FLAGS];
 /** Each verb's flags, in the order its unknown-flag message lists them. */
-const VERB_FLAGS = { [GROUPS]: [...GROUPS_FLAGS, 'chosen'], [CANDIDATES]: [...GROUPS_FLAGS, 'add-groups'] };
+const VERB_FLAGS = { [GROUPS]: [...GROUPS_FLAGS, 'chosen'], [CANDIDATES]: [...GROUPS_FLAGS, 'add-groups'], [COPY]: ['chosen', 'from', 'root'], [EDITS]: EDITS_FLAGS };
 
 /** A refused input: the caller corrects it and runs again. */
 class Refusal extends Error {
@@ -205,7 +284,9 @@ function takes(name, table) {
   if (name === 'signals') return `a comma list of ${table.signals.map(each => each.id).join(', ')}, or "" for none`;
   if (name === 'add-groups') return `a comma list of ${table.groups.map(each => each.id).join(', ')}, or "" for none`;
   if (name === 'chosen') return 'a comma list of the group folders chosen, or "" for none';
-  if (name === 'monorepo') return 'no value';
+  if (name === 'edits') return 'the edits file, a JSON file';
+  if (name === 'out') return 'a file to write the report to';
+  if (BARE_FLAGS.includes(name)) return 'no value';
   return 'a directory';
 }
 
@@ -229,6 +310,9 @@ function parseArgs(argv, table) {
   } else if (first === 'built-in' && second === 'candidates') {
     verb = CANDIDATES;
     rest = argv.slice(2);
+  } else if (first === COPY || first === EDITS) {
+    verb = first;
+    rest = argv.slice(1);
   } else {
     const words = first === 'built-in' && second !== undefined && !second.startsWith('--') ? [first, second] : [first];
     refuse('standards-unknown-verb', `unknown verb "${words.join(' ')}"; ${THE_VERBS}`);
@@ -250,8 +334,8 @@ function parseArgs(argv, table) {
     }
     const value = match[2];
     flags[name] = value ?? true;
-    if (name === 'monorepo') {
-      if (value !== undefined) refuse('standards-bad-value', `the flag --monorepo takes no value, not "${value}"`);
+    if (BARE_FLAGS.includes(name)) {
+      if (value !== undefined) refuse('standards-bad-value', `the flag --${name} takes no value, not "${value}"`);
     } else if (value === undefined || (value === '' && !LIST_FLAGS.includes(name))) {
       refuse('standards-flag-needs-value', `the flag --${name} needs a value after "=": ${takes(name, table)}`);
     } else if (ENUM_FIELDS.includes(name) && !FIELDS[name].includes(value)) {
@@ -275,8 +359,26 @@ function parseArgs(argv, table) {
   if (typeof flags['standards-dir'] === 'string' && flags['standards-dir'] !== '' && !isDirectory(path.resolve(flags['standards-dir']))) {
     refuse('standards-bad-root', `--standards-dir=${flags['standards-dir']} is not a directory; it takes a standards folder that exists`);
   }
+  if (typeof flags.from === 'string' && flags.from !== '' && !isDirectory(path.resolve(flags.from))) {
+    refuse('standards-bad-root', `--from=${flags.from} is not a directory; it takes a standards folder that exists`);
+  }
+  if (verb === COPY) {
+    if (typeof flags.chosen !== 'string') {
+      refuse('standards-flag-needs-value', `copy needs --chosen: ${takes('chosen', table)}`);
+    } else {
+      for (const name of list(flags.chosen).filter(each => !isFolderName(each))) {
+        refuse('standards-bad-value', `--chosen names "${name}", which is not a folder name; copy takes the names of folders of the source, never a path`);
+      }
+    }
+  }
+  if (verb === EDITS && typeof flags.edits !== 'string') refuse('standards-flag-needs-value', `edits needs --edits: ${takes('edits', table)}`);
   if (errors.length) throw new Refusal(errors);
   return { verb, flags };
+}
+
+/** Whether `name` is one folder name: no separator, and not the folder itself or its parent. */
+function isFolderName(name) {
+  return name !== '.' && name !== '..' && !/[\\/]/.test(name);
 }
 
 /** A comma list, its items trimmed and the empty ones dropped. */
@@ -452,6 +554,64 @@ function notCopied(recommended, held, chosen) {
   return recommended.filter(({ id }) => !picked.has(id) || !held.has(id)).map(({ id, title }) => ({ id, title }));
 }
 
+/* ---- copy --------------------------------------------------------------- */
+
+/** Make `dir` and set its mode, so one an earlier copy left read-only takes files again. */
+function makeFolder(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.chmodSync(dir, FOLDER_MODE);
+}
+
+/**
+ * Copy the folder `from` into `to`, files and sub-folders, with the copy's own
+ * modes, and return the number of files copied. `rel` is the folder's path
+ * from the source, for the warning a skipped entry leaves.
+ */
+function copyFolder(from, to, rel, warnings) {
+  makeFolder(to);
+  let files = 0;
+  const entries = fs.readdirSync(from, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) {
+    const source = path.join(from, entry.name);
+    const target = path.join(to, entry.name);
+    if (entry.isDirectory()) {
+      files += copyFolder(source, target, `${rel}/${entry.name}`, warnings);
+    } else if (entry.isFile()) {
+      // A file an earlier copy left read-only is made writable before it is replaced.
+      if (isFile(target)) fs.chmodSync(target, FILE_MODE);
+      fs.copyFileSync(source, target);
+      fs.chmodSync(target, FILE_MODE);
+      files += 1;
+    } else {
+      warnings.push(`${rel}/${entry.name} is neither a file nor a folder and was not copied`);
+    }
+  }
+  return files;
+}
+
+function copyGroups(flags) {
+  const root = path.resolve(flags.root ?? '.');
+  const from = path.resolve(flags.from ?? BUNDLED);
+  const to = path.join(root, DEFAULT_STANDARDS);
+  if (!isDirectory(from)) throw new Error(`the standards folder ${from} cannot be read`);
+  if (fs.realpathSync(from) === (isDirectory(to) ? fs.realpathSync(to) : to)) {
+    throw new Refusal([{ code: 'standards-bad-root', message: `--from=${from} is the project's own standards folder; it takes the folder to copy from, another project's or the bundled one` }]);
+  }
+  const warnings = [];
+  const copied = [];
+  const empty = [];
+  makeFolder(to);
+  for (const folder of [...new Set(list(flags.chosen))]) {
+    const source = path.join(from, folder);
+    if (isDirectory(source)) copied.push({ folder, files: copyFolder(source, path.join(to, folder), folder, warnings) });
+    else {
+      makeFolder(path.join(to, folder));
+      empty.push(folder);
+    }
+  }
+  return { ok: true, from, to, copied, empty, warnings };
+}
+
 /* ---- built-in candidates ---------------------------------------------- */
 
 /** A section's identity: its `/`-separated path under a standards folder, and its heading. */
@@ -464,66 +624,6 @@ function slug(heading) {
 
 /** `<group>/<stem>#<slug>` of a rule at `rel` under `heading`. */
 const idOf = (rel, heading) => `${rel.replace(/\.md$/i, '')}#${slug(heading)}`;
-
-const isBlank = line => /^[ \t]*$/.test(line);
-
-/** `lines` without their leading and trailing blank lines. */
-function trimBlank(lines) {
-  let start = 0;
-  let end = lines.length;
-  while (start < end && isBlank(lines[start])) start += 1;
-  while (end > start && isBlank(lines[end - 1])) end -= 1;
-  return lines.slice(start, end);
-}
-
-/**
- * The form two texts are compared in: LF line endings, each run of spaces and
- * tabs one space, no trailing space, no leading or trailing blank line. Line
- * breaks stay, so a reflowed rule reads as edited.
- */
-function normalise(text) {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n').map(line => line.replace(/[ \t]+/g, ' ').replace(/ $/, ''));
-  return trimBlank(lines).join('\n');
-}
-
-/**
- * A Markdown file's lines (LF) and its `###` sections. A section runs from its
- * `### ` line to the line before the next `# `, `## ` or `### ` line, or to the
- * end; a line inside a ``` or ~~~ fence is never a heading, and a `####` line
- * stays inside its section. Each section carries its heading (whitespace
- * collapsed, trimmed), its line range, its text (trimmed of blank lines,
- * otherwise as written) and that text normalised.
- */
-function parseSections(source) {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n');
-  const sections = [];
-  let open = null;
-  let fence = null;
-  const close = end => {
-    if (open) sections.push({ ...open, end });
-    open = null;
-  };
-  lines.forEach((line, index) => {
-    if (fence !== null) {
-      if (line.startsWith(fence)) fence = null;
-      return;
-    }
-    if (line.startsWith('```') || line.startsWith('~~~')) {
-      fence = line.slice(0, 3);
-      return;
-    }
-    if (/^#{1,3} /.test(line)) {
-      close(index);
-      if (line.startsWith('### ')) open = { heading: line.slice(4).replace(/\s+/g, ' ').trim(), start: index };
-    }
-  });
-  close(lines.length);
-  for (const section of sections) {
-    section.text = trimBlank(lines.slice(section.start, section.end)).join('\n');
-    section.normal = normalise(section.text);
-  }
-  return { lines, sections };
-}
 
 /** The rename and removal map, checked for the shape the verb reads. */
 function readMap() {
@@ -905,12 +1005,140 @@ function builtInCandidates(table, flags) {
   };
 }
 
+/* ---- edits -------------------------------------------------------------- */
+
+const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Whether `file` is a path from the project root inside the docs folder: forward slashes, no step out. */
+function insideDocs(file) {
+  return file.startsWith(EDITS_ROOT) && pathFromRoot(file) !== null;
+}
+
+/** A rules file as the edits work on it: its text in LF and the line ending it is written back with; null when it is no file. */
+function readRules(full) {
+  try {
+    const source = fs.readFileSync(full, 'utf8');
+    const text = source.replace(/\r\n?/g, '\n');
+    return { full, eol: source.includes('\r\n') ? '\r\n' : '\n', read: text, text };
+  } catch {
+    return null;
+  }
+}
+
+/** `lines` without their trailing blank lines. */
+function trimEnd(lines) {
+  let end = lines.length;
+  while (end > 0 && isBlank(lines[end - 1])) end -= 1;
+  return lines.slice(0, end);
+}
+
+/**
+ * The edits file checked, then each edit applied in order against its file as
+ * the edits before it left it. A file that is not an edits file is refused
+ * whole; an edit that cannot be applied as its file stands is reported and the
+ * rest applied. With `--check` nothing is written.
+ */
+function applyEdits(flags) {
+  const root = path.resolve(flags.root ?? '.');
+  const given = flags.edits;
+  const report = { ok: true, check: flags.check === true, applied: [], refused: [], invalid: [], files: [] };
+  const invalid = (index, code, values) => report.invalid.push({ index, code, message: say(EDITS_INVALID[code], { path: given, n: index, ...values }) });
+  let items = [];
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.resolve(given), 'utf8'));
+    if (!isMap(doc)) throw new Error('it holds no JSON object');
+    const held = heldToShape(doc, given, { list: 'edits', item: 'edit', keys: EDIT, codes: EDITS_INVALID });
+    report.invalid.push(...held.invalid);
+    items = held.items;
+  } catch (error) {
+    invalid(null, 'edits-unreadable', { error: error.message });
+  }
+  const named = new Map();
+  for (const { index, entry } of items) {
+    if ((entry.base ?? null) === null && (entry.text ?? null) === null) invalid(index, 'edit-no-text');
+    for (const key of ['base', 'text']) {
+      if ((entry[key] ?? null) !== null && oneRule(entry[key]) === null) invalid(index, 'edit-text-not-a-rule', { key });
+    }
+    if (!insideDocs(entry.file)) invalid(index, 'edit-file-outside', { file: entry.file });
+    const key = keyOf(entry.file, headingOf(entry.rule));
+    if (named.has(key)) invalid(index, 'edit-duplicate-rule', { n: named.get(key), m: index, rule: headingOf(entry.rule), file: entry.file });
+    else named.set(key, index);
+  }
+  if (report.invalid.length) {
+    report.invalid.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    return { ...report, ok: false };
+  }
+
+  const files = new Map();
+  for (const { index, entry } of items) {
+    const [replace, add, retire] = EDIT_KINDS;
+    const kind = (entry.base ?? null) === null ? add : (entry.text ?? null) === null ? retire : replace;
+    const about = { index, file: entry.file, rule: headingOf(entry.rule), kind, by: entry.by.trim() };
+    const refuse = (code, current = null, values = {}) => report.refused.push({ ...about, code, message: say(EDITS_REFUSED[code], { ...about, ...values }), current });
+    if (!files.has(entry.file)) files.set(entry.file, readRules(path.join(root, ...entry.file.split('/'))));
+    const held = files.get(entry.file);
+    if (held === null) {
+      refuse('edit-file-missing');
+      continue;
+    }
+    const { lines, sections } = parseSections(held.text);
+    const at = kind === add ? [] : sections.filter(section => section.heading === about.rule);
+    if (kind !== add && at.length !== 1) {
+      refuse(at.length ? 'edit-rule-ambiguous' : 'edit-rule-missing');
+      continue;
+    }
+    if (kind !== add && at[0].normal !== normalise(entry.base)) {
+      refuse('edit-base-moved', at[0].text);
+      continue;
+    }
+    const heading = kind === retire ? null : oneRule(entry.text);
+    const holder = kind === retire ? undefined : sections.find(section => section.heading === heading && section !== at[0]);
+    if (holder) {
+      refuse('edit-rule-exists', holder.text, { heading });
+      continue;
+    }
+    const written = kind === retire ? [] : trimBlank(entry.text.replace(/\r\n?/g, '\n').split('\n'));
+    let next;
+    if (kind === add) {
+      const before = trimEnd(lines);
+      next = [...before, ...(before.length ? [''] : []), ...written, ''];
+    } else if (kind === replace) {
+      const length = trimBlank(lines.slice(at[0].start, at[0].end)).length;
+      next = [...lines.slice(0, at[0].start), ...written, ...lines.slice(at[0].start + length)];
+    } else {
+      next = [...lines.slice(0, at[0].start), ...lines.slice(at[0].end)];
+      if (at[0].end === lines.length) next = [...trimEnd(next), ''];
+    }
+    held.text = next.join('\n');
+    report.applied.push({ ...about, heading });
+  }
+  for (const [file, held] of files) {
+    if (held === null || held.text === held.read) continue;
+    report.files.push(file);
+    if (!report.check) fs.writeFileSync(held.full, held.eol === '\n' ? held.text : held.text.replace(/\n/g, held.eol));
+  }
+  return report;
+}
+
 function main() {
   let report;
   try {
     const table = readTable();
     const { verb, flags } = parseArgs(process.argv.slice(2), table);
-    report = verb === CANDIDATES ? builtInCandidates(table, flags) : resolveGroups(table, flags);
+    if (verb === EDITS) {
+      report = applyEdits(flags);
+      if (typeof flags.out === 'string') {
+        const out = path.resolve(flags.out);
+        fs.mkdirSync(path.dirname(out), { recursive: true });
+        fs.writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+      }
+      if (!report.ok) {
+        process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        for (const each of report.invalid) process.stderr.write(`standards: ${each.message}\n`);
+        return EXIT.REFUSED;
+      }
+    } else if (verb === COPY) report = copyGroups(flags);
+    else report = verb === CANDIDATES ? builtInCandidates(table, flags) : resolveGroups(table, flags);
   } catch (error) {
     if (error instanceof Refusal) {
       process.stdout.write(`${JSON.stringify({ ok: false, errors: error.errors }, null, 2)}\n`);

@@ -8,6 +8,7 @@
  * temp directory; the committed fixtures are never written to.
  */
 
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -189,6 +190,9 @@ function isolated(env) {
   delete childEnv.CLAUDE_PID;
   // The freeze reads the subagent depth from it; a test that wants one names its own.
   delete childEnv.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH;
+  // A suite run from a session that was handed a ladder would freeze it into
+  // every scratch run; a test that wants one names its own.
+  delete childEnv.MAISTER_SUBAGENTS;
   return Object.assign(childEnv, env);
 }
 
@@ -243,6 +247,58 @@ export function scratchPlugin(t, { policy } = {}) {
   const { root, engine } = copyPlugin(policy);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return engine;
+}
+
+/** The time the stand-in request writer stamps on the pending marker. */
+const STAND_IN_SINCE = '2026-01-05T09:00:00Z';
+
+/**
+ * A request writer for an edition that ships none: it writes the document it
+ * is handed as JSON and sets the pending marker through the state writer, so
+ * what lands in the request file is what the verb handed its writer.
+ */
+const STAND_IN_WRITER = `import fs from 'node:fs';
+import path from 'node:path';
+import { writeState, pendingMarker } from './state.mjs';
+import { parse } from './state-read.mjs';
+
+export function gateRequest({ state, request }) {
+  const gates = path.join(path.dirname(path.resolve(state)), 'gates');
+  fs.mkdirSync(gates, { recursive: true });
+  fs.writeFileSync(path.join(gates, request.node + '.request.yml'), JSON.stringify(request, null, 2) + '\\n');
+  fs.writeFileSync(path.join(gates, 'index.yml'), 'gates: [' + request.node + ']\\n');
+  const doc = parse(fs.readFileSync(state, 'utf8'));
+  const marker = writeState({ state, patch: {
+    orchestrator: { gate_pending: pendingMarker({ node: request.node, since: '${STAND_IN_SINCE}', doc, session: null }) },
+    nodes: { [request.node]: { status: 'suspended' } },
+  } });
+  if (!marker.ok) return { ok: false, changed: [], errors: marker.errors };
+  return { ok: true, changed: ['gates/' + request.node + '.request.yml', 'gates/index.yml', 'orchestrator-state.yml'], errors: [] };
+}
+`;
+
+/**
+ * A scratch plugin whose engine can suspend a driven run: the request writer
+ * the plugin carries, else the stand-in. Returns the copy's `workflow.mjs`.
+ */
+export function suspendingEngine(t, options = {}) {
+  const engine = scratchPlugin(t, options);
+  const module = path.join(path.dirname(engine), 'lib/gate.mjs');
+  if (!fs.existsSync(module)) fs.writeFileSync(module, STAND_IN_WRITER);
+  return engine;
+}
+
+/**
+ * The request `gate-request` left for `node`, as plain objects: the stand-in
+ * writes it as JSON, an edition's own writer as the state reader's YAML.
+ */
+export function landedRequest(run, node) {
+  const text = fs.readFileSync(path.join(run.dir, 'gates', `${node}.request.yml`), 'utf8');
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(JSON.stringify(parse(text)));
+  }
 }
 
 /** The scratch copies `sharedPlugin` made in this file, by policy key. */
@@ -552,4 +608,26 @@ export function lastLine(text) {
 export function briefOf(stdout) {
   const match = stdout.match(/\n\nrules: [^\n]*\n$/);
   return match ? stdout.slice(0, match.index + 1) : stdout;
+}
+
+/**
+ * The no-script assertion every test that draws a page calls: with every
+ * script element removed the page holds each of `content`, is light, has no
+ * bar, and names no outside file but its pictures — no stylesheet or script
+ * by address, no frame, no link but an in-page anchor, and a picture only by a
+ * relative path.
+ */
+export function assertPlainPage(html, content = [], where = 'the page') {
+  const plain = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  assert.doesNotMatch(plain, /<script\b/i, `${where}: a script element is left`);
+  for (const text of content) assert.ok(plain.includes(text), `${where}: holds ${JSON.stringify(text)} with no script`);
+  assert.doesNotMatch(plain, /<link\b|<iframe\b|<object\b|<embed\b|@import|url\(/i, `${where}: names an outside file`);
+  for (const [, href] of plain.matchAll(/\shref="([^"]*)"/g)) assert.ok(href.startsWith('#'), `${where}: a link to ${href} is not an in-page anchor`);
+  for (const [tag, src] of plain.matchAll(/<(\w+)\b[^>]*\ssrc="([^"]*)"/g)) {
+    assert.ok(tag.startsWith('<img'), `${where}: ${tag} loads a file`);
+    assert.ok(!/^[A-Za-z][A-Za-z0-9+.-]*:|^\/\//.test(src) && !src.startsWith('/'), `${where}: the picture ${src} is not beside the page`);
+  }
+  assert.doesNotMatch(plain, /class="[^"]*\bfam-bar\b/, `${where}: has a bar with no script`);
+  assert.match(plain, /<body class="fam"[\s>]/, `${where}: is drawn light, with no class for the dark side`);
+  assert.doesNotMatch(plain, /prefers-color-scheme/, `${where}: its stylesheet follows the system's side by itself`);
 }

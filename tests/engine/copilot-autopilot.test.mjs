@@ -299,9 +299,18 @@ test('autopilot (variant): a checkpoint a person answered but the write carries 
   assert.equal(flat.code, 1, flat.stdout + flat.stderr);
   assert.match(flat.stderr, /^state-summary-item-invalid: /m);
   assert.doesNotMatch(flat.stderr, /state-answer-needs-person|Stop here/);
-  assert.ok(flat.stderr.includes('{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "<chosen id>"}]}}}'), flat.stderr);
+  // The refusal spells the write in shape, with the option the flat answer named.
+  assert.ok(flat.stderr.includes('{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "publish-draft"}]}}}'), flat.stderr);
   assert.equal(fs.readFileSync(runDir.state, 'utf8'), before, 'nothing is written');
   assert.equal(fs.existsSync(path.join(runDir.dir, NOTE)), true, 'the person\'s note stays for the write in shape');
+
+  // The answer left out altogether is the same fault, and names no option.
+  const bare = writeVia(variantEngine(), runDir, { nodes: { 'review-approval': { status: 'completed' } } });
+  assert.equal(bare.code, 1, bare.stdout + bare.stderr);
+  assert.match(bare.stderr, /^state-summary-item-invalid: this write records review-approval completed with no answer/m);
+  assert.doesNotMatch(bare.stderr, /state-answer-needs-person|Stop here/);
+  assert.ok(bare.stderr.includes('{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "<chosen id>"}]}}}'), bare.stderr);
+  assert.equal(fs.readFileSync(runDir.state, 'utf8'), before, 'nothing is written');
 
   // Sent again in shape, the answer is the person's.
   wrote(variantEngine(), runDir, CONTINUE);
@@ -606,6 +615,30 @@ test('autopilot (variant): a send-back is accepted on a person\'s answer to its 
   assert.deepEqual([revise.option, revise.by, revise.answered_by], ['send-back', 'operator', OPERATOR]);
   assert.equal(readState(runDir).workflow.nodes.draft.status, 'pending', 'the stretch is reset');
   assert.equal(fs.existsSync(path.join(runDir.dir, NOTE)), false, 'the send-back used the note');
+});
+
+test('autopilot (variant): at a checkpoint asked again after a send-back, a person\'s answer written with no option is refused for its shape too', t => {
+  const runDir = atCheckpoint(t);
+  noteWith(runDir.dir, { questions: ['note'], answers: 'Tighten the intro', typed: ['note'] });
+  assert.equal(run(variantEngine(), ['gate-revise', `--state=${runDir.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten the intro' }).code, 0);
+  reach(runDir, { nodes: { review: { status: 'completed' } } });
+  assert.equal(readState(runDir).workflow.nodes['review-approval'].attempt, 2);
+  // The person answers the second ask; the write holds the id under `decision`, and no option.
+  note(runDir.dir, 'person', ['decision']);
+  const before = fs.readFileSync(runDir.state, 'utf8');
+  const unoptioned = writeVia(variantEngine(), runDir, {
+    nodes: { 'review-approval': { status: 'completed' } },
+    node_summaries: { 'review-approval': { decisions: [{ decision: 'publish-draft', by: 'operator' }] } },
+  });
+  assert.equal(unoptioned.code, 1, unoptioned.stdout + unoptioned.stderr);
+  // The send-back still held on the gate answered the first ask: it is no answer to this one.
+  assert.match(unoptioned.stderr, /^state-summary-item-invalid: this write records review-approval completed with no answer/m);
+  assert.doesNotMatch(unoptioned.stderr, /state-answer-needs-person/);
+  assert.equal(fs.readFileSync(runDir.state, 'utf8'), before, 'nothing is written');
+
+  wrote(variantEngine(), runDir, CONTINUE);
+  const answers = readState(runDir).node_summaries['review-approval'].decisions.filter(item => typeof item.option === 'string');
+  assert.deepEqual(answers.map(item => [item.option, item.attempt]), [['send-back', 1], ['publish-draft', undefined]]);
 });
 
 test('retireNote clears only the note the write read: a later note the hook wrote meanwhile stays', t => {

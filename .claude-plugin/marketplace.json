@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "maister-plugins",
-  "version": "3.0.0",
+  "version": "3.0.1-beta.10",
   "description": "Structured, standards-aware development workflows for Claude Code",
   "owner": {
     "name": "Skillpanel",

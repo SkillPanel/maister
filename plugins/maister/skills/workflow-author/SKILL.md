@@ -100,7 +100,10 @@ questions:
    one stop (§ 6), or one continue per way on when the gate decides the optional phase after it. Where the author wants a way to send a document back, add a revise option
    naming the node that wrote it (§ 6). The engine's node conventions already say how a step a
    revise names runs again; its section takes a **Re-run.** part only for what it does beyond them
-   (§ 11).
+   (§ 11). **What kind of checkpoint is each gate?** Propose the kind from what the gate approves —
+   a scope, a plan, code, documentation — out of the grammar's closed list (§ 3.1); the answer
+   becomes `display.gate_kinds`. A gate none fits is left out. The kind only labels the gate for
+   a tool that shows or routes checkpoints; it changes nothing about how the gate is asked.
 5. **Optional stretches.** A phase that runs only sometimes is guarded by a `bool` — an input, a
    value an earlier node records, or a value the answer to the gate before it sets (§ 6, § 7). A
    stretch either of two gates can switch on joins their values with `||`; a stretch that needs
@@ -113,8 +116,8 @@ questions:
    findings or analysis and ends in `.md`, and the check warns `subagent-artifact-name` on one.
    **Which of those documents should also get an HTML page for people to read?** Offer each
    declared markdown artifact by what it holds; the answer becomes the `html_companions` block
-   (§ 3.2), keyed by node id and listing artifact keys. None is a fine answer — a definition
-   without the block owes no page.
+   (§ 3.2), keyed by node id and listing artifact keys; the engine draws each such page from its
+   markdown. None is a fine answer — a definition without the block owes no page.
 7. **What does each step described in words need beyond the usual?** For each `direct:` step:
    the questions it may ask, each with the answer it takes when nobody can be asked; how many
    attempts it may make before giving up (a budget, 1 to 10); what its closing summary must carry
@@ -135,7 +138,7 @@ questions:
 - `<name>.yml` — `name`, `version: 1`, `description`, `changes_code` when the answer was yes,
   `inputs`, `nodes` wired by `needs` in the
   order given, gates after the phases chosen, guards, outputs, `html_companions` when any page was
-  chosen, `display.titles` for every node.
+  chosen, `display.titles` for every node, `display.gate_kinds` for each gate given a kind.
   Pass what a node needs from earlier ones through `with:` using `${…}` references inside its
   `needs` closure (§ 9); a value a skipped node may leave null is read from state by the prose,
   not interpolated (§ 9).
@@ -158,10 +161,10 @@ questions:
   agreement; **Budget.** says what each further attempt does differently, the
   number staying in `brief:`.
   Each section is a short, honest stub the author will finish. It never restates a convention —
-  checking the declared artifacts, handing a page to `html-companion-writer` before the completing
-  write, how a revised step runs again, what a summary for a gate holds. A fix loop inside one
-  node follows § 13.2. The engine checks the declared artifacts and companions at each node and
-  at the close; the closing node relays what it reports.
+  checking the declared artifacts, how a revised step runs again, what a summary for a gate holds.
+  A fix loop inside one node follows § 13.2. The engine checks the declared artifacts at each node
+  and at the close, and draws each declared document's page at every state write; the closing
+  node relays what it reports.
 
 Then run **check** on the new name and report. End with the next steps: finish each section
 written, `/maister:workflow-author preview <name>`, then `/maister:run <name>` — before each step
@@ -185,7 +188,7 @@ without asking.
 | A step's inputs changed | `tune: {<id>: {with: {…}}}` — merged key by key, `null` deletes a key; restate a map-valued key whole |
 | A phase gone | `disable` — clean only when **nodes** says so; otherwise also `tune` each dependent's `with` to drop the key that referred to it, or eject when the reference is a guard |
 | Variants of the same change | `profiles`, selected with `--profile` |
-| Different titles or icons | `display` |
+| Different titles or icons, or a gate's kind | `display` — `gate_kinds` for the kind (§ 3.1) |
 | A step's budget, absences or recommendation changed | `brief:` — merged node by node and key by key over the built-in's, `null` removes a key (§ 3.3) |
 | A companion added or dropped | `html_companions: {<id>: [<key>…]}`, `[]` drops a node's — merged node by node over the built-in's (§ 3.2) |
 | A step added that changes the project's code, on a built-in that does not declare it | `changes_code: true` — an overlay may raise it and never lower it (§ 12); to say a built-in no longer changes code, eject |
@@ -228,14 +231,11 @@ validate. Then run **check** on the built-in's name, which picks the overlay up,
      installed plugin's skills and agents under that plugin's namespace, so the bare name may not
      be callable. Fix: write `skill:<plugin>:<name>` (§ 5.1). A target in no tier is already a
      warning in the report above; add nothing.
-   - **Companions** — for each node in `locate --name`'s `html_companions` (the same overlays and
-     profile), two checks the engine cannot make, since it only sees whether the page exists:
-     - a `direct:` node's section must not hand the finished markdown to this plugin's
-       `html-companion-writer` agent after its completion write — the conventions hand it over
-       before, and written after, the completion write reports the page missing. Fix: delete
-       that step from the section, or move it ahead of the completion write.
-     - a project or user `agent:` that owes one must take the `html:` line of its prompt and
-       return `companion:` with the page's path. Fix: add both to the agent's instructions.
+   - **Pages** — for each node in `locate --name`'s `html_companions` (the same overlays and
+     profile), the engine draws each declared document's page from its markdown at every state
+     write, so a page written or edited by hand is drawn over at the next write. A `direct:`
+     node's section, or a project or user `agent:`, that writes or edits such a page has a step
+     nothing keeps. Fix: delete that step from the section or the agent's instructions.
      A misnamed node or artifact key in the block is already a warning in the report above.
    - **Prose sections** — read each `direct:` step's section in the companion beside the file
      that declares the step, and the `brief:` blocks of the definition, then each overlay, then
@@ -256,6 +256,11 @@ validate. Then run **check** on the built-in's name, which picks the overlay up,
      section telling a step to edit the project's code means the workflow says less than it does.
      Fix: add `changes_code: true`, in the overlay when the overlay brought that work in. A true
      with nothing like that in the graph is the author's call; mention it and leave it.
+   - **Gate kinds** — a kind outside the list, or for something that is not a gate, is already
+     an error in the report above. Add one finding per gate that `locate --name`'s `gate_kinds`
+     (the same overlays and profile) leaves out: nothing breaks, and a tool that labels or routes
+     checkpoints by kind shows that gate as a plain checkpoint. Fix: add it under
+     `display.gate_kinds` with the closest kind (§ 3.1), or leave it when none fits.
    - **Dangling leaves** — the validator warns for these itself, for a definition's own node
      and for one an overlay adds; they are in the report above. Add nothing.
    - **Gates asked whatever their guard reads** — the validator warns `skip-guard-not-pure` for
@@ -281,9 +286,9 @@ say so and offer the folded view too. Read `diagram` for the node titles.
 
 **One row per node, in frozen order:** id, title, gate or executor (`uses`), `needs`, the guard in
 words, the `on:` when it is not `success`, declared values with their types, declared artifacts,
-and the artifacts it owes an HTML page for. Take those from `locate --name=<builtin>`'s
-`html_companions`, never from the files by hand; it folds the project's overlay when there is
-one, so say so beside the column.
+the artifacts it owes an HTML page for, and for a gate its kind. Take the last two from
+`locate --name=<builtin>`'s `html_companions` and `gate_kinds`, never from the files by hand; it
+folds the project's overlay when there is one, so say so beside the columns.
 
 **Then two lists:**
 
@@ -306,8 +311,9 @@ Run `locate`, then `validate` — with errors, stop and point to `check` — the
 - **A header:** the workflow, where it came from in plain words (the project's own, an eject, an
   overlay over the built-in, the built-in), the overlays applied in order, the profile, the node
   and gate counts.
-- **The flow, top to bottom,** one box per node with its title and id, gates visibly different,
-  nodes that can run at the same time side by side, joins where a node needs several.
+- **The flow, top to bottom,** one box per node with its title and id, gates visibly different
+  and each with its kind from `locate --name`'s `gate_kinds` (the same overlays and profile) when
+  it has one, nodes that can run at the same time side by side, joins where a node needs several.
 - **Every guard in words,** next to its node — "runs only when gap analysis found a reproducible
   defect", "skipped when this run is a child of another", "runs when either gate chose the
   design", "runs when the push was chosen and the pull request was not" — and every `on:`

@@ -61,8 +61,8 @@ vocabulary is `references/writing-state.md` § *Recording an outcome — the det
 **Print what a `rules:` line names** before acting, with the `reference` verb:
 `--at="<its file> § <its heading>"`, adding ` § <the code>` after a refusal for that code's row.
 Print a step's `references/…` pointer the same way, never with the read tool: the plugin sits
-outside the project, and a host may stop the run to ask before that read. On a refusal or after
-`companion-` lines it holds the recovery.
+outside the project, and a host may stop the run to ask before that read. On a refusal or a
+`companion-missing:` line it holds the recovery.
 
 ---
 
@@ -236,12 +236,14 @@ in one call, the one `section_call` names.
 
 ### Step 1: Read the node summary shape
 
-Print `references/node-summaries.md` § *Who settled a decision*, § *What a risk is* and
-`references/gates.md` § *Before every gate — the gate brief* now, in one `reference` call with one
-`--at` each: every closing write and every checkpoint depend on what each
-decision's `by` and each risk's tag mean. The summary contract reaches you through
-`run-context`, the companion lines through `write-state`, and the closing check through
-`run-complete`.
+Run both now, as printed, one call each:
+
+```
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="references/node-summaries.md § Who settled a decision" --at="references/node-summaries.md § What a risk is"
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="references/gates.md § Before every gate — the gate brief"
+```
+
+Every closing write and checkpoint depends on what a decision's `by` and a risk's tag mean.
 
 ### Step 2: When Node.js cannot run the engine
 

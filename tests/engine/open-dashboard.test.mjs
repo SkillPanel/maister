@@ -160,7 +160,7 @@ test('open-dashboard: resume-check opens the dashboard of the run it accepts', a
   assert.deepEqual(await opener.opened({ expect: true }), [viewer(run)]);
 });
 
-test('open-dashboard: resume-check --no-open, a cockpit run and a missing page open nothing', async t => {
+test('open-dashboard: resume-check --no-open, a cockpit run and a missing page of a run that has ended open nothing', async t => {
   const plain = scratch(t);
   freezeWith(plain, {});
   const driven = scratch(t, { name: '2026-01-06-driven' });
@@ -168,6 +168,11 @@ test('open-dashboard: resume-check --no-open, a cockpit run and a missing page o
   const gone = scratch(t, { name: '2026-01-07-gone' });
   freezeWith(gone, {});
   fs.rmSync(viewer(gone));
+  // A run that has not ended has its page copied again on resume; one that has ended is never written.
+  const state = fs.readFileSync(gone.state, 'utf8');
+  const ended = state.replace(/^(task:\n(?:  .*\n)*?  status: )in_progress$/m, '$1completed');
+  assert.notEqual(ended, state);
+  fs.writeFileSync(gone.state, ended);
   const opener = fakeOpener(t, plain);
   for (const [run, args] of [[plain, ['--no-open']], [driven, []], [gone, []]]) {
     const result = verb(['resume-check', `--state=${run.state}`, ...args], undefined, opener.env);

@@ -98,7 +98,10 @@ you the checkpoint at a glance:
 - **Next**: the step that runs next, and any it skips;
 - **Review**: the files to open, inside the task directory;
 - the risks still open, the fixes the run made without asking, the decisions it made and who made
-  each, and a count of your own answers, naming any that differ from the recommendation.
+  each, and a count of your own answers, naming any that differ from the recommendation;
+- what the run settled without asking you, under "Decided by the run", each with what settled it:
+  the code, the docs, a standard or an earlier answer. A matter a later step handles is shown once
+  and counted apart.
 
 You answer with one of three kinds of option:
 
@@ -118,7 +121,7 @@ In a development run, these checkpoints are always asked:
 | Specification | `implementation/spec.md`, after its audit fixed what it could and asked you the rest | Continue to the implementation plan, revise the specification, stop |
 | Implementation plan | `implementation/implementation-plan.md` | Continue to the implementation, revise the plan, stop |
 | Implementation | The code the task groups wrote | Continue, stop |
-| Verification | The verification report | Continue to the browser checks, or without them; stop |
+| Verification | The verification report | Continue to the browser checks, or without them; fix the findings first; stop |
 
 Steps that ran only for this task, such as the failing test of a bug fix or the UI mockups, add a
 checkpoint of their own. The specification audit has none: it runs on every specification, before
@@ -135,7 +138,7 @@ text.
   does, or an alternative's pros and cons. On Copilot CLI, which shows no previews, the detail is in
   the question.
 - **More details** writes the full context out and asks the same question again; it records
-  nothing. When every option slot is taken, type *details* instead.
+  nothing. When a question does not list it, type *details* instead.
 - **Independent questions come in pages of up to four**, such as assumptions to confirm or issues to
   decide.
 - **Design decisions come one area at a time**, each with every alternative, its pros and cons and
@@ -161,8 +164,9 @@ output, everything between it and the checkpoint runs again, and the checkpoint 
   offered.
 - **The dashboard tags each re-run step with its attempt**, and the checkpoint keeps every note.
 
-Which checkpoints offer revise, per workflow, is in [Workflows](workflows.md). Verification offers
-none: it fixes what it finds before it asks.
+Which checkpoints offer revise, per workflow, is in [Workflows](workflows.md). In development,
+verification's revise is *Fix the findings first*: the run makes the fixes your note names, then
+verifies the whole change again.
 
 ## Verification and the automatic fixes
 
@@ -180,9 +184,18 @@ to tell them what kind of project this is: [Configuration](configuration.md#what
 
 ## Watching the run
 
-**The dashboard** (`dashboard.html` in the task directory) shows every step with its status, summary,
-decisions and risks, links to the documents, and the verification results. It updates after every
-step. The run names its link when it starts, when it resumes and when it ends.
+**The dashboard** (`dashboard.html` in the task directory, with its script `dashboard.js` beside it)
+opens on one band that says where the run is: Starting, Running, Needs you, Done or Stopped, with
+the question when a checkpoint waits. It needs JavaScript on in your browser. Below it are every step with its status, summary, decisions and
+risks, the documents and the verification results. It updates after every step. The run names its
+link when it starts, when it resumes and when it ends.
+
+**The pages.** With HTML pages on, Maister draws a page beside each main document, such as the
+specification, the plan and the design decisions, and the "Documents" card lists them: a name opens
+its page. Maister draws them itself from the Markdown after every change, so a page is complete as
+soon as it is drawn and needs no script to read. With scripts on, one bar leads between a run's
+pages: the run's title, a link back to the dashboard and a "Pages" menu. A model writes only the explainer pages,
+which answer one question from several documents.
 
 **In Claude Code's terminal** and the desktop app's Code tab, the plugin also draws the run beside
 the session: a card when the run starts, a band above the prompt with the current step, for example

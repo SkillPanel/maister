@@ -148,9 +148,71 @@ test('suite-run: the gate recommends no continue when the run never recorded whe
   assertNoneRecommended(atGate(t), /not recorded/);
 });
 
-test('suite-run: a suite_run of an earlier attempt of the node is not this attempt\'s record', t => {
-  const run = atGate(t, { context: { node: 'verification', attempt: 2, suite_run: 'passed' } });
+/** "Fix the findings first" at the gate: the revise that sends verification to its next attempt. */
+function fixFindings(run) {
+  const result = verb(['gate-revise', `--state=${run.state}`, '--node=verification-approval', '--option=fix-findings'], { note: 'Name the new command in the tech stack page' });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(readState(run).workflow.nodes.verification.attempt, 2);
+}
+
+/** Verification closed again, as the node closes after its runner returned a verdict. */
+function closeVerification(run) {
+  write(run, { nodes: { verification: { status: 'completed' } }, node_summaries: { verification: SUMMARY } });
+}
+
+test('suite-run: a suite_run recorded before a revise is not the rerun\'s record', t => {
+  const run = atGate(t, { context: ran('passed') });
+  fixFindings(run);
+  closeVerification(run);
+  assert.equal(readState(run).verification_context.attempt, 1, 'nothing wrote the block in the new attempt');
   assertNoneRecommended(run, /not recorded/);
+});
+
+// The attempt is the writer's to record: a runner knows its node, not how many
+// times a gate sent it back. The rerun's cycle is written as the runner writes
+// it — the entry write, the merge's record of the suite, the verdict.
+for (const [sent, said] of [[{ attempt: 1 }, 'an earlier attempt'], [{}, 'no attempt']]) {
+  test(`suite-run: a rerun after "Fix the findings first" whose entry write sends ${said} is recorded on the node's attempt, and the gate recommends its continue again`, t => {
+    const run = atGate(t, { context: ran('passed') });
+    const first = checkpoint(run).recommended.option;
+    assert.equal(typeof first, 'string');
+    fixFindings(run);
+    write(run, { nodes: { verification: { status: 'running' } } });
+
+    const entry = write(run, { verification_context: { cycle: 2, snapshot: 'tree-2', node: 'verification', ...sent, last_status: null, issues_found: [], suite_run: 'not_run', reverify_count: 0 } });
+    const note = /^note: recorded verification_context\.attempt as 2, the attempt node verification is on, not the 1 sent: the writer records it$/m;
+    if (Object.hasOwn(sent, 'attempt')) assert.match(entry.stderr, note);
+    else assert.doesNotMatch(entry.stderr, /verification_context\.attempt/);
+    assert.equal(readState(run).verification_context.attempt, 2);
+
+    put(run, 'review-brief-2.json', { cycle: 2, mode: 'full', fix: null, recheck: null });
+    put(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: 2, mode: 'full', findings: [], tests: { status: 'passed', passed: 10, failed: 0, errors: 0, skipped: 0, command: 'npm test' } });
+    const merged = verb(['findings-merge', `--state=${run.state}`]);
+    assert.equal(merged.code, 0, merged.stderr);
+    write(run, { verification_context: { last_status: 'passed', reviews: { chosen: [], done: [] } } });
+    closeVerification(run);
+
+    const context = readState(run).verification_context;
+    assert.deepEqual([context.node, context.attempt, context.suite_run], ['verification', 2, 'passed']);
+    assert.equal(checkpoint(run).recommended.option, first, 'the second checkpoint recommends as the first did');
+    assert.equal(picker(run).options[0].recommended, true);
+  });
+}
+
+test('suite-run: the attempt is read from the node the block names, and a block naming no node of the run is written as sent', t => {
+  const run = atGate(t, { context: ran('passed') });
+  fixFindings(run);
+  // An attempt sent alone is the recorded node's.
+  const alone = write(run, { verification_context: { attempt: 7 } });
+  assert.match(alone.stderr, /^note: recorded verification_context\.attempt as 2, the attempt node verification is on, not the 7 sent/m);
+  assert.equal(readState(run).verification_context.attempt, 2);
+  // Another node of the run: its own attempt, 1 before any revise of it.
+  write(run, { verification_context: { node: 'specification' } });
+  assert.equal(readState(run).verification_context.attempt, 1);
+  // A name the run did not freeze: nothing to read an attempt from.
+  const unknown = write(run, { verification_context: { node: 'elsewhere', attempt: 4 } });
+  assert.doesNotMatch(unknown.stderr, /verification_context\.attempt/);
+  assert.equal(readState(run).verification_context.attempt, 4);
 });
 
 for (const suite of ['passed', 'failed', 'skipped']) {

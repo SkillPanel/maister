@@ -329,12 +329,12 @@ test('fold: the answer block becomes one operator decision per question, and the
   assert.equal(Object.hasOwn(summary, 'answer'), false, 'the block is folded away, not stored');
   assert.deepEqual(plain(summary.decisions), [
     { decision: 'Match all requested tags', by: 'operator', question_id: 'tag-filter',
-      question: "For list({tags: ['work','urgent']}), match all requested tags or any?", answer: 'Match all requested tags',
+      question: "For list({tags: ['work','urgent']}), match all requested tags or any?", answer: 'Match all requested tags', chosen: ['all'],
       recommended: 'Match all requested tags', as_recommended: true, answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' },
     { decision: 'Ignore case', by: 'operator', question_id: 'tag-case', question: 'Should tag matching ignore letter case?',
-      answer: 'Ignore case', recommended: null, as_recommended: null, answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' },
+      answer: 'Ignore case', chosen: ['folded'], recommended: null, as_recommended: null, answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' },
     { decision: 'Timestamp, Emoji', by: 'operator', question_id: 'csv-extras', question: 'Which extra columns should the CSV export carry?',
-      answer: 'Timestamp, Emoji', recommended: 'Timestamp, Operator', as_recommended: false, answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' },
+      answer: 'Timestamp, Emoji', chosen: ['timestamp', 'emoji'], recommended: 'Timestamp, Operator', as_recommended: false, answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' },
   ]);
 });
 

@@ -5,16 +5,17 @@ import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, freeze, readState, scratch, sibling, verb, walkTo, write } from '../helpers.mjs';
 
-// The two companion checks and the registration fix, on a custom definition:
-// a node that completes owes the HTML companions its definition declares, the
-// writer names each one it did not find, and the close names them again.
+// The missing-page checks and the registration, on a custom definition: a
+// node that completes owes the pages its definition declares, every state
+// write draws them, and when the draw cannot leave one on disk the writer
+// names it, and the close names it again.
 
 const DEFINITIONS = path.join(FIXTURES, 'definitions');
 const CHECK = path.join(DEFINITIONS, 'companion-check.yml');
 const CHECK_OVERLAY = path.join(DEFINITIONS, 'companion-check.overlay.yml');
 
 /** The line that closes the companion paragraph: the section holding the recovery. */
-const COMPANION_RULES = `rules: ${path.join(ENGINE_DIR, 'references/writing-state.md')} § A missing or stale companion`;
+const COMPANION_RULES = `rules: ${path.join(ENGINE_DIR, 'references/writing-state.md')} § A missing page`;
 
 /**
  * A frozen companion-check run with every node pending; the guarded deep-dive
@@ -34,6 +35,19 @@ function put(dir, relative) {
   fs.writeFileSync(file, '# Page\n');
 }
 
+/** Keep the draw from writing the page at `relative`: its temp file is already there. */
+function block(dir, relative) {
+  put(dir, `${relative}.tmp`);
+}
+
+/** Let the draw write the page at `relative` again. */
+function unblock(dir, relative) {
+  fs.rmSync(path.join(dir, `${relative}.tmp`));
+}
+
+/** The `warning:` line of a page the write could not draw. */
+const undrawn = page => new RegExp(`^warning: ${page.replace(/\./g, '\\.')} was not written \\(page-undrawn: .*\\); the state write is unaffected$`, 'm');
+
 function writeState(run, patch) {
   return verb(['write-state', `--state=${run.state}`], patch);
 }
@@ -43,13 +57,14 @@ function companionLines(stdout) {
   return stdout.split('\n').filter(line => line.startsWith('companion-missing: '));
 }
 
-test('a node completed through nodes: alone names the companion it owes and did not write', t => {
+test('a node completed through nodes: alone names the page it owes that the draw could not write', t => {
   const run = frozen(t);
   put(run.dir, 'analysis/report.md');
   put(run.dir, 'analysis/data.json');
+  block(run.dir, 'analysis/report.html');
   const result = writeState(run, { nodes: { draft: { status: 'completed' } } });
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(result.stderr, '');
+  assert.match(result.stderr, undrawn('analysis/report.html'));
   // The JSON artifact owes nothing: a companion is written for markdown only.
   // The paragraph closes on its recovery's pointer, and the write's next step
   // follows it: the guarded deep-dive, first in frozen order, whose brief reads its guard.
@@ -58,13 +73,13 @@ test('a node completed through nodes: alone names the companion it owes and did 
   assert.deepEqual(companionLines(result.stdout), ['companion-missing: draft analysis/report.html']);
 });
 
-test('silent when the companion exists, the markdown does not, the key is sanctioned, the node skipped, or completed before', t => {
+test('silent when the page is drawn, the markdown is missing, the key is sanctioned, the node skipped, or completed before', t => {
   const run = frozen(t);
-  // The companion is on disk beside its markdown.
+  // The write draws the page beside its markdown.
   put(run.dir, 'analysis/report.md');
-  put(run.dir, 'analysis/report.html');
   let result = writeState(run, { nodes: { draft: { status: 'completed' } } });
   assert.equal(result.code, 0, result.stderr);
+  assert.ok(fs.existsSync(path.join(run.dir, 'analysis/report.html')), 'the write drew the page');
   assert.deepEqual(companionLines(result.stdout), []);
 
   // The notes were never written, and the log is sanctioned absent with a reason.
@@ -85,15 +100,17 @@ test('silent when the companion exists, the markdown does not, the key is sancti
   // A node completed by an earlier write is not judged again by a later one.
   const late = frozen(t);
   put(late.dir, 'analysis/report.md');
+  block(late.dir, 'analysis/report.html');
   assert.equal(companionLines(writeState(late, { nodes: { draft: { status: 'completed' } } }).stdout).length, 1);
   result = writeState(late, { nodes: { review: { status: 'running' } } });
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(companionLines(result.stdout), []);
 });
 
-test('an overlay-added node owes the companion its overlay declares', t => {
+test('an overlay-added node owes the page its overlay declares', t => {
   const run = frozen(t, { overlays: [CHECK_OVERLAY] });
   put(run.dir, 'verification/extra.md');
+  block(run.dir, 'verification/extra.html');
   put(run.dir, 'review/notes.md');
   put(run.dir, 'review/notes.html');
   walkTo(run, ['review']);
@@ -143,24 +160,26 @@ test('registration fix: a summary written before the node completed gains the co
   assert.equal(Object.hasOwn(readState(run).node_summaries, 'review'), false);
 });
 
-test('recovery: the companion written, an empty summary re-sent registers it and prints no line', t => {
+test('recovery: the page is linked at once, and draw-pages draws it once its path is free', t => {
   const run = frozen(t);
   put(run.dir, 'analysis/report.md');
+  block(run.dir, 'analysis/report.html');
   const first = writeState(run, { nodes: { draft: { status: 'completed' } }, node_summaries: { draft: { summary: 'Drafted.' } } });
   assert.deepEqual(companionLines(first.stdout), ['companion-missing: draft analysis/report.html']);
-  assert.equal(readState(run).node_summaries.draft.artifacts[0].html, null);
+  assert.equal(readState(run).node_summaries.draft.artifacts[0].html, 'analysis/report.html', 'a declared page is linked whether or not it is on disk');
 
-  put(run.dir, 'analysis/report.html');
-  const resent = writeState(run, { node_summaries: { draft: {} } });
-  assert.equal(resent.code, 0, resent.stderr);
-  assert.deepEqual(companionLines(resent.stdout), []);
-  assert.equal(readState(run).node_summaries.draft.artifacts[0].html, 'analysis/report.html');
+  unblock(run.dir, 'analysis/report.html');
+  const drawn = verb(['draw-pages', `--state=${run.state}`]);
+  assert.equal(drawn.code, 0, drawn.stderr);
+  assert.ok(drawn.stdout.includes('page-drawn: analysis/report.html'), drawn.stdout);
+  assert.ok(fs.existsSync(path.join(run.dir, 'analysis/report.html')));
 });
 
 test('run-complete: every missing-artifact line, then every missing-companion line, then the stop notice, the marker last', t => {
   const run = frozen(t);
   put(run.dir, 'analysis/report.md');
   put(run.dir, 'analysis/data.json');
+  block(run.dir, 'analysis/report.html');
   write(run, {
     task: { status: 'stopped' },
     nodes: {
@@ -188,6 +207,7 @@ test('run-complete: every missing-artifact line, then every missing-companion li
   const failed = frozen(t);
   put(failed.dir, 'analysis/report.md');
   put(failed.dir, 'analysis/data.json');
+  block(failed.dir, 'analysis/report.html');
   write(failed, { task: { status: 'failed' }, nodes: { draft: { status: 'completed' }, review: { status: 'failed' } } });
   const failure = verb(['run-complete', `--state=${failed.state}`]);
   assert.equal(failure.code, 1);
@@ -237,10 +257,12 @@ test('run-complete: silent with the HTML output off, and a dir: node is never he
   assert.equal(on.closed.stderr, '');
 });
 
-test('recovery without a summary: the companion is registered by the summary write still owed', t => {
+test('recovery without a summary: the page is registered by the summary write still owed', t => {
   const run = frozen(t);
   put(run.dir, 'review/notes.md');
   put(run.dir, 'review/log.md');
+  block(run.dir, 'review/notes.html');
+  block(run.dir, 'review/log.html');
   walkTo(run, ['review']);
   const first = writeState(run, { nodes: { review: { status: 'completed' } } });
   assert.equal(first.code, 0, first.stderr);
@@ -248,8 +270,8 @@ test('recovery without a summary: the companion is registered by the summary wri
     ['companion-missing: review review/notes.html', 'companion-missing: review review/log.html']);
   assert.equal(Object.hasOwn(readState(run).node_summaries ?? {}, 'review'), false, 'no summary is invented');
 
-  put(run.dir, 'review/notes.html');
-  put(run.dir, 'review/log.html');
+  unblock(run.dir, 'review/notes.html');
+  unblock(run.dir, 'review/log.html');
   const owed = writeState(run, { node_summaries: { review: { summary: 'Reviewed.' } } });
   assert.equal(owed.code, 0, owed.stderr);
   assert.deepEqual(companionLines(owed.stdout), []);
@@ -257,68 +279,33 @@ test('recovery without a summary: the companion is registered by the summary wri
   assert.deepEqual(artifacts.map(artifact => artifact.html), ['review/notes.html', 'review/log.html']);
 });
 
-/** The `companion-stale:` lines a write printed; [] when there is none. */
-function staleLines(stdout) {
-  return stdout.split('\n').filter(line => line.startsWith('companion-stale: '));
-}
-
 /** Date the file at `relative` under `dir` `seconds` from now, its access and modification times both. */
 function age(dir, relative, seconds) {
   const when = new Date(Date.now() + seconds * 1000);
   fs.utimesSync(path.join(dir, relative), when, when);
 }
 
-test('a page older than its markdown is named by the next write that completes a node, whichever node owns it', t => {
+test('a page older than its markdown is drawn again by the next write, and no companion-stale line is printed', t => {
   const run = frozen(t);
   put(run.dir, 'analysis/report.md');
-  put(run.dir, 'analysis/report.html');
   let result = writeState(run, { nodes: { draft: { status: 'completed' } } });
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(staleLines(result.stdout), []);
 
   // A later step edits the draft's markdown and registers nothing of it.
   age(run.dir, 'analysis/report.html', -60);
+  fs.appendFileSync(path.join(run.dir, 'analysis/report.md'), '\n## Amended by the audit\n');
   put(run.dir, 'review/notes.md');
-  put(run.dir, 'review/notes.html');
-  // A write that completes nothing says nothing.
-  result = writeState(run, { nodes: { review: { status: 'running' } } });
-  assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(staleLines(result.stdout), []);
-  // The review completing is the first write that judges the run's pages.
   result = writeState(run, { nodes: { review: { status: 'completed' } } });
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stderr, '');
-  assert.ok(result.stdout.endsWith(`\n\ncompanion-stale: draft analysis/report.html\n${COMPANION_RULES}\n`
-    + '\nnext: deep-dive (Deep dive) — run node-brief for it\n'), result.stdout);
-  assert.deepEqual(staleLines(result.stdout), ['companion-stale: draft analysis/report.html']);
-
-  // Regenerated, the page is newer again and nothing is named.
-  age(run.dir, 'analysis/report.html', 60);
-  walkTo(run, ['deep-dive']);
-  put(run.dir, 'analysis/deep.md');
-  put(run.dir, 'analysis/deep.html');
-  result = writeState(run, { nodes: { 'deep-dive': { status: 'completed' } } });
-  assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(staleLines(result.stdout), []);
-});
-
-test('a stale page shares the paragraph of a missing one; html_output off names neither', t => {
-  const run = frozen(t);
-  put(run.dir, 'analysis/report.md');
-  put(run.dir, 'analysis/report.html');
-  writeState(run, { nodes: { draft: { status: 'completed' } } });
-  age(run.dir, 'analysis/report.html', -60);
-  put(run.dir, 'review/notes.md');
-  const result = writeState(run, { nodes: { review: { status: 'completed' } } });
-  assert.equal(result.code, 0, result.stderr);
-  assert.ok(result.stdout.endsWith('\n\ncompanion-missing: review review/notes.html\ncompanion-stale: draft analysis/report.html\n'
-    + `${COMPANION_RULES}\n\nnext: deep-dive (Deep dive) — run node-brief for it\n`), result.stdout);
+  assert.doesNotMatch(result.stdout, /companion-stale:/);
+  assert.deepEqual(companionLines(result.stdout), []);
+  assert.ok(fs.readFileSync(path.join(run.dir, 'analysis/report.html'), 'utf8').includes('Amended by the audit'), 'the page shows the markdown as it is now');
 
   const off = frozen(t, { html: false });
   put(off.dir, 'analysis/report.md');
-  put(off.dir, 'analysis/report.html');
-  age(off.dir, 'analysis/report.html', -60);
   const silent = writeState(off, { nodes: { draft: { status: 'completed' } } });
   assert.equal(silent.code, 0, silent.stderr);
-  assert.deepEqual(staleLines(silent.stdout), []);
+  assert.equal(silent.stdout.includes('companion-'), false);
+  assert.ok(!fs.existsSync(path.join(off.dir, 'analysis/report.html')), 'nothing is drawn with HTML output off');
 });

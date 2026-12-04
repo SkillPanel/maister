@@ -1,0 +1,31 @@
+# A checkpoint asked before any step: `start` needs nothing, so no step's
+# summary stands behind it and its brief is built from an empty stretch.
+# `plan` runs once it is continued, and `sign-off` closes with a revise of its
+# own.
+name: head-gate
+version: 1
+description: "Asks before it starts, plans, then asks again."
+nodes:
+  start:
+    type: gate
+    needs: []
+    ask: "Dispatch the plan?"
+    options:
+      dispatch: continue
+      cancel: stop
+  plan:
+    uses: direct:plan
+    needs: [start]
+  sign-off:
+    type: gate
+    needs: [plan]
+    ask: "Plan written. Accept it?"
+    options:
+      accept: {effect: continue, sets: {accepted: true}}
+      rework: {effect: revise, reruns: plan}
+      drop: stop
+display:
+  titles:
+    start: Start
+    plan: Plan
+    sign-off: Sign-off

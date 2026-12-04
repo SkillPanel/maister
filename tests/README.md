@@ -20,6 +20,8 @@ control characters through `write-state`, and reads them back with the engine's 
   a directory artifact, a three-option gate and the artifacts of a sub-run.
   `finding-review.yml` has a `review` node whose prose declares `review-findings`, read by
   `finding-decisions.test.mjs`, and a gate whose two continues each set two values.
+  `head-gate.yml` opens on a gate that needs no step, the checkpoint a driven session composes its
+  request for; `gate-request-effect.test.mjs` sends that request and reads each option's effect.
 - `fixtures/custom-workflow/` — a workflow no built-in is named after, as a user authors it into their
   project's `.maister/workflows/`: `release-audit.yml` (a fan-out, a guard, a gate of its own, a sub-run,
   a file and a directory artifact, an `on: failure` node), its child `audit-child.yml`, and
@@ -43,7 +45,8 @@ control characters through `write-state`, and reads them back with the engine's 
   drawn — which `product-design.test.mjs` replays onto the shipped `product-design.yml` beside partial
   runs it walks to each of that workflow's gates. It carries no phase-summary mirror: each step's values sit
   on its `node_summaries` entry. Its `outputs/delivery-scope.yml` is kept whole: it is the
-  single-repository scope, read beside `fixtures/delivery-scope/workspace.yml`, a workspace's.
+  single-repository scope, written without a member title, read beside
+  `fixtures/delivery-scope/workspace.yml`, a workspace's, whose members carry one.
   `delivery-scope.test.mjs` checks both against the engine's scope check, with
   `fixtures/delivery-scope/umbrella.yml` as the workspace manifest and `map-form.yml` as the
   lists-written-as-maps shape the check refuses.
@@ -69,7 +72,10 @@ control characters through `write-state`, and reads them back with the engine's 
   `picker.rich.open.json` for the area left open), the labels-only picker (`picker.plain.json`), the
   full write-up (`write-up.md`) and the question set a cockpit is sent (`set.json`), each with the
   scratch path masked. `SNAPSHOT_AREAS=1 node --test tests/engine/area-brief.test.mjs` rewrites the
-  goldens after a reviewed change to what an area question says.
+  goldens after a reviewed change to what an area question says. `quick-design/` is a quick-design
+  task folder after its output step: `decision.md` whole and the `decision-areas.json` quick
+  design writes from it, with only the keys it can fill. `quick-design-areas.test.mjs` loads it,
+  walks the two times the file is written, and runs a sketch turn that is sent its areas.
 
 - `guide-template-lint.mjs` — not a test: the step-template lint `make validate` runs over the
   guide beside each built-in definition (or each `--definition=<yml>` given). It checks structure

@@ -27,9 +27,52 @@ export const ASK_RECORD = '.ask.json';
 export const ASK_RESULT = '.ask.result.json';
 export const ASK_RESULT_USED = '.ask.result.used.json';
 
-/** The bytes of a call as printed and as recorded: the same text. */
+/**
+ * The `question:` line each host's brief prints above its question. Copilot's
+ * names the schema keys a session left out of its first call, and its hook is
+ * only the safety net.
+ */
+export const QUESTION_LINE = {
+  claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
+  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+};
+
+/**
+ * The lines above a revise's note question on Claude Code: `call` when the
+ * suggestions fill a picker and the question tool's arguments follow, `text`
+ * when the question follows as words to send, the tool listing two options at
+ * the least.
+ */
+export const NOTE_LINE = {
+  call: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, never rebuilt",
+  text: 'question: printed last, below — send it as your message, word for word, and end the turn: no question tool call, which lists two options or more, and no options of your own. The reply is the note',
+};
+
+/**
+ * The line above a gate's question when no option is left to print: the
+ * workflow changed and no longer holds the gate, and a call with an empty
+ * option list is one the tool refuses.
+ */
+export const NO_OPTIONS_LINE = "question: printed last, below, as words — the workflow changed and no longer holds this gate, so no option is printed: ask it with the question tool, the gate's own option ids as its options and More details after them";
+
+/** The target of a verb's call on a run's gate: its state file, absolute and quoted for a shell, and the gate. */
+export function gateTarget(state, node) {
+  const file = path.resolve(state);
+  return `--state=${/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file} --node=${node}`;
+}
+
+/** The bytes of a call as recorded, and as printed below any line a host adds: the same text. */
 export function askText(call) {
   return `${JSON.stringify(call, null, 2)}\n`;
+}
+
+/**
+ * What a verb prints for a call whose text is `text`: on Copilot its
+ * `question:` line, a blank line and the call, as a gate's brief prints them;
+ * on Claude Code the call alone. The record never holds the line.
+ */
+export function printedAsk(text, host = SHIPPED_HOST) {
+  return host === 'copilot' ? `${QUESTION_LINE.copilot}\n\n${text}` : text;
 }
 
 /**

@@ -21,14 +21,11 @@ You always write both files below, at these exact paths, even for simple researc
 | `analysis/synthesis.md` | Pattern analysis | Cross-source analysis, patterns, key insights, gaps |
 | `outputs/research-report.md` | Comprehensive report | Executive summary, findings, conclusions, recommendations |
 
-`outputs/research-report.html` is written beside them when the run context asks for it (Phase 7).
-
 ## Input
 
 | Input | Source | Purpose |
 |-------|--------|---------|
 | `analysis/findings/*.md` | Information gathering | The collected findings to synthesize |
-| `html` | the `run-context` block pasted in the prompt | `html: <absolute path>`: write the companion(s) following that style guide. `html: off`: this run or this node owes none |
 
 ---
 
@@ -257,8 +254,8 @@ Combine relevant elements from above frameworks based on research objectives.
 [3-5 lines max — what the research concluded and recommends. Conclusions, not process.]
 
 ## Key Decisions
-- [conclusion/recommendation that shapes next steps] — [one-line rationale]
-[Omit section entirely when none]
+- [what the synthesis settled, e.g. a conflict between sources resolved or a source set aside] — [what settles it]
+[Omit section entirely when none — a recommendation goes in the TL;DR and the report's recommendations, never here]
 
 ## Open Questions / Risks
 - [unresolved question or low-confidence area the user should know about — one that waits on a choice is written to the reader ("you have not yet chosen…"), never naming a role as the one who decides]
@@ -317,26 +314,11 @@ Combine relevant elements from above frameworks based on research objectives.
 
 ---
 
-### Phase 7: HTML Companion Report
-
-After writing research-report.md, its user-facing companion is `outputs/research-report.html`.
-
-Your companion follows the `html:` line of the run context in your prompt. With a path, read that guide and write `outputs/research-report.html`. With `off`, write only the markdown and return `companion: disabled`. With no `html:` line at all, write the markdown, return `companion: not-requested` and add a warning saying the run context was missing from the prompt — never read the absence as off. A companion that fails never fails the markdown: keep the md and return `companion: failed` with the reason in warnings.
-
-1. **Follow the style guide**: self-contained single file, standard CSS block, breadcrumb bar (research suite), stat-tile row (findings / sources / confidence), no external resources.
-2. **Lead with** the TL;DR block; then findings table (title, category, confidence badge, source count), insight cards, SWOT grid, collapsed `<details>` for evidence and citations. Link to `research-report.md` in the header (`target="_blank"`).
-3. **Same content as the md** — restructure and visualize, never add findings.
-4. **Heading ids**: give each `##` and `###` heading of the report an element whose `id` is its GitHub-style slug, per the style guide's *Heading anchors*.
-5. **Explainer crumb**: link the explainer in the breadcrumb only when `outputs/research-explainer.html` is on disk as the page is written; otherwise leave the crumb out, and the explainer writer adds it.
-
----
-
-### Phase 8: Output & Finalize
+### Phase 7: Output & Finalize
 
 **Outputs**:
 1. `analysis/synthesis.md` - Pattern analysis and insights
 2. `outputs/research-report.md` - Comprehensive research report
-3. `outputs/research-report.html` - Operator-facing HTML companion, only when the run context's `html:` line is a path
 
 #### Structured Result (returned to orchestrator)
 
@@ -345,10 +327,8 @@ status: "success" | "failed"
 headline: "[...]"   # one sentence, at most 220 characters: the answer the research reached; the node summary's headline
 report_path: "outputs/research-report.md"
 synthesis_path: "analysis/synthesis.md"
-companion: "written" | "disabled" | "failed" | "not-requested"
-html_path: "outputs/research-report.html"  # null unless companion is written
 confidence: "high" | "medium" | "low"
-warnings: ["non-blocking observations, including any companion miss"]
+warnings: ["non-blocking observations"]
 ```
 
 **Report Back Summary**:

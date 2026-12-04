@@ -4,6 +4,52 @@ Notable changes per release, newest first. Anything you have to *do* on upgrade 
 under **Upgrading**; read that section before you install a new version over a project with work
 in flight.
 
+## 3.1.0
+
+Maister 3.1 adds to 3.0 and removes nothing: your commands, `.maister/` directory, configuration
+and own workflows work unchanged, and nothing in a project needs converting.
+
+### What's new
+
+- **Pages Maister draws itself.** Each main document's HTML page is drawn from its Markdown after
+  every change, so it always matches, and the dashboard opens on one band saying where the run
+  stands. See [Workflows](https://github.com/SkillPanel/maister/blob/master/docs/workflows.md).
+- **The mockup shell.** Every mockup version is published into one viewer, with the screens grouped
+  by decision, desktop and phone frames, Compare and a picture of each screen. See
+  [Mockups](https://github.com/SkillPanel/maister/blob/master/docs/mockups.md).
+- **Mockups closer to your product.** A mockup of an existing screen starts from that screen as it
+  is, a screen can have a phone version, and a turn can read a folder of your source material.
+- **Fewer and plainer questions.** A point the code, the docs or an earlier answer already settles
+  is no longer asked but listed at the next checkpoint, and questions carry no file paths.
+- **Fix the findings first.** Development's verification checkpoint can send the run back to make
+  the fixes you name and verify the whole change again.
+- **Models handed in when a session starts.** A script or CI job that starts the session can set
+  `MAISTER_SUBAGENTS` to choose the subagents' models for every project. See
+  [Configuration](https://github.com/SkillPanel/maister/blob/master/docs/configuration.md#models-handed-in-when-a-session-starts).
+- **Agents stop what they start.** A server, watcher or browser an agent starts is stopped before
+  it returns; one it could not stop is listed in the run's report.
+- **Standards you can trace.** Each task group's report lists the standards it applied, and
+  `/maister:init` copies the starter standards writable, so you can edit them. See
+  [Standards](https://github.com/SkillPanel/maister/blob/master/docs/standards.md).
+- **Smoother on GitHub Copilot CLI.** A run's first question no longer fails, and the docs show how
+  to approve the engine's commands so a run does not stop at every step. See
+  [Maister on GitHub Copilot CLI](https://github.com/SkillPanel/maister/blob/master/docs/copilot.md#approving-the-engines-commands).
+- **For workflow authors.** A definition can name each checkpoint's kind, and a workflow may open on
+  a checkpoint. See
+  [Extending Maister](https://github.com/SkillPanel/maister/blob/master/docs/extending.md).
+
+### Upgrading
+
+From your shell:
+
+```bash
+claude plugin marketplace update maister-plugins
+claude plugin update maister@maister-plugins
+```
+
+Then run `/reload-plugins` or start a new session. On Copilot CLI, run
+`copilot plugin update maister@maister-plugins`.
+
 ## 3.0.0
 
 Maister 3.0 runs every workflow on a workflow engine. Each of the six built-in workflows
