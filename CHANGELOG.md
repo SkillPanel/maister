@@ -48,8 +48,7 @@ claude plugin update maister@maister-plugins
 ```
 
 Then run `/reload-plugins` or start a new session. On Copilot CLI, run
-`copilot plugin update maister@maister-plugins`. Finish a run you have open before you update, or
-start it again afterwards.
+`copilot plugin update maister@maister-plugins`.
 
 ## 3.0.0
 
