@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, freeze, freezePatch, maskRoot, reach, readState, scratch, scratchPlugin, sharedPlugin, run, sibling, variantRoot, verb, walkTo, write } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, codexEngine, codexRoot, freeze, freezePatch, maskRoot, reach, readState, scratch, scratchPlugin, sharedPlugin, run, sibling, variantRoot, verb, walkTo, write } from '../helpers.mjs';
 import { conventionsShown, forgetConventionsShown, markConventionsShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 
 // The brief a step reads before it runs: the facts the engine derives for it —
@@ -1608,4 +1608,160 @@ test('node-brief (codex run, source tree): a question reader with no definition 
   assert.equal(result.code, 0, result.stderr);
   assert.ok(!result.stdout.split('\n').includes(STOP('question-reader')));
   assert.doesNotMatch(result.stderr, /node-brief-agent-undefined/);
+});
+
+// ---------------------------------------------------------------------------
+// a Codex run briefed on the built Codex tree: each agent through spawn_agent, by its definition
+// ---------------------------------------------------------------------------
+
+/** The definition path a line names, masked, checked to be a file on disk. */
+function definitionOf(line, root = ROOT) {
+  const at = line.match(/definition (\S+\.md),/);
+  assert.ok(at, line);
+  assert.ok(fs.statSync(at[1]).isFile(), `${at[1]} is a file on disk`);
+  return maskRoot(line, root);
+}
+
+/** The Codex definition's run, frozen and briefed on the built Codex tree with no --host: the tree's stamp records Codex. */
+const codexTreeRun = (t, env = {}) => codexRun(t, { host: null, engine: codexEngine(), env });
+
+/** The Codex row as the Codex tree's conventions table gives it. */
+const codexTreeRow = () => {
+  const agentRow = conventions(path.join(codexRoot(), 'skills/workflow-engine/references/node-conventions.md'))['`agent:` step'];
+  return `convention (${CODEX_ROW}): ${CODEX_OPENING} ${agentRow.slice(agentRow.indexOf('The prompt carries'))}`;
+};
+
+test('node-brief (codex tree): the freeze with no --host records Codex, and the runs line of an agent step names spawn_agent with no agent type, and the definition, a built-in type or none', t => {
+  const { sample, shell, brief } = codexTreeRun(t);
+  assert.equal(readState(sample).orchestrator.options.delegation.source, 'codex default');
+  for (const [node, agent, line] of [
+    ['found', 'spec-auditor', model => `runs: agent:spec-auditor — spawn_agent with no agent type, definition ${path.join('<root>', 'agents', 'spec-auditor.md')}, ${model}`],
+    ['builtin', 'general-purpose', model => `runs: agent:general-purpose — spawn_agent with no agent type and no definition: the prompt alone, ${model}`],
+    ['missing', 'ghost-agent', model => `runs: agent:ghost-agent — spawn_agent with no agent type, definition not found, ${model}`],
+  ]) {
+    const result = brief(node);
+    assert.equal(result.code, 0, result.stderr);
+    const runs = fromHeader(result.stdout)[1];
+    assert.equal(node === 'found' ? definitionOf(runs, codexRoot()) : runs, line(modelFor(sample, node, agent, shell, 'codex')), node);
+  }
+  // The lookup's model for codex is the one the brief prints: the deep rung's codex cell for the auditor.
+  assert.match(modelFor(sample, 'found', 'spec-auditor', shell, 'codex'), /^model gpt-6\.2-astra, /);
+});
+
+test('node-brief (codex tree): a direct step with delegates dispatches each through spawn_agent, beside its definition, model and effort', t => {
+  const { sample, shell, brief } = codexTreeRun(t);
+  const result = brief('delegating');
+  assert.equal(result.code, 0, result.stderr);
+  const lines = fromHeader(result.stdout);
+  assert.equal(lines[1], 'runs: direct:delegating — inline, its delegates dispatched through spawn_agent');
+  const at = lines.findIndex(line => line.startsWith('delegates: '));
+  assert.equal(lines[at], 'delegates: dispatch each agent below through spawn_agent, pointed at the definition beside it, on the model and effort beside it, '
+    + 'whatever the size of the project or the task — never do its work in this session. '
+    + 'The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=delegating pasted unedited');
+  const model = agent => modelFor(sample, 'delegating', agent, shell, 'codex');
+  assert.deepEqual([definitionOf(lines[at + 1], codexRoot()), ...lines.slice(at + 2, at + 5)], [
+    `- spec-auditor: definition ${path.join('<root>', 'agents', 'spec-auditor.md')}, ${model('spec-auditor')}`,
+    `- Explore: no definition: the prompt alone, ${model('Explore')}`,
+    `- ghost-agent: definition not found, ${model('ghost-agent')}`,
+    STOP('ghost-agent'),
+  ]);
+});
+
+test('node-brief (codex tree): an agent with no definition file stops the step under its line and warns once on stderr, exit 0', t => {
+  const { brief } = codexTreeRun(t);
+  for (const [node, under] of [['missing', 'runs: agent:ghost-agent — '], ['delegating', '- ghost-agent: ']]) {
+    const result = brief(node);
+    assert.equal(result.code, 0, result.stderr);
+    const lines = fromHeader(result.stdout);
+    const at = lines.findIndex(line => line.startsWith(under));
+    assert.ok(at > 0, result.stdout);
+    assert.equal(lines[at + 1], STOP('ghost-agent'), `${node}: directly under its line`);
+    assert.equal(lines.filter(line => line.startsWith('stop: ')).length, 1, node);
+    const warnings = result.stderr.split('\n').filter(line => line.includes('node-brief-agent-undefined'));
+    assert.deepEqual(warnings, [`warning: node-brief-agent-undefined: ghost-agent ${UNDEFINED}; on Codex an agent is dispatched by its definition`], node);
+  }
+  // An agent with a definition, or a built-in type, stops nothing and warns nothing.
+  for (const node of ['found', 'builtin']) {
+    const result = brief(node);
+    assert.doesNotMatch(result.stdout, /^stop: /m, node);
+    assert.doesNotMatch(result.stderr, /node-brief-agent-undefined/, node);
+  }
+});
+
+test('node-brief (codex tree): the Codex convention row stands in for the agent row and joins a direct step with delegates', t => {
+  const { brief } = codexTreeRun(t);
+  const row = codexTreeRow();
+  for (const node of ['found', 'builtin', 'missing']) {
+    const lines = brief(node).stdout.split('\n');
+    assert.ok(lines.includes(row), `${node}: the Codex row`);
+    assert.ok(!lines.some(line => line.startsWith('convention (`agent:` step):')), `${node}: in place of the agent row`);
+  }
+  assert.ok(brief('delegating').stdout.split('\n').includes(row), 'beside the direct step row');
+});
+
+test('node-brief (codex tree): the Codex convention row prints whole on every brief of a session, which keeps no conventions marker', t => {
+  const { sample, brief } = codexTreeRun(t, { CODEX_SESSION_ID: CODEX_SESSION });
+  const row = codexTreeRow();
+  const sessions = path.join(sample.root, '.maister', 'display', 'sessions');
+  for (const node of ['found', 'missing']) {
+    const result = brief(node);
+    assert.equal(result.code, 0, result.stderr);
+    const lines = result.stdout.split('\n');
+    assert.ok(lines.includes(row), `${node}: printed whole`);
+    assert.ok(!lines.some(line => line.startsWith('conventions in force (')), `${node}: no row counted as shown`);
+  }
+  assert.equal(fs.existsSync(path.join(sessions, `${CODEX_SESSION}.conventions`)), false, 'no marker on Codex');
+});
+
+test('node-brief (codex tree): the explainer writer line names the writer through spawn_agent and its definition', t => {
+  const dev = scratch(t);
+  const shell = { HOME: dev.root, USERPROFILE: dev.root };
+  const frozen = run(codexEngine(), ['write-state', `--state=${dev.state}`], freezePatch({ definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } }).patch, shell);
+  assert.equal(frozen.code, 0, frozen.stderr);
+  const result = run(codexEngine(), ['node-brief', `--state=${dev.state}`, '--node=finalization'], undefined, shell);
+  assert.equal(result.code, 0, result.stderr);
+  const lines = result.stdout.split('\n');
+  const at = lines.findIndex(line => line.startsWith('explainer writer: '));
+  assert.equal(definitionOf(lines[at], codexRoot()), `explainer writer: explainer-writer through spawn_agent, definition ${path.join('<root>', 'agents', 'explainer-writer.md')}, `
+    + `${modelFor(dev, 'finalization', 'explainer-writer', shell, 'codex')} — the call that writes the page, as the \`writes an explainer\` row says; its prompt carries the step's run-context and this check script as check_script`);
+  assert.ok(lines[at + 1].startsWith('- check_script: '), 'the rest of the lines unchanged');
+});
+
+/** The Codex build copied with the reader's policy, for the question reader's lines. */
+const codexReaderEngine = t => scratchPlugin(t, { policy: READER_POLICY, from: codexRoot() });
+
+test('node-brief (codex tree): the families, reader and technical lines name the question reader through spawn_agent and its definition', t => {
+  const engine = codexReaderEngine(t);
+  const plugin = path.resolve(path.dirname(engine), '..', '..', '..');
+  const { sample, shell, brief } = readerRun(t, engine);
+  const result = brief('scoping');
+  assert.equal(result.code, 0, result.stderr);
+  const lines = result.stdout.split('\n');
+  const reader = `question-reader through spawn_agent, definition ${path.join('<plugin>', 'agents', 'question-reader.md')}, ${modelFor(sample, 'scoping', 'question-reader', shell, 'codex')}`;
+  const line = start => {
+    const found = lines.find(each => each.startsWith(start));
+    assert.ok(found, `${start} in ${result.stdout}`);
+    return definitionOf(found, plugin).replaceAll('<root>', '<plugin>');
+  };
+  assert.ok(line('families (scope-choice): ').includes(` — a family marked as needing the reader's agreement is taken only with the verdict of ${reader}; never for a question worded as a choice (`));
+  assert.ok(line('reader (review-wanted): ').startsWith(`reader (review-wanted): a clarification is settled as a fact only with the verdict of ${reader} — dispatch it for each question`));
+  assert.ok(line('technical: ').startsWith(`technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${reader} — dispatch it for each marked question`));
+  assert.doesNotMatch(result.stdout, /maister:question-reader|^stop: /m);
+});
+
+test('node-brief (codex tree): a question reader with no definition file prints the not-found form, the stop line under each line, and one warning', t => {
+  const engine = codexReaderEngine(t);
+  fs.rmSync(path.resolve(path.dirname(engine), '..', '..', '..', 'agents', 'question-reader.md'));
+  const { sample, shell, brief } = readerRun(t, engine);
+  const result = brief('scoping');
+  assert.equal(result.code, 0, result.stderr);
+  const lines = result.stdout.split('\n');
+  const reader = `question-reader through spawn_agent, definition not found, ${modelFor(sample, 'scoping', 'question-reader', shell, 'codex')}`;
+  for (const start of ['families (scope-choice): ', 'reader (review-wanted): ', 'technical: ']) {
+    const at = lines.findIndex(each => each.startsWith(start));
+    assert.ok(at >= 0 && lines[at].includes(`the verdict of ${reader}`), `${start}: ${lines[at]}`);
+    assert.equal(lines[at + 1], STOP('question-reader'), `${start}: the stop line directly under it`);
+  }
+  assert.deepEqual(result.stderr.split('\n').filter(each => each.includes('node-brief-agent-undefined')),
+    [`warning: node-brief-agent-undefined: question-reader ${UNDEFINED}; on Codex an agent is dispatched by its definition`]);
 });

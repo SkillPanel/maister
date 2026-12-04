@@ -130,10 +130,11 @@ test('a baseline the build versions against keeps its version when nothing chang
   assert.equal(JSON.parse(read(out, 'interface.json')).interface_version, '7.3');
 });
 
-/** A scratch root holding copies of the build, the interface generator and the plugin. */
+/** A scratch root holding copies of the build, the helpers it sources, the interface generator and the plugin. */
 function scratchRoot(t) {
   const root = tempDir(t, 'maister-build-root-');
   fs.cpSync(path.join(ROOT, 'platforms/copilot-cli'), path.join(root, 'platforms/copilot-cli'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'platforms/lib.sh'), path.join(root, 'platforms/lib.sh'));
   fs.cpSync(path.join(ROOT, 'tools/interface.mjs'), path.join(root, 'tools/interface.mjs'));
   fs.cpSync(path.join(ROOT, 'plugins/maister'), path.join(root, 'plugins/maister'), { recursive: true });
   return root;
@@ -246,6 +247,7 @@ test('the directory rule never has a run folder made before its freeze: the free
 // skill file and every agent, after the substitutions of the steps before it.
 const CLAUDE_ONLY = 'Claude Code sentinel: send both calls in the same message.';
 const COPILOT_ONLY = 'Copilot sentinel: ask with AskUserQuestion after the first call returns.';
+const CODEX_ONLY = 'Codex sentinel: ask with request_user_input after the first call returns.';
 const HOST_PASSAGES = [
   '',
   '<!-- claude-code -->',
@@ -253,6 +255,9 @@ const HOST_PASSAGES = [
   '<!-- /claude-code -->',
   '<!-- copilot',
   COPILOT_ONLY,
+  '-->',
+  '<!-- codex',
+  CODEX_ONLY,
   '-->',
   '<!-- rich-picker -->',
   'Rich picker sentinel.',
@@ -263,8 +268,8 @@ const HOST_PASSAGES = [
   '',
 ].join('\n');
 const MARKED_FILES = ['skills/quick-dev/SKILL.md', 'skills/workflow-engine/references/gates.md', 'agents/implementation-runner.md'];
-/** A host marker line, either host, opener or closer. */
-const HOST_MARKER = /^[ \t]*<!--[ \t]*\/?(?:claude-code|copilot)(?:[ \t]|-->|$)/m;
+/** A host marker line, any host, opener or closer. */
+const HOST_MARKER = /^[ \t]*<!--[ \t]*\/?(?:claude-code|copilot|codex)(?:[ \t]|-->|$)/m;
 
 let markedBuild = null;
 /** One build of a scratch root whose MARKED_FILES end in HOST_PASSAGES, shared by the tests below. */
@@ -274,6 +279,7 @@ function hostMarkedBuild() {
   process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   const root = path.join(dir, 'root');
   fs.cpSync(path.join(ROOT, 'platforms/copilot-cli'), path.join(root, 'platforms/copilot-cli'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'platforms/lib.sh'), path.join(root, 'platforms/lib.sh'));
   fs.cpSync(path.join(ROOT, 'tools/interface.mjs'), path.join(root, 'tools/interface.mjs'));
   fs.cpSync(path.join(ROOT, 'plugins/maister'), path.join(root, 'plugins/maister'), { recursive: true });
   for (const file of MARKED_FILES) fs.appendFileSync(path.join(root, 'plugins/maister', file), HOST_PASSAGES);
@@ -314,4 +320,18 @@ test('no host marker line is left in the build\'s skills and agents', () => {
       }
     }
   }
+});
+
+test('the Copilot build holds no codex passage: neither its marker nor its text, in the passages planted or the source\'s own', () => {
+  const { source, out } = hostMarkedBuild();
+  for (const file of MARKED_FILES) {
+    assert.ok(read(source, file).includes(`<!-- codex\n${CODEX_ONLY}\n-->`), file);
+    assert.ok(!read(out, file).includes(CODEX_ONLY), file);
+  }
+  for (const variant of [out, variantRoot()]) {
+    for (const file of markdown(variant)) {
+      assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /<!--[ \t]*codex(?:[ \t]|$)/m, path.relative(variant, file));
+    }
+  }
+  assert.ok(!read(variantRoot(), 'skills/workflow-engine/references/gates.md').includes('request_user_input'));
 });

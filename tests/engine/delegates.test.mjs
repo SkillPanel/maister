@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, freeze, freezePatch, readState, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, ROOT, codexEngine, codexRoot, freeze, freezePatch, readState, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
 
 // A `direct:` step's declared delegates: `brief.<node>.delegates` names the
 // agents a step run inline always dispatches. The brief names them on its
@@ -313,4 +313,23 @@ test('the refusal of a missing delegate names the Task tool on the source tree, 
   assert.equal(refusals.copilot, refusals.claude);
   assert.equal(refusals.codex, refusals.claude);
   assert.doesNotMatch(refusals.codex, /spawn_agent/);
+});
+
+test('the refusal of a missing delegate names spawn_agent on the Codex build, the rest of it the source tree\'s words', t => {
+  const engine = codexEngine();
+  const refusals = {};
+  for (const [tree, script] of [['source', ENGINE], ['codex', engine]]) {
+    const run = perHostRun(t, ['spec-auditor'], 'codex');
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = runScript(script, ['write-state', `--state=${run.state}`], { nodes: { step: { status: 'completed' } }, node_summaries: { step: { headline: 'The plan is written.', summary: 'One plan.', delegated: [] } } });
+    assert.equal(refused.code, 1, refused.stdout);
+    assert.match(refused.stderr, /state-delegates-unrecorded/);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before, `${tree}: nothing written`);
+    refusals[tree] = refused.stderr;
+  }
+  assert.match(refusals.codex, /Dispatch each missing agent through spawn_agent as the brief's delegates: line says/);
+  assert.doesNotMatch(refusals.codex, /Task tool/);
+  // The rules line names each tree's own reference.
+  const masked = (text, root) => text.split(root).join('<root>');
+  assert.equal(masked(refusals.codex, codexRoot()), masked(refusals.source, path.join(ROOT, 'plugins/maister')).replace('through the Task tool', 'through spawn_agent'));
 });

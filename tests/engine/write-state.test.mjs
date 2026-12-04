@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, freeze, freezePatch, legacyMirror, reach, readDashboard, readState, scratch, sibling, verb, write } from '../helpers.mjs';
+import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, codexEngine, freeze, freezePatch, legacyMirror, reach, readDashboard, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
 import { quotedText } from '../../plugins/maister/lib/canonical.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
 
@@ -1869,6 +1869,18 @@ test('host at the freeze: the edition check follows the tree\'s stamp, not --hos
     assert.match(collision.stderr, /^edition-collision: /, `--host=${typed}`);
     assert.equal(fs.existsSync(refused.state), false, `--host=${typed}`);
   }
+});
+
+test('host at the freeze (codex build): with no --host the run records Codex, and the edition check, which reads Claude Code\'s settings, is not run', t => {
+  const own = `maister@${JSON.parse(fs.readFileSync(path.join(ENGINE_DIR, '../../../../.claude-plugin/marketplace.json'), 'utf8')).name}`;
+  const config = path.join(scratch(t).root, 'claude-config');
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(path.join(config, 'settings.json'), JSON.stringify({ enabledPlugins: { [own]: true, 'maister@other-edition': true } }));
+  const codex = scratch(t);
+  const landed = runScript(codexEngine(), ['write-state', `--state=${codex.state}`], freezePatch().patch, { CLAUDE_CONFIG_DIR: config, CODEX_SESSION_ID: 'codex-session-1' });
+  assert.equal(landed.code, 0, landed.stderr);
+  assert.doesNotMatch(landed.stderr, /edition-collision/);
+  assert.deepEqual(delegationOf(codex), CODEX_RECORD);
 });
 
 test('the write-state usage line and the script\'s header name the three hosts', () => {

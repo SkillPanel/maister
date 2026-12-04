@@ -178,6 +178,13 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   a gate under drift or a question that could not be built keeps an `ask it:` line, whose call
   is run as printed.
 -->
+<!-- codex
+  A due gate asked in session needs no call of its own: the brief the closing write's `--next`
+  or `node-brief` prints already ends with its question, the `--ask` call, below `question:`,
+  `ask again:` and `details:` lines (*Terminal mode*). Only a gate not yet due, a driven gate,
+  a gate under drift or a question that could not be built keeps an `ask it:` line, whose call
+  is run as printed.
+-->
 - **`gate-brief-no-summary` or `gate-brief-value-missing`**: send the patch the message names
   through `write-state`, then run the verb again. The value-missing patch carries the node's
   whole `values` map, because a node's values are replaced whole on patch. A missing gate value
@@ -482,6 +489,18 @@ questions.
    `ask it:` line instead of the question. More details is the `details:` call: write its output
    out as your message, as given, then run `ask again:` and ask what it prints, in the same
    turn. A typed "details" is the same request.
+-->
+<!-- codex
+   **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
+   call, below its `question:`, `ask again:` and `details:` lines: pass it to
+   `request_user_input` whole, as printed, never rebuilt. After a brief that printed a
+   question, make no other call that prints one — another brief, `gate-brief --ask` or
+   `--json` — before asking it: such a call overwrites `.ask.json` and retires the answer
+   note. Run the question call by hand only after the details print, after a revise's note
+   (`--ask --note`), and when the brief printed an `ask it:` line instead of the question.
+   More details is the `details:` call: write its output out as your message, as given, then
+   run `ask again:` and ask what it prints, in the same turn. A typed "details" is the same
+   request.
 -->
    When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.

@@ -111,6 +111,44 @@ export function variantRoot() {
   return variant;
 }
 
+/** The Codex build `codexRoot` returns, once made or found. */
+let codexVariant = null;
+
+/**
+ * The root of a Codex build of the plugin, the twin of `variantRoot`: for a
+ * test that checks what the Codex build ships, or reaches Codex behaviour
+ * through the engine it carries, whose stamp is Codex's.
+ * `MAISTER_TEST_CODEX_VARIANT` names one made already (`make test` builds
+ * once for every test file); without it, the build runs once per test process
+ * into a fresh folder under the OS temp directory, removed on exit. The path
+ * comes back resolved, as `variantRoot`'s does.
+ */
+export function codexRoot() {
+  if (codexVariant !== null) return codexVariant;
+  const given = process.env.MAISTER_TEST_CODEX_VARIANT;
+  if (given) {
+    if (!fs.existsSync(path.join(given, '.codex-plugin/plugin.json'))) {
+      throw new Error(`MAISTER_TEST_CODEX_VARIANT=${given} holds no .codex-plugin/plugin.json; it names no Codex build`);
+    }
+    codexVariant = fs.realpathSync(given);
+    return codexVariant;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-codex-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const slash = file => file.split(path.sep).join('/');
+  const out = path.join(dir, 'codex');
+  const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/codex/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`the Codex build exited ${result.status}: ${result.stderr}`);
+  codexVariant = fs.realpathSync(out);
+  return codexVariant;
+}
+
+/** The engine script of the Codex build, `codexRoot`'s `workflow.mjs`. */
+export function codexEngine() {
+  return path.join(codexRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+}
+
 /**
  * Run one engine verb. `stdin` is sent as JSON unless it is already a string;
  * `env` is laid over the isolated environment, for a test that supplies its own
@@ -258,11 +296,12 @@ export function snapshot(dir) {
  * engine reads from its own folder — the autonomy policy at
  * `skills/workflow-engine/policy/autonomy-policy.json`, which the loader
  * resolves from the module's location. `policy`, when given, is written there:
- * an object as JSON, a string as it is (a malformed file is a string). Returns
+ * an object as JSON, a string as it is (a malformed file is a string). `from`
+ * names a build's root to copy in place of the source (`codexRoot()`). Returns
  * the copy's `workflow.mjs`, for `run`; removed when the test ends.
  */
-export function scratchPlugin(t, { policy } = {}) {
-  const { root, engine } = copyPlugin(policy);
+export function scratchPlugin(t, { policy, from } = {}) {
+  const { root, engine } = copyPlugin(policy, from);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return engine;
 }
@@ -350,12 +389,16 @@ export function sharedPlugin({ policy } = {}) {
   return handle;
 }
 
-/** Copy the plugin tree under a fresh temp root, `policy` written as `scratchPlugin` describes. */
-function copyPlugin(policy) {
+/**
+ * Copy the plugin tree under a fresh temp root, `policy` written as
+ * `scratchPlugin` describes. `from` is the tree copied, the source unless a
+ * build's root is given (`codexRoot()`).
+ */
+function copyPlugin(policy, from = path.join(ROOT, 'plugins/maister')) {
   // Real-pathed, so a path built from it matches what the copied engine resolves from its own location.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister-plugin-')));
   const plugin = path.join(root, 'maister');
-  fs.cpSync(path.join(ROOT, 'plugins/maister'), plugin, { recursive: true });
+  fs.cpSync(from, plugin, { recursive: true });
   const engineDir = path.join(plugin, 'skills/workflow-engine');
   if (policy !== undefined) {
     const file = path.join(engineDir, 'policy/autonomy-policy.json');

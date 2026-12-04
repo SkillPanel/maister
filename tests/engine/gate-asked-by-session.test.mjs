@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, freeze, readDashboard, readState, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
 import { pendingMarker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { hostSession } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
@@ -200,4 +200,22 @@ test('cockpit (copilot build): the marker and the pointer name COPILOT_AGENT_SES
   assert.equal(readState(run).orchestrator.gate_pending.asked_by_session, COPILOT_OWN);
   const sessions = path.join(run.root, '.maister/display/sessions');
   assert.deepEqual(fs.readdirSync(sessions).filter(name => name.endsWith('.json')), [`${COPILOT_OWN}.json`]);
+});
+
+test('cockpit (codex build): the marker names CODEX_SESSION_ID, or the handed-in session, and the pointer Codex\'s own id, never an inherited Claude Code id', t => {
+  const HANDED = 'handed-session-1';
+  const CODEX_OWN = 'codex-session-1';
+  for (const [label, env, asked] of [
+    ['nothing handed in', { CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION }, CODEX_OWN],
+    ['handed in', { CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION, MAISTER_SESSION_ID: HANDED }, HANDED],
+  ]) {
+    const run = driven(t, { kind: 'cockpit', cwd: '/work' });
+    const marker = pendingMarker({ node: 'approval', since: SINCE, doc: readState(run), session: hostSession(env, 'codex') });
+    assert.equal(marker.asked_by_session, asked, label);
+    const result = runScript(codexEngine(), ['write-state', `--state=${run.state}`], { orchestrator: { gate_pending: marker }, nodes: { approval: { status: 'suspended' } } }, env);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(readState(run).orchestrator.gate_pending.asked_by_session, asked, label);
+    const sessions = path.join(run.root, '.maister/display/sessions');
+    assert.deepEqual(fs.readdirSync(sessions).filter(name => name.endsWith('.json')), [`${CODEX_OWN}.json`], label);
+  }
 });

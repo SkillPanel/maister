@@ -939,8 +939,9 @@ export function guideRows(text) {
 
 /**
  * Rows of `guideRows` as a step reads them, which is as Claude Code reads the
- * source: every `<!-- plain-picker` … `-->` and `<!-- copilot` … `-->` comment
- * dropped whole — it ends at the first line holding `-->`, or with the rows —
+ * source: every `<!-- plain-picker` … `-->`, `<!-- copilot` … `-->` and
+ * `<!-- codex` … `-->` comment dropped whole — it ends at the first line
+ * holding `-->`, or with the rows —
  * and the rich-picker and claude-code marker lines dropped with the text
  * between them kept. No marker counts inside a fence. `node-brief` and
  * `reference` print through this and the lint checks a section through it, so
@@ -954,7 +955,7 @@ export function readerRows(rows) {
       if (row.text.includes('-->')) plain = false;
       continue;
     }
-    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*copilot(?![\w-])/.test(row.text))) {
+    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex)(?![\w-])/.test(row.text))) {
       plain = !row.text.includes('-->');
       continue;
     }

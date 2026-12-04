@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { freezePatch, readState, scratch, verb } from '../helpers.mjs';
+import { codexEngine, freezePatch, readState, run, scratch, verb } from '../helpers.mjs';
 import { hostSession } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 
 // A Codex session runs the plugin tree built for Codex, whose stamp names the
@@ -66,5 +66,19 @@ for (const [label, driver, codex, claude] of [
     const result = verb(['write-state', `--state=${run.state}`], patch, CODEX_SHELL);
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(readState(run).orchestrator.options?.delegation, claude);
+  });
+}
+
+for (const [label, driver, expected] of [
+  ['in the terminal', null, { mode: 'nested', depth: 2, source: 'codex default' }],
+  ['under a cockpit driver', { kind: 'cockpit', cwd: '/work', session: 's-1' },
+    { mode: 'nested', depth: 2, source: 'cockpit driver: Codex nesting checked at 0.173 (codex default)' }],
+]) {
+  test(`the Codex build: a freeze with no --host records Codex's delegation ${label}, not Claude Code's`, t => {
+    const run2 = scratch(t);
+    const { patch } = freezePatch(driver ? { orchestrator: { driver } } : {});
+    const result = run(codexEngine(), ['write-state', `--state=${run2.state}`], patch, CODEX_SHELL);
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(readState(run2).orchestrator.options?.delegation, expected);
   });
 }

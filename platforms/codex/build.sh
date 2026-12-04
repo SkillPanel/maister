@@ -1,0 +1,323 @@
+#!/bin/bash
+# Builds the Codex copy of the plugin from plugins/maister.
+#   usage: build.sh [--out DIR] [--baseline FILE] [--require-baseline]
+#   --out DIR           where the build goes (default dist/codex); replaced whole
+#   --baseline FILE     the interface file this build replaces, to version against
+#   --require-baseline  refuse to build when there is no baseline at all
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+CORE="$ROOT/plugins/maister"
+# shellcheck source=../lib.sh
+. "$ROOT/platforms/lib.sh"
+
+usage() {
+  echo "usage: build.sh [--out DIR] [--baseline FILE] [--require-baseline]" >&2
+  exit 2
+}
+
+OUT_ARG="$ROOT/dist/codex"
+BASELINE=""
+REQUIRE_BASELINE=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out=?*) OUT_ARG="${1#--out=}" ;;
+    --out) [ -n "${2:-}" ] || usage; OUT_ARG="$2"; shift ;;
+    --baseline=?*) BASELINE="${1#--baseline=}" ;;
+    --baseline) [ -n "${2:-}" ] || usage; BASELINE="$2"; shift ;;
+    --require-baseline) REQUIRE_BASELINE=1 ;;
+    *) usage ;;
+  esac
+  shift
+done
+
+resolve_output
+
+# A Codex build is the folder holding .codex-plugin/plugin.json; the guards
+# replace no other non-empty folder.
+guard_output .codex-plugin/plugin.json
+
+take_baseline
+
+rm -rf "$OUT"
+cp -r "$CORE" "$OUT"
+strip_crlf "$OUT"
+
+# What Codex cannot run is dropped:
+#   - display.mjs is a Claude Code hooks module (Codex loads no modules), so it
+#     goes with its state contract, the API declarations and the tsconfig.json
+#     Claude Code lays beside a plugin it loads from a folder;
+#   - post-compact-reminder.mjs: Codex starts no session after a compaction,
+#     and its PostCompact hook cannot add context;
+#   - edition-check.mjs: it reads Claude Code's settings;
+#   - hooks/hooks.json: Codex runs no exec-form entry (it drops `args`), so the
+#     source's registrations would load and never run. The manifest names a
+#     hooks file only when the build ships one.
+rm -rf "$OUT/types" "$OUT/.claude-plugin/types" "$OUT/tsconfig.json" \
+  "$OUT/hooks/display.mjs" "$OUT/hooks/post-compact-reminder.mjs" "$OUT/hooks/edition-check.mjs" \
+  "$OUT/hooks/hooks.json"
+
+# 1. The manifest. Codex reads .codex-plugin/plugin.json, written here from the
+#    source manifest as JSON: the name (which must stay `maister`, the prefix a
+#    person types after `$`), the version (Codex refuses one outside ASCII
+#    letters, digits, `.`, `+`, `_` and `-`), the description naming Codex, the
+#    skills folder, the hooks file when there is one, and the display name.
+#    .claude-plugin/ goes: the engine reads the plugin's name from either
+#    manifest, and a tree holding both lets Codex migrate commands of its own.
+node - "$CORE/.claude-plugin/plugin.json" "$OUT" <<'JS'
+const fs = require('fs');
+const path = require('path');
+const [source, out] = process.argv.slice(2);
+const fail = message => { process.stderr.write(`build: ${message}\n`); process.exit(1); };
+let manifest;
+try { manifest = JSON.parse(fs.readFileSync(source, 'utf8')); } catch (error) { fail(`${source} is not a JSON manifest: ${error.message}`); }
+if (manifest.name !== 'maister') fail(`the source manifest is named '${manifest.name}', not 'maister'; Codex would list its skills under another prefix`);
+if (typeof manifest.version !== 'string' || !/^[A-Za-z0-9.+_-]+$/.test(manifest.version)) {
+  fail(`the source manifest's version '${manifest.version}' holds a character Codex refuses; only ASCII letters, digits, '.', '+', '_' and '-' are allowed`);
+}
+if (typeof manifest.description !== 'string' || !manifest.description.includes('for Claude Code')) {
+  fail(`the source manifest's description does not say 'for Claude Code'; the build cannot name Codex in its place`);
+}
+const codex = {
+  name: manifest.name,
+  version: manifest.version,
+  description: manifest.description.replace('for Claude Code', 'for Codex'),
+  ...Object.fromEntries(['author', 'license', 'repository', 'homepage', 'keywords'].filter(key => key in manifest).map(key => [key, manifest[key]])),
+  skills: './skills/',
+  ...(fs.existsSync(path.join(out, 'hooks/hooks.json')) ? { hooks: './hooks/hooks.json' } : {}),
+  interface: { displayName: 'Maister' },
+};
+fs.mkdirSync(path.join(out, '.codex-plugin'), { recursive: true });
+fs.writeFileSync(path.join(out, '.codex-plugin/plugin.json'), `${JSON.stringify(codex, null, 2)}\n`);
+JS
+rm -rf "$OUT/.claude-plugin"
+
+# 2. Strip the plugin prefix from skill and command names: Codex lists a
+#    plugin's skills as `<plugin>:<name>` itself, so `name: maister:foo` would
+#    be listed as maister:maister:foo.
+find "$OUT/skills" "$OUT/commands" -name "*.md" | while read f; do
+  sedi 's/^name: maister:/name: /' "$f"
+done
+
+# 3. Commands become skills. A Codex plugin ships no slash commands, and a
+#    commands/ folder left in the tree is migrated by Codex into duplicate
+#    skills of its own, so each command moves to skills/<name>/SKILL.md (its
+#    frontmatter is already a skill's: a name and a description) and the folder
+#    goes. Wording that only fits a command reads as a skill's; any `<command-name>`
+#    left stops the build.
+for f in "$OUT"/commands/*.md; do
+  name="$(basename "$f" .md)"
+  if [ -e "$OUT/skills/$name" ]; then
+    echo "build: the command $name has the name of a skill; turning it into one would replace that skill" >&2
+    exit 1
+  fi
+  mkdir "$OUT/skills/$name"
+  mv "$f" "$OUT/skills/$name/SKILL.md"
+  sedi \
+    -e 's/ The `<command-name>` tag refers to THIS command, not the target\.//' \
+    -e 's/ALWAYS execute when invoked via slash command\./ALWAYS execute when invoked by name./' \
+    -e 's/This command/This skill/g' \
+    -e 's/this command/this skill/g' \
+    "$OUT/skills/$name/SKILL.md"
+done
+rmdir "$OUT/commands"
+
+# 4. A person types a plugin skill as `$maister:<name>`, in the terminal and
+#    in `codex exec`, so every `/maister:<name>` becomes that. Every other
+#    `maister:<name>` stays as written: Codex lists the plugin's skills under
+#    that prefix, and the agent prose names the definition files.
+find "$OUT" -name "*.md" | while read f; do
+  sedi 's#/maister:#$maister:#g' "$f"
+done
+if grep -rln --include='*.md' '/maister:' "$OUT" >&2; then
+  echo "build: a /maister: command survives the rewrite in the files above; Codex has no plugin slash commands" >&2
+  exit 1
+fi
+
+# 5. The prose rewrites, each from text the source holds; a rewrite whose text
+#    is missing stops the build, so a reworded source is never shipped half
+#    rewritten. A rule may span a line break, so they run on whole files.
+#    - A Skill-tool invocation reads the skill: Codex has no Skill tool, and one
+#      skill loads another by reading its SKILL.md, two levels under the plugin
+#      root the model knows from the skill's own listed path.
+#    - CLAUDE.md is AGENTS.md, the only instructions file Codex reads, and the
+#      docs index is named in a plain read line: Codex leaves an @ import in
+#      AGENTS.md as text. docs-manager's validation accepts that line.
+#    - The 2.x line: no 2.x build exists for Codex to stay on.
+#    - The internal skills (`user-invocable: false`, which Codex does not
+#      honour) say in their description that a person never starts them.
+node - "$OUT" <<'JS'
+const fs = require('fs');
+const path = require('path');
+const out = process.argv[2];
+const markdown = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+  const full = path.join(dir, entry.name);
+  return entry.isDirectory() ? markdown(full) : entry.name.endsWith('.md') ? [full] : [];
+});
+const files = [...markdown(path.join(out, 'skills')), ...markdown(path.join(out, 'agents'))];
+const read = (skill, cap = false) => `${cap ? 'Read' : 'read'} \`<plugin root>/skills/${skill}/SKILL.md\` and follow it (the skill \`maister:${skill}\`)`;
+const RULES = [
+  // the work skill, once a command
+  ['the work skill\'s note', /The `<command-name>` tag refers to THIS command only — you MUST still use the Skill tool to invoke those other skills when instructed below\./g,
+    'Where a step below names another skill, read its `SKILL.md` under `<plugin root>/skills/` and follow it.'],
+  ['the work skill\'s routing step', /Use Skill tool to invoke appropriate orchestrator skill/g, 'Read and follow the appropriate orchestrator skill\'s `SKILL.md`'],
+  ['the work skill\'s routing heading', /\*\*Route using Skill tool:\*\*/g, '**Route by reading the orchestrator skill:**'],
+  ['the work skill\'s routing block', /^Use Skill tool:$/gm, 'Read <plugin root>/skills/[orchestrator-name]/SKILL.md and follow it, with:'],
+  ['the work skill\'s start step', /with the Skill tool — `maister:<type>`/g, 'by reading the skill\'s `SKILL.md` under `<plugin root>/skills/` and following it — `maister:<type>`'],
+  ['the work skill\'s orchestrator line', /routes to the appropriate orchestrator via Skill tool:/g, 'routes to the appropriate orchestrator by reading its skill:'],
+  ['the work skill\'s loading line', /Uses Skill tool for immediate orchestrator loading/g, 'Reads the orchestrator skill\'s `SKILL.md` for immediate loading'],
+  // invocations naming the skill
+  ['an invocation through the Skill tool', /\b([Ii])nvoke (?:the )?`(?:maister:)?([a-z0-9-]+)`(?: skill)?\s+(?:with|via|through)\s+(?:the\s+)?Skill\s+tool(\s+and(?=\s))?/g,
+    (all, i, skill, and) => `${read(skill, i === 'I')}${and ? ', with' : ''}`],
+  ['a run through the Skill tool', /\b([Rr])un(s?) (?:the )?`(?:maister:)?([a-z0-9-]+)`(?: skill)?\s+(?:with|through)\s+the\s+Skill\s+tool/g,
+    (all, r, s, skill) => `${r === 'R' ? 'Read' : 'read'}${s} \`<plugin root>/skills/${skill}/SKILL.md\` and follow${s} it (the skill \`maister:${skill}\`)`],
+  ['an inline call through the Skill tool', /as\s+one\s+inline\s+call\s+of\s+the\s+`maister:([a-z0-9-]+)`\s+skill\s+through\s+the\s+Skill\s+tool/g,
+    (all, skill) => `by reading \`<plugin root>/skills/${skill}/SKILL.md\` and following it once, inline (the skill \`maister:${skill}\`)`],
+  ['a hand-off named with the Skill tool', /\(Skill tool,\s+`maister:([a-z0-9-]+)`\)/g,
+    (all, skill) => `(read \`<plugin root>/skills/${skill}/SKILL.md\` and follow it, the skill \`maister:${skill}\`)`],
+  ['init\'s note on skills', /Use the \*\*Skill tool\*\* only for/g, 'Read and follow a skill\'s `SKILL.md` only for'],
+  ['init\'s note on returning', /; the Skill tool does not\./g, '; a skill you read and follow does not.'],
+  ['the instructions template\'s invocation line', /command is invoked, execute it via the Skill tool immediately/g, 'skill is invoked, read its `SKILL.md` and follow it immediately'],
+  ['the skill step convention', /\| `skill:` step \| Skill tool, given/g, '| `skill:` step | Read the skill\'s `SKILL.md` under `<plugin root>/skills/` and follow it, given'],
+  ['the skill scheme', /A skill, through the host's Skill tool/g, 'A skill, read from its `SKILL.md` and followed'],
+  ['the framework\'s delegation line', /\*\*Delegation\*\*: Skill tool for skills,/g, '**Delegation**: a skill read from its `SKILL.md` for skills,'],
+  // the instructions file and the docs index
+  ['the extractor\'s instructions files', /\*\*CLAUDE\.md\*\* \/ `\.claude\/CLAUDE\.md`/g, '**AGENTS.md**'],
+  ['the instructions file', /(?:\.claude\/)?CLAUDE\.md/g, 'AGENTS.md'],
+  ['the index import', /Read @\.maister\/docs\/INDEX\.md to see what's documented\./g, 'Read `.maister/docs/INDEX.md` before you work, to see what\'s documented.'],
+  ['the index line\'s valid form', /Verify it uses valid file reference format: @\.maister\/docs\/INDEX\.md \(with @ prefix, without backticks\)/g,
+    'Verify it names the index in a plain read line: Read `.maister/docs/INDEX.md` before you work (Codex never expands an @ import in AGENTS.md)'],
+  ['the index line\'s wrong forms', /Warn if using incorrect formats like `\.maister\/docs\/INDEX\.md` or `@\.maister\/docs\/INDEX\.md` \(backticks\)/g,
+    'Warn if it uses an import such as @.maister/docs/INDEX.md, which Codex leaves as plain text'],
+  // the 2.x line
+  ['the 2.x install line', /a terminal-driver run tells the user an install which\s+cannot run Node\.js 20 stays on the 2\.x line \(`\/plugin marketplace add SkillPanel\/maister#release\/2\.x`,\s+then `\/plugin install maister@maister-plugins-2x`\)/g,
+    'a terminal-driver run tells the user to install Node.js 20 or newer, since no 2.x build of maister exists for Codex to stay on'],
+];
+const texts = new Map(files.map(file => [file, fs.readFileSync(file, 'utf8')]));
+let bad = false;
+for (const [name, pattern, replacement] of RULES) {
+  let count = 0;
+  for (const [file, text] of texts) {
+    const next = text.replace(pattern, (...args) => { count += 1; return typeof replacement === 'function' ? replacement(...args) : replacement; });
+    texts.set(file, next);
+  }
+  if (count === 0) { process.stderr.write(`build: the rewrite of ${name} found no text to rewrite; the source changed under it\n`); bad = true; }
+}
+const INTERNAL = 'Internal to Maister\'s workflows, never started by a person. ';
+let internal = 0;
+for (const [file, text] of texts) {
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  if (!front || !/^user-invocable: false$/m.test(front[1])) continue;
+  const at = front[1].search(/^description: /m);
+  if (at < 0) { process.stderr.write(`build: ${path.relative(out, file)} is internal and has no description line to say so in\n`); bad = true; continue; }
+  const start = 4 + at + 'description: '.length;
+  texts.set(file, text.slice(0, start) + INTERNAL + text.slice(start));
+  internal += 1;
+}
+if (internal === 0) { process.stderr.write('build: no skill is marked user-invocable: false; the internal skills cannot be named\n'); bad = true; }
+for (const [file, text] of texts) fs.writeFileSync(file, text);
+for (const [file, text] of texts) {
+  for (const [what, pattern] of [['the Skill tool', /Skill\s+tool/], ['a <command-name> tag', /<command-name>/], ['a Claude Code plugin command', /\/plugin (?:install|uninstall|marketplace)/]]) {
+    if (pattern.test(text)) { process.stderr.write(`build: ${path.relative(out, file)} still names ${what}, which Codex has none of\n`); bad = true; }
+  }
+}
+process.exit(bad ? 1 : 0);
+JS
+
+# 5b. An agent's skill preload. Codex dispatches a maister agent as a general
+#     subagent pointed at its definition, which preloads nothing, so each
+#     entry of a frontmatter `skills:` list becomes a line after the
+#     frontmatter telling the agent to read that skill first. One naming no
+#     skill of the build stops it.
+find "$OUT/agents" -name "*.md" | sort | while read f; do
+  awk -v skills="$OUT/skills" -v file="$f" '
+    NR==1 && $0=="---" { fm=1; print; next }
+    fm==1 && /^skills:[[:space:]]*$/ { list=1; next }
+    fm==1 && list && /^[[:space:]]+-[[:space:]]+[A-Za-z0-9_-]+[[:space:]]*$/ {
+      name=$2
+      if (system("test -f \"" skills "/" name "/SKILL.md\"") != 0) {
+        print "build: " file " preloads the skill " name ", which the build does not hold" > "/dev/stderr"; bad=1
+      }
+      preload[++n]=name
+      next
+    }
+    fm==1 && $0=="---" {
+      fm=2; list=0; print
+      for (i = 1; i <= n; i++) {
+        print ""
+        print "**Read the skill you work from first.** On this host an agent preloads no skill: before anything else, read `<plugin root>/skills/" preload[i] "/SKILL.md` and follow it (the skill `maister:" preload[i] "`)."
+      }
+      next
+    }
+    fm==1 { list=0 }
+    { print }
+    END { exit bad }
+  ' "$f" > "$f.tmp" && mv "$f.tmp" "$f" || { rm -f "$f.tmp"; exit 1; }
+done
+
+# 6. The host marker. The engine learns which host a copy ships for from one
+#    line of lib/host.mjs, `export const SHIPPED_HOST = 'claude';`, switched
+#    here; a marker the switch cannot find stops the build.
+if [ -f "$OUT/lib/host.mjs" ]; then
+  sedi -e "s/^export const SHIPPED_HOST = 'claude';\$/export const SHIPPED_HOST = 'codex';/" "$OUT/lib/host.mjs"
+fi
+if ! grep -q "^export const SHIPPED_HOST = 'codex';\$" "$OUT/lib/host.mjs" 2>/dev/null; then
+  echo "build: $OUT/lib/host.mjs names no SHIPPED_HOST line; the engine would take this build for Claude Code's" >&2
+  exit 1
+fi
+
+# 7. Ask the engine for Codex's models: `dispatch-model --host=codex` answers
+#    with the models and efforts spawn_agent takes, and spawn_agent names the
+#    effort field `reasoning_effort`, so where prose names the two fields
+#    together the second takes that name. Either text missing stops the build.
+for pattern in '--host=claude' '`model` and `effort`'; do
+  if ! grep -rqF --include='*.md' -- "$pattern" "$OUT"; then
+    echo "build: no file holds $pattern; the rewrite to Codex's has nothing to rewrite" >&2
+    exit 1
+  fi
+done
+find "$OUT" -name "*.md" | while read f; do
+  sedi -e 's/--host=claude/--host=codex/g' -e 's/`model` and `effort`/`model` and `reasoning_effort`/g' "$f"
+done
+
+# 8. The plugin root. A Codex session's shell holds no plugin-root variable, so
+#    a skill command naming ${CLAUDE_PLUGIN_ROOT} would name an empty one; it
+#    names `<plugin root>` instead, the directory two levels above the skill's
+#    listed SKILL.md, which the model knows. Hooks get PLUGIN_ROOT from Codex
+#    and no .mjs is rewritten: the runtime code finds the plugin from its own
+#    location.
+if ! grep -rqF --include='*.md' '${CLAUDE_PLUGIN_ROOT}' "$OUT/skills"; then
+  echo "build: no skill names \${CLAUDE_PLUGIN_ROOT}; the plugin-root rewrite has nothing to rewrite" >&2
+  exit 1
+fi
+find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
+  sedi 's/\${CLAUDE_PLUGIN_ROOT}/<plugin root>/g' "$f"
+done
+if grep -rln --include='*.md' 'CLAUDE_PLUGIN_ROOT' "$OUT/skills" "$OUT/agents" >&2; then
+  echo "build: the plugin-root variable survives in another spelling in the files above" >&2
+  exit 1
+fi
+
+# 9. The question picker, rendered for a tool without option previews: Codex's
+#    question tool takes up to three questions of up to three options each,
+#    with a description per option and no preview (render_plain_picker).
+find "$OUT/skills" -name "*.md" | while read f; do
+  render_plain_picker "$f"
+done
+
+# 9b. The passages marked for one host, in every skill file and agent:
+#     Claude Code's are dropped, Codex's uncommented and Copilot's dropped
+#     (render_host_passages).
+find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
+  render_host_passages codex "$f"
+done
+
+# The variant's own install surface, copied last: it is written for Codex
+# already, and no substitution applies to it.
+cp "$ROOT/platforms/codex/README.md" "$OUT/README.md"
+
+assert_libs
+regenerate_interface
+
+echo "Built Codex variant at $OUT"

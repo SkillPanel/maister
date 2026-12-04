@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, ROOT, freezePatch, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
+import { FIXTURES, ROOT, codexEngine, freezePatch, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
 import { hostProcess } from '../../plugins/maister/skills/workflow-engine/scripts/lib/runner.mjs';
 
 // Agents a runner sent and that have not reported, in code. On a host that
@@ -561,4 +561,18 @@ test('hostProcess: Codex names no host process, so an inherited CLAUDE_PID is ne
   assert.equal(hostProcess(shell, 'copilot'), 4101);
   assert.equal(hostProcess(shell), 4101, 'the source tree is Claude Code\'s');
   assert.equal(hostProcess({ CLAUDE_PID: 'not a number' }), null);
+});
+
+test('a record written on the Codex build carries Codex\'s session and no host process, so a new CLAUDE_PID is never compared', t => {
+  const CODEX_OWN = 'codex-session-1';
+  const run = implementing(t);
+  const shell = { CODEX_SESSION_ID: CODEX_OWN, CLAUDE_CODE_SESSION_ID: SESSION, CLAUDE_PID: '4101' };
+  const sent = runScript(codexEngine(), ['in-flight', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`, `--record=${GROUPS}`], undefined, shell);
+  assert.equal(sent.code, 0, sent.stderr);
+  const agent = flightFile(run).agents['group-1'];
+  assert.equal(agent.session, CODEX_OWN);
+  assert.equal(agent.host_pid, undefined);
+  const step = runScript(codexEngine(), ['runner-step', `--state=${run.state}`, `--node=${run.node}`, `--runner=${run.runner}`], undefined, { ...shell, CLAUDE_PID: '4202' });
+  assert.equal(step.code, 0, step.stderr);
+  assert.equal(JSON.parse(step.stdout).next, 'wait', 'the record is still the open dispatch\'s');
 });

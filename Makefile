@@ -8,12 +8,15 @@ export MAISTER_NO_OPEN = 1
 # `validate`; it may be any folder, absolute or relative
 # (`make validate VARIANT=/some/scratch/folder`).
 VARIANT ?= dist/copilot
+# Where the Codex build goes, the same way (`make validate CODEX_VARIANT=...`).
+CODEX_VARIANT ?= dist/codex
 
-# The interface file first: build.sh copies the source tree into $(VARIANT),
-# then regenerates the variant's own from what it built.
+# The interface file first: each build.sh copies the source tree into its
+# folder, then regenerates that build's own from what it built.
 build:
 	@out="$$(node tools/interface.mjs --root plugins/maister)" && test -n "$$out" || { echo "build: plugins/maister/interface.json was not written; the interface generator did not run" >&2; exit 1; }; echo "$$out"
 	bash platforms/copilot-cli/build.sh --out "$(VARIANT)"
+	bash platforms/codex/build.sh --out "$(CODEX_VARIANT)"
 
 # Regenerate every shipped workflow diagram. `make validate` byte-compares each
 # one against a fresh regeneration, so run this after editing a definition and
@@ -50,10 +53,15 @@ validate:
 	@echo "Building the Copilot CLI variant into $(VARIANT)..."
 	@bash platforms/copilot-cli/build.sh --out "$(VARIANT)"
 	@test -f "$(VARIANT)/.claude-plugin/plugin.json" || { echo "FAIL: $(VARIANT) holds no build; every variant check below would pass with nothing checked"; exit 1; }
+	@echo "Building the Codex variant into $(CODEX_VARIANT)..."
+	@bash platforms/codex/build.sh --out "$(CODEX_VARIANT)"
+	@test -f "$(CODEX_VARIANT)/.codex-plugin/plugin.json" || { echo "FAIL: $(CODEX_VARIANT) holds no build; every Codex check below would pass with nothing checked"; exit 1; }
+	@echo "Checking what only the Codex variant must hold..."
+	@node tests/codex-variant-lint.mjs --variant="$(CODEX_VARIANT)"
 	@echo "Checking no colons in command names..."
 	@! grep -r '^name:.*:' "$(VARIANT)"/commands/ 2>/dev/null || (echo "FAIL: colons in command names" && exit 1)
-	@echo "Checking the question picker is rendered plain in the variant..."
-	@! grep -rnE 'rich-picker|plain-picker|--picker=rich' "$(VARIANT)"/skills/ --include="*.md" 2>/dev/null || (echo "FAIL: a rich-picker passage or the rich gate-brief profile survives in the variant" && exit 1)
+	@echo "Checking the question picker is rendered plain in both variants..."
+	@! grep -rnE 'rich-picker|plain-picker|--picker=rich' "$(VARIANT)"/skills/ "$(CODEX_VARIANT)"/skills/ --include="*.md" 2>/dev/null || (echo "FAIL: a rich-picker passage or the rich gate-brief profile survives in a variant" && exit 1)
 	@echo "Checking every rich-picker and plain-picker passage in the source is closed..."
 	@for f in $$(grep -rlE 'rich-picker|plain-picker' plugins/maister/skills/ --include="*.md"); do \
 	  awk -v f="$$f" '/^[[:space:]]*<!-- rich-picker -->[[:space:]]*$$/ { if (open) bad = 1; open = "rich"; next } \
@@ -63,25 +71,26 @@ validate:
 	    /rich-picker|plain-picker/ { bad = 1 } \
 	    END { if (open || bad) { print "FAIL: " f " has an unclosed or inline picker marker"; exit 1 } }' "$$f" || exit 1; \
 	done
-	@echo "Checking no host marker is left in the variant..."
-	@! grep -rnE '<!--[[:space:]]*/?(claude-code|copilot)([[:space:]]|-->|$$)' "$(VARIANT)"/skills/ "$(VARIANT)"/agents/ --include="*.md" 2>/dev/null || (echo "FAIL: a host marker survives in the variant" && exit 1)
-	@echo "Checking the variant carries none of the Claude Code wording about calls in one message..."
-	@find "$(VARIANT)"/skills "$(VARIANT)"/agents -name "*.md" -exec awk ' \
+	@echo "Checking no host marker is left in either variant..."
+	@! grep -rnE '<!--[[:space:]]*/?(claude-code|copilot|codex)([[:space:]]|-->|$$)' "$(VARIANT)"/skills/ "$(VARIANT)"/agents/ "$(CODEX_VARIANT)"/skills/ "$(CODEX_VARIANT)"/agents/ --include="*.md" 2>/dev/null || (echo "FAIL: a host marker survives in a variant" && exit 1)
+	@echo "Checking neither variant carries the Claude Code wording about calls in one message..."
+	@find "$(VARIANT)"/skills "$(VARIANT)"/agents "$(CODEX_VARIANT)"/skills "$(CODEX_VARIANT)"/agents -name "*.md" -exec awk ' \
 	  function check() { if (index(s, "A file write and the command that reads it may share a message") || index(s, "the patch file and its closing write above all") || index(s, "unless a patch file a refused write left is still on disk")) { print "FAIL: " prev " carries the Claude Code wording about calls in one message"; bad = 1 } } \
 	  FNR == 1 { if (prev != "") check(); s = ""; prev = FILENAME } \
 	  { line = $$0; sub(/^[[:space:]]+/, "", line); sub(/[[:space:]]+$$/, "", line); gsub(/[[:space:]]+/, " ", line); s = s " " line } \
 	  END { if (prev != "") check(); exit bad }' {} + || exit 1
 	@echo "Checking every host marker in the source is closed, on a line of its own and outside every passage of another kind..."
-	@for f in $$(grep -rlE '<!--[[:space:]]*/?(claude-code|copilot|rich-picker|plain-picker)' plugins/maister/skills/ plugins/maister/agents/ --include="*.md"); do \
+	@for f in $$(grep -rlE '<!--[[:space:]]*/?(claude-code|copilot|codex|rich-picker|plain-picker)' plugins/maister/skills/ plugins/maister/agents/ --include="*.md"); do \
 	  awk -v f="$$f" '/^[[:space:]]*<!-- claude-code -->[[:space:]]*$$/ { if (open) bad = 1; open = "claude"; next } \
 	    /^[[:space:]]*<!-- \/claude-code -->[[:space:]]*$$/ { if (open != "claude") bad = 1; open = ""; next } \
 	    /^[[:space:]]*<!-- copilot[[:space:]]*$$/ { if (open) bad = 1; open = "copilot"; next } \
+	    /^[[:space:]]*<!-- codex[[:space:]]*$$/ { if (open) bad = 1; open = "codex"; next } \
 	    /^[[:space:]]*<!-- rich-picker -->[[:space:]]*$$/ { if (open) bad = 1; open = "rich"; next } \
 	    /^[[:space:]]*<!-- \/rich-picker -->[[:space:]]*$$/ { if (open != "rich") bad = 1; open = ""; next } \
 	    /^[[:space:]]*<!-- plain-picker[[:space:]]*$$/ { if (open) bad = 1; open = "plain"; next } \
-	    (open == "copilot" || open == "plain") && /^[[:space:]]*-->[[:space:]]*$$/ { open = ""; next } \
-	    open == "copilot" && /-->/ { bad = 1 } \
-	    /<!--[[:space:]]*\/?(claude-code|copilot)([[:space:]]|-->|$$)/ { bad = 1 } \
+	    (open == "copilot" || open == "codex" || open == "plain") && /^[[:space:]]*-->[[:space:]]*$$/ { open = ""; next } \
+	    (open == "copilot" || open == "codex") && /-->/ { bad = 1 } \
+	    /<!--[[:space:]]*\/?(claude-code|copilot|codex)([[:space:]]|-->|$$)/ { bad = 1 } \
 	    END { if (open || bad) { print "FAIL: " f " has an unclosed, inline or nested host marker"; exit 1 } }' "$$f" || exit 1; \
 	done
 	@echo "Checking every display title, option label and header reads as plain text in sentence case..."
@@ -108,16 +117,21 @@ validate:
 	@node tests/guide-template-lint.mjs
 	@echo "Checking every skill, agent and command frontmatter is valid YAML..."
 	@node tests/frontmatter-lint.mjs --variant="$(VARIANT)"
+	@node tests/frontmatter-lint.mjs --variant="$(CODEX_VARIANT)"
 	@echo "Checking no two gates of one workflow ask the same question..."
 	@node tests/gate-title-lint.mjs
 	@echo "Checking the plugin ships no browser tool and names none..."
 	@node tests/browser-tool-lint.mjs --variant="$(VARIANT)"
+	@node tests/browser-tool-lint.mjs --variant="$(CODEX_VARIANT)"
 	@echo "Checking every dispatch-model invocation names the workflow script..."
 	@node tests/dispatch-command-lint.mjs --variant="$(VARIANT)"
+	@node tests/dispatch-command-lint.mjs --variant="$(CODEX_VARIANT)"
 	@echo "Checking every agent and workflow guide names a plugin file under the plugin root..."
 	@node tests/plugin-path-lint.mjs --variant="$(VARIANT)"
+	@node tests/plugin-path-lint.mjs --variant="$(CODEX_VARIANT)"
 	@echo "Checking no prompt template or suggested command puts a person's text inside quotes..."
 	@node tests/person-text-lint.mjs --variant="$(VARIANT)"
+	@node tests/person-text-lint.mjs --variant="$(CODEX_VARIANT)"
 	@echo "Checking no prose lists the old four standards folders without the groups added beside them..."
 	@node tests/group-list-lint.mjs
 	@echo "Checking commands are flat (no subdirectories)..."
@@ -125,23 +139,23 @@ validate:
 	@echo "Checking every source agent carries the containment sentence..."
 	@# One sentence, byte for byte, on a line of its own in every agent: a
 	@# dispatched agent never starts a workflow, a command or an orchestrator
-	@# skill. The Copilot build carries the copies the build leaves in place.
+	@# skill. Each build carries the copies it leaves in place.
 	@sentence='$(CONTAINMENT)'; \
-	for f in plugins/maister/agents/*.md "$(VARIANT)"/agents/*.md; do \
+	for f in plugins/maister/agents/*.md "$(VARIANT)"/agents/*.md "$(CODEX_VARIANT)"/agents/*.md; do \
 	  grep -qxF -- "$$sentence" "$$f" || { echo "FAIL: $$f lacks the containment sentence, so nothing keeps it from starting a workflow, a command or an orchestrator skill"; exit 1; }; \
 	done
 	@echo "Checking every source agent carries the scratch-file sentence..."
 	@# An agent's own file is all it reads before it runs a command, so the
 	@# rule that keeps its throwaway files inside the project, under .maister/scratch/, lives there.
 	@sentence='$(SCRATCH)'; \
-	for f in plugins/maister/agents/*.md "$(VARIANT)"/agents/*.md; do \
+	for f in plugins/maister/agents/*.md "$(VARIANT)"/agents/*.md "$(CODEX_VARIANT)"/agents/*.md; do \
 	  grep -qxF -- "$$sentence" "$$f" || { echo "FAIL: $$f lacks the scratch-file sentence, so nothing keeps its throwaway files inside the project"; exit 1; }; \
 	done
 	@echo "Checking every source agent carries the search-scope sentence..."
 	@# The same reason: a file the agent was not handed is reported, never
 	@# hunted for across the home directory or another copy of the plugin.
 	@sentence='$(SEARCH)'; \
-	for f in plugins/maister/agents/*.md "$(VARIANT)"/agents/*.md; do \
+	for f in plugins/maister/agents/*.md "$(VARIANT)"/agents/*.md "$(CODEX_VARIANT)"/agents/*.md; do \
 	  grep -qxF -- "$$sentence" "$$f" || { echo "FAIL: $$f lacks the search-scope sentence, so nothing keeps it from searching outside the project"; exit 1; }; \
 	done
 	@echo "Checking every Copilot agent has a tool allowlist without the agent tool..."
@@ -277,14 +291,15 @@ validate:
 
 # The engine verb suite: every verb run as a driver runs it, against committed
 # fixtures copied into a scratch directory per test. Prerequisites: bash and
-# node >= 20, nothing installed. The Copilot CLI build the tests read is made
-# once into a scratch folder and handed to every test file through
-# MAISTER_TEST_VARIANT. The glob is expanded by the shell because Node 20's
-# --test takes no glob of its own.
+# node >= 20, nothing installed. The Copilot CLI and Codex builds the tests read
+# are made once into a scratch folder and handed to every test file through
+# MAISTER_TEST_VARIANT and MAISTER_TEST_CODEX_VARIANT. The glob is expanded by
+# the shell because Node 20's --test takes no glob of its own.
 test:
 	@dir=$$(mktemp -d); \
 	bash platforms/copilot-cli/build.sh --out "$$dir/copilot" >/dev/null \
-	  && MAISTER_TEST_VARIANT="$$dir/copilot" node --test tests/engine/*.test.mjs; status=$$?; \
+	  && bash platforms/codex/build.sh --out "$$dir/codex" >/dev/null \
+	  && MAISTER_TEST_VARIANT="$$dir/copilot" MAISTER_TEST_CODEX_VARIANT="$$dir/codex" node --test tests/engine/*.test.mjs; status=$$?; \
 	rm -r "$$dir"; exit $$status
 
 # The engine verbs and the hooks run through a shell, from paths holding a
@@ -308,7 +323,7 @@ test-mod:
 	rm -r "$$tmp"; exit $$status
 
 clean:
-	rm -rf "$(VARIANT)"
+	rm -rf "$(VARIANT)" "$(CODEX_VARIANT)"
 
 watch:
 	fswatch -o plugins/maister/ | xargs -n1 -I{} make build
