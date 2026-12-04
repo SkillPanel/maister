@@ -103,7 +103,8 @@ safe.
 You have three choices for a task in flight.
 
 **Finish it on 2.x.** Do this before you upgrade, or install the 2.x line later (see
-[Staying on 2.x](#staying-on-2x)).
+[Staying on 2.x](#staying-on-2x)). There is no 2.x build for Codex: finish the task under Claude
+Code or Copilot CLI on their 2.x lines.
 
 **Continue it as a new run on 3.0.** Development, research and product design accept the old task
 directory as background:
@@ -205,6 +206,14 @@ Mockups follow your project's design language through a grounding pack in
 - **No browser server is bundled** here either; use `playwright-cli`.
 
 See [Maister on GitHub Copilot CLI](copilot.md).
+
+## Codex
+
+There is no 2.x build for Codex; Maister on Codex starts with 3.x. A task started on 2.x under
+another host resumes under Claude Code or GitHub Copilot CLI on their 2.x lines (see
+[Staying on 2.x](#staying-on-2x)), or starts over on 3.x, on Codex as anywhere else. Given a 2.x
+task directory, the Codex build says the same and changes nothing in it. See
+[Maister on Codex](codex.md).
 
 ## Staying on 2.x
 

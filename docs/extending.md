@@ -346,14 +346,15 @@ its bare name, and the engine looks for the file behind that name in four places
 
 | Place | Skills | Agents |
 |---|---|---|
-| The project | `.claude/skills/<name>/SKILL.md`, or `.github/skills/<name>/SKILL.md` | `.claude/agents/<name>.md`, or `.github/agents/<name>.md` (also `<name>.agent.md`) |
-| Your own | `~/.claude/skills/<name>/SKILL.md`, or `~/.copilot/skills/<name>/SKILL.md` | `~/.claude/agents/<name>.md`, or `~/.copilot/agents/<name>.md` (also `<name>.agent.md`) |
+| The project | `.claude/skills/<name>/SKILL.md`, `.github/skills/<name>/SKILL.md`, or Codex's `.agents/skills/<name>/SKILL.md` | `.claude/agents/<name>.md`, or `.github/agents/<name>.md` (also `<name>.agent.md`) |
+| Your own | `~/.claude/skills/<name>/SKILL.md`, `~/.copilot/skills/<name>/SKILL.md`, or Codex's `~/.codex/skills/<name>/SKILL.md` and `~/.agents/skills/<name>/SKILL.md` | `~/.claude/agents/<name>.md`, or `~/.copilot/agents/<name>.md` (also `<name>.agent.md`) |
 | This plugin | its `skills/<name>/SKILL.md` | its `agents/<name>.md` |
 | Installed plugins | `skills/<name>/SKILL.md` under each install | `agents/<name>.md` under each install |
 
 The project is whatever the host declares as the project directory, or the directory the workflow
-is run from. Both hosts' layouts are searched whatever host is running, so a project opened under
-Claude Code and under Copilot CLI resolves the same names.
+is run from. Every host's layout is searched whatever host is running, so a project opened under
+Claude Code, Copilot CLI or Codex resolves the same names. Codex's home is `$CODEX_HOME` when that
+is set, else `~/.codex`.
 
 Your own directories sit above this plugin deliberately. The engine does not perform the lookup
 that finally runs a target — it hands the name to the host, and the host resolves it, putting your
@@ -362,7 +363,8 @@ declaration off one file while the host ran another. So a skill of yours named l
 plugin's replaces it everywhere a definition names it bare, which is the point; name the plugin
 explicitly, as below, where you mean the plugin's. Installed plugins are found through each
 host's own install tree — Claude Code's plugin cache and its index of installs, Copilot CLI's
-installed-plugins directory — so a skill from any plugin you have installed is a legal target.
+installed-plugins directory, Codex's plugin cache — so a skill from any plugin you have installed
+is a legal target.
 
 **Naming a plugin explicitly.** When two plugins ship a skill of the same name, or when you want
 to be sure which one you mean, write the plugin's name in front of the skill's with one colon:
@@ -522,9 +524,9 @@ refused rather than quietly dropping the guard.
 
 A tool that pins a commit of the plugin — a dashboard, a validator, a script that reads run
 state — can read what that commit offers from one file instead of keeping its own list:
-`interface.json` at the plugin's root (`plugins/maister/interface.json`). The GitHub Copilot build
-carries its own, because its hooks and tool names are that host's: `copilot/interface.json` on the
-`dist/stable` and `dist/beta` branches. Diff it between two pins to see what changed.
+`interface.json` at the plugin's root (`plugins/maister/interface.json`). The GitHub Copilot and
+Codex builds carry their own, because their hooks and tool names are that host's:
+`copilot/interface.json` and `codex/interface.json` on the `dist/stable` and `dist/beta` branches. Diff it between two pins to see what changed.
 
 It lists the agents, skills and commands the plugin ships, its hooks, the MCP tool names it calls,
 the built-in workflows, the engine's verbs with their flags and the refusal codes each can raise,

@@ -13,13 +13,14 @@ import { ROOT, run } from '../helpers.mjs';
 const LINT = path.join(ROOT, 'tests/marketplace-lint.mjs');
 const CLAUDE = '.claude-plugin/marketplace.json';
 const COPILOT = '.github/plugin/marketplace.json';
+const CODEX = '.agents/plugins/marketplace.json';
 const MANIFEST = 'plugins/maister/.claude-plugin/plugin.json';
 
 function lint(...args) {
   return run(LINT, args, undefined, {}, ROOT);
 }
 
-/** The three files for a channel; `edit` changes the parsed objects before they are written. */
+/** The four files for a channel; `edit` changes the parsed objects before they are written. */
 function files({ name = 'maister-plugins-beta', ref = 'dist/beta', edit } = {}) {
   const version = '3.0.0-beta.1';
   const docs = {
@@ -35,6 +36,13 @@ function files({ name = 'maister-plugins-beta', ref = 'dist/beta', edit } = {}) 
         name: 'maister',
         version,
         source: { source: 'github', repo: 'SkillPanel/maister', ref, path: 'copilot' },
+      }],
+    },
+    [CODEX]: {
+      name,
+      plugins: [{
+        name: 'maister',
+        source: { source: 'git-subdir', url: 'https://github.com/SkillPanel/maister.git', path: 'codex', ref },
       }],
     },
     [MANIFEST]: { name: 'maister', version },
@@ -63,13 +71,14 @@ const MISSING = "missing; every host's marketplace file and the plugin manifest 
 const OFFENCES = [
   ['a missing Claude file', { ...files(), [CLAUDE]: null }, `FAIL: ${CLAUDE}: ${MISSING}`],
   ['a missing Copilot file', { ...files(), [COPILOT]: null }, `FAIL: ${COPILOT}: ${MISSING}`],
+  ['a missing Codex file', { ...files(), [CODEX]: null }, `FAIL: ${CODEX}: ${MISSING}`],
   ['a missing manifest', { ...files(), [MANIFEST]: null }, `FAIL: ${MANIFEST}: ${MISSING}`],
   ['invalid JSON in the Copilot file', { ...files(), [COPILOT]: '{ nope' }, `FAIL: ${COPILOT}: not valid JSON`],
   ['a manifest with no version', edited(d => { delete d[MANIFEST].version; }),
     `FAIL: ${MANIFEST}: the plugin manifest names no version`],
   ['two different marketplace names', edited(d => { d[COPILOT].name = 'maister-plugins'; }),
     `FAIL: ${COPILOT}: names the marketplace "maister-plugins", the Claude Code file "maister-plugins-beta"; both name the same marketplace`],
-  ['a marketplace name that is neither', edited(d => { d[CLAUDE].name = 'other'; d[COPILOT].name = 'other'; }),
+  ['a marketplace name that is neither', edited(d => { d[CLAUDE].name = 'other'; d[COPILOT].name = 'other'; d[CODEX].name = 'other'; }),
     `FAIL: ${CLAUDE}: the marketplace "other" is neither maister-plugins nor maister-plugins-beta`],
   ['a Claude top-level version that differs', edited(d => { d[CLAUDE].version = '3.0.0'; }),
     `FAIL: ${CLAUDE}: version is "3.0.0", the plugin's version is "3.0.0-beta.1"`],
@@ -95,8 +104,27 @@ const OFFENCES = [
     `FAIL: ${COPILOT}: maister's path is "x"; the Copilot build sits in copilot/`],
   ['the beta marketplace listing the stable build', edited(d => { d[COPILOT].plugins[0].source.ref = 'dist/stable'; }),
     `FAIL: ${COPILOT}: the marketplace maister-plugins-beta lists the build from dist/stable; that channel reads dist/beta`],
+  ['a Codex marketplace name that differs', edited(d => { d[CODEX].name = 'maister-plugins'; }),
+    `FAIL: ${CODEX}: names the marketplace "maister-plugins", the Claude Code file "maister-plugins-beta"; both name the same marketplace`],
+  ['a Codex top-level version', edited(d => { d[CODEX].version = '3.0.0-beta.1'; }),
+    `FAIL: ${CODEX}: holds a version key (version); Codex reads the version from the Codex build's own manifest`],
+  ['a Codex entry version', edited(d => { d[CODEX].plugins[0].version = '3.0.0-beta.1'; }),
+    `FAIL: ${CODEX}: holds a version key (plugins[maister].version); Codex reads the version from the Codex build's own manifest`],
+  ['an extra Codex entry', edited(d => { d[CODEX].plugins.push({ name: 'maister-copilot', source: './x' }); }),
+    `FAIL: ${CODEX}: lists "maister-copilot"; a marketplace file lists only maister`],
+  ['a Codex source that is the Claude Code source tree', edited(d => { d[CODEX].plugins[0].source = './plugins/maister'; }),
+    `FAIL: ${CODEX}: maister's source is "./plugins/maister", a path in this repository; the Codex build is listed from its dist branch`],
+  ['a Codex source that is the Copilot build', edited(d => { d[CODEX].plugins[0].source = { source: 'github', repo: 'SkillPanel/maister', ref: 'dist/beta', path: 'copilot' }; }),
+    `FAIL: ${CODEX}: maister's source is not git-subdir from https://github.com/SkillPanel/maister.git; the Codex file lists the Codex build from its dist branch`],
+  ['a Codex path that is not codex', edited(d => { d[CODEX].plugins[0].source.path = 'copilot'; }),
+    `FAIL: ${CODEX}: maister's path is "copilot"; the Codex build sits in codex/`],
+  ['a Codex ref that is neither channel', edited(d => { d[CODEX].plugins[0].source.ref = 'beta'; }),
+    `FAIL: ${CODEX}: maister's ref is "beta"; it is dist/beta or dist/stable`],
+  ['the beta marketplace listing the stable Codex build', edited(d => { d[CODEX].plugins[0].source.ref = 'dist/stable'; }),
+    `FAIL: ${CODEX}: the marketplace maister-plugins-beta lists the build from dist/stable; that channel reads dist/beta`],
   ['the stable marketplace listing the beta build', files({
     name: 'maister-plugins',
+    ref: 'dist/stable',
     edit: d => { d[COPILOT].plugins[0].source.ref = 'dist/beta'; },
   }), `FAIL: ${COPILOT}: the marketplace maister-plugins lists the build from dist/beta; that channel reads dist/stable`],
 ];

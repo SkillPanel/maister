@@ -1,33 +1,42 @@
 #!/bin/bash
-# Publishes the GitHub Copilot CLI build of one source commit to the branch
-# dist/<channel>, folder copilot/: one commit per changed build, naming the
-# source commit it was built from. CI runs it after a push to beta or master;
-# it is dev tooling and never ships in the plugin.
+# Publishes the GitHub Copilot CLI and Codex builds of one source commit to the
+# branch dist/<channel>: folders copilot/ and codex/, and at the branch root the
+# Codex marketplace file .agents/plugins/marketplace.json, which lists the
+# codex/ beside it. One commit per changed build, naming the source commit it
+# was built from. CI runs it after a push to beta or master; it is dev tooling
+# and never ships in the plugin. Its build inputs are plugins/maister,
+# platforms/copilot-cli, platforms/codex, platforms/lib.sh (which both build
+# scripts source) and tools/interface.mjs.
 #
-#   usage: publish-dist.sh --source-branch <beta|master> [--source-sha <sha>] [--remote <name>]
+#   usage: publish-dist.sh --source-branch <beta|master> [--source-sha <sha>] [--remote <name>] [--no-push]
 #   --source-branch  the pushed branch: beta publishes dist/beta, master dist/stable
 #   --source-sha     the commit to build (default HEAD); HEAD must be it, the tree clean
 #   --remote         where the dist branches are read and pushed (default origin)
+#   --no-push        build and commit, then stop before the push (for the local proof)
 #
 # It never force-pushes and never retries: a push the remote rejects fails the
 # run, and the next push to the source branch publishes again. It ends with one
 # result, also written to $GITHUB_OUTPUT when that is set (with the plugin
-# version, the Copilot marketplace name and the channel):
+# version, the marketplace name and the channel):
 #   committed  a new build was pushed to dist/<channel>
 #   unchanged  the build equals the one dist/<channel> holds; nothing pushed
 #   stale      dist/<channel> was built from a newer commit; nothing pushed
+#   built      (--no-push only) a new build was committed and not pushed; the
+#              commit is printed, and written to $GITHUB_OUTPUT, as commit=<sha>
 set -euo pipefail
 
 usage() {
-  echo "usage: publish-dist.sh --source-branch <beta|master> [--source-sha <sha>] [--remote <name>]" >&2
+  echo "usage: publish-dist.sh --source-branch <beta|master> [--source-sha <sha>] [--remote <name>] [--no-push]" >&2
   exit 2
 }
 
 BRANCH=""
 SHA_ARG=HEAD
 REMOTE=origin
+NO_PUSH=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --no-push) NO_PUSH=1 ;;
     --source-branch=?*) BRANCH="${1#--source-branch=}" ;;
     --source-branch) [ -n "${2:-}" ] || usage; BRANCH="$2"; shift ;;
     --source-sha=?*) SHA_ARG="${1#--source-sha=}" ;;
@@ -88,12 +97,15 @@ fi
 [ -n "$VERSION" ] || fail "$SOURCE_MANIFEST has no version"
 [ -n "$MARKETPLACE" ] || fail "$COPILOT_MARKETPLACE has no name"
 
-# finish <result>: prints the result, hands it to the workflow and ends the run.
+# finish <result> [<commit>]: prints the result, hands it to the workflow and
+# ends the run.
 finish() {
   echo "result=$1"
+  [ -z "${2:-}" ] || echo "commit=$2"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
     {
       echo "result=$1"
+      [ -z "${2:-}" ] || echo "commit=$2"
       echo "version=$VERSION"
       echo "marketplace=$MARKETPLACE"
       echo "channel=$CHANNEL"
@@ -152,26 +164,79 @@ else
   echo "publish: interface baseline from the source history ($obj)"
 fi
 
-bash "$ROOT/platforms/copilot-cli/build.sh" --out "$WORK/tree/copilot" --baseline "$BASELINE" --require-baseline
-make -C "$ROOT" validate VARIANT="$WORK/tree/copilot"
+# The Codex build's baseline: the Codex build this one replaces, else the beta
+# one (the first stable publish). Its interface version starts afresh only when
+# neither dist branch holds a Codex build yet, as on the first publish after the
+# Codex build was added; the Copilot build above never does.
+CODEX_BASELINE="$WORK/codex-baseline.json"
+BETA_TIP="$(git -C "$ROOT" rev-parse -q --verify "refs/remotes/$REMOTE/dist/beta^{commit}" || true)"
+CODEX_BASELINE_ARGS=()
+codex_baseline_from() { # codex_baseline_from <branch> <commit>: true when it holds a Codex build
+  [ -n "$2" ] && git -C "$ROOT" cat-file -e "$2:codex/interface.json" 2>/dev/null || return 1
+  git -C "$ROOT" show "$2:codex/interface.json" > "$CODEX_BASELINE" \
+    || fail "$1 holds codex/interface.json, but it cannot be read"
+  echo "publish: codex interface baseline from $1 ($2)"
+}
+if codex_baseline_from "dist/$CHANNEL" "$TIP" || codex_baseline_from dist/beta "$BETA_TIP"; then
+  CODEX_BASELINE_ARGS=(--baseline "$CODEX_BASELINE")
+else
+  echo "publish: codex interface: no baseline on dist/$CHANNEL or dist/beta; the Codex build starts its interface version afresh"
+fi
 
-# The version invariant: the interface version never goes back (it versions
-# independently of plugins/maister/interface.json, so the two are not
-# compared), and the build is maister at the source plugin's version.
+bash "$ROOT/platforms/copilot-cli/build.sh" --out "$WORK/tree/copilot" --baseline "$BASELINE" --require-baseline
+bash "$ROOT/platforms/codex/build.sh" --out "$WORK/tree/codex" ${CODEX_BASELINE_ARGS[@]+"${CODEX_BASELINE_ARGS[@]}"}
+make -C "$ROOT" validate VARIANT="$WORK/tree/copilot" CODEX_VARIANT="$WORK/tree/codex"
+
+# The Codex marketplace file at the branch root: the channel's marketplace,
+# listing the codex/ beside it. A Codex user adds the repository at this
+# branch (`--ref dist/<channel>`), so each new commit here is one
+# `codex plugin marketplace upgrade` away.
 node -e '
   const fs = require("fs");
-  const [tree, baseline, source] = process.argv.slice(1);
+  const [file, name, channel] = process.argv.slice(1);
+  const marketplace = {
+    name,
+    interface: { displayName: channel === "beta" ? "Maister (beta)" : "Maister" },
+    plugins: [{
+      name: "maister",
+      source: { source: "local", path: "./codex" },
+      policy: { installation: "AVAILABLE" },
+      category: "Development",
+    }],
+  };
+  fs.mkdirSync(require("path").dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(marketplace, null, 2)}\n`);
+' "$WORK/tree/.agents/plugins/marketplace.json" "$MARKETPLACE" "$CHANNEL"
+
+# The version invariant: no interface version goes back (each versions
+# independently of plugins/maister/interface.json, so they are not compared),
+# and each build is maister at the source plugin's version.
+node -e '
+  const fs = require("fs");
+  const [tree, baseline, codexBaseline, source] = process.argv.slice(1);
   const read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
-  const v = read(`${tree}/interface.json`).interface_version, b = read(baseline).interface_version;
-  const [vMajor, vMinor] = String(v).split(".").map(Number), [bMajor, bMinor] = String(b).split(".").map(Number);
-  if (!(vMajor > bMajor || (vMajor === bMajor && vMinor >= bMinor))) { console.error(`publish: the build'"'"'s interface_version ${v} is behind the baseline'"'"'s ${b}`); process.exit(1); }
-  const built = read(`${tree}/.claude-plugin/plugin.json`), wanted = read(source).version;
-  if (built.name !== "maister") { console.error(`publish: the build is named "${built.name}", not maister`); process.exit(1); }
-  if (built.version !== wanted) { console.error(`publish: the build carries version ${built.version}, not the source plugin version ${wanted}`); process.exit(1); }
-' "$WORK/tree/copilot" "$BASELINE" "$SOURCE_MANIFEST"
+  const wanted = read(source).version;
+  const check = (build, manifest, baselineFile) => {
+    if (baselineFile) {
+      const v = read(`${tree}/${build}/interface.json`).interface_version, b = read(baselineFile).interface_version;
+      const [vMajor, vMinor] = String(v).split(".").map(Number), [bMajor, bMinor] = String(b).split(".").map(Number);
+      if (!(vMajor > bMajor || (vMajor === bMajor && vMinor >= bMinor))) { console.error(`publish: the ${build} build'"'"'s interface_version ${v} is behind the baseline'"'"'s ${b}`); process.exit(1); }
+    }
+    const built = read(`${tree}/${build}/${manifest}`);
+    if (built.name !== "maister") { console.error(`publish: the ${build} build is named "${built.name}", not maister`); process.exit(1); }
+    if (built.version !== wanted) { console.error(`publish: the ${build} build carries version ${built.version}, not the source plugin version ${wanted}`); process.exit(1); }
+  };
+  check("copilot", ".claude-plugin/plugin.json", baseline);
+  check("codex", ".codex-plugin/plugin.json", fs.existsSync(codexBaseline) ? codexBaseline : null);
+' "$WORK/tree" "$BASELINE" "$CODEX_BASELINE" "$SOURCE_MANIFEST"
+
+# The tree check: the branch holds the two builds and the Codex marketplace
+# file, and nothing else.
+[ "$(ls -A "$WORK/tree" | LC_ALL=C sort | paste -sd' ' -)" = '.agents codex copilot' ] \
+  || fail "the dist tree holds $(ls -A "$WORK/tree" | paste -sd' ' -), not exactly .agents/, codex/ and copilot/"
 
 # The commit, built with plumbing in an index of its own, so neither the
-# checkout nor its index is touched: a tree holding only copilot/.
+# checkout nor its index is touched.
 GIT_DIR_ABS="$(git -C "$ROOT" rev-parse --absolute-git-dir)"
 GIT_INDEX_FILE="$WORK/index" git -C "$ROOT" read-tree --empty
 GIT_INDEX_FILE="$WORK/index" git --git-dir="$GIT_DIR_ABS" --work-tree="$WORK/tree" -C "$WORK/tree" add -A .
@@ -186,9 +251,14 @@ PARENT=()
 [ -z "$TIP" ] || PARENT=(-p "$TIP")
 BOT='github-actions[bot]'
 BOT_EMAIL='github-actions[bot]@users.noreply.github.com'
-COMMIT="$(printf 'Build copilot from %s\n\nSource branch: %s\nSource commit: %s\n' "$SHA" "$BRANCH" "$SHA" \
+COMMIT="$(printf 'Build copilot and codex from %s\n\nSource branch: %s\nSource commit: %s\n' "$SHA" "$BRANCH" "$SHA" \
   | GIT_AUTHOR_NAME="$BOT" GIT_AUTHOR_EMAIL="$BOT_EMAIL" GIT_COMMITTER_NAME="$BOT" GIT_COMMITTER_EMAIL="$BOT_EMAIL" \
     git -C "$ROOT" commit-tree "$TREE" ${PARENT[@]+"${PARENT[@]}"})"
+
+if [ "$NO_PUSH" = 1 ]; then
+  echo "publish: built $COMMIT for dist/$CHANNEL from $SHA; not pushed (--no-push)"
+  finish built "$COMMIT"
+fi
 
 # A plain push: a remote branch that moved on since the fetch rejects it.
 git -C "$ROOT" push "$REMOTE" "$COMMIT:refs/heads/dist/$CHANNEL" \

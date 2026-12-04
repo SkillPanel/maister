@@ -4,6 +4,18 @@ Notable changes per release, newest first. Anything you have to *do* on upgrade 
 under **Upgrading**; read that section before you install a new version over a project with work
 in flight.
 
+## Unreleased
+
+### What's new
+
+- **Maister on Codex.** A build for the Codex CLI, `maister`, with the same workflows, agents and
+  engine. Add the marketplace with `codex plugin marketplace add SkillPanel/maister --ref
+  dist/stable` (or `--ref dist/beta`), install with `codex plugin add maister@maister-plugins`,
+  trust the plugin's hooks when Codex asks, and type each command as a skill, `$maister:<name>`.
+  `$maister:init` offers to turn on Codex's question picker for the project; without it, questions
+  are answered as typed text. See
+  [Maister on Codex](https://github.com/SkillPanel/maister/blob/master/docs/codex.md).
+
 ## 3.0.0
 
 Maister 3.0 runs every workflow on a workflow engine. Each of the six built-in workflows

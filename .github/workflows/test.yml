@@ -26,7 +26,9 @@ jobs:
         with:
           node-version: 20
 
-      - name: Build and validate Copilot CLI variant
+      # Both builds: make build and make validate cover the Copilot CLI tree
+      # and the Codex tree.
+      - name: Build and validate the Copilot CLI and Codex variants
         run: make build && make validate
 
       # The build writes plugins/maister/interface.json, which is committed.
@@ -108,14 +110,17 @@ jobs:
         with:
           node-version: 20
 
-      # The engine tests read a built Copilot CLI variant. The mixed `D:/…`
-      # form of the path reads the same in Git Bash and in Node.
-      - name: Build the Copilot CLI variant for the tests
+      # The engine tests read a built Copilot CLI variant and a built Codex
+      # variant. The mixed `D:/…` form of the path reads the same in Git Bash
+      # and in Node.
+      - name: Build the Copilot CLI and Codex variants for the tests
         shell: bash
         run: |
-          variant="$(cygpath -m "$RUNNER_TEMP")/copilot-variant/copilot"
-          bash platforms/copilot-cli/build.sh --out "$variant"
-          echo "MAISTER_TEST_VARIANT=$variant" >> "$GITHUB_ENV"
+          variants="$(cygpath -m "$RUNNER_TEMP")/variants"
+          bash platforms/copilot-cli/build.sh --out "$variants/copilot"
+          bash platforms/codex/build.sh --out "$variants/codex"
+          echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
 
       - name: Test the engine verbs
         shell: bash
@@ -141,9 +146,10 @@ jobs:
         shell: bash
         run: node tests/shell-smoke.mjs --shell=bash
 
-  # Builds the Copilot CLI variant of this push and commits it to
-  # dist/beta (from beta) or dist/stable (from master), the branches the Copilot
-  # marketplace file points at. Only pushes to those two branches of this
+  # Builds the Copilot CLI and Codex variants of this push and commits them,
+  # with the Codex marketplace file at the branch root, to dist/beta (from
+  # beta) or dist/stable (from master), the branches the Copilot and Codex
+  # marketplace files point at. Only pushes to those two branches of this
   # repository publish: never release/*, never a pull request. Its own
   # concurrency group queues publishes of one branch instead of cancelling one
   # mid-push; a superseded run cancelled by the workflow group is safe, since a
@@ -161,6 +167,7 @@ jobs:
       result: ${{ steps.publish.outputs.result }}
       version: ${{ steps.publish.outputs.version }}
       marketplace: ${{ steps.publish.outputs.marketplace }}
+      channel: ${{ steps.publish.outputs.channel }}
     steps:
       # The whole history: the publish reads its interface baseline from it
       # and checks the source commit against the one on the dist branch.
@@ -172,7 +179,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Publish the Copilot CLI variant
+      - name: Publish the Copilot CLI and Codex variants
         id: publish
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
@@ -224,3 +231,58 @@ jobs:
             exit 1
           fi
           echo "maister $VERSION installed from $MARKETPLACE"
+
+  # Installs the published Codex build the way a user does, from a clean Codex
+  # CLI with no sign-in: add this repository's marketplace at the dist branch
+  # just published, install maister from it, check the installed version, and
+  # list the skills the model would be offered, which needs no sign-in. The
+  # job holds no credential: no permissions, no checkout, no token handed to
+  # setup-node, and every codex call runs with the key and token variables
+  # unset under a scratch home. The CLI is pinned: the picker feature the
+  # plugin offers to turn on is marked under development in this release.
+  codex-install-smoke:
+    needs: publish
+    if: needs.publish.outputs.result == 'committed' || needs.publish.outputs.result == 'unchanged'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          token: ''
+
+      - name: Install maister from the marketplace with a clean Codex CLI
+        env:
+          REPO: ${{ github.repository }}
+          CHANNEL: ${{ needs.publish.outputs.channel }}
+          MARKETPLACE: ${{ needs.publish.outputs.marketplace }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          CODEX_VERSION: 0.173.0
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          npm install --prefix "$scratch/cli" --no-audit --no-fund "@openai/codex@$CODEX_VERSION"
+          mkdir -p "$scratch/home" "$scratch/codex-home" "$scratch/project"
+          cd "$scratch/project"
+          isolated_codex() {
+            env -u OPENAI_API_KEY -u CODEX_API_KEY -u GH_TOKEN -u GITHUB_TOKEN \
+              HOME="$scratch/home" CODEX_HOME="$scratch/codex-home" \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+              "$scratch/cli/node_modules/.bin/codex" "$@"
+          }
+          isolated_codex --version
+          isolated_codex plugin marketplace add "$REPO" --ref "dist/$CHANNEL"
+          isolated_codex plugin add "maister@$MARKETPLACE" --json > "$scratch/install.json"
+          if ! node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(r.name === "maister" && r.marketplaceName === process.env.MARKETPLACE && r.version === process.env.VERSION ? 0 : 1)' "$scratch/install.json"; then
+            echo "::error::the install result is not maister $VERSION from $MARKETPLACE"
+            cat "$scratch/install.json"
+            exit 1
+          fi
+          isolated_codex debug prompt-input "hello" > "$scratch/prompt-input.json"
+          for skill in init development work; do
+            if ! grep -q "maister:$skill" "$scratch/prompt-input.json"; then
+              echo "::error::the skills offered to the model hold no maister:$skill"
+              exit 1
+            fi
+          done
+          echo "maister $VERSION installed from $MARKETPLACE at dist/$CHANNEL"
