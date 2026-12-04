@@ -14,8 +14,9 @@
  * - The text of every `*.md` under `skills/` and `agents/`, and `README.md`:
  *   no `/maister:` (a person types `$maister:<name>`), no `CLAUDE.md` (Codex
  *   reads `AGENTS.md`), no `--host=claude`, no `${CLAUDE_PLUGIN_ROOT}`, no
- *   Skill tool (a skill is read from its `SKILL.md`), and no host or picker
- *   marker left; every `$maister:<name>` names a skill of the build.
+ *   Skill tool (a skill is read from its `SKILL.md`), no Task tool or
+ *   `subagent_type` (an agent is one `spawn_agent` call), no plan-mode tool and
+ *   no WebFetch or WebSearch, and no host or picker marker left; every `$maister:<name>` names a skill of the build.
  * - In the source, every passage marked for Claude Code or Copilot has a
  *   `codex` passage beside it, so the Codex build, which keeps only Codex's,
  *   never loses the passage.
@@ -53,6 +54,10 @@ const TEXT_CHECKS = [
   [/--host=claude/, 'names `--host=claude`; dispatch-model would answer with Claude Code models'],
   [/\$\{CLAUDE_PLUGIN_ROOT\}/, 'names `${CLAUDE_PLUGIN_ROOT}`, which a Codex shell does not hold; write `<plugin root>`'],
   [/Skill\s+tool/, 'names the Skill tool, which Codex has none of; a skill is read from its `SKILL.md`'],
+  [/Task\s+[Tt]ool/, 'names the Task tool, which Codex has none of; an agent is one `spawn_agent` call'],
+  [/subagent_type/, 'names `subagent_type`, which `spawn_agent` does not take; Codex has no agent types'],
+  [/EnterPlanMode|ExitPlanMode/, 'names a Claude Code plan-mode tool, which Codex has none of'],
+  [/WebFetch|WebSearch/, 'names a Claude Code web tool; write "a web tool if the session offers one"'],
   [/^\s*<!--\s*\/?(?:claude-code|copilot|codex)(?:\s|-->|$)/, 'carries a host marker the build should have resolved'],
   [/rich-picker|plain-picker|--picker=rich/, 'carries a picker marker or the rich profile the build should have resolved'],
 ];

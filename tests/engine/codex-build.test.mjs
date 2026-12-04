@@ -258,6 +258,69 @@ test('a CRLF markdown file in the source comes out with LF endings and its rewri
 });
 
 // ---------------------------------------------------------------------------
+// agent dispatch, plan mode and web tools
+// ---------------------------------------------------------------------------
+
+test('a Task-tool block and a subagent_type call become one untyped spawn_agent: task_name, fork_turns none, the model and reasoning_effort, and the definition-reading message', () => {
+  const codex = codexRoot();
+  const block = read(codex, 'skills/reviews-spec/SKILL.md');
+  assert.ok(block.includes('Call `spawn_agent` with no agent type, with the `model` and `reasoning_effort` that `dispatch-model --host=codex` printed'));
+  assert.match(block, /^ {2}task_name: "spec_conformance_review"\n {2}fork_turns: "none"\n {2}message: \|\n {4}Read the agent definition at <plugin root>\/agents\/spec-conformance-review\.md and act as that agent\.\n {4}Review without a brief\./m);
+  // The dash-list shape of the audit skill keeps its bullets.
+  assert.match(read(codex, 'skills/reviews-spec-audit/SKILL.md'), /^- task_name: "spec_auditor"\n- fork_turns: "none"\n- message: \|\n {4}Read the agent definition at <plugin root>\/agents\/spec-auditor\.md and act as that agent\./m);
+  // A call named in prose, in a bullet and with a type field, all become the same call; no allowlist step is named.
+  assert.ok(squash(read(codex, 'agents/implementation-runner.md')).includes('`spawn_agent` with no agent type, `task_name: task_group_implementer`, `fork_turns: none` and a `message` that opens `Read the agent definition at <plugin root>/agents/task-group-implementer.md and act as that agent.` before the prompt'));
+  assert.ok(squash(read(codex, 'skills/standards-update/SKILL.md')).includes('through `spawn_agent` (agent `maister:docs-operator`, model and effort from'));
+  assert.doesNotMatch(squash(read(codex, 'skills/implementation-verifier/SKILL.md')), /allowlist/i);
+});
+
+test('an Explore dispatch becomes an untyped spawn_agent with the prompt alone', () => {
+  const codex = codexRoot();
+  const prompt = '`spawn_agent` with no agent type and the prompt alone as the `message` (the built-in `Explore` has no definition)';
+  assert.ok(squash(read(codex, 'skills/codebase-analyzer/SKILL.md')).includes(`Use ${prompt} — one call per selected role`));
+  assert.ok(squash(read(codex, 'skills/workflow-engine/workflows/product-design.md')).includes(`through ${prompt}, and copy the two values`));
+});
+
+test('the plan-mode tools become plan-without-plan-mode, with the approval asked through request_user_input', () => {
+  const codex = codexRoot();
+  const plan = read(codex, 'skills/quick-plan/SKILL.md');
+  assert.ok(plan.includes('2. **Plan without editing** — This host has no plan-mode tool for you to enter.'));
+  assert.ok(plan.includes('ask for approval with `request_user_input`; implement only after it is approved.'));
+  assert.ok(plan.includes('Do not ask for approval until the plan reflects'));
+  const bugfix = read(codex, 'skills/quick-bugfix/SKILL.md');
+  assert.ok(bugfix.includes('### Step 4: Plan the Fix'));
+  assert.ok(bugfix.includes('ask for approval with `request_user_input`; write the test and the fix only after it is approved.'));
+  assert.ok(bugfix.includes('### Approval Gate: Mandatory Sections'));
+});
+
+test('WebFetch and WebSearch become a web tool if the session offers one, and the network is said to be off in the default sandbox', () => {
+  const codex = codexRoot();
+  const classifier = squash(read(codex, 'agents/task-classifier.md'));
+  assert.ok(classifier.includes('**A web tool** (if the session offers one; the network is off in the default sandbox): For URLs,'));
+  assert.ok(classifier.includes('MCP → CLI → a web tool if the session offers one → prompt user'));
+  assert.ok(squash(read(codex, 'agents/information-gatherer.md')).includes('external-focused → a web tool if the session offers one'));
+  assert.ok(squash(read(codex, 'skills/research/references/research-methodologies.md')).includes('A web tool if the session offers one (the network is off in the default sandbox): find authoritative sources'));
+  assert.ok(squash(read(codex, 'skills/work/SKILL.md')).includes('or a web tool if the session offers one)'));
+});
+
+test('the Codex tree names no Task tool, subagent_type, plan-mode tool or web tool, and a dropped source text stops the build', t => {
+  const codex = codexRoot();
+  for (const file of [...markdown(path.join(codex, 'skills')), ...markdown(path.join(codex, 'agents'))]) {
+    const text = read(file, '');
+    for (const gone of [/Task\s+[Tt]ool/, /subagent_type/, /EnterPlanMode|ExitPlanMode/, /WebFetch|WebSearch/]) {
+      assert.doesNotMatch(text, gone, path.relative(codex, file));
+    }
+  }
+  // The row of the engine's own conventions says spawn_agent once, not twice.
+  assert.equal((read(codex, 'skills/workflow-engine/references/writing-state.md').match(/through `spawn_agent`/g) ?? []).length, 1);
+  const root = scratchRoot(t);
+  edit(root, 'commands/reviews-spec.md', text => text.replace('Use Task tool:', 'Use the agent tool:'));
+  const refused = build(['--out', slash(path.join(tempDir(t), 'codex'))], root);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.stderr, /build: skills\/reviews-spec\/SKILL\.md still names subagent_type|build: .*still names subagent_type/);
+});
+
+// ---------------------------------------------------------------------------
 // the variant lint and the browser-tool lint on the Codex tree
 // ---------------------------------------------------------------------------
 
@@ -292,6 +355,11 @@ const OFFENCES = [
   ['CLAUDE.md', { 'dist/codex/agents/helper.md': '---\nname: helper\n---\nRead CLAUDE.md.\n' }, 'FAIL: dist/codex/agents/helper.md:4: names `CLAUDE.md`; Codex reads `AGENTS.md`'],
   ['--host=claude', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nrun dispatch-model --host=claude\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names `--host=claude`; dispatch-model would answer with Claude Code models'],
   ['the plugin-root variable', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nnode ${CLAUDE_PLUGIN_ROOT}/x.mjs\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names `${CLAUDE_PLUGIN_ROOT}`, which a Codex shell does not hold; write `<plugin root>`'],
+  ['the Task tool', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nDispatch it with the Task tool.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names the Task tool, which Codex has none of; an agent is one `spawn_agent` call'],
+  ['subagent_type', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\n  subagent_type: "maister:demo"\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names `subagent_type`, which `spawn_agent` does not take; Codex has no agent types'],
+  ['EnterPlanMode', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nCall `EnterPlanMode`.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code plan-mode tool, which Codex has none of'],
+  ['ExitPlanMode', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nCall `ExitPlanMode`.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code plan-mode tool, which Codex has none of'],
+  ['WebFetch', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\nUse WebFetch.\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: names a Claude Code web tool; write "a web tool if the session offers one"'],
   ['a host marker left', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\n<!-- codex\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: carries a host marker the build should have resolved'],
   ['a picker marker left', { 'dist/codex/skills/demo/SKILL.md': '---\nname: demo\n---\n<!-- plain-picker\n' }, 'FAIL: dist/codex/skills/demo/SKILL.md:4: carries a picker marker or the rich profile the build should have resolved'],
   ['a skill named that the build lacks', { 'dist/codex/README.md': 'Type `$maister:ghost`.\n' }, 'FAIL: dist/codex/README.md:1: `$maister:ghost` names no skill of the build'],

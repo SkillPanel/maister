@@ -256,6 +256,99 @@ find "$OUT/agents" -name "*.md" | sort | while read f; do
   ' "$f" > "$f.tmp" && mv "$f.tmp" "$f" || { rm -f "$f.tmp"; exit 1; }
 done
 
+# 5c. Agent dispatch, plan mode and web tools.
+#    - Codex has no Task tool and no agent types: an agent is one `spawn_agent`
+#      call with no agent type, its `task_name` the agent's name with each dash
+#      an underscore, `fork_turns` `none`, the `model` and `reasoning_effort`
+#      `dispatch-model --host=codex` prints, and a `message` that opens by
+#      pointing at the agent's definition, as the engine prints the same call
+#      (dispatch-model.mjs `codexAgent`, node-brief.mjs `CODEX_ROW`). There is
+#      no allowlist step: Codex nests agents to depth 2. `Explore`, a built-in
+#      with no definition, is the same call with the prompt alone.
+#    - Codex has no plan-mode tool either: quick-plan and quick-bugfix draft the
+#      plan without editing and ask for approval with `request_user_input`
+#      (rewrite_plan_mode).
+#    - WebFetch and WebSearch are "a web tool if the session offers one": the
+#      network is off in Codex's default sandbox, and a session may offer none.
+#    A rule whose text is missing stops the build, as in step 5.
+node - "$OUT" <<'JS'
+const fs = require('fs');
+const path = require('path');
+const out = process.argv[2];
+const markdown = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+  const full = path.join(dir, entry.name);
+  return entry.isDirectory() ? markdown(full) : entry.name.endsWith('.md') ? [full] : [];
+});
+const files = [...markdown(path.join(out, 'skills')), ...markdown(path.join(out, 'agents'))];
+const underscored = name => name.replace(/-/g, '_');
+const opening = name => `Read the agent definition at <plugin root>/agents/${name}.md and act as that agent.`;
+const WEB = 'a web tool if the session offers one';
+const SANDBOX = 'the network is off in the default sandbox';
+const EXPLORE = '`spawn_agent` with no agent type and the prompt alone as the `message` (the built-in `Explore` has no definition)';
+const RULES = [
+  // a call block: Task tool header, subagent_type line, prompt: |
+  ['a Task-tool call block', /^([ \t]*)(?:Use )?Task [Tt]ool:\n([ \t]*)(- )?subagent_type: "maister:([a-z0-9-]+)"\n(?:(?:[ \t]+|- )[^\n]*\n)*?([ \t]*)(- )?prompt: \|\n([ \t]+)/gm,
+    (all, head, i1, b1, name, i2, b2, body) => [
+      `${head}Call \`spawn_agent\` with no agent type, with the \`model\` and \`reasoning_effort\` that \`dispatch-model --host=codex\` printed (a field printed as \`omit\` left off):`,
+      `${i1}${b1 ?? ''}task_name: "${underscored(name)}"`,
+      `${i1}${b1 ?? ''}fork_turns: "none"`,
+      `${i2}${b2 ?? ''}message: |`,
+      `${body}${opening(name)}`,
+      `${body}`,
+    ].join('\n')],
+  // Explore, a built-in agent type with no definition
+  ['the analyzer\'s Explore launch', /Use the Task tool with `subagent_type="Explore"`/g, `Use ${EXPLORE}`],
+  ['the product design\'s Explore fan-out', /through the Task tool with `subagent_type="Explore"`/g, `through ${EXPLORE}`],
+  // the prose that names the Task tool or the type field
+  ['init\'s note on agents', /Use the \*\*Task tool with `docs-operator` subagent\*\* \(subagent_type: `maister:docs-operator`\) for all docs-manager operations, and \*\*Task tool\*\* for project-analyzer\./g,
+    'Use `spawn_agent` for the `docs-operator` subagent (agent `maister:docs-operator`) for all docs-manager operations, and for project-analyzer.'],
+  ['init\'s note on returning', /The Task tool returns control to this skill after completion/g, 'A `spawn_agent` call returns control to this skill after completion'],
+  ['the audit skill\'s action line', /Call the Task tool with subagent_type="maister:spec-auditor" NOW\./g, 'Call `spawn_agent` for the agent `maister:spec-auditor` NOW.'],
+  ['the scanners\' launch', /Use the Task tool with `subagent_type: maister:standards-scanner` for each phase\./g, 'Use `spawn_agent` for the agent `maister:standards-scanner`, once per phase.'],
+  ['the implementer\'s input line', /\*\*Input\*\* \(via Task tool prompt\):/g, '**Input** (the `message` of the `spawn_agent` call, after the line that names this definition):'],
+  ['the framework\'s delegation line', /Task tool for agents/g, '`spawn_agent` for agents'],
+  ['the agent step convention', /\| `agent:` step \| Task tool, passing the `model` and (`reasoning_effort`|`effort`) the `runs:` line prints beside the agent type;/g,
+    (all, effort) => `| \`agent:\` step | \`spawn_agent\` with no agent type, passing the \`model\` and ${effort} the \`runs:\` line prints;`],
+  ['the agent scheme', /An agent, through the host's Task tool/g, 'An agent, through `spawn_agent`'],
+  ['the verbs note on the call', /beside `subagent_type`/g, 'beside `task_name`'],
+  ['a runner bullet', /`subagent_type: maister:([a-z0-9-]+)`(?:, `description: [^`]*`)?([;,])/g,
+    (all, name, end) => `\`spawn_agent\` with no agent type, \`task_name: ${underscored(name)}\`, \`fork_turns: none\` and a \`message\` that opens \`${opening(name)}\` before the prompt${end}`],
+  ['an agent named by its type field', /subagent_type:? `(maister:[a-z0-9-]+)`/g, (all, name) => `agent \`${name}\``],
+  ['a dispatch through the Task tool', /\b(via|through|with)\s+(?:the\s+)?Task tool\b/g, 'through `spawn_agent`'],
+  ['a dispatch using the Task tool', /\busing the Task tool\b/g, 'using `spawn_agent`'],
+  // the web tools
+  ['the methodologies\' web search', /^- WebSearch: Find authoritative sources$/gm, `- A web tool if the session offers one (${SANDBOX}): find authoritative sources`],
+  ['the methodologies\' web fetch', /^- WebFetch: Read external documentation$/gm, '- The same web tool: read external documentation'],
+  ['a web tool column', /WebSearch, WebFetch \|/g, `${WEB} (${SANDBOX}) |`],
+  ['the gatherer\'s web tools', /external-focused → WebSearch\/WebFetch/g, `external-focused → ${WEB}`],
+  ['the classifier\'s web fetch step', /\*\*WebFetch\*\*: For URLs,/g, `**A web tool** (if the session offers one; ${SANDBOX}): For URLs,`],
+  ['the classifier\'s fallback chain', /MCP → CLI → WebFetch → prompt user/g, `MCP → CLI → ${WEB} → prompt user`],
+  ['the classifier\'s generic source', /\*\*Generic\*\*: WebFetch for URLs;/g, `**Generic**: ${WEB}, for URLs;`],
+  ['a fetch by a web tool', /, or WebFetch\b/g, `, or ${WEB}`],
+];
+const texts = new Map(files.map(file => [file, fs.readFileSync(file, 'utf8')]));
+let bad = false;
+for (const [name, pattern, replacement] of RULES) {
+  let count = 0;
+  for (const [file, text] of texts) {
+    const next = text.replace(pattern, (...args) => { count += 1; return typeof replacement === 'function' ? replacement(...args) : replacement; });
+    texts.set(file, next);
+  }
+  if (count === 0) { process.stderr.write(`build: the rewrite of ${name} found no text to rewrite; the source changed under it\n`); bad = true; }
+}
+for (const [file, text] of texts) fs.writeFileSync(file, text);
+for (const [file, text] of texts) {
+  for (const [what, pattern] of [['the Task tool', /Task\s+[Tt]ool/], ['subagent_type', /subagent_type/], ['WebFetch or WebSearch', /WebFetch|WebSearch/]]) {
+    if (pattern.test(text)) { process.stderr.write(`build: ${path.relative(out, file)} still names ${what}, which Codex has none of\n`); bad = true; }
+  }
+}
+process.exit(bad ? 1 : 0);
+JS
+
+# 5d. Plan without a plan-mode tool, asking for approval with Codex's question
+#     tool (the passages and the refusal are platforms/lib.sh's).
+rewrite_plan_mode "$OUT" request_user_input "" Codex
+
 # 6. The host marker. The engine learns which host a copy ships for from one
 #    line of lib/host.mjs, `export const SHIPPED_HOST = 'claude';`, switched
 #    here; a marker the switch cannot find stops the build.
