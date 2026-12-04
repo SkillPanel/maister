@@ -149,6 +149,32 @@ shown once; a second resume says nothing.
 **Fix.** Nothing; this is intended. The run's state is not changed. A run that has completed,
 failed or stopped is read as it is and nothing in its folder is written, so its old pages stay.
 
+## A checkpoint says the workflow changed since the run started
+
+**Symptom.** A resumed run's checkpoint shows "Next: unknown — the definition changed since the
+freeze", with a warning that names the definition the run started from.
+
+**Cause.** The plugin was updated, or your own workflow's file was edited, while the run was open,
+so the run now reads a definition that differs from the one it started with, and cannot name its
+next step from it.
+
+**Fix.** The run goes on, and every checkpoint is still asked. To avoid it, finish the runs you
+have open before you update the plugin, or before you edit a workflow of your own. For your own
+workflow, putting its file back as it was when the run started brings the full checkpoint back;
+otherwise start a new run, which uses the definition as it is now.
+
+## A standards file cannot be written
+
+**Symptom.** Adding or changing a standard fails with a permission error on a file under
+`.maister/docs/standards/`.
+
+**Cause.** The project's standards were copied from a plugin installed read-only and kept its
+read-only modes. `/maister:init` now copies them writable, but files an earlier version copied
+stay as they are.
+
+**Fix.** Make the standards writable once, for example `chmod -R u+w .maister/docs/standards` on
+macOS or Linux, then run the command again.
+
 ## A workflow does not work in plan mode
 
 **Symptom.** A workflow started in Claude Code's plan mode cannot create its task directory or

@@ -30,6 +30,10 @@ become the version's screens. Without it, a first turn draws static pages (`sket
 turn keeps the fidelity of the version it builds on: a note on a prototype gives the next
 prototype, and `--fidelity=sketch` goes back to static pages.
 
+**Source material.** `--context=<dir>` hands a turn a folder inside the project, such as PDFs,
+images, a spec or notes. The turn reads it for what the screens show and say, and changes nothing
+in it. A folder that is not there is skipped, and the version's notes say so.
+
 ## Where the versions go
 
 A turn started on its own gets a folder of its own, `.maister/tasks/mockup-studio/<YYYY-MM-DD-slug>/`,
@@ -50,6 +54,7 @@ versions/
     index.html          # the version's gallery page, which hands over to the shell
     <screen>.html       # one page per screen
     captures/           # one picture per screen, <screen>-<width>.png
+    base/               # the current screen a changed screen was drawn from, as it was then
     prototype.html      # prototype fidelity only
     scope.md            # a written scope only; its index.html renders it
   v002/
@@ -84,6 +89,9 @@ version. A phone screen is not listed: it belongs to the screen that names it.
 **An older version** keeps the pages it was drawn with. A version drawn by plugin 3.0.0 or earlier
 can show its old title bar, toggle and tabs inside the frame of the shell, because the shell shows
 each page as its files are; the manifest of a version drawn before these keys simply lacks them.
+Such a version has no pictures: its cards show "Not pictured yet", and `--capture` declines it,
+since its manifest declares none. A folder whose versions were all drawn before the shell has no
+`index.html` until the next turn publishes there, or until `--shell` writes it.
 
 ## The shell
 
@@ -154,7 +162,8 @@ changes nothing else. The next turn that publishes there writes them too.
 ## The pictures
 
 After a turn publishes an HTML version, it takes a picture of each screen it changed, copies the
-pictures of the screens it did not change from the version it built on, and reads the new pictures
+pictures of the screens it did not change from the version it built on, takes the ones that version
+has no picture for, as after a version with no pictures, and reads the new pictures
 as its last look at the result. This is part of every turn, whether you run the studio yourself or
 a workflow step draws the screens: the step's summary says how many pictures were taken and copied
 and, for any screen left without one, how many and why, in the words of the turn's own check. The pictures sit in the version's `captures/` folder, named
@@ -287,8 +296,9 @@ inside a workflow are the same kind of folder.
   draws one version under the task's `analysis/design-context/mockups/` and the checkpoint after it
   asks whether to continue. Sending it back with a note draws the next version.
 - **Product design.** The sketches step draws one small screen per option of every visual decision,
-  plus a "who this is for" screen from the personas, under `analysis/mockups/`. An approach you
-  name midway is drawn into the same folder. The final screens step then draws the chosen design
+  plus a "who this is for" screen from the personas, under `analysis/mockups/`, and the shell lists
+  each sketch under its decision area and option. An approach you name midway is drawn into the
+  same folder. The final screens step then draws the chosen design
   and drops the sketches, so the latest version holds the final screens alone.
 - **Quick design.** When a decision turns on layout or presentation, `/maister:quick-design` draws
   one sketch per option in a single turn, under the task's `mockups/` folder beside `decision.md`.
