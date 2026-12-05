@@ -6233,7 +6233,8 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
  * holds on every host, a per-host map only its own host's list, and a host the
  * map leaves out is held to nothing. The refusal says how to dispatch a missing
  * agent on the host this copy ships for, which is the session's: through
- * spawn_agent on Codex's copy, else through the Task tool.
+ * spawn_agent on Codex's copy, through the subagent tool on opencode's, else
+ * through the Task tool.
  *
  * Names compare by their agent part, after any plugin name and colon, so the
  * name under either variant's prefix and the bare name are one delegate. A
@@ -6264,7 +6265,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${SHIPPED_HOST === 'codex' ? 'through spawn_agent' : 'through the Task tool'} as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${{ codex: 'through spawn_agent', opencode: 'through the subagent tool' }[SHIPPED_HOST] ?? 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }

@@ -162,3 +162,108 @@ test('resume-check on opencode: a 2.x directory names the 2.x line under Claude 
   assert.ok(message.includes('`--context=<this task directory>`'), 'the start-over route on 3.0 stays');
   assert.doesNotMatch(message, /opencode plugin|install[^.]* for opencode/i, 'no opencode install line');
 });
+
+// ---------------------------------------------------------------------------
+// dispatch wording: an agent goes through the subagent tool, by its definition
+// ---------------------------------------------------------------------------
+
+const DISPATCH_DEFINITION = [
+  'name: opencode-dispatch', 'version: 1', 'description: "Dispatches agents of each kind."',
+  'brief:', '  delegating:', '    delegates: [spec-auditor, Explore]',
+  'nodes:',
+  '  found:', '    uses: agent:spec-auditor', '    needs: []',
+  '  delegating:', '    uses: direct:delegating', '    needs: [found]', '',
+].join('\n');
+const DISPATCH_GUIDE = ['# Opencode dispatch', '', 'Dispatches agents of each kind.', '',
+  ...['found', 'delegating'].flatMap(id => [`## \`${id}\``, '', `**Does.** The ${id} step.`, '']), ''].join('\n');
+
+/** A scratch project holding the dispatch definition, its run frozen and briefed through the opencode build. */
+function dispatchRun(t, config = null) {
+  const target = scratch(t, { name: '2026-01-05-dispatch' });
+  fs.writeFileSync(path.join(target.root, 'dispatch.yml'), DISPATCH_DEFINITION);
+  fs.writeFileSync(path.join(target.root, 'dispatch.md'), DISPATCH_GUIDE);
+  if (config !== null) {
+    fs.mkdirSync(path.join(target.root, '.maister'), { recursive: true });
+    fs.writeFileSync(path.join(target.root, '.maister', 'config.yml'), config);
+  }
+  const shell = { ...OPENCODE_SHELL, HOME: target.root, USERPROFILE: target.root, CLAUDE_PROJECT_DIR: target.root };
+  write(target, freezePatch({ definition: path.join(target.root, 'dispatch.yml') }).patch, [], shell);
+  const brief = node => {
+    const result = run(opencodeEngine(), ['node-brief', `--state=${target.state}`, `--node=${node}`], undefined, shell);
+    assert.equal(result.code, 0, result.stderr);
+    const lines = result.stdout.split('\n');
+    return lines.slice(lines.findIndex(line => line.startsWith('## ')));
+  };
+  return { target, shell, brief };
+}
+
+test('an agent step on opencode names the subagent tool, agent general, a short description and the definition by path, then ends the turn', t => {
+  const { brief } = dispatchRun(t);
+  const definition = path.join(opencodeRoot(), 'agents', 'spec-auditor.md');
+  assert.ok(fs.existsSync(definition), 'the build ships the agent definition');
+  const line = brief('found')[1];
+  assert.equal(line, `runs: agent:spec-auditor — subagent tool with agent general, description "Run spec auditor agent", `
+    + `prompt opening "Read the agent definition at ${definition} and act as that agent.", the session's own model (source: shipped default); `
+    + 'then end the turn: the reply arrives as a later message');
+  assert.ok(/description "([^"]+)"/.exec(line)[1].split(' ').length >= 3 && /description "([^"]+)"/.exec(line)[1].split(' ').length <= 5);
+  assert.doesNotMatch(line, /Task tool|spawn_agent|effort/);
+});
+
+test('an Explore dispatch on opencode is agent explore with the prompt alone, a delegate included', t => {
+  const { brief } = dispatchRun(t);
+  const lines = brief('delegating');
+  assert.equal(lines[1], 'runs: direct:delegating — inline, its delegates dispatched through the subagent tool');
+  const at = lines.findIndex(each => each.startsWith('delegates: '));
+  assert.match(lines[at], /^delegates: dispatch each agent below through the subagent tool, pointed at the definition beside it, on the model beside it, /);
+  assert.match(lines[at + 1], /^- spec-auditor: agent general, description "Run spec auditor agent", prompt opening "Read the agent definition at /);
+  assert.match(lines[at + 2], /^- Explore: agent explore, description "Run Explore agent", prompt alone, /);
+  assert.doesNotMatch(lines.slice(at, at + 3).join('\n'), /Read the agent definition at [^\n]*Explore|effort/);
+});
+
+const NAMED = 'subagents:\n  tiers:\n    standard: { opencode: "openai/gpt-6.2-sol#high" }\n  agents:\n    spec-auditor: { tier: standard, effort: high }\n';
+
+test('on opencode a model is printed only when the cell names one, and an effort never', t => {
+  const named = dispatchRun(t, NAMED);
+  const line = named.brief('found')[1];
+  assert.match(line, /, model openai\/gpt-6\.2-sol#high \(source: project agents\.spec-auditor, tier standard\); then end the turn/);
+  assert.doesNotMatch(line, /effort/, 'a project effort is not printed');
+  const inherited = dispatchRun(t);
+  assert.doesNotMatch(inherited.brief('found')[1], /, model |effort/);
+  assert.match(inherited.brief('found')[1], /the session's own model \(source: shipped default\)/);
+});
+
+test('dispatch-model --host=opencode prints the cell\'s model or omit, no effort field, and the call note', t => {
+  const target = scratch(t, { name: '2026-01-05-lookup' });
+  fs.mkdirSync(path.join(target.root, '.maister'), { recursive: true });
+  fs.writeFileSync(path.join(target.root, '.maister', 'config.yml'), `${NAMED}    Plan: { model: opus }\n`);
+  const env = { CLAUDE_PROJECT_DIR: target.root, HOME: target.root, USERPROFILE: target.root };
+  const result = run(opencodeEngine(), ['dispatch-model', '--host=opencode', '--agent=spec-auditor,Plan,gap-analyzer,Explore'], undefined, env);
+  assert.equal(result.code, 0, result.stderr);
+  const lines = result.stdout.split('\n');
+  assert.equal(lines[0], 'spec-auditor: model openai/gpt-6.2-sol#high — source: project agents.spec-auditor, tier standard');
+  assert.equal(lines[1], 'Plan: model omit — source: shipped default', 'a Claude Code pin is skipped, as on Codex');
+  assert.equal(lines[2], 'gap-analyzer: model omit — source: shipped default');
+  assert.equal(lines[3], 'Explore: model omit — source: shipped agents.Explore, tier light');
+  assert.doesNotMatch(lines.slice(0, 4).join('\n'), /effort/);
+  assert.match(result.stdout, /^note: on opencode each agent above is one subagent tool call: agent general \(explore for Explore\)/m);
+  assert.match(result.stdout, /^note: spec-auditor definition: .*agents\/spec-auditor\.md$/m);
+  assert.match(result.stdout, /^note: Explore is a built-in agent type with no definition/m);
+});
+
+test('the refusal of a missing delegate names the subagent tool on the opencode build', t => {
+  const target = scratch(t, { name: '2026-01-05-delegates' });
+  fs.writeFileSync(path.join(target.root, 'plan.yml'), [
+    'name: plan', 'version: 1', 'description: "Plans a change."', 'brief:', '  step:', '    delegates: [spec-auditor]',
+    'nodes:', '  step:', '    uses: direct:step', '    needs: []', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(target.root, 'plan.md'), '# Plan\n\nPlans a change.\n\n## `step`\n\n**Does.** Writes the plan.\n');
+  write(target, freezePatch({ definition: path.join(target.root, 'plan.yml') }).patch);
+  const before = fs.readFileSync(target.state, 'utf8');
+  const refused = run(opencodeEngine(), ['write-state', `--state=${target.state}`],
+    { nodes: { step: { status: 'completed' } }, node_summaries: { step: { headline: 'The plan is written.', summary: 'One plan.', delegated: [] } } }, OPENCODE_SHELL);
+  assert.equal(refused.code, 1, refused.stdout);
+  assert.match(refused.stderr, /state-delegates-unrecorded/);
+  assert.match(refused.stderr, /Dispatch each missing agent through the subagent tool as the brief's delegates: line says/);
+  assert.doesNotMatch(refused.stderr, /Task tool|spawn_agent/);
+  assert.equal(fs.readFileSync(target.state, 'utf8'), before, 'nothing written');
+});
