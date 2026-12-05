@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, ROOT, SAMPLE, freeze, run as runScript, scratch, sibling, variantRoot, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, ROOT, SAMPLE, codexRoot, freeze, run as runScript, scratch, sibling, variantRoot, verb, write } from '../helpers.mjs';
 import { groundingPackLine } from '../../plugins/maister/skills/workflow-engine/scripts/lib/run-context.mjs';
+import { freezePatch, readState } from '../helpers.mjs';
 
 // The run-scoped context a delegate prompt carries, fetched rather than
 // composed: where the run lives, whether HTML companions are owed and by which
@@ -496,4 +497,68 @@ test('run-context: a host-type helper, or a project agent among the delegates, k
   freeze(run, { definition });
   assert.equal(scratchLineOf(runContext(run, 'draft').stdout), scratchOf(run.dir).replace(/\n.*/s, ''));
   assert.equal(scratchLineOf(runContext(run, 'wrap-up').stdout), shortScratchOf(run.dir));
+});
+
+test('run-context: a run frozen on Codex and read on the source tree leaves the standards index out when CLAUDE.md imports it', t => {
+  // The index line follows the tree's stamp, not the run's record: on Claude
+  // Code's tree every subagent reads CLAUDE.md, so the import reaches it.
+  const run = scratch(t, { type: 'research', name: '2026-01-05-research' });
+  const { patch } = freezePatch({ definition: RESEARCH, inputs: { question: 'What?' } });
+  const frozen = verb(['write-state', `--state=${run.state}`, '--host=codex'], patch);
+  assert.equal(frozen.code, 0, frozen.stderr);
+  const docs = path.join(run.root, '.maister/docs');
+  fs.mkdirSync(docs, { recursive: true });
+  fs.writeFileSync(path.join(run.root, 'CLAUDE.md'), '# Project\n\n1. Read @.maister/docs/INDEX.md first.\n');
+  assert.match(runContext(run, 'completion').stdout, /^docs: none$/m, 'no index, nothing listed');
+  fs.writeFileSync(path.join(docs, 'INDEX.md'), '# Index\n');
+  const result = runContext(run, 'completion');
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [], contract: false }));
+  assert.equal(readState(run).orchestrator.options.delegation.source, 'codex default', 'the run keeps its Codex record');
+});
+
+test('run-context: on a Codex run the delegates for the prompt are the map\'s codex set, or the list', t => {
+  /** The scratch line for the draft step of a run frozen on `host` with `delegates` declared, and the run. */
+  const draftOn = (host, delegates) => {
+    const run = scratch(t, { type: 'run-context', name: '2026-01-05-run-context' });
+    for (const name of ['run-context.md', 'run-context-child.yml', 'run-context-child.md']) {
+      fs.copyFileSync(path.join(DEFINITIONS, name), path.join(run.root, name));
+    }
+    const definition = path.join(run.root, 'run-context.yml');
+    fs.writeFileSync(definition, `${fs.readFileSync(RUN_CONTEXT, 'utf8')}\nbrief:\n  draft:\n    delegates: ${delegates}\n`);
+    const frozen = verb(['write-state', `--state=${run.state}`, `--host=${host}`], freezePatch({ definition }).patch);
+    assert.equal(frozen.code, 0, frozen.stderr);
+    return { run, line: scratchLineOf(runContext(run, 'draft').stdout) };
+  };
+  const whole = run => scratchOf(run.dir).replace(/\n.*/s, '');
+  const MAP = '{claude: [Explore], codex: [specification-creator]}';
+  // The codex set names this plugin's own agent: the short line. Claude Code's set names a host type: the whole line.
+  let { run, line } = draftOn('codex', MAP);
+  assert.equal(line, shortScratchOf(run.dir));
+  ({ run, line } = draftOn('claude', MAP));
+  assert.equal(line, whole(run));
+  // A list holds on Codex as on every host.
+  ({ run, line } = draftOn('codex', '[Explore, specification-creator]'));
+  assert.equal(line, whole(run));
+  ({ run, line } = draftOn('codex', '[specification-creator]'));
+  assert.equal(line, shortScratchOf(run.dir));
+});
+
+test('run-context (codex build): the standards index is listed even when CLAUDE.md imports it, since a Codex subagent never reads CLAUDE.md', t => {
+  const engine = path.join(codexRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const run = scratch(t, { type: 'research', name: '2026-01-05-research' });
+  const { patch } = freezePatch({ definition: RESEARCH, inputs: { question: 'What?' } });
+  const frozen = runScript(engine, ['write-state', `--state=${run.state}`], patch);
+  assert.equal(frozen.code, 0, frozen.stderr);
+  assert.equal(readState(run).orchestrator.options.delegation.source, 'codex default', 'the Codex tree records Codex');
+  const docs = path.join(run.root, '.maister/docs');
+  fs.mkdirSync(docs, { recursive: true });
+  fs.writeFileSync(path.join(run.root, 'CLAUDE.md'), '# Project\n\n1. Read @.maister/docs/INDEX.md first.\n');
+  const context = () => runScript(engine, ['run-context', `--state=${run.state}`, '--node=completion']);
+  assert.match(context().stdout, /^docs: none$/m, 'no index, nothing listed');
+  fs.writeFileSync(path.join(docs, 'INDEX.md'), '# Index\n');
+  const result = context();
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^docs \(read-only\):$/m);
+  assert.ok(result.stdout.split('\n').includes(`- ${path.join(docs, 'INDEX.md')}`), result.stdout);
 });

@@ -9,6 +9,8 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CORE="$ROOT/plugins/maister"
+# shellcheck source=../lib.sh
+. "$ROOT/platforms/lib.sh"
 
 usage() {
   echo "usage: build.sh [--out DIR] [--baseline FILE] [--require-baseline]" >&2
@@ -30,96 +32,20 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# Cross-platform sed in-place (macOS needs '' arg, Linux doesn't)
-sedi() {
-  if [[ "$OSTYPE" == "darwin"* ]]; then
-    sed -i '' "$@"
-  else
-    sed -i "$@"
-  fi
-}
+resolve_output
 
-# The output folder, resolved against the current directory with its symlinks
-# followed, so the guards below compare real paths. A drive-letter path is
-# absolute too: Git Bash on Windows is handed C:/... forms.
-case "$OUT_ARG" in
-  /*|[A-Za-z]:[/\\]*) ;;
-  *) OUT_ARG="$PWD/$OUT_ARG" ;;
-esac
-if [ -d "$OUT_ARG" ]; then
-  OUT="$(cd "$OUT_ARG" && pwd -P)"
-else
-  mkdir -p "$(dirname "$OUT_ARG")"
-  OUT="$(cd "$(dirname "$OUT_ARG")" && pwd -P)/$(basename "$OUT_ARG")"
-fi
-CORE_REAL="$(cd "$CORE" && pwd -P)"
+guard_output .claude-plugin/plugin.json
 
-# The build starts by deleting its output folder, and that folder is an
-# argument, so it only ever replaces one that looks like a build: never the
-# plugin source, a folder inside it or one holding it (the repository, plugins/,
-# /), and never an existing folder with something in it but no plugin manifest.
-# Both are decided before anything is deleted.
-case "${OUT%/}/" in
-  "$CORE_REAL/"*)
-    echo "build: $OUT is or sits in the plugin source $CORE_REAL; refusing to replace it" >&2
-    exit 2 ;;
-esac
-case "$CORE_REAL/" in
-  "${OUT%/}/"*)
-    echo "build: $OUT holds the plugin source $CORE_REAL; refusing to replace it" >&2
-    exit 2 ;;
-esac
-if [ -e "$OUT" ] && [ ! -d "$OUT" ]; then
-  echo "build: $OUT is a file, not a build folder; refusing to replace it" >&2
-  exit 2
-fi
-if [ -d "$OUT" ] && [ -n "$(ls -A "$OUT")" ] && [ ! -f "$OUT/.claude-plugin/plugin.json" ]; then
-  echo "build: $OUT is not empty and holds no .claude-plugin/plugin.json; refusing to replace a folder that is not a build" >&2
-  exit 2
-fi
-
-# The build's interface file is versioned against the one it replaces (see the
-# end of this file): the file --baseline names, else the one in the output
-# folder. It is decided, and kept aside, before the tree is rebuilt, so a
-# refusal here deletes nothing and a baseline inside the output folder outlives
-# that folder's removal. A published build must never fall back to 1.0 without
-# a word, so an explicit baseline has to be an interface file, and
-# --require-baseline refuses to build without one.
-is_interface() {
-  node -e 'try { const v = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).interface_version; process.exit(typeof v === "string" && /^\d+\.\d+$/.test(v) ? 0 : 1); } catch { process.exit(1); }' "$1"
-}
-PREVIOUS_INTERFACE="$(mktemp)"
-trap 'rm -f "$PREVIOUS_INTERFACE"' EXIT
-if [ -n "$BASELINE" ]; then
-  if ! is_interface "$BASELINE"; then
-    echo "build: $BASELINE is not an interface file; refusing to version against it" >&2
-    exit 1
-  fi
-  cp "$BASELINE" "$PREVIOUS_INTERFACE"
-elif [ -f "$OUT/interface.json" ] && { [ "$REQUIRE_BASELINE" = 0 ] || is_interface "$OUT/interface.json"; }; then
-  cp "$OUT/interface.json" "$PREVIOUS_INTERFACE"
-elif [ "$REQUIRE_BASELINE" = 1 ]; then
-  echo "build: no interface baseline; refusing to version the interface file from 1.0 (give --baseline FILE)" >&2
-  exit 1
-fi
+take_baseline
 
 # The prefix rewrite (step 4) marks what it has rewritten with a placeholder; a
 # source file already holding it would come out with the namespace in its place.
-if grep -rl --include='*.md' '@@MAISTER_NS@@' "$CORE" >&2; then
-  echo "build: the source files above hold the placeholder @@MAISTER_NS@@, which the prefix rewrite uses" >&2
-  exit 1
-fi
+refuse_placeholder @@MAISTER_NS@@
 
 rm -rf "$OUT"
 cp -r "$CORE" "$OUT"
-# A Windows checkout hands the markdown over with CRLF line ends: .gitattributes
-# forces LF only on the scripts and data files. Several rewrites below are
-# anchored at a line's end, and the plan-mode guard would then stop the build,
-# so every copied *.md holding a carriage return is rewritten without them. tr,
-# not sed: GNU and BSD sed differ on \r.
-grep -rl --include='*.md' "$(printf '\r')" "$OUT" | while IFS= read -r f; do
-  tr -d '\r' < "$f" > "$f.tmp" && mv "$f.tmp" "$f"
-done
+strip_crlf "$OUT"
+
 # The hooks. Copilot CLI loads a plugin's hooks/hooks.json -- Claude's nested
 # matcher format and PascalCase events included -- and runs each command with
 # CLAUDE_PLUGIN_ROOT set to the plugin's directory. What only Claude Code can
@@ -249,22 +175,8 @@ done
 #     for approval with the question tool, then implement. A session the user
 #     started in plan mode has the host block edits, and exit_plan_mode asks
 #     for the approval that leaves it. Any spelling that survives stops the build.
-sedi \
-  -e 's|^2\. \*\*Enter plan mode\*\* .*$|2. **Plan without editing** — This host has no plan-mode tool for you to enter. Explore the codebase, design the approach and write the plan without creating, editing or deleting any project file and without running a command that changes one. Then present the plan and ask for approval with `ask_user`; implement only after it is approved. If the session is already in Copilot'"'"'s plan mode (the user started it with `/plan` or `--plan`), the host itself blocks edits: present the plan with `exit_plan_mode`, which asks for that approval and leaves plan mode.|' \
-  -e 's|Do not call `ExitPlanMode` until the plan|Do not ask for approval until the plan|' \
-  "$OUT/skills/quick-plan/SKILL.md"
-sedi \
-  -e 's|^### Step 4: Enter Planning Mode$|### Step 4: Plan the Fix|' \
-  -e 's|^\*\*Use the `EnterPlanMode` tool to present the fix plan for user approval\.\*\*$|**Draft the fix plan without creating, editing or deleting any project file, then present it and ask for approval with `ask_user`; write the test and the fix only after it is approved.** This host has no plan-mode tool for you to enter. If the session is already in Copilot'"'"'s plan mode (the user started it with `/plan` or `--plan`), the host itself blocks edits: present the plan with `exit_plan_mode`, which asks for that approval and leaves plan mode.|' \
-  -e 's|^\*\*Plan file content:\*\*$|**Plan content:**|' \
-  -e 's|^### ExitPlanMode Gate: Mandatory Sections$|### Approval Gate: Mandatory Sections|' \
-  -e 's|Do NOT call `ExitPlanMode` until the plan file contains|Do NOT ask for approval until the plan contains|' \
-  -e 's|add it before calling ExitPlanMode\.|add it before asking for approval.|' \
-  "$OUT/skills/quick-bugfix/SKILL.md"
-if grep -rlE 'EnterPlanMode|ExitPlanMode' "$OUT" >&2; then
-  echo "build: a Claude Code plan-mode tool survives in the files above; Copilot has none" >&2
-  exit 1
-fi
+COPILOT_OWN_PLAN_MODE="If the session is already in Copilot's plan mode (the user started it with \`/plan\` or \`--plan\`), the host itself blocks edits: present the plan with \`exit_plan_mode\`, which asks for that approval and leaves plan mode."
+rewrite_plan_mode "$OUT" ask_user "$COPILOT_OWN_PLAN_MODE" Copilot
 
 # 6b. Name the agent type Copilot knows. Its built-in read-only search agent is
 #     `explore`, lowercase, and its task tool takes the type as agent_type; a
@@ -457,57 +369,19 @@ grep -lE 'agent_type|Task tool' "$OUT"/commands/*.md | sort | while read f; do
   ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 done
 
-# 9. Render the question picker for a tool without option previews.
-#    The source is written for the rich picker: option previews, and an ask
-#    whose fields the tool takes by name. Copilot's ask_user takes a message and
-#    a form instead — a page is a form of several properties, shown as tabs, and
-#    a multi-select an array property — and shows no previews, so the gate brief
-#    is asked for in its plain profile and the source's two kinds of marked
-#    passage are resolved — a rich-only passage is dropped, a plain-only one is
-#    uncommented:
-#      <!-- rich-picker -->            <!-- plain-picker
-#      … Claude Code only …            … tools without previews …
-#      <!-- /rich-picker -->           -->
-#    Each marker sits on a line of its own. A second target — another CLI with a
-#    plain picker — calls the same function.
-render_plain_picker() {
-  awk '
-    /^[[:space:]]*<!-- rich-picker -->[[:space:]]*$/  { rich = 1; next }
-    /^[[:space:]]*<!-- \/rich-picker -->[[:space:]]*$/ { rich = 0; next }
-    rich { next }
-    /^[[:space:]]*<!-- plain-picker[[:space:]]*$/ { plain = 1; next }
-    plain && /^[[:space:]]*-->[[:space:]]*$/ { plain = 0; next }
-    { print }
-  ' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
-  sedi 's/--picker=rich/--picker=plain/g' "$1"
-}
+# 9. Render the question picker for a tool without option previews: Copilot's
+#    ask_user takes a message and a form — a page is a form of several
+#    properties, shown as tabs, and a multi-select an array property — and
+#    shows no previews (render_plain_picker in platforms/lib.sh).
 find "$OUT/skills" -name "*.md" | while read f; do
   render_plain_picker "$f"
 done
 
-# 9b. Render the passages marked for one host, in every skill file and agent.
-#    Where Claude Code and Copilot are told different things — what two calls
-#    may share a message, how a question is asked — the source holds both, each
-#    marked, one marker to a line, and this build keeps Copilot's:
-#      <!-- claude-code -->            <!-- copilot
-#      … Claude Code only …            … Copilot only …
-#      <!-- /claude-code -->           -->
-#    A Claude Code passage is dropped with its markers; a Copilot one is
-#    uncommented, its text already through the substitutions above. Host and
-#    picker passages never nest (make validate refuses it), so each kind is
-#    resolved on its own.
-render_host_passages() {
-  awk '
-    /^[[:space:]]*<!-- claude-code -->[[:space:]]*$/  { claude = 1; next }
-    /^[[:space:]]*<!-- \/claude-code -->[[:space:]]*$/ { claude = 0; next }
-    claude { next }
-    /^[[:space:]]*<!-- copilot[[:space:]]*$/ { copilot = 1; next }
-    copilot && /^[[:space:]]*-->[[:space:]]*$/ { copilot = 0; next }
-    { print }
-  ' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
-}
+# 9b. Render the passages marked for one host, in every skill file and agent:
+#    Claude Code's are dropped, Copilot's uncommented and every other host's
+#    dropped (render_host_passages in platforms/lib.sh).
 find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
-  render_host_passages "$f"
+  render_host_passages copilot "$f"
 done
 
 # The variant's own install surface, staged after every substitution rather than
@@ -518,31 +392,7 @@ done
 # substitution applies to it.
 cp "$ROOT/platforms/copilot-cli/README.md" "$OUT/README.md"
 
-# The shared write primitives and the state reader are plugin-root libraries,
-# not a skill's scripts: the engine's state writer and the other skills'
-# scripts import them from ../../../../lib/. `cp -r` above carries the directory across
-# and no sed pass touches .mjs, so these are assertions rather than copies — if
-# a future transform ever prunes or rewrites the tree, the build fails here
-# rather than shipping a variant whose engine cannot resolve its own import.
-if [ ! -f "$OUT/lib/canonical.mjs" ]; then
-  echo "build: $OUT/lib/canonical.mjs is missing; the emitted engine cannot resolve its write primitives" >&2
-  exit 1
-fi
-if [ ! -f "$OUT/lib/state-scan.mjs" ]; then
-  echo "build: $OUT/lib/state-scan.mjs is missing; the emitted engine cannot resolve its state reader" >&2
-  exit 1
-fi
-
-# The interface file describes the tree it sits in: the engine is the same
-# bytes, but the hooks this host registers and the tool names it calls are its
-# own, so the copy carried over from the source is regenerated from this tree.
-# It is removed first, so a generator that writes nothing fails the build below
-# instead of leaving the source's copy in place.
-rm -f "$OUT/interface.json"
-node "$ROOT/tools/interface.mjs" --root "$OUT" --baseline "$PREVIOUS_INTERFACE" >/dev/null
-if [ ! -f "$OUT/interface.json" ]; then
-  echo "build: $OUT/interface.json was not written; the interface generator did not run" >&2
-  exit 1
-fi
+assert_libs
+regenerate_interface
 
 echo "Built Copilot CLI variant at $OUT"

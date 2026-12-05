@@ -36,6 +36,16 @@ suggested item (Recommended) / Only the first / Choose individually" — the
 recommended bundle first, and open a multi-select only behind "Choose individually". An empty
 set the user may want is a bundle of its own ("No extra constraints"), never an unticked
 recommendation.
+<!-- codex
+Codex's question tool has no multi-select. Behind "Choose individually" each item is a
+yes-or-no question of its own, "Yes" first and marked `(Recommended)` where the item is
+recommended, three to a call: the set's multi-select question goes on a page of its own, at
+most three of its options a page, its id unchanged on every page, and `gate-brief --ask
+--patch-file` splits each page into those questions. The items answered yes, across the pages,
+are the selection, recorded once under the question's id after its last page. After an outcome of `none` or `host` on any page of a split multi-select, or a refused call on its
+first page, ask the whole split question again from its first page: that page's record retires
+the note, and the later pages build it again.
+-->
 
 **A question carries its own context, and never points at "above".** This is the floor, on
 every tool. Whatever a question or a tab refers to travels in its own text: an assumption to
@@ -217,7 +227,14 @@ loop's per-issue decisions, confirmations of the run's own assumptions, drafted 
 not depend on one another — are asked four to a page, further pages following in the same
 turn. A later page opens by saying, in one line, how many questions are left ("Two more scope
 questions"), so the user knows the end is near.
-<!-- plain-picker
+<!-- codex
+On Codex a call holds **three questions at most**, and a question three options of its own:
+items go three to a page, and a split multi-select's yes-or-no questions count one each. Codex
+adds None of the above, with a note for the person's own words, to every question itself, so no
+option is Other, and its tool has no free-text field: a free-text question is asked as typed text
+after the call.
+-->
+<!-- copilot
 The question tool takes a message and a form, and the engine builds the call: never compose a
 form by hand, except a free-text property a node's own section names beside a set. Write the questions as a question set — `{ask?, headline?, questions: [...]}`,
 each question with the fields *When a question suspends* lists, every option with its `id`,
@@ -234,6 +251,34 @@ printed. Write the set as plain text, because the form shows markdown as typed: 
 backticks. A header is a short noun phrase in sentence case, with nothing after its last word
 — the form adds a colon of its own — and every word spelled out: "Specification", never
 "Spec". A decision area is asked from `area-brief --ask` (*Decision areas from the brainstorm*).
+-->
+<!-- codex
+The question tool is `request_user_input`, and the engine builds the call: never compose one by
+hand. Write each page as a question set — `{ask?, headline?, questions: [...]}`, each question
+with the fields *When a question suspends* lists, every option with its `id`, its `label` and its
+`description` — to `<run>/.state-patch.json`, at most three questions a page and a multi-select
+alone on its page with at most three of its options, then run `gate-brief --state=<state>
+--node=<the asking node> --ask --patch-file=<run>/.state-patch.json`. It prints `{questions:
+[{id, header, question, options: [{label, description}]}]}` below a `question:` line: pass the
+JSON whole and unchanged. Each question keeps its id, its header cut to 12 characters, its
+question and `why` in the text, and its options with their descriptions, the recommended one
+first and reading `(Recommended)`; options past three are named in the question, for the
+person's note. A multi-select is split into one yes-or-no question per option, its id the
+question's with `-<n>` after it. A page of more than three questions, split ones counted, is
+refused with `gate-brief-page-oversized`, the patch file kept: page it. The engine writes the
+label map beside the record, and the answer comes back by label; record it under each question's
+id with the chosen option's label as the answer, and a split question's yes answers, every page
+answered, as its one answer. After the call the verb prints a `typed:` line: a free-text question
+the node's own section names beside the set is asked then, as typed text, and its reply is that
+property's value, taken on your word. The patch file is deleted once the call is printed. Write
+the set as plain text, with no `**` and no backticks.
+
+A refused call, an empty result (`host`) or None of the above with no note (`none`) is never
+an answer: run the page's own `--ask` call again — it records the page afresh and retires the
+note — then ask the page as plain text in your message, and end the turn; the person types the
+answer in the next turn, and that reply is the answer, on your word. After an outcome of `none` or `host` on any page of a split multi-select, or a refused call on its
+first page, ask the whole split question again from its first page: that page's record retires
+the note, and the later pages build it again.
 -->
 For assumption confirmations alone, "Accept all N as stated (Recommended)" may come
 first — its question listing the N assumptions, one line each — going through the items only
@@ -328,7 +373,7 @@ under the printed `question_id`, `convergence-decisions-<area id>`. On More deta
 A picker whose `details` is `typed` lists no such option: its question ends by asking for
 "details" to be typed, and a typed "details" is that same request.
 <!-- /rich-picker -->
-<!-- plain-picker
+<!-- copilot
 ```
 node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<run>/orchestrator-state.yml --node=<the convergence node> --area=<area id> --ask
 ```
@@ -339,13 +384,31 @@ record the answer under `convergence-decisions-<area id>`. On More details, run 
 command with `--details` added, print its output as given, then ask the same area again with
 the same arguments; nothing is recorded.
 -->
+<!-- codex
+```
+node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<run>/orchestrator-state.yml --node=<the convergence node> --area=<area id> --ask
+```
+
+It prints the `request_user_input` call as JSON, below a `question:` line: pass the JSON whole
+and unchanged, never rebuilt, and record the answer — the label chosen, its alternative's id —
+under `convergence-decisions-<area id>`. More details is asked through None of the above's note,
+"details": run the same command with `--details` added, print its output as given, then ask the
+same area again with the same arguments; nothing is recorded. A refused call, an empty result or
+None of the above with no note is no answer: run the same `--ask` call again, then ask the area as
+plain text in your message, and end the turn; the person types the answer in the next turn.
+-->
 <!-- rich-picker -->
 The `rich` profile offers the recommended alternative and its strongest rivals, each with its
 preview, and names the rest in the question for the user to type.
 <!-- /rich-picker -->
-<!-- plain-picker
+<!-- copilot
 The plain profile offers every alternative as a label; the question carries each alternative's
 line and ends with the recommendation and its reason.
+-->
+<!-- codex
+The call offers three alternatives at most, the recommended one first, each with its
+description, and names the rest in the question for the person's note; the question carries
+each alternative's line and the recommendation and its reason.
 -->
 
 **Under a driver with question sets**, every area goes in the node's first request. Run the verb
@@ -368,10 +431,18 @@ every such area, after up to three alternatives, in the slot More details has el
 question ends `Type "details" for the full context.` instead, below the line naming any
 alternative that did not fit, and `details` is `typed`.
 <!-- /rich-picker -->
-<!-- plain-picker
+<!-- copilot
 The message says what "Investigate first" does in a line of its own, the form offers
 `investigate-first` before More details, and its optional `check` property, "What to check", takes
 what to look at. The sketches are in the write-up that More details prints.
+-->
+<!-- codex
+The call carries only the choice: two alternatives at most, the recommended one first, then
+"Investigate first" in the last slot, and the alternatives that did not fit named in the
+question. After the call `area-brief --ask` prints a `check:` line and the question of what to
+check: only when "Investigate first" is chosen, send that question as your message, word for
+word, and end the turn; the reply is the area's check, taken on your word. No check is
+suggested. The sketches are in the write-up that More details prints.
 -->
 With `--patch-file` each entry's options end with `investigate-first`, `allow_other` is written
 true, and `why` stays the area's own.
@@ -394,11 +465,16 @@ Read each answer this way:
   one line, and the node's prose says what follows.
 - **A typed "details"** is none of these: it is the More details request, so print the write-up
   and ask the same area again, recording nothing and spending no round.
-<!-- plain-picker
+<!-- copilot
 An alternative with `check` text beside it is an investigation too, so that alternative is not yet
 the choice. An option asked for midway comes through the list's Other (type your answer). `check`
 text naming an approach, not something to look at, is read as one too, confirmed in one line as
 above.
+-->
+<!-- codex
+An alternative named only in the question, or an option asked for midway, comes through None of
+the above's note. A typed check naming an approach, not something to look at, is read as one,
+confirmed in one line as above.
 -->
 
 Two warnings go with `sketches`. Neither is a fallback: the question is still printed, so pass it on

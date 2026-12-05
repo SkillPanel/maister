@@ -39,6 +39,13 @@
  * - `subagents.handed_in`: the variable a session's starter hands a ladder in
  *   by, what the ladder holds and the record the freeze keeps of it
  *   (`lib/interface-shapes.mjs`);
+ * - `host`: the hosts the engine knows, the variable a launcher hands the
+ *   asking session's id in and the variable each host names its own session
+ *   in (`lib/interface-shapes.mjs`, from `lib/host.mjs`), and under
+ *   `questions.codex` the question call a Codex build prints — the tool, its
+ *   limits, a question's keys, the label map's file, the `question:` line and
+ *   the lines above a typed question (`lib/interface-shapes.mjs`, from
+ *   `lib/ask-record.mjs`);
  * - `mockup_studio`: the mockup studio's workflow, its layout, the shape of
  *   every file a turn writes, the capture constants with the reasons a screen
  *   is not pictured, and the script with the verbs a reader of a mockups
@@ -189,7 +196,7 @@ export async function describe(root) {
     skills: names(path.join(root, 'skills'), entry => entry.isDirectory() && fs.existsSync(path.join(root, 'skills', entry.name, 'SKILL.md'))),
     commands: names(path.join(root, 'commands'), entry => entry.isFile() && entry.name.endsWith('.md'), name => name.slice(0, -3)),
     hooks: hooksOf(root),
-    mcp: mcpOf(root),
+    mcp: mcpOf(root, graph.pluginManifest),
     mockup_studio: {
       workflow: studio.WORKFLOW_NAME,
       node: studio.TURN_NODE,
@@ -230,6 +237,22 @@ export async function describe(root) {
         state_key: shapes.HANDED_IN_STATE_KEY,
         keys: declared(shapes.HANDED_IN_LADDER),
         record: declared(shapes.HANDED_IN_RECORD),
+      },
+    },
+    host: {
+      hosts: shapes.HOSTS,
+      session: {
+        variable: shapes.MAISTER_SESSION_ID,
+        own: shapes.OWN_SESSION_VARIABLES,
+      },
+      questions: {
+        codex: {
+          ...shapes.CODEX_ASK,
+          keys: declared(shapes.CODEX_QUESTION),
+          label_map: shapes.ASK_LABELS,
+          line: shapes.QUESTION_LINE.codex,
+          typed: shapes.TYPED_LINE,
+        },
       },
     },
     workflows: builtins,
@@ -343,9 +366,13 @@ function hooksOf(root) {
   return { events, modules };
 }
 
-/** The MCP servers the tree ships, and the MCP tool names its shipped files name. */
-function mcpOf(root) {
-  const manifest = readJson(path.join(root, '.claude-plugin/plugin.json')) ?? {};
+/**
+ * The MCP servers the tree ships, and the MCP tool names its shipped files name.
+ * The manifest is the one the engine reads (`pluginManifest`): Codex's tree
+ * carries `.codex-plugin/plugin.json`, the others `.claude-plugin/plugin.json`.
+ */
+function mcpOf(root, pluginManifest) {
+  const manifest = pluginManifest(root) ?? {};
   const bundled = readJson(path.join(root, '.mcp.json')) ?? {};
   const servers = [...new Set([
     ...Object.keys(isMap(manifest.mcpServers) ? manifest.mcpServers : {}),

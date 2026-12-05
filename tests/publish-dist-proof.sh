@@ -1,15 +1,29 @@
 #!/bin/bash
 # The local proof of tools/publish-dist.sh, run by hand (never by `make test`):
 #
-#   bash tests/publish-dist-proof.sh
+#   bash tests/publish-dist-proof.sh [--no-push]
 #
 # It copies this working tree (uncommitted work included) into a scratch source
 # repository with a scratch bare repository as its origin, runs the publish
-# from there, and checks what lands on the dist branches. Nothing outside the
-# scratch folders is written, and nothing is pushed anywhere else. Every
-# scenario prints PASS or FAIL; any FAIL exits 1. It needs bash, git, node and
-# make, and runs `make validate` once per build, so it takes a few minutes.
+# from there, and checks what lands on the dist branches: one commit holding
+# copilot/, codex/ and the root .agents/plugins/marketplace.json, and nothing
+# else. Nothing outside the scratch folders is written. The proof itself never
+# runs git push: the scratch origin fetches what it needs from the source
+# repository. Every scenario prints PASS, FAIL or SKIP; any FAIL exits 1. It
+# needs bash, git, node and make, and runs `make validate` once per build.
+#
+# --no-push runs the publish with its own --no-push, so nothing at all is
+# pushed, not even to the scratch origin: the scratch origin fetches each
+# commit the publish built in place of the push. The rejected-push scenario
+# needs a real push, and is skipped.
 set -uo pipefail
+
+NO_PUSH=0
+case "${1:-}" in
+  "") ;;
+  --no-push) NO_PUSH=1 ;;
+  *) echo "usage: bash tests/publish-dist-proof.sh [--no-push]" >&2; exit 2 ;;
+esac
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 HISTORY_FILE=plugins/maister-copilot/interface.json
@@ -40,6 +54,7 @@ scratch() {
 }
 
 FAILED=0
+skip() { echo "SKIP ($1) $2: $3"; }
 report() { # report <scenario> <description> <reason or empty>
   if [ -z "$3" ]; then
     echo "PASS ($1) $2"
@@ -57,18 +72,64 @@ LOGS="$(scratch)"
 LOG="$LOGS/none"
 STATUS=0
 RUN=0
-# publish <source repo> <args...>: runs the publish from that repository the way
-# CI does, keeping its output in $LOG, its exit code in $STATUS and the
-# result it wrote to GITHUB_OUTPUT in $RESULT.
+# publish <source repo> <origin> <args...>: runs the publish from that
+# repository the way CI does, keeping its output in $LOG, its exit code in
+# $STATUS and the result it wrote to GITHUB_OUTPUT in $RESULT. Under --no-push
+# the publish only builds its commit; the origin (the bare repository the
+# publish's --remote reads) then fetches it onto the dist branch, which is
+# what the push would have done, and the result reads committed.
 publish() {
-  local src="$1"; shift
+  local src="$1" origin="$2"; shift 2
   RUN=$((RUN + 1))
   LOG="$LOGS/run-$RUN.log"
   local out="$LOGS/run-$RUN.out"
   : > "$out"
-  (cd "$src" && GITHUB_OUTPUT="$out" bash tools/publish-dist.sh "$@") > "$LOG" 2>&1
+  local flags=()
+  [ "$NO_PUSH" = 0 ] || flags=(--no-push)
+  (cd "$src" && GITHUB_OUTPUT="$out" bash tools/publish-dist.sh "$@" ${flags[@]+"${flags[@]}"}) > "$LOG" 2>&1
   STATUS=$?
   RESULT="$(sed -n 's/^result=//p' "$out" | tail -n 1)"
+  if [ "$NO_PUSH" = 1 ] && [ "$STATUS" -eq 0 ] && [ "$RESULT" = built ]; then
+    local commit channel
+    commit="$(sed -n 's/^commit=//p' "$out" | tail -n 1)"
+    channel="$(sed -n 's/^channel=//p' "$out" | tail -n 1)"
+    land "$src" "$commit" "$origin" "dist/$channel" >> "$LOG" 2>&1 \
+      && RESULT=committed || { STATUS=1; RESULT="not landed"; }
+  fi
+}
+# land <repo> <commit> <bare repo> <branch>: the bare repository fetches the
+# commit from the repository onto the branch, a fast-forward only, as a plain
+# push would land it.
+land() {
+  git -C "$1" update-ref refs/proof/landing "$2" \
+    && git -C "$3" fetch -q "$1" "refs/proof/landing:refs/heads/$4" \
+    && git -C "$1" update-ref -d refs/proof/landing
+}
+# The scratch origin takes a source branch by fetching it: the proof runs no push.
+take_source() { git -C "$1" fetch -q "$2" "refs/heads/$3:refs/heads/$3"; }
+# json <file in a commit> <commit> <repo> <expression>: the expression on the
+# file's parsed JSON, `j`.
+json() {
+  git -C "$3" show "$2:$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(eval(process.argv[1]))})' "$4"
+}
+# The checks every build commit passes: a tree of exactly .agents/, codex/ and
+# copilot/, the root Codex marketplace file the channel's, and both builds
+# maister at the source version. Prints the first failing reason, or nothing.
+check_build() { # check_build <bare repo> <commit> <marketplace name> <display name> <version>
+  local names
+  names="$(git -C "$1" ls-tree --name-only "$2" | paste -sd' ' -)"
+  if [ "$names" != '.agents codex copilot' ]; then echo "the commit holds '$names', not exactly .agents/, codex/ and copilot/"; return; fi
+  if [ "$(git -C "$1" ls-tree -r --name-only "$2" -- .agents)" != .agents/plugins/marketplace.json ]; then echo '.agents/ holds more than plugins/marketplace.json'; return; fi
+  local wanted got
+  wanted="$(node -e 'console.log(JSON.stringify({name:process.argv[1],interface:{displayName:process.argv[2]},plugins:[{name:"maister",source:{source:"local",path:"./codex"},policy:{installation:"AVAILABLE"},category:"Development"}]}))' "$3" "$4")"
+  got="$(json .agents/plugins/marketplace.json "$2" "$1" 'JSON.stringify(j)')"
+  if [ "$got" != "$wanted" ]; then echo "the root marketplace file is $got, not $wanted"; return; fi
+  local copilot codex
+  copilot="$(json copilot/.claude-plugin/plugin.json "$2" "$1" 'j.name+" "+j.version')"
+  codex="$(json codex/.codex-plugin/plugin.json "$2" "$1" 'j.name+" "+j.version')"
+  if [ "$copilot" != "maister $5" ]; then echo "the Copilot manifest reads '$copilot', not 'maister $5'"; return; fi
+  if [ "$codex" != "maister $5" ]; then echo "the Codex manifest reads '$codex', not 'maister $5'"; return; fi
+  if git -C "$1" cat-file -e "$2:copilot/.codex-plugin" 2>/dev/null || git -C "$1" cat-file -e "$2:codex/.claude-plugin" 2>/dev/null; then echo "a build carries the other host's manifest"; return; fi
 }
 tip() { git -C "$1" rev-parse -q --verify "refs/heads/$2" 2>/dev/null || true; }
 parents() { git -C "$1" rev-list --parents -n 1 "$2" | cut -d' ' -f2-; }
@@ -102,29 +163,35 @@ git -C "$SRC" commit -q -m "Source with the Copilot interface file"
 git -C "$SRC" rm -q -r "$(dirname "$HISTORY_FILE")"
 git -C "$SRC" commit -q -m "Remove the committed Copilot build"
 S1="$(git -C "$SRC" rev-parse HEAD)"
+VERSION="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version)' "$SRC/plugins/maister/.claude-plugin/plugin.json")"
 
 BARE="$(scratch)"
 git -C "$BARE" init -q --bare
 git -C "$SRC" remote add origin "$BARE"
-git -C "$SRC" push -q origin beta || { echo "FAIL setup: could not push to the scratch origin"; exit 1; }
+take_source "$BARE" "$SRC" beta || { echo "FAIL setup: the scratch origin could not take the source branch"; exit 1; }
 
 # --- (1) The first publish --------------------------------------------------
-desc='the first publish creates dist/beta from the history baseline'
+desc='the first publish creates dist/beta from the history baseline, with the Codex build afresh'
 reason=''
-publish "$SRC" --source-branch beta --source-sha "$S1"
+publish "$SRC" "$BARE" --source-branch beta --source-sha "$S1"
 T1="$(tip "$BARE" dist/beta)"
-expected_message="$(printf 'Build copilot from %s\n\nSource branch: beta\nSource commit: %s' "$S1" "$S1")"
+expected_message="$(printf 'Build copilot and codex from %s\n\nSource branch: beta\nSource commit: %s' "$S1" "$S1")"
 if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ -z "$T1" ]; then reason='dist/beta was not created on the origin'
 elif [ "$(parent_count "$BARE" "$T1")" != 1 ]; then reason='the commit has a parent'
-elif [ "$(git -C "$BARE" ls-tree --name-only "$T1")" != copilot ]; then reason='the commit holds more than copilot/'
-elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming the source commit'
+elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming both builds and the source commit'
 elif [ "$(git -C "$BARE" log -1 --format='%an <%ae>|%cn <%ce>' "$T1")" != 'github-actions[bot] <github-actions[bot]@users.noreply.github.com>|github-actions[bot] <github-actions[bot]@users.noreply.github.com>' ]; then reason='the author or committer is not github-actions[bot]'
 else
-  v="$(git -C "$BARE" show "$T1:copilot/interface.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).interface_version))')"
-  if [ -z "$v" ] || [ "$v" = 1.0 ]; then reason="interface_version is '$v'"
-  elif ! grep -q 'baseline from the source history' "$LOG"; then reason='the baseline was not reported from the source history'
+  reason="$(check_build "$BARE" "$T1" maister-plugins-beta 'Maister (beta)' "$VERSION")"
+  if [ -z "$reason" ]; then
+    v="$(json copilot/interface.json "$T1" "$BARE" j.interface_version)"
+    cv="$(json codex/interface.json "$T1" "$BARE" j.interface_version)"
+    if [ -z "$v" ] || [ "$v" = 1.0 ]; then reason="the Copilot interface_version is '$v'"
+    elif ! grep -q 'interface baseline from the source history' "$LOG"; then reason='the Copilot baseline was not reported from the source history'
+    elif [ "$cv" != 1.0 ]; then reason="the Codex interface_version is '$cv', not 1.0"
+    elif ! grep -q 'codex interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the Codex build was not reported as starting afresh'
+    fi
   fi
 fi
 report 1 "$desc" "$reason"
@@ -134,19 +201,21 @@ MIRROR="$(scratch)"
 git clone -q --mirror "$BARE" "$MIRROR/stale.git"
 
 # --- (2) A committed skill edit ---------------------------------------------
-desc='a committed skill edit adds a commit on top of the first'
+desc='a committed skill edit adds a commit on top of the first, the Codex build versioned against it'
 reason=''
 printf '\nA line added by the publish proof.\n' >> "$SRC/plugins/maister/skills/quick-dev/SKILL.md"
 git -C "$SRC" commit -q -am "Edit a skill"
 S2="$(git -C "$SRC" rev-parse HEAD)"
-git -C "$SRC" push -q origin beta
-publish "$SRC" --source-branch beta
+take_source "$BARE" "$SRC" beta
+publish "$SRC" "$BARE" --source-branch beta
 T2="$(tip "$BARE" dist/beta)"
 if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ "$T2" = "$T1" ]; then reason='dist/beta did not move'
 elif [ "$(parents "$BARE" "$T2")" != "$T1" ]; then reason='the new commit is not a child of the first'
 elif ! git -C "$BARE" log -1 --format=%B "$T2" | grep -qx "Source commit: $S2"; then reason='the message does not name the new source commit'
+elif ! grep -q "codex interface baseline from dist/beta ($T1)" "$LOG"; then reason='the Codex baseline was not reported from dist/beta'
+else reason="$(check_build "$BARE" "$T2" maister-plugins-beta 'Maister (beta)' "$VERSION")"
 fi
 report 2 "$desc" "$reason"
 
@@ -155,8 +224,8 @@ desc='a commit touching only README.md leaves dist/beta unchanged'
 reason=''
 printf '\nA line added by the publish proof.\n' >> "$SRC/README.md"
 git -C "$SRC" commit -q -am "Edit the README"
-git -C "$SRC" push -q origin beta
-publish "$SRC" --source-branch beta
+take_source "$BARE" "$SRC" beta
+publish "$SRC" "$BARE" --source-branch beta
 if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != unchanged ]; then reason="result '$RESULT', not unchanged"
 elif [ "$(tip "$BARE" dist/beta)" != "$T2" ]; then reason='dist/beta moved'
@@ -168,17 +237,21 @@ report 3 "$desc" "$reason"
 # commit, and pushes to the origin, where it has moved on.
 desc='a push the origin rejects fails the publish and leaves the tip alone'
 reason=''
-git -C "$SRC" remote add racer "$MIRROR/stale.git"
-git -C "$SRC" remote set-url --push racer "$BARE"
-publish "$SRC" --source-branch beta --remote racer
-if [ "$STATUS" -eq 0 ]; then reason='the publish exited 0'
-elif [ "$(tip "$BARE" dist/beta)" != "$T2" ]; then reason='the origin tip changed'
-elif ! grep -q 'rejected' "$LOG"; then reason='the failure was not the rejected push'
+if [ "$NO_PUSH" = 1 ]; then
+  skip 4 "$desc" 'it needs a real push, and --no-push runs none'
+else
+  git -C "$SRC" remote add racer "$MIRROR/stale.git"
+  git -C "$SRC" remote set-url --push racer "$BARE"
+  publish "$SRC" "$BARE" --source-branch beta --remote racer
+  if [ "$STATUS" -eq 0 ]; then reason='the publish exited 0'
+  elif [ "$(tip "$BARE" dist/beta)" != "$T2" ]; then reason='the origin tip changed'
+  elif ! grep -q 'rejected' "$LOG"; then reason='the failure was not the rejected push'
+  fi
+  report 4 "$desc" "$reason"
 fi
-report 4 "$desc" "$reason"
 
 # --- (5) The first stable publish -------------------------------------------
-desc='the first dist/stable publish takes its baseline from dist/beta'
+desc='the first dist/stable publish takes both baselines from dist/beta'
 reason=''
 git -C "$SRC" checkout -q -b master
 node -e '
@@ -186,21 +259,24 @@ node -e '
   for (const f of process.argv.slice(1)) {
     fs.writeFileSync(f, fs.readFileSync(f, "utf8")
       .replace(/"maister-plugins-beta"/g, "\"maister-plugins\"")
+      .replace(/"Maister \(beta\)"/g, "\"Maister\"")
       .replace(/"dist\/beta"/g, "\"dist/stable\""));
-  }' "$SRC/.claude-plugin/marketplace.json" "$SRC/.github/plugin/marketplace.json"
+  }' "$SRC/.claude-plugin/marketplace.json" "$SRC/.github/plugin/marketplace.json" "$SRC/.agents/plugins/marketplace.json"
 git -C "$SRC" commit -q -am "Switch the marketplaces to the stable channel"
 S5="$(git -C "$SRC" rev-parse HEAD)"
-git -C "$SRC" push -q origin master
-publish "$SRC" --source-branch master
+take_source "$BARE" "$SRC" master
+publish "$SRC" "$BARE" --source-branch master
 T5="$(tip "$BARE" dist/stable)"
 if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ -z "$T5" ]; then reason='dist/stable was not created on the origin'
 elif [ "$(parent_count "$BARE" "$T5")" != 1 ]; then reason='the commit has a parent'
-elif ! grep -q 'baseline from dist/beta' "$LOG"; then reason='the baseline was not reported from dist/beta'
+elif ! grep -q '^publish: interface baseline from dist/beta' "$LOG"; then reason='the Copilot baseline was not reported from dist/beta'
+elif ! grep -q "codex interface baseline from dist/beta ($T2)" "$LOG"; then reason='the Codex baseline was not reported from dist/beta'
 elif ! git -C "$BARE" log -1 --format=%B "$T5" | grep -qx "Source branch: master"; then reason='the message does not name the master branch'
 elif ! git -C "$BARE" log -1 --format=%B "$T5" | grep -qx "Source commit: $S5"; then reason='the message does not name the source commit'
 elif [ "$(tip "$BARE" dist/beta)" != "$T2" ]; then reason='dist/beta moved'
+else reason="$(check_build "$BARE" "$T5" maister-plugins Maister "$VERSION")"
 fi
 report 5 "$desc" "$reason"
 
@@ -208,7 +284,7 @@ report 5 "$desc" "$reason"
 desc='an older commit than the one dist/beta was built from ends stale'
 reason=''
 git -C "$SRC" checkout -q --detach "$S1"
-publish "$SRC" --source-branch beta
+publish "$SRC" "$BARE" --source-branch beta
 if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != stale ]; then reason="result '$RESULT', not stale"
 elif [ "$(tip "$BARE" dist/beta)" != "$T2" ]; then reason='dist/beta moved'
@@ -216,7 +292,7 @@ fi
 report 6 "$desc" "$reason"
 
 # --- (7) No baseline anywhere -----------------------------------------------
-desc='a source with no history file and no dist branch has no baseline'
+desc='a source with no history file and no dist branch has no Copilot baseline, though the Codex build could start afresh'
 reason=''
 FRESH="$(scratch)"
 git -C "$SRC" archive "$S1" | tar -xf - -C "$FRESH"
@@ -226,8 +302,8 @@ git -C "$FRESH" commit -q -m "Source with no Copilot build in its history"
 FRESH_ORIGIN="$(scratch)"
 git -C "$FRESH_ORIGIN" init -q --bare
 git -C "$FRESH" remote add origin "$FRESH_ORIGIN"
-git -C "$FRESH" push -q origin beta
-publish "$FRESH" --source-branch beta
+take_source "$FRESH_ORIGIN" "$FRESH" beta
+publish "$FRESH" "$FRESH_ORIGIN" --source-branch beta
 if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
 elif ! grep -qF "$NO_BASELINE" "$LOG"; then reason='the no-baseline message was not printed'
 elif [ -n "$(git -C "$FRESH_ORIGIN" for-each-ref 'refs/heads/dist/')" ]; then reason='a dist branch was pushed'
@@ -242,7 +318,7 @@ T6_STABLE="$(tip "$BARE" dist/stable)"
 
 desc='a source commit that is not the checked-out HEAD is refused'
 reason=''
-publish "$SRC" --source-branch beta --source-sha "$S2"
+publish "$SRC" "$BARE" --source-branch beta --source-sha "$S2"
 if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
 elif ! grep -q 'HEAD is .*, not the source commit' "$LOG"; then reason='the HEAD message was not printed'
 elif [ "$(tip "$BARE" dist/beta)" != "$T6" ]; then reason='dist/beta moved'
@@ -252,7 +328,7 @@ report 8 "$desc" "$reason"
 desc='a working tree with an uncommitted file is refused'
 reason=''
 printf 'stray\n' > "$SRC/stray.txt"
-publish "$SRC" --source-branch beta
+publish "$SRC" "$BARE" --source-branch beta
 rm "$SRC/stray.txt"
 if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
 elif ! grep -q 'the working tree is not clean' "$LOG"; then reason='the dirty-tree message was not printed'
@@ -262,7 +338,7 @@ report 9 "$desc" "$reason"
 
 desc='a master push whose marketplace file still lists dist/beta is refused'
 reason=''
-publish "$SRC" --source-branch master
+publish "$SRC" "$BARE" --source-branch master
 if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
 elif ! grep -q "lists the build from 'dist/beta', while this push publishes dist/stable" "$LOG"; then reason='the marketplace-ref message was not printed'
 elif [ "$(tip "$BARE" dist/stable)" != "$T6_STABLE" ]; then reason='dist/stable moved'
@@ -272,7 +348,8 @@ report 10 "$desc" "$reason"
 desc='a source that has diverged from the commit dist/beta was built from is refused'
 reason=''
 git -C "$SRC" commit -q --allow-empty -m "A sibling of the second source commit"
-publish "$SRC" --source-branch beta
+S11="$(git -C "$SRC" rev-parse HEAD)"
+publish "$SRC" "$BARE" --source-branch beta
 if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
 elif ! grep -q 'has diverged from' "$LOG"; then reason='the divergence message was not printed'
 elif [ "$(tip "$BARE" dist/beta)" != "$T6" ]; then reason='dist/beta moved'
@@ -283,12 +360,56 @@ desc='a dist tip whose message names no source commit is refused'
 reason=''
 empty_tree="$(git -C "$FRESH" hash-object -t tree -w /dev/null)"
 foreign="$(printf 'Not written by the publish\n' | git -C "$FRESH" commit-tree "$empty_tree")"
-git -C "$FRESH" push -q origin "$foreign:refs/heads/dist/beta"
-publish "$FRESH" --source-branch beta
+land "$FRESH" "$foreign" "$FRESH_ORIGIN" dist/beta
+publish "$FRESH" "$FRESH_ORIGIN" --source-branch beta
 if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
 elif ! grep -q 'names no source commit' "$LOG"; then reason='the no-source-commit message was not printed'
 elif [ "$(tip "$FRESH_ORIGIN" dist/beta)" != "$foreign" ]; then reason='dist/beta moved'
 fi
 report 12 "$desc" "$reason"
+
+# --- (13)-(14) Dist branches from before the Codex build ---------------------
+# A second scratch origin whose dist branches hold copilot/ only, as the
+# branches the Copilot-only publish wrote do.
+OLD_ORIGIN="$(scratch)"
+git -C "$OLD_ORIGIN" init -q --bare
+git -C "$SRC" remote add old "$OLD_ORIGIN"
+copilot_only() { # copilot_only <build commit> <source branch> <source commit>: a commit holding only its copilot/
+  local tree
+  tree="$(printf '040000 tree %s\tcopilot\n' "$(git -C "$BARE" rev-parse "$1:copilot")" | git -C "$BARE" mktree)"
+  printf 'Build copilot from %s\n\nSource branch: %s\nSource commit: %s\n' "$3" "$2" "$3" | git -C "$BARE" commit-tree "$tree"
+}
+OLD_BETA="$(copilot_only "$T1" beta "$S1")"
+land "$BARE" "$OLD_BETA" "$OLD_ORIGIN" dist/beta
+
+desc='a dist/beta holding copilot/ only gets the Codex build afresh, Copilot versioned against it'
+reason=''
+publish "$SRC" "$OLD_ORIGIN" --source-branch beta --remote old
+T13="$(tip "$OLD_ORIGIN" dist/beta)"
+if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
+elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
+elif [ "$(parents "$OLD_ORIGIN" "$T13")" != "$OLD_BETA" ]; then reason='the new commit is not a child of the copilot-only tip'
+elif ! grep -q "^publish: interface baseline from dist/beta ($OLD_BETA)" "$LOG"; then reason='the Copilot baseline was not reported from dist/beta'
+elif ! grep -q 'codex interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the Codex build was not reported as starting afresh'
+elif ! git -C "$OLD_ORIGIN" log -1 --format=%B "$T13" | grep -qx "Source commit: $S11"; then reason='the message does not name the source commit'
+else reason="$(check_build "$OLD_ORIGIN" "$T13" maister-plugins-beta 'Maister (beta)' "$VERSION")"
+fi
+report 13 "$desc" "$reason"
+
+desc='a dist/stable holding copilot/ only takes the Codex baseline from dist/beta'
+reason=''
+OLD_STABLE="$(copilot_only "$T5" master "$S5")"
+land "$BARE" "$OLD_STABLE" "$OLD_ORIGIN" dist/stable
+git -C "$SRC" checkout -q master
+publish "$SRC" "$OLD_ORIGIN" --source-branch master --remote old
+T14="$(tip "$OLD_ORIGIN" dist/stable)"
+if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
+elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
+elif [ "$(parents "$OLD_ORIGIN" "$T14")" != "$OLD_STABLE" ]; then reason='the new commit is not a child of the copilot-only tip'
+elif ! grep -q "^publish: interface baseline from dist/stable ($OLD_STABLE)" "$LOG"; then reason='the Copilot baseline was not reported from dist/stable'
+elif ! grep -q "codex interface baseline from dist/beta ($T13)" "$LOG"; then reason='the Codex baseline was not reported from dist/beta'
+else reason="$(check_build "$OLD_ORIGIN" "$T14" maister-plugins Maister "$VERSION")"
+fi
+report 14 "$desc" "$reason"
 
 exit "$FAILED"

@@ -23,7 +23,7 @@
  * item and policy helpers.
  */
 
-import { flowLine, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
+import { codexQuestion, flowLine, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, canonicalKeys } from './interface-shapes.mjs';
 import { HEADER_MAX } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
@@ -433,6 +433,81 @@ export function setForm(checkpoint) {
     message: unmarked([checkpoint.headline, checkpoint.ask].filter(Boolean).join('\n')),
     requestedSchema: { type: 'object', properties, required: checkpoint.questions.map(question => question.id) },
   };
+}
+
+/**
+ * How many questions a set is in one Codex call: a multi-select one per
+ * option, since Codex's tool has no multi-select and `codexSetForm` splits it,
+ * any other one each.
+ */
+export function codexQuestionCount(questions) {
+  return questions.reduce((count, question) => count + (question.multi_select ? question.options.length : 1), 0);
+}
+
+/**
+ * The id of a split multi-select's `n`th item question: `<question id>-<n>`,
+ * the question id cut so the whole keeps the question id rule (41 characters
+ * at most), and unique among `used`, which it joins.
+ */
+export function codexItemId(base, n, used = new Set()) {
+  const longest = 41;
+  for (let extra = 0; ; extra += 1) {
+    const suffix = extra === 0 ? `-${n}` : `-${extra}-${n}`;
+    const id = `${base.slice(0, longest - suffix.length).replace(/-+$/, '')}${suffix}`;
+    if (!used.has(id)) {
+      used.add(id);
+      return id;
+    }
+  }
+}
+
+/**
+ * A question set as Codex's question tool takes it, `{call, labels}`: one
+ * question an entry, keyed by its id, its header cut to Codex's, its question,
+ * why it is asked and the technical note in its text, and its options with
+ * their descriptions, the recommended one first and marked — past three, the
+ * rest named in the question. Codex's tool has no multi-select, so each option
+ * of one becomes a yes-or-no question of its own (`codexItemId`), "Yes"
+ * marked where the option is recommended, its label map taking "Yes" to the
+ * original question and the option, and "No" to the question and no option:
+ * the outcome hook folds the yes answers back into the original question. The
+ * node pages the set (`codexQuestionCount`). Plain text throughout.
+ */
+export function codexSetForm(checkpoint) {
+  const questions = [];
+  const labels = {};
+  const used = new Set(checkpoint.questions.filter(question => !question.multi_select).map(question => question.id));
+  for (const question of checkpoint.questions) {
+    const lines = [unmarked(question.question)];
+    if (question.why) lines.push(unmarked(question.why));
+    if (question.addressee === 'technical') lines.push(TECHNICAL_NOTE);
+    if (!question.multi_select) {
+      const asked = codexQuestion({
+        id: question.id,
+        header: question.header,
+        question: lines.join('\n'),
+        options: question.options.map(option => ({ id: option.id, label: unmarked(unrecommended(option.label)), description: unmarked(option.description ?? ''), recommended: option.recommended === true })),
+      });
+      questions.push(asked.question);
+      labels[question.id] = asked.labels;
+      continue;
+    }
+    question.options.forEach((option, index) => {
+      const id = codexItemId(question.id, index + 1, used);
+      const item = unmarked(`${unrecommended(option.label)}${option.description ? `: ${option.description}` : ''}`);
+      questions.push({
+        id,
+        header: clipHeader(question.header),
+        question: [...lines, item].join('\n'),
+        options: [
+          { label: markedLabel('Yes', option.recommended === true), description: `Takes ${unmarked(unrecommended(option.label))}.` },
+          { label: 'No', description: 'Leaves it out.' },
+        ],
+      });
+      labels[id] = { Yes: { question: question.id, option: option.id }, No: { question: question.id, option: null } };
+    });
+  }
+  return { call: { questions }, labels };
 }
 
 /**

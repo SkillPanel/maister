@@ -45,12 +45,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { SHIPPED_HOST } from './host.mjs';
+import { SHIPPED_HOST, sessionHost } from './host.mjs';
 
 /**
  * The plugin name both editions carry. The check reads Claude Code's settings,
- * so only a copy shipped for Claude Code runs it; the Copilot build carries the
- * same name, has a plugin system of its own and returns no collision.
+ * so only a copy shipped for Claude Code runs it, in a session that declares no
+ * other host; the Copilot build carries the same name, has a plugin system of
+ * its own and returns no collision, and so does a session declared on Codex.
  */
 const SHARED_NAME = 'maister';
 
@@ -81,7 +82,7 @@ export function findEditionCollision({ pluginRoot, projectDir = null, env = proc
 }
 
 function detect({ pluginRoot, projectDir, env, managedFiles }) {
-  if (SHIPPED_HOST !== 'claude') return null;
+  if (SHIPPED_HOST !== 'claude' || sessionHost(env) !== 'claude') return null;
   const name = readJson(path.join(pluginRoot, '.claude-plugin', 'plugin.json'))?.name;
   if (name !== SHARED_NAME) return null;
   const own = ownMarketplace(pluginRoot, name);

@@ -188,21 +188,22 @@ is ignored, and the run still starts. `/maister:run <workflow> --check` and
 ## Subagent models
 
 Most of a run's work is done by subagents. The `subagents` key says which model and effort each
-one runs on, on Claude Code and on GitHub Copilot CLI.
+one runs on, on Claude Code, on GitHub Copilot CLI and on Codex.
 
 ### The defaults
 
-| Agents | Claude Code | Copilot CLI |
-|---|---|---|
-| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` |
-| The docs operator and the standards scanner | your session's model | `standard` |
-| The three reviewers and the specification audit | `deep` | `standard` |
-| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` |
-| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model |
-| Every other agent | your session's model | your session's model |
+| Agents | Claude Code | Copilot CLI | Codex |
+|---|---|---|---|
+| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` | `light` |
+| The docs operator and the standards scanner | your session's model | `standard` | your session's model |
+| The three reviewers and the specification audit | `deep` | `standard` | `deep` |
+| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` | the same, up to `deep` |
+| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model | your session's model |
+| Every other agent | your session's model | your session's model | your session's model |
 
 Copilot bills its deep model at 15 times the standard rate, which is why the reviewers and
-implementers stop at `standard` there.
+implementers stop at `standard` there. On Codex the tiers are `gpt-6-luna` (`light`),
+`gpt-6.2-sol` (`standard`) and `gpt-6.2-astra` (`deep`).
 
 `/maister:init` writes these defaults into `.maister/config.yml` as a `subagents` block you can
 edit. It adds the block to a file that has none and leaves an existing block alone. In a codebase
@@ -239,13 +240,16 @@ This is a shortened copy of what init writes; init's file lists every agent it a
 
 - **`tiers`** — the ladder: `light`, `standard` and `deep`, each with a model per host. A `claude`
   cell is `haiku`, `sonnet`, `opus` or `fable`. A `copilot` cell is a model id as Copilot's
-  `/model` lists it; mark one billed above one request with `premium: true`. `inherit`, in a cell
+  `/model` lists it; mark one billed above one request with `premium: true`. A `codex` cell is a
+  model id as Codex's `/model` lists it, such as `gpt-6.2-sol`; a Claude Code alias there is
+  refused. A rung the block gives no `codex` cell keeps Maister's own Codex model, and on Codex
+  the effort travels on each agent call as `reasoning_effort`. `inherit`, in a cell
   or as an entry's `model`, means your session's model: the agent call carries no model, and the
   agent runs on the session's. On Copilot, a call to one of Copilot's built-in agents, such as
   `explore`, carries the session's own model id instead, because a built-in agent called without
   a model runs on a default of its own. Only the project's `config.yml` can remap the ladder.
 - **`agents`** — an entry per agent: a `tier`, a `preset`, or a `model` with an `effort`. A tier
-  can differ by host: `{ claude: deep, copilot: standard }`. When a per-host tier leaves a host out,
+  can differ by host: `{ claude: deep, copilot: standard, codex: deep }`. When a per-host tier leaves a host out,
   the entry is passed over there and the next entry or default answers.
 - **`workflows`** — entries for one workflow, `workflows.<name>.agents`, or for one step of it,
   `workflows.<name>.nodes.<step>.agents`. The step names are listed in
@@ -287,7 +291,7 @@ without that field and the run notes it once.
 
 Whatever starts a session — a script, a CI job, a launcher — can say what the tiers mean for the
 sessions it starts, whichever project they open. It sets the environment variable
-`MAISTER_SUBAGENTS` before it starts Claude Code or Copilot CLI:
+`MAISTER_SUBAGENTS` before it starts Claude Code, Copilot CLI or Codex:
 
 ```sh
 export MAISTER_SUBAGENTS='{
@@ -334,6 +338,8 @@ call per pass instead of several per step. You are asked exactly the same questi
 - **Claude Code**: used unless `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is set to 1.
 - **GitHub Copilot CLI**: never. Copilot runs each level of subagents under a session of its own,
   so no Maister agent there starts subagents, and both loops run in your session.
+- **Codex**: always. Codex lets a subagent start subagents of its own one level down, which is
+  what the runners need.
 
 Where the runners cannot be used, or a runner finds it cannot start subagents, the loop runs in
 your session as before. While verification runs, the status shows `nested` or `inline` to say

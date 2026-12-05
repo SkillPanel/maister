@@ -61,6 +61,8 @@ import { fileURLToPath } from 'node:url';
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { isArtifactKey, isMarkdown } from './companions.mjs';
 import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isTitle } from './display.mjs';
+import { HOSTS } from './interface-shapes.mjs';
+import { hostsText } from '../../../../lib/host.mjs';
 
 /**
  * The picker option that asks for the whole brief, beside a gate's own options.
@@ -130,7 +132,7 @@ export const TARGET_NAME = /^[a-z][a-z0-9-]*$/;
 export const TARGET_REF = /^(?:[a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*$/;
 
 /** The hosts a definition may name: in a per-host `delegates` set here, in a tier or a ceiling in `subagents.mjs`. */
-export const HOSTS = ['claude', 'copilot'];
+export { HOSTS };
 
 /**
  * The agent types each host provides itself, spelt as the Task tool takes
@@ -156,7 +158,7 @@ export const SUBAGENT_REFUSED_NAME = /^(REPORT|SUMMARY|FINDINGS|ANALYSIS).*\.md$
  * searched; the first hit wins. Exported so a document describing the order
  * can be checked against the order the code actually applies.
  *
- *   project    the consumer project's own `.claude/` and `.github/` trees
+ *   project    the consumer project's own `.claude/`, `.github/` and `.agents/` trees
  *   user       the operator's own skills and agents, under each host's home
  *   plugin     this plugin's root
  *   installed  every other plugin installed on the machine
@@ -937,8 +939,9 @@ export function guideRows(text) {
 
 /**
  * Rows of `guideRows` as a step reads them, which is as Claude Code reads the
- * source: every `<!-- plain-picker` … `-->` and `<!-- copilot` … `-->` comment
- * dropped whole — it ends at the first line holding `-->`, or with the rows —
+ * source: every `<!-- plain-picker` … `-->`, `<!-- copilot` … `-->` and
+ * `<!-- codex` … `-->` comment dropped whole — it ends at the first line
+ * holding `-->`, or with the rows —
  * and the rich-picker and claude-code marker lines dropped with the text
  * between them kept. No marker counts inside a fence. `node-brief` and
  * `reference` print through this and the lint checks a section through it, so
@@ -952,7 +955,7 @@ export function readerRows(rows) {
       if (row.text.includes('-->')) plain = false;
       continue;
     }
-    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*copilot(?![\w-])/.test(row.text))) {
+    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex)(?![\w-])/.test(row.text))) {
       plain = !row.text.includes('-->');
       continue;
     }
@@ -1070,9 +1073,16 @@ function claudeConfigDir() {
   return declared ? path.resolve(declared) : path.join(os.homedir(), '.claude');
 }
 
+/** Where Codex keeps its configuration; `CODEX_HOME` relocates it. */
+function codexHome() {
+  const declared = process.env.CODEX_HOME;
+  return declared ? path.resolve(declared) : path.join(os.homedir(), '.codex');
+}
+
 /**
- * The operator's own skill and agent directories, one per host, both swept
- * whatever host is running - for the same reason the project's two layouts are.
+ * The operator's own skill and agent directories, each host's, all swept
+ * whatever host is running - for the same reason the project's layouts are.
+ * Codex keeps the operator's skills in its home and in `~/.agents/skills`.
  *
  * They sit between the project and this plugin because that is where the hosts
  * themselves put them, and the engine does not perform the lookup that finally
@@ -1083,33 +1093,48 @@ function claudeConfigDir() {
  * executing another. Second place makes the two answers one answer.
  */
 function userHomes() {
-  return [claudeConfigDir(), path.join(os.homedir(), '.copilot')];
+  return [claudeConfigDir(), path.join(os.homedir(), '.copilot'), codexHome(), path.join(os.homedir(), '.agents')];
+}
+
+/** Where a plugin's own manifest sits, in the order they are tried: Codex's tree, then Claude Code's and Copilot CLI's. */
+const MANIFESTS = [path.join('.codex-plugin', 'plugin.json'), path.join('.claude-plugin', 'plugin.json')];
+
+/**
+ * A plugin's own manifest, parsed: the first of `MANIFESTS` under `root` that
+ * reads as a JSON object, or null when none does. The tree built for Codex
+ * carries the first, the others the second.
+ */
+export function pluginManifest(root) {
+  for (const relative of MANIFESTS) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(root, relative), 'utf8'));
+      if (isMap(manifest)) return manifest;
+    } catch { /* absent or unreadable: the next place is tried */ }
+  }
+  return null;
 }
 
 /** This plugin's own name, read off its manifest; null when the root has none. */
 function pluginName(root) {
-  try {
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
-    return typeof manifest?.name === 'string' && manifest.name !== '' ? manifest.name : null;
-  } catch {
-    return null;
-  }
+  const name = pluginManifest(root)?.name;
+  return typeof name === 'string' && name !== '' ? name : null;
 }
 
 /**
  * Every plugin installed on this machine other than this one: `{name, root}`
  * per install, deduplicated by real path.
  *
- * Two hosts, each with its own layout, and both are swept whatever host is
- * running: a project may be opened under either, and a target that resolves
- * under one host and not the other is the surprise this sweep exists to
+ * Each host has its own layout, and every one is swept whatever host is
+ * running: a project may be opened under any of them, and a target that resolves
+ * under one host and not another is the surprise this sweep exists to
  * remove. Claude Code records each install's path in
  * `<config>/plugins/installed_plugins.json`, keyed `<plugin>@<marketplace>`;
  * the cache it points into is `<config>/plugins/cache/<marketplace>/<plugin>/
  * <version>/`, which is swept as well in case the index is absent or stale.
  * Copilot CLI installs to `~/.copilot/installed-plugins/<marketplace>/<plugin>/`
  * and direct installs to `.../_direct/<source>/`, where the plugin name is the
- * manifest's rather than the directory's.
+ * manifest's rather than the directory's. Codex installs to
+ * `<CODEX_HOME>/plugins/cache/<marketplace>/<plugin>/<version>/`.
  *
  * An unreadable index, a missing directory or a malformed entry is skipped, not
  * reported: this is a search, and the only thing an absent candidate changes is
@@ -1149,6 +1174,12 @@ function installedPlugins(self) {
       add(direct ? manifestName(plugin) ?? path.basename(plugin) : path.basename(plugin), plugin);
     }
   }
+
+  for (const marketplace of listDirs(path.join(codexHome(), 'plugins', 'cache'))) {
+    for (const plugin of listDirs(marketplace)) {
+      for (const version of listDirs(plugin)) add(path.basename(plugin), version);
+    }
+  }
   return found;
 }
 
@@ -1183,15 +1214,15 @@ function realpathOf(target) {
 
 /**
  * The files a skill or an agent of a given name would be, under one root,
- * across both hosts' layouts. A project keeps skills at `.claude/skills/<name>/
- * SKILL.md` or `.github/skills/<name>/SKILL.md` and agents at `.claude/agents/
- * <name>.md` or `.github/agents/<name>.md`; a plugin keeps them one level up,
- * at `skills/<name>/SKILL.md` and `agents/<name>.md`. Copilot also spells an
- * agent file `<name>.agent.md`, so that spelling is a candidate wherever an
- * agent is looked for.
+ * across the hosts' layouts. A project keeps skills at `.claude/skills/<name>/
+ * SKILL.md`, `.github/skills/<name>/SKILL.md` or, Codex's, `.agents/skills/
+ * <name>/SKILL.md`, and agents at `.claude/agents/<name>.md` or `.github/agents/
+ * <name>.md`; a plugin keeps them one level up, at `skills/<name>/SKILL.md` and
+ * `agents/<name>.md`. Copilot also spells an agent file `<name>.agent.md`, so
+ * that spelling is a candidate wherever an agent is looked for.
  */
 function candidatesUnder(root, scheme, name, { project }) {
-  const homes = project ? ['.claude', '.github'] : [''];
+  const homes = !project ? [''] : scheme === 'skill' ? ['.claude', '.github', '.agents'] : ['.claude', '.github'];
   const files = [];
   for (const home of homes) {
     if (scheme === 'skill') {
@@ -2548,7 +2579,7 @@ export function briefValueProblems(key, value) {
       }
     }
   } else if (key === 'delegates') {
-    // A list holds on both hosts; a map gives each host its own set, and a
+    // A list holds on every host; a map gives each host its own set, and a
     // host it leaves out declares nothing there (`delegatesFor`).
     if (isMap(value)) {
       const hosts = Object.keys(value);
@@ -2557,7 +2588,7 @@ export function briefValueProblems(key, value) {
         return problems;
       }
       for (const host of hosts) {
-        if (!HOSTS.includes(host)) report(`.${host}`, `"${host}" is not a host: name ${HOSTS.join(' or ')}`);
+        if (!HOSTS.includes(host)) report(`.${host}`, `"${host}" is not a host: name ${hostsText()}`);
         else delegateSetProblems(value[host], `.${host}`, report, shown);
       }
       return problems;
@@ -3986,7 +4017,7 @@ function checkOps(body, file, prefix, errors) {
             fail(errors, file, `${at}.${key}`, `only ${TUNABLE.join(', ')} may be tuned; "${key}" may not`, id);
           }
         }
-        if (patch.provider !== undefined && !['claude', 'copilot'].includes(patch.provider)) {
+        if (patch.provider !== undefined && !HOSTS.includes(patch.provider)) {
           fail(errors, file, `${at}.provider`, `"${patch.provider}" is not a known provider`, id);
         }
         if (patch.with !== undefined && !isMap(patch.with)) {

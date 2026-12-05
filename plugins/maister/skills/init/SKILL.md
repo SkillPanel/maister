@@ -34,6 +34,24 @@ Initialize `.maister/docs/` with intelligent project analysis and meaningful doc
 2. Check if `PATH/.maister/docs/standards/` exists. If not, inform the user and stop — the specified project doesn't have maister standards initialized.
 3. Store the resolved standards source path for use in Phases 4 and 5.
 
+<!-- codex
+**Codex's question picker.** Once per `init`, before anything else is asked: read the project's
+`.codex/config.toml`. When its `[features]` table already holds `default_mode_request_user_input =
+true`, say so in one line and ask nothing. Otherwise ask as plain text in your message, since
+`request_user_input` is refused until the picker is on, and end the turn; the person types the
+answer in the next turn: "Turn on Codex's question picker for this project? Maister's
+checkpoints and questions are then a list to pick from, instead of typed answers. It adds one line
+to .codex/config.toml. Yes or no?" On yes, add `default_mode_request_user_input = true` under
+`[features]` in `.codex/config.toml`: create the file or the table when it is missing, and keep
+every other key, table and comment the file holds as it stands. Codex's default sandbox keeps
+`.codex` read-only, so a file edit there fails: make the write one shell command that asks to run
+outside the sandbox, and ask for that approval as soon as the person says yes, never trying the
+plain write first or stopping at its refusal. On no, write nothing. Either way
+say, in one line, that the project's line takes effect once Codex trusts this project, which reads
+a project's `.codex/config.toml` only then, and that the same line under `[features]` in
+`~/.codex/config.toml` turns the picker on in every project. Until it is on, each question below
+is asked as typed text when `request_user_input` is refused, and the person's reply is the answer.
+-->
 Check if `.maister/` directory already exists.
 
 **If exists**, use AskUserQuestion — "Maister is already set up here. What now?":
