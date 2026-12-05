@@ -137,6 +137,7 @@ export const NODE_UNAVAILABLE = 'RUN-FAILED: node-unavailable';
  * the check only refuses a release it knows is too old. `host` is the host
  * this copy ships for unless a caller names another; on Codex, which has no
  * 2.x line to stay on, the message names no install line.
+ * Nor on opencode, which has no 2.x line either.
  */
 export function nodeUnavailable(version = process.versions.node, host = SHIPPED_HOST) {
   const major = Number.parseInt(String(version).replace(/^v/, ''), 10);
@@ -146,6 +147,13 @@ export function nodeUnavailable(version = process.versions.node, host = SHIPPED_
     return {
       marker: NODE_UNAVAILABLE,
       message: `${opening}Nothing was written. There is no 2.x build of maister for Codex to stay on, so the fix is to `
+        + `install Node.js ${NODE_MAJOR} or newer and run the command again.`,
+    };
+  }
+  if (host === 'opencode') {
+    return {
+      marker: NODE_UNAVAILABLE,
+      message: `${opening}Nothing was written. There is no 2.x build of maister for opencode to stay on, so the fix is to `
         + `install Node.js ${NODE_MAJOR} or newer and run the command again.`,
     };
   }
@@ -165,12 +173,16 @@ export function nodeUnavailable(version = process.versions.node, host = SHIPPED_
  * install line for `host`, the host this copy ships for unless a caller names
  * another. On Codex, which has no 2.x build, it names the two hosts the task
  * can still be resumed under, each with its own 2.x line.
+ * On opencode, which has none either, it names the same two.
  */
 export function writtenBy2x(host = SHIPPED_HOST) {
   const resume = host === 'codex'
     ? 'There is no 2.x build of maister for Codex, so it cannot be finished here. To finish it, resume it on the 2.x line '
       + `under Claude Code or under Copilot CLI. Under Claude Code: ${INSTALL_2X.claude}Under Copilot CLI: ${INSTALL_2X.copilot}`
-    : `To finish it, install the 2.x line and resume it there: ${INSTALL_2X[host] ?? INSTALL_2X.claude}`;
+    : host === 'opencode'
+      ? 'There is no 2.x build of maister for opencode, so it cannot be finished here. To finish it, resume it on the 2.x line '
+        + `under Claude Code or under Copilot CLI. Under Claude Code: ${INSTALL_2X.claude}Under Copilot CLI: ${INSTALL_2X.copilot}`
+      : `To finish it, install the 2.x line and resume it there: ${INSTALL_2X[host] ?? INSTALL_2X.claude}`;
   return [
     'This task was started on the maister 2.x plugin — its `orchestrator-state.yml` has no `workflow:` block — ',
     'and maister 3.0 does not resume it. Nothing in the directory was changed, and its artifacts are still ',

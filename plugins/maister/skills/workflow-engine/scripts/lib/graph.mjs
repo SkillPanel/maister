@@ -63,6 +63,7 @@ import { isArtifactKey, isMarkdown } from './companions.mjs';
 import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isTitle } from './display.mjs';
 import { HOSTS } from './interface-shapes.mjs';
 import { hostsText } from '../../../../lib/host.mjs';
+import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 /**
  * The picker option that asks for the whole brief, beside a gate's own options.
@@ -955,7 +956,7 @@ export function readerRows(rows) {
       if (row.text.includes('-->')) plain = false;
       continue;
     }
-    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex)(?![\w-])/.test(row.text))) {
+    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex|opencode)(?![\w-])/.test(row.text))) {
       plain = !row.text.includes('-->');
       continue;
     }
@@ -1080,6 +1081,24 @@ function codexHome() {
 }
 
 /**
+ * Where opencode keeps its configuration, whose `skills` folder it reads:
+ * `XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`.
+ */
+function opencodeConfig() {
+  const declared = process.env.XDG_CONFIG_HOME;
+  return path.join(declared ? path.resolve(declared) : path.join(os.homedir(), '.config'), 'opencode');
+}
+
+/**
+ * Where opencode installs a plugin package: its npm cache,
+ * `<cache home>/opencode/npm`, the cache home being `XDG_CACHE_HOME` or `~/.cache`.
+ */
+function opencodeCache() {
+  const declared = process.env.XDG_CACHE_HOME;
+  return path.join(declared ? path.resolve(declared) : path.join(os.homedir(), '.cache'), 'opencode', 'npm');
+}
+
+/**
  * The operator's own skill and agent directories, each host's, all swept
  * whatever host is running - for the same reason the project's layouts are.
  * Codex keeps the operator's skills in its home and in `~/.agents/skills`.
@@ -1091,9 +1110,13 @@ function codexHome() {
  * a skill's `driver_aware:` declaration off the plugin's copy while the host
  * executed the operator's - the validator judging one file and the run
  * executing another. Second place makes the two answers one answer.
+ * opencode's config folder is swept only by the build made for opencode
+ * (`SHIPPED_HOST`), so the other builds read exactly the homes they read before.
  */
 function userHomes() {
-  return [claudeConfigDir(), path.join(os.homedir(), '.copilot'), codexHome(), path.join(os.homedir(), '.agents')];
+  const homes = [claudeConfigDir(), path.join(os.homedir(), '.copilot'), codexHome(), path.join(os.homedir(), '.agents')];
+  if (SHIPPED_HOST === 'opencode') homes.push(opencodeConfig());
+  return homes;
 }
 
 /** Where a plugin's own manifest sits, in the order they are tried: Codex's tree, then Claude Code's and Copilot CLI's. */
@@ -1178,6 +1201,16 @@ function installedPlugins(self) {
   for (const marketplace of listDirs(path.join(codexHome(), 'plugins', 'cache'))) {
     for (const plugin of listDirs(marketplace)) {
       for (const version of listDirs(plugin)) add(path.basename(plugin), version);
+    }
+  }
+
+  // opencode installs each plugin package to `<cache>/<id>/<stamp>/
+  // node_modules/<package>`; swept only by the build made for opencode.
+  if (SHIPPED_HOST === 'opencode') {
+    for (const install of listDirs(opencodeCache())) {
+      for (const stamp of listDirs(install)) {
+        for (const pkg of listDirs(path.join(stamp, 'node_modules'))) add(pluginName(pkg) ?? path.basename(pkg), pkg);
+      }
     }
   }
   return found;

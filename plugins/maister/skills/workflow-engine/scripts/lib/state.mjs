@@ -3993,6 +3993,8 @@ function assertRunFolder(doc, patch, runDir) {
  *             number, else the host's own 3
  *   copilot   the host's own 4; the variable is Claude Code's and is not read
  *   codex     the host's own 2; the variable is not read either
+ *   opencode  the host's own 1: opencode lets a subagent start no subagent
+ *             of its own by default
  *
  * The host is the `--host` the freeze names, the one `dispatch-model` takes,
  * else the host this build ships for (its stamp, `SHIPPED_HOST`); a sub-run's
@@ -4007,6 +4009,9 @@ function assertRunFolder(doc, patch, runDir) {
  * session's environment, so its depth is the host's own. A freeze naming no
  * host records the host this build ships for (`SHIPPED_HOST`), which the
  * Copilot build switches to `copilot`.
+ * An opencode run is `inline` at its depth of 1, with the reason
+ * `OPENCODE_REASON`; a driven one names the opencode release its nesting was
+ * checked under (`OPENCODE_CHECKED`).
  * No write after the freeze widens it (`narrowDelegation`).
  */
 function seedDelegation(orchestrator, host) {
@@ -4015,9 +4020,10 @@ function seedDelegation(orchestrator, host) {
   const on = host ?? SHIPPED_HOST;
   const { depth, source } = hostDepth(on);
   const nests = depth >= NESTED_DEPTH && on !== 'copilot';
-  const checked = on === 'codex' ? CODEX_CHECKED : SDK_CHECKED;
+  const checked = on === 'codex' ? CODEX_CHECKED : on === 'opencode' ? OPENCODE_CHECKED : SDK_CHECKED;
   const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${checked} (${source})` : source };
   if (on === 'copilot') delegation.reason = COPILOT_REASON;
+  if (on === 'opencode') delegation.reason = OPENCODE_REASON;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
   const options = isPlainObject(base.options) ? base.options : {};
   return { ...base, options: { ...options, delegation } };
@@ -4027,6 +4033,7 @@ function seedDelegation(orchestrator, host) {
 function hostDepth(host) {
   if (host === 'copilot') return { depth: COPILOT_DEPTH, source: 'copilot default' };
   if (host === 'codex') return { depth: CODEX_DEPTH, source: 'codex default' };
+  if (host === 'opencode') return { depth: OPENCODE_DEPTH, source: 'opencode default' };
   const raw = process.env[DEPTH_ENV];
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) return { depth: Number(raw.trim()), source: DEPTH_ENV };
   return { depth: CLAUDE_DEPTH, source: 'claude default' };
@@ -4037,9 +4044,13 @@ const DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH';
 const CLAUDE_DEPTH = 3;
 const COPILOT_DEPTH = 4;
 const CODEX_DEPTH = 2;
+const OPENCODE_DEPTH = 1;
 
 /** Why a Copilot run never nests, recorded as its delegation's reason. */
 export const COPILOT_REASON = 'Copilot runs every subagent level under a session of its own, so the runners do not nest on this host';
+
+/** Why an opencode run never nests, recorded as its delegation's reason. */
+export const OPENCODE_REASON = 'opencode lets a subagent start no subagent of its own by default, so the runners do not nest on this host';
 
 /**
  * Whether a delegation record was frozen on Copilot: its source names
@@ -4058,6 +4069,14 @@ export function frozenOnCodex(delegation) {
   return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()codex default\)?$/.test(delegation.source);
 }
 
+/**
+ * Whether a delegation record was frozen on opencode: its source names
+ * opencode's depth, alone or inside a driver's source.
+ */
+export function frozenOnOpencode(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()opencode default\)?$/.test(delegation.source);
+}
+
 /** The depth at which a subagent can dispatch subagents of its own. */
 const NESTED_DEPTH = 2;
 
@@ -4066,6 +4085,9 @@ const SDK_CHECKED = 'SDK nesting checked at 0.3.285';
 
 /** The Codex release a driven Codex session's nesting was checked under. */
 const CODEX_CHECKED = 'Codex nesting checked at 0.173';
+
+/** The opencode release a driven opencode session's nesting was checked under. */
+const OPENCODE_CHECKED = 'opencode nesting checked at 2.4.4';
 
 /**
  * A patch's own `options.delegation`. The freeze records it from the host, so

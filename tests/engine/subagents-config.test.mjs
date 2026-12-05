@@ -271,16 +271,16 @@ test('codex cell rule: a model id and inherit are accepted, and the text of the 
 
   config(run, 'subagents:\n  tiers:\n    light: high\n');
   const refused = validate(run).report.warnings.find(each => each.startsWith('subagents-error:'));
-  assert.match(refused, /a tier is a mapping of claude, copilot, codex, effort and premium/);
+  assert.match(refused, /a tier is a mapping of claude, copilot, codex, opencode, effort and premium/);
 
   config(run, 'subagents:\n  tiers:\n    light: { gemini: x }\n');
   const unknown = validate(run).report.warnings.find(each => each.startsWith('subagents-unknown-key:'));
-  assert.match(unknown, /the accepted keys are claude, copilot, codex, effort, premium$/);
+  assert.match(unknown, /the accepted keys are claude, copilot, codex, effort, premium, opencode$/);
 });
 
 test('a preset that is no mapping is refused with a text that names codex among the cells', t => {
   const run = scratch(t);
   config(run, 'subagents:\n  presets:\n    scout: high\n');
   const refused = validate(run).report.warnings.find(each => each.startsWith('subagents-error:'));
-  assert.match(refused, /a preset is a mapping of claude, copilot, codex, effort and premium/);
+  assert.match(refused, /a preset is a mapping of claude, copilot, codex, opencode, effort and premium/);
 });
