@@ -249,6 +249,18 @@ test('each rewrite stops the build when its expected text is missing, and a Skil
   assert.match(clash.stderr, /^build: the command work has the name of a skill; turning it into one would replace that skill$/m);
 });
 
+test('every file a build message names is spelled with forward slashes, on Windows too', () => {
+  // path.relative gives backslashes on Windows only, so the spelling is held in the source:
+  // each one the build prints goes through .split(path.sep).join('/').
+  for (const script of ['platforms/codex/build.sh', 'platforms/lib.sh']) {
+    fs.readFileSync(path.join(ROOT, script), 'utf8').split('\n').forEach((line, index) => {
+      for (const found of line.matchAll(/path\.relative\([^()]*\)/g)) {
+        assert.ok(line.slice(found.index + found[0].length).startsWith(".split(path.sep).join('/')"), `${script}:${index + 1} prints ${found[0]} with the host's separator`);
+      }
+    });
+  }
+});
+
 test('a CRLF markdown file in the source comes out with LF endings and its rewrites applied', t => {
   const root = scratchRoot(t);
   edit(root, 'skills/quick-dev/SKILL.md', text => text.replace(/\r?\n/g, '\r\n'));

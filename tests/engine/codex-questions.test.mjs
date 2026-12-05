@@ -466,11 +466,13 @@ test('H6: a run frozen under the source tree and resumed under the Codex tree pr
   const askWith = engine => lf(runScript(engine, ['node-brief', `--state=${asks.state}`, '--node=gap-analysis']).stdout).split('\n').find(line => line.startsWith('ask with: '));
   const line = askWith(codexEngine());
   assert.ok(line, 'the Codex tree prints the ask-with line on a run the source tree froze');
-  const dir = '<root>/.maister/tasks/development/2026-12-04-asks';
+  // The line names the run's real paths, so they carry the host's separator.
+  const dir = path.join('<root>', '.maister/tasks/development/2026-12-04-asks');
+  const patchFile = path.join(dir, '.state-patch.json');
   assert.equal(maskRoot(maskRoot(line, asks.root), codexRoot(), '<codex>'),
-    `ask with: write each question set to ${dir}/.state-patch.json as the in-node questions reference shapes it — `
-    + 'at most three questions a page, a multi-select alone on its page with at most three of its options — then run node <codex>/skills/workflow-engine/scripts/workflow.mjs '
-    + `gate-brief --state=${dir}/orchestrator-state.yml --node=gap-analysis --ask --patch-file=${dir}/.state-patch.json `
+    `ask with: write each question set to ${patchFile} as the in-node questions reference shapes it — `
+    + `at most three questions a page, a multi-select alone on its page with at most three of its options — then run node ${path.join('<codex>', 'skills/workflow-engine/scripts/workflow.mjs')} `
+    + `gate-brief --state=${path.join(dir, 'orchestrator-state.yml')} --node=gap-analysis --ask --patch-file=${patchFile} `
     + 'once a page and pass the request_user_input call it prints whole, as printed — never compose the call yourself');
   assert.equal(askWith(ENGINE), undefined, 'the source tree prints none');
 

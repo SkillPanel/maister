@@ -215,7 +215,7 @@ for (const [file, text] of texts) {
   const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
   if (!front || !/^user-invocable: false$/m.test(front[1])) continue;
   const at = front[1].search(/^description: /m);
-  if (at < 0) { process.stderr.write(`build: ${path.relative(out, file)} is internal and has no description line to say so in\n`); bad = true; continue; }
+  if (at < 0) { process.stderr.write(`build: ${path.relative(out, file).split(path.sep).join('/')} is internal and has no description line to say so in\n`); bad = true; continue; }
   const start = 4 + at + 'description: '.length;
   texts.set(file, text.slice(0, start) + INTERNAL + text.slice(start));
   internal += 1;
@@ -224,7 +224,7 @@ if (internal === 0) { process.stderr.write('build: no skill is marked user-invoc
 for (const [file, text] of texts) fs.writeFileSync(file, text);
 for (const [file, text] of texts) {
   for (const [what, pattern] of [['the Skill tool', /Skill\s+tool/], ['a <command-name> tag', /<command-name>/], ['a Claude Code plugin command', /\/plugin (?:install|uninstall|marketplace)/]]) {
-    if (pattern.test(text)) { process.stderr.write(`build: ${path.relative(out, file)} still names ${what}, which Codex has none of\n`); bad = true; }
+    if (pattern.test(text)) { process.stderr.write(`build: ${path.relative(out, file).split(path.sep).join('/')} still names ${what}, which Codex has none of\n`); bad = true; }
   }
 }
 process.exit(bad ? 1 : 0);
@@ -353,7 +353,7 @@ for (const [name, pattern, replacement] of RULES) {
 for (const [file, text] of texts) fs.writeFileSync(file, text);
 for (const [file, text] of texts) {
   for (const [what, pattern] of [['the Task tool', /Task\s+[Tt]ool/], ['subagent_type', /subagent_type/], ['WebFetch or WebSearch', /WebFetch|WebSearch/], ['run_in_background', /run_in_background/]]) {
-    if (pattern.test(text)) { process.stderr.write(`build: ${path.relative(out, file)} still names ${what}, which Codex has none of\n`); bad = true; }
+    if (pattern.test(text)) { process.stderr.write(`build: ${path.relative(out, file).split(path.sep).join('/')} still names ${what}, which Codex has none of\n`); bad = true; }
   }
 }
 process.exit(bad ? 1 : 0);
