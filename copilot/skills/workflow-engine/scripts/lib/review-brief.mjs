@@ -37,7 +37,14 @@
  *                       then full, with `fix` null, even when a re-check was
  *                       asked, which adds the `review-brief-base-moved` warning),
  *                       and the working tree as a tree id
- *                       taken through a temporary index (`git-tree.mjs`)
+ *                       taken through a temporary index (`git-tree.mjs`);
+ *                       `snapshot_objects` beside it, only when this
+ *                       cycle's snapshot or the previous one's had to be
+ *                       written outside the repository's object store: the
+ *                       absolute path of the run's object folder
+ *                       (`verification/snapshot-objects`), which every read
+ *                       of those trees names as `GIT_OBJECT_DIRECTORY`, and
+ *                       whose `info/alternates` names the repository's store
  *   changed, diffstat   every path that differs, untracked files included,
  *                       with its status and line counts; `untracked` and
  *                       `dirty_at_freeze` mark what was never added and what
@@ -94,6 +101,9 @@ import { changedBetween, commitOf, generatedPaths, hasObject, ownDirOf, repoOf, 
 
 /** The run's verification folder, where every file this verb writes lives. */
 export const VERIFICATION = 'verification';
+
+/** The run's own object folder, under VERIFICATION, for snapshots the repository's store refused. */
+export const SNAPSHOT_OBJECTS = 'snapshot-objects';
 
 /** One cycle's brief, by number. */
 export const BRIEF_FILE = /^review-brief-([1-9]\d*)\.json$/;
@@ -202,7 +212,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   }
 
   fs.mkdirSync(dir, { recursive: true });
-  const brief = {
+  let brief = {
     cycle: number,
     mode: recheck === null ? 'full' : 'recheck',
     base: baseSha,
@@ -222,13 +232,16 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     profile: null,
   };
 
-  const taken = snapshot(repo, baseSha);
+  const taken = snapshot(repo, baseSha, { fallback: path.join(dir, SNAPSHOT_OBJECTS) });
   if (!taken.ok) {
     warnings.push(`review-brief-snapshot: ${taken.error}; the brief is written without its diff parts (changed, diffstat, fix)`);
   } else {
     brief.snapshot = taken.tree;
-    diffParts(brief, repo, dirty, warnings);
-    if (movedFrom === null) fixParts(brief, repo, number, previous, warnings);
+    if (taken.warning) warnings.push(`review-brief-snapshot-objects: ${taken.warning}`);
+    const objects = taken.objects ?? objectsOf(isPlainObject(previous) ? previous : null);
+    if (objects !== null) brief = besideSnapshot(brief, objects);
+    diffParts(brief, repo, dirty, warnings, objects);
+    if (movedFrom === null) fixParts(brief, repo, number, previous, warnings, objects);
   }
   if (recheck !== null) brief.recheck = recheckOf(dir, number, recheck, fixedIssues, warnings);
   brief.documents = documentsOf(runDir, state);
@@ -295,9 +308,24 @@ function dirtyOf(recorded) {
   return new Set(Array.isArray(recorded.dirty) ? recorded.dirty.map(String) : []);
 }
 
+/**
+ * The folder a brief's snapshots were written to, when it names one that is
+ * still there; null otherwise. A later cycle reads the earlier cycle's tree
+ * through it.
+ */
+export function objectsOf(brief) {
+  const folder = brief?.snapshot_objects;
+  return typeof folder === 'string' && folder !== '' && fs.existsSync(folder) ? folder : null;
+}
+
+/** The brief with `snapshot_objects` set to `objects`, right after `snapshot`. */
+function besideSnapshot(brief, objects) {
+  return Object.fromEntries(Object.entries(brief).flatMap(entry => (entry[0] === 'snapshot' ? [entry, ['snapshot_objects', objects]] : [entry])));
+}
+
 /** `changed` and `diffstat`: base to snapshot. */
-function diffParts(brief, repo, dirty, warnings) {
-  const changed = changedBetween(repo, brief.base, brief.snapshot);
+function diffParts(brief, repo, dirty, warnings, objects) {
+  const changed = changedBetween(repo, brief.base, brief.snapshot, objects);
   if (!changed.ok) {
     warnings.push(`review-brief-changed: ${changed.error}; the brief lists no changed files`);
   } else {
@@ -312,24 +340,24 @@ function diffParts(brief, repo, dirty, warnings) {
       ...marksOf(entry, generated.ok && generated.paths.has(entry.path)),
     }));
   }
-  const stat = shortstat(repo, brief.base, brief.snapshot);
+  const stat = shortstat(repo, brief.base, brief.snapshot, objects);
   if (stat.ok) brief.diffstat = stat.text;
   else warnings.push(`review-brief-diffstat: ${stat.error}`);
 }
 
 /** `fix`: the previous cycle's snapshot to this one, from cycle 2 on; the merge works out its hunks. */
-function fixParts(brief, repo, number, previous, warnings) {
+function fixParts(brief, repo, number, previous, warnings, objects) {
   if (number < 2) return;
   if (!isPlainObject(previous)) {
     warnings.push(`review-brief-fix-diff: there is no brief for cycle ${number - 1}, so nothing tells what changed since it`);
     return;
   }
   const from = brief.previous_snapshot;
-  if (from === null || !hasObject(repo, from)) {
+  if (from === null || !hasObject(repo, from, objects)) {
     warnings.push(`review-brief-fix-diff: cycle ${number - 1}'s snapshot ${from === null ? 'was never taken' : `${from} is no longer in the repository`}, so nothing tells what changed since it`);
     return;
   }
-  const fixed = changedBetween(repo, from, brief.snapshot);
+  const fixed = changedBetween(repo, from, brief.snapshot, objects);
   if (!fixed.ok) {
     warnings.push(`review-brief-fix-diff: ${fixed.error}`);
     return;

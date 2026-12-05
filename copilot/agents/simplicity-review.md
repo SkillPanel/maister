@@ -40,7 +40,10 @@ final message when you could not, and never stop one you did not start.
 
 **With `review_brief`** (the verification runner always passes one), read it first. It holds the
 shared facts, so you do not scan for them:
-- `base` and `snapshot`, the range under review;
+- `base` and `snapshot`, the range under review, and `snapshot_objects` when the brief has it: the
+  folder the snapshot trees were written to because the repository refused them. A git command
+  that reads a snapshot tree then sets `GIT_OBJECT_DIRECTORY` to that folder, whose
+  `info/alternates` names the repository's own objects as its alternate, so the base reads too;
 - `changed`, every changed path with its status and line counts. `untracked` marks a file
   `git diff` does not show; `generated` and `data` mark files to skip unless a finding turns on
   them;

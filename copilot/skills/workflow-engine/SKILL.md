@@ -113,10 +113,10 @@ Every verb is one command, `node <plugin root>/skills/workflow-engine/scripts/wo
 under one exit-code table: `0` success, `1` the input was rejected (the reasons are printed),
 `2` nothing ran — a malformed call (`usage:`) or a tooling fault (`workflow:`).
 
-The plugin root is this plugin's own directory — the one holding `.claude-plugin/plugin.json`,
+The plugin root is the directory holding `.codex-plugin/plugin.json` or `.claude-plugin/plugin.json`,
 two levels above the base directory the loader shows for this skill. Write it as that absolute
 path, never through the variable: wherever a command — here, in a reference or in a node's
-section — reads `${MAISTER_PLUGIN_ROOT}`, put the directory in its place, because a permission
+section — reads `${MAISTER_PLUGIN_ROOT}`, put the directory in its place, as a permission
 rule or hook matches only the literal path. A root holding a space goes in single quotes.
 
 **The invocation is the whole command.** No `cd` in front of it, no `set -e`, no variable

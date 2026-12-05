@@ -580,7 +580,7 @@ const WORKFLOW_CONTEXT = {
  * writer keeps `task_groups` on the summary of the step that runs the plan
  * from them (`taskGroupsOf`).
  */
-export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null }) {
+export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -619,7 +619,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
     const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null };
-    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups)) allowed.add(key);
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
     // Before the state commit, so a refusal out of the index leaves the state
@@ -1651,19 +1651,21 @@ function fallbackExecutor(doc) {
  *
  * `host` is the `--host` the call named, or null; only the freeze reads it
  * (`seedDelegation`). `moveBase` is `writeState`'s option of that name, checked;
- * `taskGroups` its option of that name.
+ * `taskGroups` its option of that name. `shipped` is the host this copy ships
+ * for (`SHIPPED_HOST`) unless a caller names another; the answer evidence reads
+ * it, never the freeze's `host`.
  */
-function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null) {
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
   // The run's frozen graph, proven, for the checks that need the definition;
   // resolved at most once per write, and only if one of them asks.
   const graphOf = frozenGraphOf(doc, runDir);
-  // Who answered the run's last question, on the Copilot build only, read
-  // from the state before any part of the patch lands (`answerEvidence`):
-  // null leaves every path below as it was.
-  const prior = SHIPPED_HOST === 'copilot' && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
-  out.evidence = prior === null ? null : answerEvidence(runDir, prior);
+  // Who answered the run's last question, on the Copilot and Codex builds
+  // only, read from the state before any part of the patch lands
+  // (`answerEvidence`): null leaves every path below as it was.
+  const prior = NOTE_HOSTS.has(shipped) && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
+  out.evidence = prior === null ? null : answerEvidence(runDir, prior, shipped);
   // Before any pass reads `patch.nodes`: a closing patch's unexecuted nodes
   // sent `skipped` are recorded as the `stopped` a run's end leaves them.
   patch = stopUnexecuted(doc, patch, runDir, notes);
@@ -3990,16 +3992,18 @@ function assertRunFolder(doc, patch, runDir) {
  *   claude    `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` when it is a whole
  *             number, else the host's own 3
  *   copilot   the host's own 4; the variable is Claude Code's and is not read
+ *   codex     the host's own 2; the variable is not read either
  *
  * The host is the `--host` the freeze names, the one `dispatch-model` takes,
- * else the host this build ships for. `mode` is `nested` at a depth
+ * else the host this build ships for (its stamp, `SHIPPED_HOST`); a sub-run's
+ * freeze names its parent's. `mode` is `nested` at a depth
  * of two or more — a subagent and the subagents it dispatches — and `inline`
  * below it, except on Copilot, which is always `inline` with the reason
  * `COPILOT_REASON`: there every subagent level runs under a session of its
  * own, which a binding to the driver's session does not cover, so the runners
  * keep their loops in the main session. A cockpit or dispatch driver, which the freeze patch carries,
  * follows the same rule, its `source` naming the SDK release nesting was
- * checked under (`SDK_CHECKED`); the cockpit strips the depth variable from a
+ * checked under (`SDK_CHECKED`), or on Codex the Codex release (`CODEX_CHECKED`); the cockpit strips the depth variable from a
  * session's environment, so its depth is the host's own. A freeze naming no
  * host records the host this build ships for (`SHIPPED_HOST`), which the
  * Copilot build switches to `copilot`.
@@ -4011,7 +4015,8 @@ function seedDelegation(orchestrator, host) {
   const on = host ?? SHIPPED_HOST;
   const { depth, source } = hostDepth(on);
   const nests = depth >= NESTED_DEPTH && on !== 'copilot';
-  const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${SDK_CHECKED} (${source})` : source };
+  const checked = on === 'codex' ? CODEX_CHECKED : SDK_CHECKED;
+  const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${checked} (${source})` : source };
   if (on === 'copilot') delegation.reason = COPILOT_REASON;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
   const options = isPlainObject(base.options) ? base.options : {};
@@ -4021,6 +4026,7 @@ function seedDelegation(orchestrator, host) {
 /** The levels of subagents a host allows below the main session, and where the number came from. */
 function hostDepth(host) {
   if (host === 'copilot') return { depth: COPILOT_DEPTH, source: 'copilot default' };
+  if (host === 'codex') return { depth: CODEX_DEPTH, source: 'codex default' };
   const raw = process.env[DEPTH_ENV];
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) return { depth: Number(raw.trim()), source: DEPTH_ENV };
   return { depth: CLAUDE_DEPTH, source: 'claude default' };
@@ -4030,6 +4036,7 @@ function hostDepth(host) {
 const DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH';
 const CLAUDE_DEPTH = 3;
 const COPILOT_DEPTH = 4;
+const CODEX_DEPTH = 2;
 
 /** Why a Copilot run never nests, recorded as its delegation's reason. */
 export const COPILOT_REASON = 'Copilot runs every subagent level under a session of its own, so the runners do not nest on this host';
@@ -4043,11 +4050,22 @@ export function frozenOnCopilot(delegation) {
   return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()copilot default\)?$/.test(delegation.source);
 }
 
+/**
+ * Whether a delegation record was frozen on Codex: its source names Codex's
+ * depth, alone or inside a driver's source.
+ */
+export function frozenOnCodex(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()codex default\)?$/.test(delegation.source);
+}
+
 /** The depth at which a subagent can dispatch subagents of its own. */
 const NESTED_DEPTH = 2;
 
 /** The SDK release a driven session's nesting was checked under: the runner reaches depth 2, and the plugin's hooks see it. */
 const SDK_CHECKED = 'SDK nesting checked at 0.3.285';
+
+/** The Codex release a driven Codex session's nesting was checked under. */
+const CODEX_CHECKED = 'Codex nesting checked at 0.173';
 
 /**
  * A patch's own `options.delegation`. The freeze records it from the host, so
@@ -5204,9 +5222,12 @@ export function answerVia(state) {
   return DRIVEN_VIA.has(kind) ? kind : 'terminal';
 }
 
+/** The hosts whose after-question hook leaves a note the state writer reads. */
+const NOTE_HOSTS = new Set(['copilot', 'codex']);
+
 /**
- * The note the Copilot build's after-question hook leaves beside the run's
- * state: who answered the last question the session asked with the question
+ * The note the Copilot and Codex builds' after-question hook leaves beside the
+ * run's state: who answered the last question the session asked with the question
  * tool — `{outcome: person|host|none, at, questions, answers?, typed?}`, plus
  * `bound: true` once a write has used part of it. Retired, it is renamed to
  * ASK_RESULT_USED: by the next question `--ask` prints (`workflow.mjs`) and by
@@ -5218,10 +5239,14 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * What the run holds about who answered its last question, read from the
  * state before a write's patch lands; null when there is nothing to judge, and
  * the write takes every path it took before the hook existed. It is null
- * unless this is the Copilot build, the run directory is known, the run is
- * answered in session (`answerVia` is `terminal`), and the run holds a note
- * (ASK_RESULT) or a retired one (ASK_RESULT_USED): a run the hook never
- * reported on has no evidence either way.
+ * unless `host` (the host this copy ships for, unless a caller names another)
+ * is Copilot or Codex, the run directory is known, the run is answered in
+ * session (`answerVia` is `terminal`), and the run holds a note (ASK_RESULT)
+ * or, on Copilot, a retired one (ASK_RESULT_USED): a run the hook never
+ * reported on has no evidence either way. On Codex only a current note counts,
+ * so with none, or only a retired one, a typed answer stands on the session's
+ * word, as on Claude Code; Codex's typed reply to a question is the fallback
+ * when its question tool is refused.
  *
  * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
  * current note whose outcome is `person` — `questions` the property ids the
@@ -5234,8 +5259,8 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * (the host answered, nobody was there), and `questions` the property ids that
  * note asked; for anything else `host` is false and `questions` empty.
  */
-export function answerEvidence(runDir, state) {
-  if (SHIPPED_HOST !== 'copilot' || runDir === null || runDir === undefined) return null;
+export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
+  if (!NOTE_HOSTS.has(host) || runDir === null || runDir === undefined) return null;
   let text = null;
   try {
     text = fs.readFileSync(path.join(runDir, ASK_RESULT), 'utf8');
@@ -5243,7 +5268,7 @@ export function answerEvidence(runDir, state) {
     // A note that is there but cannot be read is still the hook's report.
     if (err?.code !== 'ENOENT') text = '';
   }
-  if (text === null && !fs.existsSync(path.join(runDir, ASK_RESULT_USED))) return null;
+  if (text === null && (host === 'codex' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
   if (answerVia(state) !== 'terminal') return null;
   let note = null;
   try {
@@ -5312,9 +5337,21 @@ function chose({ answers, typed }, option) {
  * write records …" — `an answer at <gate>`, `<gate> skipped while it is still
  * on the run's path`, or for an in-step question `an answer to <id>, which the
  * run's policy classes for approval` with `subject: 'question'`. `skip` adds
- * the clause for a checkpoint recorded skipped.
+ * the clause for a checkpoint recorded skipped. On Codex (`host`, the host
+ * this copy ships for unless a caller names one) the way on is to ask again
+ * through the engine, then as typed text: Codex has no autopilot to switch off.
  */
-export function needsPerson(what, { subject = 'checkpoint', skip = false } = {}) {
+export function needsPerson(what, { subject = 'checkpoint', skip = false, host = SHIPPED_HOST } = {}) {
+  if (host === 'codex') {
+    // Codex has no autopilot: a note that is no person's answer came back from
+    // the tool empty, with None of the above and no note, or naming another option.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but request_user_input returned no person's answer to it — it came back empty, with None of the above and no note, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with request_user_input, or as plain text in your message and end the turn, and record the answer the person types in the next turn. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
   return new Refusal('state-answer-needs-person',
     `this write records ${what}, but the question tool returned no person's answer to it — under Copilot's autopilot `
     + 'it reports that nobody is available; a skipped, declined, cancelled or failed question, or one never asked with '
@@ -6171,8 +6208,10 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
  * before anything lands, and told which agents to dispatch.
  *
  * The declared set is the run's host's (`delegatesFor`, `runHost`): a list
- * holds on both hosts, a per-host map only its own host's list, and a host the
- * map leaves out is held to nothing.
+ * holds on every host, a per-host map only its own host's list, and a host the
+ * map leaves out is held to nothing. The refusal says how to dispatch a missing
+ * agent on the host this copy ships for, which is the session's: through
+ * spawn_agent on Codex's copy, else through the Task tool.
  *
  * Names compare by their agent part, after any plugin name and colon, so the
  * name under either variant's prefix and the bare name are one delegate. A
@@ -6203,7 +6242,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent through the Task tool as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${SHIPPED_HOST === 'codex' ? 'through spawn_agent' : 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }

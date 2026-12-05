@@ -24,6 +24,12 @@
  * whitelist is matched on the bare name or on this plugin's own spelling of it,
  * `maister:<name>`. An agent under any other prefix, another plugin's or a
  * project's of the same name, is judged like any other agent.
+ *
+ * On Codex (HOOK_SHAPE codex, which reads Claude Code's output shape) every
+ * subagent is guarded: a subagent is any payload carrying `agent_id`, and the
+ * main session's carries none. Codex names no agent — its `agent_type` is
+ * always "default" — so no name is mapped to the whitelist there, and
+ * test-suite-runner is guarded like any other subagent.
  */
 
 import fs from 'node:fs';
@@ -64,9 +70,14 @@ try {
 const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
 const command = typeof input?.tool_input?.command === 'string' ? input.tool_input.command : '';
 const agentName = agentType.startsWith(OWN_PREFIX) ? agentType.slice(OWN_PREFIX.length) : agentType;
+const agentId = typeof input?.agent_id === 'string' ? input.agent_id : '';
+const codex = HOOK_SHAPE === 'codex';
+const subagent = codex ? agentId !== '' : agentType !== '';
+const exempt = !codex && WHITELIST.includes(agentName);
 
-if (agentType !== '' && !WHITELIST.includes(agentName) && DESTRUCTIVE.test(command)) {
+if (subagent && !exempt && DESTRUCTIVE.test(command)) {
   const shown = Array.from(command).slice(0, 80).join('');
-  process.stdout.write(`${denyJson(`Destructive command blocked for agent '${agentType}': ${shown}`)}\n`);
+  const who = codex ? `subagent '${agentId}'` : `agent '${agentType}'`;
+  process.stdout.write(`${denyJson(`Destructive command blocked for ${who}: ${shown}`)}\n`);
 }
 process.exitCode = 0;

@@ -1,0 +1,19 @@
+{
+  "name": "maister-plugins-beta",
+  "interface": {
+    "displayName": "Maister (beta)"
+  },
+  "plugins": [
+    {
+      "name": "maister",
+      "source": {
+        "source": "local",
+        "path": "./codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Development"
+    }
+  ]
+}

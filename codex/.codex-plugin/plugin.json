@@ -1,0 +1,25 @@
+{
+  "name": "maister",
+  "version": "3.2.0-beta.1",
+  "description": "Structured, standards-aware development workflows for Codex",
+  "author": {
+    "name": "Skillpanel",
+    "email": "marek@skillpanel.com"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/SkillPanel/maister",
+  "homepage": "https://github.com/SkillPanel/maister",
+  "keywords": [
+    "sdlc",
+    "workflows",
+    "specification",
+    "tdd",
+    "code-review",
+    "standards"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Maister"
+  }
+}

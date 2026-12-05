@@ -1,0 +1,165 @@
+/**
+ * PreToolUse (ask_user): hand the question tool the call the engine printed.
+ *
+ * At a gate, and for a question set, the workflow engine prints the question
+ * tool's whole call (`gate-brief --ask`, `area-brief --ask`) and the session is
+ * told to pass it unchanged. The session still retypes it into the tool, and
+ * a session retyping a long brief rewords and shortens it on the way: the
+ * decisions the run made, the steps it skips and the counts drop out of the
+ * question the person reads. The engine also records each printed call as
+ * `.ask.json` in the run's directory; this hook puts that record in place of
+ * the call's arguments, so what the person reads is what the engine built.
+ *
+ * It looks for records under the project root — the nearest folder at or
+ * above the session's working directory that holds `.maister/tasks`, as the
+ * after-question hook does — and hands one over only when the record is the
+ * call being made:
+ *   - the call is the main session's (an agent never asks the person);
+ *   - the record is younger than FRESH_MS, since a gate's ids repeat in every
+ *     run of a workflow and an old record can match a later question;
+ *   - the record asks the same questions with the same option ids as the call.
+ * Of several matching records it takes the one whose run wrote its state last.
+ * A record is used once: after it is handed over, or found equal to the call,
+ * it is renamed to `.ask.used.json`, so a question asked again without a new
+ * `--ask` goes through as the session wrote it.
+ *
+ * It fails open and never blocks: input it cannot read, no record, a stale or
+ * a different one, or any error, and the call goes through as written. It
+ * never denies a call and never asks one. Registered for the Copilot variant
+ * (`platforms/copilot-cli/hooks.json`), where the engine's `--ask` form is
+ * the question tool's call; the output goes out under the HOOK_SHAPE line the
+ * build switches to Copilot's top-level `modifiedArgs`.
+ *
+ * On Codex (`platforms/codex/hooks.json`, HOOK_SHAPE codex) the call is
+ * `request_user_input`'s `tool_input`, whose questions carry labels and no
+ * option ids, so a record is the call being made when it asks the same
+ * question ids with the same labels, each without its `(Recommended)` mark
+ * (the engine's `codexSignature`). The main session is the payload with no
+ * `agent_id`. The record goes out as Claude Code's `updatedInput`, beside
+ * `permissionDecision: "allow"`, which Codex needs to take it. The label map
+ * beside the record (`.ask.labels.json`) is never renamed or removed: the
+ * after-question hook reads it once this hook has used the record up.
+ *
+ * Registered in the exec form, zero dependencies, Node >= 20; on Codex, in
+ * the shell form that starts Node on it.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const HOOK_SHAPE = 'codex';
+
+/** How long a printed call stays the call being made. */
+const FRESH_MS = 10 * 60 * 1000;
+const RECORD = '.ask.json';
+const USED = '.ask.used.json';
+/** Codex's label map beside the record, named as the engine names it: never renamed or removed here. */
+const LABELS = '.ask.labels.json';
+const STATE = 'orchestrator-state.yml';
+
+/** The tool's arguments, as either host spells them. */
+function argumentsOf(input) {
+  const args = input?.tool_input ?? input?.toolArgs;
+  if (typeof args === 'string') return JSON.parse(args);
+  return args;
+}
+
+/** The ids that make a call the same question: each property's id and its option ids. */
+function signature(call) {
+  const properties = call?.requestedSchema?.properties;
+  if (!properties || typeof properties !== 'object') return null;
+  const ids = Object.keys(properties).sort().map(key => {
+    const field = properties[key] || {};
+    const options = [
+      ...(field.oneOf || []).map(option => option?.const),
+      ...(field.enum || []),
+      ...(field.items?.enum || []),
+      ...(field.items?.anyOf || []).map(option => option?.const),
+    ].map(String).sort();
+    return [key, options];
+  });
+  return JSON.stringify(ids);
+}
+
+/** On Codex, the ids that make a call the same question: each question's id and its labels, unmarked and sorted. */
+function codexSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.id),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
+  ]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return JSON.stringify(ids);
+}
+
+const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : signature;
+
+/** Whether the call is the main session's: on Codex a subagent's payload carries `agent_id`, elsewhere `agent_type`. */
+function mainSession(input) {
+  const key = HOOK_SHAPE === 'codex' ? 'agent_id' : 'agent_type';
+  return typeof input?.[key] !== 'string' || input[key] === '';
+}
+
+/**
+ * The project root for a session started in `dir`: the nearest folder, `dir`
+ * itself or one above it, that holds `.maister/tasks`, so a session started in
+ * a subfolder of the project still finds its runs. `dir` when none does.
+ */
+function projectRoot(dir) {
+  let current = path.resolve(dir);
+  for (;;) {
+    try {
+      if (fs.statSync(path.join(current, '.maister', 'tasks')).isDirectory()) return current;
+    } catch { /* not here; look one level up */ }
+    const parent = path.dirname(current);
+    if (parent === current) return dir;
+    current = parent;
+  }
+}
+
+/** Each run directory's fresh record under the project's tasks. */
+function freshRecords(root, now) {
+  const tasks = path.join(root, '.maister', 'tasks');
+  const records = [];
+  for (const type of fs.readdirSync(tasks, { withFileTypes: true })) {
+    if (!type.isDirectory()) continue;
+    for (const run of fs.readdirSync(path.join(tasks, type.name), { withFileTypes: true })) {
+      if (!run.isDirectory()) continue;
+      const dir = path.join(tasks, type.name, run.name);
+      const file = path.join(dir, RECORD);
+      let written;
+      try { written = fs.statSync(file).mtimeMs; } catch { continue; }
+      if (now - written > FRESH_MS) continue;
+      let stateWritten = 0;
+      try { stateWritten = fs.statSync(path.join(dir, STATE)).mtimeMs; } catch { /* a run with no state yet ranks last */ }
+      records.push({ dir, file, written, stateWritten });
+    }
+  }
+  return records.sort((a, b) => b.stateWritten - a.stateWritten || b.written - a.written);
+}
+
+function handOver(call) {
+  if (HOOK_SHAPE === 'copilot') return JSON.stringify({ modifiedArgs: call });
+  const allow = HOOK_SHAPE === 'codex' ? { permissionDecision: 'allow' } : {};
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...allow, updatedInput: call } });
+}
+
+try {
+  const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const call = argumentsOf(input);
+  const wanted = signatureOf(call);
+  if (mainSession(input) && wanted) {
+    const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
+    for (const record of freshRecords(root, Date.now())) {
+      let printed;
+      try { printed = JSON.parse(fs.readFileSync(record.file, 'utf8')); } catch { continue; }
+      if (signatureOf(printed) !== wanted) continue;
+      fs.renameSync(record.file, path.join(record.dir, USED));
+      if (JSON.stringify(printed) !== JSON.stringify(call)) process.stdout.write(`${handOver(printed)}\n`);
+      break;
+    }
+  }
+} catch {
+  // Fail open: the call goes through as the session wrote it.
+}
+process.exitCode = 0;

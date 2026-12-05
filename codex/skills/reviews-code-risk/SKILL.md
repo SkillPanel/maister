@@ -1,0 +1,38 @@
+---
+name: reviews-code-risk
+description: Review a change for what can break, leak or fall over where the project runs — correctness, failure paths, security, CI and build, operational hygiene and the standards that apply
+---
+
+**ACTION REQUIRED**: This skill delegates to a subagent. Invoke the code-risk-review subagent through `spawn_agent` NOW. Do not read files, explore code, or execute workflow steps yourself — beyond the quick target lookup below when no target is given.
+
+You are running a code risk review (correctness, failure paths, security and resilience keyed to the project profile, CI and build, operational hygiene, and the standards that govern the change) using the `code-risk-review` subagent, on its own and without a review brief.
+
+## Parse User Request
+
+**The target**, from the user's request:
+- A task directory under `.maister/tasks/`: review that task's change; its spec, plan and work log are the documents.
+- A base commit or branch: review the working tree against it.
+- Nothing given: ask once with generated targets — look them up first with `git status --short` and the newest folder under `.maister/tasks/`, nothing more. "What should the review cover?": "The current uncommitted changes (Recommended)" (only when `git status` shows some; otherwise the latest task is recommended), "The latest task: <task name>", "This branch against the default branch". A typed path or commit is the Other answer.
+
+## Your Instructions
+
+First run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:code-risk-review --host=codex` and give the call the model and effort it prints, leaving out a field printed as `omit`; a field the host refuses is dropped and the call sent again, with one line in your reply saying so.
+
+```
+Call `spawn_agent` with no agent type, with the `model` and `reasoning_effort` that `dispatch-model --host=codex` printed (a field printed as `omit` left off):
+  task_name: "code_risk_review"
+  fork_turns: "none"
+  message: |
+    Read the agent definition at <plugin root>/agents/code-risk-review.md and act as that agent.
+    Review without a brief.
+    Target: [the task directory, the base commit or branch, or the uncommitted changes]
+    task_path: [the task directory, when there is one]
+    report_path: [the task directory's verification/code-risk-review.md, else .maister/reviews/code-risk-review.md]
+```
+
+**Wait for the subagent to complete**, then relay its summary: the report path and the counts by severity.
+
+## Notes
+
+- Analysis only: no code is modified.
+- The same reviewer runs inside verification, where the workflow hands it a review brief; this skill runs it on its own.

@@ -193,6 +193,12 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   none — only a cockpit whose features list `question-sets` does, dispatched or not. Nothing is written. Do not
   suspend: in a terminal run ask the questions in session; under any other driver take the
   default the node's *Without question sets* line names and record it `by: default`.
+- **`gate-brief-page-oversized`** (a Codex build only): the page holds more questions than one
+  call of Codex's question tool takes — three at most, a multi-select counted as one yes-or-no
+  question per option — or a multi-select beside another question. Nothing is written and the
+  patch file is kept. Page the set (`references/in-node-questions.md` § *In-node questions*):
+  at most three questions a page, a multi-select alone on its page with at most three of its
+  options and its id unchanged, one `--ask` each.
 - **`gate-brief-rounds-spent`**: the node has had three question sets answered in this attempt —
   its first request and two follow-up rounds (`references/in-node-questions.md` § *When a
   question suspends*). Nothing is written and nothing is asked. Do not suspend: take the default
@@ -522,9 +528,15 @@ gate, the closing checkpoint and a node's question set alike, so that a reader o
 what every option does without the definition: a document need not state it, and one that states
 another is corrected. An option the definition does not give the gate is left as sent. `since` is the
 request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
-session that suspended on the gate, in that session's own word, taken from the host's
-`CLAUDE_CODE_SESSION_ID`. It is optional — written only on a `cockpit` or `dispatch` run whose host
-names its session, and left out, never written null or empty, on any other host or with no id — and
+session that suspended on the gate, in that session's own word, taken by one order:
+`MAISTER_SESSION_ID` when whoever launched the session set it, else the variable of the session's
+own host — `CLAUDE_CODE_SESSION_ID` on Claude Code, `COPILOT_AGENT_SESSION_ID` on Copilot, `CODEX_SESSION_ID` on Codex — and
+never another host's. The session's host is the stamp of the plugin tree it runs (`claude`,
+`copilot` or `codex`): each host loads the tree built for it, so nothing declares a host at run
+time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
+tried after it. A reader that names the asking session follows the same order.
+The display files — the run pointer and, on Claude Code only, the conventions marker — are not named by this order: they
+are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
 it is cleared with the marker when the answer is folded. It never writes, and is never read as,
 `orchestrator.driver.session`. Readers of the marker ignore keys they do not know. Its own refusals —
 `gate-request-unavailable`, `gate-request-invalid`, `gate-request-exists`, `gate-request-pending`,

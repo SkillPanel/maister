@@ -1,0 +1,374 @@
+# Turn contract
+
+What one turn writes, the one input file the model writes for it, and what to do when a script
+refuses. The scripts take every shape below from `scripts/lib/shapes.mjs`, and the plugin's
+interface file publishes the same declarations; this page is the reading of them a turn needs, and
+the spelling the no-Node path writes by hand.
+
+---
+
+## Layout
+
+Under `<task_path>/<output_subdir>/`:
+
+| Path | Written by | Holds |
+|---|---|---|
+| `index.html` | `finish`, `shell` | the shell, in the mockups folder's root: one page that lists every version and shows its screens; a preview writes neither it nor its data |
+| `viewer-data.js` | `finish`, `shell` | the shell's data, beside it: its keys are the shell's own and are not published; both files are written at every publish, whatever the version's format |
+| `versions/index.json` | `finish` | the published versions, oldest first, and `latest` |
+| `versions/.lock` | `finish` | held while publishing; a lock older than a minute is a crashed turn's and is reclaimed |
+| `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one |
+| `versions/vNNN/manifest.json` | `finish` | the version's note, parent, screens and grounding (and, for a written version, its sections) |
+| `versions/vNNN/<slug>.html` | `finish` | one page per screen (html); a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container, which holds every motion still when the address ends in `#still`; a link to another screen is a plain link to `<slug>.html`; a phone screen's page holds the screen to 390 wide |
+| `versions/vNNN/captures/<slug>-<width>.png` | the picture a screen's `captures` entry names | the screen's page as a picture at that width; the manifest never says whether the file exists |
+| `versions/vNNN/index.html` | `finish` | the version's gallery page (html): a plain list of links to its screens, with a hand-over to the shell at the version, or its rendered page (written) |
+| `versions/vNNN/scope.md` | the model | the written scope (written); kept, it is the version |
+| `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
+| `versions/vNNN/prototype.html` | the model | the working page (prototype fidelity, kept after a refusal too) |
+| `versions/vNNN/.mockups.json` | `finish` | the version's screen sources, in the flat manifest's shape (html; never for a written version) |
+| `versions/vNNN/base/<reference>.html` | `finish` | the grounding pack's reference page a screen was built from, copied as it was when the screen was drawn |
+| `versions/vNNN/.turn.json` | the model | the turn's input; deleted when `finish` publishes |
+| `versions/vNNN/.frames.json` | `frames.mjs` | the exported scenes; deleted when `finish` publishes |
+| `<slug>.html`, `.mockups.json` | `finish` | the flat latest view (html) |
+| `ascii-mockups.md` | `finish` | the flat latest view (ascii) |
+| `scope.md` | `finish` | the flat latest view (written) |
+
+A version id matches `v` and three or more digits (`v001` … `v999`, then `v1000`). A slug is
+lowercase letters and digits joined by single hyphens, never `index` or `prototype`. A version, once
+in `index.json`, is never changed. Dot-files are the scripts' own; readers that count files skip
+them.
+
+**The flat view** is rewritten only by a publishing `finish`, from the version it publishes: each
+page and `.mockups.json` (or `ascii-mockups.md`) is copied beside `versions/`, and a flat page whose
+slug was in the previous latest version but is not in this one is removed. A written version
+publishes `scope.md` alone: the previous latest's pages, the flat `.mockups.json` and the flat
+`ascii-mockups.md` are removed, and `scope.md` is copied beside `versions/`. A screens version
+(html or ascii) removes a flat `scope.md` and otherwise works as above. No other file in the
+folder is touched, so pages a workflow's intake imported there stay. Sources never point into
+`versions/`.
+
+**The gallery page.** `versions/vNNN/index.html` of an html version stays the turn's `gallery`
+result. It is a plain page: the version's note, the link "Open all versions" to the shell at the
+version, the screens as a list of plain links to their pages, and one script, after a publish, that
+replaces the address with the shell's at the version — a hand-over to the shell at the version,
+over a plain list of links to its screens, for a person whose scripts run. A preview's page carries
+no script; the publish rewrites it with one.
+
+**Opening the gallery.** A publishing `finish` of an `html` version, once it has printed its result,
+opens `versions/vNNN/index.html` as a file in the default browser — a written version too, which has
+one — unless the run's driver rules it
+out. The run's state is `orchestrator-state.yml` beside `--record`, else in the task path. No state
+file is no run, which opens; a driver absent or `terminal` opens; a cockpit, a dispatch, any other
+kind or a state that cannot be read opens nothing. `--preview` and ASCII never open. No file records
+it, and a failed open changes neither the result nor the exit code.
+
+**INDEX rows** (`finish --index`) keep the columns `| ID | Type | Source | Description |`:
+`screen:<slug>` and `component:<id>` rows whose Source is the flat page, or
+`<subdir>/ascii-mockups.md#<slug>` for ASCII; behaviour lines are appended to the description as
+`; behaviour: …`. A row is the studio's when its Source is the flat page or anchor of a slug in the
+previous latest version or the new one; those rows are replaced in place, and every other row and
+the text around the table are kept. `<subdir>/scope.md` is always a studio Source: a written latest
+version writes one row, `scope:<version>` of Type `scope`, described by the scope's `#` title
+("Written scope" when it has none), in place of the screen rows, and a screens latest removes it.
+
+---
+
+## The `shell` verb
+
+`turn.mjs shell --task-path=<dir> [--subdir=<rel>]` writes `viewer-data.js` and then `index.html`
+into a folder that already holds `versions/index.json`, under the lock, and no other file: a folder
+of versions published earlier gets its shell from it. The result is `{ok, root, shell, data,
+latest, versions}`: the absolute folder, the two absolute paths, the index's `latest` and how many
+versions the data lists. Its own refusal is `shell-folder-unknown`; it also answers `index-locked`,
+`index-malformed` and `folder-unwritable`.
+
+---
+
+## Who reads the pictures
+
+A turn's pictures step (`turn.mjs capture`, planned and checked, run after publishing) takes the
+screens' pictures into `versions/vNNN/captures/`: a desktop drawing at 1280 wide and a phone
+drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB. A screen the
+step could not picture is reported with one of seven reasons: `missing`, `not-png`, `wrong-width`,
+`too-tall`, `too-large`, `blank` or `no-browser-tool`. `blank` is a picture that is one colour
+from corner to corner, which a page that never loaded gives: it is removed like any other that
+fails, each file the check removed is listed in its `removed` with the reason and named in its
+`close`, and `blank` is said only of a PNG whose pixels the check can read (eight bits a sample, not
+interlaced), never of a browser's error page, which has marks. The last is the session's word, passed to the check
+as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
+a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and
+removes nothing, and the same check without the switch gives a picture still not there as
+`missing`. The pictures are not part of the result `finish` prints, and
+the manifest declares them without saying whether a file is there. What says them is printed:
+`finish`, publishing an html version, prints `pictures: {due}` beside its result, the pictures the
+version declares, so the publish itself says the turn still owes this step; and the check prints
+`close`, the sentences of the turn's closing words, and `summary`, one counted line that names no
+screen, which a step's summary carries as printed. A turn that published an html version ends at
+the check, wherever it runs. No step of another workflow is
+rewired by this table.
+
+| Reader | Reads | When | Reads today |
+|---|---|---|---|
+| The turn's last look | The pictures it has just taken | At the end of the turn, after publishing | yes |
+| The shell's start view | The first picture each card's screen declares | When a version is opened, and when a served shell learns the file has arrived | yes |
+| Any other viewer of the folder | The file each screen's `captures` names | When it draws the screen; a file that is not there means not pictured yet | by its own build |
+| A check that sets a built screen beside its mockup | The picture of each final screen at its width | During verification | not yet |
+| A before and after comparison | A screen's picture in a version and in the version built on | When a revise is reviewed | not yet |
+
+---
+
+## The input file, `vNNN/.turn.json`
+
+Written by the model with its file tool, read by `finish` from that one place — never a link, never
+reached through `..`.
+
+| Key | Required | Holds |
+|---|---|---|
+| `note` | yes | the turn's note; `""` allowed |
+| `format` | yes | `html`, `ascii` or `scope` |
+| `fidelity` | yes | `sketch` or `prototype`; a prototype is html. A written turn is always recorded as `sketch`: `prototype` is not refused there, it runs as sketch |
+| `against` | no | the version `begin` printed, copied as is (null on a first turn). Absent, `finish` builds on the index's `latest`, which a concurrent turn may have moved |
+| `scope` | no | the slugs the note set out to change or add (ignored for a written turn) |
+| `grounding` | yes | `{digest, stale}`: the pack's digest (null without a pack) and whether it was stale |
+| `areas` | no | the decision areas the screens answer, in order: `[{id, title, options: [{id, title, screens: [<slug>, …]}]}]`, the slugs those of desktop screens of this version; never carried from the version built on, so a turn that sends none writes none |
+| `reuse` | no | the version's component-reuse hints, a line each; absent, the list of the version built on is kept |
+| `screens` | sketch and ascii | the changed and new screens; absent for prototype, whose screens come from `.frames.json`, and for a written turn, where it is ignored |
+| `drop` | no | slugs of `against`'s screens to leave out (ignored for a written turn) |
+| `degraded` | no | reason codes from the skill's degradation table |
+| `notes` | no | the lines the person reads |
+| `prototype` | no | `prototype.html` when the turn wrote one |
+
+A screen is `{slug?, title, existing?, base?, phone?, html?, css?, annotations?, notes?, description?,
+behaviour?, components?}`: `notes` the one line saying what the screen shows (whitespace folded to one space; an empty line writes no key, and a carried screen keeps its own), `annotations` a list of `{selector, note}` kept as sent and drawn nowhere, `behaviour` a list of lines, `components`
+a list of `{id, description}` that become component rows. A screen with no `slug` takes `against`'s
+slug for the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
+
+**`areas`** is refused at `finish` as `turn-file-malformed` when it names a screen the resolved version does not hold, names a phone screen, names one screen twice, or holds an area or option id that is not a slug or is repeated within its list. An area with no option that holds a screen, and an option with no screen, are left out of the manifest.
+
+**A screen that changes an existing screen** names it in `existing`, by the name the product shows,
+and names in `base` the slug of the grounding pack's reference it was built from, one `begin`
+printed. A new screen carries neither. `finish --pack=<pack>` holds a sent screen's `base` to a
+reference the pack records with its page, and copies that page into the version, on a preview too;
+a carried screen keeps its `existing`, its `base` and the copy `against` holds. A version holding a
+screen with `existing` and no `base` records the degraded reason `reference-missing`, whatever
+`degraded` says. When `degraded` does not say it, `finish` also prints
+`warnings: [{code: "base-missing", screens: [<slug>, …]}]` beside its result, naming the sent ones,
+on a preview and on publishing; the warning is printed only, never written to a file.
+
+**A sent screen that names no existing screen and is named as one** is warned of the same way.
+With `--pack`, a sent screen with no `existing` whose title or slug folds to a reference's slug
+or title is listed in `{code: "existing-missing", screens: [<slug>, …], references: [{screen:
+<slug>, reference: <reference slug>}, …]}`, beside a `base-missing` entry when there is one. The
+match is that fold alone, never a likeness. It records nothing and refuses nothing: the turn gives
+the screen its `existing` and `base`, or says in its notes that the screen is new.
+
+**A screen with a phone version** names it in `phone`: the slug of another screen of the same
+version, drawn at 390 wide. That screen is a screen like any other, with its own slug, title, page,
+tab and rows, and it carries no key that says so: a phone screen is one another screen names. A
+screen with no `phone` has no phone design. A sent screen states its `phone` like its other keys,
+and `finish` refuses one that names itself or a slug the resolved version does not hold
+(`phone-unknown`); a carried screen keeps its `phone`, and loses it when the turn drops the screen
+it names. The key is the same in an ASCII version. A written version has no screens, so a `phone`
+is ignored with them, and a prototype's scenes name none.
+
+**How the screens resolve.** `against`'s screens, when it has the same format, minus `drop`, with
+each sent screen replacing the one of the same slug or adding a new one; across formats, exactly the
+screens sent. A screen is changed when it is new, or its title, html or css differs; for ASCII,
+every sent screen is changed. An empty result is refused, never an empty `screens` list on its own.
+A written version has no screens: it resolves none, and a screens round built on it carries nothing
+over, as any cross-format round does. A written turn reads `against` from `.turn.json`, and builds on
+the latest when it is absent.
+
+---
+
+## The written scope
+
+A written turn's content is `versions/vNNN/scope.md`, which the model writes beside `.turn.json`.
+`finish` reads it by the input-file rule (never a link, UTF-8 text) and keeps it, since it is the
+version. This section is the one place its grammar, matching rules and check are written; the skill
+refers here. (`begin` also prints `against_fidelity`, the fidelity `against` records and null on a
+first turn, which a turn given no fidelity carries on at.) `begin` prints `against_scope`, the absolute `scope.md` of `against` when that is a
+written version and null otherwise, so a written round starts from the earlier scope and a screens
+round can read it as what the screens must show.
+
+**Grammar** (line by line; CRLF read as LF; a leading byte-order mark dropped):
+
+- **Fence.** A line that, after at most three spaces, starts with three backticks or three tildes
+  opens a fence; the next line starting with the same marker closes it, and an unclosed fence runs to
+  the end of the file. Nothing inside a fence, the two fence lines included, is a title, heading,
+  item or continuation: it is prose of the lead or section it sits in.
+- **Title.** The first line before the first section that starts with `# ` is the title, optional.
+  An empty first `# ` line takes the title slot and leaves the scope with no title. Any other `# `
+  line is prose.
+- **Lead.** The lines before the first `## ` line, other than the title: prose, shown and never
+  checked.
+- **Sections.** A line starting with `## ` opens a section that runs to the next `## ` line; its
+  heading is the rest of the line with whitespace collapsed. A heading empty after collapsing is not a
+  section but prose. Headings are matched after collapsing, case-sensitively, and only at column 0.
+- **Items.** A line in a section starting with `- ` at column 0, outside a fence. Any other line is
+  prose.
+- **Continuation.** Lines right below an item, indented by two or more spaces (spaces only; a tab
+  makes prose), up to the next blank line, column-0 line or heading. One whose trimmed text starts
+  with `- was:` is the item's **was line**; any other is joined to the item's text with one space. An
+  indented `  ## x` right below an item is a continuation.
+- **Mark.** An item whose text, once continuations are joined and leading whitespace trimmed, starts
+  with exactly `[added] `, `[removed] ` or `[changed] ` carries that mark, and the tag leaves its
+  text. Any other leading bracket is part of the text. A bare tag with nothing after it carries the
+  mark and is refused as empty.
+- **Was line.** Only a `[changed]` item has one, and it must have exactly one: the earlier text, the
+  rest of the line after `was:`, trimmed. A `[changed]` item with two or more was lines is refused.
+- **Text.** Item and was text are compared after collapsing whitespace, case-sensitively.
+
+A marked round:
+
+```
+# Support inbox
+## In scope
+- [changed] Reply from the ticket view
+  - was: Reply from the inbox
+- Assign a ticket to a teammate
+- [added] Snooze a ticket until a date
+## Out of scope
+- [removed] Bulk export
+```
+
+**Stripping.** The earlier scope a next round starts from, and the one `finish` compares against:
+drop every `[removed]` item, the tags and the was lines, and keep the sections, their order and their
+prose. A section left with no items stays.
+
+**Section slugs** are the heading folded to a slug as screen titles are, with `section` for a
+heading that folds to nothing and `-2`, `-3` … on a clash. They name the sections in `changed`,
+`sections[].slug` and the page's anchors; matching never uses them.
+
+**Check** (`finish`):
+
+- always: no two sections share a heading; no two items of a section share a text; no item is empty
+  after its tag; a was line only on a `[changed]` item, which has one;
+- with no earlier scope (no `against`, or `against` is html or ascii): no item carries a mark;
+- with an earlier scope E, per section of the new scope, with `E_h` the items of E's section of the
+  same heading (none for a new or renamed section): an unmarked item is in `E_h`; an `[added]` item
+  is not; a `[removed]` item is; a `[changed]` item's was text is in `E_h` while its new text differs
+  from it and is not in `E_h`; every item of `E_h` is accounted for exactly once, kept, `[removed]`
+  or quoted by one was line;
+- a section of E absent from the new scope must have no items, so a renamed section keeps its old
+  heading with every item `[removed]` and lists them `[added]` under the new one.
+
+A scope that holds no item other than `[removed]` ones is refused `scope-empty`. The counts per
+section are `items` (those not `[removed]`), `added`, `removed` and `changed`; `changed` lists the
+slugs of the sections holding a mark, in order, and is `[]` with no earlier scope. An earlier
+`scope.md` with a duplicate heading or item text, or an empty item, is refused `index-malformed` at
+`finish`, naming each one and its line. `scope-marks-invalid` names the first five problems, each with its section heading and
+item text, then "(and N more)".
+
+---
+
+## The files a turn writes
+
+The no-Node path writes the first two by hand, exactly in these keys (`sections` optional); everything else here is
+written by `finish` alone.
+
+**`versions/vNNN/manifest.json`**
+
+| Key | Type | Required | Notes |
+|---|---|---|---|
+| `version` | string | yes | `vNNN` |
+| `created` | string | yes | ISO-8601 UTC, the clock captured at the turn's start |
+| `note` | string | yes | `""` allowed; shown above the screens |
+| `parent` | string or null | yes | the version built on |
+| `format` | string | yes | `html`, `ascii` or `scope` |
+| `fidelity` | string | yes | `sketch` or `prototype`; always `sketch` for a written version |
+| `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
+| `areas` | list | no | the decision areas, as the turn file sends them, with each option's screens; never carried |
+| `reuse` | list of strings | no | the version's reuse hints; carried from the version built on when the turn sends none |
+| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
+| `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
+| `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
+| `grounding_stale` | boolean | yes | |
+| `degraded` | list | no | reason codes; absent when there are none |
+
+**`versions/index.json`** — `{latest, versions, bookmarked?}`. `latest` is the version published
+last (null before the first). Each entry of `versions`, oldest first, is
+`{version, created, note, parent, changed, format}`, `changed` the changed slugs (the slugs of the
+sections holding a mark, for a written version) and `format` the version's format. Entries from
+before `format` existed carry none, and a reader then takes the manifest's. `bookmarked` is edited by
+hand only and kept as found. By hand: read the file (or start from `{latest: null, versions: []}`),
+append the entry — with its `format`: `ascii` for the ASCII fallback, `scope` for a written version —
+set `latest`, and write it whole.
+
+**`.mockups.json`**, per version and flat — `{latestId, mockups}`, each mockup
+`{id, title, html, css, annotations}` with `id` the slug; `latestId` is the first changed slug, else
+the first screen. It is the carry-over source for the next turn between html versions. The no-Node
+path writes none, and neither does a written turn: an ASCII version carries its screens in
+`ascii-mockups.md` and its manifest, and a written one is its `scope.md`.
+
+**`turn-result.json`** (`finish --record`, the workflow's node only) — `{version, against, screens,
+changed, notes, degraded?, format, fidelity, task_path, output_subdir, gallery}`: `screens` and
+`changed` slug lists, `task_path` the target relative to the project root, `gallery` the version's
+`index.html` relative to `task_path`, null for ASCII. For a written version `screens` is `[]`,
+`changed` holds section slugs and `fidelity` is `sketch`. It is the turn's return value, and what a
+driver reads beside the node's values.
+
+**The node's values**, printed by `finish` as `values` — `version`, `against`, `screens` and
+`changed` comma-joined, `degraded` a boolean, `notes_count` a decimal string, `format`, `fidelity` —
+recorded unchanged by the workflow's node. For a written version `screens` is `""`, `changed` the
+section slugs comma-joined and `format` is `scope`.
+
+---
+
+## Refusals
+
+Exit 1 prints `{ok: false, code, message}`; the message says what happened, what landed and what to
+do. Exit 2 is a usage error or an unexpected failure, a message on stderr: correct the command, or
+report the failure. The write primitives' own codes are always reported as `folder-unwritable`.
+
+| Code | Raised by | Recovery |
+|---|---|---|
+| `turn-unrecorded` | `begin` | The task path is a `mockup-studio` record folder (under `.maister/tasks/mockup-studio/`, holding a run's state) and the call names no run that records the turn: no `--record`, or one whose folder holds no run's state. Nothing was written, and no version was allocated. A typed turn goes to the workflow engine, which starts a run with that folder as its `task_path`; a run's own step passes `--record`, the `turn-result.json` in its run folder. Any other folder needs no `--record` |
+| `against-unknown` | `begin` | The `against` given is not in `versions/index.json`, and nothing was written. Begin again with a version the message lists, or with no `against` to build on the latest |
+| `version-exists` | `begin` | Another turn took that number first; nothing was written. Run `begin` again, which allocates the next free number |
+| `index-malformed` | `begin`, `finish` | `versions/index.json` cannot be read as the version list — or, at `finish`, the manifest of the version built on, that html version's `.mockups.json` (missing, unreadable, or lacking a screen), or the earlier `scope.md` of a written version (missing, unreadable, or holding a duplicate heading or item text or an empty item, each named), cannot be read; nothing was written. Repair the file the message names, or restore it from version control, then run the same command again; at `finish` you may instead build on another version. Never delete the index: it is the only list of what was published. Only an html version needs `.mockups.json` |
+| `folder-unwritable` | `begin` | The `versions/` or version folder could not be created; nothing was written. Make the target folder writable and begin again |
+| `version-unknown` | `finish` | No such version folder: `begin` was not run, or a different id was passed. Run `begin` and finish the id it prints |
+| `version-published` | `finish` | That version is already in the index, so it was published before. Nothing was written; begin a new version for further changes |
+| `turn-file-missing` | `finish` | `.turn.json` is not in the version folder — or, for prototype fidelity, `.frames.json`, for ascii, `ascii-mockups.md`, or for a written turn, `scope.md`. Nothing was written; write the missing file (run the export, or dispatch the ASCII agent) and finish again |
+| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for sketch or ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). Nothing was written and the file is kept; correct it as the message says and finish again |
+| `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again |
+| `screens-empty` | `finish` | Carry-over, `drop` and the sent screens leave nothing. Nothing was written; send at least one screen, or drop fewer, and finish again |
+| `phone-unknown` | `finish` | A sent screen's `phone` names the screen itself, or a slug the version does not hold once carry-over, `drop` and the sent screens are resolved. Nothing was written and the input is kept; send the phone screen in the same turn, name a screen the version holds, or leave `phone` out, and finish again |
+| `scope-empty` | `finish` | The written scope holds no item other than `[removed]` ones. Nothing was written and the input is kept; add at least one item to a `##` section, and finish again |
+| `scope-marks-invalid` | `finish` | The written scope breaks the check above: a duplicate heading or item, an empty item, a was line misplaced or missing, a mark with no earlier scope, or marks that do not match `against`'s stripped scope. The message names the first five problems and "(and N more)". Nothing was written and the files are kept; correct `scope.md` as the message says (or build on another version), and finish again |
+| `shell-folder-unknown` | `shell` | The folder has no `versions/index.json`, so no turn has published into it. Nothing was written; pass the task folder and `--subdir` of a mockups folder, or publish a first version with a turn |
+| `index-locked` | `finish` | Another turn is publishing into this folder. Nothing was written; run `finish` again in a moment |
+| `folder-unwritable` | `finish` | Before publishing: nothing was published and the input is kept; make the folder writable and finish again. **During publishing, the message lists what already landed; once the index entry has landed the version is published — never run `finish` for it again.** Fix the permissions and run the next turn, which rewrites the flat view and the rows |
+| `sources-file-missing` | `ground-seal` | No `.sources.json` in the pack folder; nothing was written. Write the list of sources and images there and seal again |
+| `sources-file-malformed` | `ground-seal` | `.sources.json` is a link, not JSON, not the declared shape, or names an absolute or `..` path; or it lists a reference with no page in `reference/`, no source, or a slug that is none or is used twice. Nothing was written and the file is kept; correct it and seal again |
+| `source-missing` | `ground-seal` | A listed path is not a file under the project root, or a `package-lock.json` entry names a package the lockfile lacks. Nothing was written; correct the path or drop the entry and seal again |
+| `pack-not-cleared` | `ground-seal` | A pack sealed before was not cleared for this build: no `ground-clear` ran, so nothing proves its files were written afresh — a pack patched in place, or one fresh from a clone or checkout, whose file times prove nothing. Nothing was written and the input file is kept. Run `ground-clear`, build every file again from the sources, as `grounding-pack.md` says, write `.sources.json` and seal again |
+| `pack-not-rebuilt` | `ground-seal` | A pack file is older than the build's `ground-clear`, so it was carried over (copied back with its times kept) rather than written for this build; the message names them. Nothing was written and the input file is kept. Build those files afresh from the sources (delete one the build no longer makes), and seal again — never touch a file to pass the check |
+| `folder-unwritable` | `ground-seal` | `grounding.json` could not be written; the input is kept. Make the pack folder writable and seal again; a turn meanwhile draws as `grounding-unavailable`. When the message says the pack is sealed, only the build marker was left: delete `.build-started` by hand and never commit it |
+| `reference-file-missing` | `ground-add` | No `.reference.json` in the pack folder; nothing was written. Write the reference's slug, title and sources there and add again |
+| `reference-file-malformed` | `ground-add` | `.reference.json` is a link, not JSON or not the declared shape; or its slug is none or one the pack already records, the pack holds no `reference/<slug>.html`, it names no source, or a source is an absolute or `..` path. Nothing was written and the file is kept. Correct it as the message says — write the page first, or name the page otherwise; a reference the pack already has is replaced only by a rebuild — and add again |
+| `pack-unsealed` | `ground-add` | The pack has no `grounding.json`, or a build was started and never sealed, so there is no sealed pack to add to. Nothing was written and the file is kept. Build the pack and seal it; add the reference then, if the build did not cover the screen |
+| `source-missing` | `ground-add` | A listed source is not a file under the project root. Nothing was written; correct the path or drop the entry and add again |
+| `source-changed` | `ground-add` | A listed source is one the pack already records, and it has changed since the pack was sealed: the pack is stale for the screen this page pictures. Nothing was written and the file is kept. Rebuild the pack, which draws the page from the sources as they are now |
+| `folder-unwritable` | `ground-add` | `grounding.json` could not be written; the reference was not recorded and the input is kept. Make the pack folder writable and add again |
+| `not-a-pack` | `ground-clear` | The folder holds files but neither `grounding.json` nor a build marker, so it is not a grounding pack, and nothing in it was deleted. Check `--pack` names the pack folder; empty the folder yourself only if it really is the pack |
+| `folder-unwritable` | `ground-clear` | The pack folder could not be read, cleared or marked; the message says how far it got. Make it writable and run `ground-clear` again, then build every file |
+| `base-unknown` | `ground-status` | `--state` could not be read as a run's state, or the base commit it records is not a commit git can read in the project (history rewritten, no repository). Nothing was written. The run cannot tell which sources it changed: leave the pack as it is and refresh it with `--ground` if the change touched it |
+| `grounding-malformed` | `ground-status`, `ground-add` | `grounding.json` exists but cannot be used. Nothing was changed. A turn draws without the pack (`grounding-unavailable`) and its note says to run `--ground`, which rebuilds the pack whatever its state |
+| `prototype-missing` | `frames.mjs` | No `prototype.html` in the version folder. Write it, or fall back to sketch screens (`render-failed`) |
+| `script-missing` | `frames.mjs` | Not exactly one classic inline `<script id="mockup-scenes">` — none, two, a module or a `src`. Fix the page and export again, or fall back to sketch (`render-failed`) |
+| `scenes-invalid` | `frames.mjs` | `scenes` is not a non-empty list of maps with a distinct valid slug id and a title, an id is reserved (`index`, `prototype`), or a scene's annotations or behaviour are not lists. Fix the scenes script in `prototype.html` and export again, or fall back (`render-failed`) |
+| `render-touches-dom` | `frames.mjs` | `render` reads a browser global. Fall back to sketch screens with the degraded code `render-touches-dom`; the page's own runtime script is where DOM work belongs |
+| `render-timeout` | `frames.mjs` | The script or a `render` ran past two seconds — a loop, or an async render. Fall back (`render-failed`); `render` must return synchronously |
+| `render-not-string` | `frames.mjs` | A `render` returned something other than a string, a Promise included. Fall back (`render-failed`) |
+| `render-threw` | `frames.mjs` | A `render` threw, or there is no `render`. Fall back (`render-failed`) |
+| `folder-unwritable` | `frames.mjs` | `.frames.json` could not be written. Fall back (`render-failed`) |
+| `root-missing` | viewer `start` | The folder to serve does not exist; nothing started. Run `begin` first, or pass the folder that holds `versions/` |
+| `ports-busy` | viewer `start` | 3847–3850 are all taken; nothing started. Open the pages by `file://` path, or skip the look pass with a note |
+| `folder-unwritable` | viewer `start` | The viewer could not record its pid file and has already ended. Make the folder writable, or skip the look pass with a note |
+
+**Falling back from a prototype.** A `frames.mjs` refusal writes nothing, but an older
+`.frames.json` from an earlier attempt stays: delete it before `finish`, write the sketch screens
+into `.turn.json`, set `fidelity: sketch` and add the degraded code. `prototype.html` is kept, and
+the manifest still names it.

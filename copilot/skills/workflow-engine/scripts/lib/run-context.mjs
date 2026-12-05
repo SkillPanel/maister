@@ -309,7 +309,8 @@ function taskPathOf(doc, runDir, root) {
  * instructions importing it leave it out, even where a list names it, because
  * the session and every plugin subagent already carry it. A Copilot subagent is
  * given no repository instructions, so on the Copilot build this listing is its
- * one route to the index and an existing index is always listed. A
+ * one route to the index and an existing index is always listed; so it is on
+ * the Codex build, whose subagents do not read CLAUDE.md either. A
  * value that is not a list, or an item that is not a one-line string, was not
  * written by the writer and is skipped. The list is printed read-only: a
  * delegate reads these files, and changes one only when its own task names it.
@@ -326,7 +327,7 @@ function docsOf(doc, root) {
     for (const item of list) if (isLine(item)) seen.add(path.resolve(root, item));
   }
   const index = path.resolve(root, STANDARDS_INDEX);
-  if (SHIPPED_HOST !== 'copilot' && importsIndex(root)) seen.delete(index);
+  if (SHIPPED_HOST === 'claude' && importsIndex(root)) seen.delete(index);
   else if (fs.existsSync(index)) seen.add(index);
   return [...seen];
 }
