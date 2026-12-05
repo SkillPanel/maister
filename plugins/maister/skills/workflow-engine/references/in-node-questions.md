@@ -240,10 +240,11 @@ option is Other, and its tool has no free-text field: a free-text question is as
 after the call.
 -->
 <!-- opencode
-On opencode a call holds any number of questions and a question any number of options, so
-items still go four to a page for the person's sake, and More details keeps its slot. opencode
-offers a typed answer on every question itself: that is the Other these sections name, so no
-option is Other.
+On opencode a call holds any number of questions and a question any number of options, so a
+question set is one call, never paged: what this section asks four to a page goes in that one
+call, and More details keeps its slot as an option (a typed "details" is the same request).
+opencode offers a typed answer on every question itself: that is the Other these sections name,
+so no option is Other.
 -->
 <!-- copilot
 The question tool takes a message and a form, and the engine builds the call: never compose a
@@ -298,8 +299,8 @@ question with the fields *When a question suspends* lists, every option with its
 `label` and its `description` — to `<run>/.state-patch.json`, then run `gate-brief
 --state=<state> --node=<the asking node> --ask --patch-file=<run>/.state-patch.json`. It prints
 `{questions: [{header, question, options: [{label, description}], multiple}]}` below a
-`question:` line: pass the JSON whole and unchanged. Each question keeps its header, its
-question and `why` in the text, and its options with their descriptions, the recommended one
+`question:` line: pass the JSON whole and unchanged. Each question keeps its header, cut to 12
+characters, its question and `why` in the text, and its options with their descriptions, the recommended one
 first and reading `(Recommended)`; a multi-select is one question with `multiple: true`. The
 engine writes the label map beside the record, and the answers come back by label, one list per
 question in call order; record each under its question's id with the chosen option's label as
@@ -308,7 +309,8 @@ section names beside the set is asked then, as typed text, and its reply is that
 value, taken on your word. The patch file is deleted once the call is printed. Write the set as
 plain text, with no `**` and no backticks.
 
-A dismissed question or an empty answer is never an answer: run the set's own `--ask` call
+A dismissed question, an empty answer or one shown as Unanswered is never an answer: run the
+set's own `--ask` call
 again — it records the set afresh and retires the note — then ask the set as plain text in your
 message, and end the turn; the person types the answer in the next turn, and that reply is the
 answer, on your word.
@@ -439,7 +441,8 @@ It prints the `question` tool's call as JSON, below a `question:` line: pass the
 unchanged, never rebuilt, and record the answer — the label chosen, its alternative's id — under
 `convergence-decisions-<area id>`. On More details, run the same command with `--details` added,
 print its output as given, then ask the same area again with the same arguments; nothing is
-recorded. A dismissed question or an empty answer is no answer: run the same `--ask` call again,
+recorded. A dismissed question, an empty answer or one shown as Unanswered is no answer: run
+the same `--ask` call again,
 then ask the area as plain text in your message, and end the turn; the person types the answer
 in the next turn.
 -->

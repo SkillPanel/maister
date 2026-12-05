@@ -1027,8 +1027,8 @@ any of them chosen: the note is the chosen suggestions' notes joined by `; `, th
 typed in their place, the person's own words. With fewer it prints the question as words, under
 a line that says so: send them as your message, word for word, and end the turn — no question
 tool call — and the reply is the note, taken on your word; a reply of "yes" sends the one
-suggestion the question names. A dismissed question or an empty answer is no note: run the same
-call again, then ask the note as typed text. The `send it:` line is the call below, spelled for
+suggestion the question names. A dismissed question, an empty answer or one shown as Unanswered
+is no note: run the same call again, then ask the note as typed text. The `send it:` line is the call below, spelled for
 this gate and option.
 -->
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
