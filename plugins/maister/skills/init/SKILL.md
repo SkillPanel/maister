@@ -52,6 +52,11 @@ a project's `.codex/config.toml` only then, and that the same line under `[featu
 `~/.codex/config.toml` turns the picker on in every project. Until it is on, each question below
 is asked as typed text when `request_user_input` is refused, and the person's reply is the answer.
 -->
+<!-- opencode
+**opencode's question tool.** opencode's `question` tool is always on, so there is nothing to
+turn on and nothing to ask about it: go on to the check below. The instructions file this skill
+writes and checks is `AGENTS.md` at the project root, the file opencode reads.
+-->
 Check if `.maister/` directory already exists.
 
 **If exists**, use AskUserQuestion — "Maister is already set up here. What now?":

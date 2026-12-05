@@ -131,3 +131,152 @@ test('every file a build message names is spelled with forward slashes, on Windo
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// the prose rewrites and the opencode passages
+// ---------------------------------------------------------------------------
+
+function* markdown(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) yield* markdown(file);
+    else if (entry.name.endsWith('.md')) yield file;
+  }
+}
+
+/** Every markdown file of a tree's skills, agents and commands. */
+const prose = tree => ['skills', 'agents', 'commands'].flatMap(dir => [...markdown(path.join(tree, dir))]);
+const squash = text => text.replace(/\s+/g, ' ');
+
+test('a Skill-tool invocation becomes loading the skill by its id with the skill tool, and no Skill tool or <command-name> is left', () => {
+  const tree = opencodeRoot();
+  assert.ok(squash(read(tree, 'skills/research/SKILL.md')).includes('Load the skill `workflow-engine` with the skill tool and follow it, naming the workflow `builtin:research`'));
+  assert.ok(squash(read(tree, 'commands/work.md')).includes('load the skill `run` with the skill tool, with the task path as `args`'));
+  assert.ok(squash(read(tree, 'commands/work.md')).includes('Where a step below names another skill, load it with the skill tool and follow it.'));
+  assert.ok(read(tree, 'commands/work.md').includes('  skill: "[orchestrator-name]"'));
+  for (const file of prose(tree)) {
+    const text = read(file, '');
+    for (const gone of [/Skill\s+tool/, /<command-name>/]) assert.doesNotMatch(text, gone, path.relative(tree, file));
+  }
+});
+
+test('a maister:<name> naming a skill becomes its id, while a /maister: command and a frontmatter name keep the prefix', () => {
+  const tree = opencodeRoot();
+  const skills = fs.readdirSync(path.join(tree, 'skills'));
+  const named = new RegExp(`(?<![/\\w-])maister:(?:${skills.join('|')})(?![\\w-])`);
+  for (const file of prose(tree)) {
+    const lines = read(file, '').split('\n');
+    lines.forEach((line, index) => {
+      if (/^name: maister:/.test(line)) return;
+      assert.doesNotMatch(line, named, `${path.relative(tree, file)}:${index + 1}`);
+    });
+  }
+  assert.match(read(tree, 'skills/research/SKILL.md'), /^name: maister:research$/m);
+  assert.match(read(tree, 'skills/quick-dev/SKILL.md'), /\/maister:init/);
+  assert.ok(read(tree, 'commands/work.md').includes('skill: "development"'));
+  // An agent keeps its prefix: the engine names agents that way.
+  assert.ok(read(tree, 'skills/init/SKILL.md').includes('--agent=maister:project-analyzer'));
+});
+
+test('a Task-tool block becomes one subagent call by path, Explore becomes the explore agent, and no Task tool, subagent_type or run_in_background is left', () => {
+  const tree = opencodeRoot();
+  const block = read(tree, 'commands/reviews-spec.md');
+  assert.ok(block.includes('Call the `subagent` tool with agent `general` and the `model` that `dispatch-model --host=opencode` printed, left off when it prints none; then end the turn: the reply arrives as a later message:'));
+  assert.match(block, /^ {2}agent: "general"\n {2}description: "Spec conformance review"\n {2}prompt: \|\n {4}Read the agent definition at <plugin root>\/agents\/spec-conformance-review\.md and act as that agent\.\n {4}Review without a brief\./m);
+  assert.match(read(tree, 'commands/reviews-spec-audit.md'), /^- agent: "general"\n- description: "Specification audit"\n- prompt: \|\n {4}Read the agent definition at <plugin root>\/agents\/spec-auditor\.md and act as that agent\./m);
+  assert.ok(squash(read(tree, 'skills/implementation-plan-executor/SKILL.md')).includes('the `subagent` tool with agent `general`, `description: Run the implementation waves` and a `prompt` that opens `Read the agent definition at <plugin root>/agents/implementation-runner.md and act as that agent.` before the prompt;'));
+  assert.ok(squash(read(tree, 'skills/implementation-plan-executor/SKILL.md')).includes('**No background field**: the `subagent` tool takes none. Its reply arrives as a later message'));
+  assert.ok(squash(read(tree, 'skills/codebase-analyzer/SKILL.md')).includes('Use the `subagent` tool with agent `explore` and the prompt alone (the built-in explore agent has no definition) — one call per selected role'));
+  assert.ok(squash(read(tree, 'skills/workflow-engine/references/writing-state.md')).includes('Dispatch each one through the `subagent` tool as the brief\'s `delegates:` line says'));
+  for (const file of prose(tree)) {
+    const text = read(file, '');
+    for (const gone of [/Task\s+[Tt]ool/, /subagent_type/, /run_in_background/, /spawn_agent/]) assert.doesNotMatch(text, gone, path.relative(tree, file));
+  }
+});
+
+test('an agent\'s skill preload becomes a line telling it to load the skill first, and a preload naming no skill of the build stops it', t => {
+  const operator = read(opencodeRoot(), 'agents/docs-operator.md');
+  assert.doesNotMatch(operator.split('\n---\n')[0], /^skills:/m);
+  assert.ok(operator.includes('**Load the skill you work from first.** On this host an agent preloads no skill: before anything else, load the skill `docs-manager` with the skill tool and follow it.'));
+
+  const root = scratchRoot(t);
+  edit(root, 'agents/docs-operator.md', text => text.replace(/^(skills:\n\s+- )docs-manager$/m, '$1ghost-skill'));
+  const refused = build(['--out', slash(path.join(tempDir(t), 'opencode'))], root);
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.match(refused.stderr, /^build: .*agents\/docs-operator\.md preloads the skill ghost-skill, which the build does not hold$/m);
+});
+
+test('AskUserQuestion becomes the question tool, with the question rule after the frontmatter of each file that asks its own, a form mapped to the call\'s questions', () => {
+  const tree = opencodeRoot();
+  for (const file of prose(tree)) assert.doesNotMatch(read(file, ''), /AskUserQuestion|request_user_input/, path.relative(tree, file));
+  const RULE = /^---\n[\s\S]*?\n---\n\n\*\*Questions on this host\.\*\* opencode's `question` tool takes `\{questions: \[\{header, question, options: \[\{label, description\}\], multiple\}\]\}`/;
+  for (const skill of ['init', 'standards-update', 'quick-design']) {
+    const text = read(tree, `skills/${skill}/SKILL.md`);
+    assert.match(text, RULE, `${skill} carries the rule after its frontmatter`);
+    for (const words of ['A dismissed question or an empty answer is no answer', 'its properties are the call\'s questions, in order', 'each `oneOf` or `anyOf` entry an option, its title the label', 'an `array` property a question with `multiple: true`', 'a free-text property asked as typed text after the call']) {
+      assert.ok(squash(text).includes(words), `${skill}: ${words}`);
+    }
+  }
+  for (const skill of ['workflow-engine', 'development', 'research']) {
+    assert.doesNotMatch(read(tree, `skills/${skill}/SKILL.md`), /Questions on this host/, `${skill} names the tool in the gate rule alone`);
+  }
+  assert.match(read(tree, 'skills/development/SKILL.md'), /invoking the `question` tool at a gate/);
+  assert.ok(squash(read(tree, 'skills/init/SKILL.md')).includes('One `question` tool call whose question lists'));
+});
+
+test('the reminder names the skill tool, the question tool and the subagent tool, drops the permission modes and keeps the plugin root', () => {
+  const tree = opencodeRoot();
+  const text = read(tree, 'hooks/skill-invocation-reminder.mjs');
+  assert.ok(text.includes("When any /maister:* command appears in the user's prompt, you MUST load its skill with the skill tool as your FIRST action"));
+  assert.ok(text.includes('you MUST invoke the `question` tool at every'));
+  assert.ok(text.includes('regardless of permission mode, session-reminders'));
+  assert.ok(text.includes('dispatch it through the `subagent` tool, on the model the engine prints for it.'));
+  assert.ok(text.includes('MAISTER PLUGIN ROOT: The maister plugin is installed at'));
+  for (const gone of ['AskUserQuestion', 'Skill tool', 'Task tool', 'acceptEdits', 'model and effort']) assert.ok(!text.includes(gone), gone);
+  assert.ok(read(ROOT, 'plugins/maister/hooks/skill-invocation-reminder.mjs').includes('via the Skill tool'), 'the source keeps Claude Code\'s text');
+});
+
+test('an opencode passage is kept only in the opencode tree', () => {
+  const tree = opencodeRoot();
+  const gates = read(tree, 'skills/workflow-engine/references/gates.md');
+  assert.ok(squash(gates).includes('pass it to the `question` tool whole, as printed, never rebuilt'), 'the opencode passage');
+  assert.ok(!gates.includes('request_user_input'), 'not Codex\'s');
+  assert.ok(!squash(gates).includes('its `requestedSchema` with `type` and `required` included'), 'nor Copilot\'s');
+  assert.ok(squash(read(tree, 'skills/init/SKILL.md')).includes('opencode\'s `question` tool is always on'));
+  for (const file of prose(tree)) {
+    assert.doesNotMatch(read(file, ''), /^\s*<!--\s*\/?(?:claude-code|copilot|codex|opencode|rich-picker|plain-picker)(?:\s|-->|$)/m, path.relative(tree, file));
+  }
+  // The source holds one opencode passage right after each Codex one.
+  for (const file of prose(path.join(ROOT, 'plugins/maister'))) {
+    const lines = read(file, '').split('\n');
+    lines.forEach((line, index) => {
+      if (!/^\s*<!-- codex\s*$/.test(line)) return;
+      const close = lines.findIndex((each, at) => at > index && /^\s*-->\s*$/.test(each));
+      assert.match(lines[close + 1] ?? '', /^\s*<!-- opencode\s*$/, `${path.relative(ROOT, file)}:${index + 1}`);
+    });
+  }
+});
+
+test('each prose rewrite stops the build when its source text is missing, and a leftover Claude Code tool stops it too', t => {
+  const root = scratchRoot(t);
+  const out = () => slash(path.join(tempDir(t), 'opencode'));
+  edit(root, 'skills/workflow-engine/references/grammar.md', text => text.replace("A skill, through the host's Skill tool", 'A skill, through the host\'s skill loader'));
+  const scheme = build(['--out', out()], root);
+  assert.equal(scheme.code, 1, scheme.stderr);
+  assert.match(scheme.stderr, /^build: the rewrite of the skill scheme found no text to rewrite; the source changed under it$/m);
+
+  edit(root, 'skills/workflow-engine/references/grammar.md', text => text.replace("A skill, through the host's skill loader", 'A skill, through the host\'s Skill tool'));
+  edit(root, 'skills/quick-dev/SKILL.md', text => `${text}\nAsk the Skill tool nicely.\n`);
+  const leftover = build(['--out', out()], root);
+  assert.equal(leftover.code, 1, leftover.stderr);
+  assert.match(leftover.stderr, /^build: skills\/quick-dev\/SKILL\.md still names the Skill tool, which opencode has none of$/m);
+
+  edit(root, 'skills/quick-dev/SKILL.md', text => text.replace('\nAsk the Skill tool nicely.\n', ''));
+  edit(root, 'hooks/skill-invocation-reminder.mjs', text => text.replace(' (auto / acceptEdits / bypassPermissions)', ''));
+  const reminder = build(['--out', out()], root);
+  assert.equal(reminder.code, 1, reminder.stderr);
+  assert.match(reminder.stderr, /^build: the reminder does not hold "[^"]*acceptEdits[^"]*" once; the source changed under the rewrite$/m);
+
+  // Every file a message names goes through the forward-slash spelling (the scan above covers the script).
+  for (const message of [scheme.stderr, leftover.stderr, reminder.stderr]) assert.doesNotMatch(message, /\\/);
+});

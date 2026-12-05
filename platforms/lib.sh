@@ -173,7 +173,7 @@ render_host_passages() {
     /^[[:space:]]*<!-- claude-code -->[[:space:]]*$/  { claude = 1; next }
     /^[[:space:]]*<!-- \/claude-code -->[[:space:]]*$/ { claude = 0; next }
     claude { next }
-    /^[[:space:]]*<!-- (copilot|codex)[[:space:]]*$/ { open = 1; kept = ($0 ~ ("<!-- " host "[[:space:]]*$")); next }
+    /^[[:space:]]*<!-- (copilot|codex|opencode)[[:space:]]*$/ { open = 1; kept = ($0 ~ ("<!-- " host "[[:space:]]*$")); next }
     open && /^[[:space:]]*-->[[:space:]]*$/ { open = 0; next }
     open && !kept { next }
     { print }

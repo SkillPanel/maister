@@ -46,6 +46,11 @@ are the selection, recorded once under the question's id after its last page. Af
 first page, ask the whole split question again from its first page: that page's record retires
 the note, and the later pages build it again.
 -->
+<!-- opencode
+opencode's question tool asks a multi-select whole: behind "Choose individually" the set's
+multi-select question is one question with `multiple: true`, never split into pages, and the
+labels chosen are the selection, recorded once under the question's id.
+-->
 
 **A question carries its own context, and never points at "above".** This is the floor, on
 every tool. Whatever a question or a tab refers to travels in its own text: an assumption to
@@ -234,6 +239,12 @@ adds None of the above, with a note for the person's own words, to every questio
 option is Other, and its tool has no free-text field: a free-text question is asked as typed text
 after the call.
 -->
+<!-- opencode
+On opencode a call holds any number of questions and a question any number of options, so
+items still go four to a page for the person's sake, and More details keeps its slot. opencode
+offers a typed answer on every question itself: that is the Other these sections name, so no
+option is Other.
+-->
 <!-- copilot
 The question tool takes a message and a form, and the engine builds the call: never compose a
 form by hand, except a free-text property a node's own section names beside a set. Write the questions as a question set — `{ask?, headline?, questions: [...]}`,
@@ -279,6 +290,28 @@ note — then ask the page as plain text in your message, and end the turn; the 
 answer in the next turn, and that reply is the answer, on your word. After an outcome of `none` or `host` on any page of a split multi-select, or a refused call on its
 first page, ask the whole split question again from its first page: that page's record retires
 the note, and the later pages build it again.
+-->
+<!-- opencode
+The question tool is opencode's `question` tool, and the engine builds the call: never compose
+one by hand. Write the questions as a question set — `{ask?, headline?, questions: [...]}`, each
+question with the fields *When a question suspends* lists, every option with its `id`, its
+`label` and its `description` — to `<run>/.state-patch.json`, then run `gate-brief
+--state=<state> --node=<the asking node> --ask --patch-file=<run>/.state-patch.json`. It prints
+`{questions: [{header, question, options: [{label, description}], multiple}]}` below a
+`question:` line: pass the JSON whole and unchanged. Each question keeps its header, its
+question and `why` in the text, and its options with their descriptions, the recommended one
+first and reading `(Recommended)`; a multi-select is one question with `multiple: true`. The
+engine writes the label map beside the record, and the answers come back by label, one list per
+question in call order; record each under its question's id with the chosen option's label as
+the answer. After the call the verb prints a `typed:` line: a free-text question the node's own
+section names beside the set is asked then, as typed text, and its reply is that property's
+value, taken on your word. The patch file is deleted once the call is printed. Write the set as
+plain text, with no `**` and no backticks.
+
+A dismissed question or an empty answer is never an answer: run the set's own `--ask` call
+again — it records the set afresh and retires the note — then ask the set as plain text in your
+message, and end the turn; the person types the answer in the next turn, and that reply is the
+answer, on your word.
 -->
 For assumption confirmations alone, "Accept all N as stated (Recommended)" may come
 first — its question listing the N assumptions, one line each — going through the items only
@@ -397,6 +430,19 @@ same area again with the same arguments; nothing is recorded. A refused call, an
 None of the above with no note is no answer: run the same `--ask` call again, then ask the area as
 plain text in your message, and end the turn; the person types the answer in the next turn.
 -->
+<!-- opencode
+```
+node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<run>/orchestrator-state.yml --node=<the convergence node> --area=<area id> --ask
+```
+
+It prints the `question` tool's call as JSON, below a `question:` line: pass the JSON whole and
+unchanged, never rebuilt, and record the answer — the label chosen, its alternative's id — under
+`convergence-decisions-<area id>`. On More details, run the same command with `--details` added,
+print its output as given, then ask the same area again with the same arguments; nothing is
+recorded. A dismissed question or an empty answer is no answer: run the same `--ask` call again,
+then ask the area as plain text in your message, and end the turn; the person types the answer
+in the next turn.
+-->
 <!-- rich-picker -->
 The `rich` profile offers the recommended alternative and its strongest rivals, each with its
 preview, and names the rest in the question for the user to type.
@@ -409,6 +455,10 @@ line and ends with the recommendation and its reason.
 The call offers three alternatives at most, the recommended one first, each with its
 description, and names the rest in the question for the person's note; the question carries
 each alternative's line and the recommendation and its reason.
+-->
+<!-- opencode
+The call offers every alternative, the recommended one first, each with its description; the
+question carries each alternative's line and the recommendation and its reason.
 -->
 
 **Under a driver with question sets**, every area goes in the node's first request. Run the verb
@@ -444,6 +494,13 @@ check: only when "Investigate first" is chosen, send that question as your messa
 word, and end the turn; the reply is the area's check, taken on your word. No check is
 suggested. The sketches are in the write-up that More details prints.
 -->
+<!-- opencode
+The call carries the choice: the alternatives, the recommended one first, then "Investigate
+first", then More details. After the call `area-brief --ask` prints a `check:` line and the
+question of what to check: only when "Investigate first" is chosen, send that question as your
+message, word for word, and end the turn; the reply is the area's check, taken on your word. No
+check is suggested. The sketches are in the write-up that More details prints.
+-->
 With `--patch-file` each entry's options end with `investigate-first`, `allow_other` is written
 true, and `why` stays the area's own.
 
@@ -475,6 +532,10 @@ above.
 An alternative named only in the question, or an option asked for midway, comes through None of
 the above's note. A typed check naming an approach, not something to look at, is read as one,
 confirmed in one line as above.
+-->
+<!-- opencode
+An option asked for midway comes through the answer typed in place of a choice. A typed check
+naming an approach, not something to look at, is read as one, confirmed in one line as above.
 -->
 
 Two warnings go with `sketches`. Neither is a fallback: the question is still printed, so pass it on
