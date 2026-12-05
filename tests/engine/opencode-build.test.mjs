@@ -280,3 +280,60 @@ test('each prose rewrite stops the build when its source text is missing, and a 
   // Every file a message names goes through the forward-slash spelling (the scan above covers the script).
   for (const message of [scheme.stderr, leftover.stderr, reminder.stderr]) assert.doesNotMatch(message, /\\/);
 });
+
+// The opencode variant lint, run on the shared build and on scratch copies of it.
+
+const LINT = path.join(ROOT, 'tests/opencode-variant-lint.mjs');
+
+/** Run the lint on `variant`; its FAIL lines come back with the exit code. */
+function lint(variant) {
+  const result = spawnSync(process.execPath, [LINT, `--variant=${slash(variant)}`], { encoding: 'utf8', timeout: BUILD_TIMEOUT_MS });
+  if (result.error) throw result.error;
+  return { code: result.status, lines: result.stdout.split('\n').filter(Boolean), stderr: result.stderr };
+}
+
+/** A copy of the shared opencode build that a test may change. */
+function treeCopy(t) {
+  const copy = path.join(tempDir(t, 'maister-opencode-tree-'), 'opencode');
+  fs.cpSync(opencodeRoot(), copy, { recursive: true });
+  return copy;
+}
+
+const append = (tree, file, text) => fs.appendFileSync(path.join(tree, file), text);
+
+test('the opencode variant lint passes on a fresh opencode build', () => {
+  const result = lint(opencodeRoot());
+  assert.deepEqual(result.lines, []);
+  assert.equal(result.code, 0, result.stderr);
+});
+
+test('the opencode variant lint fails on a tree carrying spawn_agent', t => {
+  const tree = treeCopy(t);
+  append(tree, 'skills/quick-dev/SKILL.md', '\nDispatch it with one `spawn_agent` call.\n');
+  const result = lint(tree);
+  assert.equal(result.code, 1);
+  assert.ok(result.lines.some(line => /skills\/quick-dev\/SKILL\.md:\d+: names `spawn_agent`/.test(line)), result.lines.join('\n'));
+});
+
+test('the opencode variant lint accepts /maister:development in text and refuses a bare maister:research outside a name line', t => {
+  const tree = treeCopy(t);
+  append(tree, 'skills/quick-dev/SKILL.md', '\nStart it with /maister:development when the task grows.\n');
+  assert.deepEqual(lint(tree).lines, []);
+  append(tree, 'skills/quick-dev/SKILL.md', '\nLoad maister:research for that.\n');
+  const result = lint(tree);
+  assert.equal(result.code, 1);
+  assert.equal(result.lines.length, 1, result.lines.join('\n'));
+  assert.match(result.lines[0], /skills\/quick-dev\/SKILL\.md:\d+: `maister:research` is a prefixed skill name/);
+});
+
+test('the hook-runtime check refuses a plugin.mjs with shell: true, and does not trip on execute', t => {
+  const tree = treeCopy(t);
+  assert.deepEqual(lint(tree).lines, [], 'the shipped module has `execute` and passes');
+  append(tree, 'plugin.mjs', "\nspawn('node', ['x.mjs'], { shell: true });\n");
+  const result = lint(tree);
+  assert.equal(result.code, 1);
+  assert.ok(result.lines.some(line => /plugin\.mjs:\d+: plugin\.mjs starts a process with `shell: true`/.test(line)), result.lines.join('\n'));
+  const hooks = treeCopy(t);
+  append(hooks, 'hooks/hand-over-question.mjs', "\nimport { exec } from 'node:child_process';\n");
+  assert.ok(lint(hooks).lines.some(line => /hand-over-question\.mjs: a hook starts a process/.test(line)));
+});
