@@ -3,7 +3,8 @@
 For people whose Maister run does not behave as expected. Each entry gives the symptom, the
 cause and the fix. Problems specific to GitHub Copilot CLI are in
 [Maister on GitHub Copilot CLI](copilot.md#troubleshooting), and those specific to Codex in
-[Maister on Codex](codex.md#troubleshooting).
+[Maister on Codex](codex.md#troubleshooting) and those specific to opencode in
+[Maister on opencode](opencode.md#troubleshooting).
 
 ## A workflow stops at once and asks for Node.js
 
@@ -14,11 +15,11 @@ needs Node.js 20 or newer, and the run ends with `RUN-FAILED: node-unavailable`.
 anything, the engine checks the version of Node.js it runs on. When `node` does not run at all, or
 its version is below 20, the workflow stops. The plugin's hooks also run on Node.js.
 
-**Fix.** Install Node.js 20 or newer where you run Claude Code, Copilot CLI or Codex. Check it with
+**Fix.** Install Node.js 20 or newer where you run Claude Code, Copilot CLI, Codex or opencode. Check it with
 `node --version` in the same shell you start the session from, then start a new session and run
 the command again. Nothing was created, so there is nothing to clean up. An install that cannot
 run Node.js 20 can stay on the 2.x line: see [Upgrading from 2.x](upgrading-from-2x.md#staying-on-2x).
-There is no 2.x line for Codex, so on Codex the fix is a newer Node.js.
+There is no 2.x line for Codex, so on Codex and opencode the fix is a newer Node.js.
 
 ## Every step asks for permission
 
@@ -222,8 +223,8 @@ in [Extending Maister](extending.md).
 ## A subagent is blocked from running a command
 
 **Symptom.** A subagent reports `Destructive command blocked for agent '<agent>': <command>`. On
-Copilot CLI it shows as "Denied by preToolUse hook", and on Codex as a command blocked by a
-PreToolUse hook.
+Copilot CLI it shows as "Denied by preToolUse hook", on Codex as a command blocked by a
+PreToolUse hook, and on opencode as a blocked shell call with the same message.
 
 **Cause.** A hook stops subagents from running commands that throw work away: `git stash` (apart
 from `git stash list` and `git stash show`), `git reset --hard`, `git checkout .`, `git clean`,
@@ -231,7 +232,7 @@ from `git stash list` and `git stash show`), `git reset --hard`, `git checkout .
 destroy another's work. The test-suite runner is the one exception, so it can run the project's
 own check commands as written. On Codex there is no exception: Codex does not tell the hook which
 agent made a call, so the test-suite runner is blocked too, and a check command holding one of
-these phrases cannot run inside a verification there.
+these phrases cannot run inside a verification there. opencode has no exception either.
 
 **Fix.** Nothing; this is intended, and the agent normally finds another way. The hook applies
 only to subagents, never to your own session, so run the command yourself if it is really

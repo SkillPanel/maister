@@ -337,3 +337,32 @@ test('the hook-runtime check refuses a plugin.mjs with shell: true, and does not
   append(hooks, 'hooks/hand-over-question.mjs', "\nimport { exec } from 'node:child_process';\n");
   assert.ok(lint(hooks).lines.some(line => /hand-over-question\.mjs: a hook starts a process/.test(line)));
 });
+
+// The documentation: the install lines match the publish path, and every host
+// list the README and CLAUDE.md carry names opencode.
+
+const readDoc = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+test('docs/opencode.md names the stable and beta install lines and the 2.4.4 floor', () => {
+  const page = readDoc('docs/opencode.md');
+  for (const channel of ['stable', 'beta']) {
+    assert.ok(page.includes(`opencode plugin add 'github:SkillPanel/maister#dist/${channel}::path:opencode'`), `the ${channel} install line`);
+  }
+  assert.match(page, /opencode 2\.4\.4 or newer/);
+  assert.match(readDoc('README.md'), /opencode 2\.4\.4 or newer/);
+});
+
+test('the host lists in README.md and CLAUDE.md name opencode', () => {
+  const readme = readDoc('README.md');
+  assert.match(readme, /^\*\*Structured, standards-aware development workflows for .*opencode\*\*$/m);
+  assert.match(readme, /^## Claude Code, GitHub Copilot CLI, Codex and opencode$/m);
+  assert.match(readme, /^\| \| Claude Code \| GitHub Copilot CLI \| Codex \| opencode \|$/m);
+  assert.match(readme, /<summary><b>On opencode<\/b><\/summary>/);
+  assert.match(readme, /\(docs\/opencode\.md\)/);
+  const claude = readDoc('CLAUDE.md');
+  assert.match(claude, /the opencode variant into the ignored `dist\/opencode\/`/);
+  assert.match(claude, /^dist\/opencode\/ /m);
+  assert.match(claude, /Never commit a Copilot, Codex or opencode build/);
+  assert.match(claude, /`make clean` \| Delete all three builds/);
+  assert.match(claude, /The opencode build rewrites source too/);
+});

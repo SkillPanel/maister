@@ -357,7 +357,7 @@ its bare name, and the engine looks for the file behind that name in four places
 
 The project is whatever the host declares as the project directory, or the directory the workflow
 is run from. Every host's layout is searched whatever host is running, so a project opened under
-Claude Code, Copilot CLI or Codex resolves the same names. Codex's home is `$CODEX_HOME` when that
+Claude Code, Copilot CLI, Codex or opencode resolves the same names. Codex's home is `$CODEX_HOME` when that
 is set, else `~/.codex`.
 
 Your own directories sit above this plugin deliberately. The engine does not perform the lookup
@@ -528,9 +528,9 @@ refused rather than quietly dropping the guard.
 
 A tool that pins a commit of the plugin — a dashboard, a validator, a script that reads run
 state — can read what that commit offers from one file instead of keeping its own list:
-`interface.json` at the plugin's root (`plugins/maister/interface.json`). The GitHub Copilot and
-Codex builds carry their own, because their hooks and tool names are that host's:
-`copilot/interface.json` and `codex/interface.json` on the `dist/stable` and `dist/beta` branches. Diff it between two pins to see what changed.
+`interface.json` at the plugin's root (`plugins/maister/interface.json`). The GitHub Copilot,
+Codex and opencode builds carry their own, because their hooks and tool names are that host's:
+`copilot/interface.json`, `codex/interface.json` and `opencode/interface.json` on the `dist/stable` and `dist/beta` branches. Diff it between two pins to see what changed.
 
 It lists the agents, skills and commands the plugin ships, its hooks, the MCP tool names it calls,
 the built-in workflows, the engine's verbs with their flags and the refusal codes each can raise,

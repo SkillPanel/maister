@@ -20,6 +20,7 @@ For everyone who uses Maister: find the page for what you want to do. The [READM
 | [Troubleshooting](troubleshooting.md) | Symptoms, their causes and the fix |
 | [Maister on GitHub Copilot CLI](copilot.md) | Installing, running and the differences on Copilot CLI |
 | [Maister on Codex](codex.md) | Installing, trusting the hooks, the question picker and the differences on Codex |
+| [Maister on opencode](opencode.md) | Installing, running in the terminal interface, the question form and the differences on opencode |
 
 ## Upgrading
 
