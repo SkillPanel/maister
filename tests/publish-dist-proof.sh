@@ -6,7 +6,7 @@
 # It copies this working tree (uncommitted work included) into a scratch source
 # repository with a scratch bare repository as its origin, runs the publish
 # from there, and checks what lands on the dist branches: one commit holding
-# copilot/, codex/ and the root .agents/plugins/marketplace.json, and nothing
+# copilot/, codex/, opencode/ and the root .agents/plugins/marketplace.json, and nothing
 # else. Nothing outside the scratch folders is written. The proof itself never
 # runs git push: the scratch origin fetches what it needs from the source
 # repository. Every scenario prints PASS, FAIL or SKIP; any FAIL exits 1. It
@@ -112,24 +112,28 @@ take_source() { git -C "$1" fetch -q "$2" "refs/heads/$3:refs/heads/$3"; }
 json() {
   git -C "$3" show "$2:$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(eval(process.argv[1]))})' "$4"
 }
-# The checks every build commit passes: a tree of exactly .agents/, codex/ and
-# copilot/, the root Codex marketplace file the channel's, and both builds
-# maister at the source version. Prints the first failing reason, or nothing.
+# The checks every build commit passes: a tree of exactly .agents/, codex/,
+# copilot/ and opencode/, the root Codex marketplace file the channel's, and
+# every build maister at the source version. Prints the first failing reason, or nothing.
 check_build() { # check_build <bare repo> <commit> <marketplace name> <display name> <version>
   local names
   names="$(git -C "$1" ls-tree --name-only "$2" | paste -sd' ' -)"
-  if [ "$names" != '.agents codex copilot' ]; then echo "the commit holds '$names', not exactly .agents/, codex/ and copilot/"; return; fi
+  if [ "$names" != '.agents codex copilot opencode' ]; then echo "the commit holds '$names', not exactly .agents/, codex/, copilot/ and opencode/"; return; fi
   if [ "$(git -C "$1" ls-tree -r --name-only "$2" -- .agents)" != .agents/plugins/marketplace.json ]; then echo '.agents/ holds more than plugins/marketplace.json'; return; fi
   local wanted got
   wanted="$(node -e 'console.log(JSON.stringify({name:process.argv[1],interface:{displayName:process.argv[2]},plugins:[{name:"maister",source:{source:"local",path:"./codex"},policy:{installation:"AVAILABLE"},category:"Development"}]}))' "$3" "$4")"
   got="$(json .agents/plugins/marketplace.json "$2" "$1" 'JSON.stringify(j)')"
   if [ "$got" != "$wanted" ]; then echo "the root marketplace file is $got, not $wanted"; return; fi
-  local copilot codex
+  local copilot codex opencode opencode_package
   copilot="$(json copilot/.claude-plugin/plugin.json "$2" "$1" 'j.name+" "+j.version')"
   codex="$(json codex/.codex-plugin/plugin.json "$2" "$1" 'j.name+" "+j.version')"
+  opencode="$(json opencode/.claude-plugin/plugin.json "$2" "$1" 'j.name+" "+j.version')"
+  opencode_package="$(json opencode/package.json "$2" "$1" 'j.name+" "+j.version')"
+  if [ "$opencode" != "maister $5" ]; then echo "the opencode manifest reads '$opencode', not 'maister $5'"; return; fi
+  if [ "$opencode_package" != "maister $5" ]; then echo "the opencode package.json reads '$opencode_package', not 'maister $5'"; return; fi
   if [ "$copilot" != "maister $5" ]; then echo "the Copilot manifest reads '$copilot', not 'maister $5'"; return; fi
   if [ "$codex" != "maister $5" ]; then echo "the Codex manifest reads '$codex', not 'maister $5'"; return; fi
-  if git -C "$1" cat-file -e "$2:copilot/.codex-plugin" 2>/dev/null || git -C "$1" cat-file -e "$2:codex/.claude-plugin" 2>/dev/null; then echo "a build carries the other host's manifest"; return; fi
+  if git -C "$1" cat-file -e "$2:copilot/.codex-plugin" 2>/dev/null || git -C "$1" cat-file -e "$2:codex/.claude-plugin" 2>/dev/null || git -C "$1" cat-file -e "$2:opencode/.codex-plugin" 2>/dev/null; then echo "a build carries the other host's manifest"; return; fi
 }
 tip() { git -C "$1" rev-parse -q --verify "refs/heads/$2" 2>/dev/null || true; }
 parents() { git -C "$1" rev-list --parents -n 1 "$2" | cut -d' ' -f2-; }
@@ -171,16 +175,16 @@ git -C "$SRC" remote add origin "$BARE"
 take_source "$BARE" "$SRC" beta || { echo "FAIL setup: the scratch origin could not take the source branch"; exit 1; }
 
 # --- (1) The first publish --------------------------------------------------
-desc='the first publish creates dist/beta from the history baseline, with the Codex build afresh'
+desc='the first publish creates dist/beta from the history baseline, with the Codex and opencode builds afresh'
 reason=''
 publish "$SRC" "$BARE" --source-branch beta --source-sha "$S1"
 T1="$(tip "$BARE" dist/beta)"
-expected_message="$(printf 'Build copilot and codex from %s\n\nSource branch: beta\nSource commit: %s' "$S1" "$S1")"
+expected_message="$(printf 'Build copilot, codex and opencode from %s\n\nSource branch: beta\nSource commit: %s' "$S1" "$S1")"
 if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ -z "$T1" ]; then reason='dist/beta was not created on the origin'
 elif [ "$(parent_count "$BARE" "$T1")" != 1 ]; then reason='the commit has a parent'
-elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming both builds and the source commit'
+elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming the three builds and the source commit'
 elif [ "$(git -C "$BARE" log -1 --format='%an <%ae>|%cn <%ce>' "$T1")" != 'github-actions[bot] <github-actions[bot]@users.noreply.github.com>|github-actions[bot] <github-actions[bot]@users.noreply.github.com>' ]; then reason='the author or committer is not github-actions[bot]'
 else
   reason="$(check_build "$BARE" "$T1" maister-plugins-beta 'Maister (beta)' "$VERSION")"
@@ -191,6 +195,8 @@ else
     elif ! grep -q 'interface baseline from the source history' "$LOG"; then reason='the Copilot baseline was not reported from the source history'
     elif [ "$cv" != 1.0 ]; then reason="the Codex interface_version is '$cv', not 1.0"
     elif ! grep -q 'codex interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the Codex build was not reported as starting afresh'
+    elif [ "$(json opencode/interface.json "$T1" "$BARE" j.interface_version)" != 1.0 ]; then reason='the opencode interface_version is not 1.0'
+    elif ! grep -q 'opencode interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the opencode build was not reported as starting afresh'
     fi
   fi
 fi
@@ -411,5 +417,32 @@ elif ! grep -q "codex interface baseline from dist/beta ($T13)" "$LOG"; then rea
 else reason="$(check_build "$OLD_ORIGIN" "$T14" maister-plugins Maister "$VERSION")"
 fi
 report 14 "$desc" "$reason"
+
+# --- (15) The version invariant covers the opencode package -----------------
+# The scratch source's opencode build is made to write a package.json at a
+# version other than the plugin's; the publish refuses it before any commit.
+# `make validate`'s opencode lint reads the same file and stops it first, with
+# the version invariant behind it; either way nothing is committed or pushed.
+SKEW_ORIGIN="$(scratch)"
+git -C "$SKEW_ORIGIN" init -q --bare
+git -C "$SRC" checkout -q beta
+node -e '
+  const fs = require("fs");
+  const f = process.argv[1];
+  const s = fs.readFileSync(f, "utf8");
+  const from = "version: manifest.version,\n  description: kept.description,";
+  if (!s.includes(from)) { console.error("the proof cannot find the package version line"); process.exit(1); }
+  fs.writeFileSync(f, s.replace(from, "version: `${manifest.version}-skew`,\n  description: kept.description,"));
+' "$SRC/platforms/opencode/build.sh" || { echo "FAIL setup: the opencode build could not be altered for (15)"; exit 1; }
+git -C "$SRC" commit -q -am "Make the opencode package version differ"
+take_source "$SKEW_ORIGIN" "$SRC" beta
+desc='an opencode/package.json at another version than the plugin is refused'
+reason=''
+publish "$SRC" "$SKEW_ORIGIN" --source-branch beta
+if [ "$STATUS" -eq 0 ]; then reason="the publish exited 0"
+elif ! grep -qE 'opencode/package.json: the package version ".*-skew" is not the source version|the opencode build carries version .*-skew, not the source plugin version' "$LOG"; then reason='the opencode version refusal was not printed'
+elif [ -n "$(git -C "$SKEW_ORIGIN" for-each-ref 'refs/heads/dist/')" ]; then reason='a dist branch was pushed'
+fi
+report 15 "$desc" "$reason"
 
 exit "$FAILED"

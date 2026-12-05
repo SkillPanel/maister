@@ -26,9 +26,9 @@ jobs:
         with:
           node-version: 20
 
-      # Both builds: make build and make validate cover the Copilot CLI tree
-      # and the Codex tree.
-      - name: Build and validate the Copilot CLI and Codex variants
+      # All three builds: make build and make validate cover the Copilot CLI
+      # tree, the Codex tree and the opencode tree.
+      - name: Build and validate the Copilot CLI, Codex and opencode variants
         run: make build && make validate
 
       # The build writes plugins/maister/interface.json, which is committed.
@@ -110,17 +110,19 @@ jobs:
         with:
           node-version: 20
 
-      # The engine tests read a built Copilot CLI variant and a built Codex
-      # variant. The mixed `D:/…` form of the path reads the same in Git Bash
-      # and in Node.
-      - name: Build the Copilot CLI and Codex variants for the tests
+      # The engine tests read a built Copilot CLI variant, a built Codex
+      # variant and a built opencode variant. The mixed `D:/…` form of the path
+      # reads the same in Git Bash and in Node.
+      - name: Build the Copilot CLI, Codex and opencode variants for the tests
         shell: bash
         run: |
           variants="$(cygpath -m "$RUNNER_TEMP")/variants"
           bash platforms/copilot-cli/build.sh --out "$variants/copilot"
           bash platforms/codex/build.sh --out "$variants/codex"
           echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
+          bash platforms/opencode/build.sh --out "$variants/opencode"
           echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_OPENCODE_VARIANT=$variants/opencode" >> "$GITHUB_ENV"
 
       - name: Test the engine verbs
         shell: bash
@@ -146,8 +148,8 @@ jobs:
         shell: bash
         run: node tests/shell-smoke.mjs --shell=bash
 
-  # Builds the Copilot CLI and Codex variants of this push and commits them,
-  # with the Codex marketplace file at the branch root, to dist/beta (from
+  # Builds the Copilot CLI, Codex and opencode variants of this push and commits
+  # them, with the Codex marketplace file at the branch root, to dist/beta (from
   # beta) or dist/stable (from master), the branches the Copilot and Codex
   # marketplace files point at. Only pushes to those two branches of this
   # repository publish: never release/*, never a pull request. Its own
@@ -179,7 +181,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Publish the Copilot CLI and Codex variants
+      - name: Publish the Copilot CLI, Codex and opencode variants
         id: publish
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
@@ -286,3 +288,106 @@ jobs:
             fi
           done
           echo "maister $VERSION installed from $MARKETPLACE at dist/$CHANNEL"
+
+  # Installs the published opencode build the way a person does, from a clean
+  # opencode with no sign-in: `opencode plugin add` of this repository's dist
+  # branch, the installed package checked for name and version, then a private
+  # server that lists the skills and commands the plugin registered, which
+  # needs no sign-in. The job holds no credential: no permissions, no
+  # checkout, no token handed to setup-node, every key and token variable
+  # unset, and HOME and every XDG home in a scratch folder. A person's own
+  # opencode service listens on port 49374, so the job checks that port is
+  # free before it runs `plugin add` and after, starts its server on another
+  # free port, and stops every opencode process it started.
+  opencode-install-smoke:
+    needs: publish
+    if: needs.publish.outputs.result == 'committed' || needs.publish.outputs.result == 'unchanged'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          token: ''
+
+      - name: Install maister from the dist branch with a clean opencode
+        env:
+          REPO: ${{ github.repository }}
+          CHANNEL: ${{ needs.publish.outputs.channel }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          OPENCODE_VERSION: 2.4.4
+          SERVICE_PORT: 49374
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          home="$scratch/home"
+          project="$scratch/project"
+          mkdir -p "$home" "$project"
+          npm install --prefix "$scratch/cli" --no-audit --no-fund "@opencode/cli@$OPENCODE_VERSION"
+          server_pid=""
+          # Stops what this job started, whatever way it ends: the server it
+          # launched and any other process running from the scratch install.
+          cleanup() {
+            [ -z "$server_pid" ] || kill "$server_pid" 2>/dev/null || true
+            pkill -f "$scratch/cli" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          port_in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+          if port_in_use "$SERVICE_PORT"; then
+            echo "::error::port $SERVICE_PORT already answers; the install smoke never runs plugin add where an opencode service may be listening"
+            exit 1
+          fi
+          isolated_opencode() {
+            env -i PATH="$PATH" LANG=C.UTF-8 \
+              HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" \
+              XDG_STATE_HOME="$home/.local/state" XDG_CACHE_HOME="$home/.cache" \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+              "$scratch/cli/node_modules/.bin/opencode" "$@"
+          }
+          cd "$project"
+          isolated_opencode --version
+          isolated_opencode plugin add "github:$REPO#dist/$CHANNEL::path:opencode"
+          package="$(find "$home/.cache/opencode/npm" -type d -path '*/node_modules/maister' -prune | head -n 1)"
+          if [ -z "$package" ]; then
+            echo "::error::the install left no maister package under the isolated cache"
+            exit 1
+          fi
+          if ! node -e 'const p = JSON.parse(require("fs").readFileSync(process.argv[1] + "/package.json", "utf8")); process.exit(p.name === "maister" && p.version === process.env.VERSION ? 0 : 1)' "$package"; then
+            echo "::error::the installed package is not maister $VERSION"
+            cat "$package/package.json"
+            exit 1
+          fi
+          port="$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')"
+          isolated_opencode serve --hostname 127.0.0.1 --port "$port" > "$scratch/serve.log" 2>&1 &
+          server_pid=$!
+          for _ in $(seq 1 60); do
+            grep -q 'server listening' "$scratch/serve.log" && break
+            kill -0 "$server_pid" 2>/dev/null || { cat "$scratch/serve.log"; echo "::error::the private opencode server stopped before it listened"; exit 1; }
+            sleep 1
+          done
+          grep -q 'server listening' "$scratch/serve.log" || { cat "$scratch/serve.log"; echo "::error::the private opencode server did not listen"; exit 1; }
+          password="$(sed -n 's/^server password //p' "$scratch/serve.log" | head -n 1)"
+          auth=()
+          [ -z "$password" ] || auth=(-u "opencode:$password")
+          for route in skill command; do
+            curl -fsS "${auth[@]+"${auth[@]}"}" "http://127.0.0.1:$port/api/$route" > "$scratch/$route.json"
+            for name in init development work; do
+              if ! grep -q "\"$name\"" "$scratch/$route.json" && ! grep -q "maister:$name" "$scratch/$route.json"; then
+                echo "::error::GET /api/$route lists no $name"
+                exit 1
+              fi
+            done
+          done
+          cleanup
+          server_pid=""
+          sleep 2
+          if pgrep -f "$scratch/cli" > /dev/null; then
+            echo "::error::an opencode process is still running after the job stopped its server"
+            pgrep -af "$scratch/cli"
+            exit 1
+          fi
+          if port_in_use "$SERVICE_PORT"; then
+            echo "::error::port $SERVICE_PORT answers after the install; an opencode service was left behind"
+            exit 1
+          fi
+          echo "maister $VERSION installed from dist/$CHANNEL; skills and commands listed; no opencode process left"
