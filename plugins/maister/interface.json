@@ -2606,7 +2606,8 @@
     "hosts": [
       "claude",
       "copilot",
-      "codex"
+      "codex",
+      "opencode"
     ],
     "questions": {
       "codex": {
@@ -2657,12 +2658,13 @@
       "own": {
         "claude": "CLAUDE_CODE_SESSION_ID",
         "codex": "CODEX_SESSION_ID",
-        "copilot": "COPILOT_AGENT_SESSION_ID"
+        "copilot": "COPILOT_AGENT_SESSION_ID",
+        "opencode": "OPENCODE_SESSION_ID"
       },
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.24",
+  "interface_version": "2.25",
   "mcp": {
     "servers": [],
     "tools": [

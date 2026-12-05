@@ -10,6 +10,8 @@ export MAISTER_NO_OPEN = 1
 VARIANT ?= dist/copilot
 # Where the Codex build goes, the same way (`make validate CODEX_VARIANT=...`).
 CODEX_VARIANT ?= dist/codex
+# Where the opencode build goes, the same way (`make validate OPENCODE_VARIANT=...`).
+OPENCODE_VARIANT ?= dist/opencode
 
 # The interface file first: each build.sh copies the source tree into its
 # folder, then regenerates that build's own from what it built.
@@ -17,6 +19,7 @@ build:
 	@out="$$(node tools/interface.mjs --root plugins/maister)" && test -n "$$out" || { echo "build: plugins/maister/interface.json was not written; the interface generator did not run" >&2; exit 1; }; echo "$$out"
 	bash platforms/copilot-cli/build.sh --out "$(VARIANT)"
 	bash platforms/codex/build.sh --out "$(CODEX_VARIANT)"
+	bash platforms/opencode/build.sh --out "$(OPENCODE_VARIANT)"
 
 # Regenerate every shipped workflow diagram. `make validate` byte-compares each
 # one against a fresh regeneration, so run this after editing a definition and
@@ -304,7 +307,8 @@ test:
 	@dir=$$(mktemp -d); \
 	bash platforms/copilot-cli/build.sh --out "$$dir/copilot" >/dev/null \
 	  && bash platforms/codex/build.sh --out "$$dir/codex" >/dev/null \
-	  && MAISTER_TEST_VARIANT="$$dir/copilot" MAISTER_TEST_CODEX_VARIANT="$$dir/codex" node --test tests/engine/*.test.mjs; status=$$?; \
+	  && bash platforms/opencode/build.sh --out "$$dir/opencode" >/dev/null \
+	  && MAISTER_TEST_VARIANT="$$dir/copilot" MAISTER_TEST_CODEX_VARIANT="$$dir/codex" MAISTER_TEST_OPENCODE_VARIANT="$$dir/opencode" node --test tests/engine/*.test.mjs; status=$$?; \
 	rm -r "$$dir"; exit $$status
 
 # The engine verbs and the hooks run through a shell, from paths holding a
@@ -328,7 +332,7 @@ test-mod:
 	rm -r "$$tmp"; exit $$status
 
 clean:
-	rm -rf "$(VARIANT)" "$(CODEX_VARIANT)"
+	rm -rf "$(VARIANT)" "$(CODEX_VARIANT)" "$(OPENCODE_VARIANT)"
 
 watch:
 	fswatch -o plugins/maister/ | xargs -n1 -I{} make build

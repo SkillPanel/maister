@@ -7,7 +7,7 @@
 export const SHIPPED_HOST = 'claude';
 
 /** The hosts a definition, a flag or a tier may name, in order. */
-export const HOSTS = ['claude', 'copilot', 'codex'];
+export const HOSTS = ['claude', 'copilot', 'codex', 'opencode'];
 
 /** The variable a session's starter hands the asking session's id in, ahead of the host's own. */
 export const MAISTER_SESSION_ID = 'MAISTER_SESSION_ID';
@@ -17,6 +17,7 @@ export const OWN_SESSION_VARIABLES = {
   claude: 'CLAUDE_CODE_SESSION_ID',
   copilot: 'COPILOT_AGENT_SESSION_ID',
   codex: 'CODEX_SESSION_ID',
+  opencode: 'OPENCODE_SESSION_ID',
 };
 
 /**
