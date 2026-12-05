@@ -5245,7 +5245,7 @@ export function answerVia(state) {
 }
 
 /** The hosts whose after-question hook leaves a note the state writer reads. */
-const NOTE_HOSTS = new Set(['copilot', 'codex']);
+const NOTE_HOSTS = new Set(['copilot', 'codex', 'opencode']);
 
 /**
  * The note the Copilot and Codex builds' after-question hook leaves beside the
@@ -5268,7 +5268,8 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * reported on has no evidence either way. On Codex only a current note counts,
  * so with none, or only a retired one, a typed answer stands on the session's
  * word, as on Claude Code; Codex's typed reply to a question is the fallback
- * when its question tool is refused.
+ * when its question tool is refused. opencode takes the Codex rule: its typed
+ * reply is the fallback when its question form is dismissed.
  *
  * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
  * current note whose outcome is `person` — `questions` the property ids the
@@ -5290,7 +5291,7 @@ export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
     // A note that is there but cannot be read is still the hook's report.
     if (err?.code !== 'ENOENT') text = '';
   }
-  if (text === null && (host === 'codex' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
+  if (text === null && (host === 'codex' || host === 'opencode' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
   if (answerVia(state) !== 'terminal') return null;
   let note = null;
   try {
@@ -5362,8 +5363,20 @@ function chose({ answers, typed }, option) {
  * the clause for a checkpoint recorded skipped. On Codex (`host`, the host
  * this copy ships for unless a caller names one) the way on is to ask again
  * through the engine, then as typed text: Codex has no autopilot to switch off.
+ * On opencode the same, worded for its question tool, which has no autopilot
+ * either.
  */
 export function needsPerson(what, { subject = 'checkpoint', skip = false, host = SHIPPED_HOST } = {}) {
+  if (host === 'opencode') {
+    // A note that is no person's answer came back from a dismissed form, an
+    // empty or Unanswered answer, or one naming another option.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but the question tool returned no person's answer to it — the form was dismissed, or it came back empty or Unanswered, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with the question tool, or as plain text in your message and end the turn, and record the answer the person types in the next turn. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
   if (host === 'codex') {
     // Codex has no autopilot: a note that is no person's answer came back from
     // the tool empty, with None of the above and no note, or naming another option.

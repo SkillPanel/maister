@@ -1888,5 +1888,5 @@ test('the write-state usage line and the script\'s header name the three hosts',
   assert.equal(usage.code, 2, usage.stderr);
   assert.match(usage.stderr, /\[--host=<claude, copilot, codex or opencode>, at the freeze\]/);
   const header = fs.readFileSync(path.join(ENGINE_DIR, 'scripts/workflow.mjs'), 'utf8').split(/\r?\n/);
-  assert.ok(header.some(line => line.includes('--host at the freeze (claude, copilot or codex), optional')));
+  assert.ok(header.some(line => line.includes('--host at the freeze (claude, copilot, codex or opencode), optional')));
 });

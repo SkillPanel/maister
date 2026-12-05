@@ -20,10 +20,14 @@
  *                    `{question, option}`, the original question's id and the
  *                    option's. Codex's question tool returns labels, and the
  *                    engine records option ids; the outcome hook maps one to
- *                    the other through it, and only reads it.
+ *                    the other through it, and only reads it. On opencode, an
+ *                    array in call order, one entry a question,
+ *                    `[{id, labels: {<label>: <option id>}}]`: its call
+ *                    carries no question id, and its answer is one label list
+ *                    a question, read by position.
  *
  * Every question recorded retires the note left by the one before it — on the
- * Copilot and Codex builds — so a person's answer to that question never
+ * Copilot, Codex and opencode builds — so a person's answer to that question never
  * counts for this one. The one exception is a later page of a split
  * multi-select on Codex, whose answers add to the note the earlier page left.
  */
@@ -38,7 +42,7 @@ export const ASK_RESULT_USED = '.ask.result.used.json';
 export const ASK_LABELS = '.ask.labels.json';
 
 /** The hosts whose after-question hook leaves a note, which every new question retires. */
-const NOTE_HOSTS = new Set(['copilot', 'codex']);
+const NOTE_HOSTS = new Set(['copilot', 'codex', 'opencode']);
 
 /**
  * The `question:` line each host's brief prints above its question. Copilot's
@@ -49,10 +53,11 @@ export const QUESTION_LINE = {
   claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
   copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
   codex: 'question: printed below — request_user_input\'s arguments, whole: pass them exactly as printed, never rebuilt. Refused, or answered empty or with None of the above and no note, nobody answered: ask again through the engine, then ask as typed text and end the turn',
+  opencode: 'question: printed below — the question tool\'s arguments, whole: pass them exactly as printed, never rebuilt. Dismissed, or answered empty or Unanswered, nobody answered: ask again through the engine, then ask as typed text and end the turn',
 };
 
 /**
- * On Codex, the lines above a question the question tool cannot ask, printed
+ * On Codex and opencode, the lines above a question the question tool cannot ask, printed
  * after the call: `check`, a decision area's what-to-check, asked only when
  * "Investigate first" is chosen; `property`, a free-text question a node's own
  * section names beside a set. Each says the reply is taken on the session's
@@ -95,12 +100,13 @@ export function askText(call) {
 /**
  * What a verb prints for a call whose text is `text`: on Copilot its
  * `question:` line, a blank line and the call, as a gate's brief prints them;
- * on Codex its `question:` line, then `lines` (what each answer means), a
- * blank line and the call; on Claude Code the call alone. The record never
- * holds the lines.
+ * on Codex and opencode its `question:` line, then `lines` (what each answer
+ * means), a blank line and the call; on Claude Code the call alone. The
+ * record never holds the lines.
  */
 export function printedAsk(text, host = SHIPPED_HOST, lines = []) {
   if (host === 'codex') return `${[QUESTION_LINE.codex, ...lines].join('\n')}\n\n${text}`;
+  if (host === 'opencode') return `${[QUESTION_LINE.opencode, ...lines].join('\n')}\n\n${text}`;
   return host === 'copilot' ? `${QUESTION_LINE.copilot}\n\n${text}` : text;
 }
 
@@ -117,6 +123,23 @@ export function codexSignature(call) {
     String(question?.id),
     (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
   ]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return JSON.stringify(ids);
+}
+
+/**
+ * The ids that make an opencode call the same question: each question's
+ * header and the labels it offers, each without its `(Recommended)` mark, in
+ * order. An opencode call carries no question id and no option ids, so the
+ * hooks tie a call to its record by these; the hand-over hook and the outcome
+ * hook each hold a copy. Null for a call that is not one.
+ */
+export function opencodeSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.header),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')),
+  ]);
   return JSON.stringify(ids);
 }
 
@@ -152,8 +175,9 @@ export function writeRecord(runDir, text, name = ASK_RECORD) {
 
 /**
  * Record one question: on Codex first the label map (`labels`, or an empty
- * map, so the previous question's labels never pair with this call), then
- * retire the previous note (Copilot and Codex), then write the record with the
+ * map, so the previous question's labels never pair with this call), on
+ * opencode the array label map (`labels`, or an empty array), then retire the
+ * previous note (Copilot, Codex and opencode), then write the record with the
  * bytes of `askText(call)`, each written through a temp file and a rename.
  * `runDir` is the run's directory (the folder holding its state file); `host`
  * defaults to the host this build ships for. Returns the text, so a caller
@@ -163,7 +187,11 @@ export function recordAsk({ runDir, call, host = SHIPPED_HOST, labels = null }) 
   const text = askText(call);
   const map = host === 'codex' ? (labels !== null && typeof labels === 'object' ? labels : {}) : null;
   if (map !== null) writeRecord(runDir, `${JSON.stringify(map, null, 2)}\n`, ASK_LABELS);
-  if (map === null || !laterPage(runDir, call, map)) retireNote(runDir, host);
+  if (host === 'opencode') {
+    // opencode asks a multi-select whole, so no page builds on an earlier one's note.
+    writeRecord(runDir, `${JSON.stringify(Array.isArray(labels) ? labels : [], null, 2)}\n`, ASK_LABELS);
+    retireNote(runDir, host);
+  } else if (map === null || !laterPage(runDir, call, map)) retireNote(runDir, host);
   writeRecord(runDir, text);
   return text;
 }

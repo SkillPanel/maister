@@ -190,7 +190,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { answerLines, callOf, codexAnswerLines } from './checkpoint.mjs';
+import { answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -634,14 +634,14 @@ function askItLine(state, node, doc) {
 }
 
 /** The flags that print each host's question as its tool's arguments. */
-const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask' };
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', opencode: '--ask' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
  */
-export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true };
+export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true, opencode: true };
 
 /** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
 export { QUESTION_LINE };
@@ -677,8 +677,9 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
  * built: the call `gate-brief --ask` prints for the host, under the `rich`
  * profile on Claude Code, where `answers` are the lines saying what each
  * answer means, since that tool's arguments carry no ids — and on Codex too,
- * whose tool returns the labels a person chose. On Copilot and Codex the
- * call's record is written beside the state, on Codex its label map first,
+ * whose tool returns the labels a person chose, and on opencode, whose tool
+ * does too. On Copilot, Codex and opencode the call's record is written beside
+ * the state, on Codex and opencode its label map first,
  * and the previous answer's note retired; Claude Code has no hook to hand a
  * record to, so none is kept. Either way the panel is published, as the
  * verb's own forms publish it. Nothing is written for a question that is not
@@ -687,8 +688,9 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
 function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const copilot = host === 'copilot';
   const codex = host === 'codex';
+  const opencode = host === 'opencode';
   // A refusal of the question is never the brief's: it becomes the warning below.
-  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex ? 'plain' : 'rich', doc });
+  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex || opencode ? 'plain' : 'rich', doc });
   if (!ok) {
     const code = errors?.[0]?.code ?? 'unknown';
     warnings.push(`node-brief-question-unbuilt: ${code}: the question could not be built; ask it with the ask it line`);
@@ -709,6 +711,13 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     if (picker.options.length === 0) return null;
     const target = gateTarget(state, node);
     const answers = codexAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.codex} --note=${id}`, details: `gate-brief ${target} --details` });
+    return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
+  }
+  if (opencode) {
+    // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    const target = gateTarget(state, node);
+    const answers = opencodeAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.opencode} --note=${id}`, details: `gate-brief ${target} --details` });
     return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
   }
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
@@ -1340,6 +1349,9 @@ function askWithLine(state, runDir, node, host) {
   const call = `node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch}`;
   if (host === 'codex') {
     return `ask with: write each question set to ${patch} as the in-node questions reference shapes it — at most three questions a page, a multi-select alone on its page with at most three of its options — then run ${call} once a page and pass the request_user_input call it prints whole, as printed — never compose the call yourself`;
+  }
+  if (host === 'opencode') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question tool call it prints whole, as printed — never compose the call yourself`;
   }
   return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }

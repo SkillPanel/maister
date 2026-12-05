@@ -45,7 +45,8 @@
  *   `questions.codex` the question call a Codex build prints — the tool, its
  *   limits, a question's keys, the label map's file, the `question:` line and
  *   the lines above a typed question (`lib/interface-shapes.mjs`, from
- *   `lib/ask-record.mjs`);
+ *   `lib/ask-record.mjs`), and under `questions.opencode` the same for an
+ *   opencode build, with the label map's shape, an array in call order;
  * - `mockup_studio`: the mockup studio's workflow, its layout, the shape of
  *   every file a turn writes, the capture constants with the reasons a screen
  *   is not pictured, and the script with the verbs a reader of a mockups
@@ -251,6 +252,14 @@ export async function describe(root) {
           keys: declared(shapes.CODEX_QUESTION),
           label_map: shapes.ASK_LABELS,
           line: shapes.QUESTION_LINE.codex,
+          typed: shapes.TYPED_LINE,
+        },
+        opencode: {
+          ...shapes.OPENCODE_ASK,
+          keys: declared(shapes.OPENCODE_QUESTION),
+          label_map: shapes.ASK_LABELS,
+          label_shape: declaration(shapes.OPENCODE_LABELS),
+          line: shapes.QUESTION_LINE.opencode,
           typed: shapes.TYPED_LINE,
         },
       },

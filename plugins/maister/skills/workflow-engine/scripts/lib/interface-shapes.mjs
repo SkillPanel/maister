@@ -431,6 +431,37 @@ export const CODEX_QUESTION = {
   options: { type: 'array', required: true, items: { type: 'object', keys: CODEX_OPTION } },
 };
 
+/**
+ * opencode's question tool as the engine prints its call on an opencode build:
+ * `{questions: [OPENCODE_QUESTION]}`, built from the plain profile's fields.
+ * The tool limits no count of questions or options, so every option is listed,
+ * More details among them, the recommended first; a multi-select is one
+ * question with `multiple` set; a header is held to `OPENCODE_ASK.header`
+ * characters. The tool offers a typed answer on every question itself, so no
+ * Other is added. The label map written beside the record is an array in call
+ * order (`OPENCODE_LABELS`), since the call carries no question id and the
+ * answer is one label list a question, read by position.
+ */
+export const OPENCODE_ASK = { tool: 'question', header: HEADER_MAX };
+
+/** One option of an opencode question: what a person reads, and the one sentence beside it. */
+export const OPENCODE_OPTION = { label: text, description: text };
+
+/** One question of an opencode call. */
+export const OPENCODE_QUESTION = {
+  header: text,
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: OPENCODE_OPTION } },
+  multiple: flag,
+};
+
+/** The opencode label map: one entry a question, in call order, each label without its mark mapped to the option id it stands for. */
+export const OPENCODE_LABELS = {
+  type: 'array',
+  required: true,
+  items: { type: 'object', keys: { id: text, labels: { type: 'object', required: true, value_type: 'string' } } },
+};
+
 /** The question record's label map, and the lines a Codex brief prints above a call and above a typed question. */
 export { ASK_LABELS, QUESTION_LINE, TYPED_LINE } from './ask-record.mjs';
 

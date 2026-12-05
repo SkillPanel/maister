@@ -18,7 +18,7 @@
  *                  --state instead, the definition, overlays and profile
  *                  that run recorded and the kind of each of its gates)
  *   write-state    --state, --patch-file (or the patch as JSON on stdin),
- *                  --host at the freeze (claude, copilot or codex), optional
+ *                  --host at the freeze (claude, copilot, codex or opencode), optional
  *                  --no-open (the freeze opens the run's dashboard otherwise),
  *                  optional --next
  *                                                             changed paths
@@ -1625,7 +1625,9 @@ async function runGateBrief(flags) {
       ? await printRichAsk(flags, result)
       : SHIPPED_HOST === 'codex'
         ? await printCodexAsk(flags, result)
-        : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
+        : SHIPPED_HOST === 'opencode'
+          ? await printOpencodeAsk(flags, result)
+          : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
     // The set has become the call: a file left behind would read as a patch
     // not yet applied. A refusal keeps it, for the caller to correct.
     if (code === EXIT.OK && questions !== undefined) consumeFile(patchFileOf(flags));
@@ -1758,6 +1760,44 @@ async function printCodexAsk(flags, result) {
   return EXIT.OK;
 }
 
+/**
+ * `gate-brief --ask` on an opencode build: the call of opencode's question
+ * tool below the `question:` line (`printCall`), its label map written beside
+ * the record, as on Codex. A gate's call has the lines that say what each
+ * answer means above it (`opencodeAnswerLines`), since the tool returns
+ * labels; a revise's note (`--note`) has its notes and the `send it:` line
+ * above it, or with fewer than two suggestions is the question as words to
+ * send, with no call and so no record. A question set's call has the line for
+ * a free-text question the node names beside it after the call. A gate with
+ * no option left prints its question as words.
+ */
+async function printOpencodeAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (result.ask) return printCall(flags, result.ask, { labels: result.labels, after: [TYPED_LINE.property] });
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = entryOf(shapes, 'opencodeAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, details: `gate-brief ${target} --details` });
+    return printCall(flags, result.picker.form, { labels: result.picker.labels, lines });
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'opencodeNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printCall(flags, note.call, { labels: note.labels, lines: note.lines });
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
 /** The lines, a blank line and the call, as a gate's brief prints them. */
 function printLined(lines, call) {
   process.stdout.write(`${lines.join('\n')}\n\n${askText(call)}`);
@@ -1784,7 +1824,7 @@ function refuseNote(flags, result) {
 function printCall(flags, call, { labels = null, lines = [], after = [] } = {}) {
   const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call, labels });
   process.stdout.write(printedAsk(text, SHIPPED_HOST, lines));
-  if (SHIPPED_HOST === 'codex' && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
+  if ((SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'opencode') && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
   return EXIT.OK;
 }
 
@@ -1859,6 +1899,10 @@ async function runAreaBrief(flags) {
     else if (SHIPPED_HOST === 'codex') {
       // Codex's tool takes no text: what to check is asked as words after the call.
       const { call, labels, check } = entryOf(module, 'codexAreaForm', VERBS['area-brief'].module)(result);
+      return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
+    } else if (SHIPPED_HOST === 'opencode') {
+      // opencode's tool takes what to check as words after the call, as Codex's does.
+      const { call, labels, check } = entryOf(module, 'opencodeAreaForm', VERBS['area-brief'].module)(result);
       return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
     } else return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result));
     return EXIT.OK;
