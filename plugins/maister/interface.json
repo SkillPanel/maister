@@ -1511,6 +1511,16 @@
           "state-unreadable"
         ]
       },
+      "gate-prepare": {
+        "flags": [
+          "check",
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "gate-prepare-unavailable"
+        ]
+      },
       "gate-request": {
         "flags": [
           "node",
@@ -2600,7 +2610,7 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.23",
+  "interface_version": "2.24",
   "mcp": {
     "servers": [],
     "tools": [

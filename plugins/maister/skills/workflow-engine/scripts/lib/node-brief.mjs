@@ -175,7 +175,7 @@ import { fileURLToPath } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
-import { titleOf } from './display.mjs';
+import { gateKindOf, titleOf } from './display.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
@@ -209,6 +209,15 @@ const CONVENTIONS = '# Node conventions';
  * variant names its own copy.
  */
 const ENGINE_SKILL = fileURLToPath(new URL('../../SKILL.md', import.meta.url));
+
+/**
+ * The gate kinds an edition prepares before a gate is asked or requested. Only
+ * an edition that prepares ships this file, beside the `gate-prepare` verb's
+ * module; read here, rather than asked of that module, because a brief is
+ * built synchronously (`references/gates.md` § *An edition's preparation
+ * before a gate*).
+ */
+const GATE_PREPARE_FILE = fileURLToPath(new URL('./gate-prepare.json', import.meta.url));
 
 /** The gates reference, which the `close-out:` line points into. */
 const GATES_FILE = fileURLToPath(new URL('../../references/gates.md', import.meta.url));
@@ -371,6 +380,9 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
         ? foldedQuestion({ state, node, doc, runDir, host, warnings })
         : null;
       const ask = foldedAsk({ host, state, node, askIt, question: question?.text ?? null, answers: question?.answers });
+      // An edition that prepares this kind of gate has its step run first, on every driver.
+      const prepare = prepareLine({ state, node, kind: gateKindOf(current.display, node), warnings });
+      if (prepare !== null) lines.push(prepare);
       // An exception still asks the gate: the call comes first, the exception after it.
       lines.push(...ask.lines);
       if (/^\*\*Exception\.\*\*/m.test(printed ?? '')) lines.push('', printed);
@@ -591,6 +603,32 @@ function askItLine(state, node, doc) {
   const target = gateTarget(state, node);
   if (!isTerminalDriver(doc)) return `ask it: gate-request ${target}`;
   return `ask it: gate-brief ${target} ${ASK_FORM[shippedHost()] ?? ASK_FORM.claude}`;
+}
+
+/**
+ * The `prepare it:` line of a gate whose declared kind the edition prepares,
+ * or null: with no `gate-prepare.json`, with no kind declared for the gate, or
+ * with a kind the file does not list. A file that cannot be read as a list of
+ * kinds is one warning and no line, so a broken edition file never stops a
+ * gate from being asked.
+ */
+function prepareLine({ state, node, kind, warnings }) {
+  if (kind === null || !fs.existsSync(GATE_PREPARE_FILE)) return null;
+  let kinds = null;
+  try {
+    const declared = JSON.parse(fs.readFileSync(GATE_PREPARE_FILE, 'utf8'));
+    if (isPlainObject(declared) && Array.isArray(declared.gate_kinds) && declared.gate_kinds.every(each => typeof each === 'string')) {
+      kinds = declared.gate_kinds;
+    }
+  } catch {
+    // Reported below, with the shape refusal.
+  }
+  if (kinds === null) {
+    warnings.push(`node-brief-gate-prepare-unreadable: ${GATE_PREPARE_FILE} is not a JSON object whose gate_kinds is a list of kinds; no preparation is run before this gate`);
+    return null;
+  }
+  if (!kinds.includes(kind)) return null;
+  return `prepare it: gate-prepare ${gateTarget(state, node)}, before the call below: do what it prints, then ask or request the gate`;
 }
 
 /** The flags that print each host's question as its tool's arguments. */

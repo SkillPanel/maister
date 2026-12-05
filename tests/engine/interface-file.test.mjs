@@ -559,8 +559,8 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.23, one minor step over the published 2.22, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
-  assert.equal(INTERFACE.interface_version, '2.23');
+test('the file is at interface version 2.24, one minor step over the published 2.23, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases, a screen\'s phone version and the gate-prepare verb', () => {
+  assert.equal(INTERFACE.interface_version, '2.24');
   const check = INTERFACE.mockup_studio.verbs.capture.check;
   assert.deepEqual(check.removed, check.not_pictured, 'the pictures check lists each file it removed, in the shape of a screen not pictured');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
@@ -578,6 +578,8 @@ test('the file is at interface version 2.23, one minor step over the published 2
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
   assert.ok(verbs.resolve.flags.includes('short'), 'resolve takes --short');
   assert.ok(verbs.validate.flags.includes('short'), 'validate takes --short');
+  assert.deepEqual(verbs['gate-prepare'].flags, ['check', 'node', 'state'], 'an edition\'s preparation before a gate takes the run, the gate and --check');
+  assert.ok(verbs['gate-prepare'].refusals.includes('gate-prepare-unavailable'), 'an edition that prepares no gate refuses it by name');
 });
 
 test('the file declares the manifest keys a viewer reads first, the pictures\' path and the capture constants, all as additions', async () => {

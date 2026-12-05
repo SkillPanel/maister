@@ -1,0 +1,136 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ENGINE, freeze, freezePatch, run, scratch, scratchPlugin, snapshot, verb, write } from '../helpers.mjs';
+
+// An edition's preparation before a gate (references/gates.md § An edition's
+// preparation before a gate): the brief of an asked gate whose declared kind
+// the edition lists in lib/gate-prepare.json prints a `prepare it:` line before
+// its call, on every driver; the `gate-prepare` verb runs the edition's module,
+// and is refused by name in an edition that ships none.
+
+const DEFINITION = [
+  'name: notes', 'version: 1', 'description: "Drafts release notes and has them approved."',
+  'nodes:',
+  '  draft: {uses: "direct:draft", needs: []}',
+  '  approve:', '    type: gate', '    needs: [draft]', '    ask: "Notes ready. Continue?"',
+  '    options: {continue: continue, stop-here: stop}',
+  '  publish: {uses: "direct:publish", needs: [approve]}',
+  '  release:', '    type: gate', '    needs: [publish]', '    ask: "Published. Continue?"',
+  '    options: {continue: continue, stop-here: stop}',
+  'display:',
+  '  gate_kinds:',
+  '    approve: code-approval',
+  '    release: documentation-approval',
+];
+
+/** A stand-in preparer: it prints what it was handed, and refuses on `--check`. */
+const STAND_IN_PREPARER = `export function gatePrepare({ state, node, check }) {
+  if (check) return { ok: false, lines: [], warnings: [], errors: [{ message: 'stand-in-check-failed: nothing was prepared for ' + node }] };
+  return { ok: true, lines: ['prepared: ' + node, 'state: ' + state], warnings: ['stand-in warning'], errors: [] };
+}
+`;
+
+/** A scratch plugin carrying an edition that prepares `kinds`; `list` overrides the JSON file's text. */
+function preparingEngine(t, { kinds = ['code-approval'], list = null, module = true } = {}) {
+  const engine = scratchPlugin(t);
+  const lib = path.join(path.dirname(engine), 'lib');
+  fs.writeFileSync(path.join(lib, 'gate-prepare.json'), list ?? `${JSON.stringify({ gate_kinds: kinds })}\n`);
+  if (module) fs.writeFileSync(path.join(lib, 'gate-prepare.mjs'), STAND_IN_PREPARER);
+  return engine;
+}
+
+/** A frozen run of the `notes` workflow, its draft closed so `approve` is due; `config` is the project's config.yml. */
+function atApprove(t, { orchestrator = {}, config = null } = {}) {
+  const sample = scratch(t, { type: 'notes', name: '2026-12-05-notes' });
+  const home = path.join(sample.root, '.maister/workflows');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, 'notes.yml'), `${DEFINITION.join('\n')}\n`);
+  fs.writeFileSync(path.join(home, 'notes.md'), '# Notes\n\nDrafts release notes and has them approved.\n');
+  if (config === null) {
+    freeze(sample, { definition: path.join(home, 'notes.yml'), orchestrator });
+  } else {
+    fs.writeFileSync(path.join(sample.root, '.maister/config.yml'), config);
+    const { patch } = freezePatch({ definition: path.join(home, 'notes.yml'), orchestrator });
+    const frozen = verb(['write-state', `--state=${sample.state}`], patch, { CLAUDE_PROJECT_DIR: sample.root });
+    assert.equal(frozen.code, 0, frozen.stderr);
+  }
+  write(sample, { nodes: { draft: { status: 'completed' } }, node_summaries: { draft: { summary: 'Drafted the notes.' } } });
+  return sample;
+}
+
+/** The module an edition that prepares ships; the open tree's tests of its absence skip where it is present. */
+const PREPARE_MODULE = path.join(path.dirname(ENGINE), 'lib/gate-prepare.mjs');
+
+const brief = (engine, state, node) => run(engine, ['node-brief', `--state=${state}`, `--node=${node}`]);
+const prepareLine = (state, node) => `prepare it: gate-prepare --state=${state} --node=${node}, before the call below: do what it prints, then ask or request the gate`;
+const linesOf = text => text.split('\n');
+
+test('gate-prepare: the open edition prints no prepare line and refuses the verb by name, writing nothing', { skip: fs.existsSync(PREPARE_MODULE) && 'this edition carries the module' }, t => {
+  const sample = atApprove(t);
+  const briefed = brief(ENGINE, sample.state, 'approve');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+
+  const before = snapshot(sample.dir);
+  const refused = verb(['gate-prepare', `--state=${sample.state}`, '--node=approve']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^gate-prepare-unavailable: /m);
+  assert.deepEqual(snapshot(sample.dir), before, 'nothing written');
+});
+
+test('gate-prepare: a listed kind prints the line before the call, asked in session and under a driver that suspends', t => {
+  const engine = preparingEngine(t);
+  for (const driver of [null, { kind: 'cockpit', features: ['question-sets'] }, { kind: 'dispatch' }]) {
+    const sample = atApprove(t, { orchestrator: driver === null ? {} : { driver } });
+    const briefed = brief(engine, sample.state, 'approve');
+    assert.equal(briefed.code, 0, briefed.stderr);
+    const lines = linesOf(briefed.stdout);
+    const at = lines.indexOf(prepareLine(sample.state, 'approve'));
+    assert.ok(at >= 0, `${driver?.kind ?? 'terminal'}: ${briefed.stdout}`);
+    const call = lines.findIndex(line => line.startsWith('ask it: ') || line.startsWith('question: '));
+    assert.ok(call > at, `${driver?.kind ?? 'terminal'}: the call comes after the prepare line`);
+  }
+});
+
+test('gate-prepare: a kind the edition does not list, and a gate the config continues, print no line', t => {
+  const engine = preparingEngine(t, { kinds: ['documentation-approval'] });
+  const sample = atApprove(t);
+  const other = brief(engine, sample.state, 'approve');
+  assert.equal(other.code, 0, other.stderr);
+  assert.ok(!other.stdout.includes('prepare it:'), other.stdout);
+
+  const listed = preparingEngine(t);
+  const continued = atApprove(t, { config: 'workflows:\n  notes:\n    auto_continue: [approve]\n' });
+  const briefed = brief(listed, continued.state, 'approve');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+  assert.match(briefed.stdout, /^decided: /m, 'the config answered the gate');
+});
+
+test('gate-prepare: an unreadable list is one warning, and the gate is briefed as with no edition', t => {
+  for (const list of ['{not json', '{"gate_kinds": "code-approval"}', '[]']) {
+    const engine = preparingEngine(t, { list });
+    const sample = atApprove(t);
+    const briefed = brief(engine, sample.state, 'approve');
+    assert.equal(briefed.code, 0, briefed.stderr);
+    assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+    assert.match(`${briefed.stdout}${briefed.stderr}`, /node-brief-gate-prepare-unreadable: /, list);
+    assert.ok(linesOf(briefed.stdout).some(line => line.startsWith('ask it: ') || line.startsWith('question: ')), `${list}: the gate is still asked`);
+  }
+});
+
+test('gate-prepare: the verb runs the edition module with the run, the gate and --check', t => {
+  const engine = preparingEngine(t);
+  const sample = atApprove(t);
+  const prepared = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve']);
+  assert.equal(prepared.code, 0, prepared.stderr);
+  assert.deepEqual(linesOf(prepared.stdout.trimEnd()), ['prepared: approve', `state: ${sample.state}`]);
+  assert.match(prepared.stderr, /^warning: stand-in warning$/m);
+
+  const checked = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve', '--check']);
+  assert.equal(checked.code, 1);
+  assert.match(checked.stderr, /^stand-in-check-failed: nothing was prepared for approve$/m);
+});
