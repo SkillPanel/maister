@@ -267,3 +267,18 @@ test('the refusal of a missing delegate names the subagent tool on the opencode 
   assert.doesNotMatch(refused.stderr, /Task tool|spawn_agent/);
   assert.equal(fs.readFileSync(target.state, 'utf8'), before, 'nothing written');
 });
+
+test('a run frozen on opencode resumes on opencode: resume-check accepts it, the host reads back and the runners stay in the main session', async t => {
+  const target = scratch(t, { name: '2026-01-05-resumed' });
+  write(target, freezePatch().patch);
+  write(target, { nodes: { analysis: { status: 'completed' }, approval: { status: 'completed' }, implementation: { status: 'running' } } });
+
+  const checked = run(opencodeEngine(), ['resume-check', `--state=${target.state}`], undefined, OPENCODE_SHELL);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.equal(JSON.parse(checked.stdout).ok, true, checked.stdout);
+
+  const { runHost } = await fromBuild('skills/workflow-engine/scripts/lib/brief.mjs');
+  assert.equal(runHost(readState(target)), 'opencode');
+  const step = run(opencodeEngine(), ['runner-step', `--state=${target.state}`, '--node=implementation', '--runner=implementation'], undefined, OPENCODE_SHELL);
+  assert.deepEqual(JSON.parse(step.stdout), { next: 'inline', reason: OPENCODE_REASON });
+});

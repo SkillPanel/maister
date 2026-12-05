@@ -366,3 +366,38 @@ test('the host lists in README.md and CLAUDE.md name opencode', () => {
   assert.match(claude, /`make clean` \| Delete all three builds/);
   assert.match(claude, /The opencode build rewrites source too/);
 });
+
+test('make builds, validates, tests and cleans the opencode variant beside the other two', () => {
+  const makefile = read(ROOT, 'Makefile');
+  assert.match(makefile, /^OPENCODE_VARIANT \?= dist\/opencode$/m);
+  assert.ok(makefile.includes('bash platforms/opencode/build.sh --out "$(OPENCODE_VARIANT)"'), 'build and validate build it');
+  assert.ok(makefile.includes('node tests/opencode-variant-lint.mjs --variant="$(OPENCODE_VARIANT)"'), 'validate lints it');
+  assert.ok(makefile.includes('MAISTER_TEST_OPENCODE_VARIANT="$$dir/opencode"'), 'test hands the suites one build');
+  assert.match(makefile, /^clean:\n\t[^\n]*"\$\(OPENCODE_VARIANT\)"/m, 'clean removes it');
+});
+
+test('CI builds the opencode variant for the tests on Linux and Windows, publishes it and installs it with opencode 2.4.4; the release checks both of its version files', () => {
+  const ci = read(ROOT, '.github/workflows/test.yml');
+  const release = read(ROOT, '.github/workflows/release.yml');
+  assert.ok(ci.includes('bash platforms/opencode/build.sh --out'), 'a job builds it');
+  assert.ok(ci.includes('MAISTER_TEST_OPENCODE_VARIANT='), 'the suites are told where it is');
+  assert.match(ci, /^  windows:\n    runs-on: windows-latest/m);
+  const windows = ci.slice(ci.indexOf('\n  windows:'));
+  assert.ok(/windows:[\s\S]*MAISTER_TEST_OPENCODE_VARIANT=/.test(windows), 'the Windows job gets it too');
+  assert.match(ci, /OPENCODE_VERSION: 2\.4\.4/);
+  assert.ok(release.includes('opencode/.claude-plugin/plugin.json opencode/package.json'));
+});
+
+test('what the opencode build adds ships no attribution, no issue number and no script path as a user instruction', () => {
+  const texts = {
+    'docs/opencode.md': read(ROOT, 'docs/opencode.md'),
+    'platforms/opencode/build.sh': read(ROOT, 'platforms/opencode/build.sh'),
+    'platforms/opencode/plugin.mjs': read(ROOT, 'platforms/opencode/plugin.mjs'),
+    'the built plugin.mjs': read(opencodeRoot(), 'plugin.mjs'),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    assert.doesNotMatch(text, /Co-Authored-By|Claude-Session|Generated with/i, name);
+    assert.doesNotMatch(text, /(?:^|[\s(])#\d{2,}\b|issues\/\d+/, `${name} names an issue number`);
+  }
+  assert.doesNotMatch(texts['docs/opencode.md'], /node [^\n]*workflow\.mjs/, 'the doc never tells a person to run the engine script');
+});

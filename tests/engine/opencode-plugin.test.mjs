@@ -282,3 +282,15 @@ test('with Node missing from PATH the guard blocks naming Node, the hand-over le
   assert.deepEqual(listing(), before, 'something was written in the project');
   assert.equal(logged.mock.callCount(), 1, 'the reminder failure is logged once');
 });
+
+test("a tool other than shell and question starts no hook script, for a main session or a subagent, before or after", async t => {
+  const directory = tempDir(t, 'maister-opencode-project-');
+  const stub = stubTree(t);
+  const { ctx, rec } = fakeCtx({ directory });
+  await (await loadPlugin(stub.root)).setup(ctx);
+  for (const session of [MAIN, SUB]) {
+    await rec.tool['execute.before'](toolEvent('read', session, { filePath: '/tmp/a' }));
+    await rec.tool['execute.after']({ ...toolEvent('edit', session, { filePath: '/tmp/a' }), status: 'completed', result: { output: {} } });
+  }
+  assert.deepEqual(stub.calls(), []);
+});

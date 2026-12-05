@@ -222,3 +222,15 @@ test('outcome: a dismissed form (error) and an answer with every list empty or U
   outcome(root, PRINTED, { agent_id: 'ses_child_9z8y7x', tool_response: { answers: [['Stop here'], []] } });
   assert.equal(readIn(dir, NOTE).at, 'earlier', 'a subagent never answers for the person');
 });
+
+test('the built reminder script prints Claude Code\'s SessionStart shape worded for opencode and names its own tree as the plugin root', () => {
+  const tree = opencodeRoot();
+  const result = spawnSync(process.execPath, [path.join(tree, 'hooks', 'skill-invocation-reminder.mjs')], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const { hookSpecificOutput } = JSON.parse(result.stdout);
+  assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
+  const text = hookSpecificOutput.additionalContext;
+  assert.ok(text.includes(`installed at ${/\s/.test(tree) ? `'${tree}'` : tree}`), 'the plugin root is the tree the script sits in');
+  assert.match(text, /`question` tool/);
+  assert.doesNotMatch(text, /AskUserQuestion|Skill tool|Task tool/);
+});
