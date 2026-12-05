@@ -30,6 +30,14 @@
  * main session's carries none. Codex names no agent — its `agent_type` is
  * always "default" — so no name is mapped to the whitelist there, and
  * test-suite-runner is guarded like any other subagent.
+ *
+ * On opencode (HOOK_SHAPE opencode) the guard is treated as on Codex: the
+ * plugin module starts it for a subagent's shell call with the payload the
+ * Codex branch reads — `session_id`, `cwd`, `tool_name` (`shell`),
+ * `tool_input.command`, and `agent_id` for a subagent only — so a subagent is
+ * a payload carrying `agent_id`, no name is mapped to the whitelist, and
+ * test-suite-runner is guarded too. The deny goes out in Claude Code's output
+ * shape, which the module reads.
  */
 
 import fs from 'node:fs';
@@ -71,7 +79,7 @@ const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
 const command = typeof input?.tool_input?.command === 'string' ? input.tool_input.command : '';
 const agentName = agentType.startsWith(OWN_PREFIX) ? agentType.slice(OWN_PREFIX.length) : agentType;
 const agentId = typeof input?.agent_id === 'string' ? input.agent_id : '';
-const codex = HOOK_SHAPE === 'codex';
+const codex = HOOK_SHAPE === 'codex' || HOOK_SHAPE === 'opencode';
 const subagent = codex ? agentId !== '' : agentType !== '';
 const exempt = !codex && WHITELIST.includes(agentName);
 
