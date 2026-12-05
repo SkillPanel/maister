@@ -93,6 +93,20 @@ test('the "Running" band: the count, the phase and its elapsed time, the group s
   assert.ok(text(band(page(), fresh)).startsWith('StartingdevelopmentFirst phase: Explore and propose the scope'));
 });
 
+test('the Implementation row\'s chip names the wave the band names: the running wave while one runs, else the last finished one', () => {
+  const context = page();
+  const data = going();
+  const impl = data.phases[3];
+  Object.assign(impl.progress, { current_wave: 2, running_wave: 3 });
+  assert.ok(text(band(context, data)).includes('Wave 3 of 7.'), text(band(context, data)));
+  assert.ok(text(context.phaseRow(data, impl, NOW)).includes('5/12 groups · wave 3'), text(context.phaseRow(data, impl, NOW)));
+  impl.progress.running_wave = null;
+  assert.ok(text(band(context, data)).includes('Wave 2 of 7.'), text(band(context, data)));
+  assert.ok(text(context.phaseRow(data, impl, NOW)).includes('5/12 groups · wave 2'), text(context.phaseRow(data, impl, NOW)));
+  Object.assign(impl.progress, { current_wave: null, running_wave: null });
+  assert.ok(!text(context.phaseRow(data, impl, NOW)).includes('· wave'), 'no wave known, none named');
+});
+
 test('the "Needs you" band, and the checkpoint\'s own row; with no waiting key the band is "Running"', () => {
   const context = page();
   const data = going();
