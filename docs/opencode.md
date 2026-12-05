@@ -175,8 +175,8 @@ for each host, as [Configuration](configuration.md#subagent-models) describes. A
 is one of:
 
 - `inherit`, the default: the agent runs on the session's model;
-- `provider/model`, as opencode names a model, such as `anthropic/claude-sonnet-5.5`;
-- `provider/model#variant`, with a variant of that model, such as `anthropic/claude-sonnet-5.5#high`.
+- `provider/model`, as opencode names a model, such as `openrouter/qwen3-coder`;
+- `provider/model#variant`, with a variant of that model, such as `openrouter/qwen3-coder#high`.
 
 The variant is the only effort opencode takes: there is no effort field on a call. A Claude Code
 alias such as `sonnet` and a bare model id are refused.

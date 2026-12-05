@@ -243,7 +243,7 @@ This is a shortened copy of what init writes; init's file lists every agent it a
   `/model` lists it; mark one billed above one request with `premium: true`. A `codex` cell is a
   model id as Codex's `/model` lists it, such as `gpt-6.2-sol`; a Claude Code alias there is
   refused. A rung the block gives no `codex` cell keeps Maister's own Codex model, and on Codex
-  the effort travels on each agent call as `reasoning_effort`. An `opencode` cell is `inherit` (the default) or `provider/model` with an optional `#variant`, such as `anthropic/claude-sonnet-5.5#high`; the variant is the only effort opencode takes, and a Claude Code alias or a bare model id there is refused. `inherit`, in a cell
+  the effort travels on each agent call as `reasoning_effort`. An `opencode` cell is `inherit` (the default) or `provider/model` with an optional `#variant`, such as `openrouter/qwen3-coder#high`; the variant is the only effort opencode takes, and a Claude Code alias or a bare model id there is refused. `inherit`, in a cell
   or as an entry's `model`, means your session's model: the agent call carries no model, and the
   agent runs on the session's. On Copilot, a call to one of Copilot's built-in agents, such as
   `explore`, carries the session's own model id instead, because a built-in agent called without
