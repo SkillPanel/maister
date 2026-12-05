@@ -281,6 +281,31 @@ the revise and stop previews, More details, and the held choices, which lead eve
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
 stand; never re-select, re-order or re-word them.
 
+## An edition's preparation before a gate
+
+An edition may prepare some kinds of gate before they are asked, for example by having the
+session write material the person reads beside the question. It ships two files beside the
+engine's modules in `scripts/lib/`: `gate-prepare.json`, an object whose `gate_kinds` lists the
+kinds it prepares (`references/grammar.md` § 3.1), and `gate-prepare.mjs`, whose
+`gatePrepare({state, node, check})` returns `{ok, lines, warnings, errors}`. An edition without
+them prepares no gate, and nothing below happens.
+
+- **A brief that prints `prepare it: gate-prepare --state=<state> --node=<gate>` is run in that
+  order**: run the call, do what it prints, then ask or request the gate as the same brief says
+  (its question, its `ask it:` line, or `gate-request`). The line is printed on every driver, and
+  only for a gate that is asked and whose declared kind the file lists: never for a gate the
+  configuration continues or its guard skips, and never for `held-approval`.
+- **Preparation decides nothing.** It never changes how a gate is classed, who may answer it or
+  what an option grants, and the engine records nothing about it: what it writes stays in the
+  run folder, the edition's to keep, and running it again is safe. A revise gives the gate a new
+  attempt, and that attempt's brief prints the line again.
+- **`--check`** asks the edition to check what the preparation left; a refusal names what to fix
+  before the gate is asked.
+- **`gate-prepare-unavailable`** means this edition prepares no gate: ask or request the gate as
+  its brief says.
+- **`node-brief-gate-prepare-unreadable`** is a warning: the edition's list could not be read, and
+  the gate is asked with no preparation.
+
 ## The `gate-brief` forms
 
 `gate-brief --state=<state> --node=<gate>` takes at most one form flag; with `--node` naming a
