@@ -145,6 +145,15 @@ find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
   render_host_passages opencode "$f"
 done
 
+# 6. The plugin module package.json names: opencode loads it to register the
+#    skills, the commands and the hooks. A build without it would install a
+#    plugin that loads nothing, so a missing module stops the build.
+if [ ! -f "$ROOT/platforms/opencode/plugin.mjs" ]; then
+  echo "build: platforms/opencode/plugin.mjs is missing; the tree would hold no module for opencode to load" >&2
+  exit 1
+fi
+cp "$ROOT/platforms/opencode/plugin.mjs" "$OUT/plugin.mjs"
+
 # The variant's own install surface, copied last: it is written for opencode
 # already, and no substitution applies to it.
 cp "$ROOT/platforms/opencode/README.md" "$OUT/README.md"
