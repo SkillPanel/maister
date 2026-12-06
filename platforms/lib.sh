@@ -97,13 +97,24 @@ refuse_placeholder() {
 
 # A Windows checkout hands the markdown over with CRLF line ends: .gitattributes
 # forces LF only on the scripts and data files. Several rewrites are anchored
-# at a line's end, and the plan-mode guard would then stop the build, so every
-# copied *.md under $1 holding a carriage return is rewritten without them. tr,
-# not sed: GNU and BSD sed differ on \r.
+# at a line's end and one spans a line break, so every copied *.md under $1
+# holding a carriage return is rewritten without them. Node reads the bytes,
+# not grep, sed or tr: Git for Windows' grep, sed and awk read in text mode,
+# where a carriage return never reaches the pattern, so a search for one finds
+# nothing there. A file holding none is not written.
 strip_crlf() {
-  grep -rl --include='*.md' "$(printf '\r')" "$1" | while IFS= read -r f; do
-    tr -d '\r' < "$f" > "$f.tmp" && mv "$f.tmp" "$f"
-  done
+  node - "$1" <<'JS'
+const fs = require('fs');
+const path = require('path');
+const markdown = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+  const full = path.join(dir, entry.name);
+  return entry.isDirectory() ? markdown(full) : entry.isFile() && entry.name.endsWith('.md') ? [full] : [];
+});
+for (const file of markdown(process.argv[2])) {
+  const bytes = fs.readFileSync(file);
+  if (bytes.includes(13)) fs.writeFileSync(file, bytes.filter(byte => byte !== 13));
+}
+JS
 }
 
 # Plan without a plan-mode tool. quick-plan and quick-bugfix enter Claude Code's
