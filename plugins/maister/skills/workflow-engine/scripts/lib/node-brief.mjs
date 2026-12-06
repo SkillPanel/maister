@@ -174,7 +174,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
@@ -759,11 +759,15 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
   const codex = onCodex();
+  const agy = onAgy();
   const model = agent ? ` as ${dispatchName(agent)}, ${modelText(agent, node, context.doc)}` : '';
   const lines = [`## Node: ${node} — ${title}`, `runs: ${uses ?? scheme} — ${how}${model}`];
   if (agent && codex) {
     const call = codexCall(agent, node, context);
     lines.splice(1, 1, `runs: ${uses} — ${call.runs}`, ...call.stop);
+  }
+  if (agent && agy) {
+    lines.splice(1, 1, `runs: ${uses} — invoke_subagent with TypeName ${agyType(agent)}, ${modelText(agent, node, context.doc)}, its Prompt opening ${agyRootLine()}`, AGY_WAIT);
   }
   if (resolved && typeof resolved.when === 'string') lines.push(whenLine(resolved.when, context));
   const attempt = attemptOf(entry);
@@ -782,6 +786,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
       const call = codexCall(each, node, context, each.slice(each.indexOf(':') + 1));
       return [`- ${call.name}: ${call.delegate}`, ...call.stop];
     }));
+  } else if (delegates.length && agy) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through invoke_subagent`;
+    lines.push(AGY_DELEGATES(node), ...delegates.map(each => `- ${each} (TypeName ${agyType(each)}): ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
   } else if (delegates.length) {
     lines[1] = `runs: ${uses} — inline, its delegates dispatched through the Task tool`;
     lines.push(delegatesLine(node), ...delegates.map(each => `- ${dispatchName(each)}: ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
@@ -963,9 +970,11 @@ function closesRun(node, doc) {
 function explainerLines(node, context, explainer) {
   if (explainer.off) return [explainerLine(explainer)];
   const writer = agentCall(EXPLAINER_WRITER, node, context);
+  // On the Antigravity CLI a direct step prints no wait line of its own, so the writer's line carries it.
+  const wait = onAgy() ? `. ${AGY_WAIT_FIRST}` : '';
   return [
     explainerLine(explainer),
-    `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script`,
+    `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script${wait}`,
     ...writer.stop,
     `- check_script: ${CHECK_EXPLAINER}`,
   ];
@@ -1015,12 +1024,53 @@ function onCodex() {
 }
 
 /**
+ * Whether this copy of the plugin is the Antigravity CLI's build, whose lines
+ * dispatch an agent through invoke_subagent by its bare name, as onCodex
+ * decides Codex's.
+ */
+function onAgy() {
+  return shippedHost() === 'agy';
+}
+
+/**
+ * An agent as the Antigravity CLI's invoke_subagent takes it in `TypeName`:
+ * its name without this plugin's prefix (another plugin's kept as written),
+ * and `Explore` as the CLI's built-in `research`, its read-and-search type.
+ */
+function agyType(agent) {
+  const at = agent.indexOf(':');
+  const name = at >= 0 && agent.slice(0, at) === OWN_PLUGIN ? agent.slice(at + 1) : agent;
+  return name === 'Explore' ? 'research' : name;
+}
+
+/** The first line of every agent prompt on the Antigravity CLI, quoted: this tree's plugin root. */
+function agyRootLine() {
+  return `"Maister plugin root: ${pluginRoot()}"`;
+}
+
+/**
+ * The wait line on the Antigravity CLI, under the `runs:` line of an `agent:`
+ * step and in the `delegates:` line; the explainer writer's line carries its
+ * first sentence.
+ */
+const AGY_WAIT_FIRST = 'invoke_subagent returns at once: end your turn and wait for each agent\'s message before you read what it writes or send the step\'s closing write.';
+const AGY_WAIT = `${AGY_WAIT_FIRST} A notice that an agent went idle is not its result: ask it for its result with send_message and wait again.`;
+
+/** A `direct:` step's `delegates:` line on the Antigravity CLI's build. */
+const AGY_DELEGATES = node => 'delegates: dispatch each agent below through invoke_subagent with the TypeName beside it, on the model beside it, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + 'The closing write lists each in "delegated" and is refused without it — "delegated" lists each by the name before the parenthesis; '
+  + `each prompt opens ${agyRootLine()}, then carries run-context --node=${node} pasted unedited. ${AGY_WAIT}`;
+
+/**
  * An agent as a line that dispatches it prints it, with its model and effort:
  * on the Codex build the agent through spawn_agent, pointed at its
- * definition (`codexCall`), on any other build its dispatch name. `stop` holds
+ * definition (`codexCall`), on the Antigravity CLI's through invoke_subagent
+ * by its bare name, on any other build its dispatch name. `stop` holds
  * the lines that go directly under the line.
  */
 function agentCall(agent, node, context) {
+  if (onAgy()) return { text: `${agyType(agent)} through invoke_subagent, ${modelText(agent, node, context.doc)}`, stop: [] };
   if (!onCodex()) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
   const call = codexCall(agent, node, context);
   return { text: `${call.name} through spawn_agent, ${call.delegate}`, stop: call.stop };

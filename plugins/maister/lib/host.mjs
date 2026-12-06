@@ -7,7 +7,7 @@
 export const SHIPPED_HOST = 'claude';
 
 /** The hosts a definition, a flag or a tier may name, in order. */
-export const HOSTS = ['claude', 'copilot', 'codex'];
+export const HOSTS = ['claude', 'copilot', 'codex', 'agy'];
 
 /** The variable a session's starter hands the asking session's id in, ahead of the host's own. */
 export const MAISTER_SESSION_ID = 'MAISTER_SESSION_ID';
@@ -17,6 +17,7 @@ export const OWN_SESSION_VARIABLES = {
   claude: 'CLAUDE_CODE_SESSION_ID',
   copilot: 'COPILOT_AGENT_SESSION_ID',
   codex: 'CODEX_SESSION_ID',
+  agy: 'ANTIGRAVITY_CONVERSATION_ID',
 };
 
 /**
@@ -28,7 +29,7 @@ export function sessionHost() {
   return SHIPPED_HOST;
 }
 
-/** The hosts as a text names them, `claude, copilot or codex`, each written by `spell`. */
+/** The hosts as a text names them, `claude, copilot, codex or agy`, each written by `spell`. */
 export function hostsText(spell = host => host) {
   const names = HOSTS.map(spell);
   return `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;

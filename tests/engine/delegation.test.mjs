@@ -99,11 +99,11 @@ function withoutDelegation(run) {
   assert.equal(delegationOf(run), undefined);
 }
 
-test('--host names claude, copilot or codex, or the write is refused before anything is read', t => {
+test('--host names claude, copilot, codex or agy, or the write is refused before anything is read', t => {
   const run = scratch(t);
   const result = freezeWith(run, { host: 'otherhost' });
   assert.equal(result.code, 2);
-  assert.match(result.stderr, /--host is claude, copilot or codex, not "otherhost"/);
+  assert.match(result.stderr, /--host is claude, copilot, codex or agy, not "otherhost"/);
   assert.equal(fs.existsSync(run.state), false);
 });
 

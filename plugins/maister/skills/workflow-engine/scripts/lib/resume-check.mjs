@@ -21,7 +21,8 @@
  * carries the same name on every host, and the Copilot CLI copy installs from
  * Copilot's shell commands rather than Claude Code's slash commands. No 2.x
  * build exists for Codex, so a Codex copy gives no install line: it names the
- * two hosts a 2.x task can still be resumed under.
+ * two hosts a 2.x task can still be resumed under. Nor does one exist for the
+ * Antigravity CLI, whose copy says the same with that host's name.
  *
  * A run waiting on a gate is also told what is on disk for that gate, because a
  * session given no stamped line reports where the run stands and may have nothing
@@ -108,7 +109,10 @@ function stepOf({ doc, dir, state, gate, revision }) {
   };
 }
 
-/** The 2.x line's install commands, per host; Codex has none, since no 2.x build exists for it. */
+/** The 2.x line's install commands, per host; Codex and the Antigravity CLI have none, since no 2.x build exists for them. */
+/** The hosts with no 2.x build, each by the name a message gives it. */
+const NO_2X = { codex: 'Codex', agy: 'the Antigravity CLI' };
+
 const INSTALL_2X = {
   claude: '`/plugin marketplace add SkillPanel/maister#release/2.x`, then `/plugin install maister@maister-plugins-2x` '
     + '(uninstall any other maister channel first, for example `/plugin uninstall maister@maister-plugins`). ',
@@ -135,17 +139,18 @@ export const NODE_UNAVAILABLE = 'RUN-FAILED: node-unavailable';
  * `version` is `process.versions.node` unless given, which is how a test fakes
  * an older one; no flag takes it. A version that cannot be read is let through:
  * the check only refuses a release it knows is too old. `host` is the host
- * this copy ships for unless a caller names another; on Codex, which has no
- * 2.x line to stay on, the message names no install line.
+ * this copy ships for unless a caller names another; on Codex and the
+ * Antigravity CLI, which have no 2.x line to stay on, the message names no
+ * install line.
  */
 export function nodeUnavailable(version = process.versions.node, host = SHIPPED_HOST) {
   const major = Number.parseInt(String(version).replace(/^v/, ''), 10);
   if (!Number.isFinite(major) || major >= NODE_MAJOR) return null;
   const opening = `This workflow needs Node.js ${NODE_MAJOR} or newer, and this is Node.js ${String(version).replace(/^v/, '')}. `;
-  if (host === 'codex') {
+  if (Object.hasOwn(NO_2X, host)) {
     return {
       marker: NODE_UNAVAILABLE,
-      message: `${opening}Nothing was written. There is no 2.x build of maister for Codex to stay on, so the fix is to `
+      message: `${opening}Nothing was written. There is no 2.x build of maister for ${NO_2X[host]} to stay on, so the fix is to `
         + `install Node.js ${NODE_MAJOR} or newer and run the command again.`,
     };
   }
@@ -163,12 +168,13 @@ export function nodeUnavailable(version = process.versions.node, host = SHIPPED_
 /**
  * What an operator reads when a 2.x directory is offered for resume, with the
  * install line for `host`, the host this copy ships for unless a caller names
- * another. On Codex, which has no 2.x build, it names the two hosts the task
- * can still be resumed under, each with its own 2.x line.
+ * another. On Codex and the Antigravity CLI, which have no 2.x build, it
+ * names the two hosts the task can still be resumed under, each with its own
+ * 2.x line.
  */
 export function writtenBy2x(host = SHIPPED_HOST) {
-  const resume = host === 'codex'
-    ? 'There is no 2.x build of maister for Codex, so it cannot be finished here. To finish it, resume it on the 2.x line '
+  const resume = Object.hasOwn(NO_2X, host)
+    ? `There is no 2.x build of maister for ${NO_2X[host]}, so it cannot be finished here. To finish it, resume it on the 2.x line `
       + `under Claude Code or under Copilot CLI. Under Claude Code: ${INSTALL_2X.claude}Under Copilot CLI: ${INSTALL_2X.copilot}`
     : `To finish it, install the 2.x line and resume it there: ${INSTALL_2X[host] ?? INSTALL_2X.claude}`;
   return [
