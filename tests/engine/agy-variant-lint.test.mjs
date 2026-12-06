@@ -49,6 +49,11 @@ test('on the built tree with the repository source, the lint reports only source
   for (const line of found.lines) assert.match(line, /^FAIL: plugins\/maister\/(?:skills|agents)\/[^:]+\.md:\d+: /, line);
 });
 
+test('the repository source has an agy passage beside every Claude Code or Copilot passage', () => {
+  const twins = lint([`--variant=${agyRoot()}`]).lines.filter(line => TWIN.test(line));
+  assert.deepEqual(twins, []);
+});
+
 test('each of five mistakes in a copy of the built tree gives one FAIL line with a slash path and exit 1', t => {
   const root = scratch(t);
   const clean = lint([`--root=${root}`]);

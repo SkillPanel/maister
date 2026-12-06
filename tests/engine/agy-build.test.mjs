@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { ROOT, agyRoot, agyEngine, bashPath, run } from '../helpers.mjs';
+import { ROOT, agyRoot, agyEngine, bashPath, codexRoot, run, variantRoot } from '../helpers.mjs';
 
 // The Antigravity CLI build, run the way make and CI run it: bash with the
 // script's path, its findings on stderr. Each test reads a tree the build
@@ -414,6 +414,34 @@ test('the engine skill\'s reference print on the agy tree stays under 20,000 cha
   const printed = run(agyEngine(), ['reference', '--at=SKILL.md']);
   assert.equal(printed.code, 0, printed.stderr);
   assert.ok(printed.stdout.length < 20000, `${printed.stdout.length} characters`);
+});
+
+test('the built gate and question references describe ask_question, and the delegates row names invoke_subagent', () => {
+  const agy = agyRoot();
+  for (const name of ['gates', 'in-node-questions']) {
+    const text = read(agy, `skills/workflow-engine/references/${name}.md`);
+    assert.ok(text.includes('ask_question'), `${name}.md names ask_question`);
+    assert.ok(text.includes('is_multi_select'), `${name}.md names is_multi_select`);
+    assert.ok(!text.includes('request_user_input'), `${name}.md names no request_user_input`);
+  }
+  const row = read(agy, 'skills/workflow-engine/references/writing-state.md').split('\n').filter(line => line.startsWith('| `state-delegates-unrecorded`'));
+  assert.equal(row.length, 1);
+  assert.ok(row[0].includes('invoke_subagent') && !row[0].includes('spawn_agent') && !row[0].includes('Task tool'), row[0]);
+});
+
+test('the Copilot and Codex trees carry no agy passage: the files that hold twins name no invoke_subagent and no ask_question', () => {
+  const twinned = [
+    'agents/implementation-runner.md',
+    ...['development', 'migration', 'performance', 'product-design', 'research', 'workflow-engine'].map(name => `skills/${name}/SKILL.md`),
+    ...['writing-state', 'gates', 'in-node-questions'].map(name => `skills/workflow-engine/references/${name}.md`),
+  ];
+  for (const [name, tree] of [['copilot', variantRoot()], ['codex', codexRoot()]]) {
+    for (const file of twinned) {
+      const text = read(tree, file);
+      assert.ok(!text.includes('invoke_subagent'), `${name}: ${file} names invoke_subagent`);
+      assert.ok(!text.includes('ask_question'), `${name}: ${file} names ask_question`);
+    }
+  }
 });
 
 test('the split leaves the source untouched and gives the same skills tree on a second build', t => {

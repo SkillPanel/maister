@@ -44,6 +44,15 @@ before the next call, check that you did (engine Step 4). A resume freezes nothi
 no banner and has none to relay: its first call is `resume-check` (engine § *Resume*), and the
 run goes on from what that prints.
 -->
+<!-- agy
+**A new run's first message tells the user what the engine's start banner says**: the workflow
+and the task, how many checkpoints they will be asked at, the run's directory, its dashboard
+link and the first phase, composed from the lines the freeze prints first, the paths copied as
+printed. The terminal collapses that output, so the banner is not on screen until you write it;
+before the next call, check that you did (engine Step 4). A resume freezes nothing, so it prints
+no banner and has none to relay: its first call is `resume-check` (engine § *Resume*), and the
+run goes on from what that prints.
+-->
 
 - **The flag is an input of the definition**, handed to the engine as such: `--sequential` is
   `sequential: true`. An invocation with no description takes it from the conversation.
