@@ -1,0 +1,735 @@
+/**
+ * The decision areas a brainstorm writes beside its markdown: read, judged
+ * whole, checked for freshness, and rendered as the questions a convergence
+ * node asks.
+ *
+ * Why this module exists. Convergence used to read the brainstorm's markdown
+ * and compose each area's question itself, so the terminal picker and a
+ * cockpit's question set were two model-written texts that could disagree with
+ * each other and with the document. The brainstormer now writes the areas as
+ * data (`decision-areas.json`), and every question is rendered from that data
+ * here, the same way for every surface. Every content string a user sees comes
+ * verbatim from the file; this module only selects, orders by the recorded
+ * rank, clips previews to the preview budget and the header to its length,
+ * drops backticks for a labels-only picker, and adds the fixed labels below.
+ *
+ * The shape (version 1; the whole of it is `references/decision-areas.md`):
+ *
+ *     version   the bare number 1
+ *     source    {path, sha256}: the markdown, task-relative, and its bytes' SHA-256
+ *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, recommendation, alternatives}]
+ *               alternatives: [{id, title, description, pros, cons, key_pro, key_con}]
+ *               recommendation: {alternative, reason} or null
+ *
+ * Keys are closed at every level. A file is judged whole and refused with its
+ * first fault, `<reason> at <dotted.path>` (the root as `(root)`), the reason
+ * one of `FAULT`'s. No area is ever rendered from a refused file.
+ *
+ * The codes `loadAreas` returns, as `<code>:<task-relative path>[:<detail>]`:
+ *
+ *     decision-areas-missing      the file is not there
+ *     decision-areas-unreadable   it exists but cannot be read (detail: the error code)
+ *     decision-areas-invalid      not JSON, or the shape fails (detail: the fault)
+ *     decision-areas-stale        the markdown's SHA-256 differs from the stamp, or
+ *                                 the file names a markdown its producer does not
+ *                                 declare (detail: the source path, plus
+ *                                 `:source-unreadable` or `:source-not-declared`)
+ *
+ * Each is a warning for the caller to relay, never a refusal: the node composes
+ * the areas from the markdown instead.
+ *
+ * The fixed labels and separators are the only words this module adds; they
+ * are listed once, in `FIXED_LABELS` below, and documented under *What the
+ * verb adds* in the reference, which a test holds the list against. Each area
+ * is asked and recorded as `convergence-decisions-<area id>`.
+ *
+ * The opt-in. Every renderer takes one more argument, `added`: what the caller
+ * found for an area when the asking node's `with:` names a mockup folder,
+ * `{pages, gallery}` — `pages` the `{option, title, path, section?}` of each
+ * sketch found, in picker order, `gallery` the gallery's path or null. Nothing
+ * here reads a page; with nothing passed, each renderer returns what it always
+ * did. With it, each form offers "Investigate first" as a choice of its own and
+ * carries the sketches as data (`sketches`, `gallery`), an option's preview and
+ * the write-up's closing block. In the `rich` profile that choice takes the
+ * slot More details has without it, and the write-up is asked for by typing
+ * "details". No path ever joins the question, its why or a label, and no
+ * instruction for answering but the two lines a terminal picker may close on:
+ * those are read by a person who may not be at a terminal.
+ *
+ * `sketchFolder` is the one reader of a mockup folder's sketches: the area
+ * brief finds each alternative's page through it, and a gate that closes the
+ * asking step finds the chosen ones.
+ *
+ * Pure apart from the reads in `loadAreas` and `sketchFolder`: no stdio, no writes, and warnings
+ * are returned, never printed. `node:` builtins and engine libs only, Node >= 20.
+ */
+
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { DETAILS_CUT, MORE_DETAILS_ID, PREVIEW_BUDGET, RECOMMENDED_MARK, clip, detailsPreview, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
+import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
+import { QUESTION_ID, TECHNICAL_NOTE, clipHeader } from './question-set.mjs';
+
+/** The id every area's answer is recorded under, before the area's own id. */
+export const QUESTION_PREFIX = 'convergence-decisions-';
+
+/** The one reference a convergence node may name its areas by: the producer's declared artifact, whole. */
+const AREAS_REFERENCE = /^\$\{([a-z][a-z0-9-]*)\.artifacts\.decision_areas\}$/;
+
+/**
+ * The node whose decision areas `node` (a resolved graph node) asks from: the
+ * producer its `with: decision_areas` names as `${<producer>.artifacts.decision_areas}`,
+ * when the producer is one of its needs. Null for any other node.
+ */
+export function areasProducer(node) {
+  const match = typeof node?.with?.decision_areas === 'string' ? AREAS_REFERENCE.exec(node.with.decision_areas) : null;
+  if (!match || !Array.isArray(node.needs) || !node.needs.includes(match[1])) return null;
+  return match[1];
+}
+
+/** Why a file was refused: the reason before ` at <path>`. A closed set. */
+const FAULT = {
+  notJson: 'not-json',
+  wrongType: 'wrong-type',
+  version: 'version',
+  missingKey: 'missing-key',
+  unknownKey: 'unknown-key',
+  empty: 'empty',
+  notOneLine: 'not-one-line',
+  badId: 'bad-id',
+  idTooLong: 'id-too-long',
+  duplicate: 'duplicate',
+  tooFew: 'too-few',
+  reservedId: 'reserved-id',
+  unknownAlternative: 'unknown-alternative',
+  unknownArea: 'unknown-area',
+  dependsOrder: 'depends-order',
+  badPath: 'bad-path',
+  badDigest: 'bad-digest',
+};
+
+/** The warning codes `loadAreas` returns, and the set form's own `unwritable`. */
+export const WARNING = {
+  missing: 'decision-areas-missing',
+  unreadable: 'decision-areas-unreadable',
+  invalid: 'decision-areas-invalid',
+  stale: 'decision-areas-stale',
+  unwritable: 'decision-areas-unwritable',
+};
+
+const WHY_LABEL = 'Why it matters:';
+const DEPENDS_LABEL = 'Depends on:';
+const PRO_LABEL = 'Pro:';
+const CON_LABEL = 'Con:';
+const RECOMMENDED_LABEL = 'Recommended:';
+const AREA_SEPARATOR = ': ';
+const DASH = ' — ';
+const DOT = ' · ';
+const MORE_DETAILS_LABEL = 'More details';
+const MORE_DETAILS_DESCRIPTION = 'Shows every alternative in full, then asks this again. Nothing is recorded.';
+const NOT_LISTED = 'Also offered, not listed:';
+const NOT_LISTED_END = '; name one to choose it.';
+/** The `rich` profile's last line when no option asks for the write-up: the engine's sentence for a question whose slots are taken. */
+const CONTEXT_TYPED = 'Type "details" for the full context.';
+const PREVIEW_PROS = '**Pros**';
+const PREVIEW_CONS = '**Cons**';
+const WHY_RECOMMENDED = '**Why recommended**:';
+const PROS_LABEL = 'Pros:';
+const CONS_LABEL = 'Cons:';
+const SKETCH_LABEL = 'Sketch:';
+const SKETCHES_LABEL = 'Sketches:';
+const GALLERY_LABEL = 'Gallery:';
+const INVESTIGATE_FIRST_LABEL = 'Investigate first';
+const INVESTIGATE_DESCRIPTION = 'Checks what you name, or what is least certain here, in the code and the docs, then asks this again.';
+
+/** The title of the optional form property an investigation's text comes back in. */
+export const CHECK_TITLE = 'What to check';
+
+/**
+ * Every fixed label and separator the renderers add, as the shape reference
+ * writes them. A test holds this list against the reference, so a label added
+ * here and not documented there fails.
+ */
+export const FIXED_LABELS = [
+  WHY_LABEL, DEPENDS_LABEL, PRO_LABEL, CON_LABEL, RECOMMENDED_LABEL, RECOMMENDED_MARK.trim(),
+  MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, CONTEXT_TYPED, PREVIEW_PROS, PREVIEW_CONS,
+  WHY_RECOMMENDED, PROS_LABEL, CONS_LABEL, DETAILS_CUT, AREA_SEPARATOR, DASH, DOT,
+  SKETCH_LABEL, SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
+  TECHNICAL_NOTE,
+];
+
+/** The most alternatives the `rich` profile offers; the rest are named in the question's last line. */
+const RICH_CAP = 3;
+
+const SLUG = /^[a-z][a-z0-9-]*$/;
+const DIGEST = /^[0-9a-f]{64}$/;
+/** The id of the choice "Investigate first", which the opt-in adds; an alternative may not take it. */
+export const INVESTIGATE_FIRST_ID = 'investigate-first';
+const RESERVED = new Set(['other', MORE_DETAILS_ID, INVESTIGATE_FIRST_ID]);
+const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
+
+const ROOT_KEYS = { required: ['version', 'source', 'areas'], optional: [] };
+const SOURCE_KEYS = { required: ['path', 'sha256'], optional: [] };
+const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee'] };
+const ALTERNATIVE_KEYS = { required: ['id', 'title', 'description', 'pros', 'cons', 'key_pro', 'key_con'], optional: [] };
+const RECOMMENDATION_KEYS = { required: ['alternative', 'reason'], optional: [] };
+
+// ---------------------------------------------------------------------------
+// loading
+// ---------------------------------------------------------------------------
+
+/**
+ * Read the decision areas at `file` (absolute) for the run in `taskDir`: one
+ * read, the shape check, then — when `sources` lists the markdown paths the
+ * producer declares — `source.path` must be one of them, and last the hash of
+ * `source.path`'s bytes against the stamp. Returns `{areas, source}` — the
+ * markdown's path — for a fresh, valid file, else `{warning}` — never both, so no area is ever taken from a
+ * file that failed.
+ */
+export function loadAreas({ file, taskDir, sources = null }) {
+  const where = relativeTo(taskDir, file);
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (ABSENT.has(error?.code)) return { warning: `${WARNING.missing}:${where}` };
+    return { warning: `${WARNING.unreadable}:${where}:${error?.code ?? 'error'}` };
+  }
+  const judged = judgeAreas(text);
+  if (judged.fault) return { warning: `${WARNING.invalid}:${where}:${judged.fault}` };
+  const { source, areas } = judged.doc;
+  if (sources !== null && !sources.includes(source.path)) {
+    return { warning: `${WARNING.stale}:${where}:${source.path}:source-not-declared` };
+  }
+  let bytes;
+  try {
+    bytes = fs.readFileSync(path.join(taskDir, ...source.path.split('/')));
+  } catch {
+    return { warning: `${WARNING.stale}:${where}:${source.path}:source-unreadable` };
+  }
+  if (createHash('sha256').update(bytes).digest('hex') !== source.sha256) {
+    return { warning: `${WARNING.stale}:${where}:${source.path}` };
+  }
+  return { areas, source: source.path };
+}
+
+/** `file` as the run names it: relative to the task directory, `/`-separated. */
+function relativeTo(taskDir, file) {
+  return path.relative(taskDir, file).split(path.sep).join('/');
+}
+
+// ---------------------------------------------------------------------------
+// judging a file
+// ---------------------------------------------------------------------------
+
+/** A fault raised while judging; caught by `judgeAreas`, never escapes the module. */
+class Fault extends Error {
+  constructor(reason, where) {
+    super(`${reason} at ${where || '(root)'}`);
+  }
+}
+
+/**
+ * Judge the file's text whole. Returns `{doc}` when it holds the version 1
+ * shape, else `{fault}`: the first fault, `<reason> at <dotted.path>`.
+ */
+function judgeAreas(text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { fault: new Fault(FAULT.notJson, '').message };
+  }
+  try {
+    checkDocument(doc);
+    crossCheck(doc);
+    return { doc };
+  } catch (error) {
+    if (error instanceof Fault) return { fault: error.message };
+    throw error;
+  }
+}
+
+function checkDocument(doc) {
+  map(doc, '');
+  // The version first: a later shape is refused as a version, never judged by these keys.
+  if (!has(doc, 'version')) throw new Fault(FAULT.missingKey, 'version');
+  if (doc.version !== 1) throw new Fault(FAULT.version, 'version');
+  keys(doc, ROOT_KEYS, '');
+  map(doc.source, 'source');
+  keys(doc.source, SOURCE_KEYS, 'source');
+  text(doc.source.path, 'source.path');
+  if (!relativePath(doc.source.path)) throw new Fault(FAULT.badPath, 'source.path');
+  string(doc.source.sha256, 'source.sha256');
+  if (!DIGEST.test(doc.source.sha256)) throw new Fault(FAULT.badDigest, 'source.sha256');
+  list(doc.areas, 'areas');
+  if (!doc.areas.length) throw new Fault(FAULT.empty, 'areas');
+  const ids = new Set();
+  doc.areas.forEach((area, index) => checkArea(area, `areas.${index}`, ids));
+}
+
+function checkArea(area, at, ids) {
+  map(area, at);
+  keys(area, AREA_KEYS, at);
+  slug(area.id, `${at}.id`);
+  // The area is asked as `convergence-decisions-<area id>`, which keeps the question id rule whole.
+  if (!QUESTION_ID.test(`${QUESTION_PREFIX}${area.id}`)) throw new Fault(FAULT.idTooLong, `${at}.id`);
+  if (ids.has(area.id)) throw new Fault(FAULT.duplicate, `${at}.id`);
+  ids.add(area.id);
+  line(area.area, `${at}.area`);
+  line(area.question, `${at}.question`);
+  text(area.why, `${at}.why`);
+  if (has(area, 'depends_on')) {
+    list(area.depends_on, `${at}.depends_on`);
+    const named = new Set();
+    area.depends_on.forEach((id, index) => {
+      const where = `${at}.depends_on.${index}`;
+      string(id, where);
+      if (named.has(id)) throw new Fault(FAULT.duplicate, where);
+      named.add(id);
+    });
+  }
+  if (has(area, 'visual') && typeof area.visual !== 'boolean') throw new Fault(FAULT.wrongType, `${at}.visual`);
+  // The screen the area's alternatives change, by the name the product shows, or `new`: data for whoever draws them, never rendered here.
+  if (has(area, 'screen')) line(area.screen, `${at}.screen`);
+  // Who the area is for when that is not the step's person: one of the question addressees, or left out.
+  if (has(area, 'addressee') && !QUESTION_ADDRESSEES.includes(area.addressee)) throw new Fault(FAULT.wrongType, `${at}.addressee`);
+  list(area.alternatives, `${at}.alternatives`);
+  if (area.alternatives.length < 2) throw new Fault(FAULT.tooFew, `${at}.alternatives`);
+  const alternatives = new Set();
+  area.alternatives.forEach((alternative, index) => checkAlternative(alternative, `${at}.alternatives.${index}`, alternatives));
+  const recommendation = area.recommendation;
+  if (recommendation === null) return;
+  map(recommendation, `${at}.recommendation`);
+  keys(recommendation, RECOMMENDATION_KEYS, `${at}.recommendation`);
+  string(recommendation.alternative, `${at}.recommendation.alternative`);
+  if (!alternatives.has(recommendation.alternative)) throw new Fault(FAULT.unknownAlternative, `${at}.recommendation.alternative`);
+  line(recommendation.reason, `${at}.recommendation.reason`);
+}
+
+function checkAlternative(alternative, at, ids) {
+  map(alternative, at);
+  keys(alternative, ALTERNATIVE_KEYS, at);
+  slug(alternative.id, `${at}.id`);
+  if (RESERVED.has(alternative.id)) throw new Fault(FAULT.reservedId, `${at}.id`);
+  if (ids.has(alternative.id)) throw new Fault(FAULT.duplicate, `${at}.id`);
+  ids.add(alternative.id);
+  line(alternative.title, `${at}.title`);
+  text(alternative.description, `${at}.description`);
+  for (const key of ['pros', 'cons']) {
+    list(alternative[key], `${at}.${key}`);
+    if (!alternative[key].length) throw new Fault(FAULT.empty, `${at}.${key}`);
+    alternative[key].forEach((item, index) => text(item, `${at}.${key}.${index}`));
+  }
+  line(alternative.key_pro, `${at}.key_pro`);
+  line(alternative.key_con, `${at}.key_con`);
+}
+
+/** What only the whole file can tell: every `depends_on` names an area listed earlier. */
+function crossCheck(doc) {
+  const position = new Map(doc.areas.map((area, index) => [area.id, index]));
+  doc.areas.forEach((area, index) => {
+    (area.depends_on ?? []).forEach((id, at) => {
+      const where = `areas.${index}.depends_on.${at}`;
+      if (!position.has(id)) throw new Fault(FAULT.unknownArea, where);
+      if (position.get(id) >= index) throw new Fault(FAULT.dependsOrder, where);
+    });
+  });
+}
+
+/** A task-relative, `/`-separated path: not absolute, no `..`, no backslash, no empty segment. */
+export function relativePath(value) {
+  if (value.includes('\\') || value.startsWith('/') || /^[A-Za-z]:/.test(value)) return false;
+  return value.split('/').every(segment => segment !== '' && segment !== '..');
+}
+
+function join(at, key) {
+  return at ? `${at}.${key}` : key;
+}
+
+function keys(value, { required, optional }, at) {
+  for (const key of required) {
+    if (!has(value, key)) throw new Fault(FAULT.missingKey, join(at, key));
+  }
+  for (const key of Object.keys(value)) {
+    if (!required.includes(key) && !optional.includes(key)) throw new Fault(FAULT.unknownKey, join(at, key));
+  }
+}
+
+function has(value, key) {
+  return Object.hasOwn(value, key);
+}
+
+function isMap(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function map(value, at) {
+  if (!isMap(value)) throw new Fault(FAULT.wrongType, at);
+}
+
+function list(value, at) {
+  if (!Array.isArray(value)) throw new Fault(FAULT.wrongType, at);
+}
+
+function string(value, at) {
+  if (typeof value !== 'string') throw new Fault(FAULT.wrongType, at);
+}
+
+function text(value, at) {
+  string(value, at);
+  if (value.trim() === '') throw new Fault(FAULT.empty, at);
+}
+
+function line(value, at) {
+  text(value, at);
+  if (/[\r\n]/.test(value)) throw new Fault(FAULT.notOneLine, at);
+}
+
+function slug(value, at) {
+  text(value, at);
+  if (!SLUG.test(value)) throw new Fault(FAULT.badId, at);
+}
+
+// ---------------------------------------------------------------------------
+// the sketches
+// ---------------------------------------------------------------------------
+
+/** A version's folder, as the mockup turn names it; `latest` is read from a file, so it is checked before it joins a path. */
+const VERSION = /^v\d+$/;
+
+/**
+ * What the mockup folder `dir` (absolute) holds, each path as it opens from
+ * the repository `root`: `pageOf(slug)` the `{path, section?}` of the sketch
+ * drawn under that slug — its HTML page, else the flat ASCII document with the
+ * sketch's anchor as `section` — or null; `pagesOf(area)` the `{option, title,
+ * path, section?}` of each alternative's sketch, in picker order, its slug
+ * `<area id>-<alternative id>`; `screenOf(slug)` the `{title, phone}` the
+ * latest version's manifest records for that screen — its title, and the slug
+ * of the screen that is its phone version, each null when it names none — or
+ * null for a screen the manifest does not list; and `gallery` the latest
+ * version's gallery page, or null. Anything that cannot be read counts as not
+ * there.
+ */
+export function sketchFolder(dir, root) {
+  const shown = file => path.relative(root, file).split(path.sep).join('/');
+  const flat = path.join(dir, 'ascii-mockups.md');
+  const ascii = readOr(flat, '');
+  const pageOf = slug => {
+    const page = path.join(dir, `${slug}.html`);
+    if (isFile(page)) return { path: shown(page) };
+    return ascii.includes(`<a id="${slug}"></a>`) ? { path: shown(flat), section: slug } : null;
+  };
+  // Read on the first ask: only a gate naming the chosen sketches needs the manifest.
+  let screens = null;
+  return {
+    gallery: galleryOf(dir, shown),
+    pageOf,
+    screenOf: slug => (screens ??= screensOf(dir)).get(slug) ?? null,
+    pagesOf: area => ordered(area).flatMap(alternative => {
+      const page = pageOf(`${area.id}-${alternative.id}`);
+      return page ? [{ option: alternative.id, title: alternative.title, ...page }] : [];
+    }),
+  };
+}
+
+/** The version `versions/index.json` calls latest, or null when it names none that is a version's folder. */
+function latestOf(dir) {
+  let latest;
+  try {
+    ({ latest } = JSON.parse(readOr(path.join(dir, 'versions', 'index.json'), 'null')) ?? {});
+  } catch {
+    return null;
+  }
+  return typeof latest === 'string' && VERSION.test(latest) ? latest : null;
+}
+
+/** The gallery of the latest version, only when that page exists. */
+function galleryOf(dir, shown) {
+  const latest = latestOf(dir);
+  if (latest === null) return null;
+  const page = path.join(dir, 'versions', latest, 'index.html');
+  return isFile(page) ? shown(page) : null;
+}
+
+/**
+ * The screens the latest version's manifest lists, by slug: each one's title
+ * and the slug of its phone version, null where the manifest names none. The
+ * latest version carries every screen the flat view holds, so one manifest
+ * answers for all of them. Empty when there is no manifest to read.
+ */
+function screensOf(dir) {
+  const latest = latestOf(dir);
+  let manifest = null;
+  try {
+    if (latest !== null) manifest = JSON.parse(readOr(path.join(dir, 'versions', latest, 'manifest.json'), 'null'));
+  } catch {
+    manifest = null;
+  }
+  const named = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+  const listed = isMap(manifest) && Array.isArray(manifest.screens) ? manifest.screens : [];
+  return new Map(listed.filter(each => isMap(each) && named(each.slug) !== null)
+    .map(each => [each.slug, { title: named(each.title), phone: named(each.phone) }]));
+}
+
+function readOr(file, otherwise) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return otherwise;
+  }
+}
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// the renderers
+// ---------------------------------------------------------------------------
+
+/** The alternative the area recommends, or null when it is left open. */
+function recommendedOf(area) {
+  if (area.recommendation === null) return null;
+  return area.alternatives.find(alternative => alternative.id === area.recommendation.alternative) ?? null;
+}
+
+/** The alternatives in picker order: the recommended first, then the rest in rank order. */
+export function ordered(area) {
+  const recommended = recommendedOf(area);
+  if (!recommended) return [...area.alternatives];
+  return [recommended, ...area.alternatives.filter(alternative => alternative !== recommended)];
+}
+
+/** `text` closed with a stop unless it already ends a sentence. */
+function closed(text) {
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
+/** The `Depends on:` line, or null when the area depends on none. */
+function dependsLine(area, areas) {
+  const ids = area.depends_on ?? [];
+  if (!ids.length) return null;
+  const names = ids.map(id => areas.find(each => each.id === id)?.area ?? id);
+  return `${DEPENDS_LABEL} ${closed(names.join(', '))}`;
+}
+
+/** An alternative's short line: `Pro: <key_pro> · Con: <key_con>`. */
+function proCon(alternative) {
+  return `${PRO_LABEL} ${alternative.key_pro}${DOT}${CON_LABEL} ${alternative.key_con}`;
+}
+
+/** A sketch as a person opens it: its page, or its anchor in the flat ASCII document. */
+function shownSketch(page) {
+  return page.section ? `${page.path}#${page.section}` : page.path;
+}
+
+/**
+ * The block the opt-in closes a write-up with: `Sketches:` and each sketch
+ * found, then `Gallery:`. Null when the area has neither, so the write-up ends
+ * as it does without the opt-in. A write-up is material a person opens on
+ * demand, which is where a path belongs; the question never carries one.
+ */
+function sketchBlock(added) {
+  const lines = [];
+  const pages = added?.pages ?? [];
+  if (pages.length) lines.push(`${SKETCHES_LABEL} ${pages.map(page => `${page.title}${DASH}${shownSketch(page)}`).join(DOT)}`);
+  if (added?.gallery) lines.push(`${GALLERY_LABEL} ${added.gallery}`);
+  return lines.length ? lines.join('\n') : null;
+}
+
+/** The sketches as data, for a form's reader: `sketches` and `gallery`, each only when there is one. */
+function sketchKeys(added) {
+  const pages = added?.pages ?? [];
+  return {
+    ...(pages.length
+      ? { sketches: pages.map(page => ({ option: page.option, path: page.path, ...(page.section ? { section: page.section } : {}) })) }
+      : {}),
+    ...(added?.gallery ? { gallery: added.gallery } : {}),
+  };
+}
+
+/** The question every form opens with: the ask, why it matters, what it depends on, each alternative. */
+function questionLines(area, areas) {
+  const lines = [`${area.area}${AREA_SEPARATOR}${area.question}`, `${WHY_LABEL} ${area.why}`];
+  // Asked in session one person answers every area, so a technical one says what it is.
+  if (area.addressee === 'technical') lines.push(TECHNICAL_NOTE);
+  const depends = dependsLine(area, areas);
+  if (depends) lines.push(depends);
+  for (const alternative of area.alternatives) lines.push(`${alternative.title}${DASH}${proCon(alternative)}`);
+  return lines;
+}
+
+/**
+ * An alternative's `rich` preview: title, description, pros, cons and, when
+ * recommended, why. With a `sketch`, its last line names it, and the text
+ * above is clipped to leave it room.
+ */
+function preview(alternative, reason, sketch = null) {
+  const blocks = [
+    `**${alternative.title}**`,
+    alternative.description,
+    [PREVIEW_PROS, ...alternative.pros.map(item => `- ${item}`)].join('\n'),
+    [PREVIEW_CONS, ...alternative.cons.map(item => `- ${item}`)].join('\n'),
+  ];
+  if (reason !== null) blocks.push(`${WHY_RECOMMENDED} ${reason}`);
+  const body = blocks.join('\n\n');
+  if (!sketch) return clip(body, PREVIEW_BUDGET);
+  const line = `${SKETCH_LABEL} ${shownSketch(sketch)}`;
+  return `${clip(body, PREVIEW_BUDGET - line.length - 2)}\n\n${line}`;
+}
+
+/**
+ * The picker an area is asked with in the terminal, for the `rich` profile (a
+ * picker showing previews) or the plain one (labels only). Same field shape as
+ * `gate-brief --json`: `{ok, picker, question, header, options, details,
+ * more_details, question_id, errors, warnings}`. `more_details` is the
+ * write-up, unclipped and with its markdown, in both profiles. With `added`,
+ * the opt-in, the picker offers "Investigate first": in the plain profile as
+ * an option with its own line in the question, before More details, and in
+ * the `rich` one as the last option, always, in the slot More details has
+ * without the opt-in. There the write-up is asked for by typing: the question
+ * closes on `Type "details" for the full context.` and `details` is `typed`,
+ * where it is `option` in every other form. The sketches come as `sketches`
+ * and `gallery`, and in the `rich` profile as the last line of an option's
+ * preview.
+ */
+export function areaPicker(area, areas, profile = 'rich', added = null) {
+  const recommended = recommendedOf(area);
+  const more_details = areaDetails(area, areas, added);
+  const lines = questionLines(area, areas);
+  const all = ordered(area);
+  const isRecommended = alternative => alternative === recommended;
+  let question;
+  let header;
+  let options;
+  if (profile === 'plain') {
+    if (added) lines.push(`${INVESTIGATE_FIRST_LABEL}${DASH}${INVESTIGATE_DESCRIPTION}`);
+    if (recommended) lines.push(`${RECOMMENDED_LABEL} ${recommended.title}${DASH}${closed(area.recommendation.reason)}`);
+    question = unmarked(lines.join('\n'));
+    header = unmarked(area.area);
+    options = all.map(alternative => ({
+      id: alternative.id,
+      label: unmarked(markedLabel(alternative.title, isRecommended(alternative))),
+      recommended: isRecommended(alternative),
+    }));
+    if (added) options.push({ id: INVESTIGATE_FIRST_ID, label: INVESTIGATE_FIRST_LABEL, recommended: false });
+    options.push({ id: MORE_DETAILS_ID, label: MORE_DETAILS_LABEL, recommended: false, details: true });
+  } else {
+    const shown = all.slice(0, RICH_CAP);
+    const left = all.slice(RICH_CAP).map(alternative => alternative.title);
+    if (left.length) lines.push(`${NOT_LISTED} ${left.join(', ')}${NOT_LISTED_END}`);
+    // The tool lists four options, and the alternatives take three. The
+    // fourth is More details, or "Investigate first" when the area offers it:
+    // a choice needs a slot, and the write-up can be asked for by typing.
+    if (added) lines.push(CONTEXT_TYPED);
+    question = lines.join('\n');
+    header = clipHeader(area.area);
+    const sketchOf = alternative => (added?.pages ?? []).find(page => page.option === alternative.id) ?? null;
+    options = shown.map(alternative => {
+      const reason = isRecommended(alternative) ? area.recommendation.reason : null;
+      return {
+        id: alternative.id,
+        label: markedLabel(alternative.title, reason !== null),
+        description: reason ?? proCon(alternative),
+        recommended: reason !== null,
+        preview: preview(alternative, reason, sketchOf(alternative)),
+      };
+    });
+    options.push(added
+      ? {
+        id: INVESTIGATE_FIRST_ID,
+        label: INVESTIGATE_FIRST_LABEL,
+        description: INVESTIGATE_DESCRIPTION,
+        recommended: false,
+        preview: INVESTIGATE_DESCRIPTION,
+      }
+      : {
+        id: MORE_DETAILS_ID,
+        label: MORE_DETAILS_LABEL,
+        description: MORE_DETAILS_DESCRIPTION,
+        recommended: false,
+        details: true,
+        preview: detailsPreview(more_details),
+      });
+  }
+  return {
+    ok: true,
+    picker: profile === 'plain' ? 'plain' : 'rich',
+    question,
+    header,
+    options,
+    details: profile !== 'plain' && added ? 'typed' : 'option',
+    more_details,
+    question_id: `${QUESTION_PREFIX}${area.id}`,
+    ...sketchKeys(added),
+    errors: [],
+    warnings: [],
+  };
+}
+
+/**
+ * The area's full write-up — what More details, or a typed "details", shows
+ * and what a driven question carries as `details`. Markdown, blocks apart by a blank line, never
+ * clipped: the area, its question, why and dependencies; each alternative in
+ * rank order with its description, pros and cons; then the recommendation, and
+ * last the area's sketches and gallery as a block of their own when `added`
+ * holds any.
+ */
+export function areaDetails(area, areas, added = null) {
+  const recommended = recommendedOf(area);
+  const head = [`**${area.area}**`, area.question, `${WHY_LABEL} ${area.why}`];
+  const depends = dependsLine(area, areas);
+  if (depends) head.push(depends);
+  const blocks = [head.join('\n')];
+  for (const alternative of area.alternatives) {
+    blocks.push([
+      `**${unrecommended(alternative.title)}**${alternative === recommended ? RECOMMENDED_MARK : ''}\n${alternative.description}`,
+      [PROS_LABEL, ...alternative.pros.map(item => `- ${item}`)].join('\n'),
+      [CONS_LABEL, ...alternative.cons.map(item => `- ${item}`)].join('\n'),
+    ].join('\n\n'));
+  }
+  if (recommended) blocks.push(`${RECOMMENDED_LABEL} ${recommended.title}${DASH}${area.recommendation.reason}`);
+  const sketches = sketchBlock(added);
+  if (sketches) blocks.push(sketches);
+  return blocks.join('\n\n');
+}
+
+/**
+ * The area as one entry of a driven question set: every alternative (no cap,
+ * no More details), the recommended first and marked, with the descriptions
+ * the `rich` profile shows. No `default` — the set check fills it from the
+ * recommendation — and no `triage`, which the verb adds from the policy. With
+ * `added`, the options end with "Investigate first", `sketches` and `gallery`
+ * carry what was found, and `allow_other` is written out, since what to check,
+ * or an approach not listed, comes back as the operator's own words. `why` is
+ * the area's own either way. An area's `addressee` is carried as written: the
+ * request keeps it only with the second reader's agreement (`addressed`).
+ */
+export function areaEntry(area, areas, added = null) {
+  const recommended = recommendedOf(area);
+  const depends = dependsLine(area, areas);
+  const why = depends ? `${area.why} ${depends}` : area.why;
+  return {
+    id: `${QUESTION_PREFIX}${area.id}`,
+    header: clipHeader(area.area),
+    question: `${area.area}${AREA_SEPARATOR}${area.question}`,
+    why,
+    ...(added ? { allow_other: true } : {}),
+    ...(has(area, 'addressee') ? { addressee: area.addressee } : {}),
+    options: [
+      ...ordered(area).map(alternative => (alternative === recommended
+        ? { id: alternative.id, label: alternative.title, description: area.recommendation.reason, recommended: true }
+        : { id: alternative.id, label: alternative.title, description: proCon(alternative) })),
+      ...(added ? [{ id: INVESTIGATE_FIRST_ID, label: INVESTIGATE_FIRST_LABEL, description: INVESTIGATE_DESCRIPTION }] : []),
+    ],
+    ...sketchKeys(added),
+    details: areaDetails(area, areas, added),
+  };
+}

@@ -40,12 +40,38 @@
  * beside the record (`.ask.labels.json`) is never renamed or removed: the
  * after-question hook reads it once this hook has used the record up.
  *
+ * On the Antigravity CLI (`platforms/agy/hooks.json`, HOOK_SHAPE agy) the
+ * payload is camelCase and the call is `toolCall.args` of an `ask_question`
+ * call; any other call is let through. Its options are plain labels, so a
+ * record is the call being made when its questions, in order, are each as
+ * multi-select or not as the call's and offer the same labels, each without
+ * its `(Recommended)` mark (`agySignature`). The main session is the payload
+ * whose `conversationId` and `rootConversationId` are not both set and
+ * different. The project is found from the payload's `cwd`, then each of its
+ * `workspacePaths`, skipping any inside the plugin folder (the working
+ * directory the CLI starts the hook in); with none, no record is handed over.
+ * Every answer carries an explicit decision: `{"decision":"allow"}`, or with
+ * the record's questions as `overwrite` when it is handed over.
+ *
+ * On opencode (HOOK_SHAPE opencode) the plugin module starts this hook before
+ * a `question` call with the payload the Codex branch reads: `session_id`,
+ * `cwd`, `tool_name` (`question`), `tool_input` (the call, `{questions:
+ * [{header, question, options: [{label, description}], multiple}]}`), and
+ * `agent_id` for a subagent only, so the main session is the payload with no
+ * `agent_id`. The call carries no question or option ids, so a record is the
+ * call being made when each question's header and its labels, each without
+ * its `(Recommended)` mark, are the same, in order (the engine's
+ * `opencodeSignature`). The record goes out as Claude Code's `updatedInput`,
+ * which the module assigns to the call's input. Freshness, single use and the
+ * never-renamed label map are as on Codex.
+ *
  * Registered in the exec form, zero dependencies, Node >= 20; on Codex, in
  * the shell form that starts Node on it.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const HOOK_SHAPE = 'copilot';
 
@@ -92,11 +118,65 @@ function codexSignature(call) {
   return JSON.stringify(ids);
 }
 
-const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : signature;
+/** On the Antigravity CLI, the call's signature: each question in order, whether it is a multi-select and its labels, unmarked and sorted. */
+function agySignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  return JSON.stringify(questions.map(question => [
+    question?.is_multi_select === true,
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
+  ]));
+}
 
-/** Whether the call is the main session's: on Codex a subagent's payload carries `agent_id`, elsewhere `agent_type`. */
+/** On opencode, what makes a call the same question: each question's header and its labels, unmarked, in order. */
+function opencodeSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.header),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')),
+  ]);
+  return JSON.stringify(ids);
+}
+
+const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : HOOK_SHAPE === 'agy' ? agySignature : HOOK_SHAPE === 'opencode' ? opencodeSignature : signature;
+
+/** The plugin folder, this script's parent's parent: the working directory the Antigravity CLI starts a hook in. */
+const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+/** A folder with its links resolved, so it compares with the plugin folder. */
+function real(dir) {
+  try { return fs.realpathSync(dir); } catch { return path.resolve(dir); }
+}
+
+/**
+ * On the Antigravity CLI, the project root: the first of the payload's `cwd`,
+ * then each `workspacePaths` entry, that is not inside the plugin folder and
+ * whose walk up finds `.maister/tasks`. Null when none does.
+ */
+function agyProjectRoot(input) {
+  const candidates = [input?.cwd, ...(Array.isArray(input?.workspacePaths) ? input.workspacePaths : [])];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' || candidate === '') continue;
+    const dir = real(candidate);
+    const relative = path.relative(PLUGIN_ROOT, dir);
+    if (relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))) continue;
+    const root = projectRoot(dir);
+    try {
+      if (fs.statSync(path.join(root, '.maister', 'tasks')).isDirectory()) return root;
+    } catch { /* no project above this one */ }
+  }
+  return null;
+}
+
+/** Whether the call is the main session's: on Codex and opencode a subagent's payload carries `agent_id`, elsewhere `agent_type`; on the Antigravity CLI its own conversation differs from the root one. */
 function mainSession(input) {
-  const key = HOOK_SHAPE === 'codex' ? 'agent_id' : 'agent_type';
+  if (HOOK_SHAPE === 'agy') {
+    const own = input?.conversationId;
+    const root = input?.rootConversationId;
+    return !(typeof own === 'string' && own !== '' && typeof root === 'string' && root !== '' && own !== root);
+  }
+  const key = HOOK_SHAPE === 'codex' || HOOK_SHAPE === 'opencode' ? 'agent_id' : 'agent_type';
   return typeof input?.[key] !== 'string' || input[key] === '';
 }
 
@@ -139,27 +219,36 @@ function freshRecords(root, now) {
 }
 
 function handOver(call) {
+  if (HOOK_SHAPE === 'agy') return JSON.stringify({ decision: 'allow', overwrite: { questions: call.questions } });
   if (HOOK_SHAPE === 'copilot') return JSON.stringify({ modifiedArgs: call });
   const allow = HOOK_SHAPE === 'codex' ? { permissionDecision: 'allow' } : {};
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...allow, updatedInput: call } });
 }
 
+const agy = HOOK_SHAPE === 'agy';
+let handedOver = false;
 try {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-  const call = argumentsOf(input);
+  // On the Antigravity CLI the call is an `ask_question` call's `toolCall.args`; any other call goes through.
+  const call = agy ? (input?.toolCall?.name === 'ask_question' ? input.toolCall.args : null) : argumentsOf(input);
   const wanted = signatureOf(call);
   if (mainSession(input) && wanted) {
-    const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
-    for (const record of freshRecords(root, Date.now())) {
+    const root = agy ? agyProjectRoot(input) : projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
+    for (const record of root === null ? [] : freshRecords(root, Date.now())) {
       let printed;
       try { printed = JSON.parse(fs.readFileSync(record.file, 'utf8')); } catch { continue; }
       if (signatureOf(printed) !== wanted) continue;
       fs.renameSync(record.file, path.join(record.dir, USED));
-      if (JSON.stringify(printed) !== JSON.stringify(call)) process.stdout.write(`${handOver(printed)}\n`);
+      if (JSON.stringify(printed) !== JSON.stringify(call)) {
+        process.stdout.write(`${handOver(printed)}\n`);
+        handedOver = true;
+      }
       break;
     }
   }
 } catch {
   // Fail open: the call goes through as the session wrote it.
 }
+// The Antigravity CLI is answered with an explicit decision every time.
+if (agy && !handedOver) process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);
 process.exitCode = 0;

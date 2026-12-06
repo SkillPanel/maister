@@ -1,0 +1,657 @@
+/**
+ * The mockup studio's contract: the workflow's inputs and run record, the
+ * folder layout a turn writes, and the shape of every file in it, each key
+ * declared once with its type and whether every file of that kind carries it.
+ *
+ * Why this module exists. A driver binding to the `mockup-studio` workflow, a
+ * caller reading a mockups folder and the scripts that write it all need the
+ * same names. The scripts (`turn.mjs`, `frames.mjs`) take their shapes from
+ * here, and the plugin's interface file is generated from here, so what a
+ * reader diffs between two commits is what the scripts write.
+ *
+ * A declaration is `{type, required}`, and for a map `keys`, for a list
+ * `items`, for a closed string `values`, for a value described elsewhere `see`
+ * — the form of the workflow engine's `interface-shapes.mjs`. `type` is one
+ * JSON type, or several joined by `|`: `string`, `boolean`, `integer`,
+ * `object`, `array`, `null`. A value that can be null is a union such as
+ * `string|null`. A workflow input also carries `input_type` (the engine's
+ * input type), `default` when it has one and `maps_to` (the turn input it
+ * becomes); a run-record value carries `value_type` (the engine's value type).
+ *
+ * No command text lives here: the next-turn recipe is described by workflow,
+ * inputs and values, and the scripts return codes, never a command to type.
+ *
+ * Pure: no I/O. Zero dependencies, Node >= 20.
+ */
+
+/** The built-in workflow a driver binds to, and its one node. */
+export const WORKFLOW_NAME = 'mockup-studio';
+export const TURN_NODE = 'turn';
+
+/** The version `grounding.json` carries, raised when its shape changes in a way a reader must know. */
+export const GROUNDING_SCHEMA_VERSION = 1;
+
+/**
+ * The formats a version can be written in: drawn screens (`html`, `ascii`), or
+ * a written scope (`scope`), a version that is its `scope.md` and holds no
+ * screens.
+ */
+export const FORMATS = ['html', 'ascii', 'scope'];
+
+/** How far a version goes: still screens, or a working page the screens are exported from. */
+export const FIDELITIES = ['sketch', 'prototype'];
+
+/** Why a version holds less than the note asked for. A closed set: the manifest's `degraded` names only these. */
+export const DEGRADED_REASONS = ['no-node', 'render-touches-dom', 'render-failed', 'grounding-unavailable', 'incomplete', 'reference-missing'];
+
+/**
+ * What a grounding source is. A `screen` source backs one or more of the
+ * pack's reference pages, which name it; every other kind backs the pack as a
+ * whole.
+ */
+export const SOURCE_KINDS = ['theme', 'tokens', 'lockfile', 'shell', 'i18n', 'screen'];
+
+/** A version id, and a screen slug, as patterns (strings, so the declarations stay plain data). */
+export const VERSION_PATTERN = '^v\\d{3,}$';
+export const SLUG_PATTERN = '^[a-z0-9]+(-[a-z0-9]+)*$';
+
+/** The width, in CSS pixels, a screen's phone version is drawn at and framed to. */
+export const PHONE_WIDTH = 390;
+
+/**
+ * How a screen is pictured: the width a desktop drawing is pictured and framed
+ * at, the phone width (`PHONE_WIDTH`), the tallest and the largest picture
+ * kept (in pixels, and 2 MB as bytes), the device pixel ratio a picture is
+ * taken at, and the fragment that holds a page's motion still.
+ */
+export const CAPTURE = {
+  desktop_width: 1280,
+  phone_width: PHONE_WIDTH,
+  max_height: 6000,
+  max_bytes: 2 * 1024 * 1024,
+  pixel_ratio: 1,
+  still_fragment: 'still',
+};
+
+/**
+ * Why a screen's picture is not there after the check, in the order the check
+ * tests a file: no file (`missing`, or `no-browser-tool` when the session said
+ * it had none and no shell browser tool is on the machine), not a PNG, not the declared width, taller than `max_height`, larger
+ * than `max_bytes`, one colour from corner to corner (`blank`: a picture of a
+ * page that never loaded, not of a screen). A file that fails one of the last
+ * five is removed. `blank` is said only of a PNG the check can read the pixels
+ * of, eight bits a sample and not interlaced; any other is counted as it was.
+ */
+export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool'];
+
+/**
+ * The sentences `capture --check` prints, so that a close and a step's summary
+ * carry the check's own words and no reason of their own; `<name>` is a
+ * placeholder the check fills. `counted` opens both printed keys. In `close`,
+ * `not_pictured` follows when a screen has a reason other than
+ * `no-browser-tool`, `<screens>` each `<slug> (<reason>)`, comma-joined; then
+ * `removed` when the check removed a file, `<files>` each
+ * `versions/<version>/<file> (<reason>)`, comma-joined, the path from the
+ * mockups folder; and
+ * then `no_browser_tool`, or `no_browser_tool_one` for one screen, when any has
+ * that reason. `summary` is `counted` when every screen is pictured, else
+ * `counted_not_pictured`, which names no screen: `<n>` the screens not
+ * pictured and `<reasons>` each `<count> <reason>`, comma-joined, in the order
+ * of `NOT_PICTURED_REASONS`.
+ */
+export const PICTURE_LINES = {
+  counted: 'Pictures of <version>: <taken> taken, <copied> copied.',
+  not_pictured: 'Not pictured: <screens>.',
+  removed: 'The check removed <files>: a picture that fails it is not kept.',
+  no_browser_tool: 'No browser tool in this session: the pictures of <n> screens were not taken.',
+  no_browser_tool_one: 'No browser tool in this session: the picture of 1 screen was not taken.',
+  counted_not_pictured: 'Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).',
+};
+
+/** The studio's script, from the plugin root: the verbs below are its own. */
+export const TURN_SCRIPT = 'skills/mockup-studio/scripts/turn.mjs';
+
+const text = { type: 'string', required: true };
+const optionalText = { type: 'string', required: false };
+const nullableText = { type: 'string|null', required: true };
+const flag = { type: 'boolean', required: true };
+const count = { type: 'integer', required: true };
+const strings = required => ({ type: 'array', required, items: { type: 'string' } });
+const reasons = required => ({ type: 'array', required, items: { type: 'string', values: DEGRADED_REASONS } });
+
+/**
+ * The workflow's inputs, as `mockup-studio.yml` declares them. `input_type` is
+ * the engine's type, `type` what the turn receives (an optional input with no
+ * default arrives as null), and `maps_to` the turn input it becomes.
+ */
+export const TURN_INPUTS = {
+  task_path: { type: 'string|null', input_type: 'path', required: false, maps_to: 'task_path' },
+  output_subdir: { type: 'string', input_type: 'string', required: false, default: 'analysis/mockups', maps_to: 'output_subdir' },
+  note: { type: 'string', input_type: 'string', required: true, maps_to: 'turn.note' },
+  against: { type: 'string|null', input_type: 'string', required: false, maps_to: 'turn.against' },
+  scope: { type: 'string|null', input_type: 'string', required: false, maps_to: 'turn.scope' },
+  fidelity: { type: 'string', input_type: 'string', required: false, default: 'sketch', values: FIDELITIES, maps_to: 'fidelity' },
+  format: { type: 'string|null', input_type: 'string', required: false, values: [...FORMATS, null], maps_to: 'format' },
+  brief: { type: 'string|null', input_type: 'string', required: false, maps_to: 'brief' },
+  grounding: { type: 'string', input_type: 'path', required: false, default: '.maister/docs/design-context', maps_to: 'grounding' },
+  areas: { type: 'string|null', input_type: 'path', required: false, maps_to: 'areas' },
+  context: { type: 'string|null', input_type: 'path', required: false, maps_to: 'context' },
+};
+
+/**
+ * What one run of the workflow records: the `turn` node's values, which
+ * `finish` prints ready to record (lists comma-joined, the count a decimal
+ * string), and the run-folder artifact `finish --record` writes.
+ */
+export const RUN_RECORD = {
+  values: {
+    version: { type: 'string', value_type: 'id', required: true },
+    against: { type: 'string|null', value_type: 'id', required: true },
+    screens: { type: 'string', value_type: 'id', required: true },
+    changed: { type: 'string', value_type: 'id', required: true },
+    degraded: { type: 'boolean', value_type: 'bool', required: true },
+    notes_count: { type: 'string', value_type: 'id', required: true },
+    format: { type: 'string', value_type: { enum: FORMATS }, required: true, values: FORMATS },
+    fidelity: { type: 'string', value_type: { enum: FIDELITIES }, required: true, values: FIDELITIES },
+  },
+  artifacts: {
+    turn_result: { type: 'string', required: true, path: 'turn-result.json', see: 'turn_result' },
+  },
+};
+
+/**
+ * Turn N+1. A fresh run of the same workflow over the same folder; there is no
+ * verb that reopens a finished run. The definition's `fidelity` default is a
+ * first turn's: a next turn that names none is given the fidelity of the turn
+ * it follows, so a prototype is never replaced by a sketch unasked. Each run's `values.version` and
+ * `values.against` bind it to its version without reading the index.
+ */
+export const NEXT_TURN = {
+  workflow: WORKFLOW_NAME,
+  fresh_run: true,
+  inputs: {
+    task_path: 'the same as the previous turn',
+    output_subdir: 'the same as the previous turn',
+    note: 'the new note',
+    against: "the previous run's values.version, or latest in versions/index.json",
+    fidelity: "the previous run's values.fidelity, unless the new turn names one",
+  },
+  binds: ['values.version', 'values.against'],
+};
+
+/**
+ * What a turn returns, and what `turn-result.json` holds: `finish`'s output
+ * minus `ok`, `values`, `warnings` and `pictures`. `pictures` is `{due}`, the
+ * pictures a published html version declares: while `finish` prints it, the
+ * turn still owes its pictures step. `screens` and `changed` are slug lists (for a
+ * written version, `screens` is empty and `changed` holds section slugs);
+ * `gallery` is `versions/<version>/index.html` relative to `task_path`, null
+ * for ASCII;
+ * `task_path` is the target, relative to the project root.
+ */
+export const TURN_RESULT_KEYS = {
+  version: text,
+  against: nullableText,
+  screens: strings(true),
+  changed: strings(true),
+  notes: strings(true),
+  degraded: reasons(false),
+  format: { type: 'string', required: true, values: FORMATS },
+  fidelity: { type: 'string', required: true, values: FIDELITIES },
+  task_path: text,
+  output_subdir: text,
+  gallery: nullableText,
+};
+
+/**
+ * Where a turn writes, under `<task_path>/<output_subdir>/`. `<version>` is a
+ * version id, `<slug>` a screen slug. Dot-files are the scripts' own and are
+ * skipped by every reader that counts files.
+ */
+export const LAYOUT = {
+  root: '<task_path>/<output_subdir>',
+  version_id: VERSION_PATTERN,
+  slug: SLUG_PATTERN,
+  versions: {
+    index: 'versions/index.json',
+    lock: 'versions/.lock',
+    dir: 'versions/<version>',
+    files: {
+      manifest: 'versions/<version>/manifest.json',
+      pages: 'versions/<version>/<slug>.html',
+      gallery: 'versions/<version>/index.html',
+      ascii: 'versions/<version>/ascii-mockups.md',
+      prototype: 'versions/<version>/prototype.html',
+      mockups_json: 'versions/<version>/.mockups.json',
+      scope: 'versions/<version>/scope.md',
+      base: 'versions/<version>/base/<reference>.html',
+      captures: 'versions/<version>/captures/<slug>-<width>.png',
+    },
+    transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
+  },
+  flat: {
+    pages: '<slug>.html',
+    ascii: 'ascii-mockups.md',
+    mockups_json: '.mockups.json',
+    scope: 'scope.md',
+  },
+  viewer: {
+    shell: 'index.html',
+    data: 'viewer-data.js',
+    note: 'Both files are written at every publish and by the shell verb, whatever the version\'s format; a preview writes neither. The data file\'s keys are the shell\'s own and are not published.',
+  },
+  index_rows: '<task_path>/analysis/design-context/INDEX.md',
+  note: 'No per-turn design-context/design-resources.md is written: the manifest\'s grounding_digest and grounding_stale record what a turn grounded on, and the grounding pack holds the resolved values.',
+  scope_note: 'A written version (format scope) holds scope.md and its rendered index.html, with screens empty and no pages or .mockups.json; one written without Node holds scope.md alone.',
+};
+
+/**
+ * One entry of `versions/index.json`, oldest first. `format` is written on
+ * every new entry; an older entry has none, and a reader falls back to the
+ * version's manifest.
+ */
+const VERSION_ENTRY = {
+  version: text,
+  created: text,
+  note: text,
+  parent: nullableText,
+  changed: strings(true),
+  format: { type: 'string', required: false, values: FORMATS },
+};
+
+/** `versions/index.json`. `bookmarked` is edited by hand; no verb writes it, and `finish` keeps it as found. */
+export const VERSIONS_INDEX_KEYS = {
+  latest: nullableText,
+  versions: { type: 'array', required: true, items: { type: 'object', keys: VERSION_ENTRY } },
+  bookmarked: optionalText,
+};
+
+/**
+ * One screen of a version's manifest. `existing` names the product's screen it
+ * changes, and `base` the grounding pack's reference it was built from, whose
+ * page the version keeps at `base/<base>.html`; a screen with `existing` and
+ * no `base` was drawn without the current screen. `phone` names the screen's
+ * phone version: the slug of another screen of the same version, drawn at
+ * `PHONE_WIDTH`. A screen without it has no phone design.
+ *
+ * On an html version every screen names its bare page in `page` (`<slug>.html`
+ * in the version folder; its presence means the page is bare) and its picture
+ * in `captures`: one entry, at `CAPTURE.phone_width` when another screen of the
+ * version names it as `phone`, else at `CAPTURE.desktop_width`, the file
+ * `captures/<slug>-<width>.png`. The manifest never says whether the file
+ * exists. An ascii version carries neither. `notes` is the screen's one notes
+ * line, carried with an unchanged screen.
+ */
+const MANIFEST_SCREEN = {
+  slug: text,
+  title: text,
+  changed: flag,
+  live: optionalText,
+  behaviour: strings(false),
+  existing: optionalText,
+  base: optionalText,
+  phone: optionalText,
+  page: optionalText,
+  notes: optionalText,
+  captures: { type: 'array', required: false, items: { type: 'object', keys: { width: count, file: text } } },
+};
+
+/**
+ * One decision area of a version: its id and title, and its options, each
+ * with its id, its title and the slugs of its desktop screens in order. The
+ * ids are the decision areas' own; nothing marks an option as recommended or
+ * chosen.
+ */
+const AREA = {
+  id: text,
+  title: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: { id: text, title: text, screens: strings(true) } } },
+};
+const areas = { type: 'array', required: false, items: { type: 'object', keys: AREA } };
+
+/** One section of a written version: its slug, its heading, how many items it holds and how many carry each mark. */
+const MANIFEST_SECTION = {
+  slug: text,
+  title: text,
+  items: count,
+  added: count,
+  removed: count,
+  changed: count,
+};
+
+/**
+ * `versions/<version>/manifest.json`. A written version has `screens` empty and its `sections` listed.
+ * `areas` holds the decision areas the turn was handed, in their order, and is
+ * never carried to the next version; `reuse` holds the version's reuse hints,
+ * a line each, carried from the version built on when the turn sends none.
+ */
+export const MANIFEST_KEYS = {
+  version: text,
+  created: text,
+  note: text,
+  parent: nullableText,
+  format: { type: 'string', required: true, values: FORMATS },
+  fidelity: { type: 'string', required: true, values: FIDELITIES },
+  prototype: optionalText,
+  screens: { type: 'array', required: true, items: { type: 'object', keys: MANIFEST_SCREEN } },
+  sections: { type: 'array', required: false, items: { type: 'object', keys: MANIFEST_SECTION } },
+  grounding_digest: nullableText,
+  grounding_stale: flag,
+  degraded: reasons(false),
+  areas,
+  reuse: strings(false),
+};
+
+/** One screen of `.mockups.json`; `id` is the slug. */
+const MOCKUP = {
+  id: text,
+  title: text,
+  html: text,
+  css: text,
+  annotations: { type: 'array', required: true },
+};
+
+/** `.mockups.json`, per version and flat. `latestId` is the first changed slug, else the first screen. */
+export const MOCKUPS_JSON_KEYS = {
+  latestId: text,
+  mockups: { type: 'array', required: true, items: { type: 'object', keys: MOCKUP } },
+};
+
+/** One recorded grounding source. `package` and `version` only on a `package-lock.json` entry. */
+const GROUNDING_SOURCE = {
+  path: text,
+  hash: text,
+  kind: { type: 'string', required: true, values: SOURCE_KINDS },
+  package: optionalText,
+  version: optionalText,
+};
+
+/**
+ * One reference page of the pack, `reference/<slug>.html`: the existing screen
+ * it pictures, by the name the product shows, and the source files that
+ * produce that screen, each one of the recorded `sources`.
+ */
+const GROUNDING_REFERENCE = {
+  slug: text,
+  title: text,
+  sources: strings(true),
+};
+
+/**
+ * `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex.
+ * `references` is written by every seal; a pack sealed before the key existed
+ * has none, which reads as no reference recorded.
+ */
+export const GROUNDING_KEYS = {
+  schema_version: { type: 'integer', required: true },
+  built: text,
+  sources: { type: 'array', required: true, items: { type: 'object', keys: GROUNDING_SOURCE } },
+  images: { type: 'array', required: true, items: { type: 'object', keys: { path: text, hash: text } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
+  digest: text,
+};
+
+// The input files below are internal: the model writes them with its file
+// tool, a script reads and deletes them, and no reader outside the skill sees
+// them. They are declared here so the scripts check them against one shape.
+
+/**
+ * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
+ * A screen that changes a screen the product has names it in `existing` and
+ * the reference it started from in `base`; a new screen carries neither. A
+ * screen with a phone version names that screen's slug in `phone`, and a
+ * screen's notes line goes in `notes`.
+ */
+const TURN_SCREEN = {
+  slug: optionalText,
+  title: text,
+  existing: optionalText,
+  base: optionalText,
+  phone: optionalText,
+  notes: optionalText,
+  html: optionalText,
+  css: optionalText,
+  annotations: { type: 'array', required: false },
+  description: optionalText,
+  behaviour: strings(false),
+  components: { type: 'array', required: false, items: { type: 'object', keys: { id: text, description: text } } },
+};
+
+/**
+ * `versions/<version>/.turn.json`. `screens` is required for sketch and ascii
+ * fidelity and absent for prototype, whose scenes come from `.frames.json`.
+ * `against` is the version `begin` returned; absent, `finish` builds on the
+ * latest. `areas` and `reuse` become the manifest's; the top-level `notes`
+ * are the lines a person reads.
+ */
+export const TURN_FILE = {
+  note: text,
+  format: { type: 'string', required: true, values: FORMATS },
+  fidelity: { type: 'string', required: true, values: FIDELITIES },
+  against: { type: 'string|null', required: false },
+  scope: strings(false),
+  grounding: { type: 'object', required: true, keys: { digest: nullableText, stale: flag } },
+  screens: { type: 'array', required: false, items: { type: 'object', keys: TURN_SCREEN } },
+  drop: strings(false),
+  degraded: reasons(false),
+  notes: strings(false),
+  prototype: optionalText,
+  areas,
+  reuse: strings(false),
+};
+
+/** `versions/<version>/.frames.json`, written by `frames.mjs export`: one screen per scene. */
+export const FRAMES_FILE = {
+  screens: {
+    type: 'array',
+    required: true,
+    items: {
+      type: 'object',
+      keys: {
+        slug: text,
+        title: text,
+        html: text,
+        css: text,
+        annotations: { type: 'array', required: true },
+        behaviour: strings(true),
+      },
+    },
+  },
+};
+
+/**
+ * `<pack>/.sources.json`, read by `ground-seal`: what to hash, and which
+ * reference page each screen's sources back. A reference's source that
+ * `sources` does not list is hashed as a `screen` source.
+ */
+export const SOURCES_FILE = {
+  sources: {
+    type: 'array',
+    required: true,
+    items: { type: 'object', keys: { path: text, kind: { type: 'string', required: true, values: SOURCE_KINDS }, package: optionalText } },
+  },
+  images: { type: 'array', required: true, items: { type: 'object', keys: { path: text } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
+};
+
+/** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
+export const REFERENCE_FILE = GROUNDING_REFERENCE;
+
+/** One picture a capture call names: its screen, its declared width and its file as the manifest spells it. */
+const PICTURE = { slug: text, width: count, file: text };
+
+/**
+ * The verbs of `TURN_SCRIPT` that a reader of a mockups folder calls, each
+ * with its flags and switches as bare names, the refusals it owns (code to
+ * message; `<name>` is a placeholder the script fills), the studio's existing
+ * codes it also answers with, and the keys each call prints.
+ *
+ * `capture` pictures one published html version, with exactly one of `plan`
+ * and `check`. The check's `removed` lists each file it removed, with the
+ * reason: a picture that fails one of the last five reasons of
+ * `NOT_PICTURED_REASONS`, as `not_pictured` spells it. A picture that was
+ * never there, and a directory in a picture's place, are not in it. The
+ * check's `close` and `summary` are sentences, built from
+ * `PICTURE_LINES`: the pictures lines of a turn's closing words, and the one
+ * line a step's summary carries. In a refusal `<version>` is the id given, or `latest` when none
+ * was given and the index names none; `<folder>` the absolute mockups folder;
+ * `<versions>` and `<slugs>` comma-joined, `none` when empty; `<kind>` is
+ * `an ascii version` or `a written scope`; `<unknown>` the unknown names,
+ * comma-joined; `<tool>` the shell browser tool the check's own probe found,
+ * `playwright-cli` or `npx playwright cli`. `--no-browser-tool` is the
+ * session's word that it has no browser tool, and the check refuses it when
+ * that probe, the one `begin` reports as `shell_browser`, finds one.
+ *
+ * `shell` writes the viewer's data and then its shell into the root of a
+ * mockups folder some turn has published into (`LAYOUT.viewer`), under the
+ * folder's lock, and nothing else. In its refusal `<folder>` is the absolute
+ * mockups folder.
+ */
+export const SCRIPT_VERBS = {
+  capture: {
+    flags: ['task-path', 'subdir', 'version', 'screens'],
+    switches: ['plan', 'check', 'retake', 'no-browser-tool'],
+    refusals: {
+      'capture-version-unknown': '<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one.',
+      'capture-not-html': '<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.',
+      'capture-undeclared': 'The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.',
+      'capture-screen-unknown': '--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.',
+      'capture-browser-tool-found': '--no-browser-tool says this session has no browser tool, but <tool> is on this machine and runs through the shell. Nothing was checked and nothing was removed; take the pictures capture --plan lists with it, then run capture --check without --no-browser-tool, which gives a picture still not there as missing.',
+    },
+    other_refusals: ['index-malformed', 'folder-unwritable'],
+    plan: {
+      ok: flag,
+      call: { type: 'string', required: true, values: ['plan'] },
+      version: text,
+      parent: nullableText,
+      captures_dir: text,
+      copied: { type: 'array', required: true, items: { type: 'object', keys: PICTURE } },
+      take: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { slug: text, width: count, window_height: count, address: text, served: text, file: text } },
+      },
+      present: count,
+    },
+    check: {
+      ok: flag,
+      call: { type: 'string', required: true, values: ['check'] },
+      version: text,
+      taken: count,
+      copied: count,
+      not_pictured: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },
+      },
+      removed: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { ...PICTURE, reason: { type: 'string', required: true, values: NOT_PICTURED_REASONS } } },
+      },
+      close: strings(true),
+      summary: text,
+    },
+  },
+  shell: {
+    flags: ['task-path', 'subdir'],
+    switches: [],
+    refusals: {
+      'shell-folder-unknown': '<folder> has no versions/index.json, so no turn has published into it. Nothing was written; pass the task folder and --subdir of a mockups folder, or publish a first version with a turn.',
+    },
+    other_refusals: ['index-locked', 'index-malformed', 'folder-unwritable'],
+    result: {
+      ok: flag,
+      root: text,
+      shell: text,
+      data: text,
+      latest: nullableText,
+      versions: count,
+    },
+  },
+};
+
+/**
+ * One version of the viewer's data, in the versions index's order. `format`
+ * is the entry's, else the manifest's, else `html`; `readable` is false only
+ * for an html version whose manifest cannot be read. Another format names its
+ * own `document` from the folder's root. A readable html version carries its
+ * manifest as it is on disk and the exceptions found when the data was
+ * written: the screens whose page was not there, whether the working
+ * prototype was not there, the references kept under `base/`, and the changed
+ * screens the version built on does not list.
+ */
+const VIEWER_VERSION = {
+  version: text,
+  created: text,
+  note: text,
+  parent: nullableText,
+  format: { type: 'string', required: true, values: FORMATS },
+  readable: flag,
+  document: optionalText,
+  manifest: { type: 'object', required: false },
+  missing_pages: strings(false),
+  prototype_missing: { type: 'boolean', required: false },
+  kept_bases: strings(false),
+  new_screens: strings(false),
+};
+
+/**
+ * The viewer's data, `LAYOUT.viewer.data`: one statement assigning this value
+ * to `window.MAISTER_MOCKUPS`. The shell's own shape, like the input files':
+ * the shell and its data are always written together, so it is not published.
+ * `run`, present only when the turn's run holds state with a workflow block and
+ * HTML output not off, names the run's title and the addresses, relative to
+ * the mockups folder, of its `dashboard.html` and `dashboard-data.js`.
+ */
+export const VIEWER_DATA = {
+  written: text,
+  latest: nullableText,
+  versions: { type: 'array', required: true, items: { type: 'object', keys: VIEWER_VERSION } },
+  run: { type: 'object', required: false, keys: { title: text, dashboard: text, data: text } },
+};
+
+/**
+ * Where `value` departs from `declaration`: a key the declaration does not
+ * name, a required key missing, a type or a value outside it. Each departure
+ * is one line naming its dotted location; an empty list means it conforms.
+ */
+export function departures(value, declaration, where = 'value') {
+  const found = [];
+  if (!typeAllowed(value, declaration.type)) return [`${where} is ${describe(value)}, not ${declaration.type}`];
+  if (declaration.values && !declaration.values.includes(value)) {
+    found.push(`${where} is ${JSON.stringify(value)}, not one of ${declaration.values.map(each => JSON.stringify(each)).join(', ')}`);
+  }
+  if (declaration.keys && isMap(value)) {
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(declaration.keys, key)) found.push(`${where}.${key} is not a key this file takes`);
+      else found.push(...departures(value[key], declaration.keys[key], `${where}.${key}`));
+    }
+    for (const [key, spec] of Object.entries(declaration.keys)) {
+      if (spec.required && !Object.hasOwn(value, key)) found.push(`${where}.${key} is required and missing`);
+    }
+  }
+  if (declaration.items && Array.isArray(value)) {
+    value.forEach((item, index) => found.push(...departures(item, declaration.items, `${where}[${index}]`)));
+  }
+  return found;
+}
+
+const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function typeAllowed(value, type) {
+  return type.split('|').some(each => ({
+    string: typeof value === 'string',
+    boolean: typeof value === 'boolean',
+    integer: Number.isInteger(value),
+    object: isMap(value),
+    array: Array.isArray(value),
+    null: value === null,
+  })[each]);
+}
+
+function describe(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'a list';
+  return typeof value === 'object' ? 'a map' : `${typeof value} ${JSON.stringify(value)}`;
+}

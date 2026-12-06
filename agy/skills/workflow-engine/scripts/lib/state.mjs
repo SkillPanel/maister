@@ -1,0 +1,7830 @@
+/**
+ * The state writer.
+ *
+ * Zero dependencies, `node:` builtins only, Node >= 20. A YAML package is a
+ * development dependency of the repository's own tooling and is simply absent
+ * in a consumer checkout, which is the first reason this is a line-oriented
+ * editor rather than a document round-tripper. The second reason is the one
+ * that actually matters: a generic dumper emits block maps, and the readers
+ * that guard an operator's session require a frozen one-line form. A dumper
+ * would produce valid YAML and a blocked session.
+ *
+ * So this module locates the four shapes it owns by structural position,
+ * replaces or inserts only those regions, and passes every other line through
+ * untouched. Unknown keys and comments outside those regions therefore survive
+ * by construction rather than by parser fidelity. Inside one of them they do
+ * not: `workflow:` is emitted whole from the freeze patch, so it carries only
+ * what that patch carried, and a later patch is refused unless identical to it.
+ * It is the one region installed rather than edited, and `applyWorkflow` says why.
+ *
+ * That preservation has one exception, and it is worth stating plainly because
+ * it is the opposite of what "line-oriented" suggests. A file this engine
+ * already wrote is canonical and every untouched line keeps its own bytes. A
+ * file somebody edited by hand — a gate answered with editor tools, or a
+ * repair — is normalized whole on the first write: the indent walk re-emits
+ * every line at the canonical column, and whole-line comments inside the nodes
+ * region are relocated above `nodes:`. Content survives; the bytes of a
+ * hand-edited file do not. After that first write the file is canonical and
+ * the byte-level guarantee holds for every write after it.
+ *
+ * Three properties are load-bearing, and each exists because breaking it blocks
+ * an operator rather than merely looking wrong:
+ *
+ *   canonical indent   Two readers consult these files and they are not
+ *                      equivalent. The shared reader derives each block's
+ *                      child column from that block's first child; a
+ *                      fixed-width reader assumes two and four spaces. A file
+ *                      written uniformly at another width is read correctly by
+ *                      one and read as *empty* by the other, and an empty node
+ *                      map beside a present `workflow:` key is exactly what the
+ *                      pending predicate treats as a run awaiting an operator.
+ *                      Column 0 / 2 / 4 / +2 is the only emission both read
+ *                      identically.
+ *
+ *   never mixed        Emitting a canonical block into a file whose other
+ *                      blocks sit at another column is the one thing the
+ *                      shared reader actively rejects. Adoption therefore normalizes the
+ *                      whole file or refuses; it never normalizes a part of it.
+ *
+ *   the oracle         Before renaming, the candidate text goes through the
+ *                      shared reader, imported rather than approximated.
+ *                      The reader has more throw paths than any short list
+ *                      captures, and a hand-written copy of it drifts.
+ *
+ * One whole-file write per invocation, temp-then-rename, and the temp file is
+ * named exactly `orchestrator-state.yml.tmp` because a fixed name is what a
+ * permission rule or hook can match.
+ *
+ * One entry outside the frozen graph is accepted under `workflow.nodes`: the
+ * status of the reserved closing checkpoint `held-approval` — `pending`,
+ * `suspended` or `completed`, and nothing else — so a driver can suspend on
+ * it. Every other unknown node id is still refused `state-node-unknown`, and
+ * the readers of the frozen graph read past the entry by name.
+ *
+ * Nothing about the write's own record is refused when it can be dropped:
+ * what went wrong comes back as data for `workflow.mjs` to print — a
+ * `writeWarnings` code such as `policy-refused:…` or
+ * `autonomy-ceiling-parent-unread:<run>`, and a `notes` sentence for a
+ * writer-owned value the patch sent, or an autonomy ceiling it would widen.
+ */
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+// The shared reader lives in the plugin root's `lib/`, because more than one
+// skill reads state through it.
+import { scanState, unansweredRequests } from '../../../../lib/state-scan.mjs';
+// `gate_pending: null` is the commit point of a decision, so this module is the
+// one that learns a gate was answered. The index has to learn it here too:
+// regenerating it only when the *next* gate is asked left every run's final
+// gate reading `pending` forever. The renderer is a separate module so the gate
+// writer can import it without a cycle.
+import { ASK_RESULT, ASK_RESULT_USED } from './ask-record.mjs';
+import { syncIndex, INDEX_FILE, REQUEST_SUFFIX } from './gate-index.mjs';
+// The one state reader. This module carried a private `isPlainObject` until the
+// reader was extracted; two copies of the same predicate is the drift that
+// extraction removed.
+import { isPlainObject, parse as parseState } from './state-read.mjs';
+// The projection. It is imported here and not the other way round: `dashboard.mjs`
+// is pure and knows nothing of this module, which is what keeps the edge acyclic
+// and the renderer golden-file testable.
+import * as dashboard from './dashboard.mjs';
+// `readDefinition` and `locateWorkflow` are imported rather than re-derived for
+// the reason `locateWorkflow` is exported at all: the prose resolved four homes
+// while the code tested one, and a second copy of that resolution rule here would
+// make a workspace eject invisible to the projection and decisive at run time.
+import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
+import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
+import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
+import { placedArtifacts, whereOf } from './artifact-paths.mjs';
+import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
+import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
+import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
+import { frozenSubagents } from './subagents.mjs';
+import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
+import { projectProfile } from './project-profile.mjs';
+import { baseAtFreeze } from './git-tree.mjs';
+import { STANDARD_NOTES, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { groupKey, groupValue } from './group-id.mjs';
+import { readApplied } from './standards-applied.mjs';
+import { pathFromRoot } from '../../../../lib/standards-shapes.mjs';
+import { GATE_FAMILY, HELD_APPROVAL, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, gateTriage, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { FORM_PROPERTY, NOTE_PROPERTY, lowered } from './checkpoint.mjs';
+import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
+import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
+import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
+import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+// The display files, a projection of this write on the dashboard's terms. Like
+// `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
+import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
+// The draw of a run's pages, after each write's commit; `pages.mjs` reads the
+// owed pages from this module, and the two only call into each other.
+import { drawRunPages, pagesOfRun } from './pages.mjs';
+import { RUN_ENDED } from './resume-check.mjs';
+// The write primitives are shared with the umbrella writer, so they live beside
+// `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
+// same depth as the reader above, and `build.sh` copies both unmodified. The
+// namespace form is deliberate: `canonical.stamp()` cannot be confused with the
+// local `stamp()` a few hundred lines down, which fills a node's clock fields.
+import * as canonical from '../../../../lib/canonical.mjs';
+const { Refusal, flow } = canonical;
+
+/**
+ * The version of the state shape this writer produces: the vocabulary below —
+ * patch keys, blocks, node keys and statuses, the pending marker and the parent
+ * link — read by the plugin's interface file beside this number. The file on
+ * disk carries no version of its own; this one is raised when a key below is
+ * removed or changes its meaning, and the interface build refuses such a change
+ * while it is not.
+ */
+export const STATE_SCHEMA_VERSION = 1;
+
+// The vocabulary the interface file publishes, exported from where the writer
+// holds it so the two cannot differ.
+export { CLOCK_FIELDS, CONTEXT_BLOCKS, NODE_KEYS, NODE_STATUSES, PARENT_KEYS, PATCH_KEYS, PENDING_KEYS, PENDING_OPTIONAL_KEYS, TOP_LEVEL_BLOCKS, WORKFLOW_KEYS, WRITER_FIELDS };
+
+/**
+ * This writer's own names for the two refusals the shared publish path can
+ * raise. They are passed in rather than emitted by `canonical.mjs` so this
+ * module keeps its closed twenty-seven-code vocabulary.
+ */
+const COMMIT_CODES = { unwritable: 'state-unwritable', tempExists: 'state-temp-exists' };
+
+/** The one temp name this writer uses. Not configurable. */
+const TMP_NAME = 'orchestrator-state.yml.tmp';
+
+/** Reported among `changed` when a decision closes the run's gate index. */
+const GATE_INDEX = 'gates/index.yml';
+
+/**
+ * The projection's two file names, frozen for the same reason `TMP_NAME` is.
+ * Both dashboard files are engine-owned, and
+ * `dashboard-data.js.tmp` exists only inside this module's publish.
+ *
+ * A temp left behind by a killed writer heals itself: the shared publish path
+ * reclaims one older than `canonical.STALE_TEMP_MS`, or stamped in the future,
+ * on the next write. Only a temp younger than that is refused — it may belong
+ * to a projector still running — and that refusal is a one-write warning, not
+ * a disabled projection. A more eager unlink would race exactly that writer.
+ */
+const DASHBOARD = 'dashboard-data.js';
+const DASHBOARD_TMP = 'dashboard-data.js.tmp';
+
+/**
+ * The dashboard viewer and where it ships: the page and its script, the
+ * plugin's own copies, found from this module's location so every install of
+ * the plugin — either variant — copies the files it was built with.
+ */
+const VIEWER = 'dashboard.html';
+const VIEWER_FILES = [VIEWER, 'dashboard.js'];
+const VIEWER_ASSETS = fileURLToPath(new URL('../../../orchestrator-framework/assets/', import.meta.url));
+
+/**
+ * The two refusals the shared publish path can raise while publishing the
+ * projection — injected exactly as `COMMIT_CODES` is, and **never leaving this
+ * module as refusals**.
+ *
+ * They are caught at the projection call site and turned into warning entries,
+ * because the projection runs *after* the state rename: a refusal there could not
+ * un-publish the state write and reporting one would turn a landed write into a
+ * reported failure. So the writer's documented twenty-seven-code vocabulary does not
+ * grow and neither code is owed a recovery row.
+ */
+const DASHBOARD_CODES = { unwritable: 'dashboard-unwritable', tempExists: 'dashboard-temp-exists' };
+
+/**
+ * The core-optional top-level blocks the writer reaches by name.
+ *
+ * These are siblings of `orchestrator:` and of the run's per-workflow context
+ * block, never children of either. The contract tolerates a file that nests
+ * `project_context` under `task_context` — it reports that shape rather than
+ * refusing it — but the writer never produces it: every key here is located and
+ * emitted at column 0, so a nested twin a hand-edited file carries is left
+ * where it is and the canonical sibling is written beside it.
+ *
+ * They are listed separately from the rest of the vocabulary because the
+ * writer's vocabulary is exactly this list plus the four keys below that are
+ * not top-level blocks at all.
+ */
+const TOP_LEVEL_BLOCKS = ['project_context', 'related_tasks', 'verification_context', 'external_research'];
+
+/**
+ * The closed patch vocabulary. An unknown key is an error, not a no-op.
+ *
+ * Four of these name no top-level block: `nodes` edits entries inside
+ * `workflow.nodes`, `context` is written into the run's context block, and
+ * `phase_summaries`, the retired phase-summary mirror, is accepted and dropped
+ * with a note. `workflow` and `node_summaries` are the two engine blocks. Everything else is a core
+ * top-level block spelled exactly as the state contract spells it.
+ */
+const PATCH_KEYS = ['orchestrator', 'task', 'workflow', 'nodes', 'context', 'phase_summaries', 'node_summaries',
+  ...TOP_LEVEL_BLOCKS];
+
+/**
+ * Fixed key order inside a one-line node entry. `attempt`, `reruns` and `sets`
+ * are written only where they mean something — a node a revise has reset, a
+ * gate that offers a revise, a gate whose continue options set its values — so
+ * every other line keeps the bytes it always had.
+ */
+const NODE_KEYS = ['kind', 'status', 'attempt', 'started', 'completed', 'needs', 'reruns', 'sets', 'on', 'values', 'answered_in',
+  'dir', 'provider', 'session'];
+
+/**
+ * The node fields only this writer fills: `attempt` counts the revisions a
+ * node has been reset by, `reruns` is the freeze's record of where each of a
+ * gate's revise options sends the run, and `sets` its record of the values
+ * each of a gate's continue options sets, and `answered_in` names the child
+ * run's gate answer a skipped gate's guard read (`stampAnsweredIn`). A patch
+ * that carries any of them has it dropped and noted, like a clock field — a
+ * counter a caller could set is a budget a caller could reset, a value map a
+ * caller could set is an answer the operator never gave, and a link a caller
+ * could set is a reason the engine never traced.
+ */
+const WRITER_FIELDS = ['attempt', 'reruns', 'sets', 'answered_in'];
+
+/**
+ * The statuses a node is never sent back to `pending` from by an ordinary
+ * write. Every one of them records something that happened; `pending` records
+ * that nothing has. Going `running` again is a re-drive and keeps its record in
+ * the new clock; going `pending` is only ever a revise, which records why.
+ */
+const RECORDED_ENDS = new Set(['completed', 'failed', 'skipped', 'stopped']);
+
+/** Fixed key order for the scalars beside `nodes:` in the workflow block. */
+const WORKFLOW_KEYS = ['source', 'overlays', 'profile', 'graph_hash', 'grammar_version', 'name'];
+
+/**
+ * The status mirror, and it is a mapping rather than a copy: a node carries one
+ * of eight statuses, a summary one of five. `suspended` is the only one absent
+ * on purpose: it never occurs in terminal mode, so a mirror that cannot be
+ * spelled is simply not written.
+ *
+ * `waiting` — a parent node whose child run is still going — mirrors to
+ * `in_progress`, because that is what it is in the shorter phase vocabulary.
+ * Left out, a `nodes` patch carrying `status: waiting` would write no summary
+ * mirror at all: a node that changed state with nothing in the summary saying
+ * so. It stamps neither end, for the reason the two sets below give.
+ *
+ * `stopped` used to occur only on nodes a stop option left unexecuted, which
+ * carry no summary, and it was left out on those grounds. Sub-runs made that
+ * false: a `workflow:` node that ran, waited and then saw its child stop is
+ * recorded `stopped`, and the write that adopts the outcome carries a summary
+ * for it. It mirrors to `skipped`, the one member of the shorter vocabulary
+ * that says "did not produce its outcome, and not because anything broke" — a
+ * stop is a legitimate outcome and `failed` would read as the `RUN-FAILED` the
+ * engine deliberately does not print. A stopped unexecuted node still writes no
+ * summary; nothing about that changes by giving the status a spelling here.
+ */
+const STATUS_MIRROR = {
+  pending: 'pending',
+  running: 'in_progress',
+  waiting: 'in_progress',
+  completed: 'completed',
+  skipped: 'skipped',
+  failed: 'failed',
+  stopped: 'skipped',
+};
+
+/**
+ * The statuses that make the writer stamp a node's clock fields.
+ *
+ * `waiting` is in neither set on purpose: `started` was stamped when the node
+ * went `running`, and `completed` is stamped when the child run ends. A
+ * `waiting` stamp would record the node as finished while it is still waiting.
+ *
+ * `ONGOING` is what a node can be while its `started` still describes the
+ * attempt in progress. Going `running` from anything else is a new attempt —
+ * a first start or a re-drive — and gets a new clock.
+ */
+const STARTS = new Set(['running']);
+const ENDS = new Set(['completed', 'failed', 'skipped']);
+
+/**
+ * The eight statuses a node may be recorded with — the state contract's own
+ * node-status enum, closed here for the reason the patch vocabulary is closed.
+ * A status outside it was written to disk and projected as `pending`, so a node
+ * recorded `done` or `in_progress` read, to every reader, as a node that had
+ * never started — and nothing downstream of it could become ready.
+ */
+const NODE_STATUSES = ['pending', 'running', 'waiting', 'suspended', 'completed', 'skipped', 'failed', 'stopped'];
+const ONGOING = new Set(['running', 'waiting', 'suspended']);
+
+/**
+ * The node fields only this writer's clock may fill. A caller has no clock of
+ * its own — a driven session has nothing to read one with — so a value it sends
+ * is a time it already held, and the one it holds is usually the run's
+ * `created`: every node then reads as having run for as long as the whole run.
+ */
+const CLOCK_FIELDS = ['started', 'completed'];
+
+/** Scalars that YAML would read as something other than a string. */
+const RESERVED = /^(?:true|false|yes|no|on|off|null|~)$/i;
+const NUMBERISH = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+/**
+ * A node id, spelled exactly as `lib/graph.mjs` spells it.
+ *
+ * The two are kept character-for-character identical on purpose. A writer
+ * looser than the graph is the more dangerous half of a disagreement: this is
+ * the component that takes arbitrary JSON on stdin, so every id the graph would
+ * never produce — `__proto__` among them — reached the file through it.
+ */
+const NODE_ID = /^[a-z][a-z0-9-]{1,40}$/;
+
+/**
+ * The kind a task node may be recorded under besides its own scheme. Engine runs
+ * have recorded every non-gate node as `task` since the first freeze, so the
+ * spelling stays legal; a gate is always `gate`, and a `workflow:` node always
+ * `workflow`, because those two are what `gate-brief` and `run-complete` read a
+ * node's kind for.
+ */
+const TASK_KIND = 'task';
+
+/** The warning the verbs resolve a definition of an unknown format under, as `workflow.mjs` spells it. */
+const NEWER_FORMAT = 'newer-format';
+
+/** The scheme of a node that starts a child run. */
+const WORKFLOW_SCHEME = 'workflow:';
+
+/**
+ * The two values a `workflow:` node records about its child and declares
+ * nowhere: the grammar reserves both names, because the node always carries
+ * them itself.
+ */
+const RESERVED_VALUES = ['task_path', 'run_id'];
+
+/**
+ * The three keys of the pending-gate marker, and the two patterns its non-id
+ * fields obey.
+ *
+ * `MIDNIGHT` is a separate test rather than a tighter pattern: a pattern that
+ * excluded it would also exclude the one legal midnight, and the rule is
+ * "measured, not formatted", which is a claim about where the value came from.
+ */
+const PENDING_KEYS = ['node', 'request', 'since'];
+const REQUEST_PATH = /^gates\/[a-z0-9-]+\.request\.yml$/;
+
+/**
+ * The marker's one optional key: the id of the session that suspended on the
+ * gate, in the caller's own word. Written only on a cockpit or dispatch run
+ * whose host names its session (`pendingMarker`), never as null or empty, and
+ * cleared with the marker. It names who asked, not who drives: the driver's
+ * `session` is a separate value this key never touches.
+ */
+const PENDING_OPTIONAL_KEYS = ['asked_by_session'];
+
+/**
+ * The two keys of the child's parent link, and the spelling its path obeys.
+ *
+ * `PARENT_RUN` is the bare flow charset minus everything that would make the
+ * value something other than a relative path: it accepts no leading `/`, no
+ * backslash and no `.`/`..` segment, so what it admits is both emittable
+ * unquoted and joinable onto the repository root. The segment test is separate
+ * because a pattern that excluded `..` would also exclude the dated directory
+ * names that carry dots in the wild.
+ */
+const PARENT_KEYS = ['run', 'node'];
+const PARENT_RUN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+export const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const MIDNIGHT = /^\d{4}-\d{2}-\d{2}T00:00:00Z$/;
+
+/**
+ * A key in a block-map position, at any depth.
+ *
+ * Block *values* are prose and are quoted onto one line, but a block *key* is
+ * emitted raw as `${pad}${key}:` and there is no escape that survives the
+ * line-oriented readers. An unguarded key carrying `: ` or a newline does not
+ * produce a bad-looking file: it produces extra lines at the emitter's chosen
+ * column, and a key like `design: draft` is an ordinary thing for a summary
+ * writer to produce. The write would report success, the shared reader would
+ * still find the first `workflow:` block and accept it, and the first consumer
+ * with a real YAML parser would fail on a duplicate key — a blocked session reached
+ * through the success path. So the key is validated, never rewritten.
+ */
+const BLOCK_KEY = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * The positions that hold a person's own words: the task's title, description
+ * and key, and every value under `orchestrator.options.inputs` — the task text,
+ * a research question, a note, whatever a workflow declares a person types.
+ * They are written as given, quotes, backslashes, brackets and line breaks
+ * included, through the emitter's person-text mode (`canonical.scalar`), and
+ * never refused: a refusal there is what pushes a session to reword the
+ * person's text to get past it. Only the shared reader reads these positions,
+ * and it decodes the JSON spelling that mode uses back byte for byte. Every
+ * other position keeps the strict emitter.
+ */
+const TASK_TEXT = new Set(['title', 'description', 'key']);
+const PERSON_TEXT = Object.freeze({ text: true });
+
+/**
+ * The nested mappings under `orchestrator:` that merge key by key instead of
+ * replacing whole, and the reason each one is on the list rather than an
+ * accident of shape.
+ *
+ * All four are **open maps whose keys are written by different nodes at
+ * different times**, which is the whole of the test. `options` is the one that
+ * cost a live run: `intake` writes `html_output` and `mockup_format`,
+ * `gap-analysis` writes the `e2e_enabled` seed, `verification-options` writes
+ * six more — and a replacing write meant an operator who had deliberately set
+ * `html_output: false` silently got the dashboard and every companion report
+ * back at the next option write, through the success path. `task_ids`,
+ * `auto_fix_attempts` and `skipped_phases` are keyed by phase or node and are
+ * filled in the same way, one entry per node as the run reaches it.
+ *
+ * Everything else under `orchestrator:` replaces, and deliberately:
+ *
+ *   driver          A closed contract shape, written whole by the engine at
+ *                   init and rewritten whole by the daemon; a child run's
+ *                   freeze takes its `features` from the parent's
+ *                   (`seedFeatures`). Merged, a write demoting a run to
+ *                   `{kind: terminal}` would leave the
+ *                   cockpit's `cwd` and `session` standing beside it — a
+ *                   combination the state contract does not describe and no
+ *                   writer meant.
+ *   gate_pending    One contract-shaped value, validated whole before it is
+ *                   emitted. Merged, a write clearing the marker would leave
+ *                   the answered gate's `node` and `request` standing beside a
+ *                   null nobody wrote — a marker every reader would still read
+ *                   as pending.
+ *   parent          A child run's `{run, node}` link back to its parent,
+ *                   validated whole before it is emitted. Written once, at the
+ *                   freeze, and never edited afterwards, so there is no second
+ *                   writer to merge with and a replacing write is what the key
+ *                   means.
+ *   completed_phases, failed_phases
+ *                   Sequences the writer derives from the node statuses on
+ *                   every write (`derivePhases`), so no patch sets them. Both
+ *                   start as empty lists the freeze writes (`seedSequences`).
+ *   the scalars     `started_phase` (derived beside them), `created`, `updated`, `task_path`,
+ *                   `next_phase`, `type` — one value each, so a write of one is
+ *                   a replacement by definition.
+ *
+ * `task:` carries no open map at all (`title`, `status`, `description`,
+ * `tags[]`, `priority`, `key`, and the freeze's own `base_commit`, which only
+ * `move-base` replaces afterwards, whole), so nothing under it merges and the
+ * list stays qualified by its section rather than by key alone.
+ *
+ * A future open map added to the state contract must be added here too: the
+ * default is to replace, so a mapping absent from this list is replaced
+ * silently.
+ */
+const MERGED_MAPS = new Set([
+  'orchestrator.options',
+  'orchestrator.task_ids',
+  'orchestrator.auto_fix_attempts',
+  'orchestrator.skipped_phases',
+]);
+
+/**
+ * The five context blocks the built-in workflows write. Any other workflow's
+ * block is derived from its name (`contextBlockOf`), and the root accepts
+ * exactly one, so which one a write means has to be derived rather than
+ * assumed.
+ */
+const CONTEXT_BLOCKS = ['task_context', 'research_context', 'design_context', 'performance_context', 'migration_context'];
+
+/** Every context block's name ends in this, built-in or derived. */
+const CONTEXT_SUFFIX = '_context';
+
+/**
+ * The top-level keys the contract gives a meaning of its own. Two of them end
+ * in the context suffix, so a workflow named `project` or `verification` would
+ * derive a block that is already something else: its context writes would land
+ * in the shared block every reader consults for a different purpose.
+ */
+const RESERVED_KEYS = new Set(['orchestrator', 'task', 'workflow', 'node_summaries', ...TOP_LEVEL_BLOCKS]);
+
+/** Built-in workflow name to context block, from before the block was derived. */
+const WORKFLOW_CONTEXT = {
+  research: 'research_context',
+  development: 'task_context',
+  design: 'design_context',
+  'product-design': 'design_context',
+  performance: 'performance_context',
+  migration: 'migration_context',
+};
+
+// ---------------------------------------------------------------------------
+// entry point
+// ---------------------------------------------------------------------------
+
+/**
+ * Apply `patch` to the state file at `state`.
+ *
+ * Returns `{ok, changed, errors, warnings, ignored, undeclared, writeWarnings, notes, asking?}`. On a refusal `changed` is empty and
+ * the file on disk is byte-for-byte what it was: every check that can refuse runs
+ * before the rename, and the rename is the only thing that publishes a write.
+ *
+ * A write that installs `workflow:` into a file that carried none — the freeze —
+ * also installs the dashboard viewer (see `installViewer`) and returns `banner`,
+ * the startup lines `workflow.mjs` prints after the paths.
+ *
+ * `warnings` carries what went wrong *after* the write landed: the dashboard
+ * projection, the viewer and the display files. It is data rather than a stderr line
+ * because no module under `scripts/lib/` performs stdio: every refusal already
+ * travels to `workflow.mjs` as data and is printed there, and this is the same
+ * journey for something that is not a refusal.
+ *
+ * `writeWarnings` is kept apart from `warnings`: those name a file this write
+ * did not publish, while these are code strings about the write's own record —
+ * the autonomy policy it read (`policy-refused:…`), a gate it recorded skipped
+ * that the skip-guard rule asks (`skip-guard-skipped:…`), provenance it
+ * could not copy (`provenance-unusable:…`), or a child run's parent whose
+ * autonomy ceiling or driver features it could not read
+ * (`autonomy-ceiling-parent-unread:<run>`, `driver-features-parent-unread:<run>`)
+ * — each printed as its own `warning:` line.
+ *
+ * `notes` carries the reason for each writer-owned value the patch sent and
+ * the write dropped rather than refused — `orchestrator.classes_questions`, a
+ * node summary's `asking`, an `orchestrator.options.ceiling` that would widen
+ * or remove the run's autonomy ceiling, and in a run whose policy classes
+ * questions a decision that would replace a writer-classed one or a triage
+ * sent on a decision — one sentence each, printed as a `note:` line.
+ *
+ * `asking`, present only when the patch sent a node's `question_set` (the
+ * classing write, `classQuestions`), lists the question ids still to ask, in
+ * set order; `workflow.mjs` prints them on an `ask:` line.
+ *
+ * After the commit the write draws every page the run owes (`drawPagesOf`),
+ * unless the run had already ended before it; a page it could not draw is a
+ * warning. `companionMissing`, present only when it is not empty, lists
+ * `{node, path}` for each page a node this write completed owes and that the
+ * draw did not leave on disk (`companionCheck`); `workflow.mjs` prints one
+ * `companion-missing:` line for each. It is data about the run, never a
+ * refusal: the write landed.
+ *
+ * `next`, present only on a write that completed or skipped a node, is
+ * `{id, title}` for the node due next or `{id: null}` when only the closing
+ * patch is left (`nextCheck`); absent when nothing is due yet and the run is
+ * not done. `workflow.mjs` prints it as the write's last `next:` line.
+ *
+ * The clock is read once, here, and handed to everything downstream. It used to be
+ * read inside `apply`, which `writeState` never saw — so the projection would have
+ * had to read a second one and a write could be stamped a second apart from the
+ * file describing it.
+ *
+ * `moveBase`, given only by the `move-base` verb and never read from a patch, is
+ * `{sha, dirty, reason}`: the commit the run's base moves to, the paths dirty
+ * now and why (a string or null). The writer replaces `task.base_commit` from
+ * the record the document holds (`applyMoveBase`).
+ *
+ * `taskGroups`, given only by `wave-start` and `group-done` and never read from
+ * a patch, is `{kept, returned}`: the plan's groups that are done, in the
+ * plan's order, and the items of the groups that have just returned. The
+ * writer keeps `task_groups` on the summary of the step that runs the plan
+ * from them (`taskGroupsOf`).
+ */
+export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST }) {
+  const warnings = [];
+  // What `apply` reports back about the record it built. `changed`: the dotted
+  // paths it wrote. `ignored`: the clock fields the patch carried and the
+  // writer dropped, as dotted paths — data rather than a stderr line, for the
+  // reason `warnings` is. `undeclared`: the node values this write recorded
+  // that the definition does not declare (`assertValues`), on the same terms.
+  // `writeWarnings`: code strings about the write's own record; see above.
+  const changed = [];
+  const ignored = [];
+  const undeclared = [];
+  const writeWarnings = [];
+  const notes = [];
+  try {
+    const misplaced = checkPatch(patch);
+    const doc = readDoc(state);
+    requoteSummaries(doc, changed, notes);
+    if (misplaced !== null) patch = ownContextRouted(doc, patch, misplaced, notes);
+    patch = nestedContextLifted(doc, patch, notes);
+    const now = canonical.stamp();
+    // The top-level keys the file already carries, plus the ones this write
+    // means to introduce: anything else in the candidate came from a value,
+    // and a value that reaches column 0 is an injection.
+    const allowed = new Set(topLevelKeys(doc.text()));
+    // Read before `apply`, which installs the block: the banner marks the
+    // write that starts a run, and a later write re-sending `workflow:` into a
+    // file that already carries one is not that write.
+    const hadWorkflow = doc.has('workflow');
+    // Each node's status before this write, which is what tells a node this
+    // write completed from one completed earlier: the registration fix in
+    // `apply` and the companion check below both judge only the former.
+    const before = statusesOf(doc.text());
+    // Whether the run had already ended before this write: a finished run's
+    // pages are never drawn again, while the write that ends it still draws.
+    const endedBefore = runEnded(doc.text());
+    // `asking`: the ids a classing write left to ask, null when the write sent no question set.
+    // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
+    // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
+    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null };
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped)) allowed.add(key);
+    const text = doc.text();
+    selfCheck(text, state, allowed);
+    // Before the state commit, so a refusal out of the index leaves the state
+    // file exactly as it was — `writeState`'s standing promise. The index is a
+    // mirror of the request files, which already carry the answer by the time
+    // this write is issued, so refreshing it early is never wrong: it is the
+    // state file that is about to catch up, not the index. The projection below
+    // sits on the other side of the commit, for the opposite reason.
+    if (settled(text) && syncIndex(path.dirname(path.resolve(state)))) {
+      changed.push(GATE_INDEX);
+    }
+    commit(state, text);
+    // Only once the write has landed: a refused write never retires a note.
+    if (out.noteUse !== null) retireNote(path.dirname(path.resolve(state)), out.noteUse, out.evidence, warnings);
+    // The run's document pages, drawn from the state this write committed and
+    // so after the commit: a refused write draws nothing. A page that cannot
+    // be drawn is a warning, on the projection's terms, and the missing-page
+    // check below names it.
+    if (!endedBefore) drawPagesOf(state, text, warnings);
+    // After the commit, and the asymmetry against `syncIndex` above is
+    // deliberate: the index mirrors request files that are already on disk, so
+    // publishing it early can never be wrong, while the dashboard is a projection
+    // OF THIS WRITE — projected before the rename it would describe a state the
+    // run might never have. A projection failure is a warning and never a refusal:
+    // the state write already landed and un-publishing it is not on offer.
+    project(state, text, now, changed, warnings);
+    const freeze = Boolean(patch.workflow) && !hadWorkflow;
+    if (freeze) createFolders(state, text, warnings);
+    if (freeze) installViewer(state, text, changed, warnings);
+    const banner = freeze ? bannerOf(state, text) : null;
+    // After the viewer, so the status file's dashboard link sees the page the
+    // freeze just installed; on the projection's terms, a warning at worst.
+    warnings.push(...display(state, text, now, banner));
+    const result = { ok: true, changed, errors: [], warnings, ignored, undeclared, writeWarnings, notes: [...new Set(notes)] };
+    if (freeze) result.banner = [hasParentLink(text) ? BANNER_CHILD : `${BANNER_RELAY}.`, ...banner.lines].map(line => `${line}\n`).join('');
+    if (out.asking !== null) result.asking = out.asking;
+    const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
+    if (companionMissing.length) result.companionMissing = companionMissing;
+    const next = nextCheck(text, path.dirname(path.resolve(state)), before);
+    if (next !== null) result.next = next;
+    return result;
+  } catch (err) {
+    if (err instanceof Refusal) {
+      return { ok: false, changed: [], errors: [{ code: err.code, message: err.message }], warnings };
+    }
+    throw err;
+  }
+}
+
+/**
+ * The startup banner: its lines — the workflow and the task, how many checkpoints
+ * the user will be asked at, where the run lives and its dashboard, and the
+ * first phase by its title. The freeze returns them under a first line telling
+ * the orchestrating model to tell the user what they say, each line ending in
+ * a newline, and the run's `display/banner.json` holds them without that line.
+ *
+ * It is data for the same reason `warnings` is: no module under `scripts/lib/`
+ * performs stdio. It exists so the user learns where a run lives from a
+ * channel that always renders — the freeze's own output — rather than from a
+ * paragraph the orchestrating model may or may not compose. Runs showed the
+ * output itself is not enough: it landed in a collapsed tool result after the
+ * changed paths, and the model moved straight on. So the writer prints it first,
+ * opening on the instruction to tell the user, and the changed paths follow.
+ * The model composes its own message from it: the terminal collapses tool
+ * output to a count, so nothing here is seen until the model writes it.
+ * The dashboard line reads the committed state, so an `html_output: false` the
+ * same patch carries is already in force; the checkpoints and the first phase
+ * are counted from the nodes the committed block holds, whether the patch sent
+ * them or the writer filled them in. Beside the lines, the same facts as
+ * fields — the counts as numbers, the directory and dashboard as `file://`
+ * URLs — for the display file, whose reader draws them its own way.
+ */
+function bannerOf(state, text) {
+  const runDir = path.dirname(path.resolve(state));
+  const doc = parseState(text);
+  // The committed block, not the patch's: a freeze may leave `nodes` out for
+  // the writer to fill from the frozen graph, and only the text has them then.
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const title = isPlainObject(doc.task) ? doc.task.title : undefined;
+  // Folded onto one line: a hand-written file can carry a block-scalar title,
+  // and its line breaks would add lines to a banner of fixed lines.
+  const folded = title === undefined || title === null ? '' : String(title).replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  const lines = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  const nodes = Object.keys(lines);
+  const gates = nodes.filter(id => isPlainObject(lines[id]) && lines[id].kind === 'gate').length;
+  const { titles } = displayOfRun(doc, runDir);
+  const name = typeof workflow.name === 'string' && workflow.name !== '' ? humanize(workflow.name) : 'Workflow';
+  const checkpoints = gates > 1 ? `up to ${gates}` : gates === 1 ? 'one' : 'none';
+  const dashboard = htmlOutput(doc) ? pathToFileURL(path.join(runDir, VIEWER)).href : null;
+  const first = nodes.length ? titleOf(titles, nodes[0]) : null;
+  return {
+    lines: [
+      `Maister run started: ${name}`,
+      `Task: ${folded !== '' ? folded : '(untitled)'}`,
+      `Checkpoints: ${checkpoints}${gates ? ' where you decide' : ''}`,
+      `Directory: ${runDir}`,
+      `Dashboard: ${dashboard ?? 'none (html_output is false)'}`,
+      `First phase: ${first ?? '(none)'}`,
+    ],
+    workflow: name,
+    task: folded !== '' ? folded : null,
+    checkpoints: gates,
+    first_phase: first,
+    run_dir: runDir,
+    run_url: pathToFileURL(runDir).href,
+    dashboard,
+  };
+}
+
+/**
+ * The startup banner's lines for the run whose state file is `state`, as the
+ * freeze printed them, without the line addressed to the model; null when the
+ * file cannot be read. `node-brief` repeats them on a run's first brief, so a
+ * banner the session kept in its thinking still reaches the person.
+ */
+export function startBanner(state) {
+  try {
+    return bannerOf(state, fs.readFileSync(state, 'utf8')).lines;
+  } catch {
+    return null;
+  }
+}
+
+/** The banner's first line, read by the orchestrating model rather than shown: it asks for a message the person sees. */
+export const BANNER_RELAY = 'Show the person the lines below now, as a visible message of your own — the next thing you write, before any other call, never only in your thinking — each line copied as printed';
+/**
+ * The relay line's tail, by what the write-state verb's opener did after the
+ * freeze: it is told only once the opener has run, so it never says the
+ * dashboard is open when it did not open.
+ */
+export const BANNER_OPENED = '; the dashboard is already open: run no opener';
+export const BANNER_UNOPENED = '; the dashboard did not open: tell the person to open its Dashboard link in a browser, and run no opener';
+
+/**
+ * The relay line with the opener's outcome told: `opened` is `'opened'`,
+ * `'failed'`, or null when nothing was opened (`--no-open`, an opted-out
+ * environment, a run with no page to open). `banner` is the freeze's printed
+ * banner; a child's, whose first line relays nothing, comes back as it is.
+ */
+export function bannerAfterOpen(banner, opened) {
+  const relay = `${BANNER_RELAY}.\n`;
+  if (typeof banner !== 'string' || !banner.startsWith(relay) || opened === null) return banner;
+  return `${BANNER_RELAY}${opened === 'opened' ? BANNER_OPENED : BANNER_UNOPENED}.\n${banner.slice(relay.length)}`;
+}
+/**
+ * Does this state text carry a parent link — is it a child run's? Decided from
+ * the parsed `orchestrator.parent`, never from the text alone: the freeze writes
+ * `workflow.nodes` one indented line per node, so a node named `parent` puts the
+ * same indented key in a top-level run's file. The text match only spares the
+ * parse when no such key appears at all.
+ */
+function hasParentLink(text) {
+  if (!/^ +parent:/m.test(text)) return false;
+  try {
+    return isPlainObject(parseState(text).orchestrator?.parent);
+  } catch {
+    return false;
+  }
+}
+/** The first line of a child run's banner: the parent's walk goes on, so nothing is relayed. */
+export const BANNER_CHILD = 'A sub-run\'s banner: do not relay it to the user; the parent\'s walk goes on.';
+
+/**
+ * Does the state this write produces have no gate pending?
+ *
+ * The test is the resulting state, not the patch. A driver's answer is folded
+ * with editor tools, `gate_pending: null` written last, and then re-validated
+ * through this writer with the empty patch — a patch that never mentions the
+ * marker, on the one write that closes the gate's row. While a marker is set
+ * the gate writer owns the index and regenerates it in its own call, so a
+ * write then leaves it alone; with none set, the index is synced and reported
+ * only when its bytes change.
+ */
+function settled(text) {
+  return settledState(parseState(text));
+}
+
+/** `settled` over a state already parsed. */
+function settledState(typed) {
+  const orchestrator = typed.orchestrator;
+  if (!isPlainObject(orchestrator)) return true;
+  const value = orchestrator.gate_pending;
+  return value === null || value === undefined;
+}
+
+/**
+ * Hold the patch to the closed vocabulary. Returns the one unknown key that may
+ * be the run's own context block sent top-level — a `<name>_context` key, sent
+ * without `context` — for `ownContextRouted` to judge once the file is read;
+ * null when there is none. Any other unknown key is refused here.
+ */
+function checkPatch(patch) {
+  if (!isPlainObject(patch)) throw new Refusal('state-patch-invalid', 'the patch must be a JSON object');
+  const known = new Set(PATCH_KEYS);
+  const unknown = Object.keys(patch).filter(key => !known.has(key));
+  if (unknown.length === 1 && isContextBlock(unknown[0]) && !Object.hasOwn(patch, 'context')) return unknown[0];
+  if (unknown.length) throw unknownKey(unknown[0]);
+  return null;
+}
+
+function unknownKey(key) {
+  return new Refusal('state-patch-unknown-key', `the patch key "${key}" is not one of ${PATCH_KEYS.join(', ')}`);
+}
+
+/**
+ * The run's own context block, sent under its block name instead of under
+ * `context`, written as `context` with a note: the block it names is exactly
+ * the one `context` writes, so nothing is guessed. A block name the run does
+ * not derive — another workflow's, or a misspelling — is refused as any
+ * unknown key is, since writing it anywhere would put the values where no
+ * reader of this run looks.
+ */
+function ownContextRouted(doc, patch, key, notes) {
+  let own;
+  try {
+    own = contextBlock(doc, patch);
+  } catch (err) {
+    if (err instanceof Refusal) throw unknownKey(key);
+    throw err;
+  }
+  if (own !== key) throw unknownKey(key);
+  const { [key]: context, ...rest } = patch;
+  notes.push(`wrote the supplied ${key} as context, the patch key that writes this run's context block; send it under context`);
+  return { ...rest, context };
+}
+
+/**
+ * The run's own context block named again inside `context`, one level too
+ * deep: `context` already writes that block, so the map sent under its name
+ * holds the block's keys, and they are written as such, with a note. Left
+ * where it was sent, it became `<block>.<block>`, which no reader consults.
+ *
+ * One rule for every block, built-in or derived, since the name is the one
+ * `contextBlock` gives this run. A key sent at both levels is refused: which
+ * of the two values was meant is not the writer's to pick. A value that is not
+ * a map is no block and stays a key as sent (null still clears it), and so
+ * does any other name ending in the suffix. A run whose block cannot be
+ * derived is left to the refusal the context write itself gives.
+ */
+function nestedContextLifted(doc, patch, notes) {
+  const context = patch.context;
+  if (!isPlainObject(context) || !Object.keys(context).some(key => isContextBlock(key) && isPlainObject(context[key]))) return patch;
+  let own;
+  try {
+    own = contextBlock(doc, patch);
+  } catch (err) {
+    if (err instanceof Refusal) return patch;
+    throw err;
+  }
+  if (!Object.hasOwn(context, own) || !isPlainObject(context[own])) return patch;
+  const { [own]: inner, ...beside } = context;
+  const twice = Object.keys(inner).find(key => Object.hasOwn(beside, key));
+  if (twice !== undefined) {
+    throw new Refusal('state-patch-invalid',
+      `the patch sends ${twice} twice, under context and under context.${own}, which names the same block. `
+      + 'Nothing was written. Send each key once, directly under context');
+  }
+  notes.push(`wrote the keys sent under context.${own} as ${own}'s own keys: context already writes this run's ${own}; send them directly under context`);
+  return { ...patch, context: { ...beside, ...inner } };
+}
+
+// ---------------------------------------------------------------------------
+// the dashboard projection
+// ---------------------------------------------------------------------------
+
+/**
+ * Publish `dashboard-data.js` from the state this write just committed.
+ *
+ * The only impure part of the feature: `dashboard.mjs` derives the bytes and this
+ * function reads the side inputs and writes the file, the same split
+ * `diagram.mjs` and its caller already use.
+ *
+ * It **catches everything**. A `Refusal` out of the publish path and any other
+ * `Error` both become one warning entry and a normal return, so no projection
+ * fault ever reaches `writeState`'s outer `catch` — which would report a landed
+ * state write as a refused one, the single worst outcome available here.
+ *
+ * The committed text is parsed rather than re-read. It is free, and a re-read
+ * opens a window in which another writer could have moved the file: the
+ * projection would then describe a state this invocation did not write.
+ */
+function project(state, text, now, changed, warnings) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(text);
+    const target = path.join(runDir, DASHBOARD);
+
+    if (!htmlOutput(doc)) {
+      // Stat first, so `changed` reports a removal that happened rather than one
+      // that was attempted: a caller reading `changed` is reading what this write
+      // did to the directory. `dashboard.html` is never touched — it is the viewer,
+      // not the data, and an operator who turns the option off is turning off the
+      // regeneration, not deleting the page they may still open on the old data.
+      let existed = false;
+      try {
+        existed = fs.statSync(target).isFile();
+      } catch {
+        existed = false;
+      }
+      fs.rmSync(target, { force: true });
+      if (existed) changed.push(DASHBOARD);
+      return;
+    }
+
+    publishData(runDir, viewOf(doc, runDir), now);
+    changed.push(DASHBOARD);
+  } catch (err) {
+    warnings.push(projectionWarning(err));
+  }
+}
+
+/** What `dashboard.render` reads for one run, from its parsed state. */
+function viewOf(doc, runDir) {
+  const definition = definitionOf(doc, runDir);
+  const executor = dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc);
+  return {
+    state: doc,
+    display: displayOfRun(doc, runDir),
+    gates: gateRequests(runDir),
+    progress: progressOf(doc, definition, runDir),
+    declared: declaredOf(doc, definition, runDir),
+    verifier: dashboard.verifierNodeOf(definition),
+    executor,
+    place: { runDir, root: projectRootOf(runDir) },
+    companionsOff: companionsOffOf(doc, runDir),
+    pages: pagesOfRun({ doc, runDir, executor }),
+  };
+}
+
+/** `dashboard-data.js` written from `view`, through its temp file. */
+function publishData(runDir, view, now) {
+  canonical.commit({
+    target: path.join(runDir, DASHBOARD),
+    text: dashboard.render(view, { now }),
+    tmp: path.join(runDir, DASHBOARD_TMP),
+    codes: DASHBOARD_CODES,
+  });
+}
+
+/** A projection's failure as one warning entry `{code, message}`. */
+function projectionWarning(err) {
+  const code = err instanceof Refusal ? err.code : DASHBOARD_CODES.unwritable;
+  // `Refusal` prefixes its own message with its code, which is what makes the
+  // code the first stderr token on the refusal path. Here the code is a field,
+  // and `workflow.mjs` spells it itself — so the prefix is stripped rather than
+  // printed twice inside one set of parentheses.
+  const raw = err && err.message ? String(err.message) : String(err);
+  const prefix = `${code}: `;
+  return { code, message: raw.startsWith(prefix) ? raw.slice(prefix.length) : raw };
+}
+
+/**
+ * The projection from the state file as it is on disk: `dashboard-data.js`
+ * written as a state write's projection writes it, and never the state file.
+ * Nothing is written when the run's HTML output is off. Returns the warnings,
+ * each `{code, message}`: it catches everything, on the projection's terms.
+ */
+export function projectRun({ state, waiting = undefined }) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(fs.readFileSync(state, 'utf8'));
+    if (!htmlOutput(doc)) return [];
+    const view = viewOf(doc, runDir);
+    if (typeof waiting === 'function') view.waiting = waiting(runDir, doc);
+    publishData(runDir, view, canonical.stamp());
+    return [];
+  } catch (err) {
+    return [projectionWarning(err)];
+  }
+}
+
+/** The most review files a waiting checkpoint names to read first. */
+const READ_FIRST_MAX = 3;
+
+/**
+ * The projection again, with the checkpoint that waits for an answer: run
+ * directly after a checkpoint's panel is published, it reads the panel
+ * (`display/next.json`) and, when the panel's `kind` is `gate`, writes the
+ * data with `waiting` — `{node, title, question, since, read_first}`. `since`
+ * is kept from the data on disk when that already waits on the same node;
+ * `read_first` is up to three of the panel's review files, each with its page,
+ * `href` null when it has none. No state is written, and a state write's
+ * projection never carries the key, so the write that records the answer
+ * clears it. Returns the warnings; it catches everything.
+ */
+export function reprojectWaiting({ state }) {
+  return projectRun({
+    state,
+    waiting: (runDir) => {
+      const panel = JSON.parse(fs.readFileSync(path.join(runDir, DISPLAY_DIR, NEXT_PANEL), 'utf8'));
+      if (!isPlainObject(panel) || panel.kind !== 'gate' || typeof panel.node !== 'string') return undefined;
+      const review = Array.isArray(panel.parts) ? panel.parts.find(part => isPlainObject(part) && part.key === 'review') : null;
+      const files = review && Array.isArray(review.files) ? review.files : [];
+      const read_first = files
+        .filter(file => isPlainObject(file) && typeof file.path === 'string' && file.path !== '')
+        .slice(0, READ_FIRST_MAX)
+        .map(file => ({ path: file.path, href: pageOfFile(runDir, file.path) }));
+      return {
+        node: panel.node,
+        title: typeof panel.header === 'string' ? panel.header : panel.node,
+        question: typeof panel.question === 'string' ? panel.question : '',
+        since: waitingSince(runDir, panel.node) ?? canonical.stamp(),
+        read_first,
+      };
+    },
+  });
+}
+
+/** The page a review file has, from the run directory: itself when it is a page, its `.html` twin on disk; else null. */
+function pageOfFile(runDir, file) {
+  const spelled = file.split('\\').join('/');
+  if (/\.html?$/i.test(spelled)) return isFile(path.join(runDir, spelled)) ? spelled : null;
+  if (!/\.md$/i.test(spelled)) return null;
+  const page = spelled.replace(/\.md$/i, '.html');
+  return isFile(path.join(runDir, page)) ? page : null;
+}
+
+/** The `since` of the data on disk when it already waits on `node`, else null. */
+function waitingSince(runDir, node) {
+  try {
+    const text = fs.readFileSync(path.join(runDir, DASHBOARD), 'utf8');
+    const data = JSON.parse(text.slice(text.indexOf('=') + 1).trim().replace(/;$/, ''));
+    return isPlainObject(data.waiting) && data.waiting.node === node && typeof data.waiting.since === 'string' ? data.waiting.since : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Draw every page the run owes from the state this write just committed, on
+ * the projection's terms: a page that cannot be drawn is one warning naming
+ * it, and nothing here reaches `writeState`'s outer `catch`. Which pages, and
+ * how each is written only when its text changed, is `pages.mjs`'s to say.
+ */
+function drawPagesOf(state, text, warnings) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const drawn = drawRunPages({ doc: parseState(text), runDir });
+    for (const page of drawn.pages) {
+      if (page.status === 'undrawn') warnings.push({ file: page.page, code: PAGE_UNDRAWN, message: page.reason });
+    }
+  } catch (err) {
+    warnings.push({ file: 'the run\'s pages', code: PAGE_UNDRAWN, message: err && err.message ? String(err.message) : String(err) });
+  }
+}
+
+/** The warning code of a page a write could not draw. */
+const PAGE_UNDRAWN = 'page-undrawn';
+
+/** Whether the state text records the run as ended; false when it cannot be read. */
+function runEnded(text) {
+  try {
+    const task = parseState(text).task;
+    return isPlainObject(task) && RUN_ENDED.has(task.status);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Publish the run's display files from the state this write just committed —
+ * the status, the banner at the freeze, the session's pointer — on the
+ * projection's terms: every failure is a warning, and nothing here reaches
+ * `writeState`'s outer `catch`. The files and why each exists are
+ * `display-files.mjs`'s to say.
+ */
+function display(state, text, now, banner) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(text);
+    const definition = definitionOf(doc, runDir);
+    return publishRun({
+      runDir,
+      root: projectRootOf(runDir),
+      doc,
+      now,
+      titles: displayOfRun(doc, runDir).titles,
+      dashboard: dashboardUrl(doc, runDir),
+      artifacts: artifactsOf(doc, runDir),
+      progress: progressOf(doc, definition, runDir),
+      verifier: dashboard.verifierNodeOf(definition),
+      executor: dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc),
+      banner,
+    });
+  } catch (err) {
+    return [{ file: DISPLAY_DIR, code: 'display-unwritable', message: err && err.message ? String(err.message) : String(err) }];
+  }
+}
+
+/**
+ * Every artifact path the run's nodes declare, relative to the run directory,
+ * sorted and each once — for a reader that tells a run's own outputs from the
+ * other files written into its folder. A path outside the run directory (a
+ * sub-run's) is left out; so is every path when the definition cannot be read.
+ */
+function artifactsOf(doc, runDir) {
+  const paths = new Set();
+  for (const declared of Object.values(declaredOf(doc, definitionOf(doc, runDir), runDir))) {
+    for (const spelled of Object.values(declared)) {
+      if (typeof spelled === 'string' && spelled !== '' && !spelled.startsWith('..')) paths.add(spelled);
+    }
+  }
+  return [...paths].sort();
+}
+
+/**
+ * Create the folders the run's declared artifacts open with, at the freeze
+ * only — `analysis/`, `implementation/`, or whatever a project's own workflow
+ * names — so a node or an agent writing a declared artifact finds its folder
+ * there. Prose saying the folders existed was read literally: an agent whose
+ * tools create no parent folder stopped on one nobody had made, and an
+ * instruction to make them is one a model can skip, where the freeze cannot be.
+ *
+ * The first segment only, and never one that is itself a declared artifact:
+ * a deeper folder can be a directory artifact (`analysis/design-context`)
+ * whose absence is how the run tells a step that wrote nothing. A sub-run's
+ * artifacts belong to its own run, which makes its own. An existing folder is
+ * left as it is. Folders are not files, so `changed` does not list them; a
+ * failure is a warning after a write that already landed, on the viewer's
+ * terms, and never a refusal.
+ */
+function createFolders(state, text, warnings) {
+  const runDir = path.dirname(path.resolve(state));
+  const declared = artifactsOf(parseState(text), runDir);
+  const folders = new Set(declared.filter(each => each.includes('/')).map(each => each.split('/')[0]));
+  for (const folder of folders) {
+    if (folder === '' || folder === '.' || declared.includes(folder)) continue;
+    try {
+      fs.mkdirSync(path.join(runDir, folder), { recursive: true });
+    } catch (err) {
+      warnings.push({ file: `${folder}/`, code: 'folder-uncreated', message: err && err.message ? String(err.message) : String(err) });
+    }
+  }
+}
+
+/**
+ * Copy the dashboard viewer, its page and its script, into the run directory,
+ * at the freeze only.
+ *
+ * `dashboard-data.js` is regenerated on every write, but it is only data; the
+ * page and the script that render it are static files the run directory needs
+ * once, so the freeze — the write that starts a run — installs them, each on
+ * its own terms.
+ *
+ * Never over an existing file, a link included: an operator's own page or an
+ * older viewer they still open stays as it is. Skipped when the run has turned
+ * `html_output` off. A failure is a warning after a write that already landed,
+ * the same terms as the projection, and never a refusal.
+ */
+function installViewer(state, text, changed, warnings) {
+  if (!htmlOutput(parseState(text))) return;
+  const runDir = path.dirname(path.resolve(state));
+  for (const name of VIEWER_FILES) {
+    try {
+      fs.copyFileSync(path.join(VIEWER_ASSETS, name), path.join(runDir, name), fs.constants.COPYFILE_EXCL);
+      changed.push(name);
+    } catch (err) {
+      if (err && err.code === 'EEXIST') continue;
+      warnings.push({ file: name, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) });
+    }
+  }
+}
+
+/**
+ * The dashboard's two files copied again into a run that is resumed, over the
+ * files that are there, each only when its bytes differ from the plugin's own
+ * copy, and the two together or not at all: the page is no use without its
+ * script, and a run from before the script was a file of its own holds a page
+ * that works alone. Each file that differs is first written beside its place;
+ * only then is each renamed into place, the script before the page, so a link
+ * where a file was is replaced and never written through. When one cannot be
+ * put in place, the one already renamed is put back as it was (`putBack`) and
+ * the run keeps the dashboard it had. Returns `{written, warnings}`: the names
+ * written, and one `{file, code, message}` naming the file that stopped the
+ * copy, on the projection's terms. The caller decides whether the run is one
+ * to write in.
+ */
+export function refreshViewer(runDir) {
+  const staged = [];
+  const placed = [];
+  let at = null;
+  try {
+    for (const name of [...VIEWER_FILES].reverse()) {
+      at = name;
+      const target = path.join(runDir, name);
+      const source = fs.readFileSync(path.join(VIEWER_ASSETS, name));
+      const before = standingAt(target);
+      if (before.bytes && before.bytes.equals(source)) continue;
+      const entry = { name, target, tmp: `${target}.tmp`, before };
+      staged.push(entry);
+      fs.writeFileSync(entry.tmp, source);
+    }
+    for (const entry of staged) {
+      at = entry.name;
+      fs.renameSync(entry.tmp, entry.target);
+      placed.push(entry);
+    }
+  } catch (err) {
+    for (const entry of placed) putBack(entry);
+    for (const entry of staged) {
+      try {
+        fs.rmSync(entry.tmp, { force: true });
+      } catch {
+        // What cannot be removed is left; the warning below is what is said.
+      }
+    }
+    return { written: [], warnings: [{ file: at, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) }] };
+  }
+  return { written: VIEWER_FILES.filter(name => staged.some(entry => entry.name === name)), warnings: [] };
+}
+
+/**
+ * What stands at `file`, kept so it can be put back: `{none: true}` for
+ * nothing, `{link}` for a link (never read through), `{bytes}` for a file,
+ * and `{}` for anything that cannot be read.
+ */
+function standingAt(file) {
+  let stat;
+  try {
+    stat = fs.lstatSync(file);
+  } catch (err) {
+    return err && err.code === 'ENOENT' ? { none: true } : {};
+  }
+  try {
+    return stat.isSymbolicLink() ? { link: fs.readlinkSync(file) } : { bytes: fs.readFileSync(file) };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Put back what stood where the refresh placed a file, when the other file
+ * could not follow: the file's bytes, the link, or nothing. What could not be
+ * read before is left as placed, and a failure here is left too: the caller's
+ * warning already says the copy did not land.
+ */
+function putBack({ target, tmp, before }) {
+  try {
+    if (before.bytes) {
+      fs.writeFileSync(tmp, before.bytes);
+      fs.renameSync(tmp, target);
+    } else if (before.none || before.link !== undefined) {
+      fs.rmSync(target, { force: true });
+      if (before.link !== undefined) fs.symlinkSync(before.link, target);
+    }
+  } catch {
+    // Left as it is.
+  }
+}
+
+/**
+ * Whether this run wants the dashboard at all, defaulting to **true**.
+ *
+ * `html_output` is an operator option written by `intake` and merged by every
+ * later option write, and a run that never set it gets the dashboard. Absence of
+ * the key, of the `options` map or of the whole `orchestrator:` block all mean
+ * the same thing, and only the literal `false` turns the projection off — an
+ * explicit `null` is an unset option, which is how the other option keys spell
+ * "not decided".
+ *
+ * Both on-disk forms are handled for free because `state-read.parse` reads a
+ * one-line flow map and a block map alike. `Doc.scalar` handles neither and is
+ * deliberately not used here.
+ */
+export function htmlOutput(doc) {
+  const orchestrator = isPlainObject(doc.orchestrator) ? doc.orchestrator : null;
+  if (!orchestrator) return true;
+  const options = isPlainObject(orchestrator.options) ? orchestrator.options : null;
+  if (!options || !Object.hasOwn(options, 'html_output')) return true;
+  return options.html_output !== false;
+}
+
+/**
+ * The run's dashboard as a `file://` URL an operator can open from a terminal,
+ * or null when the run has none: `html_output` is false, or the viewer is not in
+ * the run directory. The link is shown once at the run's start (the freeze
+ * banner), at a resume and at the end, never at every gate.
+ */
+export function dashboardUrl(doc, runDir) {
+  if (!htmlOutput(doc)) return null;
+  const viewer = path.join(runDir, VIEWER);
+  return fs.existsSync(viewer) ? pathToFileURL(viewer).href : null;
+}
+
+/**
+ * The workflow definition behind this run, or null.
+ *
+ * The order is the whole point. A single `locateWorkflow(workflow.source)` returns
+ * null for most runs, because `locateWorkflow` passes its argument through
+ * `bareWorkflowName` and therefore rejects a path — and a path is the commonest
+ * `source` form, the one `workflow.mjs --definition <path>` records. The failure
+ * would be silent: no definition, no `display`, no `icon_hint` on any phase, one
+ * fallback glyph everywhere, and nothing anywhere saying so.
+ *
+ * So: the path first, then the name resolution for `builtin:<name>` and a bare
+ * name, then the run's own `workflow.name` for the state files that record a bare
+ * literal `builtin` as their source.
+ *
+ * The run's overlays and profile are folded in, read by the same `sourcesOf` the
+ * display is: a node an overlay added declares its outputs and what it uses only
+ * in the overlay, so a base-only read would register none of its artifacts and
+ * hang no progress on it. An overlay that cannot be read leaves the base as it
+ * is.
+ *
+ * Any failure at any step yields null, or the base alone, and never fails the
+ * write.
+ */
+function definitionOf(doc, runDir) {
+  const sources = sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
+  if (sources === null) return null;
+  const base = sources.definition.doc ?? null;
+  if (sources.overlays.some(overlay => overlay.doc === null || overlay.errors.length)) return base;
+  try {
+    return foldDefinition(sources);
+  } catch {
+    return base;
+  }
+}
+
+/**
+ * The icons and titles the run's phases are drawn with: the definition's
+ * `display:` block merged with its overlays' and the selected profile's, the way
+ * `display.mjs` merges them — so a node an overlay added carries the title the
+ * overlay gave it. Cosmetic, so an overlay that cannot be read is left out
+ * rather than costing every other title, and any failure yields the empty
+ * display: every phase then shows its humanized id.
+ */
+export function displayOfRun(doc, runDir) {
+  try {
+    const sources = sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
+    if (sources === null) return displayOf();
+    return displayOf({ ...sources, overlays: sources.overlays.filter(overlay => overlay.doc) });
+  } catch {
+    return displayOf();
+  }
+}
+
+/**
+ * The HTML companions a run owes: `{merged, definition}`, where `merged` is the
+ * `html_companions:` block of the definition the run froze, merged with its
+ * overlays', the selected profile's and, last, the project config's the freeze
+ * recorded (`companionsOf`, `workflowConfigOf`), and `definition` the
+ * folded document the run executes, which `owedCompanions` reads the declared
+ * paths from. Null when no definition is found or the base cannot be read, so
+ * a caller can tell "owes nothing" from "cannot say".
+ *
+ * Read by the same `sourcesOf` the display and `definitionOf` are, so the
+ * companions a check holds a node to come from the files the run froze and not
+ * from whatever a reader would locate today. An overlay that cannot be read is
+ * left out of the merge, as `definitionOf` leaves it out of the fold. A caller
+ * that has already read them passes `sources`, so they are read once.
+ */
+export function companionsOfRun(doc, runDir, read = undefined, { withConfig = true } = {}) {
+  try {
+    const sources = read !== undefined ? read : sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
+    if (sources === null || !isPlainObject(sources.definition.doc)) return null;
+    const definition = definitionOf(doc, runDir);
+    if (definition === null) return null;
+    const config = withConfig ? workflowConfigOf(doc)?.html_companions ?? null : null;
+    return { merged: companionsOf({ ...sources, overlays: sources.overlays.filter(overlay => overlay.doc), config }), definition };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The markdown artifacts whose HTML page the project's config turned off for
+ * this run: owed by the definition, its overlays and the profile, and no
+ * longer once the recorded `workflow_config.html_companions` is laid over
+ * them. Declared paths, task-relative, in node order; [] when the run recorded
+ * no such block or the definition cannot be read. The dashboard drops a key
+ * document's card for each, since a document with no page is not meant for
+ * review there.
+ */
+export function companionsOffOf(doc, runDir) {
+  const config = workflowConfigOf(doc);
+  if (!isPlainObject(config?.html_companions) && !isPlainObject(config?.explainers)) return [];
+  let sources;
+  try {
+    sources = sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
+  } catch {
+    return [];
+  }
+  const kept = companionsOfRun(doc, runDir, sources);
+  const owed = companionsOfRun(doc, runDir, sources, { withConfig: false });
+  if (kept === null || owed === null) return [];
+  const nodes = isPlainObject(owed.definition?.nodes) ? owed.definition.nodes : {};
+  const off = [];
+  for (const id of Object.keys(nodes)) {
+    const still = new Set(owedCompanions(kept, id).map(each => each.md));
+    for (const { md } of owedCompanions(owed, id)) if (!still.has(md) && !off.includes(md)) off.push(md);
+    // An explainer page the config turned off is a key page not meant for
+    // review either: its declared path joins the list, so its card goes too.
+    const explainer = explainerOf(nodes[id]);
+    if (explainer !== null && explainerOff(config, id) && !off.includes(explainer.path)) off.push(explainer.path);
+  }
+  return off;
+}
+
+/** The reasons an explainer page is not written, each the sentence the step records under `absent`. */
+export const EXPLAINER_OFF = Object.freeze({
+  html: 'HTML output is off for this run.',
+  config: "The project's config turns this explainer off.",
+});
+
+/**
+ * The explainer page `node` declares, as the step that writes it reads it:
+ * `{key, path}` with the page's declared path, relative to the task directory,
+ * when it is to be written, and `{key, path, off}` with `off` the reason to
+ * record when it is not — the run's
+ * `html_output` is off, or the project's config turned it off — and null when
+ * the node declares none, is a gate or a dispatch, or the definition cannot be
+ * read. `definition` is the folded document the run executes, when the caller
+ * has already read it.
+ */
+export function explainerState(doc, runDir, node, definition = undefined) {
+  const folded = definition !== undefined ? definition : definitionOf(doc, runDir);
+  const declared = isPlainObject(folded?.nodes) && isPlainObject(folded.nodes[node]) ? folded.nodes[node] : null;
+  if (declared === null || declared.type === 'gate' || (typeof declared.dir === 'string' && declared.dir !== '')) return null;
+  const explainer = explainerOf(declared);
+  if (explainer === null) return null;
+  if (!htmlOutput(doc)) return { ...explainer, off: EXPLAINER_OFF.html };
+  if (explainerOff(workflowConfigOf(doc), node)) return { ...explainer, off: EXPLAINER_OFF.config };
+  return explainer;
+}
+
+/**
+ * The definition a run froze and the overlays it recorded, each read as the
+ * reader returns it (`{file, doc, errors}`), plus the profile: `{definition,
+ * overlays, profile}`, or null when no definition is found. Overlay paths are
+ * taken against the project root, as the freeze recorded them. Each caller
+ * decides what an unreadable source costs it.
+ */
+export function sourcesOf(workflow, runDir) {
+  const file = definitionPathOf({ workflow }, runDir);
+  if (file === null) return null;
+  const root = projectRootOf(runDir);
+  const overlays = Array.isArray(workflow.overlays) ? workflow.overlays : [];
+  return {
+    definition: readDefinition(file),
+    overlays: overlays.map(overlay => readDefinition(path.resolve(root, String(overlay)))),
+    profile: workflow.profile ?? null,
+  };
+}
+
+/**
+ * The file `definitionOf` reads, or null — the same lookup order, returned as a
+ * path. Exported for `gate-brief`, which re-reads the definition a run froze and
+ * must find it exactly where the projection does: two copies of this order would
+ * let the brief and the dashboard read different files for one run.
+ */
+export function definitionPathOf(doc, runDir) {
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const root = projectRootOf(runDir);
+  const source = typeof workflow.source === 'string' && workflow.source !== '' ? workflow.source : null;
+
+  let file = null;
+  if (source !== null) {
+    // Against the run's project root, never the process cwd, for the reason
+    // `projectRootOf` gives: a relative source read from wherever the writer
+    // happened to start takes another project's definition, silently.
+    const direct = path.resolve(root, source);
+    if (isFile(direct)) file = direct;
+    else file = located(source, root);
+  }
+  if (file === null && typeof workflow.name === 'string' && workflow.name !== '') {
+    file = located(workflow.name, root);
+  }
+  return file;
+}
+
+/**
+ * The workflow name the autonomy policy's rows are matched against for this
+ * run: `generated` when the definition it froze is a file in its project's
+ * generated-chain home (`.maister/workflows/generated/`), else the run's own
+ * `workflow.name`. A generated chain is planned under a fresh name each time,
+ * so rows keyed by that name could never reach it; its own name, task
+ * directory and recorded source stay as they are. The definition is found by
+ * `definitionPathOf`, the lookup every other reader of the run uses, so a run
+ * frozen before this rule existed is classed by it too. Without a run
+ * directory there is no project to judge by, and the own name is used.
+ */
+export function policyWorkflowOf(doc, runDir) {
+  const workflow = isPlainObject(doc?.workflow) ? doc.workflow : {};
+  const name = typeof workflow.name === 'string' ? workflow.name : undefined;
+  if (runDir === null || runDir === undefined) return name;
+  const file = definitionPathOf(doc, runDir);
+  if (file === null) return name;
+  const home = path.join(projectRootOf(runDir), '.maister', 'workflows', 'generated');
+  return path.dirname(path.resolve(file)) === home ? GENERATED_WORKFLOW : name;
+}
+
+/** The base definition `locateWorkflow` finds for a name, or null. */
+function located(name, root) {
+  const hit = locateWorkflow(name, root);
+  return hit ? hit.base : null;
+}
+
+// The project root, derived from the run directory alone (`run-dirs.mjs`).
+export { projectRootOf, runPlace };
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isDirectory(file) {
+  try {
+    return fs.statSync(file).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Every gate request beside this run, parsed, keyed by node id.
+ *
+ * The suffix is the one `gate-index.mjs` exports rather than a second spelling of
+ * it, because that is exactly the part that must never drift. The index's own
+ * `requestMeta` is deliberately not widened: it reads two keys as a convenience
+ * for the index and widening it would make the index's scanner serve an unrelated
+ * shape.
+ *
+ * A request file that cannot be read or parsed is skipped rather than failing the
+ * projection: one unreadable gate card is a card that does not render, while a
+ * throw here would cost the operator the whole dashboard.
+ */
+function gateRequests(runDir) {
+  const gates = Object.create(null);
+  const dir = path.join(runDir, 'gates');
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return gates;
+  }
+  for (const name of names.sort()) {
+    if (!name.endsWith(REQUEST_SUFFIX)) continue;
+    try {
+      gates[name.slice(0, -REQUEST_SUFFIX.length)] = parseState(fs.readFileSync(path.join(dir, name), 'utf8'));
+    } catch {
+      continue;
+    }
+  }
+  return gates;
+}
+
+/**
+ * The executor phase's interior progress, keyed by its node id; `{}` when the run
+ * has no plan and no work log on disk yet.
+ *
+ * The node id comes from the definition wherever it can be read, and only falls
+ * back to the frozen ids when it cannot — a frozen list is the route that silently
+ * excludes every definition whose executor node is named otherwise. The fallback
+ * is narrowed against the run's own frozen node map, so a `progress` entry is
+ * never attached to a node this run does not have.
+ */
+function progressOf(doc, definition, runDir) {
+  const progress = Object.create(null);
+  const plan = path.join(runDir, 'implementation', 'implementation-plan.md');
+  const log = path.join(runDir, 'implementation', 'work-log.md');
+  if (!isFile(plan) || !isFile(log)) return progress;
+
+  let derived;
+  try {
+    derived = dashboard.deriveProgress(fs.readFileSync(plan, 'utf8'), fs.readFileSync(log, 'utf8'), { sequential: doc?.orchestrator?.options?.sequential === true });
+  } catch {
+    return progress;
+  }
+  if (derived === null || derived === undefined) return progress;
+
+  const node = dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc);
+  if (node !== null) progress[node] = derived;
+  return progress;
+}
+
+/**
+ * Each node's declared artifact paths, keyed by node id and then by artifact
+ * key, spelled the way the node's summary registers them (`registeredPath`), so
+ * a sanctioned absence on the dashboard names the path its hero card and its
+ * phase would have linked. Empty when the definition cannot be read: the
+ * projection then shows the reason without a path rather than guessing one.
+ */
+function declaredOf(doc, definition, runDir) {
+  const declared = {};
+  const nodes = isPlainObject(definition?.nodes) ? definition.nodes : {};
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const run = { runDir, root: projectRootOf(runDir), nodes: isPlainObject(workflow.nodes) ? workflow.nodes : {} };
+  for (const [id, node] of Object.entries(nodes)) {
+    if (!isPlainObject(node) || !isPlainObject(node.outputs?.artifacts)) continue;
+    const registered = registeredPath(node, id, run);
+    const paths = {};
+    for (const [key, declaredPath] of Object.entries(node.outputs.artifacts)) {
+      const spelled = typeof declaredPath === 'string' && !declaredPath.includes('${') ? registered(declaredPath) : null;
+      if (spelled !== null) paths[key] = spelled;
+    }
+    declared[id] = paths;
+  }
+  return declared;
+}
+
+/** The first frozen executor id the run's own node map declares, or null. */
+function fallbackExecutor(doc) {
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const nodes = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  return dashboard.EXECUTOR_FALLBACK.find(id => Object.hasOwn(nodes, id)) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// applying the patch
+// ---------------------------------------------------------------------------
+
+/**
+ * The order matters in one place only: `task:` is applied before `workflow:`,
+ * because installing a workflow block into a file with no task block is
+ * refused, and a patch that creates both in one invocation must be allowed to.
+ *
+ * Returns the top-level keys this write means to introduce, which is what lets
+ * the self-check tell an intended block from an injected one.
+ *
+ * `now` is supplied by the caller rather than read here. The write and the
+ * dashboard projection derived from it have to carry one timestamp: two
+ * `canonical.stamp()` calls in one invocation can straddle a second boundary, and
+ * a data file stamped a second before the state it describes is a data file whose
+ * freshness cannot be reasoned about.
+ *
+ * `host` is the `--host` the call named, or null; only the freeze reads it
+ * (`seedDelegation`). `moveBase` is `writeState`'s option of that name, checked;
+ * `taskGroups` its option of that name. `shipped` is the host this copy ships
+ * for (`SHIPPED_HOST`) unless a caller names another; the answer evidence reads
+ * it, never the freeze's `host`.
+ */
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST) {
+  const { changed, ignored, undeclared, writeWarnings, notes } = out;
+  const intended = new Set(['orchestrator']);
+  // The run's frozen graph, proven, for the checks that need the definition;
+  // resolved at most once per write, and only if one of them asks.
+  const graphOf = frozenGraphOf(doc, runDir);
+  // Who answered the run's last question, on the Copilot, Codex, Antigravity
+  // CLI and opencode builds only, read from the state before any part of the patch lands
+  // (`answerEvidence`): null leaves every path below as it was.
+  const prior = NOTE_HOSTS.has(shipped) && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
+  out.evidence = prior === null ? null : answerEvidence(runDir, prior, shipped);
+  // Before any pass reads `patch.nodes`: a closing patch's unexecuted nodes
+  // sent `skipped` are recorded as the `stopped` a run's end leaves them.
+  patch = stopUnexecuted(doc, patch, runDir, notes);
+  // A child run is written where its parent recorded it, or not at all.
+  assertSubrunPath(doc, patch.orchestrator, runDir);
+  // A top-level run is frozen only in a run folder, or not at all.
+  if (Boolean(patch.workflow) && !doc.has('workflow')) assertRunFolder(doc, patch, runDir);
+
+  // `updated` is this write's own stamp, set last below; a patch value for it
+  // is dropped here, before it can land and before its spelling is judged.
+  let orchestrator = patch.orchestrator;
+  if (isPlainObject(orchestrator) && Object.hasOwn(orchestrator, 'updated')) {
+    const { updated: _supplied, ...rest } = orchestrator;
+    orchestrator = rest;
+    ignored.push('orchestrator.updated');
+  }
+  // `policy_hash` is the freeze's own record of the policy it applied, so a
+  // patch value for it is dropped the same way, on every write.
+  if (isPlainObject(orchestrator) && Object.hasOwn(orchestrator, 'policy_hash')) {
+    const { policy_hash: _supplied, ...rest } = orchestrator;
+    orchestrator = rest;
+    ignored.push('orchestrator.policy_hash');
+  }
+  // `classes_questions` is the freeze's own record too, dropped the same way.
+  if (isPlainObject(orchestrator) && Object.hasOwn(orchestrator, 'classes_questions')) {
+    const { classes_questions: _supplied, ...rest } = orchestrator;
+    orchestrator = rest;
+    notes.push(FACT_NOTE);
+  }
+  // The phase fields are derived from the node statuses on every write
+  // (`derivePhases`), so a value a patch sends for one is dropped, with a note.
+  const sentPhases = isPlainObject(orchestrator) ? PHASE_FIELDS.filter(key => Object.hasOwn(orchestrator, key)) : [];
+  if (sentPhases.length) {
+    orchestrator = Object.fromEntries(Object.entries(orchestrator).filter(([key]) => !PHASE_FIELDS.includes(key)));
+    notes.push(phasesNote(sentPhases));
+  }
+
+  // The policy, loaded at most once per write and only by a rule that reads it.
+  const freezing = Boolean(patch.workflow) && !doc.has('workflow');
+  let loaded = null;
+  const policyNow = () => (loaded ??= loadPolicy());
+  // A child's parent state, read at most once per freeze and only by a rule
+  // that needs it; null when it cannot be read.
+  let parentRead;
+  const parentNow = () => (parentRead ??= { orchestrator: readParentState(orchestrator.parent, runDir)?.orchestrator ?? null }).orchestrator;
+  // Before `applyScalars`, which would otherwise write the values as sent.
+  orchestrator = dropSubagents(orchestrator, notes);
+  orchestrator = dropProject(orchestrator, notes);
+  orchestrator = dropWorkflowConfig(orchestrator, notes);
+  orchestrator = narrowDelegation(doc, orchestrator, freezing, notes);
+  if (freezing) {
+    orchestrator = seedCeiling(orchestrator, policyNow, parentNow, writeWarnings);
+    orchestrator = seedFeatures(orchestrator, parentNow, writeWarnings);
+    orchestrator = seedSubagents(orchestrator, patch.workflow, runDir, writeWarnings);
+    orchestrator = seedProject(orchestrator, runDir, writeWarnings);
+    orchestrator = seedWorkflowConfig(orchestrator, patch.workflow, runDir, writeWarnings);
+    orchestrator = seedConfigOptions(orchestrator, runDir, writeWarnings);
+    orchestrator = seedDelegation(orchestrator, host);
+    orchestrator = seedTaskPath(orchestrator, runDir, notes);
+  } else {
+    orchestrator = clampCeiling(doc, orchestrator, policyNow, notes);
+  }
+
+  // Before the patch's own `orchestrator` keys, so the seeded sequences open
+  // the block and a freeze's `parent` still follows every key the patch sends.
+  if (patch.workflow) {
+    seedSequences(doc, orchestrator, changed);
+    seedCreated(doc, orchestrator, now, changed);
+    if (freezing) seedPolicyHash(doc, patch.workflow, policyNow(), changed, writeWarnings);
+  }
+  if (orchestrator) applyScalars(doc, 'orchestrator', orchestrator, changed);
+  // `base_commit` is the freeze's own record of where the run started, so a
+  // patch value for it is dropped, on every write, as `policy_hash` is.
+  let task = patch.task;
+  if (isPlainObject(task) && Object.hasOwn(task, 'base_commit')) {
+    const { base_commit: _supplied, ...rest } = task;
+    task = rest;
+    notes.push('ignored the supplied task.base_commit; the freeze records it from the repository, so no patch sets it');
+  }
+  if (task) {
+    applyScalars(doc, 'task', task, changed);
+    intended.add('task');
+  }
+  if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings)) intended.add('task');
+  if (moveBase !== null) {
+    applyMoveBase(doc, moveBase, now, changed);
+    intended.add('task');
+  }
+  if (patch.workflow) {
+    const frozen = applyWorkflow(doc, patch.workflow, now, changed, runDir, ignored, notes);
+    intended.add('workflow');
+    if (freezing && seedTaskKey(doc, frozen, changed)) intended.add('task');
+  }
+  // A gate the project's config continued keeps that decision: judged on the
+  // run as it stood before this write, ahead of every answer rule below.
+  assertConfigContinueKept(doc, patch, regress);
+  // Each gate answer the patch sends, as the run held it before this write:
+  // what tells a newly recorded continue from one re-sent (`approveHeld`).
+  const answering = answeringIds(patch);
+  const answeredBefore = priorAnswers(doc, answering);
+  // Each answered gate's labels as the person was asked them, read from the
+  // run before the patch lands: the answer is recorded under the one it chose.
+  const shown = shownLabels(doc, answering, runDir);
+  if (patch.nodes) applyNodes(doc, patch.nodes, now, changed, ignored, graphOf, undeclared, regress, notes);
+  if (regress !== null) clearClassed(doc, regress, changed);
+  if (patch.nodes) warnSkippedAsked(patch.nodes, graphOf, writeWarnings, () => outstandingHeld(typedOf(doc)).length > 0);
+  if ((patch.nodes || freezing) && markStarted(doc, patch, changed, freezing)) intended.add('task');
+  // The retired phase-summary mirror, sent top-level or nested under `context`:
+  // dropped whole, with one note, so a session still sending it loses nothing
+  // else of its write.
+  const nested = isPlainObject(patch.context) && Object.hasOwn(patch.context, 'phase_summaries');
+  if (Object.hasOwn(patch, 'phase_summaries') || nested) notes.push(MIRROR_NOTE);
+  if (patch.context) {
+    // Resolved once, after `workflow:` is in place, so a patch that installs
+    // the block and writes its context in one invocation resolves from the
+    // name it just wrote.
+    const block = contextBlock(doc, patch);
+    intended.add(block);
+    applyContext(doc, block, patch.context, changed);
+  }
+  if (patch.node_summaries) {
+    applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out }, shown);
+    intended.add('node_summaries');
+  }
+  // After the patch's own summaries, so a group return lands on the entry as
+  // this write leaves it.
+  const groups = taskGroups === null || runDir === null ? null : taskGroupsOf(doc, taskGroups, runDir, writeWarnings);
+  if (groups !== null) {
+    applySummaries(doc, groups, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out }, shown);
+    intended.add('node_summaries');
+  }
+  if (patch.nodes) mirrorOntoRecorded(doc, patch.nodes, patch.node_summaries, changed);
+  if (patch.nodes && runDir !== null) registerCompleted(doc, patch.node_summaries, out.before, runDir, changed);
+  if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
+  if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
+  if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
+  // The document as it now stands, parsed once for the passes below and again
+  // only after a pass that changed it.
+  let typed = null;
+  const typedNow = () => (typed ??= typedOf(doc));
+  // The gates this write judges, read once for the two passes that care.
+  const { judged, fresh, closing } = judgedGates(answering, typedNow, runDir, answeredBefore);
+  // Before anything records, approves or triages a gate's answer, so a write
+  // that needs a person's answer is refused before any of them names it.
+  if (out.evidence !== null) {
+    out.noteUse = assertPersonAnswered({ typed: typedNow(), prior, patch, evidence: out.evidence, judged, fresh, regress, before: out.before, runDir });
+  }
+  if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed)) typed = null;
+  if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
+  if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
+  if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
+  if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
+  judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
+  approveHeld(doc, fresh, graphOf, changed, runDir);
+  for (const key of TOP_LEVEL_BLOCKS) {
+    if (!Object.hasOwn(patch, key)) continue;
+    applyTopLevel(doc, key, key === 'verification_context' ? withAttempt(doc, patch[key], notes) : patch[key], changed);
+    intended.add(key);
+  }
+
+  derivePhases(doc, changed);
+
+  // Every write moves the run's clock. Set last so it reflects the whole write
+  // rather than the moment the first section was touched.
+  doc.set(['orchestrator', 'updated'], [`  updated: ${flow(now, 'orchestrator.updated')}`]);
+  if (!changed.includes('orchestrator.updated')) changed.push('orchestrator.updated');
+  return intended;
+}
+
+/**
+ * `task.status: in_progress`, written by the freeze — a frozen run is under
+ * way, and every reader of its state finds a status from the start — and by
+ * the first write that moves a node off `pending`, for a state frozen before
+ * the freeze recorded one, which still reads and resumes without it. Every
+ * kind of run freezes and records its nodes through this writer, so a sub-run
+ * and a chain run get it the same way a top-level run does. A status already
+ * recorded other than `pending` is left alone — the endings a closing patch
+ * writes above all — and so is a write that sends `task.status` itself.
+ * Whether it wrote.
+ */
+function markStarted(doc, patch, changed, freezing = false) {
+  if (isPlainObject(patch.task) && Object.hasOwn(patch.task, 'status')) return false;
+  const moved = freezing || Object.values(patch.nodes ?? {}).some(entry => isPlainObject(entry)
+    && typeof entry.status === 'string' && entry.status !== 'pending');
+  if (!moved) return false;
+  const status = parseState(doc.text()).task?.status;
+  if (typeof status === 'string' && status !== '' && status !== 'pending') return false;
+  doc.set(['task', 'status'], [`  status: ${flow(STARTED, 'task.status')}`]);
+  changed.push('task.status');
+  return true;
+}
+
+/** The status a running run records. */
+const STARTED = 'in_progress';
+
+/** The `task.status` values that end a run with nodes it never ran. */
+const ENDS_UNEXECUTED = new Set(['stopped', 'failed']);
+
+/** The node statuses that record an end, which a closing patch never rewrites. */
+const NODE_ENDED = new Set(['completed', 'failed', 'skipped', 'stopped']);
+
+/**
+ * `patch` with a closing patch's skips put right. A patch that ends the run
+ * `stopped` or `failed` records every node it never ran `stopped`
+ * (`references/gates.md` § *Choosing a stop option*); one sent `skipped`
+ * instead would satisfy what waits on it, and a checkpoint so recorded while
+ * still on the run's path reads as a checkpoint passed without an answer. So,
+ * in such a patch only:
+ *
+ * - a node sent `skipped` that has not ended and that is still on the run's
+ *   path before the write (`atClose`, its `skipped` the off-path ones) is
+ *   recorded `stopped`; one a false guard took off the path keeps `skipped`;
+ * - a node sent `skipped` that already ended keeps its record, and leaves the
+ *   patch.
+ *
+ * Nothing here can carry a run past a checkpoint: `stopped` satisfies no need
+ * under the default `on:`, and moving a stopped checkpoint on later is judged
+ * as any answer is. One `note:` line says what was put right. Any other patch,
+ * or one with no frozen run to read, is returned as sent.
+ */
+function stopUnexecuted(doc, patch, runDir, notes) {
+  const ending = isPlainObject(patch.task) ? patch.task.status : null;
+  if (!ENDS_UNEXECUTED.has(ending) || !isPlainObject(patch.nodes) || runDir === null || !doc.has('workflow')) return patch;
+  const sentSkipped = Object.keys(patch.nodes).filter(id => isPlainObject(patch.nodes[id]) && patch.nodes[id].status === 'skipped');
+  if (!sentSkipped.length) return patch;
+  const prior = typedOf(doc);
+  const recorded = isPlainObject(prior.workflow?.nodes) ? prior.workflow.nodes : {};
+  const statusOf = id => (isPlainObject(recorded[id]) && typeof recorded[id].status === 'string' ? recorded[id].status : 'pending');
+  const offPath = new Set(atClose({ doc: prior, runDir }).skipped);
+  const nodes = { ...patch.nodes };
+  const stopped = [];
+  const kept = [];
+  for (const id of sentSkipped) {
+    if (NODE_ENDED.has(statusOf(id))) {
+      if (statusOf(id) === 'skipped') continue;
+      delete nodes[id];
+      kept.push(`${id} ${statusOf(id)}`);
+    } else if (!offPath.has(id)) {
+      nodes[id] = { ...nodes[id], status: 'stopped' };
+      stopped.push(id);
+    }
+  }
+  if (!stopped.length && !kept.length) return patch;
+  notes.push([
+    ...(stopped.length ? [`recorded ${stopped.join(', ')} stopped, not skipped: a run that ends ${ending} records each node it never ran stopped`] : []),
+    ...(kept.length ? [`kept ${kept.join(', ')} as recorded: a node that already ended keeps its record when the run ends`] : []),
+  ].join('; '));
+  return { ...patch, nodes };
+}
+
+/**
+ * Which context block this write belongs in.
+ *
+ * The workflow's own name is the answer wherever it can be had — from the patch
+ * installing the block, or from the `name:` already beside `workflow.nodes`. A
+ * file that carries exactly one context block and no usable name is read as
+ * belonging to that one. Anything else refuses: defaulting would write the
+ * context into a block no reader of this run consults, which is a successful
+ * write nothing can find.
+ */
+function contextBlock(doc, patch) {
+  const raw = patch.workflow && 'name' in patch.workflow ? patch.workflow.name : doc.scalar(['workflow', 'name']);
+  const present = topLevelKeys(doc.text()).filter(isContextBlock);
+  if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+    const derived = contextBlockOf(String(raw).trim());
+    if (present.length && !present.includes(derived)) {
+      throw new Refusal('state-context-block-unknown',
+        `the workflow name "${raw}" derives ${derived} but the state file already carries ${present.join(', ')}, and the root accepts exactly one`);
+    }
+    return derived;
+  }
+  if (present.length === 1) return present[0];
+  throw new Refusal('state-context-block-unknown',
+    present.length
+      ? `the state file carries ${present.join(' and ')} and no workflow name, so the context block is ambiguous`
+      : 'the state file carries no workflow name and no context block, so the context block cannot be derived');
+}
+
+/**
+ * The context block a workflow name derives: `<name>_context`, the name's
+ * dashes written as underscores.
+ *
+ * Every name a built-in run was ever recorded under keeps the block it had
+ * before the rule was general. Two built-ins' blocks never shared their name's
+ * stem — development's is `task_context`, product-design's `design_context` —
+ * and a name whose stem already spelled one of the five (`task`, a
+ * capitalised `Research`) was read as that block, so both stay ahead of the
+ * general rule rather than being folded into it.
+ *
+ * Any other name is held to the grammar's own character set, because it is
+ * about to become a top-level YAML key and a run is frozen under the name its
+ * definition declares, which `validate` already held to that set. Only a name
+ * whose block would be one the contract reserves is refused inside it.
+ */
+function contextBlockOf(written) {
+  const name = written.toLowerCase();
+  // `Object.hasOwn`, not bracket access: `workflow.mjs`'s rule, and this is
+  // the site that made it load-bearing. `name: constructor` reached
+  // `WORKFLOW_CONTEXT.constructor`, which is truthy, and
+  // `function Object() { [native code] }:` was written as a top-level YAML key
+  // by a file that then passed every self-check at exit 0. The name now derives
+  // `constructor_context`, an ordinary key, by the general rule below.
+  if (Object.hasOwn(WORKFLOW_CONTEXT, name)) return WORKFLOW_CONTEXT[name];
+  const stem = `${name.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}${CONTEXT_SUFFIX}`;
+  if (CONTEXT_BLOCKS.includes(stem)) return stem;
+  if (!TARGET_NAME.test(written)) {
+    throw new Refusal('state-context-block-unknown',
+      `the workflow name "${written}" is outside the character set a workflow name is held to — lower-case letters, digits and dashes, `
+      + 'starting with a letter — so no context block can be derived from it; record the name the run\'s definition declares');
+  }
+  if (RESERVED_KEYS.has(stem)) {
+    throw new Refusal('state-context-block-unknown',
+      `the workflow name "${written}" derives ${stem}, which the state file already uses for a block of its own, `
+      + 'so its context would land where every reader expects something else; rename the workflow');
+  }
+  return stem;
+}
+
+/**
+ * Whether a top-level state key is a run's context block: it ends in the
+ * context suffix and is not one of the blocks the contract reserves. The
+ * readers that look for a run's block by its suffix ask here, so they skip
+ * `project_context` and `verification_context` exactly as the writer does.
+ */
+export function isContextBlock(key) {
+  return key.endsWith(CONTEXT_SUFFIX) && !RESERVED_KEYS.has(key);
+}
+
+/**
+ * The one warning `resume-check` and `prior-context` print when a parsed state
+ * still carries the retired phase-summary mirror — a `<context>.phase_summaries`
+ * map an older run wrote — holding at least one decision or risk, or null when
+ * it does not. It counts the decisions and risks the mirror holds, so the
+ * operator sees what no step will read; an entry or a list of another shape
+ * counts nothing, and a mirror that counts nothing is not worth a warning.
+ * Nothing of the mirror is read into any output beyond the counts.
+ */
+export function legacyMirrorWarning(doc) {
+  if (!isPlainObject(doc)) return null;
+  for (const [key, block] of Object.entries(doc)) {
+    if (!isContextBlock(key) || !isPlainObject(block)) continue;
+    const mirror = block.phase_summaries;
+    if (!isPlainObject(mirror) || Object.keys(mirror).length === 0) continue;
+    let decisions = 0;
+    let risks = 0;
+    for (const entry of Object.values(mirror)) {
+      if (!isPlainObject(entry)) continue;
+      if (Array.isArray(entry.decisions)) decisions += entry.decisions.length;
+      if (Array.isArray(entry.risks)) risks += entry.risks.length;
+    }
+    if (decisions + risks === 0) continue;
+    return `legacy-mirror-ignored: ${key}.phase_summaries holds ${decisions} ${decisions === 1 ? 'decision' : 'decisions'} `
+      + `and ${risks} ${risks === 1 ? 'risk' : 'risks'} that no step reads; `
+      + 'the phase-summary mirror is retired (see the Upgrading note in the changelog)';
+  }
+  return null;
+}
+
+/**
+ * The scalars under `orchestrator:` and `task:`, and the four open maps under
+ * `orchestrator:` that merge instead (`MERGED_MAPS` says which and why).
+ */
+function applyScalars(doc, section, values, changed) {
+  if (!isPlainObject(values)) throw new Refusal('state-patch-invalid', `the ${section} patch must be an object`);
+  for (const [key, value] of Object.entries(values)) {
+    // A scalar key is not a node id — `task_path` and `gate_pending` are the
+    // shipped spellings — so it is judged by the block-key rule instead, which
+    // is the rule that describes what can be emitted raw at column 2.
+    if (!BLOCK_KEY.test(key)) {
+      throw new Refusal('state-patch-invalid',
+        `${JSON.stringify(String(key))} is not a usable key under ${section}:`);
+    }
+    if (key === 'gate_pending') assertPending(value);
+    // Scoped to the section because `parent` names a block under
+    // `orchestrator:` and nothing under `task:`, so a shape check that ignored
+    // the section would judge a key it does not describe.
+    if (section === 'orchestrator' && key === 'parent') assertParent(value);
+    if (MERGED_MAPS.has(`${section}.${key}`) && isPlainObject(value)) {
+      mergeMap(doc, section, key, value, changed);
+      continue;
+    }
+    const options = section === 'task' && TASK_TEXT.has(key) ? PERSON_TEXT : undefined;
+    doc.set([section, key], [`  ${key}: ${flow(value, `${section}.${key}`, options)}`]);
+    changed.push(`${section}.${key}`);
+  }
+}
+
+/**
+ * The pending-gate marker, validated whole before anything is emitted.
+ *
+ * Two spellings are legal and there is no third: the literal `null`, and a
+ * `{node, request, since}` map that goes onto one line. Everything else refuses
+ * under the one code name this key has always used — the refusal vocabulary is
+ * closed and does not grow because a value gained a second legal form.
+ *
+ * The strictness is not pedantry; each rule is a way a session gets blocked
+ * by a write that reported success:
+ *
+ *   an extra or missing key    A marker without `node` is a pending run no
+ *                              reader can name a gate for, and a nested value
+ *                              is the one shape the one-line reader throws on.
+ *
+ *   a string, however spelled  This is the sharp edge. `flow()` passes a value
+ *                              that is *already* a balanced flow collection
+ *                              through verbatim, so a caller sending the marker
+ *                              as text — with a trailing comment, or with an
+ *                              embedded quote — would have those bytes land on
+ *                              the line. `stripComment` in the reader does not
+ *                              strip a comment from a line that opens with `{`,
+ *                              so the parse throws.
+ *                              Only a real object is accepted, so the emitter
+ *                              spells the line and nothing else can.
+ *
+ *   `request` naming `node`    A writer-side rule: a `request` naming another
+ *                              node would leave the answer no file to be
+ *                              written into — a gate that can be neither
+ *                              answered nor cleared.
+ *
+ *   a non-midnight `since`     Midnight is the signature of a date that was
+ *                              formatted rather than measured, so the writer
+ *                              refuses it here.
+ *
+ *   `asked_by_session`         Optional, and the one key beyond the three. When
+ *                              present it is a session id; null or empty is
+ *                              refused, since "no session" is the key left out.
+ */
+function assertPending(value) {
+  if (value === null) return;
+  const refuse = detail => {
+    throw new Refusal('state-gate-pending-form',
+      `gate_pending is written as the literal null or as {node, request, since[, asked_by_session]} on one line: ${detail}`);
+  };
+  if (!isPlainObject(value)) {
+    return refuse(`this value is ${Array.isArray(value) ? 'a sequence' : typeof value}, and a marker sent as text would reach the file with its own bytes`);
+  }
+  const keys = Object.keys(value);
+  const missing = PENDING_KEYS.filter(key => !keys.includes(key));
+  if (missing.length) return refuse(`it is missing ${missing.join(', ')}`);
+  const extra = keys.filter(key => !PENDING_KEYS.includes(key) && !PENDING_OPTIONAL_KEYS.includes(key));
+  if (extra.length) return refuse(`${extra.join(', ')} is not part of the marker`);
+  if (Object.hasOwn(value, 'asked_by_session')
+    && (typeof value.asked_by_session !== 'string' || !SESSION_ID.test(value.asked_by_session))) {
+    return refuse(`asked_by_session ${JSON.stringify(value.asked_by_session)} is not a session id; a marker whose caller names no session leaves the key out`);
+  }
+
+  if (typeof value.node !== 'string' || !NODE_ID.test(value.node)) {
+    return refuse(`${JSON.stringify(String(value.node))} is not a usable node id`);
+  }
+  if (typeof value.request !== 'string' || !REQUEST_PATH.test(value.request)) {
+    return refuse(`${JSON.stringify(String(value.request))} is not a task-root-relative gates/<node>.request.yml path`);
+  }
+  if (value.request !== `gates/${value.node}.request.yml`) {
+    return refuse(`the request file ${value.request} names another node than ${value.node}, so the answer would have no request file to be written into`);
+  }
+  if (typeof value.since !== 'string' || !TIMESTAMP.test(value.since) || MIDNIGHT.test(value.since)) {
+    return refuse(`${JSON.stringify(String(value.since))} is not a measured UTC timestamp`);
+  }
+}
+
+/**
+ * The pending marker a gate suspends with: `{node, request, since}`, plus
+ * `asked_by_session` — the calling session's own id — on a run whose driver
+ * suspends (`cockpit` or `dispatch`) when the host names its session. With no
+ * id, or under any other driver, the key is left out, never written empty.
+ * `doc` is the parsed state; its `driver.session` is read by nothing here and
+ * written by nothing here.
+ */
+export function pendingMarker({ node, since, doc, session = hostSession() }) {
+  const marker = { node, request: `gates/${node}${REQUEST_SUFFIX}`, since };
+  const driver = isPlainObject(doc?.orchestrator) ? doc.orchestrator.driver : null;
+  const kind = isPlainObject(driver) ? driver.kind : null;
+  if (SUSPENDING_KINDS.has(kind) && typeof session === 'string' && SESSION_ID.test(session)) {
+    marker.asked_by_session = session;
+  }
+  return marker;
+}
+
+/**
+ * The child run's link back to its parent, validated whole before it is
+ * emitted, and for the same reason the pending-marker check exists: the writer
+ * would otherwise accept any shape under this key, and the first reader to
+ * discover a malformed parent link is the cockpit, one repository away from the
+ * defect.
+ *
+ * `{run, node}` and nothing else — exactly the two keys, both strings, `node`
+ * spelled as any other node id, `run` the parent's repository-root-relative
+ * task directory. The key is written once, at the freeze, and never edited, so
+ * there is no partial write to accommodate and no reason to accept one.
+ *
+ * Everything here refuses under the patch-invalid code this section has always
+ * used. The vocabulary is closed and does not grow because a key gained a
+ * shape — the same rule `gate_pending` follows, and the reason that one keeps
+ * its own long-standing code rather than taking a new one.
+ */
+function assertParent(value) {
+  const refuse = detail => {
+    throw new Refusal('state-patch-invalid',
+      `orchestrator.parent is written as {run, node} on one line: ${detail}`);
+  };
+  if (!isPlainObject(value)) {
+    return refuse(`this value is ${value === null ? 'null' : Array.isArray(value) ? 'a sequence' : typeof value}, and a link sent as text would reach the file with its own bytes`);
+  }
+  const keys = Object.keys(value);
+  const missing = PARENT_KEYS.filter(key => !keys.includes(key));
+  if (missing.length) return refuse(`it is missing ${missing.join(', ')}`);
+  const extra = keys.filter(key => !PARENT_KEYS.includes(key));
+  if (extra.length) return refuse(`${extra.join(', ')} is not part of the link`);
+
+  if (typeof value.node !== 'string' || !NODE_ID.test(value.node)) {
+    return refuse(`${JSON.stringify(String(value.node))} is not a usable node id`);
+  }
+  if (typeof value.run !== 'string' || !PARENT_RUN.test(value.run)) {
+    return refuse(`${JSON.stringify(String(value.run))} is not a relative task directory the one-line reader can carry unquoted`);
+  }
+  if (value.run.split('/').some(segment => segment === '.' || segment === '..')) {
+    return refuse(`${JSON.stringify(value.run)} climbs out of the repository root, so it names no task directory`);
+  }
+}
+
+/**
+ * One open map under `orchestrator:`, merged key by key.
+ *
+ * The map is the one-line flow map this writer emits, re-emitted on its one
+ * line with the keys it already carried kept **verbatim**. Keeping the existing
+ * values as raw text rather than re-serialising them is what stops a quoted
+ * scalar from being re-quoted, or a nested flow map from being flattened, by a
+ * write that never named it.
+ *
+ * Three shapes cannot be merged into. A value that is not a map at all
+ * (`options: null` is the one that occurs) is replaced, since there are no keys
+ * to keep. A block map — one key per line — is a shape this writer never
+ * produces, so it was written by hand; it refuses rather than being flattened
+ * or edited child by child, because a writer that accepted it would be keeping
+ * a second state layout alive for files nothing writes any more. And a value
+ * that opens as a flow map and then cannot be read back refuses rather than
+ * being replaced — dropping keys the caller cannot see is the defect this
+ * function exists to fix, and doing it on a parse failure would be the same
+ * loss by another route.
+ */
+function mergeMap(doc, section, key, value, changed) {
+  const where = `${section}.${key}`;
+  const entries = Object.entries(value);
+  // Guarded before anything is located, so a refusal costs no edit.
+  for (const [name] of entries) assertBlockKey(name);
+
+  const found = doc.locate([section, key]);
+  if (found && found.inline === '') {
+    throw new Refusal('state-unreadable',
+      `${where} is written as a block map, one key per line, which this writer never produces: the file was edited by hand. `
+      + `Nothing was written. Repair it to one line, ${key}: {<key>: <value>, …}, before writing this key again`);
+  }
+
+  const existing = found ? splitFlowMap(found.inline, where) : { entries: [], trailing: '' };
+  const merged = new Map(existing ? existing.entries : []);
+  for (const [name, item] of entries) {
+    const options = where === 'orchestrator.options' && name === 'inputs' ? PERSON_TEXT : undefined;
+    merged.set(name, flow(item, `${where}.${name}`, options));
+  }
+  const parts = [...merged].map(([name, raw]) => `${name}: ${raw}`);
+  doc.set([section, key], [`  ${key}: {${parts.join(', ')}}${existing ? existing.trailing : ''}`]);
+  if (!entries.length) changed.push(where);
+  for (const [name] of entries) changed.push(`${where}.${name}`);
+}
+
+/**
+ * The inverse of the flow-map emitter, and only that far: it returns each key
+ * with its value as the **raw text the file carries**, never a parsed value.
+ * Nothing here needs to know what a value means — the merge replaces the keys
+ * the patch names and passes every other one through byte for byte.
+ *
+ * Returns null when the inline value is not a flow map, so the caller can
+ * replace it. Refuses when it opens as one and does not read back: a key that
+ * cannot be re-emitted raw is one this writer would have to drop, and dropping
+ * keys is the defect, not the recovery.
+ */
+function splitFlowMap(inline, where) {
+  if (!inline.startsWith('{')) return null;
+  let depth = 0;
+  let quote = null;
+  let end = -1;
+  for (let i = 0; i < inline.length && end < 0; i++) {
+    const ch = inline[i];
+    if (quote) {
+      if (quote === '"' && ch === '\\') i++;
+      else if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') {
+      depth--;
+      if (depth === 0) end = i;
+      else if (depth < 0) break;
+    }
+  }
+  const unreadable = message => {
+    throw new Refusal('state-unreadable',
+      `${where} is written as "${inline}", which cannot be read back to be merged: ${message}. Repair the line before writing this key again.`);
+  };
+  if (quote !== null || end < 0) unreadable('the flow map does not close on its line');
+  // Whatever follows the closing brace is a trailing comment and is kept; a
+  // second value there is a line this writer did not produce and will not
+  // guess at.
+  const trailing = inline.slice(end + 1);
+  if (trailing.trim() !== '' && !trailing.trimStart().startsWith('#')) {
+    unreadable('it carries something other than a comment after the closing brace');
+  }
+  const entries = [];
+  const body = inline.slice(1, end).trim();
+  if (body !== '') {
+    for (const part of splitTopLevel(body)) {
+      const match = /^([A-Za-z0-9._-]+)\s*:\s*(\S[\s\S]*)$/.exec(part.trim());
+      if (!match) unreadable(`the entry "${part.trim()}" is not a key and a value this writer can re-emit`);
+      entries.push([match[1], match[2].trim()]);
+    }
+  }
+  return { entries, trailing };
+}
+
+/**
+ * Split on the commas that separate a flow map's own entries, and no others:
+ * never inside a quoted value of either kind. The emitter single-quotes a value
+ * holding a backslash, a Windows path with its `:` and perhaps a `,`, and its
+ * doubled `''` closes and reopens the quote. Inside double quotes a backslash
+ * escapes the character after it.
+ */
+function splitTopLevel(body) {
+  const parts = [];
+  let depth = 0;
+  let quote = null;
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote) {
+      if (quote === '"' && ch === '\\') i++;
+      else if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') depth--;
+    else if (ch === ',' && depth === 0) {
+      parts.push(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(body.slice(start));
+  return parts;
+}
+
+/**
+ * Install the whole `workflow:` block, once, at the freeze. `workflow:` and its
+ * `nodes:` child are emitted together, always: a block present without its
+ * nodes is read as a run awaiting an operator.
+ *
+ * This is the one region the writer does not edit in place. The whole block is
+ * emitted from the patch, so comments inside it and children the patch does not
+ * carry are never preserved — the module header's preservation guarantee covers
+ * every other region, not this one. That is the behaviour the callers want (a
+ * workflow block is installed once, from the resolved graph) and it is stated
+ * here rather than left to be discovered.
+ *
+ * **After the freeze the block is refused rather than re-emitted**, unless the
+ * patch is identical to it, which is a no-op. `graph_hash` is what makes the
+ * frozen graph verifiable against the definition it came from, and the node
+ * entries are the run's progress; a re-emission from a patch would replace
+ * both with whatever the patch carried. **Before it, the block is proven**
+ * against the definition it records (`provenNodes`), for the same reason: it
+ * is written once, so what it gets wrong stays wrong for the whole run.
+ *
+ * Both key loops below emit `  ${key}:` raw, so both run the block-key guard
+ * first. Without it a key carrying a newline did not produce a bad-looking
+ * file: it produced further lines at the emitter's own column — a second
+ * `nodes:` child no YAML parser accepts, and under it a node no graph declared,
+ * recorded `completed` and read back by the ready set. Through the success path.
+ */
+function applyWorkflow(doc, workflow, now, changed, runDir, ignored, notes = []) {
+  if (!isPlainObject(workflow)) throw new Refusal('state-patch-invalid', 'the workflow patch must be an object');
+  const nodes = workflow.nodes;
+  // A freeze may leave its nodes to the writer: the block carries `resolve`'s
+  // provenance and hash, and the writer lays out one pending entry per node of
+  // the graph it re-resolves to prove them. A node list copied by hand is the
+  // part of a freeze a session would script, through a scratch file a host
+  // may stop the run to ask access for.
+  const derived = nodes === undefined && Object.hasOwn(workflow, 'graph_hash');
+  if (!derived && (!isPlainObject(nodes) || Object.keys(nodes).length === 0)) {
+    throw new Refusal('state-workflow-without-nodes',
+      'a workflow block is written only together with a non-empty nodes child, at the freeze; '
+      + 'a later node update goes under the top-level `nodes` key, never under `workflow`');
+  }
+  if (!doc.has('task')) {
+    throw new Refusal('state-workflow-without-task',
+      'a workflow block cannot be installed into a state file that has no task block');
+  }
+  // After the freeze the block is never rewritten. It is re-emitted whole from
+  // the patch, so a re-sent block did damage in every direction: a node left
+  // out was erased, a node re-typed as its bare kind went back to `pending` with
+  // its values and clocks gone, and a node no graph declares joined the ready
+  // set recorded however the patch said. A re-send identical to the file is
+  // the one harmless case: it is dropped, with a note naming where node
+  // updates go, and the rest of the patch lands.
+  if (doc.has('workflow')) {
+    const { differences, scalars, nodes: nodeDifferences, source } = frozenDifferences(doc, derived ? { ...workflow, nodes: null } : workflow);
+    if (differences.length) {
+      // A changed scalar is an attempt to re-freeze. The graph is the run's
+      // for its whole life, so the message names the two ways on rather than
+      // a write that is never accepted. A node-only difference is the usual
+      // misplaced node update and keeps its own pointer.
+      const ways = [];
+      if (scalars) {
+        ways.push('no verb re-freezes: put back the definition this run froze'
+          + `${typeof source === 'string' && source ? ` (${source})` : ''} or start a new run from the changed one; never revert a person's edit unasked`);
+      }
+      if (nodeDifferences) ways.push('a later node update goes under the top-level `nodes` key, never under `workflow`');
+      throw new Refusal('state-workflow-frozen',
+        `this workflow patch differs from the frozen block (${differences.join('; ')}); the freeze is written once — ${ways.join('; ')}`);
+    }
+    notes.push('ignored the supplied workflow block, which matches the frozen one; the freeze is written once, '
+      + 'so send node updates under the top-level nodes key and never re-send workflow — '
+      + 'the run\'s directory, its dashboard and its first phase are read off orchestrator-state.yml, never from memory');
+    return null;
+  }
+
+  const { entries, graph } = provenNodes(doc, workflow, runDir);
+  const lines = ['workflow:'];
+  for (const key of WORKFLOW_KEYS) {
+    if (!Object.hasOwn(workflow, key)) continue;
+    assertBlockKey(key);
+    lines.push(`  ${key}: ${flow(workflow[key], `workflow.${key}`)}`);
+  }
+  for (const key of Object.keys(workflow)) {
+    if (key === 'nodes' || WORKFLOW_KEYS.includes(key)) continue;
+    assertBlockKey(key);
+    lines.push(`  ${key}: ${flow(workflow[key], `workflow.${key}`)}`);
+  }
+  lines.push('  nodes:');
+  for (const [id, entry] of Object.entries(entries)) {
+    lines.push(nodeLine(id, stamp(id, entry, {}, now, ignored)));
+    changed.push(`workflow.nodes.${id}`);
+  }
+  doc.set(['workflow'], lines);
+  changed.push('workflow');
+  return graph;
+}
+
+/**
+ * The freeze's node entries, proven against the definition they claim and each
+ * carrying its `needs` from the graph itself.
+ *
+ * The freeze is the one write a run cannot take back: every later write is
+ * refused unless it matches the block, and every reader lays the run out from
+ * it. It used to be accepted as sent. A hash that did not re-resolve left every
+ * node without edges, a freeze that left out the overlays it was resolved with
+ * did the same, and a name, a node set or a kind that disagreed with the graph
+ * landed silently and misled every reader after it. So the patch is held to the
+ * graph it records, in this order, and refused at the first disagreement:
+ *
+ *   proof      the recorded `source`, `overlays` and `profile` resolve to the
+ *              recorded `graph_hash` (`provenGraph`);
+ *   name       `workflow.name` is the definition's own, which the context
+ *              block, the dashboard type and every other reader keyed by name
+ *              follow;
+ *   nodes      exactly the resolved node set, each under a kind the graph
+ *              allows (`kindsOf`);
+ *   inputs     every input the definition requires is in
+ *              `orchestrator.options.inputs` as this write leaves it — the
+ *              patch's `orchestrator` keys are applied before this block, so a
+ *              freeze that carries its inputs beside it is read with them.
+ *   driver     a definition declaring `chain_only: true` is frozen only
+ *              under a cockpit or dispatch driver, as this write leaves it: a
+ *              chain-only workflow started from the terminal is refused here,
+ *              before anything is written, so it never installs or opens a
+ *              dashboard for a run that cannot go on.
+ *
+ * A resolved `needs` then replaces whatever the patch carried for that node, so
+ * a caller that copied only the kinds still freezes the edges, and a gate that
+ * offers a revise records where each revise option sends the run (`rerunsOf`).
+ * A node that carries `dir:` records it the same way, as the definition spells
+ * it, so the run's own state says which repository a node works in before it is
+ * dispatched; a node without one records no `dir` at all.
+ */
+function provenNodes(doc, workflow, runDir) {
+  const proof = provenGraph(workflow, runDir, { reread: false });
+  if (!proof.graph) {
+    throw new Refusal('state-freeze-unproven',
+      `this freeze cannot be proven against its definition: ${proof.reason}. Nothing was written. `
+      + 'Run resolve with the --definition, --overlay and --profile the run was started with, and send its '
+      + 'source, overlays, profile, graph_hash and name exactly as resolve printed them');
+  }
+  const { graph, inputs, chainOnly } = proof;
+
+  if (graph.name !== null && workflow.name !== graph.name) {
+    throw new Refusal('state-freeze-name-mismatch',
+      `this freeze records workflow.name as ${JSON.stringify(workflow.name ?? null)}, but the definition it resolves `
+      + `is named ${JSON.stringify(graph.name)}. Nothing was written. Send workflow.name exactly as resolve printed `
+      + 'name: the run\'s context block and every reader keyed by the name follow it');
+  }
+
+  const nodes = workflow.nodes === undefined ? pendingNodes(graph.nodes) : workflow.nodes;
+  const differences = nodeDifferences(nodes, graph.nodes);
+  if (differences.length) {
+    throw new Refusal('state-freeze-nodes-mismatch',
+      `this freeze's nodes differ from the graph resolve printed (${differences.join('; ')}). Nothing was written. `
+      + 'Send one entry per resolved node and no other, recording a gate as gate, a workflow: node as workflow '
+      + 'and every other node as task');
+  }
+  for (const [id, entry] of Object.entries(nodes)) assertStatus(id, entry);
+
+  if (chainOnly && isTerminalDriver(currentState(doc))) {
+    throw new Refusal('state-freeze-chain-only',
+      `"${graph.name ?? workflow.name}" runs as a step of a chain started from maister cockpit; it can't be started from the terminal. `
+      + 'Nothing was written. Start the chain from maister cockpit; a run a chain dispatches records its driver in this same freeze');
+  }
+
+  // A node that hands its work to another repository makes the graph a chain,
+  // and only a driver that dispatches a chain can start one: the terminal
+  // session has no repository to hand the node to.
+  const handed = graph.nodes.filter(node => dirOf(node) !== null).map(node => node.id);
+  if (handed.length && isTerminalDriver(currentState(doc))) {
+    throw new Refusal('state-freeze-chain-only',
+      `"${graph.name ?? workflow.name}" hands ${handed.join(', ')} to another repository (dir:), which makes it a chain, `
+      + 'and a chain starts only under a driver that dispatches it; this run has no such driver. Nothing was written. '
+      + 'Name those nodes to the user and stop');
+  }
+
+  const missing = missingInputs(doc, inputs);
+  if (missing.length) {
+    throw new Refusal('state-freeze-input-missing',
+      `the definition requires the input${missing.length === 1 ? '' : 's'} ${missing.join(', ')}, and this freeze `
+      + 'records no value for it under orchestrator.options.inputs. Nothing was written. Send the value the run was '
+      + 'started with in the same freeze; a required input the invocation did not carry is the operator\'s to give, '
+      + 'never one to invent');
+  }
+
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  const filled = {};
+  for (const [id, entry] of Object.entries(nodes)) {
+    const { attempt: _attempt, reruns: _reruns, sets: _sets, dir: _dir, ...sent } = entry;
+    filled[id] = { ...sent, needs: byId.get(id).needs };
+    const dir = dirOf(byId.get(id));
+    if (dir) filled[id].dir = dir;
+    const reruns = rerunsOf(byId.get(id));
+    if (reruns) filled[id].reruns = reruns;
+    const sets = setsOf(byId.get(id));
+    if (sets) filled[id].sets = sets;
+  }
+  return { entries: filled, graph };
+}
+
+/** A node's `dir:` as a non-empty string, or null when it carries none. */
+function dirOf(node) {
+  return typeof node?.dir === 'string' && node.dir !== '' ? node.dir : null;
+}
+
+/** One entry per resolved node, each `pending` under the first kind the graph allows it. */
+function pendingNodes(resolved) {
+  return Object.fromEntries(resolved.map(node => [node.id, { kind: kindsOf(node)[0], status: 'pending' }]));
+}
+
+/**
+ * A gate's continue options that set its values, as `{option: {key: bool}}`,
+ * or null when none does. Recorded at the freeze for the reason `rerunsOf`
+ * gives: the writer stamps the chosen option's values on the gate from the
+ * state alone, never re-resolving the definition.
+ */
+function setsOf(node) {
+  if (node?.type !== 'gate' || !isPlainObject(node.options)) return null;
+  const sets = {};
+  for (const [option, value] of Object.entries(node.options)) {
+    if (isPlainObject(value) && value.effect === 'continue' && isPlainObject(value.sets)) sets[option] = { ...value.sets };
+  }
+  return Object.keys(sets).length ? sets : null;
+}
+
+/**
+ * A gate's revise options as `{option: node}`, or null when it offers none.
+ * Recorded at the freeze so a revise needs nothing but the state: the options
+ * are otherwise only in the definition, and a definition that changed since the
+ * freeze is exactly the run an operator most wants to send back.
+ */
+function rerunsOf(node) {
+  if (node?.type !== 'gate' || !isPlainObject(node.options)) return null;
+  const reruns = {};
+  for (const [option, value] of Object.entries(node.options)) {
+    if (isPlainObject(value) && value.effect === 'revise' && typeof value.reruns === 'string') reruns[option] = value.reruns;
+  }
+  return Object.keys(reruns).length ? reruns : null;
+}
+
+/**
+ * The graph a `workflow` block records, re-resolved from the provenance it
+ * records and proven by its hash: `{graph, inputs}`, or `{reason}` saying why
+ * it cannot be proven.
+ *
+ * The proof is the one `resolve` gives its caller: the recorded `source`,
+ * `overlays` and `profile` resolve, from this run's project root, to exactly the
+ * recorded `graph_hash` — exactly, in the spelling `resolve` prints, because
+ * that is the spelling state records and a re-spelled hash is a run whose
+ * identity no longer matches its graph. A definition declaring a format this
+ * build does not know is resolved on its structure alone, the way the verbs
+ * resolve it. `inputs` is the definition's own `inputs:` map, which the
+ * resolved graph does not carry and which overlays pass through untouched.
+ *
+ * Never throws: a definition that cannot be read or resolved is a reason, and
+ * what that costs is the caller's to decide. Exported so that a reader which
+ * re-resolves a frozen run can prove it by this rule rather than a copy of it.
+ *
+ * `reread` is true for every reader of a run already frozen, and false only for
+ * the freeze (`provenNodes`), which holds the definition to the checks an author
+ * answers; a re-read leaves those out, as `resolve` describes.
+ */
+export function provenGraph(workflow, runDir, { reread = true } = {}) {
+  const recorded = typeof workflow.graph_hash === 'string' && workflow.graph_hash !== '' ? workflow.graph_hash : null;
+  if (recorded === null) return { reason: 'it records no graph_hash' };
+  try {
+    const sources = sourcesOf(workflow, runDir);
+    if (sources === null) {
+      return { reason: `no definition is found at its source ${JSON.stringify(workflow.source ?? null)} or by its name ${JSON.stringify(workflow.name ?? null)}` };
+    }
+    const { definition, overlays, profile } = sources;
+    const unreadable = [definition, ...overlays].find(source => source.doc === null || source.errors.length);
+    if (unreadable) {
+      return { reason: `${unreadable.file} cannot be read (${unreadable.errors[0]?.message ?? 'no document'})` };
+    }
+    const version = definition.doc.version;
+    const degraded = version !== undefined && version !== null && version !== KNOWN_VERSION ? [NEWER_FORMAT] : [];
+    const graph = resolveGraph({ definition, overlays, profile, degraded, project: projectRootOf(runDir), reread });
+    if (!graph.ok) return { reason: `its definition does not resolve (${graph.errors[0]?.message ?? 'no graph'})` };
+    if (graph.graph_hash !== recorded) {
+      return { reason: `it resolves to ${graph.graph_hash}, not to the recorded ${recorded}` };
+    }
+    return {
+      graph,
+      inputs: isPlainObject(definition.doc.inputs) ? definition.doc.inputs : {},
+      outputs: isPlainObject(definition.doc.outputs) ? definition.doc.outputs : {},
+      chainOnly: definition.doc.chain_only === true,
+    };
+  } catch (err) {
+    return { reason: `its definition cannot be resolved (${err && err.message ? err.message : err})` };
+  }
+}
+
+/**
+ * How a freeze's node entries differ from the resolved node list, one phrase
+ * per difference; empty when they agree.
+ */
+function nodeDifferences(nodes, resolved) {
+  const byId = new Map(resolved.map(node => [node.id, node]));
+  const differences = [];
+  const added = Object.keys(nodes).filter(id => !byId.has(id));
+  if (added.length) differences.push(`adds ${added.join(', ')}, which the resolved graph does not carry`);
+  const dropped = [...byId.keys()].filter(id => !Object.hasOwn(nodes, id));
+  if (dropped.length) differences.push(`leaves out ${dropped.join(', ')}`);
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (!byId.has(id)) continue;
+    const allowed = kindsOf(byId.get(id));
+    const kind = isPlainObject(entry) ? entry.kind : undefined;
+    if (allowed.includes(kind)) continue;
+    const recorded = kind === undefined || kind === null ? 'no kind' : JSON.stringify(kind);
+    differences.push(`records ${id} as ${recorded} where the graph allows ${allowed.map(each => JSON.stringify(each)).join(' or ')}`);
+  }
+  return differences;
+}
+
+/**
+ * The kinds a resolved node may be frozen under: `gate` for a gate, `workflow`
+ * for a `workflow:` node, and `task` or the node's own scheme for the rest
+ * (`TASK_KIND` says why both).
+ */
+function kindsOf(node) {
+  if (node.type === 'gate') return ['gate'];
+  const scheme = typeof node.uses === 'string' ? node.uses.slice(0, node.uses.indexOf(':')) : '';
+  return scheme === 'workflow' ? ['workflow'] : [TASK_KIND, scheme];
+}
+
+/**
+ * The inputs the definition requires — `required: true` and no `default` —
+ * that the document as this write leaves it records no value for. A null is
+ * no value.
+ */
+/** The state as this write leaves it so far, as plain objects; `{}` when it does not parse. */
+function currentState(doc) {
+  try {
+    const parsed = parseState(doc.text());
+    return isPlainObject(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function missingInputs(doc, declared) {
+  const required = Object.entries(declared)
+    .filter(([, input]) => isPlainObject(input) && input.required === true && !Object.hasOwn(input, 'default'))
+    .map(([name]) => name);
+  if (!required.length) return [];
+  let held = {};
+  try {
+    const orchestrator = parseState(doc.text()).orchestrator;
+    const options = isPlainObject(orchestrator) && isPlainObject(orchestrator.options) ? orchestrator.options : {};
+    held = isPlainObject(options.inputs) ? options.inputs : {};
+  } catch {
+    held = {};
+  }
+  return required.filter(name => !Object.hasOwn(held, name) || held[name] === null || held[name] === undefined);
+}
+
+/**
+ * How a `workflow` patch differs from the block the file already carries:
+ * `differences`, one phrase per difference, empty when the patch says nothing
+ * the file does not; whether a scalar differs (`scalars`) and whether a node
+ * entry does (`nodes`); and the frozen `source`, which the refusal of a
+ * re-freeze names. A scalar the patch leaves out is carried forward, so only
+ * the ones it sends are compared. A node entry is compared with its `pending`
+ * default and its recorded `needs` filled in, because the freeze wrote it that
+ * way.
+ */
+function frozenDifferences(doc, workflow) {
+  let frozen;
+  try {
+    frozen = parseState(doc.text()).workflow;
+  } catch (err) {
+    throw new Refusal('state-unreadable', `the existing state file cannot be read back: ${err.message}`);
+  }
+  const held = isPlainObject(frozen) ? frozen : {};
+  const recorded = isPlainObject(held.nodes) ? held.nodes : {};
+  const differences = [];
+  const scalars = Object.keys(workflow).filter(key => key !== 'nodes' && !sameValue(workflow[key], held[key]));
+  if (scalars.length) differences.push(`changes ${scalars.join(', ')}`);
+  const result = () => ({
+    differences,
+    scalars: scalars.length > 0,
+    nodes: differences.length > (scalars.length ? 1 : 0),
+    source: held.source,
+  });
+  // A freeze that left its nodes to the writer says nothing about them.
+  if (workflow.nodes === null) return result();
+  // The reserved closing checkpoint's status entry is the writer's, never the
+  // freeze's: a re-sent freeze that lacks it drops nothing.
+  const dropped = frozenIds(recorded).filter(id => !Object.hasOwn(workflow.nodes, id));
+  if (dropped.length) differences.push(`would drop the frozen node(s) ${dropped.join(', ')}`);
+  const added = Object.keys(workflow.nodes).filter(id => !Object.hasOwn(recorded, id));
+  if (added.length) differences.push(`adds the node(s) ${added.join(', ')}, which the frozen graph does not carry`);
+  // `needs`, `reruns`, `sets` and `dir` are carried forward like an omitted
+  // scalar: the freeze filled them from the resolved graph, so a retry
+  // re-sending the same entries without them is still the same patch.
+  const rewritten = Object.keys(workflow.nodes).filter(id => Object.hasOwn(recorded, id)
+    && !sameValue({
+      status: 'pending',
+      needs: recorded[id]?.needs,
+      reruns: recorded[id]?.reruns,
+      sets: recorded[id]?.sets,
+      dir: recorded[id]?.dir,
+      ...workflow.nodes[id],
+    }, recorded[id]));
+  if (rewritten.length) differences.push(`would rewrite the recorded entry of ${rewritten.join(', ')}`);
+  return result();
+}
+
+/**
+ * Value equality between a patch value and one read back from the file. Key
+ * order is not compared, and a null is the same as an absent key — the writer
+ * emits neither.
+ */
+function sameValue(a, b) {
+  if (a === null || a === undefined) return b === null || b === undefined;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
+  if (isPlainObject(a)) {
+    if (!isPlainObject(b)) return false;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].every(key => sameValue(a[key], b[key]));
+  }
+  return a === b;
+}
+
+/**
+ * Update node entries in place. Only the entry lines named by the patch move;
+ * every other entry keeps its own bytes, which is what makes the preservation
+ * guarantee hold on a file somebody edited by hand as well as one the engine
+ * wrote.
+ *
+ * Each entry is held to the run before it moves: its node must be one the run
+ * froze, its status one of `NODE_STATUSES`, and its values what the definition
+ * declares (`assertValues`). The first two are read off the file and hold for
+ * every run; the third needs the definition, so it holds only while the frozen
+ * block still proves against it (`frozenGraphOf`).
+ */
+function applyNodes(doc, nodes, now, changed, ignored, graphOf, undeclared, regress = null, notes = []) {
+  if (!isPlainObject(nodes)) throw new Refusal('state-patch-invalid', 'the nodes patch must be an object');
+  const region = doc.nodesRegion();
+  if (!region) {
+    throw new Refusal('state-workflow-without-nodes',
+      'the state file carries no workflow.nodes block, so node entries cannot be updated');
+  }
+  // The existing entries are read with the shared reader rather than a
+  // second parser written here: one reader, no drift. The reader has more throw
+  // paths than a hand-edited file respects, and an uncaught throw here would
+  // leave the dispatcher reporting exit 2 with no refusal code on stderr — a
+  // caller told to read the first token would read `workflow:`.
+  let existing;
+  try {
+    existing = scanState(doc.text()).nodes;
+  } catch (err) {
+    throw new Refusal('state-unreadable', `the existing state file cannot be read back: ${err.message}`);
+  }
+
+  for (const [id, patchEntry] of Object.entries(nodes)) {
+    if (!NODE_ID.test(id)) throw new Refusal('state-patch-invalid', `"${id}" is not a usable node id`);
+    if (!isPlainObject(patchEntry)) {
+      throw new Refusal('state-patch-invalid', `the patch for node ${id} must be an object`);
+    }
+    // The one exception: the reserved closing checkpoint, never a node of the
+    // frozen graph, keeps its status here so a driver can suspend on it.
+    if (id === HELD_APPROVAL) {
+      assertHeldApprovalEntry(patchEntry);
+      const before = Object.hasOwn(existing, id) ? existing[id] ?? {} : {};
+      // A `held-approval` revise resets it with its stretch: back to pending,
+      // its clocks gone, as the checkpoint not yet asked.
+      const resetting = regress !== null && regress.has(id);
+      if (!resetting) assertForward(id, patchEntry, before);
+      const merged = resetting ? { kind: 'gate', status: 'pending' } : stamp(id, { kind: 'gate', status: patchEntry.status }, before, now, ignored);
+      doc.setNode(id, serializeNode(id, merged, patchEntry, now));
+      changed.push(`workflow.nodes.${id}`);
+      continue;
+    }
+    // The frozen node map is the run's graph, so a node it does not carry is
+    // one no reader will lay out correctly: it was written, joined the
+    // dashboard's phases and satisfied nothing, because no node needs it.
+    if (!Object.hasOwn(existing, id)) {
+      throw new Refusal('state-node-unknown',
+        `node ${id} is not in this run's frozen graph, which carries ${Object.keys(existing).join(', ')}. Nothing was `
+        + 'written. Correct the node id; a run records progress only on the nodes it froze, and a node its definition '
+        + 'gained since belongs to the next run');
+    }
+    assertStatus(id, patchEntry);
+    if (Object.hasOwn(patchEntry, 'values') && existing[id]?.kind === 'gate') {
+      throw new Refusal('state-gate-values-sent',
+        `this write sends values for the gate ${id}, and a gate's values are the writer's own: they are recorded from `
+        + 'the option the operator chose, as that option sets them. Nothing was written. Drop values from the gate\'s '
+        + `entry and record the answer as any gate answer is recorded — the gate completed, the chosen option under `
+        + `node_summaries.${id} — and the writer records the values beside it`);
+    }
+    if (existing[id]?.kind === 'gate') assertAnswerPlaced(id, patchEntry);
+    if (Object.hasOwn(patchEntry, 'values')) {
+      const node = resolvedNode(graphOf(), id);
+      if (node) assertValues(id, patchEntry.values, node, undeclared);
+    }
+    // `NODE_ID` admits `constructor`, and the entry map is a bare object
+    // literal, so an unguarded read here would merge `Object.prototype`'s
+    // member in as the existing entry. Same rule as everywhere else.
+    const before = Object.hasOwn(existing, id) ? existing[id] ?? {} : {};
+    const resetting = regress !== null && regress.has(id);
+    if (!resetting) assertForward(id, patchEntry, before);
+    if (!resetting) assertSubrunSettled(doc, id, patchEntry, before);
+    const supplied = { ...patchEntry };
+    for (const field of WRITER_FIELDS) {
+      if (!Object.hasOwn(supplied, field)) continue;
+      delete supplied[field];
+      ignored.push(`workflow.nodes.${id}.${field}`);
+    }
+    // A `dir` the freeze recorded is the definition's and stays as frozen: a
+    // patch never moves a node to another repository. One that repeats it is
+    // simply dropped; one that differs is dropped and noted.
+    const frozenDir = dirOf(before);
+    if (frozenDir && Object.hasOwn(supplied, 'dir')) {
+      if (!sameValue(supplied.dir, frozenDir)) ignored.push(`workflow.nodes.${id}.dir`);
+      delete supplied.dir;
+    }
+    const merged = resetting ? reset(before) : stamp(id, supplied, before, now, ignored);
+    // Stamped as the `running` it was sent as, so a node started by this very
+    // write keeps its start; then recorded as what its link means.
+    if (!resetting && linkedRunning(merged, before)) {
+      merged.status = 'waiting';
+      notes.push(`recorded workflow.nodes.${id} as waiting, not running: it carries its sub-run's task_path and run_id, and a node linked to its sub-run waits on it`);
+    }
+    doc.setNode(id, serializeNode(id, merged, supplied, now));
+    changed.push(`workflow.nodes.${id}`);
+  }
+}
+
+/**
+ * Whether this write would leave a sub-run node `running` with its link in
+ * place, judged on the entry as merged. The hand-off records the link and `waiting` in one write (sub-runs
+ * reference, W3), and every reader of a parent takes `waiting` for "held on its
+ * child"; a link written by hand beside `running` — or alone, onto the
+ * `running` its start left — reads as a step still at work, so nothing holds
+ * the parent and nothing releases it. The writer records what the link means.
+ * A node that carries `dir:` hands its work to another repository and links
+ * no child, so it is left as sent.
+ */
+function linkedRunning(merged, before) {
+  if (before.kind !== 'workflow' || dirOf(before) || merged.status !== 'running') return false;
+  const { values } = merged;
+  return isPlainObject(values) && RESERVED_VALUES.every(key => typeof values[key] === 'string' && values[key] !== '');
+}
+
+/**
+ * A sub-run does not start while a step it follows holds a question with no
+ * choice yet (`openHeld`). The revise that supplies the choice resets that step
+ * and everything after it, and a sub-run whose child has run cannot be reset:
+ * its child would be adopted again (`revise-stretch-has-subrun`). So the
+ * question is settled first, by the checkpoint the run has reached whose
+ * revise re-runs the step, else by `held-approval`, which is raised before the
+ * sub-run. Judged on the write that starts it: a `workflow:` node not yet
+ * started, sent `running`.
+ */
+function assertSubrunSettled(doc, id, patchEntry, before) {
+  if (patchEntry.status !== 'running' || before.kind !== 'workflow') return;
+  if (before.status !== undefined && before.status !== null && before.status !== 'pending') return;
+  const typed = typedOf(doc);
+  const open = openHeld(typed);
+  if (!open.length) return;
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const upstream = new Set();
+  const pending = [id];
+  while (pending.length) {
+    const next = pending.pop();
+    const needs = Object.hasOwn(nodes, next) && Array.isArray(nodes[next]?.needs) ? nodes[next].needs.map(String) : [];
+    for (const need of needs) {
+      if (upstream.has(need)) continue;
+      upstream.add(need);
+      pending.push(need);
+    }
+  }
+  const owners = [...new Set(open.map(each => each.node))].filter(owner => upstream.has(owner));
+  if (!owners.length) return;
+  const waiting = open.filter(each => owners.includes(each.node));
+  const questions = waiting.map(each => `"${each.item.question ?? each.question_id}"`).join(', ');
+  throw new Refusal('state-subrun-held-open',
+    `the sub-run ${id} follows ${owners.join(', ')}, where ${questions} ${waiting.length === 1 ? 'has' : 'have'} no choice yet, `
+    + 'and once its child has run no revise can re-run that step. Nothing was written. Settle the question first: ask the '
+    + `checkpoint the run has reached whose revise re-runs ${owners.length === 1 ? 'that step' : 'those steps'}, or --node=${HELD_APPROVAL} when none does, `
+    + 'and revise with the choice in the note; start the sub-run once nothing it follows holds a question with no choice');
+}
+
+/**
+ * The keys a session has sent a checkpoint's answer under on the gate's own
+ * node entry, where no reader looks for it.
+ */
+const MISPLACED_ANSWER_KEYS = ['decisions', 'answer', 'option'];
+
+/**
+ * A checkpoint's answer has one place, `node_summaries.<gate>.decisions`, and
+ * a write that sends it on the gate's node entry instead is refused. The
+ * writer keeps a key it does not know on a node line, so such a write used to
+ * land: the gate completed with an answer nothing reads, the values its
+ * continue sets were never recorded, and every guard after it could not be
+ * read. Refused on every host and whatever the summary beside it carries, as
+ * an item out of shape (`answerItemMissing` is the same fault with no item at
+ * all), with the write in shape spelled — the option copied into it when the
+ * misplaced value names one.
+ */
+function assertAnswerPlaced(id, patchEntry) {
+  const key = MISPLACED_ANSWER_KEYS.find(each => Object.hasOwn(patchEntry, each));
+  if (key === undefined) return;
+  const sent = patchEntry[key];
+  const named = key === 'decisions' ? gateAnswer(sent)?.option : isPlainObject(sent) ? sent.option : sent;
+  throw new Refusal('state-summary-item-invalid',
+    `this write sends the answer on the node entry of ${id}, as ${key}, where nothing reads it: the checkpoint would be recorded completed `
+    + `with no answer, and the values its answer sets would not be recorded. Nothing was written. A checkpoint's answer is one decisions item `
+    + `holding the chosen option's id under node_summaries.${id}, sent with the completion: ${answerPatch(id, named)} — `
+    + 'never a key on the node. Send the write again in that shape; the person\'s answer still stands');
+}
+
+/** The statuses the reserved closing checkpoint may be recorded with: a gate's. */
+const HELD_APPROVAL_STATUSES = ['pending', 'suspended', 'completed'];
+
+/**
+ * The reserved closing checkpoint's entry, held to the one thing a write may
+ * record of it: its `status`, one of a gate's. It is recorded as
+ * `{kind: gate, status}` after the frozen nodes, stamped as any gate is, and
+ * every reader of the frozen graph reads past it by name.
+ */
+function assertHeldApprovalEntry(entry) {
+  const others = Object.keys(entry).filter(key => key !== 'status');
+  if (others.length === 0 && HELD_APPROVAL_STATUSES.includes(entry.status)) return;
+  throw new Refusal('state-patch-invalid',
+    `${HELD_APPROVAL} is the run's closing checkpoint, not a node of its frozen graph, and a write records only its status, `
+    + `which is pending, suspended or completed${others.length ? ` (this write also sends ${others.join(', ')})` : ` (this write sends ${JSON.stringify(entry.status ?? null)})`}. `
+    + 'Nothing was written. Send {"nodes":{"held-approval":{"status":"<one of them>"}}} and nothing else for it');
+}
+
+/**
+ * A node that ended is not sent back to `pending` by an ordinary write. Its
+ * statuses and clocks are the record of what the run did, and a patch that
+ * rewound one used to land silently: the clocks survived beside a `pending`
+ * status, and nothing said the node had ever run. The one sanctioned way back
+ * is a gate's revise option, which resets the stretch in one write and records
+ * why on the gate (`gate-revise`); a re-drive goes `running` and keeps its
+ * record in the new clock.
+ */
+function assertForward(id, patchEntry, existing) {
+  if (patchEntry.status !== 'pending') return;
+  const before = existing.status === undefined || existing.status === null ? null : String(existing.status);
+  if (!RECORDED_ENDS.has(before)) return;
+  throw new Refusal('state-node-regressed',
+    `node ${id} is recorded ${before}, and this write would send it back to pending. Nothing was written. A node that `
+    + 'ended is not rewound by a write: to run it again, re-drive it (status running), or answer the gate after it '
+    + 'with a revise option, which resets the stretch through gate-revise and records the reason');
+}
+
+/**
+ * One node of a revise's stretch, reset: `pending`, its clocks and values gone
+ * — the next attempt records its own, and a skipped gate's `answered_in` with
+ * them — and its `attempt` one higher, counting
+ * from the first attempt as 1. Nothing else on the line moves: the edges, the
+ * gate's `reruns` and `sets` and any field a newer build wrote survive as they
+ * were. A gate's values go with the rest: its next answer records its own.
+ */
+function reset(existing) {
+  const { started: _started, completed: _completed, values: _values, answered_in: _answeredIn, ...kept } = existing;
+  return { ...kept, status: 'pending', attempt: attemptOf(existing) + 1 };
+}
+
+/**
+ * A node's attempt, counting its first as 1. The shared reader hands a scalar
+ * back as text, so the recorded `2` arrives as `"2"` — and a file an earlier
+ * build wrote may hold it quoted, until the node's next write re-emits it
+ * through this; anything that is not a positive whole number is a node that
+ * was never reset.
+ */
+export function attemptOf(entry) {
+  const value = Number(isPlainObject(entry) ? entry.attempt : undefined);
+  return Number.isInteger(value) && value > 0 ? value : 1;
+}
+
+/**
+ * One merged entry, with the two faults told apart.
+ *
+ * A value the reader accepted but the writer cannot re-emit — an embedded quote
+ * survives the reader's outer-pair unquoter and comes back as an unwritable
+ * string — is a property of the *file*, not of the patch. Reporting it as
+ * `value-not-flow-safe` sends the caller down a recovery that records the node
+ * failed and writes again, which hits the same entry and refuses again: a loop.
+ * So the patch is serialised alone to see which side the fault is on.
+ */
+function serializeNode(id, merged, patchEntry, now) {
+  try {
+    return nodeLine(id, merged);
+  } catch (err) {
+    if (!(err instanceof Refusal) || err.code !== 'value-not-flow-safe') throw err;
+    try {
+      nodeLine(id, stamp(id, patchEntry, {}, now, []));
+    } catch {
+      throw err;
+    }
+    throw new Refusal('state-entry-unserializable',
+      `the entry already in the file for node ${id} cannot be re-serialised (${err.message}); the patch itself is fine, so the line has to be repaired before this node can be written`);
+  }
+}
+
+/**
+ * A node entry's status, when it carries one, is one of `NODE_STATUSES`. An
+ * entry that carries none keeps the status it has, or `pending` at the freeze.
+ */
+function assertStatus(id, entry) {
+  if (!Object.hasOwn(entry, 'status')) return;
+  const status = entry.status;
+  if (typeof status === 'string' && NODE_STATUSES.includes(status)) return;
+  throw new Refusal('state-node-status-unknown',
+    `node ${id} cannot be recorded with the status ${JSON.stringify(status)}: a node status is one of `
+    + `${NODE_STATUSES.join(', ')}. Nothing was written. Map the node's outcome onto one of them and send the write again`);
+}
+
+/**
+ * The run's frozen graph as one write sees it: a function returning the graph
+ * the frozen `workflow:` block proves against (`provenGraph`), or null when it
+ * proves against none — a frozen block that recorded no hash, a definition
+ * edited since the freeze, one that can no longer be found. Resolved on the
+ * first call and remembered, so a write resolves at most once and a write no
+ * check needs the definition for resolves nothing.
+ *
+ * Null means the definition-backed checks do not run. That is deliberate: the
+ * frozen graph is the run's contract, and a definition that no longer hashes
+ * to it says nothing reliable about what the run declared.
+ */
+function frozenGraphOf(doc, runDir) {
+  let graph;
+  return () => {
+    if (graph !== undefined) return graph;
+    try {
+      const workflow = parseState(doc.text()).workflow;
+      graph = isPlainObject(workflow) ? provenGraph(workflow, runDir).graph ?? null : null;
+    } catch {
+      graph = null;
+    }
+    return graph;
+  };
+}
+
+/**
+ * `skip-guard-skipped:<gate>` for each gate this write records `skipped` that
+ * the skip-guard rule asks whatever its guard reads (`skipGuardAsks`). A
+ * warning and never a refusal: the write lands, and nothing checks the
+ * skipped status later — the run's close accepts a gate recorded skipped.
+ * Judged against the graph the frozen block proves; a run whose graph cannot
+ * be proven gets no warning, since nothing reliable says what its gates are.
+ *
+ * `held-gate-skipped:<gate>` for any other gate this write records `skipped`
+ * whose guard reads a task's value (`guardReadsTask`) while a choice is held
+ * for approval (`holding()`): such a choice asks the next checkpoint that
+ * runs. A warning too, and the write lands as sent.
+ */
+function warnSkippedAsked(nodes, graphOf, writeWarnings, holding = () => false) {
+  const skipped = Object.entries(nodes).filter(([, entry]) => isPlainObject(entry) && entry.status === 'skipped');
+  if (!skipped.length) return;
+  const graph = graphOf();
+  if (!graph) return;
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  const kindOf = nodeKindIn(byId);
+  let held = null;
+  for (const [id] of skipped) {
+    const code = `skip-guard-skipped:${id}`;
+    if (skipGuardAsks(byId.get(id), kindOf)) {
+      if (writeWarnings.some(each => each.startsWith(`${code} `))) continue;
+      writeWarnings.push(`${code} — its guard reads a value the run itself records and it is more than a confirmation, `
+        + 'so it is asked whatever its guard reads; the skipped status was written, and nothing checks it later: ask the gate and record its answer');
+      continue;
+    }
+    if (!guardReadsTask(byId.get(id), kindOf) || !(held ??= holding())) continue;
+    const heldCode = `held-gate-skipped:${id}`;
+    if (writeWarnings.some(each => each.startsWith(`${heldCode} `))) continue;
+    writeWarnings.push(`${heldCode} — choices held for approval are waiting, so this gate is asked whatever its guard reads and its continue approves them; `
+      + 'the skipped status was written as sent: ask the gate and record its answer');
+  }
+}
+
+/** A node of a resolved graph by id, or null. */
+function resolvedNode(graph, id) {
+  return graph ? graph.nodes.find(node => node.id === id) ?? null : null;
+}
+
+/**
+ * A node's recorded values, held to the outputs its definition declares.
+ *
+ * A value whose key the node declares must be of the declared type: a `bool`
+ * true or false; a `string` or an `id` a string; an `enum` one of its members.
+ * A `string`, an `id` or an `enum` may also be null, which is what a skipped
+ * node records for them. A wrong type is refused, because a reader acts on it
+ * wrongly and says nothing: a guard reading `"false"` finds no bool and
+ * refuses at the next gate as if the value were never recorded, and an enum
+ * member no declaration lists reaches a reader written for the ones it does.
+ *
+ * A key the node does not declare is written, and noted in `undeclared`. No
+ * reader consumes one — a guard and a `${…}` reference may name only a declared
+ * output, and `validate` holds them to it — so refusing it would stop a run
+ * over data nothing reads. The two values a `workflow:` node carries about its
+ * child are reserved, not undeclared. A type this build does not know is not
+ * judged.
+ */
+function assertValues(id, values, node, undeclared) {
+  if (!isPlainObject(values)) return;
+  const declared = isPlainObject(node.outputs?.values) ? node.outputs.values : {};
+  const child = typeof node.uses === 'string' && node.uses.startsWith(WORKFLOW_SCHEME);
+  for (const [key, value] of Object.entries(values)) {
+    if (child && RESERVED_VALUES.includes(key)) continue;
+    const at = `workflow.nodes.${id}.values.${key}`;
+    if (!Object.hasOwn(declared, key)) {
+      undeclared.push(at);
+      continue;
+    }
+    const expected = typeMismatch(declared[key], value);
+    if (expected === null) continue;
+    throw new Refusal('state-value-invalid',
+      `${at} is ${JSON.stringify(value)}, but ${id} declares ${key} as ${expected}. Nothing was written. `
+      + `Send ${key} as ${expected}; a node's values are replaced whole, so send the node's whole values map again`);
+  }
+}
+
+/** What a declared value type admits, spelled for a message, when `value` is not it; null when it is. */
+function typeMismatch(type, value) {
+  if (type === 'bool') return typeof value === 'boolean' ? null : 'bool, true or false';
+  if (type === 'string' || type === 'id') {
+    return value === null || typeof value === 'string' ? null : `${type}, a string, or null for a skipped node`;
+  }
+  if (isPlainObject(type) && Array.isArray(type.enum)) {
+    return value === null || type.enum.includes(value) ? null : `one of ${type.enum.join(', ')}, or null for a skipped node`;
+  }
+  return null;
+}
+
+/** Whether a decisions item says the project's config settled it. */
+function isConfigDecision(item) {
+  return isPlainObject(item) && item.by === BY_CONFIG;
+}
+
+/**
+ * A gate the project's config continued — recorded `completed`, its answer
+ * `by: config` — is not answered again: a write that sends it a decision, a
+ * flat answer or another status is refused `state-gate-config-continued`, so
+ * an answer asked by mistake never replaces the config's. Sending `completed`
+ * again, or a summary field that is no answer, still lands. A gate a revise's
+ * reset sends back (`regress`) is the engine's own write, and is let through:
+ * once pending it is continued again, or asked, as any due gate is.
+ */
+function assertConfigContinueKept(doc, patch, regress) {
+  const nodes = isPlainObject(patch.nodes) ? patch.nodes : {};
+  const sent = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
+  const ids = [...new Set([...Object.keys(nodes), ...Object.keys(sent)])]
+    .filter(id => id !== HELD_APPROVAL && !(regress !== null && regress.has(id)));
+  if (ids.length === 0 || !doc.has('workflow')) return;
+  const typed = typedOf(doc);
+  const recorded = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  for (const id of ids) {
+    const entry = Object.hasOwn(recorded, id) && isPlainObject(recorded[id]) ? recorded[id] : {};
+    if (entry.kind !== 'gate' || entry.status !== 'completed') continue;
+    const held = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id] : {};
+    if (gateAnswer(held.decisions)?.by !== BY_CONFIG) continue;
+    const summary = Object.hasOwn(sent, id) && isPlainObject(sent[id]) ? sent[id] : {};
+    const node = Object.hasOwn(nodes, id) && isPlainObject(nodes[id]) ? nodes[id] : {};
+    const sends = Array.isArray(summary.decisions) && summary.decisions.length > 0 ? 'it sends decisions for the gate'
+      : typeof summary.answer === 'string' && summary.answer.trim() !== '' ? 'it sends an answer for the gate'
+        : Object.hasOwn(node, 'status') && node.status !== 'completed' ? `it sends the gate status ${JSON.stringify(node.status)}`
+          : null;
+    if (sends === null) continue;
+    const name = typeof typed.workflow?.name === 'string' && typed.workflow.name !== '' ? typed.workflow.name : '<workflow>';
+    throw new Refusal('state-gate-config-continued',
+      `${id} was continued by the project's config (workflows.${name}.auto_continue), recorded by: config, and this write would replace `
+      + `that decision: ${sends}. Nothing was written. A gate the config continued is not asked or answered again; go on with the node due next`);
+  }
+}
+
+/**
+ * A decision recorded `by: config`, held to the one thing the project's
+ * config may settle: the plain continue of a gate the run froze in its
+ * `workflow_config.auto_continue`, proven against the definition. Anything
+ * else — a step's decision, a gate not listed, another option, a definition
+ * the run cannot prove — is refused `state-config-decision-invalid`: a config
+ * decision never grants a permission, picks between continues or stands for a
+ * person.
+ */
+function assertConfigDecisions(id, decisions, { gate, resolved, listed }) {
+  decisions.forEach((decision, index) => {
+    if (!isConfigDecision(decision)) return;
+    const at = `node_summaries.${id}.decisions[${index}]`;
+    const refuse = why => {
+      throw new Refusal('state-config-decision-invalid',
+        `${at} is recorded by: config, but ${why}. Nothing was written. Only the engine records a decision by the project's config, `
+        + 'at a gate the run froze in its workflow_config.auto_continue; record a person\'s answer, or the step\'s own decision, without by: config');
+    };
+    if (!gate) refuse(`${id} is not a gate`);
+    if (!listed.includes(id)) refuse(`the run froze no auto_continue for ${id}`);
+    const plain = plainContinueOf(resolved);
+    if (plain === null) refuse(`${id}'s plain continue cannot be proven against the definition the run froze`);
+    if (decision.option !== plain) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not ${id}'s plain continue, ${plain}`);
+  });
+}
+
+/**
+ * A gate's recorded answer, held to the options the gate offers. Only a
+ * decision that carries an `option` is an answer; a string or a decision in
+ * another shape is prose and is not judged. An option the gate does not offer
+ * was written before, and the reader that later looked for the chosen option
+ * found none of the gate's own.
+ */
+function assertOptions(id, decisions, gate, held = []) {
+  if (!Array.isArray(decisions)) return;
+  const offered = [...(isPlainObject(gate.options) ? Object.keys(gate.options) : []), ...held];
+  for (const decision of decisions) {
+    if (!isPlainObject(decision) || !Object.hasOwn(decision, 'option')) continue;
+    if (offered.includes(decision.option)) continue;
+    // A held-choice revise the reset applied is history, as any applied revise is.
+    if (isAppliedHeldRevise(decision)) continue;
+    if (decision.option === MORE_DETAILS_ID) {
+      throw new Refusal('state-gate-option-unknown',
+        `node_summaries.${id} records "${MORE_DETAILS_ID}", which is not an answer: it asks for the full brief. Nothing was written. `
+        + `Write the full brief out as your message, ask the gate ${id} again in the same turn, and record the option the operator then chooses`);
+    }
+    throw new Refusal('state-gate-option-unknown',
+      `node_summaries.${id} records the option ${JSON.stringify(decision.option)}, which the gate ${id} does not offer; `
+      + `it offers ${offered.join(', ')}. Nothing was written. Record the id of the option the operator chose, `
+      + 'exactly as the gate spells it and never its label, and send the write again');
+  }
+}
+
+/**
+ * A node's sanctioned absences, held to what they claim. `absent` maps a
+ * declared artifact key to the reason the node completed without it, and
+ * `run-complete` and the dashboard take it at its word, so an entry that names
+ * nothing the node declares, or gives no reason, would silence a real gap or
+ * explain nothing. The shape is judged on every write; the keys only while the
+ * frozen block proves against the definition (`graph` is null otherwise), the
+ * rule every definition-backed check here follows.
+ */
+function assertAbsent(id, absent, graph) {
+  const at = `node_summaries.${id}.absent`;
+  if (!isPlainObject(absent)) {
+    throw new Refusal('state-absent-invalid',
+      `${at} is ${JSON.stringify(absent)}, but it must be a map from a declared artifact key to the reason the node `
+      + 'completed without that artifact. Nothing was written. Send it as {<artifact-key>: "<reason>"}, or leave it '
+      + 'out when every declared artifact was produced');
+  }
+  const node = resolvedNode(graph, id);
+  const declared = node === null ? null : isPlainObject(node.outputs?.artifacts) ? Object.keys(node.outputs.artifacts) : [];
+  for (const [key, reason] of Object.entries(absent)) {
+    if (declared !== null && !declared.includes(key)) {
+      throw new Refusal('state-absent-invalid',
+        `${at} names ${JSON.stringify(key)}, which ${id} does not declare as an artifact; it declares `
+        + `${declared.length ? declared.join(', ') : 'none'}. Nothing was written. Name the artifact by its declared `
+        + 'key, never by its path, and send the write again');
+    }
+    if (typeof reason !== 'string' || reason.trim() === '') {
+      throw new Refusal('state-absent-invalid',
+        `${at}.${key} is ${JSON.stringify(reason)}, but a sanctioned absence carries its reason as text. Nothing was `
+        + 'written. Say in a few words why the node completed without this artifact, and send the write again');
+    }
+  }
+}
+
+/**
+ * The clock fields a status change owes, filled from the system clock and never
+ * invented for a transition that did not happen. A full UTC date and time, so
+ * `started` and `completed` are orderable against each other.
+ *
+ * Only a transition stamps. A rewrite that leaves the node where it was keeps
+ * the stamp it already has — a `running` node written `running` again has not
+ * restarted — and a patch's own `started` or `completed` is dropped and
+ * recorded in `ignored`, whatever it says. A node going `running` again after
+ * it ended is a new attempt: it gets a new `started`, and the old attempt's
+ * `completed` goes, because a running node that reads as finished is the wrong
+ * duration in every reader.
+ */
+function stamp(id, patchEntry, existing, now, ignored) {
+  const supplied = { ...patchEntry };
+  for (const field of CLOCK_FIELDS) {
+    if (!Object.hasOwn(supplied, field)) continue;
+    delete supplied[field];
+    ignored.push(`workflow.nodes.${id}.${field}`);
+  }
+  const before = existing.status === undefined || existing.status === null ? null : String(existing.status);
+  const merged = { ...existing, ...supplied };
+  if (!merged.status) merged.status = 'pending';
+  const status = String(merged.status);
+  if (STARTS.has(status) && !ONGOING.has(before)) {
+    merged.started = now;
+    delete merged.completed;
+  } else if (STARTS.has(status) && !merged.started) {
+    merged.started = now;
+  }
+  if (ENDS.has(status) && !(ENDS.has(before) && merged.completed)) merged.completed = now;
+  return merged;
+}
+
+/** One node entry, on exactly one line, in the frozen key order. */
+function nodeLine(id, entry) {
+  if (!NODE_ID.test(id)) throw new Refusal('state-patch-invalid', `"${id}" is not a usable node id`);
+  const fields = [];
+  const emit = key => {
+    let value = entry[key];
+    if (value === undefined || value === null) return;
+    // `attempt` is this writer's own counter, so it is emitted as the integer
+    // it means rather than as whatever the file handed back. The shared reader
+    // returns every scalar on a node line as text, and the emitter rightly
+    // quotes text that looks like a number: a reset node's `2`, written again,
+    // came back `"2"` — the count held and the type on disk did not.
+    if (key === 'attempt') value = attemptOf(entry);
+    // The field name is emitted raw inside the flow map, exactly as a nested
+    // flow-map key is, so it is judged by the same rule. Unguarded, a field
+    // named `x}, forged: {` closes the entry and opens another one.
+    assertFlowKey(key, `workflow.nodes.${id}`);
+    fields.push(`${key}: ${flow(value, `workflow.nodes.${id}.${key}`)}`);
+  };
+  for (const key of NODE_KEYS) emit(key);
+  // Anything the engine does not know about is kept rather than dropped: a
+  // future field written by a newer build must survive an older one's write.
+  for (const key of Object.keys(entry)) if (!NODE_KEYS.includes(key)) emit(key);
+  return `    ${id}: {${fields.join(', ')}}`;
+}
+
+/**
+ * One core-optional top-level block.
+ *
+ * A mapping is merged key by key, so a write that records `fixes_applied` does
+ * not drop a `reverify_count` the block already carried — the same rule the
+ * per-workflow context block follows, and the reason the verifier can read one
+ * key back after another node wrote the other. A sequence — `related_tasks` is
+ * the only one the contract shapes that way — has no key to merge on, so it
+ * replaces the block whole; a caller that means to append sends the whole list.
+ *
+ * Every child is emitted through `block`, which is the same emitter the context
+ * keys and the summary maps use: canonical two-space steps, one line per
+ * scalar, no block scalars, and the key guard on every level of the recursion.
+ * Nothing here is consulted by the shared reader, which looks only
+ * at `task:`, `workflow:`, `workflow.nodes` and `orchestrator.gate_pending` —
+ * but the reader still has to *parse past* these lines, so they are emitted at
+ * column 0 with their children at column 2 like every other block, and the
+ * pre-publish self-check runs the candidate through it either way.
+ */
+function applyTopLevel(doc, key, value, changed) {
+  if (Array.isArray(value)) {
+    doc.set([key], block(key, value, 0));
+    changed.push(key);
+    return;
+  }
+  if (!isPlainObject(value)) {
+    throw new Refusal('state-patch-invalid',
+      `the ${key} patch must be an object or an array`);
+  }
+  if (key === 'verification_context') assertSuiteRun(value);
+  const entries = Object.entries(value);
+  if (!entries.length) {
+    doc.set([key], block(key, value, 0));
+    changed.push(key);
+    return;
+  }
+  for (const [name, item] of entries) {
+    doc.set([key, name], block(name, item, 2));
+    changed.push(`${key}.${name}`);
+  }
+}
+
+/**
+ * A `verification_context` patch with the `attempt` the writer records for it.
+ * The block's `node` and `attempt` say which attempt of which node ran the
+ * cycle, and a gate trusts the cycle's `suite_run` only for the node's own
+ * attempt. Whoever runs the loop knows the node but would have to carry the
+ * count, so the count is the writer's: a write that names the block's `node`,
+ * or sends an `attempt`, records the attempt that node is on now — the sent
+ * `node`, else the one the block holds — as its entry reads (`attemptOf`). A
+ * sent value that differs is replaced, with a note. A block that names no
+ * node of the run is written as sent.
+ */
+function withAttempt(doc, value, notes) {
+  if (!isPlainObject(value) || !(Object.hasOwn(value, 'node') || Object.hasOwn(value, 'attempt'))) return value;
+  const typed = typedOf(doc);
+  const held = isPlainObject(typed.verification_context) ? typed.verification_context.node : undefined;
+  const node = Object.hasOwn(value, 'node') ? value.node : held;
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  if (typeof node !== 'string' || !Object.hasOwn(nodes, node) || !isPlainObject(nodes[node])) return value;
+  const attempt = attemptOf(nodes[node]);
+  const sent = Object.hasOwn(value, 'attempt') ? value.attempt : null;
+  if (sent !== null && sent !== undefined && Number(sent) !== attempt) {
+    notes.push(`recorded verification_context.attempt as ${attempt}, the attempt node ${node} is on, not the ${oneLine(String(sent))} sent: the writer records it`);
+  }
+  return { ...value, attempt };
+}
+
+/** `verification_context.suite_run`'s values; absent or null reads as not recorded. */
+export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'not_run'];
+
+/**
+ * `verification_context.suite_run`, whether the cycle's full test suite ran:
+ * a reader takes `passed` alone as a suite that ran and passed, so a value it
+ * does not know would be read as an unknown run at best and a pass at worst —
+ * refused, naming the values. Null clears it to not recorded.
+ */
+function assertSuiteRun(value) {
+  if (!Object.hasOwn(value, 'suite_run') || value.suite_run === null || SUITE_RUNS.includes(value.suite_run)) return;
+  throw new Refusal('state-patch-invalid',
+    `verification_context.suite_run is ${JSON.stringify(value.suite_run)}, which is not one of ${SUITE_RUNS.join(', ')} or null. `
+    + 'Nothing was written. Correct that value and send the write again');
+}
+
+// ---------------------------------------------------------------------------
+// the standards a step applied
+// ---------------------------------------------------------------------------
+
+/** The key a step names the file of its applied standards under. */
+const STANDARDS_FROM = 'standards_from';
+
+/** Where each key only the writer records comes from, for the note on one a patch sent. */
+const STANDARDS_SOURCE = {
+  standards_applied: `the file ${STANDARDS_FROM} names`,
+  standards_kept: `the file ${STANDARDS_FROM} names`,
+  task_groups: 'each group return',
+};
+
+/**
+ * The patch's summaries as the writer takes them on standards. A key only the
+ * writer records (`SUMMARY_STANDARDS_WRITER_KEYS`) is dropped with a note,
+ * whichever step sent it: a list copied by hand is what the record is not. A
+ * summary that sends `standards_from` gets, in the same write, the list the
+ * writer reads from that file (`stepStandards`).
+ */
+function withStandards(summaries, runDir, notes, writeWarnings) {
+  if (!isPlainObject(summaries)) return summaries;
+  return Object.fromEntries(Object.entries(summaries).map(([node, value]) => {
+    if (!isPlainObject(value)) return [node, value];
+    const entry = { ...value };
+    for (const own of SUMMARY_STANDARDS_WRITER_KEYS) {
+      if (!Object.hasOwn(entry, own)) continue;
+      delete entry[own];
+      notes.push(`ignored the supplied node_summaries.${node}.${own}; the writer records it from ${STANDARDS_SOURCE[own]}, so no patch sets it`);
+    }
+    if (Object.hasOwn(entry, STANDARDS_FROM)) Object.assign(entry, stepStandards(node, entry[STANDARDS_FROM], runDir, writeWarnings));
+    return [node, entry];
+  }));
+}
+
+/**
+ * `standards_applied` for a step, read from the table of the file its summary
+ * names: a file of the run, from the task directory, with forward slashes. A
+ * file that cannot be read, or holds no table, records null — not recorded —
+ * with its warning; `standards_from: null` clears the record. `standards_kept`
+ * is set only when the table held more rows than are read, and null, which the
+ * merge drops, otherwise.
+ */
+function stepStandards(node, from, runDir, writeWarnings) {
+  if (from === null) return { standards_applied: null, standards_kept: null };
+  const parts = runDir === null ? null : pathFromRoot(from);
+  let report = null;
+  if (parts !== null) {
+    try {
+      report = fs.readFileSync(path.join(runDir, ...parts), 'utf8');
+    } catch {
+      report = null;
+    }
+  }
+  const read = readApplied({
+    report,
+    root: runDir === null ? null : projectRootOf(runDir),
+    name: typeof from === 'string' ? from : JSON.stringify(from),
+    subject: `Step ${node}`,
+  });
+  for (const note of read.notes) writeWarnings.push(`${note.code}: ${note.message}`);
+  return { standards_applied: read.applied, standards_kept: read.truncated ? read.applied.length : null };
+}
+
+/**
+ * The summary patch a group return makes, or null when it changes nothing:
+ * `task_groups` on the step that runs the plan, one item per group of
+ * `taskGroups.kept` — the plan's done groups, in the plan's order — taken
+ * from `taskGroups.returned` when the group has just returned and from the
+ * list the step holds otherwise. So a group that returns again replaces its
+ * item, and one the plan no longer marks done leaves the list.
+ *
+ * The step is found as the dashboard's progress finds it (`progressOf`). A run
+ * with no such step records nothing, and says so when a group returned.
+ */
+function taskGroupsOf(doc, taskGroups, runDir, writeWarnings) {
+  const typed = typedOf(doc);
+  const node = dashboard.executorNodeOf(definitionOf(typed, runDir)) ?? fallbackExecutor(typed);
+  if (node === null) {
+    if (taskGroups.returned.length) writeWarnings.push(`standards-unrecorded: ${STANDARD_NOTES['standards-unrecorded']}`);
+    return null;
+  }
+  const summary = isPlainObject(typed.node_summaries) && Object.hasOwn(typed.node_summaries, node) ? typed.node_summaries[node] : null;
+  const held = isPlainObject(summary) && Array.isArray(summary.task_groups) ? summary.task_groups.filter(isPlainObject).map(heldGroup) : [];
+  const keyed = list => new Map(list.map(item => [groupKey(String(item.group)), item]));
+  const returned = keyed(taskGroups.returned);
+  const before = keyed(held);
+  const next = taskGroups.kept
+    .map(group => groupKey(String(group)))
+    .map(key => returned.get(key) ?? before.get(key))
+    .filter(item => item !== undefined);
+  if (JSON.stringify(next) === JSON.stringify(held)) return null;
+  return { [node]: { task_groups: next } };
+}
+
+/** A held `task_groups` item in the types it was written in, whatever the reader handed back. */
+function heldGroup(item) {
+  const applied = Array.isArray(item.standards_applied)
+    ? item.standards_applied.filter(isPlainObject).map(each => ({ file: String(each.file), rule: each.rule === null || each.rule === undefined ? null : String(each.rule) }))
+    : null;
+  const group = { group: groupValue(groupKey(String(item.group))), wave: Number(item.wave), standards_applied: applied };
+  if (item.standards_kept !== undefined && item.standards_kept !== null) group.standards_kept = Number(item.standards_kept);
+  return group;
+}
+
+/**
+ * `orchestrator.completed_phases` and `orchestrator.failed_phases`, written as
+ * empty lists by the write that installs the `workflow:` block.
+ *
+ * The state contract requires both on every run, and the freeze patch the
+ * prose describes never carried them, so every engine-frozen run was invalid
+ * from its first write. The writer carries the rule rather than the prose
+ * because the contract requires it, and three attended runs showed prose does
+ * not carry such a rule. A value the file already holds, or
+ * one the patch supplies, is left alone: a later write of either is still the
+ * whole-list replacement `applyScalars` makes it.
+ *
+ * `task_ids` is seeded beside them as an empty map. The engine path creates no
+ * task items — the state file and the dashboard are the run's tracker — and
+ * the empty map is how the contract records that. It is a merged map, so a
+ * later write of an entry lands inside it.
+ *
+ * `started_phase` is seeded as null for the same reason as the lists: the
+ * contract requires the key on every run, a reader that finds it missing
+ * cannot tell a run that has not started a phase from a state written by hand,
+ * and nothing in the freeze patch carries it. A child run's freeze is a freeze
+ * like any other, so it is seeded the same way. The first write that names a
+ * phase replaces the null, as any scalar write does.
+ */
+function seedSequences(doc, orchestrator, changed) {
+  const seeds = [['completed_phases', '[]'], ['failed_phases', '[]'], ['task_ids', '{}'], ['started_phase', 'null']];
+  for (const [key, empty] of seeds) {
+    if (isPlainObject(orchestrator) && Object.hasOwn(orchestrator, key)) continue;
+    if (doc.locate(['orchestrator', key])) continue;
+    doc.set(['orchestrator', key], [`  ${key}: ${empty}`]);
+    changed.push(`orchestrator.${key}`);
+  }
+}
+
+/** The `orchestrator` keys the writer derives from the node statuses. */
+const PHASE_FIELDS = ['completed_phases', 'failed_phases', 'started_phase'];
+
+function phasesNote(keys) {
+  return `ignored the supplied ${keys.map(key => `orchestrator.${key}`).join(', ')}; the writer derives them from workflow.nodes on every write`;
+}
+
+/**
+ * `orchestrator.completed_phases`, `failed_phases` and `started_phase`, derived
+ * from `workflow.nodes` by every write of a frozen run.
+ *
+ * The freeze seeds them (`seedSequences`) and nothing after it wrote them: the
+ * prose left them to the orchestrating model, and runs showed it keeps them
+ * one run and not the next. The node statuses are already the record, so the
+ * writer reads the fields off them rather than trusting a second copy.
+ *
+ * A phase is a frozen node other than a gate — a checkpoint is not a phase, the
+ * rule the display files count by — and the reserved closing checkpoint is no
+ * frozen node. Both lists keep frozen order. `started_phase` is the first phase
+ * under way; with none under way, the one started last by its `started` stamp,
+ * or its `completed` one when it was recorded ended without a start (frozen
+ * order breaks a tie); null before any has started. A key whose value
+ * is already right is not rewritten, so a write that moves no node leaves them.
+ */
+function derivePhases(doc, changed) {
+  if (!doc.has('workflow')) return;
+  const typed = typedOf(doc);
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const phases = Object.keys(nodes).filter(id => id !== HELD_APPROVAL && isPlainObject(nodes[id]) && nodes[id].kind !== 'gate');
+  const status = id => (typeof nodes[id].status === 'string' ? nodes[id].status : 'pending');
+  let started = phases.find(id => ONGOING.has(status(id))) ?? null;
+  if (started === null) {
+    // A step recorded ended without a start carries only its `completed` stamp.
+    const stampOf = id => [nodes[id].started, nodes[id].completed].find(value => typeof value === 'string') ?? '';
+    for (const id of phases) {
+      if (status(id) === 'pending' || status(id) === 'skipped') continue;
+      if (started === null || stampOf(id) >= stampOf(started)) started = id;
+    }
+  }
+  const derived = {
+    completed_phases: phases.filter(id => status(id) === 'completed'),
+    failed_phases: phases.filter(id => status(id) === 'failed'),
+    started_phase: started,
+  };
+  const recorded = isPlainObject(typed.orchestrator) ? typed.orchestrator : {};
+  for (const key of PHASE_FIELDS) {
+    if (Object.hasOwn(recorded, key) && JSON.stringify(recorded[key]) === JSON.stringify(derived[key])) continue;
+    doc.set(['orchestrator', key], [`  ${key}: ${flow(derived[key], `orchestrator.${key}`)}`]);
+    if (!changed.includes(`orchestrator.${key}`)) changed.push(`orchestrator.${key}`);
+  }
+}
+
+/**
+ * `orchestrator.created`, stamped from this write's clock by the write that
+ * installs the `workflow:` block.
+ *
+ * The state contract requires it on every run, and a driver drives only a run
+ * that carries it: one without it is listed as found on disk and never picked
+ * up. The freeze patch was trusted to carry it, and a child run's freeze — sent
+ * by a session that has no clock to read — landed without it, so the parent
+ * waited on a child nothing would ever run. The writer has the clock, so the
+ * writer carries the rule, for a child's freeze as for any other. A value the
+ * patch supplies, or one the file already holds, is kept; the stamp is the
+ * write's own `now`, so a fresh run's `created` and first `updated` agree.
+ */
+function seedCreated(doc, orchestrator, now, changed) {
+  if (isPlainObject(orchestrator) && Object.hasOwn(orchestrator, 'created')) return;
+  if (doc.locate(['orchestrator', 'created'])) return;
+  doc.set(['orchestrator', 'created'], [`  created: ${flow(now, 'orchestrator.created')}`]);
+  changed.push('orchestrator.created');
+}
+
+/**
+ * `orchestrator.policy_hash`, the hash of the autonomy policy the freeze
+ * applied: the file at the engine's policy location when it loads, else the
+ * built-in default's.
+ *
+ * Only the freeze writes it — the write that installs `workflow:` into a file
+ * with none — so a run keeps the hash of the policy it started under and no
+ * later write adds, changes or removes it. A run frozen before the key existed
+ * stays without one. A patch value is never taken (`apply` drops it), and a
+ * refused policy file is a warning on this write, never a refusal: the run
+ * proceeds under the default and records the default's hash.
+ */
+function seedPolicyHash(doc, workflow, loaded, changed, writeWarnings) {
+  const { policy, hash, warnings } = loaded;
+  writeWarnings.push(...warnings);
+  doc.set(['orchestrator', 'policy_hash'], [`  policy_hash: ${flow(hash, 'orchestrator.policy_hash')}`]);
+  changed.push('orchestrator.policy_hash');
+  // Present only as `true`, so the built-in default — which classes nothing —
+  // freezes exactly the keys it always did.
+  if (classesQuestions(policy, isPlainObject(workflow) ? workflow.name : undefined)) {
+    doc.set(['orchestrator', 'classes_questions'], ['  classes_questions: true']);
+    changed.push('orchestrator.classes_questions');
+  }
+}
+
+/**
+ * `task.base_commit`, where the run started: `{sha, dirty}` — HEAD at the
+ * freeze, and the paths already modified, staged or untracked then, the
+ * project's `.maister/` left out (`git-tree.mjs`). `review-brief` measures
+ * every verification cycle from it, and marks a changed path that was dirty
+ * before the run started.
+ *
+ * Only the freeze seeds it, and a patch value is never taken (`apply` drops
+ * it). A project outside git records none and says nothing; a repository with
+ * no commit yet records none and warns, and so does a status that could not
+ * be read, with the base kept. A run frozen before the key existed stays
+ * without one, and `review-brief` then needs `--base`. Whether it wrote.
+ *
+ * The one later change is `move-base`'s (`applyMoveBase`), which adds the key
+ * `previous`; a run that never moves keeps exactly the two keys written here.
+ */
+function seedBaseCommit(doc, runDir, changed, writeWarnings) {
+  const base = baseAtFreeze(projectRootOf(runDir));
+  if (base === null) return false;
+  if (base.warning) writeWarnings.push(base.warning);
+  if (!base.sha) return false;
+  // A path no state line can carry — a newline in a file name — is left out
+  // rather than refusing the freeze over a file the run may never touch.
+  const dirty = base.dirty.filter(file => {
+    try {
+      flow(file, 'task.base_commit.dirty');
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (dirty.length < base.dirty.length) {
+    writeWarnings.push(`base-dirty-cut: ${base.dirty.length - dirty.length} dirty path(s) cannot be written to state and are left out`);
+  }
+  doc.set(['task', 'base_commit'], [`  base_commit: ${flow({ sha: base.sha, dirty }, 'task.base_commit')}`]);
+  changed.push('task.base_commit');
+  return true;
+}
+
+/**
+ * `writeState`'s `moveBase` option, checked for shape: null, or `{sha, dirty,
+ * reason}` with a full commit id, a list of paths and a string or null. Its
+ * only caller is the `move-base` verb, so a wrong shape is a fault in the
+ * engine, thrown rather than refused.
+ */
+function checkMoveBase(moveBase) {
+  if (moveBase === null || moveBase === undefined) return null;
+  const sound = isPlainObject(moveBase)
+    && typeof moveBase.sha === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(moveBase.sha)
+    && Array.isArray(moveBase.dirty) && moveBase.dirty.every(file => typeof file === 'string')
+    && (moveBase.reason === null || typeof moveBase.reason === 'string');
+  if (!sound) throw new TypeError('writeState: moveBase must be {sha: <full commit id>, dirty: [paths], reason: string or null}');
+  return moveBase;
+}
+
+/**
+ * The base moved: `task.base_commit` replaced, whole and on its one line as
+ * the freeze writes it, by `{sha, dirty, previous}`, built from the record
+ * the document holds so the history is always the record replaced.
+ *
+ * - `sha`: the commit the base moves to.
+ * - `dirty`: the paths dirty now that the record already marked dirty, so the
+ *   run's own edits never count as dirty before the run.
+ * - `previous`: the earlier entries, then the replaced base as `{sha, dirty,
+ *   at, reason}` — oldest first, `at` this write's own stamp.
+ *
+ * A document with no recorded base is refused: there is nothing to move.
+ */
+function applyMoveBase(doc, moveBase, now, changed) {
+  const task = typedOf(doc).task;
+  const record = isPlainObject(task) && isPlainObject(task.base_commit) ? task.base_commit : null;
+  if (record === null || typeof record.sha !== 'string' || record.sha === '') {
+    throw new Refusal('move-base-no-base',
+      'the run records no task.base_commit, so there is no base to move. Nothing was written. '
+      + 'Give review-brief --base for this run instead');
+  }
+  // A reason that opens like a list or a map would be emitted as one and read
+  // back as something else, so it is refused like any other unsafe value.
+  if (moveBase.reason !== null && /^[[{]/.test(moveBase.reason)) {
+    throw new Refusal('value-not-flow-safe',
+      'task.base_commit.previous.reason opens with a bracket or a brace, which the one-line reader '
+      + 'would take for a list or a map. Nothing was written. Give a reason that opens with a word');
+  }
+  const was = Array.isArray(record.dirty) ? record.dirty.filter(file => typeof file === 'string') : [];
+  const kept = new Set(was);
+  const dirty = [...new Set(moveBase.dirty)].filter(file => kept.has(file)).sort();
+  const previous = [
+    ...(Array.isArray(record.previous) ? record.previous : []),
+    { sha: record.sha, dirty: was, at: now, reason: moveBase.reason },
+  ];
+  doc.set(['task', 'base_commit'], [`  base_commit: ${flow({ sha: moveBase.sha, dirty, previous }, 'task.base_commit')}`]);
+  changed.push('task.base_commit');
+}
+
+/**
+ * `orchestrator.options.subagents`, the models and effort the run's subagents
+ * are dispatched with, read at the freeze from the project's `config.yml`, the
+ * overlays the run froze, its profile and the ladder the session was handed
+ * (`subagents.mjs`). Written only when one of them carries a block the
+ * judgement keeps, so a project with none, in a session handed nothing,
+ * freezes exactly the keys it always did; a refused block writes nothing and
+ * warns, and the shipped defaults apply — but a handed-in ladder is recorded
+ * either way, applied or refused, so whoever handed it in can read which. A
+ * run that cannot read its overlays reads the project's block alone.
+ */
+function seedSubagents(orchestrator, workflow, runDir, writeWarnings) {
+  if (runDir === null || !isPlainObject(workflow)) return orchestrator;
+  let sources = null;
+  try {
+    sources = sourcesOf(workflow, runDir);
+  } catch {
+    sources = null;
+  }
+  const overlays = (sources?.overlays ?? []).filter(overlay => overlay.doc !== null);
+  const { block, warnings } = frozenSubagents({ project: projectRootOf(runDir), overlays, profile: sources?.profile ?? null });
+  writeWarnings.push(...warnings);
+  if (block === null || !Object.keys(block).length) return orchestrator;
+  const base = isPlainObject(orchestrator) ? orchestrator : {};
+  const options = isPlainObject(base.options) ? base.options : {};
+  return { ...base, options: { ...options, subagents: block } };
+}
+
+/**
+ * A patch's own `options.subagents`, dropped with a note on every write: the
+ * freeze records the block from the files, and no write after it changes it.
+ */
+function dropSubagents(orchestrator, notes) {
+  if (!isPlainObject(orchestrator) || !isPlainObject(orchestrator.options) || !Object.hasOwn(orchestrator.options, 'subagents')) return orchestrator;
+  const { subagents: _sent, ...kept } = orchestrator.options;
+  notes.push(SUBAGENTS_NOTE);
+  const { options: _options, ...rest } = orchestrator;
+  return Object.keys(kept).length ? { ...rest, options: kept } : rest;
+}
+
+/**
+ * `orchestrator.options.project`, the project profile the reviewers key their
+ * checks to, read at the freeze from the `project:` key of the project's
+ * `config.yml` and judged (`project-profile.mjs`). Written only when a field
+ * passes, so a project with no key freezes exactly the keys it always did; a
+ * bad value warns and is left out. `review-brief` reads this copy, so a later
+ * edit of the file reaches the next run, never this one.
+ */
+function seedProject(orchestrator, runDir, writeWarnings) {
+  if (runDir === null) return orchestrator;
+  const { profile, warnings } = projectProfile(projectRootOf(runDir));
+  writeWarnings.push(...warnings);
+  if (profile === null) return orchestrator;
+  const base = isPlainObject(orchestrator) ? orchestrator : {};
+  const options = isPlainObject(base.options) ? base.options : {};
+  return { ...base, options: { ...options, project: profile } };
+}
+
+/**
+ * A patch's own `options.project`, dropped with a note on every write: the
+ * freeze records the profile from the file, and no write after it changes it.
+ */
+function dropProject(orchestrator, notes) {
+  if (!isPlainObject(orchestrator) || !isPlainObject(orchestrator.options) || !Object.hasOwn(orchestrator.options, 'project')) return orchestrator;
+  const { project: _sent, ...kept } = orchestrator.options;
+  notes.push(PROJECT_NOTE);
+  const { options: _options, ...rest } = orchestrator;
+  return Object.keys(kept).length ? { ...rest, options: kept } : rest;
+}
+
+/**
+ * `orchestrator.options.workflow_config`, the entry for this workflow in the
+ * `workflows:` block of the project's `config.yml` — which steps' HTML pages a
+ * run writes and which gates it continues without asking — judged against the
+ * definition folded with the run's overlays and profile (`workflow-config.mjs`).
+ * Written only when something survives the judgement, so a project with no
+ * block freezes exactly the keys it always did; each entry dropped is one
+ * warning. Readers take this copy, never the file, so an edit reaches the next
+ * run and a resumed run keeps what it started with.
+ */
+function seedWorkflowConfig(orchestrator, workflow, runDir, writeWarnings) {
+  if (runDir === null || !isPlainObject(workflow) || typeof workflow.name !== 'string') return orchestrator;
+  let sources = null;
+  try {
+    sources = sourcesOf(workflow, runDir);
+  } catch {
+    sources = null;
+  }
+  if (sources === null || !isPlainObject(sources.definition?.doc)) return orchestrator;
+  const { config, warnings } = frozenWorkflowConfig({
+    project: projectRootOf(runDir),
+    name: workflow.name,
+    definition: sources.definition,
+    overlays: sources.overlays.filter(overlay => overlay.doc !== null),
+    profile: sources.profile ?? null,
+  });
+  writeWarnings.push(...warnings);
+  if (config === null) return orchestrator;
+  const base = isPlainObject(orchestrator) ? orchestrator : {};
+  const options = isPlainObject(base.options) ? base.options : {};
+  return { ...base, options: { ...options, workflow_config: config } };
+}
+
+/**
+ * A patch's own `options.workflow_config`, dropped with a note on every write:
+ * the freeze records it from the file, and no write after it changes it.
+ */
+function dropWorkflowConfig(orchestrator, notes) {
+  if (!isPlainObject(orchestrator) || !isPlainObject(orchestrator.options) || !Object.hasOwn(orchestrator.options, 'workflow_config')) return orchestrator;
+  const { workflow_config: _sent, ...kept } = orchestrator.options;
+  notes.push(WORKFLOW_CONFIG_NOTE);
+  const { options: _options, ...rest } = orchestrator;
+  return Object.keys(kept).length ? { ...rest, options: kept } : rest;
+}
+
+/** The run's recorded `workflow_config`, or null: the copy every reader takes. */
+export function workflowConfigOf(doc) {
+  const value = doc?.orchestrator?.options?.workflow_config;
+  return isPlainObject(value) ? value : null;
+}
+
+/**
+ * `orchestrator.options.html_output` and `orchestrator.options.mockup_format`,
+ * read at the freeze from the top-level keys of the project's `config.yml`,
+ * each only when the freeze patch sends none: a value the patch sends stands as
+ * sent, so a driver keeps control of both. With no file or no key the defaults
+ * are written, `true` and `html`, so every run records both and no reader falls
+ * back to the file. `html_output` is off only for a literal `false`. A
+ * `mockup_format` other than `html` or `ascii` is recorded `html`, with one
+ * `mockup-format-replaced:<value>` warning: a written scope is chosen per turn,
+ * never in the file.
+ */
+function seedConfigOptions(orchestrator, runDir, writeWarnings) {
+  if (runDir === null) return orchestrator;
+  const base = isPlainObject(orchestrator) ? orchestrator : {};
+  const options = isPlainObject(base.options) ? base.options : {};
+  const seeded = {};
+  if (!Object.hasOwn(options, 'html_output')) {
+    seeded.html_output = configValue(runDir, 'html_output') !== false;
+  }
+  if (!Object.hasOwn(options, 'mockup_format')) {
+    const format = configValue(runDir, 'mockup_format');
+    seeded.mockup_format = MOCKUP_FORMATS.includes(format) ? format : 'html';
+    if (format !== undefined && format !== null && !MOCKUP_FORMATS.includes(format)) {
+      writeWarnings.push(`mockup-format-replaced:${oneLine(String(typeof format === 'object' ? JSON.stringify(format) : format))}`);
+    }
+  }
+  if (!Object.keys(seeded).length) return orchestrator;
+  return { ...base, options: { ...options, ...seeded } };
+}
+
+/** The two values `mockup_format` takes in the project's `config.yml`. */
+const MOCKUP_FORMATS = ['html', 'ascii'];
+
+/**
+ * One top-level scalar key of the project's `config.yml`, or undefined when the
+ * file or the key is absent or its line cannot be read. Only the key's own line
+ * is cut out and read, so the rest of the file can never refuse it.
+ */
+function configValue(runDir, key) {
+  const file = path.join(projectRootOf(runDir), '.maister', 'config.yml');
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+  const line = text.replace(/\r\n?/g, '\n').split('\n').find(candidate => candidate.startsWith(`${key}:`));
+  if (line === undefined) return undefined;
+  const parsed = parseDefinition(line, file);
+  return isPlainObject(parsed.doc) ? parsed.doc[key] ?? undefined : undefined;
+}
+
+/**
+ * `orchestrator.task_path`, the run's folder relative to the project root,
+ * written by the freeze from where its state file is. A value the freeze patch
+ * sends is dropped, with a note; a later write of the key is taken as sent.
+ */
+function seedTaskPath(orchestrator, runDir, notes) {
+  if (runDir === null) return orchestrator;
+  const base = isPlainObject(orchestrator) ? orchestrator : {};
+  if (Object.hasOwn(base, 'task_path')) notes.push(TASK_PATH_NOTE);
+  const own = path.relative(projectRootOf(runDir), runDir).split(path.sep).join('/');
+  return { ...base, task_path: own };
+}
+
+const TASK_PATH_NOTE = 'ignored the supplied orchestrator.task_path; the freeze records it from the run\'s own folder, so no freeze patch sends it';
+
+/**
+ * `task.key`, the ticket the run was started from: the value of the input the
+ * resolved graph marks as its tracker key (`tracker_key` in `resolve`'s
+ * output), written at the freeze when that input carries a value and the patch
+ * sent no key of its own. Returns whether it wrote one.
+ */
+function seedTaskKey(doc, graph, changed) {
+  const name = isPlainObject(graph) && typeof graph.tracker_key === 'string' ? graph.tracker_key : null;
+  if (name === null) return false;
+  const state = typedOf(doc);
+  if (isPlainObject(state.task) && Object.hasOwn(state.task, 'key')) return false;
+  const inputs = isPlainObject(state.orchestrator?.options?.inputs) ? state.orchestrator.options.inputs : {};
+  const value = inputs[name];
+  if ((typeof value !== 'string' || value.trim() === '') && typeof value !== 'number') return false;
+  doc.set(['task', 'key'], [`  key: ${flow(String(value).trim(), 'task.key', PERSON_TEXT)}`]);
+  changed.push('task.key');
+  return true;
+}
+
+/**
+ * A top-level run — one whose freeze carries no parent link — is frozen only
+ * in a run folder: `.maister/tasks/<type>/<name>/`,
+ * `.maister/umbrella/runs/<id>/` or a chain's own run under it,
+ * `.maister/umbrella/runs/<id>/runs/<child>/`, under the project root. Every
+ * reader that lists runs looks there and nowhere else (`lib/run-dirs.mjs`'s `runPlace`), so a run frozen
+ * at another depth is one nobody finds again, and the project root it would
+ * read its configuration from is the wrong folder. Refused
+ * `state-run-folder-misplaced`, nothing written, with the folder it belongs in.
+ * A child run is held to its own rule instead (`assertSubrunPath`).
+ */
+function assertRunFolder(doc, patch, runDir) {
+  if (runDir === null) return;
+  const sent = isPlainObject(patch.orchestrator) && Object.hasOwn(patch.orchestrator, 'parent');
+  if (sent || hasParentLink(doc.text())) return;
+  const place = runPlace(runDir);
+  if (place.legal) return;
+  const root = place.shape === null ? null : place.root;
+  const name = isPlainObject(patch.workflow) && typeof patch.workflow.name === 'string' && patch.workflow.name !== '' ? patch.workflow.name : null;
+  // migration's runs live under `migrations/`, as `subrun-path` names them.
+  const type = name === null ? '<type>' : name === 'migration' ? 'migrations' : name;
+  const own = path.basename(runDir);
+  const folder = `.maister/tasks/${type}/${/^\d{4}-\d{2}-\d{2}-/.test(own) ? own : '<YYYY-MM-DD-slug>'}/`;
+  throw new Refusal('state-run-folder-misplaced',
+    `this run's state file is in ${runDir}, which is not a run folder: a top-level run lives at .maister/tasks/<type>/<YYYY-MM-DD-slug>/ `
+    + 'or .maister/umbrella/runs/<id>/ (a chain\'s own run in its runs/<child>/) under the project root. Nothing was written. '
+    + `Freeze it in ${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}; the freeze creates the folder`);
+}
+
+/**
+ * `orchestrator.options.delegation`, `{mode, depth, source}`: whether the run's
+ * subagents can dispatch subagents of their own, recorded at the freeze for a
+ * step that would hand its loop to one (`mode: nested`) or keep it in the
+ * main session (`mode: inline`). `depth` is how many levels of subagents the
+ * host allows below the main session, and `source` where that came from:
+ *
+ *   claude    `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` when it is a whole
+ *             number, else the host's own 3
+ *   copilot   the host's own 4; the variable is Claude Code's and is not read
+ *   codex     the host's own 2; the variable is not read either
+ *   agy       the Antigravity CLI's own 2; the variable is not read either
+ *   opencode  the host's own 1: opencode lets a subagent start no subagent
+ *             of its own by default
+ *
+ * The host is the `--host` the freeze names, the one `dispatch-model` takes,
+ * else the host this build ships for (its stamp, `SHIPPED_HOST`); a sub-run's
+ * freeze names its parent's. `mode` is `nested` at a depth
+ * of two or more — a subagent and the subagents it dispatches — and `inline`
+ * below it, except on Copilot, which is always `inline` with the reason
+ * `COPILOT_REASON`: there every subagent level runs under a session of its
+ * own, which a binding to the driver's session does not cover, so the runners
+ * keep their loops in the main session. A cockpit or dispatch driver, which the freeze patch carries,
+ * follows the same rule, its `source` naming the SDK release nesting was
+ * checked under (`SDK_CHECKED`), or on Codex the Codex release (`CODEX_CHECKED`), or on the Antigravity CLI its release (`AGY_CHECKED`); the cockpit strips the depth variable from a
+ * session's environment, so its depth is the host's own. A freeze naming no
+ * host records the host this build ships for (`SHIPPED_HOST`), which the
+ * Copilot build switches to `copilot`.
+ * An opencode run is `inline` at its depth of 1, with the reason
+ * `OPENCODE_REASON`; a driven one names the opencode release its nesting was
+ * checked under (`OPENCODE_CHECKED`).
+ * No write after the freeze widens it (`narrowDelegation`).
+ */
+function seedDelegation(orchestrator, host) {
+  const kind = isPlainObject(orchestrator) && isPlainObject(orchestrator.driver) ? orchestrator.driver.kind : undefined;
+  const driven = DRIVEN_VIA.has(kind);
+  const on = host ?? SHIPPED_HOST;
+  const { depth, source } = hostDepth(on);
+  const nests = depth >= NESTED_DEPTH && on !== 'copilot';
+  const checked = on === 'codex' ? CODEX_CHECKED : on === 'agy' ? AGY_CHECKED : on === 'opencode' ? OPENCODE_CHECKED : SDK_CHECKED;
+  const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${checked} (${source})` : source };
+  if (on === 'copilot') delegation.reason = COPILOT_REASON;
+  if (on === 'opencode') delegation.reason = OPENCODE_REASON;
+  const base = isPlainObject(orchestrator) ? orchestrator : {};
+  const options = isPlainObject(base.options) ? base.options : {};
+  return { ...base, options: { ...options, delegation } };
+}
+
+/** The levels of subagents a host allows below the main session, and where the number came from. */
+function hostDepth(host) {
+  if (host === 'copilot') return { depth: COPILOT_DEPTH, source: 'copilot default' };
+  if (host === 'codex') return { depth: CODEX_DEPTH, source: 'codex default' };
+  if (host === 'agy') return { depth: AGY_DEPTH, source: 'agy default' };
+  if (host === 'opencode') return { depth: OPENCODE_DEPTH, source: 'opencode default' };
+  const raw = process.env[DEPTH_ENV];
+  if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) return { depth: Number(raw.trim()), source: DEPTH_ENV };
+  return { depth: CLAUDE_DEPTH, source: 'claude default' };
+}
+
+/** The environment variable Claude Code reads its subagent depth from, and each host's own depth. */
+const DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH';
+const CLAUDE_DEPTH = 3;
+const COPILOT_DEPTH = 4;
+const CODEX_DEPTH = 2;
+const AGY_DEPTH = 2;
+const OPENCODE_DEPTH = 1;
+
+/** Why a Copilot run never nests, recorded as its delegation's reason. */
+export const COPILOT_REASON = 'Copilot runs every subagent level under a session of its own, so the runners do not nest on this host';
+
+/** Why an opencode run never nests, recorded as its delegation's reason. */
+export const OPENCODE_REASON = 'opencode lets a subagent start no subagent of its own by default, so the runners do not nest on this host';
+
+/**
+ * Whether a delegation record was frozen on Copilot: its source names
+ * Copilot's depth, alone or inside a driver's source. A run frozen there
+ * `nested` before Copilot runs were frozen inline reads as inline too.
+ */
+export function frozenOnCopilot(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()copilot default\)?$/.test(delegation.source);
+}
+
+/**
+ * Whether a delegation record was frozen on Codex: its source names Codex's
+ * depth, alone or inside a driver's source.
+ */
+export function frozenOnCodex(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()codex default\)?$/.test(delegation.source);
+}
+
+/**
+ * Whether a delegation record was frozen on the Antigravity CLI: its source
+ * names that host's depth, alone or inside a driver's source.
+ */
+export function frozenOnAgy(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()agy default\)?$/.test(delegation.source);
+}
+
+/**
+ * Whether a delegation record was frozen on opencode: its source names
+ * opencode's depth, alone or inside a driver's source.
+ */
+export function frozenOnOpencode(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()opencode default\)?$/.test(delegation.source);
+}
+
+/** The depth at which a subagent can dispatch subagents of its own. */
+const NESTED_DEPTH = 2;
+
+/** The SDK release a driven session's nesting was checked under: the runner reaches depth 2, and the plugin's hooks see it. */
+const SDK_CHECKED = 'SDK nesting checked at 0.3.285';
+
+/** The Codex release a driven Codex session's nesting was checked under. */
+const CODEX_CHECKED = 'Codex nesting checked at 0.173';
+
+/** The Antigravity CLI release a driven agy session's nesting was checked under. */
+const AGY_CHECKED = 'Antigravity CLI nesting checked at 1.5.25';
+
+/** The opencode release a driven opencode session's nesting was checked under. */
+const OPENCODE_CHECKED = 'opencode nesting checked at 2.4.4';
+
+/**
+ * A patch's own `options.delegation`. The freeze records it from the host, so
+ * a patch never sets it — at the freeze or after — with one exception: after
+ * the freeze a run recorded `nested` may narrow to `inline`, when a runner
+ * finds at run time that it cannot dispatch subagents. That patch is exactly
+ * `{mode: inline, reason}`, the reason one line, and it lands as the recorded
+ * map with the mode and the reason replaced; the depth and the source stay.
+ * Anything else is dropped with a note, and the rest of the patch applies.
+ */
+function narrowDelegation(doc, orchestrator, freezing, notes) {
+  if (!isPlainObject(orchestrator) || !isPlainObject(orchestrator.options) || !Object.hasOwn(orchestrator.options, 'delegation')) return orchestrator;
+  const { delegation: sent, ...kept } = orchestrator.options;
+  const { options: _options, ...rest } = orchestrator;
+  const recorded = freezing ? null : typedOf(doc).orchestrator?.options?.delegation;
+  if (isPlainObject(recorded) && recorded.mode === 'nested' && isNarrowing(sent)) {
+    return { ...rest, options: { ...kept, delegation: { ...recorded, mode: 'inline', reason: sent.reason.trim() } } };
+  }
+  notes.push(DELEGATION_NOTE);
+  return Object.keys(kept).length ? { ...rest, options: kept } : rest;
+}
+
+/** Whether a sent delegation is the one narrowing a patch may make: `{mode: inline, reason}`. */
+function isNarrowing(sent) {
+  return isPlainObject(sent) && Object.keys(sent).sort().join() === 'mode,reason' && sent.mode === 'inline'
+    && typeof sent.reason === 'string' && sent.reason.trim() !== '' && !/[\r\n]/.test(sent.reason);
+}
+
+/** The notes `apply` returns for a writer-owned value it dropped. */
+const DELEGATION_NOTE = 'ignored the supplied orchestrator.options.delegation; the freeze records it from the host it names, so no patch sets it — after the freeze a nested run may only narrow it, as {mode: inline, reason}';
+const SUBAGENTS_NOTE = 'ignored the supplied orchestrator.options.subagents; the freeze records it from the project\'s config.yml, the overlays and the profile, so no patch sets it';
+const WORKFLOW_CONFIG_NOTE = 'ignored the supplied orchestrator.options.workflow_config; the freeze records it from the workflows block of the project\'s config.yml, so no patch sets it';
+const PROJECT_NOTE = 'ignored the supplied orchestrator.options.project; the freeze records it from the project key of the project\'s config.yml, so no patch sets it';
+const FACT_NOTE = 'ignored the supplied orchestrator.classes_questions; the freeze records it from the policy it applied, so no patch sets it';
+const CEILING_NOTE = 'ignored the supplied orchestrator.options.ceiling; the autonomy ceiling may narrow after the freeze, never widen';
+const MIRROR_NOTE = "ignored the supplied phase_summaries; the phase-summary mirror is retired, so record each step's summary, decisions and risks on its node_summaries entry";
+
+/** A recorded or sent autonomy ceiling: a non-empty string, else null. */
+function ceilingIn(options) {
+  const value = isPlainObject(options) ? options.ceiling : undefined;
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/**
+ * A child run's parent state: read from the state file `parent.run` names,
+ * relative to the child's project root (`projectRootOf` given the link), or null when that file
+ * cannot be read or parsed. Its `orchestrator:` block is what a child's freeze
+ * inherits from; its node entries are what the child's directory is held to.
+ * The link is judged before the path is built from it, exactly as
+ * `applyScalars` would.
+ */
+function readParentState(parent, runDir) {
+  assertParent(parent);
+  try {
+    const file = path.join(projectRootOf(runDir, parent), parent.run, 'orchestrator-state.yml');
+    const state = parseState(fs.readFileSync(file, 'utf8'));
+    return { ...state, orchestrator: state.orchestrator ?? {} };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A child run is written only in the directory its parent recorded for it. The
+ * parent's `workflow:` node names the child by `values.task_path` (sub-runs
+ * reference, W3), and every reader that follows the link — the parent's own
+ * adoption, a cockpit opening the child — goes to that path. A child state
+ * written anywhere else is one nobody will ever read, and its run is lost while
+ * every write to it reports success. So a write to a run carrying a parent link
+ * — the link the patch sends at the freeze, else the one the file already
+ * carries — is refused `state-subrun-path-mismatch` when the parent's node
+ * names another directory.
+ *
+ * Before the parent records the link — the child's freeze comes first — the
+ * child is held to the shape every task directory has instead:
+ * `.maister/tasks/<type>/<name>` under the project root. A child frozen beside
+ * another kind of run, or inside its parent's own directory, is refused at the
+ * freeze, nothing written; the root is the folder holding the `.maister/` the
+ * child sits in (`projectRootOf`), so a child placed too deep still reads its
+ * parent and is judged.
+ *
+ * Nothing is refused that cannot be judged: a parent whose state cannot be
+ * read, or a node it does not carry, leaves the write as it was.
+ */
+function assertSubrunPath(doc, sent, runDir) {
+  if (runDir === null) return;
+  let link = isPlainObject(sent) && Object.hasOwn(sent, 'parent') ? sent.parent : undefined;
+  if (link !== undefined) {
+    // The link the freeze sends names the parent's directory as subrun-path
+    // prints it, under the project's .maister/ folder: a bare run id reaches
+    // no parent, and every reader that follows the link stalls on it. Only the
+    // link a write sends is judged here; one already on file is read as is.
+    assertParent(link);
+    if (!link.run.startsWith('.maister/')) {
+      throw new Refusal('state-patch-invalid',
+        `orchestrator.parent names ${link.run}, which is not a run directory: the link is the parent's directory relative to the project root (.maister/…), never its bare run id. `
+        + `Nothing was written. Send orchestrator.parent exactly as the subrun-path verb on the parent's state with --node=${link.node} prints it as parent.`);
+    }
+  }
+  if (link === undefined) {
+    if (!/^ +parent:/m.test(doc.text())) return;
+    try {
+      link = parseState(doc.text()).orchestrator?.parent;
+    } catch {
+      return;
+    }
+    if (!isPlainObject(link)) return;
+  }
+  const parent = readParentState(link, runDir);
+  if (!isPlainObject(parent?.workflow?.nodes) || !Object.hasOwn(parent.workflow.nodes, link.node)) return;
+  const node = parent.workflow.nodes[link.node];
+  const recorded = isPlainObject(node?.values) ? node.values.task_path : undefined;
+  const own = path.relative(projectRootOf(runDir, link), runDir).split(path.sep).join('/');
+  if (typeof recorded !== 'string' || recorded === '') {
+    if (/^\.maister\/tasks\/[^/]+\/[^/]+$/.test(own)) return;
+    throw new Refusal('state-subrun-path-mismatch',
+      `this run's directory is ${own}, which is not a task directory: a child run of ${link.run} node ${link.node} lives at .maister/tasks/<type>/<name> under the project root. `
+      + `Nothing was written. Take the child's directory from the subrun-path verb on the parent's state with --node=${link.node}, and freeze the child there.`);
+  }
+  const spelled = value => value.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+  if (spelled(recorded) === spelled(own)) return;
+  throw new Refusal('state-subrun-path-mismatch',
+    `this run's directory is ${own}, but its parent ${link.run} recorded the sub-run of its node ${link.node} at ${recorded}. `
+    + 'Nothing was written. Write the child at the path the parent recorded, or, when this directory is the one that holds the run, '
+    + 'correct the parent node\'s task_path and run_id first; never re-point the parent link to make them agree.');
+}
+
+/**
+ * The autonomy ceiling at the freeze: `options.ceiling` as the patch sends it,
+ * except in a child run. A child's freeze — the patch carries `parent` — reads
+ * the parent's state and records the narrower of the parent's effective
+ * autonomy ceiling and its own, or the parent's when it sends none. An
+ * unreadable parent copies nothing and warns `autonomy-ceiling-parent-unread`.
+ * The parent is read only when a ceiling can matter: the policy loaded now
+ * defines `ceilings` or a `default_ceiling`, or the patch sends
+ * `options.ceiling` — never under the built-in default with none sent.
+ * Returns the orchestrator patch to apply.
+ */
+function seedCeiling(orchestrator, policyNow, parentNow, writeWarnings) {
+  if (!isPlainObject(orchestrator) || !Object.hasOwn(orchestrator, 'parent')) return orchestrator;
+  // Judged before anything else is read, exactly as `applyScalars` would.
+  assertParent(orchestrator.parent);
+  const defined = policyNow().policy;
+  if (ceilingIn(orchestrator.options) === null && !isPlainObject(defined?.ceilings) && typeof defined?.default_ceiling !== 'string') return orchestrator;
+  const recorded = parentNow();
+  if (recorded === null) {
+    writeWarnings.push(`autonomy-ceiling-parent-unread:${orchestrator.parent.run}`);
+    return orchestrator;
+  }
+  const { policy, hash } = policyNow();
+  const inherited = effectiveCeiling({ orchestrator: recorded, policy, policyHash: hash });
+  if (inherited === null) return orchestrator;
+  const options = isPlainObject(orchestrator.options) ? orchestrator.options : {};
+  return { ...orchestrator, options: { ...options, ceiling: narrowerLevel(inherited, ceilingIn(options)) } };
+}
+
+/**
+ * The driver's features at a child run's freeze. A driver that is not the
+ * terminal carries what its parent's carries: the child records the parent's
+ * `driver.features`, narrowed to those the patch sends when it sends a list,
+ * so a child never gains a feature its parent lacks. Without this a child
+ * frozen under a cockpit that shows question sets would read as one that
+ * cannot, and default every question its nodes ask. A parent that does not
+ * carry question sets (`questionSets`) — the legacy dispatch kind among them —
+ * passes on no `question-sets`, whatever it lists. An empty result leaves no
+ * `features` key; an unreadable parent vouches for none and warns
+ * `driver-features-parent-unread`. A terminal child, or a patch sending no
+ * driver, is left as sent and never reads the parent. Returns the
+ * orchestrator patch to apply.
+ */
+function seedFeatures(orchestrator, parentNow, writeWarnings) {
+  if (!isPlainObject(orchestrator) || !Object.hasOwn(orchestrator, 'parent')) return orchestrator;
+  const driver = orchestrator.driver;
+  if (!isPlainObject(driver) || typeof driver.kind !== 'string' || driver.kind === 'terminal') return orchestrator;
+  const recorded = parentNow();
+  if (recorded === null) writeWarnings.push(`driver-features-parent-unread:${orchestrator.parent.run}`);
+  // A parent that does not carry question sets, whatever it lists, passes none on.
+  const inherited = recorded === null ? []
+    : driverFeatures({ orchestrator: recorded }).filter(each => each !== QUESTION_SETS || questionSets({ orchestrator: recorded }));
+  const sent = Array.isArray(driver.features) ? driverFeatures({ orchestrator }) : null;
+  const features = sent === null ? inherited : inherited.filter(each => sent.includes(each));
+  const { features: _sent, ...rest } = driver;
+  return { ...orchestrator, driver: features.length ? { ...rest, features } : rest };
+}
+
+/**
+ * The autonomy ceiling after the freeze. A sent `options.ceiling` is compared
+ * with the run's effective one — the recorded value, else the matching
+ * policy's `default_ceiling`, else none — and kept only when it is narrower or
+ * equal. A wider value, any value when none is in effect, and a removal — a
+ * null, empty or non-string `ceiling`, or, when one is recorded, an `options`
+ * that is not a map and would replace the whole map — are dropped with a note,
+ * never refused, and the rest of the patch applies. Returns the orchestrator
+ * patch to apply.
+ */
+function clampCeiling(doc, orchestrator, policyNow, notes) {
+  if (!isPlainObject(orchestrator) || !Object.hasOwn(orchestrator, 'options')) return orchestrator;
+  const { options, ...rest } = orchestrator;
+  if (!isPlainObject(options)) {
+    if (ceilingIn(typedOf(doc).orchestrator?.options) === null) return orchestrator;
+    notes.push(CEILING_NOTE);
+    return rest;
+  }
+  if (!Object.hasOwn(options, 'ceiling')) return orchestrator;
+  const current = typedOf(doc).orchestrator ?? {};
+  const { policy, hash } = ceilingIn(current.options) === null ? policyNow() : {};
+  const effective = effectiveCeiling({ orchestrator: current, policy, policyHash: hash });
+  const sent = ceilingIn(options);
+  if (sent !== null && effective !== null && narrowerLevel(sent, effective) === narrowerLevel(sent, null)) return orchestrator;
+  notes.push(CEILING_NOTE);
+  const { ceiling: _dropped, ...kept } = options;
+  return Object.keys(kept).length ? { ...rest, options: kept } : rest;
+}
+
+/** Whether `value` says where a reference's source is: one path, or a list of them. */
+function namesPath(value) {
+  const text = item => typeof item === 'string' && item.trim() !== '';
+  return text(value) || (Array.isArray(value) && value.length > 0 && value.every(text));
+}
+
+/** A reference: a mapping that names its source under `path`. */
+const isReference = value => isPlainObject(value) && namesPath(value.path);
+
+/**
+ * The keys of a built-in workflow's context block that have one shape in every
+ * state file, each with the test a sent value passes and the shape a refusal
+ * names. The block's other keys are free-form.
+ */
+const CONTEXT_SHAPES = {
+  research_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the research task under `path` — {path, research_question}, with research_type, confidence_level and '
+      + 'local_copy beside them where the step records those',
+  },
+  work_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the context pack under `path`, as it was given — {path}',
+  },
+  architecture_reference: {
+    holds: isReference,
+    shape: 'a mapping that names the architecture\'s source under `path` — {path, local_copy, has_decision_log}',
+  },
+  design_reference: {
+    holds: isPlainObject,
+    shape: 'a mapping — {source, product_design_path or quick_design_path, mockup_count, has_brief, has_decision, index_path}',
+  },
+  architecture_decision: {
+    holds: value => typeof value === 'string',
+    shape: 'one string, the chosen approach in a sentence or two; its rationale goes on the step\'s summary as a decision',
+  },
+};
+
+/**
+ * The shapes a built-in workflow's context block is held to (`CONTEXT_SHAPES`).
+ * A step's prose records these keys, and every reader of the state file takes
+ * them in one shape, so a value sent in another one — a reference as a bare
+ * path, the decision as a mapping — is refused, naming the shape. Null clears
+ * a key.
+ *
+ * Only what the write sends is judged: a value the file already holds is never
+ * read back, so a run an earlier build started goes on as it is. A project
+ * workflow's own block is its own and is not held.
+ */
+function assertContextShapes(contextKey, context) {
+  if (!CONTEXT_BLOCKS.includes(contextKey)) return;
+  for (const [key, { holds, shape }] of Object.entries(CONTEXT_SHAPES)) {
+    if (!Object.hasOwn(context, key) || context[key] === null || holds(context[key])) continue;
+    throw new Refusal('state-patch-invalid',
+      `${contextKey}.${key} is ${JSON.stringify(context[key])}, which is not ${shape}. `
+      + 'Nothing was written. Correct that value and send the write again');
+  }
+}
+
+/**
+ * Free-form keys under the run's context block, each one replacing.
+ *
+ * `phase_summaries` sent here is skipped — the caller has already noted the
+ * drop (`MIRROR_NOTE`) — so the retired phase-summary mirror cannot return as a
+ * free-form key. Each step's summary lives on its `node_summaries` entry. A
+ * `phase_summaries` an older run already carries in the block is never read or
+ * rewritten here.
+ */
+function applyContext(doc, contextKey, context, changed) {
+  if (!isPlainObject(context)) throw new Refusal('state-patch-invalid', 'the context patch must be an object');
+  assertContextShapes(contextKey, context);
+  for (const [key, value] of Object.entries(context)) {
+    if (key === 'phase_summaries') continue;
+    doc.set([contextKey, key], block(key, value, 2));
+    changed.push(`${contextKey}.${key}`);
+  }
+}
+
+/**
+ * The node summary map. It is a block map and outside every flow-map rule:
+ * prose belongs here, and nowhere near a node entry.
+ *
+ * `status` on a summary is the five-member vocabulary, so a node status is
+ * *mapped* rather than copied. The status mirrored is the node's as it stands
+ * once this write's `nodes` patch has landed — the patch's own when it names the
+ * node, the one already on disk otherwise — so a summary re-sent in a later call
+ * than the one that ended its node still carries the outcome. It used to mirror
+ * from the patch alone, and a closing write split across two calls left a
+ * summary with no status at all.
+ *
+ * A gate's `node_summaries` entry is where its answer is recorded, so its
+ * decisions are held to the options the gate offers (`assertOptions`) while the
+ * frozen block proves against the definition. A node summary's `absent` map —
+ * the declared artifacts the node sanctioned not producing — is held to the
+ * node's declared keys the same way, and to a reason on every write
+ * (`assertAbsent`).
+ *
+ * A `node_summaries` entry merges field by field: a field the write sends
+ * replaces that field whole, and a field it leaves out keeps its value. The
+ * entry used to be written whole, so a later node retagging one earlier risk
+ * `resolved` — sending only `risks` — erased the summary, the artifacts and
+ * every answer the user had given in that node. `status` is the exception: it
+ * is the node's outcome, mirrored afresh on every write that does not state
+ * one. The user's answers are history on top of that (`earlierAnswers`).
+ *
+ * A task node's `question_set` (with its `reasons`) is the classing write
+ * (`classQuestions`), consumed the way an `answer` is folded. In a run whose
+ * policy classes questions the items the writer classed are writer-owned:
+ * kept across later writes (`writerKept`), never replaced by a sent item, and
+ * a triage sent on a decision is dropped (`sentDecisions`). `asking` is the
+ * writer's too, dropped with a note when a patch sends it.
+ */
+function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graphOf = null, writeWarnings = [], classing = null, shown = new Map()) {
+  if (!isPlainObject(summaries)) throw new Refusal('state-patch-invalid', 'the node summaries must be an object');
+  let recorded = null;
+  let run = null;
+  let display = null;
+  let via = null;
+  let held = null;
+  const heldOf = id => {
+    held ??= heldSummaries(doc);
+    return Object.hasOwn(held, id) && isPlainObject(held[id]) ? held[id] : null;
+  };
+  // The document as the node writes left it, read only by a rule that needs
+  // it: the classing write, and whether the run classes questions at all.
+  let typed = null;
+  const typedNow = () => (typed ??= typedOf(doc));
+  const classes = () => isPlainObject(typedNow().orchestrator) && typedNow().orchestrator.classes_questions === true;
+  // The steps this write proposes a gate's family from, noted once it has landed.
+  const proposals = [];
+  for (const [key, value] of Object.entries(summaries)) {
+    if (!isPlainObject(value)) throw new Refusal('state-patch-invalid', `the summary ${key} must be an object`);
+    let entry = { ...value };
+    let dropAsking = false;
+    if (classing !== null) {
+      recorded ??= recordedNodes(doc);
+      const isGate = isGateSummary(recorded, key);
+      for (const own of WRITER_SUMMARY_KEYS) {
+        if (!Object.hasOwn(entry, own)) continue;
+        delete entry[own];
+        classing.notes.push(`ignored the supplied node_summaries.${key}.${own}; the writer records it from the question set it classed, so no patch sets it`);
+      }
+      // On the raw patch, before the answer fold: what the fold produces is never touched.
+      if (!isGate && Array.isArray(entry.decisions) && classes()) {
+        entry.decisions = sentDecisions(entry.decisions, heldOf(key), key, classing.notes);
+      }
+      if (Object.hasOwn(entry, 'question_set') || Object.hasOwn(entry, 'reasons')) {
+        ({ entry, dropAsking } = classQuestions(entry, key, { recorded, typedNow, held: heldOf(key), runDir, writeWarnings, classing }));
+        // A write that sent nothing but a set the run does not class records
+        // nothing, unless a stale `asking` is to go.
+        if (Object.keys(entry).length === 0 && !dropAsking) continue;
+      }
+    }
+    if (Object.hasOwn(entry, 'answer')) {
+      recorded ??= recordedNodes(doc);
+      if (isGateSummary(recorded, key)) entry = foldFlatAnswer(entry);
+      else if (isPlainObject(entry.answer)) {
+        entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
+      }
+    }
+    // What an answer authorises belongs to its option: `grants` never lands on a decision.
+    if (Array.isArray(entry.decisions)) entry.decisions = entry.decisions.map(withoutGrants);
+    if (graphOf !== null && Object.hasOwn(entry, 'decisions')) {
+      const gate = resolvedNode(graphOf(), key);
+      if (gate?.type === 'gate') assertOptions(key, entry.decisions, gate, heldRevisesOf(typedNow(), key, gate));
+    }
+    // The reserved closing checkpoint offers what the brief derives from the
+    // state, so its answer is held to that, definition or none. A revise the
+    // reset has applied carries its attempt and is history, not an answer now.
+    if (key === HELD_APPROVAL && Array.isArray(entry.decisions)) {
+      const answers = entry.decisions.filter(item => !(isPlainObject(item) && Object.hasOwn(item, 'attempt')));
+      assertOptions(key, answers, heldApprovalGate(typedNow()));
+    }
+    if (Object.hasOwn(entry, 'absent')) assertAbsent(key, entry.absent, graphOf === null ? null : graphOf());
+    if (Object.hasOwn(entry, 'recommends')) assertRecommends(key, entry.recommends, graphOf === null ? null : graphOf());
+    if (Object.hasOwn(entry, GATE_FAMILY)) {
+      assertGateFamily(key, entry[GATE_FAMILY], graphOf === null ? null : graphOf());
+      if (classing !== null && typeof entry[GATE_FAMILY] === 'string') proposals.push(key);
+    }
+    // A headline's layout is not worth a refused write: one that spans lines
+    // or runs long is fitted to one sentence within the limit, with a note.
+    // An empty one or a value that is not text is still refused below.
+    if (typeof entry.headline === 'string' && entry.headline.trim() !== '') {
+      const fitted = fittedHeadline(entry.headline);
+      if (fitted !== entry.headline) {
+        entry.headline = fitted;
+        classing?.notes.push(`fitted the supplied node_summaries.${key}.headline to one line of at most ${HEADLINE_MAX} characters, `
+          + 'cut at a sentence; a headline is one sentence');
+      }
+    }
+    // An artifact's role only decides whether the file is offered for review,
+    // so a role no reader knows is dropped with a note rather than refusing
+    // the write: the artifact stays listed, read as having no role.
+    if (Array.isArray(entry.artifacts)) {
+      entry.artifacts.forEach((artifact, index) => {
+        if (!isPlainObject(artifact) || !Object.hasOwn(artifact, 'role') || artifact.role === null || ARTIFACT_ROLES.includes(artifact.role)) return;
+        classing?.notes.push(`dropped the role ${JSON.stringify(artifact.role)} of node_summaries.${key}.artifacts[${index}], `
+          + `which is not one of ${ARTIFACT_ROLES.join(', ')}; the artifact is listed with no role`);
+        delete artifact.role;
+      });
+    }
+    assertItems(`node_summaries.${key}`, entry);
+    if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
+      // The typed document: the scan's node entries carry no `needs`.
+      const frozen = isPlainObject(typedNow().workflow?.nodes) ? typedNow().workflow.nodes : {};
+      entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
+    }
+    if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
+      entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
+    }
+    if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
+      recorded ??= recordedNodes(doc);
+      assertConfigDecisions(key, entry.decisions, {
+        gate: isGateSummary(recorded, key),
+        resolved: graphOf === null ? null : resolvedNode(graphOf(), key),
+        listed: autoContinued(workflowConfigOf(typedNow())),
+      });
+    }
+    if (Array.isArray(entry.decisions)) {
+      recorded ??= recordedNodes(doc);
+      if (isGateSummary(recorded, key)) {
+        display ??= runDir === null ? displayOf() : displayOfRun(parseState(doc.text()), runDir);
+        via ??= answerVia(parseState(doc.text()));
+        entry.decisions = stampAnswers(foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key)), runDir, via);
+        // An approval carrying its attempt is kept once, as an approval, not as an earlier revision.
+        const revisions = earlierRevisions(doc, key, entry.decisions).filter(item => !isApproval(item));
+        entry.decisions = [...revisions, ...entry.decisions, ...keptApprovals(heldOf(key)?.decisions, entry.decisions)];
+      } else {
+        via ??= answerVia(parseState(doc.text()));
+        const prior = heldOf(key)?.decisions;
+        warnUnreasoned(key, entry.decisions, prior, writeWarnings);
+        // Who answered the run's last question, when the Copilot build has a
+        // report of it (`answerEvidence`): a pick no person gave is the host's.
+        const evidence = classing?.out?.evidence ?? null;
+        const settled = evidence === null
+          ? runSettled(entry.decisions, via, prior)
+          : hostSettled(entry.decisions, prior, {
+            evidence,
+            needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
+          });
+        entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled))), runDir, via);
+        if (classing !== null && classes()) {
+          const asked = Object.hasOwn(entry, 'asked_triage') ? entry.asked_triage : heldOf(key)?.asked_triage;
+          entry.decisions = withAskedTriage(prior, entry.decisions, asked, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null));
+        }
+        const kept = classing !== null && classes() ? writerKept(prior, entry.decisions) : [];
+        entry.decisions = [...earlierAnswers(prior, entry.decisions), ...kept, ...entry.decisions];
+      }
+    }
+    // The sent list is placed before the held entry is merged under it: a path
+    // the write spelled from the repository root is kept task-relative, one
+    // outside the task folder is refused, and a file listed twice is kept once.
+    // A held list the write does not resend is not judged here.
+    if (Array.isArray(entry.artifacts) && runDir !== null) {
+      run ??= runOf(doc, runDir);
+      entry.artifacts = placedArtifacts(entry.artifacts, run.where, (index, field, item) => refuseOutside(key, index, field, item, run.where));
+    }
+    const prior = heldOf(key);
+    if (prior) {
+      const { status: _status, ...kept } = prior;
+      entry = { ...kept, ...entry };
+    }
+    if (dropAsking) for (const own of WRITER_SUMMARY_KEYS) delete entry[own];
+    // The writer's own count is there only beside a list the cap cut short.
+    if (entry.standards_kept === null) delete entry.standards_kept;
+    if (!('status' in entry)) {
+      const nodeId = key;
+      // Both reads are own-property reads for the reason `contextBlock` gives:
+      // a summary keyed `constructor` reached the patch's prototype, and a
+      // status of `constructor` reached `Object.prototype.constructor`.
+      let nodeStatus = nodeId && isPlainObject(nodePatch) && Object.hasOwn(nodePatch, nodeId)
+        ? nodePatch[nodeId]?.status
+        : undefined;
+      if (nodeStatus === undefined && typeof nodeId === 'string') {
+        recorded ??= recordedNodes(doc);
+        nodeStatus = Object.hasOwn(recorded, nodeId) ? recorded[nodeId]?.status : undefined;
+      }
+      const mirrored = mirrorOf(nodeStatus);
+      if (mirrored) entry.status = mirrored;
+    }
+    if (entry.status === 'completed' && runDir !== null) {
+      run ??= runOf(doc, runDir);
+      registerArtifacts(entry, key, run);
+    }
+    const at = ['node_summaries', key];
+    doc.set(at, block(key, entry, 2));
+    changed.push(at.join('.'));
+  }
+  // Read from the document as this write leaves it, every summary in place.
+  if (proposals.length) classing.notes.push(...gateFamilyNotes(typedOf(doc), proposals, runDir, classing.policyNow));
+}
+
+/**
+ * A summary artifact whose path lies outside the task folder: the dashboard
+ * links every entry from inside that folder, so the link would resolve nowhere.
+ */
+function refuseOutside(key, index, field, value, where) {
+  throw new Refusal('state-summary-artifact-outside',
+    `node_summaries.${key}.artifacts[${index}].${field} is ${JSON.stringify(value)}, which lies outside the task folder `
+    + `${where.taskPath}. Nothing was written. Name the file relative to the task folder (outputs/research-report.md, not `
+    + `${where.taskPath}/outputs/research-report.md), or leave it out of the summary: a file outside the task folder is not this run's artifact`);
+}
+
+/**
+ * Whether `key`'s summary records a gate's answer: a node the run froze as a
+ * gate, or the reserved closing checkpoint, which needs no node entry.
+ */
+function isGateSummary(recorded, key) {
+  return key === HELD_APPROVAL || (Object.hasOwn(recorded, key) && recorded[key]?.kind === 'gate');
+}
+
+/**
+ * The reserved closing checkpoint as `assertOptions` reads a gate: its options
+ * as the brief derives them from `doc` (`heldApprovalOptions`), revises left
+ * out once the safety limit is spent.
+ */
+/**
+ * The ids of the held-choice revises a frozen gate offers beside its own
+ * (`gateHeldRevises`), its own options from the definition kept out.
+ */
+function heldRevisesOf(doc, id, gate) {
+  const offered = isPlainObject(gate?.options) ? Object.keys(gate.options) : [];
+  return gateHeldRevises(doc, id, { offered }).map(each => each.id);
+}
+
+function heldApprovalGate(doc) {
+  const { options } = heldApprovalOptions(doc);
+  return { options: Object.fromEntries(options.map(option => [option.id, option.effect])) };
+}
+
+/** The provenance key naming the person a relaying side says gave an answer. */
+const ON_BEHALF_OF = 'on_behalf_of';
+
+/** A value `on_behalf_of` may hold: a name, on one line. */
+function isOnBehalfOf(value) {
+  return typeof value === 'string' && value.trim() !== '' && !/[\r\n]/.test(value);
+}
+
+/**
+ * A decision's `on_behalf_of`: a name, and only on an answer a person gave. It
+ * is recorded as the relaying side sent it and never verified, so all the
+ * writer can hold it to is where it stands — a decision the run, an audit or a
+ * default settled was given by nobody, on anybody's behalf.
+ */
+function assertOnBehalfOf(at, decision, refuse, where) {
+  const value = decision[ON_BEHALF_OF];
+  if (value === null || value === undefined) return;
+  if (!isOnBehalfOf(value)) refuse(`${where}.${ON_BEHALF_OF}`, value, 'a person\'s name on one line');
+  const by = decisionOf(decision)?.by ?? null;
+  if (by !== null && by !== 'operator') {
+    throw new Refusal('state-on-behalf-of-not-operator',
+      `${at} carries on_behalf_of ${JSON.stringify(value)} on a decision recorded by: ${by}. Nothing was written. `
+      + 'on_behalf_of names the person a relayed answer came from, so it belongs on an answer a person gave: '
+      + 'send the answer as theirs (by: operator, or the answer shape), or drop on_behalf_of from a decision the run made');
+  }
+}
+
+/**
+ * A `later` risk held to the run's graph: it stands only when its `step` is a
+ * task step that runs after `node`, reached through `needs`. Any other is kept
+ * as `open`, its `step` dropped, with a note saying why. `later` takes an item
+ * out of what a person is asked to weigh, so a claim the graph does not back
+ * falls to the stricter reading rather than refusing the write: the person
+ * sees one item too many, never one too few.
+ */
+function laterOrOpen(risk, index, node, recorded, notes) {
+  if (!isPlainObject(risk) || risk.tag !== 'later') return risk;
+  const step = typeof risk.step === 'string' ? risk.step.trim() : '';
+  const named = `its step ${JSON.stringify(step)}`;
+  let reason = null;
+  if (step === '') reason = 'it names no step';
+  else if (!Object.hasOwn(recorded, step)) reason = `${named} is no step of this run`;
+  else if (recorded[step]?.kind === 'gate') reason = `${named} is a checkpoint, which runs nothing`;
+  else {
+    const nodes = Object.entries(recorded).map(([id, entry]) => ({ id, needs: entry?.needs }));
+    if (!downstreamOf(nodes, node).has(step)) reason = `${named} does not run after ${node}`;
+  }
+  if (reason === null) return step === risk.step ? risk : { ...risk, step };
+  const { step: _step, ...rest } = risk;
+  notes?.push(`kept node_summaries.${node}.risks[${index}] as open: ${reason}; a later item names a step of this run that runs after ${node}`);
+  return { ...rest, tag: 'open' };
+}
+
+/**
+ * A risk's `option` held to the gates after its node: kept when one of them
+ * offers an option of that id, dropped with a note when none does, the item
+ * staying open. Not judged when the run's frozen graph no longer proves. Which
+ * of those gates shows the item, and whether it still offers the option then,
+ * is the gate brief's to say.
+ */
+function offeredOption(risk, index, node, graph, notes) {
+  if (graph === null || !isPlainObject(risk) || typeof risk.option !== 'string') return risk;
+  const after = downstreamOf(graph.nodes, node);
+  const offered = graph.nodes.some(each => each.type === 'gate' && after.has(each.id)
+    && isPlainObject(each.options) && Object.hasOwn(each.options, risk.option));
+  if (offered) return risk;
+  const { option, ...rest } = risk;
+  notes?.push(`dropped the option ${JSON.stringify(option)} of node_summaries.${node}.risks[${index}]: no checkpoint after ${node} offers it; the item stays open`);
+  return rest;
+}
+
+/**
+ * The typed fields of a summary entry, held to their vocabularies.
+ *
+ * Every one is optional and strings stay valid in both lists, so a run written
+ * before the fields existed passes untouched. What is refused is a typed value
+ * no reader knows: a `by` or a risk `tag` outside its set would be read as the
+ * conservative default — the analysis, an open item — and so would silently
+ * credit or file the item wrongly. `triage` is reserved and taken as written.
+ */
+function assertItems(at, entry) {
+  const refuse = (where, value, allowed) => {
+    throw new Refusal('state-summary-item-invalid',
+      `${at}.${where} is ${JSON.stringify(value)}, which is not ${allowed}. Nothing was written. `
+      + 'Correct that value and send the write again; every other field may stay as it was');
+  };
+  if (Object.hasOwn(entry, 'headline')) {
+    const headline = entry.headline;
+    if (typeof headline !== 'string' || headline.trim() === '' || /[\r\n]/.test(headline) || [...headline].length > HEADLINE_MAX) {
+      refuse('headline', headline, `one non-empty sentence on one line, at most ${HEADLINE_MAX} characters`);
+    }
+  }
+  if (Array.isArray(entry.decisions)) {
+    entry.decisions.forEach((decision, index) => {
+      if (!isPlainObject(decision)) return;
+      if (Object.hasOwn(decision, 'by') && !DECISION_BY.includes(decision.by) && decision.by !== BY_CONFIG) {
+        refuse(`decisions[${index}].by`, decision.by, `one of ${DECISION_BY.join(', ')}`);
+      }
+      if (Object.hasOwn(decision, 'as_recommended') && decision.as_recommended !== null && typeof decision.as_recommended !== 'boolean') {
+        refuse(`decisions[${index}].as_recommended`, decision.as_recommended, 'true, false or null');
+      }
+      if (Object.hasOwn(decision, ON_BEHALF_OF)) assertOnBehalfOf(`${at}.decisions[${index}]`, decision, refuse, `decisions[${index}]`);
+    });
+  }
+  if (Object.hasOwn(entry, ON_BEHALF_OF) && !isOnBehalfOf(entry[ON_BEHALF_OF])) {
+    refuse(ON_BEHALF_OF, entry[ON_BEHALF_OF], 'a person\'s name on one line');
+  }
+  if (Array.isArray(entry.risks)) {
+    entry.risks.forEach((risk, index) => {
+      if (!isPlainObject(risk)) return;
+      if (typeof risk.risk !== 'string' || risk.risk.trim() === '') refuse(`risks[${index}].risk`, risk.risk, 'the risk in a sentence');
+      if (!RISK_TAGS.includes(risk.tag)) refuse(`risks[${index}].tag`, risk.tag ?? null, `one of ${RISK_TAGS.join(', ')}`);
+      if (Object.hasOwn(risk, 'change') && risk.change !== null && typeof risk.change !== 'string') {
+        refuse(`risks[${index}].change`, risk.change, 'the change that would resolve it, as a string');
+      }
+      if (Object.hasOwn(risk, 'option') && risk.option !== null && typeof risk.option !== 'string') {
+        refuse(`risks[${index}].option`, risk.option, 'the id of the gate option that settles it, as a string');
+      }
+      if (Object.hasOwn(risk, 'note') && risk.note !== null && typeof risk.note !== 'string') {
+        refuse(`risks[${index}].note`, risk.note, 'the note that option would send, as a string');
+      }
+    });
+  }
+  if (Object.hasOwn(entry, 'stories') && entry.stories !== null) {
+    // What the node drafted for the person to confirm at the gate, a line each:
+    // the gate lists every one, so a story spanning lines would break its list.
+    const stories = entry.stories;
+    if (!Array.isArray(stories)) refuse('stories', stories, 'a list of one-line stories');
+    stories.forEach((story, index) => {
+      if (typeof story !== 'string' || story.trim() === '' || /[\r\n]/.test(story)) refuse(`stories[${index}]`, story, 'one story on one line');
+    });
+  }
+  if (Object.hasOwn(entry, 'fixes_applied') && entry.fixes_applied !== null) {
+    // What the node changed without asking, which the gate lists apart from
+    // its decisions: a fix naming neither what was wrong nor what changed
+    // would be dropped by every reader, so it is refused here instead.
+    const fixes = entry.fixes_applied;
+    if (!Array.isArray(fixes)) refuse('fixes_applied', fixes, 'a list of {finding, change}');
+    fixes.forEach((fix, index) => {
+      if (fixOf(fix) === null) refuse(`fixes_applied[${index}]`, fix, 'a {finding, change} map naming what was wrong and what changed');
+    });
+  }
+  if (Object.hasOwn(entry, 'decision_areas') && entry.decision_areas !== null) {
+    // The convergence's record of what the user chose, area by area: a resume
+    // reads `chosen_approach` off it to skip what was answered, so a list of
+    // names — a run once mirrored its step names here — re-asks every area.
+    const areas = entry.decision_areas;
+    if (!Array.isArray(areas)) refuse('decision_areas', areas, 'a list of {area, alternatives_count, chosen_approach}');
+    areas.forEach((area, index) => {
+      if (!isPlainObject(area) || typeof area.area !== 'string' || area.area.trim() === '') {
+        refuse(`decision_areas[${index}]`, area, 'an {area, alternatives_count, chosen_approach} map naming its area');
+      }
+    });
+  }
+  if (Object.hasOwn(entry, 'delegated') && entry.delegated !== null) {
+    // The agents a `direct:` step dispatched, which its completion is held to
+    // (`assertDelegates`): a name no dispatch could carry would satisfy nothing.
+    const delegated = entry.delegated;
+    if (!Array.isArray(delegated)) refuse('delegated', delegated, 'a list of the agents the step dispatched');
+    delegated.forEach((agent, index) => {
+      if (typeof agent !== 'string' || !(TARGET_REF.test(agent) || BUILT_IN_AGENTS.includes(agent))) refuse(`delegated[${index}]`, agent, 'an agent name, or one plugin name and a colon before it, or a built-in agent type');
+    });
+  }
+  if (Object.hasOwn(entry, 'metrics')) {
+    const metrics = entry.metrics;
+    if (!Array.isArray(metrics)) refuse('metrics', metrics, 'a list of {label, value}');
+    metrics.forEach((metric, index) => {
+      const scalar = value => typeof value === 'number' || typeof value === 'string';
+      if (!isPlainObject(metric) || typeof metric.label !== 'string' || metric.label.trim() === '' || !scalar(metric.value)
+        || (Object.hasOwn(metric, 'of') && !scalar(metric.of)) || (Object.hasOwn(metric, 'unit') && typeof metric.unit !== 'string')) {
+        refuse(`metrics[${index}]`, metric, 'a {label, value, unit?, of?} map with a label and a number or string value');
+      }
+    });
+  }
+}
+
+/**
+ * A task node's `recommends`: the option it recommends at the gate that closes
+ * it, `{option, reason}`, or null to withdraw one. A continue says which way on;
+ * a revise sends the run back through that gate, for a node that finds its own
+ * work short of what was agreed; `{option: null, reason}` recommends no option,
+ * for work the node could not confirm and a person has to judge. The gate brief marks that option recommended
+ * and shows the reason on it, so an option the gate does not offer as a
+ * continue or a revise would recommend nothing while reading as though it did —
+ * refused, whenever the run's frozen graph still proves. The reason is shown on
+ * the option, so it is one line.
+ */
+function assertRecommends(id, recommends, graph) {
+  if (recommends === null) return;
+  const at = `node_summaries.${id}.recommends`;
+  const refuse = (value, allowed) => {
+    throw new Refusal('state-summary-item-invalid',
+      `${at} is ${JSON.stringify(value)}, which is not ${allowed}. Nothing was written. `
+      + 'Correct that value and send the write again; every other field may stay as it was');
+  };
+  if (!isPlainObject(recommends)) refuse(recommends, 'an {option, reason} map naming the option recommended and why');
+  const { option, reason } = recommends;
+  if (option !== null && (typeof option !== 'string' || option.trim() === '')) {
+    refuse(recommends, 'an {option, reason} map naming the option recommended, or null for none, and why');
+  }
+  if (typeof reason !== 'string' || reason.trim() === '' || /[\r\n]/.test(reason)) {
+    refuse(recommends, 'an {option, reason} map whose reason is one non-empty sentence on one line');
+  }
+  if (graph === null) return;
+  const own = graph.nodes.find(node => node.id === id);
+  const gates = graph.nodes.filter(node => node.type === 'gate' && Array.isArray(node.needs) && node.needs.includes(id));
+  const offered = gates.flatMap(gate => Object.entries(isPlainObject(gate.options) ? gate.options : {})
+    .filter(([, value]) => ['continue', 'revise'].includes(isPlainObject(value) ? value.effect : value))
+    .map(([name]) => name));
+  if (own?.type === 'gate' || offered.length === 0) {
+    refuse(recommends, `a recommendation ${id} can make: no gate waits on ${id} with a continue or a revise option to recommend`);
+  }
+  // Null withholds a recommendation: the gate's options are then the person's to weigh.
+  if (option !== null && !offered.includes(option)) {
+    refuse(option, `a continue or a revise option of the gate that waits on ${id}, which offers ${offered.join(', ')}`);
+  }
+}
+
+/**
+ * A task node's `gate_family`: the policy family it proposes for the gate that
+ * closes it, or null to withdraw one. A proposal only raises a gate
+ * (`gateTriage`), and which families a policy lists is the policy's to say, so
+ * the write holds the value to a family's name alone and, while the run's
+ * frozen graph still proves, to a step some gate closes: a proposal on any
+ * other node would be read by no gate while reading as though it were.
+ */
+function assertGateFamily(id, family, graph) {
+  if (family === null) return;
+  const refuse = allowed => {
+    throw new Refusal('state-summary-item-invalid',
+      `node_summaries.${id}.${GATE_FAMILY} is ${JSON.stringify(family)}, which is not ${allowed}. Nothing was written. `
+      + 'Correct that value and send the write again; every other field may stay as it was');
+  };
+  if (typeof family !== 'string' || !FAMILY_NAME.test(family)) refuse('the name of a policy family, or null to withdraw one');
+  if (graph === null) return;
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  const needs = each => (Array.isArray(byId.get(each)?.needs) ? byId.get(each).needs : []);
+  const isGate = each => byId.get(each)?.type === 'gate';
+  if (isGate(id) || !graph.nodes.some(node => node.type === 'gate' && closedBy(node.id, needs, isGate).direct.includes(id))) {
+    refuse(`a proposal ${id} can make: no gate closes ${id}, so no gate would read it`);
+  }
+}
+
+/**
+ * The notes of a write that proposed a gate's family from the steps `ids`:
+ * each proposal the policy did not take for a gate those steps close, in the
+ * classing note's words (`gateTriage`). Nothing under a policy that is not the
+ * one the run recorded at its freeze: it classes no gate of the run.
+ */
+function gateFamilyNotes(typed, ids, runDir, policyNow) {
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const { policy, hash } = policyNow();
+  if (!isPlainObject(typed.orchestrator) || typed.orchestrator.policy_hash !== hash) return [];
+  const workflow = policyWorkflowOf(typed, runDir);
+  return frozenIds(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].kind === 'gate')
+    .flatMap(gate => gateTriage({ doc: typed, policy, workflow, gate }).notes)
+    .filter(each => ids.includes(each.node))
+    .map(each => `node_summaries.${each.node}: ${each.note}`);
+}
+
+/**
+ * A gate's answers, each with the words it was chosen by and who chose it. An
+ * answer is recorded by option id; a reader that shows decisions by their text
+ * found none in it, so every reader that dropped or mangled the id-only form —
+ * an older dashboard, a cockpit — showed nothing where a person had decided.
+ * The option's label goes in `decision` and `by: operator` beside it, once, on
+ * the way in; a field the caller already sent is kept.
+ */
+function foldAnswers(decisions, gate, display, held = [], rendered = null) {
+  const labels = isPlainObject(display?.option_labels) ? display.option_labels : {};
+  // The label the gate was asked with comes first: a bare "Continue" the brief
+  // completed is recorded as the person read it.
+  const asked = option => (rendered instanceof Map && typeof rendered.get(option) === 'string' && rendered.get(option) !== '' ? rendered.get(option) : null);
+  // The reserved closing checkpoint's options are the engine's, labelled as its brief labels them.
+  // So are the revises a frozen gate offers for held choices, which no
+  // definition labels: "Revise <step>".
+  const heldRevise = option => held.includes(option);
+  const labelFor = option => asked(option) ?? (gate === HELD_APPROVAL || heldRevise(option)
+    ? heldApprovalLabel(option, id => lowered(titleOf(display?.titles, id)))
+    : labelOf(labels, gate, option));
+  return decisions.map(decision => {
+    if (!isPlainObject(decision) || typeof decision.option !== 'string') return decision;
+    return {
+      ...decision,
+      ...(Object.hasOwn(decision, 'decision') ? {} : { decision: labelFor(decision.option) }),
+      ...(Object.hasOwn(decision, 'by') ? {} : { by: 'operator' }),
+    };
+  });
+}
+
+/**
+ * The revise decisions a gate already recorded that this write's `decisions`
+ * leaves out, in the order they were recorded. A gate's decisions are its
+ * history across attempts, and an answer is written the way it always was — the
+ * one decision taken now — so without this a later answer replaced the note
+ * that sent the run back, and nothing said the gate had ever been revised. A
+ * revise decision is the one that carries an `attempt`; any other is replaced
+ * as before.
+ */
+function earlierRevisions(doc, gate, decisions) {
+  let summaries;
+  try {
+    summaries = parseState(doc.text()).node_summaries;
+  } catch (err) {
+    throw new Refusal('state-unreadable', `the existing state file cannot be read back: ${err.message}`);
+  }
+  const held = isPlainObject(summaries) && Object.hasOwn(summaries, gate) && isPlainObject(summaries[gate])
+    ? summaries[gate].decisions : null;
+  if (!Array.isArray(held)) return [];
+  // The answers sent were folded on the way in; one held from before the fold
+  // existed is the same answer without the two keys the fold adds.
+  const unfolded = (sent, decision) => (isPlainObject(sent)
+    ? Object.fromEntries(Object.entries(sent).filter(([key]) => !FOLDED.includes(key) || Object.hasOwn(decision, key)))
+    : sent);
+  return held.filter(decision => isPlainObject(decision) && Object.hasOwn(decision, 'attempt')
+    && !decisions.some(sent => sameValue(unfolded(sent, decision), decision)));
+}
+
+/** The keys `foldAnswers` adds to a gate answer. */
+const FOLDED = ['decision', 'by'];
+
+/** The fields of a gate answer written flat on its summary rather than as a decision. */
+const FLAT_ANSWER = ['answer', 'answered_by', 'at', 'via'];
+
+/**
+ * A gate summary with a flat answer — `answer: <option id>` and who answered
+ * beside it — moved into its `decisions` as `{option, answered_by, at, via}`,
+ * the one shape a gate answer has, with any provenance written beside it
+ * (`PROVENANCE_KEYS`) moved along — onto the decision the summary already
+ * sends for that option when it sends one. The flat form carried no
+ * `decision` and no `by`, so every reader that reads a gate's decisions found
+ * the gate unanswered. An `answer` that is not an option id is left as it is.
+ */
+function foldFlatAnswer(entry) {
+  if (typeof entry.answer !== 'string' || entry.answer.trim() === '') return entry;
+  const moved = [...FLAT_ANSWER, ...PROVENANCE_KEYS];
+  const answer = { option: entry.answer.trim() };
+  for (const field of moved.slice(1)) if (Object.hasOwn(entry, field)) answer[field] = entry[field];
+  // A `grants` written beside the flat answer is dropped, not moved: what an
+  // answer authorises belongs to the option, never to the record.
+  const rest = Object.fromEntries(Object.entries(entry).filter(([field]) => !moved.includes(field) && field !== 'grants'));
+  const decisions = Array.isArray(entry.decisions) ? entry.decisions : [];
+  const isSent = item => isPlainObject(item) && item.option === answer.option && !Object.hasOwn(item, 'attempt');
+  // A decision already sent for the option keeps what it carries and gains
+  // the flat provenance it lacks, rather than losing it.
+  if (decisions.some(isSent)) return { ...rest, decisions: decisions.map(item => (isSent(item) ? withProvenance(item, answer) : item)) };
+  return { ...rest, decisions: [...decisions, answer] };
+}
+
+/** A decision item without the `grants` key a patch may have put on it. */
+function withoutGrants(item) {
+  if (!isPlainObject(item) || !Object.hasOwn(item, 'grants')) return item;
+  const { grants: _grants, ...rest } = item;
+  return rest;
+}
+
+/**
+ * A task node's summary carrying the answer block of the question set it asked
+ * — `answer: {option, answers, answered_by, at, via}`, copied whole from the
+ * answer file — with that block turned into one `by: operator` decision per
+ * question. The questions are read from the node's own request file, so what
+ * is recorded is what was asked, in the words it was asked in; the caller
+ * copies the block and composes nothing. The decisions are added after the
+ * ones the summary already holds, and an earlier answer to the same question
+ * is replaced — within one attempt.
+ *
+ * A node a revise re-ran asks again in its new attempt, read from the node's
+ * own `attempt`, which the engine wrote when it reset it. There the operator's
+ * answers from an earlier attempt stay where they were, each stamped with the
+ * attempt it was given in, and the new ones carry theirs, so what was first
+ * answered is still in the run's state. A first attempt stamps nothing, and
+ * records exactly what it always did.
+ *
+ * A follow-up request carries its `round` (2 or 3), and each answer folded
+ * from it is stamped with that round, which is how `gate-brief` counts the
+ * rounds an attempt has spent. The first round stamps nothing.
+ */
+function foldQuestionAnswer(entry, node, runDir, held, attempt = 1, writeWarnings = []) {
+  const file = runDir === null ? null : path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`);
+  const refuse = reason => new Refusal('state-question-answer-invalid',
+    `the answer recorded for ${node} cannot be folded: ${reason}. Nothing was written`);
+  if (file === null) throw refuse('the run directory is unknown, so the request it answers cannot be read');
+  let request;
+  try {
+    request = parseState(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    throw refuse(`its request ${path.relative(runDir, file)} cannot be read (${err.code === 'ENOENT' ? 'it does not exist' : err.message})`);
+  }
+  const questions = requestQuestions(request);
+  if (questions === null) throw refuse(`${path.relative(runDir, file)} is not a question request carrying its questions`);
+  const fold = foldAnswer(questions, usableProvenance(entry.answer, node, path.relative(runDir, file), writeWarnings));
+  if (!fold.ok) throw refuse(fold.errors.join('; '));
+  // A follow-up round's answers carry their round; the first round's carry none.
+  const round = Number(request.round);
+  const folded = Number.isInteger(round) && round > 1
+    ? { ...fold, decisions: fold.decisions.map(item => ({ ...item, round })) }
+    : fold;
+  const { answer: _answer, ...rest } = entry;
+  for (const item of folded.decisions) FOLDED_ANSWERS.add(item);
+  const answered = new Set(folded.decisions.map(item => item.question_id));
+  const base = Array.isArray(entry.decisions) ? entry.decisions : Array.isArray(held?.decisions) ? held.decisions : [];
+  if (attempt === 1) {
+    return { ...rest, decisions: [...base.filter(item => !(isPlainObject(item) && answered.has(item.question_id))), ...folded.decisions] };
+  }
+  const kept = base.flatMap(item => {
+    if (!isPlainObject(item) || !answered.has(item.question_id)) return [item];
+    const given = attemptNumber(item) ?? 1;
+    return decisionOf(item)?.by === 'operator' && given < attempt ? [{ ...item, attempt: given }] : [];
+  });
+  const again = folded.decisions.map(item => ({ ...item, attempt }));
+  for (const item of again) FOLDED_ANSWERS.add(item);
+  return { ...rest, decisions: [...kept, ...again] };
+}
+
+/**
+ * The decisions this process folded from a recorded answer block
+ * (`foldQuestionAnswer`): a person's answers whatever provenance the block
+ * carried, so `runSettled` never credits one to the run.
+ */
+const FOLDED_ANSWERS = new WeakSet();
+
+/**
+ * A task node's `decisions` with what the run settled itself credited to it.
+ * Under a cockpit driver, or a legacy dispatch one, a person answers only through a recorded
+ * answer — a question set's answer block, folded by the writer — so an item
+ * credited to the operator, by its `by` or by the answer shape that reads as
+ * one, that carries no person's name, no `via` and no `actor` came from no
+ * person: it is recorded `by: run`, and `stampAnswers` then leaves it alone
+ * instead of writing the operator's name onto a decision nobody gave. An
+ * answer the writer folded is kept, and so is one sent again as `prior` holds
+ * it; one carrying `on_behalf_of` names the person it was relayed for, and is
+ * kept too. At the terminal an in-session answer arrives bare, so nothing is
+ * judged.
+ */
+function runSettled(decisions, via, prior = null) {
+  if (!DRIVEN_VIA.has(via) || !Array.isArray(decisions)) return decisions;
+  return decisions.map(item => {
+    if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
+    if (!isPlaceholderName(item.answered_by) || Object.hasOwn(item, 'via') || Object.hasOwn(item, 'actor')) return item;
+    if (FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior)) return item;
+    // A relayed answer names the person it came from: it is theirs, not the run's.
+    if (Object.hasOwn(item, ON_BEHALF_OF) && item[ON_BEHALF_OF] !== null) return item;
+    const { answered_by: _answeredBy, ...rest } = item;
+    return { ...rest, by: 'run' };
+  });
+}
+
+/**
+ * A task node's `decisions` under the Copilot build's report of who answered
+ * the run's last question (`evidence`, from `answerEvidence`, not null), read
+ * after `assertItems`. Each operator-shaped item is judged in this order:
+ *
+ * - one that gives the answer a held host answer gave — the same
+ *   `question_id`, attempt (1 when absent) and answer (`sameAnswer`) — is
+ *   recorded as that held item: a host's pick sent again in a person's shape
+ *   stays the host's, under any note;
+ * - one that gives the answer a held operator answer gave, matched the same
+ *   way, in the current attempt or an earlier one, is kept: a person's answer
+ *   sent again stays the person's;
+ * - one the note covers (`answerCovered`) is a person's, and kept;
+ * - one `needsApproval` reads as approval-class is refused
+ *   (`state-answer-needs-person`): a person must answer it;
+ * - any other is the host's pick (`asHostAnswer`).
+ *
+ * An item sent as taken by default (`by: default`) is the host's too when it
+ * gives the answer a held host answer gave, or when a `host` note asked its
+ * `question_id`: the host answered that question, so the pick is recorded as
+ * the host's (refused first, as above, when it reads as approval-class). Any
+ * other default is left as it is.
+ *
+ * An answer block the writer folded gets no exemption of its own here. Items
+ * already recorded as the run's, a host's included, are left as they are.
+ */
+function hostSettled(decisions, prior, { evidence, needsApproval = () => false }) {
+  if (!Array.isArray(decisions)) return decisions;
+  const held = Array.isArray(prior) ? prior.filter(isPlainObject) : [];
+  const heldLike = (item, isHeld) => held.find(other => isHeld(other) && other.question_id === item.question_id
+    && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+  return decisions.map(item => {
+    if (isPlainObject(item) && decisionOf(item)?.by === 'default') return hostDefault(item);
+    if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
+    if (typeof item.question_id === 'string') {
+      const host = heldLike(item, isHostAnswer);
+      if (host) return host;
+      if (heldLike(item, other => decisionOf(other)?.by === 'operator')) return item;
+    }
+    if (answerCovered(evidence, { kind: 'step', questionId: item.question_id })) return item;
+    if (needsApproval(item)) {
+      const read = decisionOf(item);
+      const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : JSON.stringify(read.question ?? read.decision);
+      throw needsPerson(`an answer to ${id}, which the run's policy classes for approval`, { subject: 'question' });
+    }
+    return asHostAnswer(item);
+  });
+
+  function hostDefault(item) {
+    if (typeof item.question_id !== 'string' || item.question_id === '') return item;
+    const host = heldLike(item, isHostAnswer);
+    if (host) return host;
+    if (evidence?.host !== true || !evidence.questions.includes(item.question_id)) return item;
+    if (needsApproval(item)) {
+      throw needsPerson(`an answer to ${item.question_id}, which the run's policy classes for approval`, { subject: 'question' });
+    }
+    return asHostAnswer(item);
+  }
+}
+
+/**
+ * An in-step pick nobody answered, as the host's: the person's provenance a
+ * session sent with it (`answered_by`, `via`, `actor`, `on_behalf_of`)
+ * dropped, `by: run`, and the shipped host as its `actor`. Everything else —
+ * the question, the answer, the recommendation, the round and the attempt —
+ * is kept, and `as_recommended` filled as for a person's answer.
+ */
+function asHostAnswer(item) {
+  const { answered_by: _answeredBy, via: _via, actor: _actor, [ON_BEHALF_OF]: _onBehalfOf, ...rest } = item;
+  return withAsRecommended({ ...rest, by: 'run', actor: { kind: 'host', id: SHIPPED_HOST } });
+}
+
+/**
+ * Whether an in-step answer at task node `node` needs a person's approval, in
+ * a run that classes questions: the policy loaded now classes its
+ * `question_id` `approve` (`triageFor`, read as `classQuestions` reads it) —
+ * or the policy is not the one the freeze recorded (`policy_hash`), so its
+ * class cannot be read, and any answer does.
+ */
+function approvalClassed(item, node, typed, runDir, policyNow) {
+  const orchestrator = isPlainObject(typed.orchestrator) ? typed.orchestrator : {};
+  const loaded = policyNow();
+  if (orchestrator.policy_hash !== loaded.hash) return true;
+  if (typeof item.question_id !== 'string' || item.question_id === '') return false;
+  const workflow = isPlainObject(typed.workflow) ? typed.workflow : {};
+  const triage = triageFor({
+    policy: loaded.policy,
+    workflow: workflow.name,
+    kind: 'question',
+    id: item.question_id,
+    declaredIds: declaredQuestionIds(runDir === null ? null : definitionPathOf(typed, runDir), node),
+  });
+  return triage?.class === 'approve';
+}
+
+/** Is `item` a current operator answer `prior` already holds, sent again? */
+function isRecordedAnswer(item, prior) {
+  if (!Array.isArray(prior) || typeof item.question_id !== 'string') return false;
+  return prior.some(other => isPlainObject(other) && other.question_id === item.question_id
+    && decisionOf(other)?.by === 'operator' && !isEarlierAnswer(other, prior) && sameAnswer(other, item));
+}
+
+/**
+ * The user's answers among `decisions`, each naming the person who gave it.
+ * `answered_by` names a person — a cockpit with several operators shows it —
+ * and a model left to write it wrote `user`, `operator` or its own guess, three
+ * spellings in one run. So the writer stamps it: an answer with no name, or a
+ * placeholder, gets the operator's name (`operatorName`) and, when it says no
+ * `via`, the way the run is driven (`answerVia`), since only an answer given in
+ * session arrives without one. A name the answer carries — from a driver's
+ * answer line — is kept, and so is a `via` it carries. An answer whose `via`
+ * reads `terminal` once stamped is then credited to that person as its
+ * `actor` (`withPersonActor`); one with no `via`, or a driver's, gains none,
+ * and a decision the run, an audit or a default settled is never touched.
+ * An answer sent with its `answer` and `recommended` but no `as_recommended`
+ * gains it too (`withAsRecommended`), so a brief counting the user's choices
+ * never reads a missing key as a choice against the recommendation.
+ */
+function stampAnswers(decisions, runDir, via) {
+  return decisions.map(item => {
+    if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
+    const judged = withAsRecommended(item);
+    if (!isPlaceholderName(judged.answered_by)) return withPersonActor(judged);
+    return withPersonActor({ ...judged, answered_by: operatorName(runDir), ...(Object.hasOwn(judged, 'via') ? {} : { via }) });
+  });
+}
+
+/**
+ * An in-node answer with `as_recommended` filled from its own `answer` and
+ * `recommended`: true when the two read the same once each is trimmed, rid of
+ * a trailing "(Recommended)" and compared without regard to case — a picker
+ * labels the recommended option with that suffix, and the label is what an
+ * answer is often recorded as. Left as it is when it already carries the key,
+ * whatever its value, or when either text is missing or not a string.
+ */
+function withAsRecommended(item) {
+  if (Object.hasOwn(item, 'as_recommended')) return item;
+  if (typeof item.answer !== 'string' || typeof item.recommended !== 'string') return item;
+  return { ...item, as_recommended: optionText(item.answer) === optionText(item.recommended) };
+}
+
+/** An option's text as `withAsRecommended` compares it. */
+function optionText(text) {
+  return text.trim().replace(/\s*\(recommended\)$/i, '').toLowerCase();
+}
+
+/** The driven `via` values an answer given in session is stamped with; any other is `terminal`. */
+const DRIVEN_VIA = new Set(['cockpit', 'dispatch']);
+
+/**
+ * How an answer given in this run's session reached it: `dispatch` in a
+ * dispatched run (`isDispatchedRun`), whether its driver records the legacy
+ * `kind: dispatch` or a cockpit with a `dispatch_id`; `cockpit` when a cockpit
+ * drives the run directly; `terminal` when no driver is set or the driver is
+ * the terminal. A dispatched run's answers say `dispatch` on either form, so a
+ * reader of `via` reads one value for them across runs recorded both ways.
+ * The one default for every answer the engine stamps, a revise's included.
+ */
+export function answerVia(state) {
+  if (isDispatchedRun(state)) return 'dispatch';
+  const orchestrator = isPlainObject(state?.orchestrator) ? state.orchestrator : null;
+  const kind = isPlainObject(orchestrator?.driver) ? orchestrator.driver.kind : undefined;
+  return DRIVEN_VIA.has(kind) ? kind : 'terminal';
+}
+
+/** The hosts whose after-question hook leaves a note the state writer reads. */
+const NOTE_HOSTS = new Set(['copilot', 'codex', 'agy', 'opencode']);
+
+/**
+ * The note the Copilot, Codex, Antigravity CLI and opencode builds'
+ * after-question hook leaves beside the run's state: who answered the last question the session asked with the question
+ * tool — `{outcome: person|host|none, at, questions, answers?, typed?}`, plus
+ * `bound: true` once a write has used part of it. Retired, it is renamed to
+ * ASK_RESULT_USED: by the next question `--ask` prints (`workflow.mjs`) and by
+ * the first write that records answers on its strength (`retireNote`).
+ */
+export { ASK_RESULT, ASK_RESULT_USED };
+
+/**
+ * What the run holds about who answered its last question, read from the
+ * state before a write's patch lands; null when there is nothing to judge, and
+ * the write takes every path it took before the hook existed. It is null
+ * unless `host` (the host this copy ships for, unless a caller names another)
+ * is Copilot, Codex, the Antigravity CLI or opencode, the run directory is known, the run is answered in
+ * session (`answerVia` is `terminal`), and the run holds a note (ASK_RESULT)
+ * or, on Copilot, a retired one (ASK_RESULT_USED): a run the hook never
+ * reported on has no evidence either way. On Codex only a current note counts,
+ * so with none, or only a retired one, a typed answer stands on the session's
+ * word, as on Claude Code; Codex's typed reply to a question is the fallback
+ * when its question tool is refused. The Antigravity CLI's build reads a note
+ * as Codex's does: only a current one counts. opencode takes the Codex rule
+ * too: its typed reply is the fallback when its question form is dismissed.
+ *
+ * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
+ * current note whose outcome is `person` — `questions` the property ids the
+ * question asked, `answers` the parsed value(s) or undefined, `typed` the
+ * properties the person answered in their own words, `text` the note as read,
+ * which `retireNote` retires only while the file still holds it — and
+ * `{person: false, host, questions}` for anything else: a `host` or `none`
+ * note, a `person` note whose answer is empty (`emptyAnswer`), one that cannot
+ * be read, or only a retired one. `host` is true for a current `host` note
+ * (the host answered, nobody was there), and `questions` the property ids that
+ * note asked; for anything else `host` is false and `questions` empty.
+ */
+export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
+  if (!NOTE_HOSTS.has(host) || runDir === null || runDir === undefined) return null;
+  let text = null;
+  try {
+    text = fs.readFileSync(path.join(runDir, ASK_RESULT), 'utf8');
+  } catch (err) {
+    // A note that is there but cannot be read is still the hook's report.
+    if (err?.code !== 'ENOENT') text = '';
+  }
+  if (text === null && (host === 'codex' || host === 'agy' || host === 'opencode' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
+  if (answerVia(state) !== 'terminal') return null;
+  let note = null;
+  try {
+    note = text === null ? null : JSON.parse(text);
+  } catch {
+    note = null;
+  }
+  const ids = list => (Array.isArray(list) ? list.filter(id => typeof id === 'string') : []);
+  if (isPlainObject(note) && note.outcome === 'host') return { person: false, host: true, questions: ids(note.questions) };
+  if (!isPlainObject(note) || note.outcome !== 'person' || emptyAnswer(note.answers)) return { person: false, host: false, questions: [] };
+  return { person: true, questions: ids(note.questions), answers: note.answers, typed: ids(note.typed), bound: note.bound === true, text };
+}
+
+/**
+ * Is a person note's parsed answer empty — a blank string, or a map holding no
+ * value that is not blank? An empty answer is never a person's answer.
+ */
+function emptyAnswer(answers) {
+  const blank = value => typeof value === 'string' && value.trim() === '';
+  if (typeof answers === 'string') return blank(answers);
+  if (isPlainObject(answers)) return Object.values(answers).every(value => blank(value) || value === null);
+  return false;
+}
+
+/**
+ * Does `evidence` (`answerEvidence`) make `answer` a person's? `answer` is
+ * one of three kinds:
+ *
+ * - `{kind: 'checkpoint', option}` — a gate's or `held-approval`'s answer:
+ *   covered by a note that is not bound, that asked the checkpoint form's
+ *   property (FORM_PROPERTY), and whose chosen value is `option` (`chose`).
+ * - `{kind: 'send-back', option}` — the answer a revise reset carries: as a
+ *   checkpoint answer, or by a note that is not bound and asked the revise
+ *   note's property (NOTE_PROPERTY).
+ * - `{kind: 'step', questionId}` — an in-step answer: covered by any note
+ *   that is not bound, and by a bound one only for the question ids it lists.
+ *
+ * Without a person's note nothing is covered.
+ */
+export function answerCovered(evidence, answer) {
+  if (!evidence?.person) return false;
+  const { questions, bound } = evidence;
+  if (answer.kind === 'step') return !bound || questions.includes(answer.questionId);
+  if (bound) return false;
+  const checkpoint = questions.includes(FORM_PROPERTY) && chose(evidence, answer.option);
+  return answer.kind === 'send-back' ? checkpoint || questions.includes(NOTE_PROPERTY) : checkpoint;
+}
+
+/**
+ * Did the person choose `option` in the checkpoint form? Yes when the note
+ * parsed no value (it is judged by the property alone), or when the form's
+ * value — the note's `answers` for a one-property form, its FORM_PROPERTY
+ * entry for a map — is `option`, or is the person's own words (`typed`: the
+ * session maps them to an option). A value that is missing or blank is no
+ * answer, typed or not, and covers no option.
+ */
+function chose({ answers, typed }, option) {
+  if (answers === undefined || answers === null) return true;
+  const value = isPlainObject(answers) ? answers[FORM_PROPERTY] : answers;
+  if (typeof value !== 'string' || value.trim() === '') return false;
+  return typed.includes(FORM_PROPERTY) || (typeof option === 'string' && value === option);
+}
+
+/**
+ * The refusal for an answer that is not a person's. `what` completes "this
+ * write records …" — `an answer at <gate>`, `<gate> skipped while it is still
+ * on the run's path`, or for an in-step question `an answer to <id>, which the
+ * run's policy classes for approval` with `subject: 'question'`. `skip` adds
+ * the clause for a checkpoint recorded skipped. On Codex (`host`, the host
+ * this copy ships for unless a caller names one) the way on is to ask again
+ * through the engine, then as typed text: Codex has no autopilot to switch off.
+ * On the Antigravity CLI it is to ask again through the engine, then with
+ * ask_question, and in print mode, where nobody can answer, to stop. On
+ * opencode the same as on Codex, worded for its question tool, which has no
+ * autopilot either.
+ */
+export function needsPerson(what, { subject = 'checkpoint', skip = false, host = SHIPPED_HOST } = {}) {
+  if (host === 'agy') {
+    // A note that is no person's answer came back empty, User Skipped, or
+    // naming another option; headless, the CLI answers every question empty.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but ask_question returned no person's answer to it — it came back empty, User Skipped, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with ask_question. A session with no terminal (print mode) cannot ask: stop, and tell the person to continue the run in an interactive session. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
+  if (host === 'opencode') {
+    // A note that is no person's answer came back from a dismissed form, an
+    // empty or Unanswered answer, or one naming another option.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but the question tool returned no person's answer to it — the form was dismissed, or it came back empty or Unanswered, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with the question tool, or as plain text in your message and end the turn, and record the answer the person types in the next turn. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
+  if (host === 'codex') {
+    // Codex has no autopilot: a note that is no person's answer came back from
+    // the tool empty, with None of the above and no note, or naming another option.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but request_user_input returned no person's answer to it — it came back empty, with None of the above and no note, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with request_user_input, or as plain text in your message and end the turn, and record the answer the person types in the next turn. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
+  return new Refusal('state-answer-needs-person',
+    `this write records ${what}, but the question tool returned no person's answer to it — under Copilot's autopilot `
+    + 'it reports that nobody is available; a skipped, declined, cancelled or failed question, or one never asked with '
+    + `the tool, is the same — so the answer is the session's own pick. A person must answer this ${subject}. `
+    + `Nothing was written. Stop here: name the ${subject}, tell the person to switch Copilot to interactive mode if `
+    + 'autopilot is on and resume the run, then ask it again with the question tool from its brief. Never send the '
+    + `answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+}
+
+/**
+ * The refusal for a write that skips the checkpoint `id`, still on the run's
+ * path before the write, in the same write as the answer at `answered` that
+ * may take it off: the path is judged on the state before the write, so the
+ * skip is refused for its order, never as a pick nobody made.
+ */
+function skipBeforeAnswer(id, answered) {
+  const gates = answered.join(', ');
+  return new Refusal('state-skip-before-answer',
+    `this write records ${id} skipped in the same write as the answer at ${gates}, and ${id} is still on the run's path until that answer is recorded. `
+    + 'Nothing was written. Record the checkpoint\'s answer first, then skip what its answer takes off the path: '
+    + `send the answer at ${gates} alone, then each skip in a write of its own, after the next node's brief`);
+}
+
+/**
+ * The refusal for a write that completes the checkpoint `id` after a person
+ * answered it, but carries no answer item: the answer sent flat on the node,
+ * or not at all. Refused as an item out of shape, never as a pick with no
+ * person behind it, which would tell the session to stop the run.
+ */
+function answerItemMissing(id) {
+  return new Refusal('state-summary-item-invalid',
+    `this write records ${id} completed with no answer among node_summaries.${id}.decisions, so the person's answer is not in it. `
+    + `Nothing was written. A checkpoint's answer is one decisions item holding the chosen option's id, sent with the completion: `
+    + `${answerPatch(id)} — `
+    + 'never an answer key on the node. Send the write again in that shape; the person\'s answer still stands');
+}
+
+/**
+ * Refuse a write that passes a checkpoint without a person's answer to it,
+ * under `evidence` (`answerEvidence`, not null), before anything records,
+ * approves or triages a gate's answer. `typed` is the document with the patch
+ * applied, `prior` the state before it, `before` each node's status before it.
+ *
+ * - A gate or `held-approval` whose answer this write newly records (`fresh`)
+ *   — or, on a write carrying a revise reset, any it judges — must be covered
+ *   as a checkpoint answer, as a send-back answer under the reset.
+ * - A frozen gate the patch moves to `completed` must be one of those; after
+ *   a person's answer, one with no answer item at all is refused for its
+ *   shape (`state-summary-item-invalid`), not as a pick nobody made.
+ * - A frozen gate the patch moves to `skipped` must be off the run's path by
+ *   the walk at the close (`atClose`, its `skipped`), read on `prior`.
+ *
+ * Returns what of a person's note the write relied on, for `retireNote`:
+ * `{whole: true}` for a checkpoint answer, `{steps}` for the in-step question
+ * ids it newly records as a person's (`newStepAnswers`), or null.
+ */
+function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, regress, before, runDir }) {
+  const frozen = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const isGate = id => id === HELD_APPROVAL || (Object.hasOwn(frozen, id) && isPlainObject(frozen[id]) && frozen[id].kind === 'gate');
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const sendBack = regress !== null;
+  const kind = sendBack ? 'send-back' : 'checkpoint';
+  const answered = [...(sendBack ? judged : fresh)].filter(isGate);
+  for (const id of answered) {
+    const answer = gateAnswer(Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].decisions : null);
+    if (!answerCovered(evidence, { kind, option: answer?.option })) throw needsPerson(`an answer at ${id}`);
+  }
+  if (sendBack && answered.length === 0 && !answerCovered(evidence, { kind, option: null })) {
+    throw needsPerson(`an answer at ${[...regress].find(isGate) ?? 'the checkpoint'}`);
+  }
+  const nodes = isPlainObject(patch.nodes) ? patch.nodes : {};
+  let offPath = null;
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (id === HELD_APPROVAL || !isGate(id) || !isPlainObject(entry) || entry.status === before[id]) continue;
+    if (entry.status === 'completed' && !answered.includes(id)) {
+      // A continue the project's config took was held to the run's frozen
+      // auto_continue before this check: no person is asked for it.
+      if (currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.by === BY_CONFIG) continue;
+      // A person answered, but the write carries no answer item to hold it:
+      // the shape is wrong, not the answer, so the refusal names the shape.
+      // An earlier attempt's revise still held there is no answer to this ask.
+      if (evidence.person && currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null) === null) throw answerItemMissing(id);
+      throw needsPerson(`an answer at ${id}`);
+    }
+    if (entry.status !== 'skipped') continue;
+    offPath ??= new Set(atClose({ doc: prior, runDir }).skipped);
+    if (offPath.has(id)) continue;
+    // The skip may follow from a checkpoint answer this same write records:
+    // the path is read before the write, so the order is wrong, not the answer.
+    if (answered.length > 0) throw skipBeforeAnswer(id, answered);
+    throw needsPerson(`${id} skipped while it is still on the run's path`, { skip: true });
+  }
+  if (!evidence.person) return null;
+  if (answered.length > 0) return { whole: true };
+  const steps = newStepAnswers(prior, typed, patch, isGate).filter(questionId => answerCovered(evidence, { kind: 'step', questionId }));
+  return steps.length ? { steps } : null;
+}
+
+/**
+ * The in-step question ids this write newly records a person's answer to: in
+ * each step summary the patch sends, every operator-shaped item with a
+ * `question_id` that `prior` did not hold with the same attempt and the same
+ * answer (`sameAnswer`). An answer sent again is not new.
+ */
+function newStepAnswers(prior, typed, patch, isGate) {
+  const sent = isPlainObject(patch.node_summaries) ? Object.keys(patch.node_summaries) : [];
+  const decisionsAt = (doc, id) => {
+    const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+    const entry = Object.hasOwn(summaries, id) ? summaries[id] : null;
+    return isPlainObject(entry) && Array.isArray(entry.decisions) ? entry.decisions : [];
+  };
+  const ids = new Set();
+  for (const id of sent.filter(each => !isGate(each))) {
+    const held = decisionsAt(prior, id);
+    for (const item of decisionsAt(typed, id)) {
+      if (!isPlainObject(item) || typeof item.question_id !== 'string' || decisionOf(item)?.by !== 'operator') continue;
+      const again = held.some(other => isPlainObject(other) && other.question_id === item.question_id
+        && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+      if (!again) ids.add(item.question_id);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Retire the person's note a landed write relied on (`assertPersonAnswered`):
+ * renamed to ASK_RESULT_USED — or, when the write's new answers were in-step
+ * ones answering some but not all of the question ids the note lists, written
+ * again with only the ids still unanswered and `bound: true`, so it covers
+ * those alone. Only the note the write read is retired: the note is first
+ * taken aside under a name of this process's own, in one rename, and judged
+ * there. When it is not the text `answerEvidence` read (`evidence.text`) —
+ * the hook reported a later question meanwhile — it goes back unless the hook
+ * has written a newer one since, and nothing is retired; a note the hook
+ * writes while this runs is never moved, narrowed or overwritten. A failure
+ * is a warning: the write has already landed.
+ */
+export function retireNote(runDir, use, evidence, warnings) {
+  const file = path.join(runDir, ASK_RESULT);
+  const taken = `${file}.${process.pid}.taken`;
+  const scratchFile = `${file}.${process.pid}.tmp`;
+  try {
+    try {
+      fs.renameSync(file, taken);
+    } catch (err) {
+      if (err?.code === 'ENOENT') return;
+      throw err;
+    }
+    const current = fs.readFileSync(taken, 'utf8');
+    if (current !== evidence.text) {
+      placeUnlessThere(taken, file);
+      return;
+    }
+    const answered = use.whole ? [] : evidence.questions.filter(id => use.steps.includes(id));
+    if (answered.length > 0 && answered.length < evidence.questions.length) {
+      const rest = { ...JSON.parse(current), questions: evidence.questions.filter(id => !answered.includes(id)), bound: true };
+      fs.writeFileSync(scratchFile, `${JSON.stringify(rest)}\n`, 'utf8');
+      placeUnlessThere(scratchFile, file);
+    } else {
+      fs.renameSync(taken, path.join(runDir, ASK_RESULT_USED));
+    }
+  } catch (err) {
+    warnings.push({ file: ASK_RESULT, code: 'ask-result-unretired', message: err && err.message ? String(err.message) : String(err) });
+  } finally {
+    for (const leftover of [taken, scratchFile]) {
+      try { fs.rmSync(leftover, { force: true }); } catch { /* nothing to clean */ }
+    }
+  }
+}
+
+/**
+ * Put `from` at `to` unless a file is already there — the hook's newer note,
+ * which wins — and remove `from` either way. A hard link places it whole in
+ * one step and refuses an existing file; where the file system has no links,
+ * an exclusive copy does the same.
+ */
+function placeUnlessThere(from, to) {
+  try {
+    fs.linkSync(from, to);
+  } catch (err) {
+    if (err?.code !== 'EEXIST') {
+      try {
+        fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+      } catch (copyErr) {
+        if (copyErr?.code !== 'EEXIST') throw copyErr;
+      }
+    }
+  }
+  fs.rmSync(from, { force: true });
+}
+
+let operatorNameCache = null;
+
+/**
+ * The name of the person at this terminal: `git config user.name` in the
+ * project, falling back to the login name. Read once per process; never
+ * fails — a machine with neither is `operator`.
+ */
+export function operatorName(runDir = null) {
+  if (operatorNameCache !== null) return operatorNameCache;
+  let name = '';
+  try {
+    name = execFileSync('git', ['config', 'user.name'], {
+      cwd: runDir === null ? process.cwd() : projectRootOf(runDir),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 2000,
+    }).trim();
+  } catch {
+    name = '';
+  }
+  if (name === '') {
+    try {
+      name = process.env.USER || process.env.USERNAME || os.userInfo().username || '';
+    } catch {
+      name = '';
+    }
+  }
+  operatorNameCache = name.trim() === '' ? 'operator' : name.trim();
+  return operatorNameCache;
+}
+
+/**
+ * The answers the user gave in a node that a write of its `decisions` leaves
+ * out, in the order they were recorded. A node's decisions are rewritten whole
+ * when it re-runs — a revise sends it back, and it records what it settled the
+ * second time — and the questions it asked the first time are not asked again,
+ * so their answers went with the list: the gate then counted fewer choices
+ * than the user made, and nothing said what they had answered. An answer is
+ * history, kept unless the write carries the same question again, which
+ * replaces it: the same `question_id` and the same question text, or the text
+ * alone when there is no id. The id alone is not enough — one id written on
+ * every question of a page made a single re-asked question drop the others.
+ * An answer with an id is matched with the attempt it was given in as well —
+ * its own `attempt`, or the first when it carries none — so an answer a node
+ * asked again in a later attempt never replaces the earlier one, which stays
+ * as history, while the same answer carried along, or a current one sent
+ * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
+ * way: it stood in for the user's answer, so a write that leaves it out keeps it.
+ */
+function earlierAnswers(prior, decisions) {
+  if (!Array.isArray(prior)) return [];
+  const keyOf = item => {
+    if (!isPlainObject(item)) return null;
+    const read = decisionOf(item);
+    const question = typeof read?.question === 'string' ? oneLine(read.question) : '';
+    if (typeof item.question_id === 'string' && item.question_id !== '') {
+      return `id:${item.question_id}\u0000${question}\u0000${attemptNumber(item) ?? 1}`;
+    }
+    if (!read) return null;
+    return question === '' ? `answer:${read.decision}` : `text:${question}`;
+  };
+  const sent = new Set(decisions.map(keyOf).filter(Boolean));
+  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)));
+}
+
+/**
+ * The writer-classed items a node already carries that a write of its
+ * `decisions` leaves out, in the order they were recorded (R5 of the classing
+ * rules): in a run whose policy classes questions, only the classing write
+ * records, replaces or — through a revise reset — removes them, so a write
+ * that omits them keeps them. They are placed after the earlier operator
+ * answers and ahead of what the write sent. An item counts as sent when the
+ * write carries a writer-classed item for the same question in the same
+ * attempt: an identical re-send (`sentDecisions` keeps it in place).
+ */
+function writerKept(prior, decisions) {
+  if (!Array.isArray(prior)) return [];
+  const sent = new Set(decisions.filter(isClassedItem).map(classedKey));
+  return prior.filter(item => isClassedItem(item) && !sent.has(classedKey(item)));
+}
+
+/** A writer-classed item's question and attempt (1 when absent): what the classing write replaces by. */
+function classedKey(item) {
+  return `${item.question_id}\u0000${attemptNumber(item) ?? 1}`;
+}
+
+/**
+ * A task node's `decisions` as a patch sent them, in a run whose policy
+ * classes questions, read before any answer fold. `held` is the node's summary
+ * as recorded. In order: an item equal to a writer-classed item the node
+ * carries (`sameValue`, triage included) is an identical re-send and stays
+ * where it is, silently — a closing write re-sending the whole list prints
+ * nothing; a `by: run` or `by: default` item for a question the writer classed
+ * is dropped with a note, since only the classing write records one; a
+ * `by: run` item for a question the writer left to ask (`asked_triage`) is
+ * dropped with a note, since a person answers it — unless it is one the node
+ * already holds, sent again, or a host's pick (it names an `actor`); and any
+ * other item's `triage` is dropped, with a note unless it is the triage the
+ * writer gave an answer to the same question, sent back with it, since only
+ * the writer records a triage.
+ */
+function sentDecisions(decisions, held, node, notes) {
+  const prior = Array.isArray(held?.decisions) ? held.decisions.filter(isPlainObject) : [];
+  const writer = prior.filter(isClassedItem);
+  const classed = new Set(writer.map(item => item.question_id));
+  const asked = isPlainObject(held?.asked_triage) ? held.asked_triage : {};
+  const out = [];
+  for (const item of decisions) {
+    if (!isPlainObject(item) || writer.some(own => own.question_id === item.question_id && sameValue(item, own))) {
+      out.push(item);
+      continue;
+    }
+    if ((item.by === 'run' || item.by === 'default') && classed.has(item.question_id)) {
+      notes.push(`ignored the ${item.by} decision node_summaries.${node} sent for ${item.question_id}; `
+        + 'the writer classed that question, so its own item stays');
+      continue;
+    }
+    if (item.by === 'run' && typeof item.question_id === 'string' && Object.hasOwn(asked, item.question_id)
+      && !Object.hasOwn(item, 'actor') && !prior.some(other => sameValue(item, other))) {
+      notes.push(`ignored the run decision node_summaries.${node} sent for ${item.question_id}; `
+        + 'the writer left that question to ask, so a person answers it');
+      continue;
+    }
+    if (!Object.hasOwn(item, 'triage')) {
+      out.push(item);
+      continue;
+    }
+    const { triage, ...bare } = item;
+    const returned = prior.some(other => other.question_id === item.question_id && sameValue(other.triage, triage));
+    if (triage !== null && triage !== undefined && !returned) {
+      notes.push(`ignored the triage sent on node_summaries.${node}.decisions; in a run whose policy classes questions, `
+        + 'only the writer records a triage, from the question set the node sends it');
+    }
+    out.push(bare);
+  }
+  return out;
+}
+
+/** How much of a decision's text a warning quotes. */
+const QUOTED_DECISION = 80;
+
+/**
+ * A `by: run` item says what settles it. The run settles only what something
+ * names — the code, a project standard, a document, an earlier answer — or
+ * housekeeping, and the item's `rationale` is where it says which
+ * (`references/in-node-questions.md`, *A fact is what no answer would change*).
+ * An item sent without one is the shape a recommendation or a product choice
+ * takes when a step records it as decided, so the write warns
+ * `run-decision-unreasoned:<node>`, once per node, and lands as sent: the writer
+ * cannot tell a fact from a choice, only that nothing was named.
+ *
+ * Read as `decisionOf` reads it, so a plain string counts and a defaulted or
+ * answered one does not. Left alone: a host's pick (it names an `actor`), an
+ * item the writer classed (it carries a `triage`), and one the node already
+ * holds under the same text, so a list sent again warns once.
+ */
+function warnUnreasoned(node, decisions, prior, writeWarnings) {
+  const held = new Set((Array.isArray(prior) ? prior : []).map(item => decisionOf(item)).filter(read => read !== null && read.by === 'run').map(read => read.decision));
+  const bare = [];
+  for (const item of decisions) {
+    if (isPlainObject(item)) {
+      if (Object.hasOwn(item, 'actor') || Object.hasOwn(item, 'triage')) continue;
+      if (item.by !== undefined && item.by !== null && item.by !== 'run') continue;
+    }
+    const read = decisionOf(item);
+    if (read === null || read.by !== 'run') continue;
+    if (typeof read.rationale === 'string' && read.rationale.trim() !== '') continue;
+    if (!held.has(read.decision)) bare.push(read.decision);
+  }
+  if (bare.length === 0) return;
+  const code = `run-decision-unreasoned:${node}`;
+  if (writeWarnings.some(each => each.startsWith(`${code} `))) return;
+  const first = bare[0].length > QUOTED_DECISION ? `${bare[0].slice(0, QUOTED_DECISION).trimEnd()}…` : bare[0];
+  const which = bare.length === 1
+    ? `one decision recorded by: run names nothing that settles it: "${first}"`
+    : `${bare.length} decisions recorded by: run name nothing that settles them, the first "${first}"`;
+  writeWarnings.push(`${code} — ${which}. The write landed as sent. A step settles only what the code, a project standard, a project document `
+    + 'or an earlier answer decides, or housekeeping, and names it as the item\'s rationale; a recommendation or a finding belongs in summary, '
+    + 'and a choice is asked or kept as an open risk (references/in-node-questions.md § A fact is what no answer would change). '
+    + `Send node_summaries.${node}.decisions again, corrected.`);
+}
+
+/**
+ * The summary keys only the classing write records (`SUMMARY_WRITER_KEYS`):
+ * `asking`, the ids it left to ask, and `asked_triage`, the triage each
+ * classed one of them was classed under. A patch that sends either has it
+ * dropped with a note.
+ */
+const WRITER_SUMMARY_KEYS = keysOf(SUMMARY_WRITER_KEYS);
+
+/**
+ * `decisions` with each person's answer to a question the writer left to ask
+ * given the triage it was classed under, so the run's record shows what was
+ * proposed, what the second reader said and which family applied — the same
+ * triage a settled question records. `asked` is the node's `asked_triage`, the
+ * current attempt's alone (a revise reset clears it); an answer of this
+ * attempt (no `attempt`, or `attempt`) with no triage takes the entry for its
+ * `question_id`. Any other answer with no triage keeps the triage of the held
+ * answer it repeats: the same question, attempt and answer (`sameAnswer`). Only
+ * a `by: operator` answer is given one: a run's or a default's item with a
+ * triage reads as one the writer classed.
+ */
+function withAskedTriage(prior, decisions, asked, attempt) {
+  const map = isPlainObject(asked) ? asked : {};
+  const held = Array.isArray(prior) ? prior.filter(isPlainObject) : [];
+  return decisions.map(item => {
+    if (!isPlainObject(item) || Object.hasOwn(item, 'triage') || typeof item.question_id !== 'string') return item;
+    if (decisionOf(item)?.by !== 'operator') return item;
+    const given = attemptNumber(item);
+    if ((given === null || given === attempt) && Object.hasOwn(map, item.question_id) && isPlainObject(map[item.question_id])) {
+      return { ...item, triage: map[item.question_id] };
+    }
+    const same = held.find(other => other.question_id === item.question_id && isPlainObject(other.triage)
+      && decisionOf(other)?.by === 'operator' && (attemptNumber(other) ?? 1) === (given ?? 1) && sameAnswer(other, item));
+    return same ? { ...item, triage: same.triage } : item;
+  });
+}
+
+/**
+ * The classing write: a running task node's `question_set`, with its optional
+ * `reasons`, consumed — never stored as sent — and turned into what the run
+ * may decide without asking (R3 of the classing rules). Returns the entry to
+ * record in its place.
+ *
+ * Refused `state-patch-invalid`, naming the fault, for a gate or a node that
+ * is not running, a set `checkSet` rejects, and `reasons` naming another id or
+ * carrying another key. A classed question naming no default is never
+ * refused: it is left to ask, or held with no choice taken (`classSet`).
+ *
+ * It classes only when the run recorded `orchestrator.classes_questions` and
+ * the policy loaded now has the hash the freeze recorded. Then each question
+ * is settled (`by: run`), defaulted or held (`by: default`) under the run's
+ * autonomy ceiling and driver (`classSet`), each item replacing any
+ * writer-classed item for the same question in this attempt, and the ids
+ * still to ask are stored as `asking`. Otherwise nothing is recorded, a hash
+ * mismatch warns `policy-hash-mismatch:<node>`, every id is still to ask, and
+ * an `asking` an earlier write stored is removed. Each classed id still to
+ * ask has its triage stored under `asked_triage`, merged over an earlier
+ * round's, for its answer (`withAskedTriage`). Returns `{entry,
+ * dropAsking}`: the entry to record in the set's place, and whether the
+ * node's recorded `asking` and `asked_triage` go.
+ * The ids still to ask are added to `classing.out.asking` either way; a
+ * classed set's notes — one per proposed family not taken — join the write's.
+ */
+function classQuestions(entry, node, { recorded, typedNow, held, runDir, writeWarnings, classing }) {
+  const { question_set: set, reasons, ...rest } = entry;
+  const refuse = reason => new Refusal('state-patch-invalid',
+    `node_summaries.${node} cannot be classed: ${reason}. Nothing was written. Correct the question set or its reasons and send the write again`);
+  if (set === undefined) throw refuse('"reasons" explain a question set, so they travel with node_summaries.' + `${node}.question_set in one write`);
+  const own = Object.hasOwn(recorded, node) && isPlainObject(recorded[node]) ? recorded[node] : null;
+  if (own === null) throw refuse(`${node} is no node of this run's frozen graph`);
+  if (own.kind === 'gate') throw refuse(`${node} is a gate, and a gate is asked from its own brief`);
+  const status = own.status === undefined || own.status === null ? 'pending' : String(own.status);
+  if (status !== 'running') throw refuse(`${node} is ${JSON.stringify(status)}, and only a running node asks a question inside itself`);
+  const checked = checkSet(set);
+  if (!checked.ok) throw refuse(checked.errors.join('; '));
+
+  const typed = typedNow();
+  const orchestrator = isPlainObject(typed.orchestrator) ? typed.orchestrator : {};
+  const fact = orchestrator.classes_questions === true;
+  const loaded = fact ? classing.policyNow() : null;
+  const matches = fact && orchestrator.policy_hash === loaded.hash;
+  if (fact && !matches && !writeWarnings.includes(`policy-hash-mismatch:${node}`)) writeWarnings.push(`policy-hash-mismatch:${node}`);
+  const workflow = isPlainObject(typed.workflow) ? typed.workflow : {};
+  // Not classed, nothing classes: a carried triage is set aside with the policy,
+  // so the faults below are the reasons' alone and every id is still to ask.
+  const classed = classSet({
+    questions: matches ? checked.set.questions : checked.set.questions.map(({ triage: _carried, ...question }) => question),
+    reasons,
+    policy: matches ? loaded.policy : null,
+    workflow: policyWorkflowOf(typed, runDir),
+    declaredIds: matches ? declaredQuestionIds(runDir === null ? null : definitionPathOf(typed, runDir), node) : [],
+    clarificationIds: matches ? declaredClarificationIds(runDir === null ? null : definitionPathOf(typed, runDir), node) : [],
+    settles: matches ? ceilingOf({ options: orchestrator.options, policy: loaded.policy })?.settles ?? null : null,
+    canAsk: canAsk(typed),
+    attempt: attemptOf(own),
+  });
+  if (classed.faults.length) throw refuse(classed.faults.join('; '));
+  classing.out.asking = [...(classing.out.asking ?? []), ...classed.asking];
+  // Nothing classed: an `asking` an earlier classing write stored would filter
+  // the next request by a remainder this set never had, so it goes.
+  if (!matches) return { entry: rest, dropAsking: isPlainObject(held) && WRITER_SUMMARY_KEYS.some(key => Object.hasOwn(held, key)) };
+  classing.notes.push(...classed.notes.map(note => `node_summaries.${node}: ${note}`));
+
+  const next = { ...rest, asking: classed.asking };
+  // What each id left to ask was classed under, kept for its answer: a
+  // follow-up round adds its own ids to the ones an earlier round left.
+  const askedBefore = isPlainObject(held?.asked_triage) ? held.asked_triage : {};
+  const asked = { ...askedBefore, ...classed.askedTriage };
+  if (Object.keys(asked).length) next.asked_triage = asked;
+  if (classed.items.length || Array.isArray(rest.decisions)) {
+    const fresh = new Set(classed.items.map(classedKey));
+    const base = Array.isArray(rest.decisions) ? rest.decisions : Array.isArray(held?.decisions) ? held.decisions : [];
+    next.decisions = [...base.filter(item => !(isClassedItem(item) && fresh.has(classedKey(item)))), ...classed.items];
+  }
+  return { entry: next, dropAsking: false };
+}
+
+/**
+ * The reset write of a revise, in a run whose policy classes questions: each
+ * reset task node loses its writer-classed items, its `asking` and its
+ * `asked_triage`, so its next
+ * attempt classes its questions afresh. Operator answers stay as history, and
+ * a gate's summary — approvals included — is never touched.
+ */
+function clearClassed(doc, regress, changed) {
+  const typed = typedOf(doc);
+  if (!isPlainObject(typed.orchestrator) || typed.orchestrator.classes_questions !== true) return;
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  for (const id of regress) {
+    if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id])) continue;
+    if (Object.hasOwn(nodes, id) && isPlainObject(nodes[id]) && nodes[id].kind === 'gate') continue;
+    const { asking, asked_triage: askedTriage, ...summary } = summaries[id];
+    const decisions = Array.isArray(summary.decisions) ? summary.decisions : null;
+    const kept = decisions === null ? null : decisions.filter(item => !isClassedItem(item));
+    if (asking === undefined && askedTriage === undefined && (decisions === null || kept.length === decisions.length)) continue;
+    if (kept !== null) summary.decisions = kept;
+    doc.set(['node_summaries', id], block(id, summary, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/**
+ * `decisions` with each answer that comes back without its `attempt` given the
+ * one the held answer to the same question carries — a closing write re-sending
+ * the current answers as they were asked. Without it the re-sent answer read as
+ * a first attempt's, and the earlier attempt's answer it replaced the history
+ * of read as current again.
+ */
+function keepAttempts(prior, decisions) {
+  if (!Array.isArray(prior)) return decisions;
+  return decisions.map(item => {
+    if (!isPlainObject(item) || Object.hasOwn(item, 'attempt') || typeof item.question_id !== 'string') return item;
+    const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id
+      && attemptNumber(other) !== null && !isEarlierAnswer(other, prior));
+    return held ? { ...item, attempt: attemptNumber(held) } : item;
+  });
+}
+
+/**
+ * `decisions` with each answer sent again given the provenance the held answer
+ * to the same question carries and it lacks (`PROVENANCE_KEYS`). A closing
+ * write re-sends the current answers as the node remembers them, which is
+ * without what a driver attached when they were given; without this the
+ * re-sent answer replaced the held one and its provenance went with it. The
+ * held answer is matched as `keepAttempts` matches it — the same
+ * `question_id`, still current — and in the attempt `keepAttempts` filled in,
+ * and only when it gives the same answer (`sameAnswer`): a changed answer is a
+ * new one, and what the old one was given under is not its record.
+ */
+function keepProvenance(prior, decisions) {
+  if (!Array.isArray(prior)) return decisions;
+  return decisions.map(item => {
+    if (!isPlainObject(item) || typeof item.question_id !== 'string' || decisionOf(item)?.by !== 'operator') return item;
+    const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id
+      && !isEarlierAnswer(other, prior) && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+    return held ? withProvenance(item, held) : item;
+  });
+}
+
+/**
+ * `decisions` with each operator answer sent again without its `round` given
+ * the round the held answer to the same question carries, matched as
+ * `keepProvenance` matches it. A closing write re-sends the answers as the
+ * node remembers them; without this a follow-up's answers read as the first
+ * round's, and the rounds an attempt has spent read fewer than they were. A
+ * host's pick (`isHostAnswer`) sent again keeps its round the same way.
+ */
+function keepRounds(prior, decisions) {
+  if (!Array.isArray(prior)) return decisions;
+  return decisions.map(item => {
+    if (!isPlainObject(item) || Object.hasOwn(item, 'round') || typeof item.question_id !== 'string') return item;
+    if (decisionOf(item)?.by !== 'operator' && !isHostAnswer(item)) return item;
+    const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id && Object.hasOwn(other, 'round')
+      && !isEarlierAnswer(other, prior) && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+    return held ? { ...item, round: held.round } : item;
+  });
+}
+
+/** Do two answers to one question give the same answer: the same option, else the same answer, else the same decision? */
+function sameAnswer(a, b) {
+  if (typeof a.option === 'string' || typeof b.option === 'string') return a.option === b.option;
+  if (Object.hasOwn(a, 'answer') || Object.hasOwn(b, 'answer')) return sameValue(a.answer, b.answer);
+  return decisionOf(a)?.decision === decisionOf(b)?.decision;
+}
+
+/** The `node_summaries` block as it stands in the document, through the shared reader. */
+function heldSummaries(doc) {
+  let summaries;
+  try {
+    summaries = parseState(doc.text()).node_summaries;
+  } catch (err) {
+    throw new Refusal('state-unreadable', `the existing state file cannot be read back: ${err.message}`);
+  }
+  return isPlainObject(summaries) ? summaries : {};
+}
+
+/**
+ * What a completing summary is checked against: the run directory and the
+ * project root it sits in, the definition's declared outputs, the node entries
+ * as this write leaves them and the `html_output` option. A definition that
+ * cannot be resolved yields no declared outputs and never fails the write, for
+ * the reason `definitionOf` gives.
+ */
+function runOf(doc, runDir) {
+  let state = {};
+  try {
+    state = parseState(doc.text());
+  } catch {
+    state = {};
+  }
+  let definition = null;
+  try {
+    definition = definitionOf(state, runDir);
+  } catch {
+    definition = null;
+  }
+  const workflow = isPlainObject(state.workflow) ? state.workflow : {};
+  const root = projectRootOf(runDir);
+  const html = htmlOutput(state);
+  return {
+    runDir,
+    root,
+    where: whereOf({ state, runDir, root }),
+    definition,
+    nodes: isPlainObject(workflow.nodes) ? workflow.nodes : {},
+    html,
+    companions: html ? companionsOfRun(state, runDir) : null,
+  };
+}
+
+/**
+ * A completing node summary carries the artifacts its node declared and the
+ * companions beside them, whether or not the closing write listed them.
+ *
+ * The declared outputs are the definition's own promise of what the node
+ * writes, and the dashboard and finalization's inventory both read the node
+ * summary for them — a closing write that forgot the list left the report
+ * unlinked although it sat on disk. Two additions, both bounded to what
+ * exists:
+ *
+ * - every declared literal path that exists, as a file or as a directory, and
+ *   that the summary does not already name, is appended as
+ *   `{path, label: null, html}`, spelled relative to the run directory
+ *   (`registeredPath`);
+ * - every registered `.md` file with no `html` gains its page when the run's
+ *   `html_output` is not off: a document the node owes a page for gains it
+ *   whether or not the page is on disk yet, since the engine draws it right
+ *   after this write lands; any other `.md` gains the sibling `.html` only
+ *   when that file exists. A directory has no page.
+ *
+ * Nothing is removed and nothing the summary states is overwritten. An
+ * interpolated path (`${...}`) is someone else's output, so it is not claimed.
+ * A declared directory used to be skipped as though it were missing, because
+ * only a file counted as present.
+ */
+function registerArtifacts(entry, nodeId, run) {
+  const nodes = isPlainObject(run.definition?.nodes) ? run.definition.nodes : {};
+  const node = Object.hasOwn(nodes, nodeId) && isPlainObject(nodes[nodeId]) ? nodes[nodeId] : {};
+  const declared = isPlainObject(node.outputs?.artifacts) ? Object.values(node.outputs.artifacts) : [];
+  const listed = Array.isArray(entry.artifacts) ? entry.artifacts : [];
+  // A list held from an earlier write is read as the dashboard reads it:
+  // placed task-relative, an entry with no place in the task folder left out,
+  // each file once — so what is appended below is never a second copy.
+  const artifacts = placedArtifacts(listed, run.where);
+  const pathOf = item => (typeof item === 'string' ? item : isPlainObject(item) ? item.path : undefined);
+  const named = new Set(artifacts.map(pathOf));
+  const literal = relative => typeof relative === 'string' && relative !== '' && !path.isAbsolute(relative)
+    && !relative.includes('${');
+  const exists = relative => literal(relative)
+    && (isFile(path.join(run.runDir, relative)) || isDirectory(path.join(run.runDir, relative)));
+  const registered = registeredPath(node, nodeId, run);
+  // The pages the engine draws for this node's documents, by the document's
+  // path as the summary spells it.
+  const drawn = new Map();
+  for (const owed of run.companions ? owedCompanions(run.companions, nodeId) : []) {
+    const md = registered(owed.md);
+    const html = registered(owed.html);
+    if (md !== null && html !== null) drawn.set(md, html);
+  }
+  const companion = relative => {
+    if (!run.html || !literal(relative) || !relative.endsWith('.md')) return null;
+    if (isDirectory(path.join(run.runDir, relative))) return null;
+    if (drawn.has(relative) && isFile(path.join(run.runDir, relative))) return drawn.get(relative);
+    const html = `${relative.slice(0, -'.md'.length)}.html`;
+    return isFile(path.join(run.runDir, html)) ? html : null;
+  };
+
+  let touched = JSON.stringify(artifacts) !== JSON.stringify(listed);
+  for (const declaredPath of declared) {
+    const relative = registered(declaredPath);
+    if (relative === null || named.has(relative) || !exists(relative)) continue;
+    artifacts.push({ path: relative, label: null, html: companion(relative) });
+    named.add(relative);
+    touched = true;
+  }
+  for (let i = 0; i < artifacts.length; i++) {
+    const item = artifacts[i];
+    if (isPlainObject(item) && item.html !== null && item.html !== undefined) continue;
+    const html = companion(pathOf(item));
+    if (html === null) continue;
+    artifacts[i] = typeof item === 'string' ? { path: item, label: null, html } : { ...item, html };
+    touched = true;
+  }
+  if (touched) entry.artifacts = artifacts;
+}
+
+/**
+ * How a node's declared artifact paths are spelled in its summary: relative to
+ * the run directory, which is what the dashboard links them against. Returns a
+ * function from a declared path to that spelling, or to null when the path is
+ * not this run's to claim.
+ *
+ * For every scheme but `workflow:` a declared path is already that spelling. A
+ * `workflow:` node's declared paths are the child's, written into the child's
+ * own task directory, so each is joined onto the `values.task_path` the node
+ * recorded and spelled back relative to this run — `../../<type>/<run>/<path>`,
+ * the one spelling that both resolves on disk and links from the parent's
+ * dashboard. Joined onto this run's directory instead, they claimed whatever
+ * file of that name the parent happened to hold. A `workflow:` node with no
+ * usable `task_path` — none recorded yet, or one that leaves the project —
+ * registers nothing, because there is no child directory to look in.
+ */
+function registeredPath(node, nodeId, run) {
+  if (typeof node.uses !== 'string' || !node.uses.startsWith(WORKFLOW_SCHEME)) return declared => declared;
+  const recorded = Object.hasOwn(run.nodes, nodeId) && isPlainObject(run.nodes[nodeId]) ? run.nodes[nodeId] : {};
+  const taskPath = isPlainObject(recorded.values) ? recorded.values.task_path : undefined;
+  if (typeof taskPath !== 'string' || taskPath === '' || path.isAbsolute(taskPath)) return () => null;
+  const child = path.resolve(run.root, taskPath);
+  if (!child.startsWith(`${run.root}${path.sep}`)) return () => null;
+  return declared => {
+    if (typeof declared !== 'string' || declared === '' || path.isAbsolute(declared) || declared.includes('${')) return null;
+    return path.relative(run.runDir, path.resolve(child, declared)).split(path.sep).join('/');
+  };
+}
+
+/**
+ * The other half of the same rule: a node whose status changes after its
+ * summary was written carries the new status onto that summary. Only a
+ * `node_summaries` entry already on disk and not written by this patch is
+ * touched — one this patch wrote was mirrored as it was written — and only its
+ * `status` line, so the prose beside it stays byte-identical.
+ *
+ * One exception: a node a revise reset (`attempt` 2 or more) that this write
+ * records `skipped` with no summary of its own. Its summary on file is the
+ * earlier attempt's, which no stamp tells apart, and a summary reads before
+ * `Skipped.` at the gate; so that summary is dropped whole, and the change
+ * listed as `node_summaries.<id>`. A judged skip sends its summary in the same
+ * write, and keeps it. A gate keeps its summary: the revise that reset it
+ * wrote the person's answer there, and a gate brief never reads a gate's
+ * summary as the summary of a step it closes.
+ */
+function mirrorOntoRecorded(doc, nodePatch, summaryPatch, changed) {
+  for (const [id, patchEntry] of Object.entries(nodePatch)) {
+    if (isPlainObject(summaryPatch) && Object.hasOwn(summaryPatch, id)) continue;
+    const mirrored = mirrorOf(patchEntry?.status);
+    if (!mirrored || !doc.locate(['node_summaries', id])) continue;
+    if (patchEntry.status === 'skipped' && dropStaleSummary(doc, id)) {
+      if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+      continue;
+    }
+    doc.set(['node_summaries', id, 'status'], [`    status: ${mirrored}`]);
+    changed.push(`node_summaries.${id}.status`);
+  }
+}
+
+/**
+ * Drop `id`'s summary when the node now stands `skipped` on a reset attempt;
+ * whether it did. An emptied block is written `node_summaries: {}`, the shape
+ * a run starts with.
+ */
+function dropStaleSummary(doc, id) {
+  const nodes = typedOf(doc).workflow?.nodes;
+  const entry = isPlainObject(nodes) ? nodes[id] : undefined;
+  if (!isPlainObject(entry) || entry.kind === 'gate' || entry.status !== 'skipped' || attemptOf(entry) < 2) return false;
+  const found = doc.locate(['node_summaries', id]);
+  doc.splice(found.start, found.end, []);
+  const block = doc.locate(['node_summaries']);
+  if (block && block.end === block.start + 1 && block.inline === '') doc.lines[block.start] = 'node_summaries: {}';
+  return true;
+}
+
+/**
+ * The registration half of a completion that arrives through `nodes:` alone.
+ * A summary written while its node ran — or before it — registered nothing,
+ * because registration runs on a completing summary; when the node then
+ * completes by a status write that carries no summary, the mirror above moves
+ * only the status line, and the declared report and its companion stayed
+ * unlinked although both sat on disk. So each node this write completed whose
+ * summary the patch did not send, and that already has one, is registered here
+ * as a completing summary would be.
+ *
+ * Only an existing summary is touched, and only when registration added
+ * something. A node with no summary gets none created: an artifacts-only
+ * summary is the shape the gate brief refuses as no summary at all, and the
+ * node's own summary write, still owed, registers what is there.
+ */
+function registerCompleted(doc, summaryPatch, before, runDir, changed) {
+  const typed = typedOf(doc);
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  let run = null;
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (!isPlainObject(entry) || entry.status !== 'completed' || before[id] === 'completed') continue;
+    if (isPlainObject(summaryPatch) && Object.hasOwn(summaryPatch, id)) continue;
+    if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id])) continue;
+    const entryCopy = structuredClone(summaries[id]);
+    run ??= runOf(doc, runDir);
+    registerArtifacts(entryCopy, id, run);
+    if (JSON.stringify(entryCopy.artifacts) === JSON.stringify(summaries[id].artifacts)) continue;
+    doc.set(['node_summaries', id], block(id, entryCopy, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/**
+ * A node does not complete while a node it needs has not ended.
+ *
+ * Judged on the document this write produced, for each node the patch sends
+ * `completed` that was not already recorded so: a need the same write records
+ * `skipped` or `completed` counts as ended. A start is not judged: a session
+ * may start a step it was briefed before the record of the step ahead lands,
+ * and the completion is where the record must be whole. A run once recorded
+ * its implementation completed while the gate it needs was still pending, and
+ * its close took it for finished.
+ *
+ * What stands in the way is split the way the close splits it (`unmetNeeds`).
+ * A node off the path the run took — a false guard, or a skip the ready-set
+ * rule decides — is the engine's own judgement, so this write records it
+ * `skipped`, stamped like any skip, and says so in a note: the record then
+ * shows the skip on every host, whether or not the session wrote it. Any node
+ * still on the path refuses the write, naming it, and nothing is recorded.
+ */
+function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
+  const completing = Object.entries(nodes)
+    .filter(([id, entry]) => id !== HELD_APPROVAL && isPlainObject(entry) && entry.status === 'completed' && before[id] !== 'completed')
+    .map(([id]) => id);
+  if (!completing.length) return;
+  const { gaps, skippable, toRun } = unmetNeeds({ doc: typedOf(doc), runDir, ids: completing });
+  if (!gaps.length) return;
+  if (toRun.length) {
+    const named = gaps.map(({ id, needs }) => `${id} needs ${needs.join(', ')}`).join('; ');
+    const off = skippable.length ? ` ${skippable.join(', ')} ${skippable.length === 1 ? 'is' : 'are'} off the path (a false guard) and will be recorded skipped by that write.` : '';
+    throw new Refusal('state-node-needs-unmet',
+      `this write completes a node before a node it needs has ended: ${named}. Nothing was written. ${toRun.join(', ')} `
+      + `${toRun.length === 1 ? 'is' : 'are'} on the path the run takes, so run or ask ${toRun.length === 1 ? 'it' : 'them'} first, then send this write again.${off} `
+      + 'Never record a node completed or skipped to get past this: the record says which steps ran');
+  }
+  applyNodes(doc, Object.fromEntries(skippable.map(id => [id, { status: 'skipped' }])), now, out.changed, out.ignored, graphOf, out.undeclared);
+  out.notes.push(`recorded ${skippable.join(', ')} skipped: ${skippable.length === 1 ? 'it is' : 'they are'} off the path this run took (a false guard), and ${gaps.map(({ id }) => id).join(', ')} needs ${skippable.length === 1 ? 'it' : 'them'} ended to complete`);
+}
+
+/**
+ * The delegate check: a `direct:` step whose `brief:` declares `delegates`
+ * completes only once its summary lists each of them under `delegated`.
+ *
+ * It exists because a `direct:` step runs inline from its section, and a
+ * session that judged the project small did the delegates' work itself: the
+ * research came back from one source where the gatherers would have read six.
+ * The brief names the delegates and the closing patch it prints carries them,
+ * so a step that dispatched them loses nothing; one that did not is refused
+ * before anything lands, and told which agents to dispatch.
+ *
+ * The declared set is the run's host's (`delegatesFor`, `runHost`): a list
+ * holds on every host, a per-host map only its own host's list, and a host the
+ * map leaves out is held to nothing. The refusal says how to dispatch a missing
+ * agent on the host this copy ships for, which is the session's: through
+ * spawn_agent on Codex's copy, through invoke_subagent on the Antigravity
+ * CLI's, through the subagent tool on opencode's, else through the Task tool.
+ *
+ * Names compare by their agent part, after any plugin name and colon, so the
+ * name under either variant's prefix and the bare name are one delegate. A
+ * definition that cannot be read declares nothing, and holds nobody; a
+ * declaration on a step that is not `direct:` holds nobody either, as the
+ * validator warns (`brief-delegates-not-direct`).
+ */
+function assertDelegates(doc, before, runDir, graphOf) {
+  const typed = typedOf(doc);
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  const completing = Object.entries(nodes)
+    .filter(([id, entry]) => isPlainObject(entry) && entry.status === 'completed' && before[id] !== 'completed')
+    .map(([id]) => id);
+  if (!completing.length) return;
+  const brief = briefOfRun(typed, runDir);
+  if (brief === null) return;
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const host = runHost(typed);
+  const agentOf = name => String(name).slice(String(name).lastIndexOf(':') + 1);
+  for (const id of completing) {
+    const declared = delegatesFor(brief[id], host);
+    if (!declared.length) continue;
+    const uses = graphOf === null ? null : resolvedNode(graphOf(), id)?.uses;
+    if (typeof uses === 'string' && !uses.startsWith('direct:')) continue;
+    const listed = isPlainObject(summaries[id]) && Array.isArray(summaries[id].delegated) ? summaries[id].delegated : [];
+    const recorded = new Set(listed.map(agentOf));
+    const missing = declared.filter(agent => !recorded.has(agentOf(agent)));
+    if (!missing.length) continue;
+    throw new Refusal('state-delegates-unrecorded',
+      `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${{ codex: 'through spawn_agent', agy: 'through invoke_subagent', opencode: 'through the subagent tool' }[SHIPPED_HOST] ?? 'through the Task tool'} as the `
+      + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
+      + 'dispatched agent in delegated');
+  }
+}
+
+/**
+ * The delivery scope check: a step that declares the output `delivery_scope`
+ * completes only while the file at that path holds the shape the
+ * delivery-scope reference defines (`delivery-scope.mjs`).
+ *
+ * It exists because a design step wrote the scope's lists as maps keyed by
+ * member name, the workspace manifest's shape, and nothing read the file until
+ * whatever planned the delivery refused it after the person had approved it.
+ * Refused here, the step cannot close, so the gate after it cannot be asked;
+ * every problem is one line naming the key and what to write instead.
+ *
+ * Read off the frozen graph's declared output key, never a file name or a node
+ * id, so an eject or an overlay that keeps the key is held to it too. A graph
+ * that cannot be read holds nobody, and neither does a `workflow:` node or a
+ * missing file whose absence the brief or the closing summary sanctions
+ * (`heldScopePath`); a file on disk is always held to its shape.
+ *
+ * A scope that holds its shape may still earn a note — a member's title that
+ * runs long (`scopeNotes`). The write lands; the note names the file and the
+ * member, so the step can shorten the title before the scope is approved.
+ */
+function assertDeliveryScope(doc, before, runDir, graphOf, notes) {
+  if (graphOf === null) return;
+  const typed = typedOf(doc);
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  const completing = Object.entries(nodes)
+    .filter(([id, entry]) => isPlainObject(entry) && entry.status === 'completed' && before[id] !== 'completed')
+    .map(([id]) => id);
+  if (!completing.length) return;
+  const brief = briefOfRun(typed, runDir);
+  const absences = sanctionedAbsences(typed);
+  for (const id of completing) {
+    const relative = heldScopePath({ graphNode: resolvedNode(graphOf(), id), briefEntry: brief?.[id] ?? null, absences: absences(id), runDir });
+    if (relative === null) continue;
+    const problems = scopeProblems({ file: path.join(runDir, relative), projectRoot: projectRootOf(runDir) });
+    if (!problems.length) {
+      notes.push(...scopeNotes({ file: path.join(runDir, relative) }).map(note => `${relative}: ${note}`));
+      continue;
+    }
+    throw new Refusal('delivery-scope-invalid', scopeRefusalText([...problems,
+      `${id} cannot complete while ${relative} breaks the delivery scope's shape. Nothing was written: rewrite the file as each line above says, then send the same closing write again`]));
+  }
+}
+
+/** Each frozen node's recorded status, by id, from a state file's text; {} when there is none to read. */
+function statusesOf(text) {
+  let doc;
+  try {
+    doc = parseState(text);
+  } catch {
+    return {};
+  }
+  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  const statuses = Object.create(null);
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (isPlainObject(entry) && typeof entry.status === 'string') statuses[id] = entry.status;
+  }
+  return statuses;
+}
+
+/**
+ * The write-state missing-page check: `{node, path}` for each page a node
+ * this write completed owes and that is not on disk, read from the committed
+ * text and the disk only, in `workflow.nodes` order, after the write's draw.
+ * Nothing when the run's `html_output` is off.
+ *
+ * The write draws every owed page whose markdown is on disk, so a page named
+ * here is one the draw could not leave there: its file could not be written.
+ * The write is the moment the node is still the one running, so the writer
+ * names it there and then, rather than leaving it for the close to find; the
+ * remedy is `draw-pages --state=<state>` once the path is free.
+ *
+ * Never a refusal and never a failure of the write: a definition that cannot
+ * be read yields nothing.
+ */
+function companionCheck(text, runDir, before) {
+  try {
+    const doc = parseState(text);
+    if (!htmlOutput(doc)) return [];
+    const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+    const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed'
+      && before[id] !== 'completed');
+    if (!ids.length) return [];
+    return missingCompanions({ companions: companionsOfRun(doc, runDir), nodes, ids, runDir, absences: sanctionedAbsences(doc) });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The write-state `next:` check: on a write that completed or skipped a node,
+ * the node due next as `{id, title}`, `{id: null}` when only the closing patch
+ * is left, `{id: null, unanswered}` when the step due waits on a gate's
+ * missing answer (`answeredNext`), or null — no node ended here, or nothing is
+ * due yet and the run is not done (`dueNext`). Read from the committed text
+ * and the definition only.
+ *
+ * It exists because the write that ends a node is the moment a session picks
+ * the next one, and the ready-set rule it would otherwise apply by itself is
+ * the engine's: the line names the node, and `node-brief` takes it from there.
+ *
+ * Never a refusal and never a failure of the write: a state or definition that
+ * cannot be read yields null.
+ */
+function nextCheck(text, runDir, before) {
+  try {
+    const doc = parseState(text);
+    const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+    const ended = Object.keys(nodes).filter(id => isPlainObject(nodes[id])
+      && (nodes[id].status === 'completed' || nodes[id].status === 'skipped') && before[id] !== nodes[id].status);
+    if (!ended.length) return null;
+    const stop = stopAnswered(doc, runDir, ended);
+    return stop === null ? answeredNext({ doc, runDir }) : { id: null, stop };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The step due next (`dueNext`), unless its guard cannot be read because a
+ * gate recorded `completed` holds no answer (`unreadGuard`): then
+ * `{id: null, unanswered: {gate, step, line}}`, `step` the `{id, title}` held
+ * back and `line` the whole `next:` line, the one spelling every printer of it
+ * takes: no step named, the gate, the guard and the write that records the
+ * answer (`answerPatch`).
+ * No step is offered while that answer is missing — the guard would decide
+ * whether it runs at all — and the `next:` line names the answer and the
+ * write that records it instead. The walk after a closing write asks here too.
+ */
+export function answeredNext({ doc, runDir }) {
+  const due = dueNext({ doc, runDir });
+  if (due === null || due.id === null) return due;
+  const gate = unreadGuard({ doc, runDir, id: due.id });
+  if (gate === null) return due;
+  const line = `next: none yet — ${gate} is recorded completed with no answer, so the guard of ${due.id} (${due.title}) cannot be read: `
+    + `record its answer through write-state --next: ${answerPatch(gate)}`;
+  return { id: null, unanswered: { gate, step: due, line } };
+}
+
+/**
+ * The first of `ended` that is a frozen gate recorded `completed` with one of
+ * its stop options as its answer, or null. The walk would name the node after
+ * it, but a stop ends the run, so the write's `next:` line names the closing
+ * patch instead. Read against the graph the frozen block proves; a run whose
+ * graph cannot be proven gets the walk's line as before.
+ *
+ * Without `ended`, every frozen node is looked at, in frozen order: the stop
+ * as the state on disk records it, whichever write answered it — what the
+ * walk after a closing write checks before it skips or briefs anything.
+ */
+export function stopAnswered(doc, runDir, ended = null) {
+  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  const gates = (ended ?? frozenIds(nodes)).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed' && nodes[id].kind === 'gate');
+  if (!gates.length) return null;
+  const graph = provenGraph(doc.workflow, runDir).graph ?? null;
+  if (!graph) return null;
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  return gates.find(id => {
+    const option = currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.option;
+    const offered = byId.get(id)?.options;
+    if (typeof option !== 'string' || !isPlainObject(offered) || !Object.hasOwn(offered, option)) return false;
+    const effect = isPlainObject(offered[option]) ? offered[option].effect : offered[option];
+    return effect === 'stop';
+  }) ?? null;
+}
+
+/**
+ * The HTML companions `ids` owe and do not have, as `{node, path}` in the order
+ * given, each node's in its declaration order. Shared by the write-state check
+ * and `run-complete`'s, so the two can never disagree about what a node owes.
+ *
+ * `companions` is `companionsOfRun`'s answer (null owes nothing); `nodes` the
+ * recorded node entries, for a child's `values.task_path`; `absences` a
+ * function from a node id to the artifact keys its summary sanctions as not
+ * produced.
+ *
+ * Skipped, because there is nothing this run could hold them to:
+ * - a node carrying `dir:`, whose work lands in another repository;
+ * - a `workflow:` node with no recorded `task_path`, whose child cannot be
+ *   found — the artifact check already names its markdown as missing;
+ * - a key the summary sanctions absent: the node said why it wrote nothing;
+ * - a markdown file that does not exist: there is nothing to write a page for,
+ *   and whether its absence is a defect is the artifact check's to say;
+ * - a companion that exists.
+ *
+ * A child's paths are joined onto its `task_path`, against the project root,
+ * and printed that way — the spelling `missing-artifact:` uses for the same
+ * child.
+ */
+export function missingCompanions({ companions, nodes, ids, runDir, absences }) {
+  const missing = [];
+  for (const page of owedPages({ companions, nodes, ids, runDir, absences })) {
+    if (!isFile(page.md) || isFile(page.html)) continue;
+    missing.push({ node: page.node, path: page.shown });
+  }
+  return missing;
+}
+
+/** Whether the page at `html` is on disk and older than the markdown at `md`. */
+export function isStalePage(md, html) {
+  try {
+    return fs.statSync(md).mtimeMs > fs.statSync(html).mtimeMs;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The pages `ids` owe that this run can hold them to, as `{node, md, html,
+ * shown}` — both files absolute, `shown` the page's path as the check lines
+ * print it — by the skips `missingCompanions` lists.
+ */
+export function owedPages({ companions, nodes, ids, runDir, absences }) {
+  if (companions === null || companions === undefined) return [];
+  const definitionNodes = isPlainObject(companions.definition?.nodes) ? companions.definition.nodes : {};
+  const root = projectRootOf(runDir);
+  const pages = [];
+  for (const id of ids) {
+    const owed = owedCompanions(companions, id);
+    if (!owed.length) continue;
+    const node = Object.hasOwn(definitionNodes, id) && isPlainObject(definitionNodes[id]) ? definitionNodes[id] : {};
+    if (typeof node.dir === 'string' && node.dir !== '') continue;
+    let base = runDir;
+    let prefix = null;
+    if (typeof node.uses === 'string' && node.uses.startsWith(WORKFLOW_SCHEME)) {
+      const entry = Object.hasOwn(nodes, id) && isPlainObject(nodes[id]) ? nodes[id] : {};
+      const taskPath = isPlainObject(entry.values) ? entry.values.task_path : undefined;
+      if (typeof taskPath !== 'string' || taskPath === '') continue;
+      base = path.resolve(root, taskPath);
+      prefix = taskPath;
+    }
+    const sanctioned = absences(id);
+    for (const { key, md, html } of owed) {
+      if (sanctioned.has(key)) continue;
+      pages.push({ node: id, md: path.resolve(base, md), html: path.resolve(base, html), shown: prefix === null ? html : path.posix.join(prefix, html) });
+    }
+  }
+  return pages;
+}
+
+/**
+ * The artifact keys a node's summary sanctions as not produced, as a function
+ * of the node id: a key under `node_summaries.<node>.absent` with a reason.
+ * Only a key with a reason counts: the writer refuses any other, and a
+ * hand-edited entry that gives none has not sanctioned anything. `run-complete`
+ * reads absences through this same function.
+ */
+export function sanctionedAbsences(doc) {
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  return id => {
+    const summary = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id] : {};
+    const absent = isPlainObject(summary.absent) ? summary.absent : {};
+    return new Set(Object.keys(absent).filter(key => typeof absent[key] === 'string' && absent[key].trim() !== ''));
+  };
+}
+
+/**
+ * A gate's values, recorded by the writer from the answer. A gate whose freeze
+ * recorded `sets` holds, once it is `completed` with an answer, the values the
+ * chosen option sets — the map itself — and once it is `skipped`, every key it
+ * could set as false, as a skipped task node's bools read. Every gate this
+ * write touched, through its node entry or its summary, is judged against the
+ * document as the write leaves it, so the answer and the status may arrive in
+ * one write or in two. A gate a revise sent back holds none: the reset drops
+ * them, and the next answer records its own.
+ *
+ * Every completed gate is judged on every write as well, touched or not. A
+ * driven answer is recorded with editor tools and re-published with the empty
+ * patch, which names no gate; judged only when touched, that gate would stay
+ * completed with no values, and the guard after it would read one never
+ * recorded. Values that disagree with the answer are recorded again from it.
+ */
+function stampGateValues(doc, typed, patch, changed) {
+  const touched = new Set([
+    ...(isPlainObject(patch.nodes) ? Object.keys(patch.nodes) : []),
+    ...(isPlainObject(patch.node_summaries) ? Object.keys(patch.node_summaries) : []),
+  ]);
+  const raw = recordedNodes(doc);
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  let wrote = false;
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (!Object.hasOwn(raw, id) || !isPlainObject(entry)) continue;
+    if (!touched.has(id) && entry.status !== 'completed') continue;
+    if (entry.kind !== 'gate' || !isPlainObject(entry.sets)) continue;
+    const values = gateValues(entry, latestOption(typed, id));
+    if (values === undefined || sameValue(values, entry.values)) continue;
+    doc.setNode(id, nodeLine(id, { ...raw[id], values }));
+    if (!changed.includes(`workflow.nodes.${id}`)) changed.push(`workflow.nodes.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/**
+ * `gate-answer-missing:<gate>` for each gate this write moves to `completed`
+ * whose continue options set values while the run holds no answer of the
+ * attempt the gate is on (`latestOption`): `stampGateValues` then had nothing
+ * to record, and every guard that reads one of those values cannot be read. A
+ * gate asked again after a revise still holds that revise among its decisions,
+ * which answered the earlier ask and is no answer to this one; the line says
+ * so. A warning and never a refusal — the status is written as sent, and the
+ * answer recorded afterwards settles it, since the values of a completed gate
+ * are judged on every write. It names the write that records the answer. A
+ * gate that sets nothing leaves no guard unreadable and is not judged, nor is
+ * one the write does not move.
+ */
+function warnAnswerMissing(typed, nodes, before, writeWarnings) {
+  const recorded = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  for (const [id, sent] of Object.entries(nodes)) {
+    if (!isPlainObject(sent) || sent.status !== 'completed' || before[id] === 'completed') continue;
+    const entry = Object.hasOwn(recorded, id) && isPlainObject(recorded[id]) ? recorded[id] : null;
+    if (entry === null || entry.kind !== 'gate' || !isPlainObject(entry.sets) || latestOption(typed, id) !== null) continue;
+    const code = `gate-answer-missing:${id}`;
+    if (writeWarnings.some(each => each.startsWith(`${code} `))) continue;
+    // An answer the decisions do hold is an earlier attempt's: a revise the reset applied.
+    const held = gateAnswer(heldDecisions(typed, id)) === null
+      ? `no answer among node_summaries.${id}.decisions`
+      : `no answer of this attempt among node_summaries.${id}.decisions (the one held there answered an earlier ask)`;
+    writeWarnings.push(`${code} — it is recorded completed with ${held}, so the values its answer sets `
+      + 'were not recorded and no guard that reads them can be read; the status was written as sent: record its answer through write-state — '
+      + answerPatch(id));
+  }
+}
+
+/**
+ * A driven gate answer's provenance, copied by the writer. A driver's answer
+ * reaches the run as the `answer` block of `gates/<gate>.request.yml`, and the
+ * decision recorded beside it names the option and who answered — the rest of
+ * the block (`PROVENANCE_KEYS`) stayed in the request file. So on every write,
+ * for each completed gate whose request file holds the gate's answer
+ * (`gateAnswer`; `sameDrivenAnswer`), each key that answer lacks is copied
+ * from the block. Nothing else is: `grants` never reaches a decision. A gate
+ * with nothing to copy is not rewritten, a request file that cannot be read
+ * copies nothing, and a value that cannot be written in a block is skipped
+ * — with a warning (`usableProvenance`) only on a write that judges the gate
+ * (`judgedGates`). Returns whether it wrote.
+ */
+function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings) {
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  let wrote = false;
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (!isPlainObject(entry) || entry.kind !== 'gate' || entry.status !== 'completed') continue;
+    if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id]) || !Array.isArray(summaries[id].decisions)) continue;
+    const decisions = summaries[id].decisions;
+    const answer = currentAnswer(decisions);
+    if (answer === null) continue;
+    const file = path.join('gates', `${id}${REQUEST_SUFFIX}`);
+    let given;
+    try {
+      given = parseState(fs.readFileSync(path.join(runDir, file), 'utf8')).answer;
+    } catch {
+      continue;
+    }
+    if (!sameDrivenAnswer(given, answer)) continue;
+    // Only the keys the decision lacks go to `usableProvenance`, so its
+    // warning names a value this write would have copied — never one the
+    // decision already holds, which nothing here would replace.
+    const lacking = Object.fromEntries(Object.entries(provenanceOf(given)).filter(([key]) => answer[key] === undefined || answer[key] === null));
+    // The unusable key is dropped on every write, but named only on the write
+    // that judges the gate: the copy repeats on each later write, its warning
+    // would not.
+    const copied = withProvenance(answer, usableProvenance(lacking, id, file, judged.has(id) ? writeWarnings : []));
+    if (copied === answer) continue;
+    const summary = { ...summaries[id], decisions: decisions.map(item => (item === answer ? copied : item)) };
+    doc.set(['node_summaries', id], block(id, summary, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/**
+ * A driven answer's summary was written with editor tools, so `foldAnswers`,
+ * which runs on a patch's decisions, never saw it. On the write that closes a
+ * gate's index row (`closingRows`) the same fold runs over that gate's
+ * decisions: each that reads as a person's answer gains the `decision` and the
+ * `by` it lacks, and one the run, an audit or a default settled stays as it is.
+ * The label is the one the person read, from the request's options. An answer
+ * the session wrote flat — `answer: <option>` with who answered beside it — is
+ * moved into the decisions first, as a patch's is (`foldFlatAnswer`). A closed
+ * row does not close again, so no later write folds, and an answer held from
+ * before this fold is left as it stands. Returns whether it wrote.
+ */
+function foldDrivenAnswers(doc, typed, closing, runDir, changed) {
+  if (closing.length === 0) return false;
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const recorded = recordedNodes(doc);
+  let display = null;
+  let wrote = false;
+  for (const id of closing) {
+    if (!isGateSummary(recorded, id) || !Object.hasOwn(summaries, id) || !isPlainObject(summaries[id])) continue;
+    const summary = foldFlatAnswer(summaries[id]);
+    if (!Array.isArray(summary.decisions)) continue;
+    display ??= displayOfRun(typed, runDir);
+    const held = gateHeldRevises(typed, id).map(each => each.id);
+    const asked = requestLabels(runDir, id);
+    const decisions = summary.decisions;
+    const folded = decisions.map(item => (decisionOf(item)?.by === 'operator' ? foldAnswers([item], id, display, held, asked)[0] : item));
+    if (summary === summaries[id] && sameValue(folded, decisions)) continue;
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions: folded }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/** The labels a gate's request file showed its options under: option id → label. Empty when it cannot be read. */
+function requestLabels(runDir, id) {
+  let options;
+  try {
+    options = parseState(fs.readFileSync(path.join(runDir, 'gates', `${id}${REQUEST_SUFFIX}`), 'utf8')).options;
+  } catch {
+    return new Map();
+  }
+  return new Map((Array.isArray(options) ? options : []).filter(isPlainObject).map(option => [option.id, option.label]));
+}
+
+/**
+ * Does a request file's answer block hold the gate's answer: the same option
+ * and, where both name a person, the same `answered_by`? A block left from an
+ * earlier answer with the same option by someone else is not this answer, and
+ * its provenance is not this answer's record. A placeholder name names nobody,
+ * so it is not compared. The two `at` stamps are not compared either: the
+ * decision's is the stamp of the line that recorded it, the block's the
+ * driver's, and nothing makes them agree.
+ */
+function sameDrivenAnswer(given, answer) {
+  if (!isPlainObject(given) || given.option !== answer.option) return false;
+  if (isPlaceholderName(given.answered_by) || isPlaceholderName(answer.answered_by)) return true;
+  return given.answered_by.trim() === answer.answered_by.trim();
+}
+
+/**
+ * `source` less each provenance key whose value cannot be written in a block
+ * — a map key, at any depth, that is not a usable block key (`BLOCK_KEY`).
+ * Such a value came from a driver's answer, which the engine does not shape;
+ * refusing it would refuse every write that records the gate, so it is left
+ * out and named in a `provenance-unusable:<node>:<key>` warning that points at
+ * the request file holding it.
+ */
+function usableProvenance(source, node, file, writeWarnings) {
+  if (!isPlainObject(source)) return source;
+  const dropped = Object.entries(provenanceOf(source)).filter(([, value]) => !blockSafe(value)).map(([key]) => key);
+  if (dropped.length === 0) return source;
+  for (const key of dropped) {
+    const line = `provenance-unusable:${node}:${key} — ${file} holds an unusable key in its ${key} (a map key there takes only letters, digits, dot, `
+      + 'dash and underscore), so it was not copied onto the decision; the write landed. Correct that value in the answer block if it should be kept';
+    if (!writeWarnings.includes(line)) writeWarnings.push(line);
+  }
+  return Object.fromEntries(Object.entries(source).filter(([key]) => !dropped.includes(key)));
+}
+
+/** Can `value` be written in a block: is every map key in it, at any depth, a usable block key? */
+function blockSafe(value) {
+  if (Array.isArray(value)) return value.every(blockSafe);
+  if (value !== null && typeof value === 'object') return Object.entries(value).every(([key, item]) => BLOCK_KEY.test(key) && blockSafe(item));
+  return true;
+}
+
+/**
+ * A gate's triage and settlement items, written by the writer on the writes
+ * that judge the gate — and on no other, with no marker kept in state. Two
+ * writes judge a gate, each recognised from what the write itself carries:
+ *
+ * - the write that records its answer: the patch's summary for the gate
+ *   carries an operator decision naming an option (or the flat `answer` that
+ *   folds into one) — an answer given in session, a revise, or a closing write
+ *   re-sending the answer;
+ * - the re-validation of a driven answer: the write whose gate-index sync
+ *   closes the gate's row, `pending` in `gates/index.yml` before it and
+ *   `answered` after (`closingRows`).
+ *
+ * On such a write, and only when the autonomy policy loaded now is the one
+ * the run recorded at its freeze (`orchestrator.policy_hash`), the answer item
+ * gains the gate's `triage` (`gateTriage`, so a family a step it closes
+ * proposed for it counts as it did in the request) unless it carries one — a
+ * triage already there is carried as written — and each value the chosen option `sets` is recorded as
+ * one settlement item right after the answer, classed as the policy classes
+ * the value or, when it classes the value not, as it classes the gate (a value
+ * neither reaches is not recorded):
+ * `{decision: "<key>: <value>", by: operator, ref, node, triage}` with the
+ * answer's `answered_by`, `via` and provenance. Settlement items an earlier
+ * answer left are replaced, never repeated. Under a policy that classes
+ * nothing, nothing is written.
+ *
+ * A run whose recorded hash differs from the loaded policy's, or that recorded
+ * none, gets nothing either: the policy it would be judged by is not the one
+ * it started under. That is a warning, `policy-hash-mismatch:<gate>`, raised
+ * only where the loaded policy would have classed the answer or a value.
+ */
+function judgeGates(doc, typedNow, judgedIds, changed, writeWarnings, runDir = null) {
+  // A write that records no answer and closes no index row judges nothing.
+  if (judgedIds.size === 0) return;
+  const typed = typedNow();
+  const workflow = isPlainObject(typed.workflow) ? typed.workflow : {};
+  const nodes = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  // The reserved closing checkpoint sets no values and carries no gate triage of its own.
+  const isGateNode = id => id !== HELD_APPROVAL && Object.hasOwn(nodes, id) && isPlainObject(nodes[id]) && nodes[id].kind === 'gate';
+  const judged = new Set([...judgedIds].filter(isGateNode));
+  if (judged.size === 0) return;
+
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const recordedHash = isPlainObject(typed.orchestrator) ? typed.orchestrator.policy_hash : undefined;
+  let loaded = null;
+  for (const id of Object.keys(nodes).filter(each => judged.has(each))) {
+    const summary = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id] : null;
+    const decisions = Array.isArray(summary?.decisions) ? summary.decisions : null;
+    const answer = gateAnswer(decisions);
+    if (answer === null) continue;
+    loaded ??= loadPolicy();
+    const ask = { policy: loaded.policy, workflow: policyWorkflowOf(typed, runDir), id };
+    // Read with the family a step the gate closes proposed for it, as its request was.
+    const { triage: gateClass } = gateTriage({ doc: typed, policy: loaded.policy, workflow: ask.workflow, gate: id });
+    const sets = isPlainObject(nodes[id].sets) && Object.hasOwn(nodes[id].sets, answer.option) && isPlainObject(nodes[id].sets[answer.option])
+      ? nodes[id].sets[answer.option] : {};
+    // Each value is its own item: classed as the policy classes it, else as
+    // the gate is, so a classed gate never folds its values into its answer.
+    const values = Object.entries(sets)
+      .map(([key, value]) => ({ key, value, triage: triageFor({ ...ask, kind: 'value', key }) ?? gateClass }))
+      .filter(each => each.triage !== null);
+    if (recordedHash !== loaded.hash) {
+      const code = `policy-hash-mismatch:${id}`;
+      if ((gateClass !== null || values.length > 0) && !writeWarnings.includes(code)) writeWarnings.push(code);
+      continue;
+    }
+    const carried = answer.triage !== undefined && answer.triage !== null;
+    const triaged = carried || gateClass === null ? answer : { ...answer, triage: gateClass };
+    const settlements = values.map(each => settlementOf(id, each, answer));
+    const kept = decisions.filter(item => item === answer || !isSettlement(item, id));
+    const at = kept.indexOf(answer);
+    const next = [...kept.slice(0, at), triaged, ...settlements, ...kept.slice(at + 1)];
+    if (sameValue(next, decisions)) continue;
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions: next }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/**
+ * The ids this write judges, read from what the write itself carries: the
+ * summaries in the patch that record an answer (`recordsAnswer`), and — on a
+ * settled write, the only one whose index sync runs — the gates whose index
+ * row it closes (`closingRows`). Not yet narrowed to gate nodes.
+ *
+ * `fresh` is the part of them whose answer this write newly records: every
+ * row it closes — the driven fold — and every summary whose answer the run
+ * did not hold before it (`answeredBefore`, from `priorAnswers`): no answer
+ * then, another option, or a gate whose recorded status was not `completed`,
+ * so asked again. A write re-sending an answer the run already holds is
+ * judged, and records nothing new.
+ */
+function judgedGates(answering, typedNow, runDir, answeredBefore = new Map()) {
+  let closing = runDir === null ? [] : closingRows(runDir);
+  if (answering.length === 0 && closing.length === 0) return { judged: new Set(), fresh: new Set(), closing: [] };
+  if (closing.length > 0 && !settledState(typedNow())) closing = [];
+  const summaries = isPlainObject(typedNow().node_summaries) ? typedNow().node_summaries : {};
+  const newly = answering.filter(id => {
+    const now = gateAnswer(Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].decisions : null);
+    if (now === null) return false;
+    // The closing checkpoint is asked exactly while it is current with held
+    // items outstanding, so an answer to it then is new however many came
+    // before; whether it could have been asked is judged where its continue
+    // approves (`assertHeldAskable`).
+    if (id === HELD_APPROVAL && heldApprovalCurrent(typedNow(), [])) return true;
+    const before = answeredBefore.get(id);
+    if (before === undefined || before.option === null) return true;
+    if (before.status !== undefined && before.status !== 'completed') return true;
+    return before.option !== now.option;
+  });
+  return { judged: new Set([...answering, ...closing]), fresh: new Set([...newly, ...closing]), closing };
+}
+
+/** The ids of the summaries a patch sends that record an answer (`recordsAnswer`). */
+function answeringIds(patch) {
+  return isPlainObject(patch.node_summaries)
+    ? Object.entries(patch.node_summaries).filter(([, entry]) => recordsAnswer(entry)).map(([id]) => id) : [];
+}
+
+/**
+ * For each of `answering` that is a gate, the labels its options were asked
+ * with (`renderedLabels`), read from the state before this write lands: gate
+ * id → `Map(option → label)`. A gate the brief cannot render is left out, and
+ * its answer keeps the definition's label. Empty with no run directory.
+ */
+function shownLabels(doc, answering, runDir) {
+  const shown = new Map();
+  if (answering.length === 0 || runDir === null || !doc.has('workflow')) return shown;
+  const recorded = recordedNodes(doc);
+  let before = null;
+  for (const id of answering) {
+    if (id === HELD_APPROVAL || !isGateSummary(recorded, id)) continue;
+    before ??= parseState(doc.text());
+    const labels = renderedLabels({ doc: before, runDir, node: id });
+    if (labels !== null) shown.set(id, labels);
+  }
+  return shown;
+}
+
+/**
+ * For each of `answering` (`answeringIds`), the gate as the run held it
+ * before this write: `{option, status}` — the option its answer named, null
+ * with none, and its recorded node status, undefined with no node entry. Read
+ * before any part of the patch lands, and only when the patch records an
+ * answer.
+ */
+function priorAnswers(doc, answering) {
+  const before = new Map();
+  if (answering.length === 0 || !doc.has('workflow')) return before;
+  const typed = typedOf(doc);
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  for (const id of answering) {
+    const answer = gateAnswer(Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].decisions : null);
+    const status = Object.hasOwn(nodes, id) && isPlainObject(nodes[id]) ? nodes[id].status : undefined;
+    before.set(id, { option: answer?.option ?? null, status });
+  }
+  return before;
+}
+
+/** Does a gate's summary in a patch record an answer: an operator decision naming an option, or a flat answer? */
+function recordsAnswer(entry) {
+  if (!isPlainObject(entry)) return false;
+  if (typeof entry.answer === 'string' && entry.answer.trim() !== '') return true;
+  return Array.isArray(entry.decisions) && entry.decisions.some(item => isPlainObject(item)
+    && typeof item.option === 'string' && (item.by === undefined || item.by === 'operator'));
+}
+
+/**
+ * The gates whose `gates/index.yml` row this write closes: `pending` in the
+ * index as it stands, while the request file already holds an answer — so the
+ * sync this settled write runs turns it `answered`. Read before the sync, which
+ * runs after the document is built.
+ */
+function closingRows(runDir) {
+  let index;
+  try {
+    index = parseState(fs.readFileSync(path.join(runDir, 'gates', INDEX_FILE), 'utf8'));
+  } catch {
+    return [];
+  }
+  const entries = isPlainObject(index) && Array.isArray(index.entries) ? index.entries : [];
+  const pending = entries.filter(row => isPlainObject(row) && row.status === 'pending' && typeof row.node === 'string').map(row => row.node);
+  if (pending.length === 0) return [];
+  let open;
+  try {
+    open = new Set(unansweredRequests(runDir));
+  } catch {
+    return [];
+  }
+  return pending.filter(id => !open.has(id));
+}
+
+/**
+ * The approvals a continue records: on a write that newly records a gate's
+ * answer (`judgedGates`, its `fresh` ids) — a frozen gate, or the reserved
+ * `HELD_APPROVAL` checkpoint — whose answer names an option with effect
+ * `continue`, one approval item per
+ * held choice no approval yet matches (`outstandingHeld`), placed right after
+ * the answer, its settlement items and any approval an earlier answer left
+ * (`approvalOf`), so the approvals read in the order they were given. A revise or a stop
+ * approves nothing, a choice already approved is never approved twice, and a
+ * write re-sending an answer the run already held approves nothing: a choice
+ * held after that answer was given was never shown with it. The items are history: a
+ * later write of the gate's summary keeps them (`keptApprovals`) and a revise
+ * reset never touches a gate's summary.
+ */
+function approveHeld(doc, freshIds, graphOf, changed, runDir = null) {
+  if (freshIds.size === 0) return;
+  // Nothing held with a choice, nothing to approve: checked before the graph
+  // is resolved. A held question with no choice yet (`isOpenHeld`) is never
+  // approved by a continue: a revise of its step supplies the choice.
+  const approvable = typed => outstandingHeld(typed).filter(each => !isOpenHeld(each.item));
+  if (approvable(typedOf(doc)).length === 0) return;
+  const frozen = isPlainObject(typedOf(doc).workflow?.nodes) ? typedOf(doc).workflow.nodes : {};
+  const isGate = id => id === HELD_APPROVAL || (Object.hasOwn(frozen, id) && isPlainObject(frozen[id]) && frozen[id].kind === 'gate');
+  for (const id of [...Object.keys(frozen), HELD_APPROVAL].filter(each => freshIds.has(each) && isGate(each))) {
+    const typed = typedOf(doc);
+    const waiting = approvable(typed);
+    if (waiting.length === 0) continue;
+    const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+    const summary = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id] : null;
+    const decisions = Array.isArray(summary?.decisions) ? summary.decisions : null;
+    const answer = gateAnswer(decisions);
+    if (answer === null || optionEffectOf(id, answer.option, frozen, graphOf) !== 'continue') continue;
+    if (id === HELD_APPROVAL && runDir !== null) assertHeldAskable(typed, runDir);
+    let at = decisions.indexOf(answer) + 1;
+    while (at < decisions.length && (isSettlement(decisions[at], id) || isApproval(decisions[at]))) at += 1;
+    const next = [...decisions.slice(0, at), ...waiting.map(each => approvalOf(each, answer)), ...decisions.slice(at)];
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions: next }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/**
+ * The driver kinds that ask a gate by suspending on a request rather than in
+ * session: a cockpit, a dispatched run's included, and the legacy `dispatch`.
+ */
+const SUSPENDING_KINDS = new Set(['cockpit', 'dispatch']);
+
+/**
+ * A continue at `HELD_APPROVAL` approves only an answer someone could have
+ * given. The checkpoint must be the run's current question (`heldApprovalCurrent`,
+ * with what the run still owes and the checkpoint it may be raised before),
+ * and a driver that asks by suspending must have carried it: its request,
+ * `gates/held-approval.request.yml`, answered with that continue in this
+ * round — its gate-index row still pending, closed by this write. Otherwise
+ * the continue is refused `state-held-approval-not-askable` and the choices
+ * stay held: under a driver that cannot carry the checkpoint, the run ends on
+ * `run-held-unapproved`, never with a choice nobody approved.
+ */
+function assertHeldAskable(typed, runDir) {
+  const { owed } = atClose({ doc: typed, runDir });
+  const before = heldApprovalBefore({ doc: typed, runDir, owed });
+  const blockers = before === null ? heldApprovalBlockers(typed, owed) : [];
+  if (blockers.length) {
+    throw new Refusal('state-held-approval-not-askable',
+      `this write records a continue at ${HELD_APPROVAL}, which is not asked while ${blockers.join(', ')} `
+      + `${blockers.length === 1 ? 'is' : 'are'} still owed, so nobody was asked to approve the held choices. Nothing was written. `
+      + 'Finish what is owed, ask the checkpoint from its brief, and record the answer it is given');
+  }
+  const kind = isPlainObject(typed.orchestrator?.driver) ? typed.orchestrator.driver.kind : undefined;
+  if (!SUSPENDING_KINDS.has(kind)) return;
+  let request = null;
+  try {
+    request = parseState(fs.readFileSync(path.join(runDir, 'gates', `${HELD_APPROVAL}${REQUEST_SUFFIX}`), 'utf8'));
+  } catch {
+    request = null;
+  }
+  const answered = isPlainObject(request?.answer) ? request.answer.option : request?.answer;
+  // Only this round's request counts: the one whose row in the gate index is
+  // still pending, which the write folding its answer closes (`closingRows`).
+  // A request left from an earlier round had its row closed then, before the
+  // choices now held were shown to anyone.
+  const current = closingRows(runDir).includes(HELD_APPROVAL);
+  if (answered === 'continue' && current) return;
+  const which = request === null ? 'was never written'
+    : answered !== 'continue' ? 'carries no continue'
+      : 'was answered in an earlier round: its row in the gate index is already closed';
+  throw new Refusal('state-held-approval-not-askable',
+    `this write records a continue at ${HELD_APPROVAL}, and this run's ${kind} driver asks a checkpoint through its request, `
+    + `which ${which}: nobody approved the held choices. Nothing was written. `
+    + 'Suspend on the checkpoint with gate-request and fold the answer it brings; where the driver cannot carry it, '
+    + 'publish the close-out graded failed, naming each held choice, and let run-complete refuse');
+}
+
+/**
+ * The effect of a gate's `option`: `continue` for the reserved checkpoint's
+ * own continue; for a frozen gate, the effect its definition gives the option,
+ * read from the proven frozen graph — or, when that cannot be proven, a
+ * continue only when the frozen block records the values it sets. Null when
+ * unknown.
+ */
+function optionEffectOf(id, option, frozen, graphOf) {
+  if (id === HELD_APPROVAL) return option === 'continue' ? 'continue' : null;
+  const options = resolvedNode(graphOf(), id)?.options;
+  if (isPlainObject(options) && Object.hasOwn(options, option)) {
+    const value = options[option];
+    return isPlainObject(value) ? value.effect ?? null : value;
+  }
+  const sets = frozen[id]?.sets;
+  return isPlainObject(sets) && Object.hasOwn(sets, option) ? 'continue' : null;
+}
+
+/**
+ * One approval item: the held item `node` records for `question_id`, approved
+ * by `answer` and credited as it is, the way a settlement item is
+ * (`settlementOf`). Its triage is the held item's without `held`, and it
+ * carries the held item's `attempt` when that has one.
+ */
+function approvalOf({ node, question_id: questionId, item: held }, answer) {
+  const { held: _held, ...triage } = isPlainObject(held.triage) ? held.triage : {};
+  const item = { decision: `${questionId}: ${held.decision}`, by: 'operator', node, question_id: questionId, triage };
+  if (attemptNumber(held) !== null) item.attempt = held.attempt;
+  if (answer.answered_by !== undefined) item.answered_by = answer.answered_by;
+  if (answer.via !== undefined) item.via = answer.via;
+  return { ...item, ...provenanceOf(answer) };
+}
+
+/**
+ * The approval items a gate's summary already holds that a write of its
+ * `decisions` leaves out: history, never removed, kept after what the write
+ * sent. One counts as sent when the write carries an approval for the same
+ * node, question and attempt.
+ */
+function keptApprovals(prior, decisions) {
+  if (!Array.isArray(prior)) return [];
+  const keyOf = item => approvalKey(item.node, item);
+  const sent = new Set(decisions.filter(isApproval).map(keyOf));
+  return prior.filter(item => isApproval(item) && !sent.has(keyOf(item)));
+}
+
+/** One settlement item: a classified value the answer's option sets, credited as the answer is. */
+function settlementOf(gate, { key, value, triage }, answer) {
+  const item = { decision: `${key}: ${scalarText(value)}`, by: 'operator', ref: key, node: gate, triage };
+  if (answer.answered_by !== undefined) item.answered_by = answer.answered_by;
+  if (answer.via !== undefined) item.via = answer.via;
+  return { ...item, ...provenanceOf(answer) };
+}
+
+/** Is `item` a settlement item the writer recorded for `gate`? */
+function isSettlement(item, gate) {
+  return isPlainObject(item) && typeof item.option !== 'string' && item.by === 'operator' && item.node === gate
+    && typeof item.ref === 'string' && item.triage !== undefined && item.triage !== null;
+}
+
+/** A set value as a settlement item's text names it. */
+function scalarText(value) {
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+/**
+ * Which child run's gate answer skipped a gate, recorded by the writer as the
+ * gate's `answered_in: {run, node, option}` — the child's run id, its gate and
+ * the option chosen there — so a reader can say where the question was settled
+ * instead of only that it was skipped. Judged once, on the write that moves a
+ * gate to `skipped`, for a gate whose guard reads false.
+ *
+ * Written only when the link is certain. Every operand of the guard must read
+ * a value a completed `workflow:` node adopted from its child, the value must
+ * be what makes that operand false, the child's definition must expose it from
+ * a gate's `sets`, and that gate must be completed with an answer that set the
+ * same value. Every operand must lead to one and the same answer: an input, a
+ * value a child's step recorded, two answers, a child that cannot be read or no
+ * longer proves against its definition — each leaves the field absent, and
+ * none refuses the write. The rule holds whatever `&&` or `||` joins the
+ * operands: every operand reading false makes a guard of either shape false.
+ * Returns whether it wrote.
+ */
+function stampAnsweredIn(doc, typed, before, graphOf, runDir, changed) {
+  const nodes = isPlainObject(typed.workflow) && isPlainObject(typed.workflow.nodes) ? typed.workflow.nodes : {};
+  const raw = recordedNodes(doc);
+  let wrote = false;
+  for (const [id, entry] of Object.entries(nodes)) {
+    if (!isPlainObject(entry) || entry.kind !== 'gate' || entry.status !== 'skipped') continue;
+    if (Object.hasOwn(before, id) && before[id] === 'skipped') continue;
+    if (!Object.hasOwn(raw, id) || entry.answered_in !== undefined) continue;
+    const graph = graphOf();
+    const when = resolvedNode(graph, id)?.when;
+    if (typeof when !== 'string') continue;
+    const links = guardOperands(when).map(operand => answerBehind(operand, nodes, graph, runDir));
+    const [first] = links;
+    if (!first || !links.every(link => link && sameValue(link, first))) continue;
+    doc.setNode(id, nodeLine(id, { ...raw[id], answered_in: first }));
+    if (!changed.includes(`workflow.nodes.${id}`)) changed.push(`workflow.nodes.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/**
+ * The child gate answer one guard operand read, as `{run, node, option}`, or
+ * null when the operand reads anything else or the trace breaks anywhere.
+ */
+function answerBehind(operand, nodes, graph, runDir) {
+  const match = /^(!?)\$\{([a-z][a-z0-9-]*)\.values\.([a-z_]+)\}$/.exec(operand);
+  if (!match) return null;
+  const [, negated, owner, key] = match;
+  const subrun = resolvedNode(graph, owner);
+  if (typeof subrun?.uses !== 'string' || !subrun.uses.startsWith(WORKFLOW_SCHEME)) return null;
+  if (typeof subrun.dir === 'string' && subrun.dir !== '') return null;
+  const recorded = Object.hasOwn(nodes, owner) && isPlainObject(nodes[owner]) ? nodes[owner] : {};
+  const values = isPlainObject(recorded.values) ? recorded.values : {};
+  const adopted = boolOf(Object.hasOwn(values, key) ? values[key] : undefined);
+  // The operand reads false only on the value it negates; any other is not the reason the gate was skipped.
+  if (recorded.status !== 'completed' || adopted === null || adopted !== (negated === '!')) return null;
+  if (typeof values.run_id !== 'string' || values.run_id === '') return null;
+  const child = childRun(values.task_path, runDir);
+  if (child === null) return null;
+  const proof = provenGraph(child.state.workflow, child.dir);
+  const exposed = isPlainObject(proof.outputs?.values) ? proof.outputs.values[key] : undefined;
+  const parts = typeof exposed === 'string' ? exposed.split('.') : [];
+  if (!proof.graph || parts.length !== 3 || parts[1] !== 'values') return null;
+  const [gate, , gateKey] = parts;
+  if (resolvedNode(proof.graph, gate)?.type !== 'gate') return null;
+  const childNodes = isPlainObject(child.state.workflow.nodes) ? child.state.workflow.nodes : {};
+  const answered = Object.hasOwn(childNodes, gate) && isPlainObject(childNodes[gate]) ? childNodes[gate] : {};
+  const set = isPlainObject(answered.values) && Object.hasOwn(answered.values, gateKey) ? boolOf(answered.values[gateKey]) : null;
+  const option = latestOption(child.state, gate);
+  if (answered.status !== 'completed' || option === null || set !== adopted) return null;
+  return { run: values.run_id, node: gate, option };
+}
+
+/** A child run's directory and parsed state, by the `task_path` its parent recorded; null when it cannot be read. */
+export function childRun(taskPath, runDir) {
+  if (typeof taskPath !== 'string' || taskPath === '' || path.isAbsolute(taskPath)) return null;
+  const root = projectRootOf(runDir);
+  const dir = path.resolve(root, taskPath);
+  if (!dir.startsWith(`${root}${path.sep}`)) return null;
+  try {
+    const state = parseState(fs.readFileSync(path.join(dir, 'orchestrator-state.yml'), 'utf8'));
+    return isPlainObject(state.workflow) ? { dir, state } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A recorded bool, written as one or read back as its text; null for anything else. */
+function boolOf(value) {
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return null;
+}
+
+/** The values a gate holds as recorded, or undefined when its status and answer settle none. */
+function gateValues(entry, option) {
+  if (entry.status === 'skipped') {
+    const keys = Object.values(entry.sets).flatMap(each => (isPlainObject(each) ? Object.keys(each) : []));
+    return Object.fromEntries([...new Set(keys)].map(key => [key, false]));
+  }
+  if (entry.status !== 'completed' || option === null || !Object.hasOwn(entry.sets, option)) return undefined;
+  const set = entry.sets[option];
+  return isPlainObject(set) ? { ...set } : undefined;
+}
+
+/**
+ * The option a gate's answer names, or null: the answer of the attempt the
+ * gate is on (`currentAnswer`), so a revise that sent the run back never
+ * stands in for the answer of the ask that followed it.
+ */
+function latestOption(typed, id) {
+  return currentAnswer(heldDecisions(typed, id))?.option ?? null;
+}
+
+/** A node's recorded decisions, or null when its summary holds none. */
+function heldDecisions(typed, id) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  return Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].decisions : null;
+}
+
+/** A node status in the summary vocabulary, or undefined when it has none. */
+function mirrorOf(nodeStatus) {
+  const statusKey = nodeStatus === undefined || nodeStatus === null ? '' : String(nodeStatus);
+  return Object.hasOwn(STATUS_MIRROR, statusKey) ? STATUS_MIRROR[statusKey] : undefined;
+}
+
+/** The whole document as it stands, through the shared reader. */
+function typedOf(doc) {
+  try {
+    return parseState(doc.text());
+  } catch (err) {
+    throw new Refusal('state-unreadable', `the existing state file cannot be read back: ${err.message}`);
+  }
+}
+
+/** The node entries as they stand in the document, through the shared reader. */
+function recordedNodes(doc) {
+  try {
+    return scanState(doc.text()).nodes ?? {};
+  } catch (err) {
+    throw new Refusal('state-unreadable', `the existing state file cannot be read back: ${err.message}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// serialization
+// ---------------------------------------------------------------------------
+
+/**
+ * A field name in a node entry, emitted raw between the braces.
+ *
+ * `canonical.flow` guards the keys of a nested map inside a value; this guards
+ * the entry's own field names, which the node serializer emits itself and which
+ * therefore never pass through the emitter's key check. Same rule, same code:
+ * `value-not-flow-safe` is what the entry serializer already tells apart from a
+ * fault in the file.
+ */
+function assertFlowKey(key, where) {
+  if (!BLOCK_KEY.test(key)) {
+    throw new Refusal('value-not-flow-safe',
+      `${where}.${JSON.stringify(String(key))} is not a usable flow-map key`);
+  }
+}
+
+/**
+ * A block-position value: `node_summaries` and the free-form
+ * context keys. Prose is welcome here, so a string that would confuse a reader
+ * is quoted and escaped onto one line rather than refused — the double-quoted
+ * form YAML and JSON share means no block scalar is ever emitted, which is also
+ * what keeps the file re-indentable later. The spelling is the emitter's one
+ * quoting function (`canonical.quotedText`), which writes an inner quote as
+ * `\u0022`; a file an earlier build wrote holds it as `\"`, and every reader of
+ * these positions skips a backslash and the character after it while it looks
+ * for the closing quote, so both read back as written.
+ */
+function block(key, value, indent) {
+  assertBlockKey(key);
+  const pad = ' '.repeat(indent);
+  if (value === undefined || value === null || typeof value !== 'object') {
+    return [`${pad}${key}: ${blockScalar(value)}`];
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) return [`${pad}${key}: []`];
+    const lines = [`${pad}${key}:`];
+    for (const item of value) lines.push(...blockItem(item, indent + 2));
+    return lines;
+  }
+  const entries = Object.entries(value);
+  if (!entries.length) return [`${pad}${key}: {}`];
+  const lines = [`${pad}${key}:`];
+  for (const [name, item] of entries) lines.push(...block(name, item, indent + 2));
+  return lines;
+}
+
+function blockItem(item, indent) {
+  const pad = ' '.repeat(indent);
+  if (item === undefined || item === null || typeof item !== 'object') return [`${pad}- ${blockScalar(item)}`];
+  if (Array.isArray(item)) {
+    if (!item.length) return [`${pad}- []`];
+    const lines = [`${pad}-`];
+    for (const nested of item) lines.push(...blockItem(nested, indent + 2));
+    return lines;
+  }
+  const entries = Object.entries(item);
+  if (!entries.length) return [`${pad}- {}`];
+  const lines = [];
+  // Guarded here as well as in `block`, so the recursion has no level at which
+  // an unchecked key could reach an emitter.
+  for (const [name] of entries) assertBlockKey(name);
+  entries.forEach(([name, value], index) => {
+    const sub = block(name, value, indent + 2);
+    if (index === 0) sub[0] = `${pad}- ${sub[0].trimStart()}`;
+    lines.push(...sub);
+  });
+  return lines;
+}
+
+/**
+ * The guard. A key that cannot be emitted raw is refused rather than quoted:
+ * the region locator finds a block by the literal prefix `<key>:`, so a quoted
+ * key would be written and then never found again.
+ */
+function assertBlockKey(key) {
+  if (!BLOCK_KEY.test(key)) {
+    throw new Refusal('state-patch-invalid',
+      // JSON-quoted so a key carrying a newline cannot spread the refusal over
+      // several stderr lines, where the caller reads the first token as a code.
+      `${JSON.stringify(String(key))} is not a usable block key; a block key is letters, digits, dot, dash and underscore only`);
+  }
+}
+
+/**
+ * Summary entries a session typed with a plain value YAML reads otherwise.
+ *
+ * A driven gate's answer is recorded with editor tools (`references/gates.md`
+ * § *Driver-suspended mode — resume*), so its summary holds what the session
+ * spelled. A plain value holding ": " — `headline: Approved: continue.` — is
+ * text to the shared reader and a nested mapping every YAML parser rejects, so
+ * one hand-typed line leaves the whole file unreadable to them. Each entry
+ * holding such a line is emitted again whole, from what the shared reader made
+ * of it, in `block`'s spelling; every other entry keeps its bytes. An entry
+ * with a key `block` cannot write is left as it is.
+ */
+function requoteSummaries(doc, changed, notes) {
+  const region = doc.locate(['node_summaries']);
+  if (!region) return;
+  const flagged = [];
+  let entry = null;
+  for (let i = region.start + 1; i < region.end; i++) {
+    const line = doc.lines[i];
+    const head = /^ {2}([A-Za-z0-9._-]+):/.exec(line);
+    if (head) {
+      entry = head[1];
+      continue;
+    }
+    if (entry !== null && misreadPlain(line) && !flagged.includes(entry)) flagged.push(entry);
+  }
+  if (!flagged.length) return;
+  const summaries = typedOf(doc).node_summaries;
+  for (const id of flagged) {
+    const value = isPlainObject(summaries) ? summaries[id] : undefined;
+    if (!isPlainObject(value) || !blockSafe(value)) continue;
+    doc.set(['node_summaries', id], block(id, value, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    notes.push(`quoted node_summaries.${id}, which held a value written by hand that YAML parsers read as something else`);
+  }
+}
+
+/**
+ * Does this line hold a `key: value` whose plain value a YAML parser rejects or
+ * reads as something else — a ": " or a closing colon inside it, or a lead
+ * character that opens an indicator? Quoted, flow and block-scalar values pass.
+ */
+function misreadPlain(line) {
+  const body = line.trimStart().replace(/^(?:- )+/, '');
+  const hit = /^[A-Za-z0-9._-]+:[ \t]+(.+)$/.exec(body);
+  if (!hit) return false;
+  const value = hit[1].trim();
+  if (/^["'[{|>]/.test(value)) return false;
+  return /:[ \t]/.test(value) || value.endsWith(':') || /^[@`%&*!]/.test(value) || /^[-?:](?:[ \t]|$)/.test(value);
+}
+
+function blockScalar(value) {
+  if (value === undefined || value === null) return 'null';
+  if (typeof value === 'boolean') return String(value);
+  if (typeof value === 'number') return String(value);
+  const text = String(value);
+  const risky = text === '' || /[:#"'\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/.test(text) || /^[-?,[\]{}&*!|>%@`]/.test(text)
+    || text !== text.trim() || RESERVED.test(text) || NUMBERISH.test(text);
+  return risky ? canonical.quotedText(text) : text;
+}
+
+// ---------------------------------------------------------------------------
+// the document
+// ---------------------------------------------------------------------------
+
+/**
+ * Read the file into lines, stripping `\r` so a checkout that carried CRLF
+ * through a Windows editor is handled explicitly rather than by accident, and
+ * normalizing the indent when the file was not written by this engine.
+ *
+ * A file that does not exist yet is an empty document: the engine writes the
+ * whole state at initialization, and that write goes through exactly the same
+ * refusals and the same self-check as every later one.
+ */
+function readDoc(state) {
+  let raw = '';
+  try {
+    raw = fs.readFileSync(state, 'utf8');
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Refusal('state-unreadable', `${state} cannot be read: ${err.message}`);
+  }
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  return new Doc(adopt(lines));
+}
+
+/**
+ * The adoption ladder's third, fourth and fifth steps.
+ *
+ * A file this engine wrote is already canonical and comes back untouched, which
+ * is the normal case and costs one walk. A file written by something else is
+ * re-indented whole — leading whitespace and nothing else — and its comments
+ * inside the nodes region are hoisted above `nodes:`, because the two readers
+ * disagree about a comment there: one skips it at any indent, the other only at
+ * column 0, where it then matches the entry pattern, fails the entry regex and
+ * throws.
+ *
+ * A line the walk cannot re-indent safely makes the whole write refuse. A
+ * partial normalization is exactly the mixed file this rule exists to prevent,
+ * so guessing is not an alternative.
+ */
+function adopt(lines) {
+  const walked = reindent(lines);
+  const hoisted = hoistNodeComments(walked.lines);
+  const same = hoisted.length === lines.length && hoisted.every((line, i) => line === lines[i]);
+  if (same) return lines;
+  if (walked.unsafe.length) {
+    throw new Refusal('state-non-canonical',
+      `the state file cannot be re-indented safely: ${walked.unsafe[0]}`);
+  }
+  return hoisted;
+}
+
+/**
+ * The indent-depth walk. Each line's depth is its position in the stack of
+ * enclosing indents, and it is re-emitted at two spaces per depth. Comments do
+ * not open a level: one at column 0 stays there, and one inside a block follows
+ * the block.
+ */
+function reindent(lines) {
+  const out = [];
+  const stack = [];
+  const unsafe = [];
+  for (const line of lines) {
+    if (line.trim() === '') {
+      out.push('');
+      continue;
+    }
+    if (/^[ ]*\t/.test(line)) unsafe.push('a tab-indented line');
+    const body = line.trimStart();
+    const indent = line.length - body.length;
+
+    if (body.startsWith('#')) {
+      out.push(indent === 0 ? body : `${'  '.repeat(Math.max(stack.length - 1, 0))}${body}`);
+      continue;
+    }
+
+    let popped = false;
+    while (stack.length && indent < stack[stack.length - 1]) {
+      stack.pop();
+      popped = true;
+    }
+    if (!stack.length) {
+      if (indent !== 0) unsafe.push(`an indent of ${indent} with no block enclosing it`);
+      stack.push(indent);
+    } else if (indent > stack[stack.length - 1]) {
+      if (popped) unsafe.push(`an inconsistent indent step at "${body.slice(0, 40)}"`);
+      stack.push(indent);
+    }
+
+    const value = valueOf(body);
+    if (value !== null && /^[|>][0-9+-]*$/.test(value)) unsafe.push('a block scalar');
+    if (!balanced(body)) unsafe.push('a flow construct continued across lines');
+
+    out.push(`${'  '.repeat(stack.length - 1)}${body}`);
+  }
+  return { lines: out, unsafe };
+}
+
+const KEY_LINE = /^(?:"[^"]*"|'[^']*'|[^:#]+?)\s*:(?:\s+(.*))?$/;
+
+function valueOf(body) {
+  const match = KEY_LINE.exec(body);
+  if (!match) return null;
+  return match[1] === undefined ? null : match[1].trim();
+}
+
+function balanced(body) {
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quoted && ch === '\\') i++;
+    else if (ch === '"') quoted = !quoted;
+    else if (!quoted && (ch === '{' || ch === '[')) depth++;
+    else if (!quoted && (ch === '}' || ch === ']')) depth--;
+  }
+  return depth === 0 && !quoted;
+}
+
+/** Move every whole-line comment out of the nodes region, above `nodes:`. */
+function hoistNodeComments(lines) {
+  const out = [];
+  const hoisted = [];
+  let nodesAt = -1;
+  let section = null;
+  let inNodes = false;
+
+  for (const line of lines) {
+    const body = line.trimStart();
+    if (/^[A-Za-z_]/.test(line)) {
+      section = line.split(':')[0];
+      inNodes = false;
+    } else if (section === 'workflow' && /^ {2}[^\s#]/.test(line)) {
+      inNodes = line.startsWith('  nodes:');
+      if (inNodes) nodesAt = out.length;
+    } else if (inNodes && body.startsWith('#')) {
+      hoisted.push(`  ${body}`);
+      continue;
+    }
+    out.push(line);
+  }
+
+  if (!hoisted.length) return out;
+  out.splice(nodesAt, 0, ...hoisted);
+  return out;
+}
+
+/**
+ * The line-oriented editor. Every mutation replaces or inserts one contiguous
+ * region and leaves every other line exactly as it found it.
+ */
+class Doc {
+  constructor(lines) {
+    this.lines = lines;
+  }
+
+  text() {
+    return `${this.lines.join('\n')}\n`;
+  }
+
+  has(key) {
+    return this.locate([key]) !== null;
+  }
+
+  /** The inline scalar at a dotted key, unquoted, or null. */
+  scalar(keys) {
+    const found = this.locate(keys);
+    if (!found || found.inline === '') return null;
+    const value = found.inline;
+    if (value.length > 1 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
+      return value.slice(1, -1);
+    }
+    return value;
+  }
+
+  /**
+   * The region a dotted key occupies: its header line and everything indented
+   * below it, ending at the next line at or above its own column.
+   */
+  locate(keys) {
+    let start = 0;
+    let end = this.lines.length;
+    let indent = 0;
+    let found = null;
+    for (const key of keys) {
+      found = this.find(start, end, indent, key);
+      if (!found) return null;
+      start = found.start + 1;
+      end = found.end;
+      indent += 2;
+    }
+    return found;
+  }
+
+  find(start, end, indent, key) {
+    const prefix = `${' '.repeat(indent)}${key}:`;
+    for (let i = start; i < end; i++) {
+      const line = this.lines[i];
+      if (line !== prefix && !line.startsWith(`${prefix} `)) continue;
+      let stop = i + 1;
+      while (stop < end) {
+        const next = this.lines[stop];
+        if (next.trim() !== '' && next.length - next.trimStart().length <= indent) break;
+        stop++;
+      }
+      // Trailing blank lines belong to whatever comes next, not to this region.
+      while (stop > i + 1 && this.lines[stop - 1].trim() === '') stop--;
+      return { start: i, end: stop, inline: line.slice(prefix.length).trim() };
+    }
+    return null;
+  }
+
+  /**
+   * Replace the region a dotted key occupies with `lines`, creating every
+   * missing container along the way.
+   */
+  set(keys, lines) {
+    let start = 0;
+    let end = this.lines.length;
+    let indent = 0;
+    for (let depth = 0; depth < keys.length; depth++) {
+      const key = keys[depth];
+      const last = depth === keys.length - 1;
+      let found = this.find(start, end, indent, key);
+
+      if (last) {
+        if (found) this.splice(found.start, found.end, lines);
+        else this.insert(start, end, indent, lines);
+        return;
+      }
+
+      if (!found) {
+        this.insert(start, end, indent, [`${' '.repeat(indent)}${key}:`]);
+        found = this.find(start, this.lines.length, indent, key);
+      } else if (found.inline !== '') {
+        // A container written inline — `node_summaries: {}` is the shape the
+        // template ships — has to become a block map before anything can be
+        // put inside it. Anything other than an empty collection would lose
+        // content, so it refuses instead.
+        if (found.inline !== '{}' && found.inline !== '[]') {
+          throw new Refusal('state-inline-collection',
+            `${keys.slice(0, depth + 1).join('.')} is written inline as "${found.inline}" and cannot be extended`);
+        }
+        this.lines[found.start] = `${' '.repeat(indent)}${key}:`;
+      }
+      start = found.start + 1;
+      end = found.end;
+      indent += 2;
+      // The region grew or shrank under us; re-derive its end.
+      const again = this.find(found.start, this.lines.length, indent - 2, key);
+      end = again ? again.end : end;
+    }
+  }
+
+  splice(start, end, lines) {
+    this.lines.splice(start, end - start, ...lines);
+  }
+
+  /** Append inside a region, before the blank lines that separate it. */
+  insert(start, end, indent, lines) {
+    let at = Math.max(start, Math.min(end, this.lines.length));
+    while (at > start && this.lines[at - 1].trim() === '') at--;
+    if (indent === 0 && at > 0 && this.lines[at - 1].trim() !== '') this.lines.splice(at++, 0, '');
+    this.lines.splice(at, 0, ...lines);
+  }
+
+  /** The half-open line range of the `workflow.nodes` entries, or null. */
+  nodesRegion() {
+    const found = this.locate(['workflow', 'nodes']);
+    if (!found) return null;
+    return { header: found.start, start: found.start + 1, end: found.end };
+  }
+
+  /** Replace one node entry line, or append it to the end of the region. */
+  setNode(id, line) {
+    const region = this.nodesRegion();
+    const prefix = `    ${id}:`;
+    for (let i = region.start; i < region.end; i++) {
+      const current = this.lines[i];
+      if (current === prefix || current.startsWith(`${prefix} `) || current.startsWith(`${prefix}  `)) {
+        this.lines[i] = line;
+        return;
+      }
+    }
+    this.lines.splice(region.end, 0, line);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// the self-check and the rename
+// ---------------------------------------------------------------------------
+
+/**
+ * Run the candidate text through the shared reader before anything is
+ * published, and assert the three flags and the non-empty node map on top.
+ *
+ * The last of those is the one that is easy to mistake for decoration. A
+ * present `workflow:` key beside a node map the reader sees as empty satisfies
+ * the pending predicate, so the run is classified as awaiting an operator. A
+ * silently empty node map is not a bad read; it is a blocked session.
+ */
+function selfCheck(text, state, allowed) {
+  let scanned;
+  try {
+    scanned = scanState(text);
+  } catch (err) {
+    throw new Refusal('state-unreadable', `the candidate ${state} would not read back: ${err.message}`);
+  }
+  structureCheck(text, allowed);
+  if (!scanned.hasTask) throw new Refusal('state-incomplete', 'the candidate carries no task block');
+  if (!scanned.hasWorkflow) throw new Refusal('state-incomplete', 'the candidate carries no workflow block');
+  if (!scanned.hasNodes) throw new Refusal('state-incomplete', 'the candidate carries no workflow.nodes block');
+  if (Object.keys(scanned.nodes).length === 0) {
+    throw new Refusal('state-incomplete', 'the candidate reads back with an empty node map, which reads as a run awaiting an operator');
+  }
+}
+
+/**
+ * The structural assertion the oracle cannot make.
+ *
+ * The shared reader answers one question — is this run awaiting an operator —
+ * and it answers it from the *first* `workflow:` block it meets. A write that
+ * appends a second one therefore reads back clean and still breaks every
+ * consumer with a real YAML parser, which rejects a duplicate key outright.
+ * There is no YAML reader available here to ask (the package is a development
+ * dependency of the repository, absent in a consumer checkout), so the check is
+ * structural instead: a candidate carries each top-level key once, and carries
+ * no top-level key that neither the file nor this write put there. Both
+ * failures mean a value escaped its position, which is corruption whatever the
+ * value was.
+ */
+function structureCheck(text, allowed) {
+  const seen = new Set();
+  for (const key of topLevelKeys(text)) {
+    if (seen.has(key)) {
+      throw new Refusal('state-candidate-unsound',
+        `the candidate carries the top-level key "${key}" twice, which no YAML reader accepts`);
+    }
+    seen.add(key);
+    if (allowed && !allowed.has(key)) {
+      throw new Refusal('state-candidate-unsound',
+        `the candidate carries the top-level key "${key}", which neither the existing file nor this patch introduced`);
+    }
+  }
+  siblingCheck(text);
+}
+
+/**
+ * The same assertion, at every column rather than only at column 0.
+ *
+ * Column 0 was where the first injection landed and it is not where the class
+ * lives: a key emitted raw at column 2 can open a second `nodes:` child under
+ * `workflow:`, and that file reads back clean through both line readers — one
+ * takes the first `nodes:` it meets — while carrying a node no graph ever
+ * declared. The duplicate is the signature, whatever the column: a mapping
+ * whose sibling keys repeat is rejected by every real parser, so a candidate
+ * that shows one is corrupt however it got that way.
+ *
+ * A sequence item opens a mapping of its own, which is why `- ` resets the
+ * scope at the item's column instead of merging every item's keys together.
+ */
+function siblingCheck(text) {
+  const stack = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    const body = line.trimStart();
+    if (body === '' || body.startsWith('#')) continue;
+
+    let column = line.length - body.length;
+    let rest = body;
+    if (rest === '-' || rest.startsWith('- ')) {
+      const itemColumn = column + 2;
+      while (stack.length && stack[stack.length - 1].column >= itemColumn) stack.pop();
+      stack.push({ column: itemColumn, keys: new Set() });
+      rest = rest.slice(1).trimStart();
+      column = itemColumn;
+      if (rest === '') continue;
+    } else {
+      while (stack.length && stack[stack.length - 1].column > column) stack.pop();
+    }
+
+    const match = /^("[^"]*"|'[^']*'|[^:#\s][^:#]*?)\s*:(?:\s|$)/.exec(rest);
+    if (!match) continue;
+    if (!stack.length || stack[stack.length - 1].column < column) stack.push({ column, keys: new Set() });
+    const scope = stack[stack.length - 1];
+    const key = match[1];
+    if (scope.keys.has(key)) {
+      throw new Refusal('state-candidate-unsound',
+        `the candidate carries the key "${key}" twice at column ${column}, which no YAML reader accepts`);
+    }
+    scope.keys.add(key);
+  }
+}
+
+/** The keys at column 0, in file order, duplicates included. */
+function topLevelKeys(text) {
+  const keys = [];
+  for (const raw of text.split('\n')) {
+    const match = /^([A-Za-z_][A-Za-z0-9_-]*)\s*:/.exec(raw.replace(/\r$/, ''));
+    if (match) keys.push(match[1]);
+  }
+  return keys;
+}
+
+/**
+ * One whole-file write, temp-then-rename, under the one fixed name.
+ *
+ * The publish path itself is `canonical.commit`; what stays here is the pair of
+ * facts only this writer knows — the frozen temp name and this module's own
+ * refusal codes.
+ */
+function commit(state, text) {
+  const tmp = path.join(path.dirname(path.resolve(state)), TMP_NAME);
+  canonical.commit({ target: state, text, tmp, codes: COMMIT_CODES });
+}

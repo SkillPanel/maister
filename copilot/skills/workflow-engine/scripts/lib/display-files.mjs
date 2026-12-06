@@ -54,9 +54,8 @@
  *   `node-brief`, on Claude Code only: the node convention rows this session's
  *   briefs printed whole, so a later brief names them instead of printing them
  *   again. `resume-check` and the post-compaction hook remove it, so the next
- *   brief prints them whole again. Copilot CLI and Codex start no session after
- *   a compaction and run no post-compaction hook, so nothing would clear it
- *   there: they keep none. Without one every brief prints the rows whole.
+ *   brief prints them whole again. The other hosts run no post-compaction
+ *   hook, so nothing would clear it there: they keep none. Without one every brief prints the rows whole.
  *
  * Every write here is a projection of something that already landed, so a
  * failure is a warning and never a refusal, on the dashboard's terms: the state

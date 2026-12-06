@@ -1,0 +1,622 @@
+/**
+ * The shapes this plugin publishes: the driven gate request and the checkpoint
+ * it carries, and the result `update-branch` leaves, each key declared once
+ * with its type and whether every one of them carries it.
+ *
+ * Why this module exists. A reader of a gate request — a driver, a cockpit, a
+ * validator in another edition — used to keep its own list of the keys a
+ * request may hold, and a key added here reached it only when someone noticed.
+ * The builders (`requestOf`, `questionRequest`, `buildCheckpoint`,
+ * `questionCheckpoint`) take their kinds, their version and the suggestion's
+ * keys from here, and the plugin's interface file is generated from here, so
+ * the file a reader diffs between two commits is the shape the builders emit.
+ * A test holds every builder to it: a key a builder emits that is not declared
+ * here fails it.
+ *
+ * A declaration is `{type, required}`, and for a map `keys`, for a list
+ * `items`, for a closed string `values`, for a value described elsewhere `see`.
+ * `type` is one JSON type, or several joined by `|`: `string`, `boolean`,
+ * `integer`, `object`, `array`, `null`. `required` is true only for a key every
+ * request (or checkpoint) of that kind carries.
+ *
+ * Pure: no I/O. Zero dependencies, Node >= 20.
+ */
+
+import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
+import { GATE_KINDS, HEADER_MAX } from './display.mjs';
+
+/** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
+export const CHECKPOINT_VERSION = 1;
+
+/** The kinds a checkpoint, and the request carrying it, may be: a gate (`held-approval` included), or a node's question set. */
+export const CHECKPOINT_KIND = { gate: 'gate', question: 'question' };
+
+/** What a request option does when chosen. */
+export const OPTION_EFFECTS = ['continue', 'revise', 'stop'];
+
+const text = { type: 'string', required: true };
+const optionalText = { type: 'string', required: false };
+const flag = { type: 'boolean', required: true };
+const optionalFlag = { type: 'boolean', required: false };
+const paths = required => ({ type: 'array', required, items: { type: 'string' } });
+
+/** One suggested note on a revise option: the gate contract's `{label, note, recommended}`. */
+export const REQUEST_SUGGESTION = {
+  label: text,
+  note: text,
+  recommended: optionalFlag,
+};
+
+/** One option of a request, or of one question of a request's set. */
+export const REQUEST_OPTION = {
+  id: text,
+  label: text,
+  effect: { type: 'string', required: true, values: OPTION_EFFECTS },
+  description: optionalText,
+  recommended: optionalFlag,
+  note: optionalFlag,
+  suggestions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_SUGGESTION } },
+};
+
+const options = { type: 'array', required: true, items: { type: 'object', keys: REQUEST_OPTION } };
+
+/** A cited line range: whole numbers from 1, `start` <= `end`; one line when they are equal. */
+export const REQUEST_CITE_LINES = {
+  start: { type: 'integer', required: true },
+  end: { type: 'integer', required: true },
+};
+
+/** One place a question cites: a repository-relative file, a line range in it, a section anchor without the `#`. */
+export const REQUEST_CITE = {
+  path: text,
+  lines: { type: 'object', required: false, keys: REQUEST_CITE_LINES },
+  section: optionalText,
+};
+
+const cites = { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CITE } };
+
+/** One drawing of an option: the option's id, a repository-relative file, and its anchor in that file without the `#`. */
+export const REQUEST_SKETCH = {
+  option: text,
+  path: text,
+  section: optionalText,
+};
+
+/**
+ * Who a question is for, when it is not the step's own person: `technical` is
+ * a choice that only shapes how the thing is built, for the step's technical
+ * person. A question that carries no addressee goes to the step's person.
+ */
+export const QUESTION_ADDRESSEES = ['technical'];
+
+/** One question of a `kind: question` request's set. */
+export const REQUEST_QUESTION = {
+  id: text,
+  question: text,
+  options,
+  multi_select: flag,
+  evidence: paths(false),
+  cites,
+  sketches: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_SKETCH } },
+  gallery: optionalText,
+  addressee: { type: 'string', required: false, values: QUESTION_ADDRESSEES },
+};
+
+/** The request's `context`: the one-line summary, the files to review, and the checkpoint whole. */
+export const REQUEST_CONTEXT = {
+  summary: text,
+  artifacts: paths(true),
+  checkpoint: { type: 'object', required: true, see: 'checkpoint' },
+};
+
+/**
+ * The kind of checkpoint a gate is, as its definition's `display.gate_kinds`
+ * declares it (`GATE_KINDS`, `display.mjs`): on the gate's checkpoint and its
+ * request, absent when the definition declares none. For routing and labels;
+ * nothing that classes a gate reads it.
+ */
+const gateKind = { type: 'string', required: false, values: GATE_KINDS };
+
+/**
+ * Where a reader takes the resolved kinds of every gate from before any gate is
+ * asked: for a definition by name and for a run by its state, the verb, the
+ * flag that names what is read, and the key of the answer that holds the map.
+ */
+export const GATE_KINDS_READ = {
+  definition: { verb: 'locate', flag: 'name', key: 'gate_kinds' },
+  run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
+};
+
+/** The driven gate request, as `gate-brief --request` returns it. */
+export const GATE_REQUEST = {
+  node: text,
+  kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
+  gate_kind: gateKind,
+  question: text,
+  context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
+  options,
+  multi_select: flag,
+  evidence: paths(false),
+  cites,
+  questions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_QUESTION } },
+  triage: { type: 'object', required: false, see: 'gate_triage' },
+  round: { type: 'integer', required: false },
+};
+
+/**
+ * A key a caller may send under another spelling, by that spelling. The host's
+ * question tool names its multi-choice flag `multiSelect`, so a request or a
+ * question set written by hand arrives carrying it. Read on the way in and
+ * never written: what the engine emits carries the declared key alone.
+ */
+export const REQUEST_ALIASES = { multiSelect: 'multi_select' };
+
+/**
+ * `object` with each aliased key under its declared name, in the same place,
+ * as `{value, renamed}` — `renamed` the aliases read, as written. An alias
+ * sent beside the key it stands for is left as sent, for the caller's own
+ * unknown-key check to name. Anything but a plain object is returned as given.
+ */
+export function canonicalKeys(object) {
+  if (object === null || typeof object !== 'object' || Array.isArray(object)) return { value: object, renamed: [] };
+  const renamed = Object.keys(REQUEST_ALIASES).filter(alias => Object.hasOwn(object, alias) && !Object.hasOwn(object, REQUEST_ALIASES[alias]));
+  if (!renamed.length) return { value: object, renamed };
+  const value = Object.fromEntries(Object.entries(object).map(([key, held]) => [renamed.includes(key) ? REQUEST_ALIASES[key] : key, held]));
+  return { value, renamed };
+}
+
+/** A gate's subject: the one output the gate asks to approve. Its kinds are `SUBJECT_KINDS`. */
+export const CHECKPOINT_SUBJECT = {
+  path: text,
+  kind: text,
+};
+
+/** One risk of a gate checkpoint: what could go wrong, the change that would resolve it, and the step that recorded it. */
+export const CHECKPOINT_RISK = {
+  risk: text,
+  change: optionalText,
+  node: text,
+};
+
+/** A risk still open: beside those keys, the gate option that settles it and the note it would send, when the step named them. */
+export const CHECKPOINT_OPEN_RISK = {
+  ...CHECKPOINT_RISK,
+  option: optionalText,
+  note: optionalText,
+};
+
+/** A risk a later step of the run settles: beside those keys, that step by id and by title. */
+export const CHECKPOINT_LATER_RISK = {
+  ...CHECKPOINT_RISK,
+  step: text,
+  step_title: text,
+};
+
+const risksOf = keys => ({ type: 'array', required: true, items: { type: 'object', keys } });
+
+/** A gate checkpoint's risks, grouped by tag (`RISK_TAGS`, `items.mjs`). */
+export const CHECKPOINT_RISKS = {
+  open: risksOf(CHECKPOINT_OPEN_RISK),
+  tradeoff: risksOf(CHECKPOINT_RISK),
+  followup: risksOf(CHECKPOINT_RISK),
+  stop: risksOf(CHECKPOINT_RISK),
+  resolved: risksOf(CHECKPOINT_RISK),
+  later: risksOf(CHECKPOINT_LATER_RISK),
+};
+
+/**
+ * One typed risk of a node summary, as a step writes it. `tag` is one of
+ * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
+ * and `note` with `open`.
+ */
+export const SUMMARY_RISK = {
+  risk: text,
+  tag: text,
+  change: { type: 'string|null', required: false },
+  step: optionalText,
+  option: optionalText,
+  note: optionalText,
+};
+
+/** The keys every checkpoint carries, whatever its kind. */
+const COMMON = {
+  version: { type: 'integer', required: true },
+  kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
+  node: text,
+  header: text,
+  ask: text,
+  headline: { type: 'string|null', required: true },
+  progress: { type: 'object', required: true },
+  run: { type: 'object', required: true },
+  truncated: flag,
+};
+
+/** The checkpoint's keys, by kind. */
+export const CHECKPOINT_KEYS = {
+  [CHECKPOINT_KIND.gate]: {
+    ...COMMON,
+    gate_kind: gateKind,
+    next: { type: 'object|null', required: true },
+    subject: { type: 'object', required: false, keys: CHECKPOINT_SUBJECT },
+    review: { type: 'array', required: true },
+    closed: { type: 'array', required: true },
+    fixes: { type: 'array', required: true },
+    held: { type: 'array', required: false },
+    decisions: { type: 'object', required: true },
+    risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
+    recommended: { type: 'object', required: true },
+    evidence: paths(false),
+    options: { type: 'array', required: true },
+    grants: { type: 'object', required: true },
+    approves: { type: 'array', required: true },
+  },
+  [CHECKPOINT_KIND.question]: {
+    ...COMMON,
+    questions: { type: 'array', required: true },
+  },
+};
+
+/** The triage classes, lowest first, as the autonomy policy names them. */
+export const TRIAGE_CLASSES = ['decide-alone', 'record', 'consult', 'approve'];
+
+/** What may raise a triage's class above its family's own. */
+export const TRIAGE_RAISED_BY = ['floor', 'band', 'wording', 'reader'];
+
+/** The second reader's verdict on a question, as the question set carries it and the triage records it. */
+export const READER_VERDICT = {
+  verdict: { type: 'string', required: true, values: ['agree', 'raise'] },
+  reason: text,
+};
+
+/**
+ * The triage the state writer records on an in-node question: on a settled,
+ * defaulted or held decision, on a person's answer to a question it left to
+ * ask, and under the node summary's `asked_triage`. `family` is the family
+ * applied, `proposed` the one the node proposed, `reader` the second reader's
+ * verdict as sent.
+ */
+export const QUESTION_TRIAGE = {
+  version: { type: 'integer', required: true },
+  class: { type: 'string', required: true, values: TRIAGE_CLASSES },
+  floor: paths(false),
+  family: optionalText,
+  band: optionalText,
+  raised_by: { type: 'string', required: false, values: TRIAGE_RAISED_BY },
+  proposed: optionalText,
+  reader: { type: 'object', required: false, keys: READER_VERDICT },
+  advice: { type: 'string', required: false, values: ['not_obtained'] },
+  held: optionalFlag,
+};
+
+/**
+ * The triage a gate carries under a policy that classes it: on its request,
+ * and on the answer the state writer records. `family` is the family applied,
+ * `proposed` the one a step the gate closes proposed for it.
+ */
+export const GATE_TRIAGE = {
+  version: { type: 'integer', required: true },
+  class: { type: 'string', required: true, values: TRIAGE_CLASSES },
+  floor: paths(false),
+  family: text,
+  band: optionalText,
+  raised_by: { type: 'string', required: false, values: TRIAGE_RAISED_BY },
+  proposed: optionalText,
+};
+
+/**
+ * The key of a task node's summary that speaks for the gate closing it: the
+ * policy family the step proposes for that gate, or null to withdraw one.
+ */
+export const SUMMARY_GATE_KEYS = {
+  gate_family: { type: 'string|null', required: false },
+};
+
+/**
+ * The keys of a task node's summary only the classing write records: the ids it
+ * left to ask, and the triage each classed one was classed under, by id.
+ */
+export const SUMMARY_WRITER_KEYS = {
+  asking: paths(false),
+  asked_triage: { type: 'object', required: false, see: 'question_triage' },
+};
+
+/** The heading of the section a report names its applied standards under, as a table. */
+export const STANDARDS_SECTION = 'Standards Applied';
+
+/** How many of a table's rows are read: the rows past it are dropped, with a note. */
+export const STANDARDS_CAP = 64;
+
+/**
+ * One standard a task group or a step applied: the standards file, a path from
+ * the root of the repository the run runs in, with forward slashes, and the
+ * rule in it, its `###` heading as the file writes it, null when none was
+ * named — the two spellings of the candidate store's applied record (the
+ * plugin's `lib/standards-shapes.mjs`).
+ */
+export const STANDARD_APPLIED = {
+  file: text,
+  rule: { type: 'string|null', required: true },
+};
+
+const applied = required => ({ type: 'array|null', required, items: { type: 'object', keys: STANDARD_APPLIED } });
+const kept = { type: 'integer', required: false };
+
+/**
+ * One task group the plan marks done, on the summary of the step that runs the
+ * plan: its id as the verbs report it, the wave it returned in, and the
+ * standards its report names as applied — null when the report could not be
+ * read for them, which is not "none". `standards_kept` is there only when the
+ * table held more rows than are read: how many standards the list holds.
+ */
+export const TASK_GROUP = {
+  group: { type: 'integer|string', required: true },
+  wave: { type: 'integer', required: true },
+  standards_applied: applied(true),
+  standards_kept: kept,
+};
+
+/**
+ * The keys of a step's summary that say which standards it applied.
+ * `standards_from` is the step's to send: the file of the run, from the task
+ * directory, whose table the writer reads. The other three only the writer
+ * records (`SUMMARY_STANDARDS_WRITER_KEYS`): the step's own list with its
+ * `standards_kept`, read from that file, and `task_groups`, one item per group
+ * return, on the step that runs an implementation plan.
+ */
+export const SUMMARY_STANDARDS_KEYS = {
+  standards_from: { type: 'string|null', required: false },
+  standards_applied: applied(false),
+  standards_kept: kept,
+  task_groups: { type: 'array', required: false, items: { type: 'object', keys: TASK_GROUP } },
+};
+
+/** Those of them a patch never sets: one it sends is dropped with a note. */
+export const SUMMARY_STANDARDS_WRITER_KEYS = ['standards_applied', 'standards_kept', 'task_groups'];
+
+/**
+ * What the reader of a table says about what it could not record as reported,
+ * each a warning and never a refusal. `<subject>` is `Group <id>` or
+ * `Step <node>`; `standards-unrecorded` is the writer's, for a run with no
+ * step that runs the plan.
+ */
+export const STANDARD_NOTES = {
+  'standards-unread': '<subject>: <report> <reason>, so its standards are not recorded',
+  'standards-truncated': '<subject>: the Standards Applied table holds <rows> rows; the first <cap> are read and the other <dropped> dropped',
+  'standard-row-malformed': '<subject>: a row of the Standards Applied table names no file; the row is dropped',
+  'standard-file-outside': `<subject>: <value> is not a path from the project root inside ${DOCS_ROOT}; the row is dropped`,
+  'standard-file-missing': '<subject>: <file> is not a file in the project; the row is dropped',
+  'standard-rule-unknown': '<subject>: <file> holds no rule headed <rule>; the file is recorded without a rule',
+  'standards-unrecorded': 'the run names no step that runs the plan, so the groups\' standards are not recorded',
+};
+
+/** What a workflow definition declares about itself for a reader, not for a run. */
+export const WORKFLOW_DECLARATIONS = {
+  changes_code: { type: 'boolean', required: false, default: false },
+};
+
+/**
+ * The variable a session's starter — a script, a CI job, a launcher — hands
+ * the engine a ladder in: a JSON object, or the path of a file holding one.
+ */
+export const HANDED_IN_VARIABLE = 'MAISTER_SUBAGENTS';
+
+/**
+ * The hosts the engine knows, the variable a starter hands the asking
+ * session's id in, and the variable each host names its own session in. Their one source is `lib/host.mjs`, beside
+ * the line the build stamps, which code outside the engine reads too.
+ */
+export { HOSTS, MAISTER_SESSION_ID, OWN_SESSION_VARIABLES } from '../../../../lib/host.mjs';
+
+/**
+ * Codex's question tool as the engine prints its call on a Codex build:
+ * `{questions: [CODEX_QUESTION]}`, at most `CODEX_ASK.questions` questions to
+ * a call — a split multi-select's item questions counted after the split —
+ * each with two to `CODEX_ASK.options` options of its own, the recommended
+ * first, and a header of `CODEX_ASK.header` characters or fewer. Codex adds
+ * None of the above, with a note, itself. A gate's question is `decision`, a
+ * revise note's `note`; the label map written beside the record maps each
+ * label back to the option id it stands for. The builders take the limits
+ * from here.
+ */
+export const CODEX_ASK = { tool: 'request_user_input', questions: 3, options: 3, header: HEADER_MAX };
+
+/** One option of a Codex question: what a person reads, and the one sentence beside it. */
+export const CODEX_OPTION = { label: text, description: text };
+
+/** One question of a Codex call. */
+export const CODEX_QUESTION = {
+  id: text,
+  header: text,
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: CODEX_OPTION } },
+};
+
+/**
+ * The Antigravity CLI's question tool as the engine prints its call on an agy
+ * build: `{questions: [AGY_QUESTION]}`, with no limit on the questions or
+ * their options. Options are plain labels, the recommended first and marked;
+ * each option's description goes in the question's text, and the CLI adds its
+ * own Write-in. The label map written beside the record is keyed by position
+ * (`A1`, `A2`, … in call order), each `{question, multi, labels}`.
+ */
+export const AGY_ASK = { tool: 'ask_question' };
+
+/** One question of an agy call. */
+export const AGY_QUESTION = {
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'string' } },
+  is_multi_select: flag,
+};
+
+/**
+ * opencode's question tool as the engine prints its call on an opencode build:
+ * `{questions: [OPENCODE_QUESTION]}`, built from the plain profile's fields.
+ * The tool limits no count of questions or options, so every option is listed,
+ * More details among them, the recommended first; a multi-select is one
+ * question with `multiple` set; a header is held to `OPENCODE_ASK.header`
+ * characters. The tool offers a typed answer on every question itself, so no
+ * Other is added. The label map written beside the record is an array in call
+ * order (`OPENCODE_LABELS`), since the call carries no question id and the
+ * answer is one label list a question, read by position.
+ */
+export const OPENCODE_ASK = { tool: 'question', header: HEADER_MAX };
+
+/** One option of an opencode question: what a person reads, and the one sentence beside it. */
+export const OPENCODE_OPTION = { label: text, description: text };
+
+/** One question of an opencode call. */
+export const OPENCODE_QUESTION = {
+  header: text,
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: OPENCODE_OPTION } },
+  multiple: flag,
+};
+
+/** The opencode label map: one entry a question, in call order, each label without its mark mapped to the option id it stands for. */
+export const OPENCODE_LABELS = {
+  type: 'array',
+  required: true,
+  items: { type: 'object', keys: { id: text, labels: { type: 'object', required: true, value_type: 'string' } } },
+};
+
+/** The question record's label map, and the lines a Codex brief prints above a call and above a typed question. */
+export { ASK_LABELS, QUESTION_LINE, TYPED_LINE } from './ask-record.mjs';
+
+/** Where the state records a handed-in ladder, written by the freeze alone. */
+export const HANDED_IN_STATE_KEY = 'orchestrator.options.subagents.handed_in';
+
+/** How a ladder was handed in: as the variable's own value, or in the file it names. */
+export const HANDED_IN_SOURCES = ['env', 'file'];
+
+/**
+ * What a handed-in ladder holds, in the shape of the same keys of a project's
+ * `subagents` block: the rungs it remaps, and an entry per agent.
+ */
+export const HANDED_IN_LADDER = {
+  tiers: { type: 'object', required: false },
+  agents: { type: 'object', required: false },
+};
+
+/**
+ * The record the freeze keeps of a handed-in ladder. `fingerprint` is
+ * `sha256:` over the bytes read, absent when the named file could not be
+ * read; `applied` is false for a ladder the engine refused, which then
+ * carries neither `tiers` nor `agents`.
+ */
+export const HANDED_IN_RECORD = {
+  source: { type: 'string', required: true, values: HANDED_IN_SOURCES },
+  fingerprint: optionalText,
+  applied: flag,
+  ...HANDED_IN_LADDER,
+};
+
+/** The names of a shape's keys, in declared order. */
+export function keysOf(shape) {
+  return Object.keys(shape);
+}
+
+/**
+ * The result `update-branch` leaves: one file per call, written by the
+ * `update-branch-result` verb, which validates what the session sends and
+ * derives every fact git or the run records. A caller that started the skill
+ * reads it instead of the closing prose. The file is
+ * `<run>/update-branch.json` when the call names a run, or the path the call
+ * gives; a later call replaces it.
+ */
+export const UPDATE_BRANCH_RESULT_VERSION = 1;
+
+/** The result's file name inside a run's task directory. */
+export const UPDATE_BRANCH_RESULT_FILE = 'update-branch.json';
+
+/**
+ * How the call ended. `refused`: stopped before merging, nothing changed.
+ * `stopped`: a merge was started or adopted and is not committed.
+ */
+export const UPDATE_BRANCH_OUTCOMES = ['merged', 'merged-with-conflicts-resolved', 'up-to-date', 'refused', 'stopped'];
+
+/**
+ * What happened to the run's start commit. `none`: no run, or the call ended
+ * before the move. `left-alone`: HEAD's merge brought in something other than
+ * the merged ref, so the base was not moved.
+ */
+export const UPDATE_BRANCH_BASE_STATUSES = ['moved', 'unchanged', 'refused', 'left-alone', 'none'];
+
+/** Who accepted the conflict resolutions: a person in session, or the skill on its own evidence under a driver. */
+export const UPDATE_BRANCH_DECIDERS = ['person', 'skill'];
+
+/** Whether the project's checks ran after the merge was staged. */
+export const UPDATE_BRANCH_CHECK_STATUSES = ['ran', 'not-run'];
+
+const sha = { type: 'string|null', required: true };
+const count = { type: 'integer|null', required: true };
+
+/** The start commit before and after the move; present only when it moved. */
+export const UPDATE_BRANCH_START_COMMIT = { from: text, to: text };
+
+/** The run the call moved, or would have moved. */
+export const UPDATE_BRANCH_RUN = {
+  task_path: text,
+  base_status: { type: 'string', required: true, values: UPDATE_BRANCH_BASE_STATUSES },
+  start_commit: { type: 'object|null', required: true, keys: UPDATE_BRANCH_START_COMMIT },
+  refusal: { type: 'string|null', required: true },
+};
+
+/** A run the search set aside, and why. */
+export const UPDATE_BRANCH_SKIPPED_RUN = { task_path: text, reason: text };
+
+/** One conflicting file: what was kept and why, and whether it is resolved and staged. */
+export const UPDATE_BRANCH_CONFLICT = { path: text, kept: text, why: text, resolved: flag };
+
+/** Who accepted the resolutions, and on what. */
+export const UPDATE_BRANCH_RESOLUTIONS = {
+  decided_by: { type: 'string', required: true, values: UPDATE_BRANCH_DECIDERS },
+  reason: text,
+};
+
+/** The test suite's result, as the test-suite runner wrote it. */
+export const UPDATE_BRANCH_TESTS = {
+  status: { type: 'string|null', required: true },
+  passed: count,
+  failed: count,
+  errors: count,
+  skipped: count,
+  command: { type: 'string|null', required: true },
+  failed_on_base: { type: 'integer', required: false },
+};
+
+/** One other check the runner ran: lint, typecheck, build. */
+export const UPDATE_BRANCH_CHECK = {
+  name: text,
+  command: { type: 'string|null', required: true },
+  status: { type: 'string', required: true, values: ['passed', 'failed'] },
+  fails_on_base: { type: 'boolean', required: false },
+};
+
+/** The checks, run on the staged merge before its commit. */
+export const UPDATE_BRANCH_CHECKS = {
+  status: { type: 'string', required: true, values: UPDATE_BRANCH_CHECK_STATUSES },
+  reason: { type: 'string|null', required: true },
+  tests: { type: 'object|null', required: true, keys: UPDATE_BRANCH_TESTS },
+  checks: { type: 'array', required: true, items: { type: 'object', keys: UPDATE_BRANCH_CHECK } },
+};
+
+/** The result file's keys. Shas are full; `merge_commit` is set only on a merged outcome. */
+export const UPDATE_BRANCH_RESULT = {
+  version: { type: 'integer', required: true },
+  outcome: { type: 'string', required: true, values: UPDATE_BRANCH_OUTCOMES },
+  reason: { type: 'string|null', required: true },
+  driver: text,
+  branch: { type: 'string|null', required: true },
+  merged_ref: { type: 'string|null', required: true },
+  merged_tip: sha,
+  merge_commit: sha,
+  adopted: flag,
+  run: { type: 'object|null', required: true, keys: UPDATE_BRANCH_RUN },
+  skipped_runs: { type: 'array', required: true, items: { type: 'object', keys: UPDATE_BRANCH_SKIPPED_RUN } },
+  conflicts: { type: 'array', required: true, items: { type: 'object', keys: UPDATE_BRANCH_CONFLICT } },
+  resolutions: { type: 'object|null', required: true, keys: UPDATE_BRANCH_RESOLUTIONS },
+  checks: { type: 'object', required: true, keys: UPDATE_BRANCH_CHECKS },
+  notes: { type: 'array', required: true, items: { type: 'string' } },
+  pushed: flag,
+  written_at: text,
+};

@@ -1,0 +1,166 @@
+---
+name: maister:quick-design
+description: Settle one small design question in the session — frame it, lay out two to four options, recommend one, ask a single question set and write a one-page decision record. Use when a design question is bounded (how a card behaves, how many questions a step asks, which of two layouts) and a full product design would be too heavy. Decides on its own whether mockups help, and sketches one per option when they do.
+argument-hint: "[design question]"
+---
+
+**Questions on this host.** opencode's `question` tool takes `{questions: [{header, question, options: [{label, description}], multiple}]}`: one call holds as many questions as it needs, each with options of its own, the recommended option first with its label ending `(Recommended)`, a header of 30 characters or fewer and labels of a few words. opencode offers a typed answer on every question itself, so no option is Other. Where this file lays a question out as a form, ask it this way: its properties are the call's questions, in order, each `oneOf` or `anyOf` entry an option, its title the label, an `array` property a question with `multiple: true`, and a free-text property asked as typed text after the call. A call the engine prints is passed whole, as printed. A dismissed question or an empty answer is no answer: ask again (a call the engine printed, through the engine), then as plain text in your message, and end the turn; the person types the answer in the next turn.
+
+# Quick Design
+
+A light design pass in the session: frame the question, lay out the options, recommend one, ask
+once, and write `decision.md`. No engine run, no state file, no phases.
+
+## Rules
+
+- **Ask only choices.** A decision area is a choice by the fact-or-choice test (the workflow
+  engine's `references/in-node-questions.md`, *A fact is what no answer would change*): a point
+  the code, the docs or a decision already taken settles goes under what is known, with its
+  source, and never into the question set.
+- **Never block on a gap.** A point you cannot settle from the question, the code or the docs
+  becomes an "unknown, to check" line in the decision. Do not stop to ask about it.
+- **Say when it's too small.** When the question needs research first (evidence you cannot read
+  from the codebase or the docs) or has more than three independent decision areas, recommend
+  `/maister:product-design`, which will propose the scope (or `/maister:research` when the gap is
+  evidence), say why in two or three lines, and stop without writing anything. Never guess past it.
+- **Keep it light.** No research phase, no personas, no HTML companions, no gates beyond the one
+  decision step.
+- **Files go straight to their place.** Every file this skill writes is written with the file
+  tool at its path in the task directory. A throwaway file — a probe, a draft, a copy — goes in the
+  directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir
+  --for=quick-design` makes and prints, under the project's `.maister/scratch/`, which git
+  ignores; never the system temp directory or a literal `/tmp` path, which can stop the run for a
+  permission prompt when the file is read back.
+
+## Usage
+
+```bash
+/maister:quick-design "How should the decision card show a revised answer?"
+/maister:quick-design "How many questions should one outcome step ask?"
+```
+
+## Workflow
+
+### 1. Get the question
+
+Use the argument. If none, take it from the recent conversation. Only when nothing there is
+inferable, ask in plain text — "What design question should we settle?" — and wait for the answer:
+with nothing to pick from it is not a question-tool call, which takes two options or more on
+Claude Code.
+
+### 2. Frame
+
+Write the frame in the session, a few lines each:
+
+- **The question**, in one sentence.
+- **What is known**: the code, docs and behaviour it touches, read rather than assumed.
+- **The constraints**: decisions already taken that it must respect, and the project standards it
+  must follow. Read `.maister/docs/INDEX.md` only if it is not already in your context — the
+  project's instructions usually import it. Then read the standard files it points to that bear on
+  the question; INDEX.md alone is not enough. When it does not exist, note "No Maister standards
+  found. Consider running `/maister:init`."
+- **The decision areas**: the independent choices inside the question, at most three. More than
+  three is the size check above.
+- **Mockups: yes or no, and why.** Mockups are made when the decision turns on how something looks
+  or is laid out: placing, grouping or showing information on a screen, comparing layouts, a new
+  screen or card. A decision about behaviour, data, policy or wording only gets none. Write the
+  choice with its reason, e.g. "Mockups: yes — the options differ in card layout".
+
+### 3. Options
+
+Per decision area, two to four concrete options. Each says what changes, its pros, its cons and a
+rough cost (small, medium or large, with what drives it). Options are real alternatives a person
+could pick, never a strawman beside the favourite.
+
+**When mockups are on**, load the skill `mockup-studio` with the skill tool and follow it once, for
+one sketch turn in this session — never through the workflow, and with no run context: one small
+screen per option, so the options can be compared side by side in one gallery — not a design pass.
+Pass `task_path` the task directory (step 6), `output_subdir: mockups`, `fidelity: sketch`,
+`emit_index_rows: false`, `format` from `.maister/config.yml`'s `mockup_format` (default `html`; `mockup_format` takes `html` or `ascii`, any other value is `html`, and quick design passes the replaced value to the turn's `notes`),
+`scope` the options' slugs, `areas` the decision areas file below as an absolute path, and as
+`brief` the options and what each one changes on screen. When an
+option changes a screen the product already has, pass `existing` too, as the mockup-studio skill's
+*Turn inputs* says: that screen's name with the options that change it, so each is drawn from the
+current screen. No
+`record`: quick-design keeps no run record. Each option is one screen, its slug
+`<area id>-<option id>`, the two ids as the decision areas file gives them, so the gallery lists it
+under its area and option, and its title the option's name, with the area added when two areas share
+an option name. The turn grounds itself as the mockup-studio skill's step 2 says: when the
+project has no grounding pack yet, the turn builds one and uses it, however small the sketch and
+however little UI the project has; `grounding-unavailable` is only for a build that was tried and
+failed. When the turn built a pack, the close repeats its note to commit it. The turn returns the
+version, its screens and its `gallery`, and for an HTML version the pictures line its
+`capture --check` printed: the turn has not ended before that check, the sketches are shown only
+after it, and the line goes into the close as printed, with no other reason for a missing picture.
+Show the sketches with the options.
+
+**The decision areas file.** The gallery groups the sketches by decision area from a file, so two
+files are written in the task directory before the turn. First `decision.md` as far as it can be
+written: its **Context** and **Options considered** (step 6). Then `decision-areas.json`, in the
+shape `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference
+--at="skills/workflow-engine/references/decision-areas.md § The shape"` prints, holding the areas
+and options of `decision.md` in its order:
+
+- **`source`** is `decision.md` and the SHA-256 of its bytes as written, computed with Node and
+  never by reading and re-encoding the file:
+  `node -e "process.stdout.write(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(process.argv[1])).digest('hex'))" <path of decision.md>`.
+- **The ids** are names in kebab case: an area's at most 19 characters, an option's unique in its
+  area. `question` is what the area decides and `why` what turns on it, from the frame; an option's
+  `description` is what changes and its rough cost, and `key_pro` and `key_con` its main pro and con.
+- **`recommendation`** is step 4's, and `null` while step 4 has not made it.
+- **Left out:** `depends_on`, `visual`, `screen` and `addressee`. The areas are independent, and
+  an existing screen goes to the turn as `existing`. Nothing in the file says which option was
+  chosen: `decision.md` does.
+
+### 4. Recommendation
+
+One recommended option per area, with the reason it wins against the runner-up in a line or two.
+
+### 5. The decision step
+
+One `question` tool call holds the whole decision: one question per decision area, plus one
+question for the mockups.
+
+- **Each area question** names the area and what it decides. Its options are that area's options,
+  the recommended one first, carrying the recommendation's reason in its description; every other
+  option's description carries its main pro and con and its cost.
+- **The mockup question** offers the override. When mockups were skipped: "Decide without
+  mockups" (recommended) and "Show me mockups first". When they were made: "Keep the mockups"
+  (recommended) and "Skip the mockups". The frame's reason goes in the recommended option's
+  description.
+  The call is one form with one property per question, each `"type": "string"` — the question tool refuses a
+  property without its type — and a choice of its options: `oneOf` entries of `const` (the option's id) and `title` (its label, the recommended one's ending
+  "(Recommended)"), never a bare `enum` of ids — with the recommended option as its default, and
+  each option's description and the recommendation's reason as lines of the property's
+  description, since the form shows labels only; the form shows each property on a tab of its own.
+
+**"Show me mockups first"** makes the sketches as in step 3, its two files first, shows them, and asks the area
+questions once more with the answers just given marked recommended. **"Skip the mockups"** keeps
+the decision and leaves the sketches out of it; the files stay in the task directory.
+
+### 6. Output
+
+Write `decision.md` under `.maister/tasks/design/<YYYY-MM-DD-name>/` with the file tool, straight
+to that path — never through a shell heredoc, a temp file or a copy — the name a few words from
+the question in kebab case and the date today's. About a page, in ADR style:
+
+- **Context**: the question, what is known and the constraints, from the frame.
+- **Options considered**: per area, each option in a line or two with its pros, cons and cost.
+- **Decision**: per area, the option chosen and the reason, saying when it differs from the
+  recommendation. Then the mockup line from the frame, with any override.
+- **Consequences**: what follows from the decision, good and bad.
+- **Unknown, to check**: each gap the design could not settle, with how to settle it.
+- **Proposed issues or slices**: a short list of the pieces of work the decision implies, each a
+  line that could become an issue.
+
+**When the sketches began `decision.md`**, this step writes it whole, with the same areas and
+options, and then writes `decision-areas.json` again, whole, from the finished document: each
+area's `recommendation` filled and `source` stamped again, since the stamp of the earlier bytes no
+longer matches. "Skip the mockups" changes none of this: the file stays with the sketches. A
+decision made without sketches has no areas file.
+
+The mockups sit beside it under `mockups/` when they were made and kept. `decision.md` links the
+gallery the turn returned for HTML, or `mockups/ascii-mockups.md` for ASCII — never a version
+folder by name — and names each option's screen by the slug the turn returned, linking its flat
+page `mockups/<slug>.html` for HTML.
+Close with the path of `decision.md` and the decision in one line per area.

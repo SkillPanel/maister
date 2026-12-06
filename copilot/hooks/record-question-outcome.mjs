@@ -47,10 +47,44 @@
  * leaves the note as it is, and a page nobody answered or answered with None
  * of the above and no note sets it to `host` or `none`.
  *
- * It acts for the main session only, prints nothing, never blocks and fails
- * open: input it cannot read, no run, or any error, and it writes nothing.
- * Registered for the Copilot variant (`platforms/copilot-cli/hooks.json`) and
- * the Codex variant (`platforms/codex/hooks.json`).
+ * On the Antigravity CLI (`ask_question`, HOOK_SHAPE agy) the payload is
+ * camelCase, the call is an `ask_question` call's `toolCall.args` (any other
+ * call is let through) and the result a text of `A<n>: <label>` lines, which
+ * `agyNote` maps back to option ids through the label map the engine wrote
+ * beside the record (`.ask.labels.json`, keys `A1`, `A2`, … in call order). A
+ * call is tied to its record as the hand-over ties it (`agySignature`). A
+ * non-empty `error` writes a `none` note. A payload with no `result`, or one
+ * that is not a text, writes no note and prints one warning on stderr, so the
+ * answer stands on the session's word. The main session is the payload whose
+ * `conversationId` and `rootConversationId` are not both set and different,
+ * and the project is found from the payload's `cwd`, then its
+ * `workspacePaths`, skipping any inside the plugin folder. It never writes
+ * `host`: a headless call's empty answer is nobody's. It answers `{}`.
+ *
+ * On opencode (HOOK_SHAPE opencode) the plugin module starts this hook after a
+ * `question` call with the payload the Codex branch reads: `session_id`,
+ * `cwd`, `tool_name` (`question`), `tool_input` (the call), and `agent_id` for
+ * a subagent only, so the main session is the payload with no `agent_id`;
+ * after an answer it adds `tool_response` (`{answers: [[label, …], …]}`, one
+ * label list per question, in call order), or `error` (the message) when the
+ * call failed. `opencodeNote` reads each list by position through the label
+ * map beside the record (`.ask.labels.json`, an array in call order,
+ * `[{id, labels: {<label>: <option id>}}]`), which this hook only reads, and
+ * writes a note of the same shape: a label the map holds is its option id, a
+ * label it lacks is the person's own words, listed in `typed`. A failed call
+ * (a dismissed form) and an answer whose every list is empty or `Unanswered`
+ * write `none`. A call is tied to its record by each question's header and
+ * labels, in order, and is read through the map only when it is the question
+ * the map was written with: `.ask.json` while it waits, else `.ask.used.json`;
+ * any other call writes `none`. opencode asks a multi-select whole, so nothing
+ * folds.
+ *
+ * It acts for the main session only, prints nothing (`{}` on the Antigravity
+ * CLI), never blocks and fails open: input it cannot read, no run, or any
+ * error, and it writes nothing. Registered for the Copilot variant
+ * (`platforms/copilot-cli/hooks.json`), the Codex variant
+ * (`platforms/codex/hooks.json`) and the Antigravity CLI variant
+ * (`platforms/agy/hooks.json`); on opencode the build's plugin module starts it.
  *
  * Registered in the exec form, zero dependencies, Node >= 20; on Codex, in
  * the shell form that starts Node on it.
@@ -250,6 +284,77 @@ export function codexNote(response, labels, at = new Date().toISOString()) {
   return note;
 }
 
+/** The label opencode shows for a question nobody answered: no answer, unless the map holds it as an option. */
+const UNANSWERED = 'Unanswered';
+
+/**
+ * The note for an opencode `question` result, `{answers: [[label, …], …]}`
+ * (or its JSON string), one label list per question in call order, read by
+ * position through `labels`, the call's label map `[{id, labels: {<label>:
+ * <option id>}}]`. A label is looked up as given, then with a trailing
+ * `(Recommended)` dropped; one the map lacks is the person's own words, kept
+ * as typed and listed in `typed`. A list that is empty or holds only
+ * `Unanswered` is no answer, and the note lists only the questions answered.
+ * A result with no `answers` list (a failed call is passed as null), or one
+ * where no question was answered, is `none`. Answers are keyed by the question
+ * id the map records, several labels joined with `, `, as a single value when
+ * the call asked one question. Pure: reads no file.
+ */
+function opencodeNote(response, labels, at = new Date().toISOString()) {
+  const map = Array.isArray(labels) ? labels : [];
+  const asked = map.map(entry => entry?.id).filter(id => typeof id === 'string');
+  const note = { outcome: 'none', at, questions: asked };
+  let result = response;
+  try {
+    if (typeof result === 'string') result = JSON.parse(result);
+  } catch {
+    return note;
+  }
+  const lists = result?.answers;
+  if (!Array.isArray(lists)) return note;
+  const values = new Map();
+  const typed = [];
+  lists.forEach((given, position) => {
+    const id = map[position]?.id;
+    const offered = map[position]?.labels !== null && typeof map[position]?.labels === 'object' ? map[position].labels : {};
+    if (typeof id !== 'string' || !Array.isArray(given)) return;
+    const chosen = [];
+    let own = false;
+    for (const label of given) {
+      if (typeof label !== 'string' || label.trim() === '') continue;
+      const exact = label.trim();
+      const plain = exact.replace(/\s*\(recommended\)$/i, '');
+      const key = [exact, plain].find(each => Object.hasOwn(offered, each) && typeof offered[each] === 'string');
+      if (key !== undefined) chosen.push(offered[key]);
+      else if (plain !== UNANSWERED) {
+        chosen.push(exact);
+        own = true;
+      }
+    }
+    if (chosen.length === 0) return;
+    values.set(id, chosen.join(', '));
+    if (own) typed.push(id);
+  });
+  if (values.size === 0) return note;
+  const ids = [...values.keys()];
+  note.outcome = 'person';
+  note.questions = ids;
+  note.answers = asked.length <= 1 && ids.length === 1 ? values.get(ids[0]) : Object.fromEntries(values);
+  if (typed.length > 0) note.typed = typed;
+  return note;
+}
+
+/** On opencode, what makes a call the same question: each question's header and its labels, unmarked, in order. */
+function opencodeSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.header),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')),
+  ]);
+  return JSON.stringify(ids);
+}
+
 /** On Codex, the ids that make a call the same question: each question's id and its labels, unmarked and sorted. */
 function codexSignature(call) {
   const questions = call?.questions;
@@ -322,6 +427,178 @@ function codexFolded(dir, call, labels, result, fresh) {
   return { outcome: 'person', at: fresh.at, questions: current.questions, answers, ...(typed.length > 0 ? { typed } : {}) };
 }
 
+/** A label as compared: its trailing `(Recommended)` mark dropped. */
+const unmarked = label => String(label).replace(/\s*\(recommended\)\s*$/i, '');
+
+/**
+ * Split a multi-select answer into the labels offered, left to right: at each
+ * point the longest offered label that starts there and is followed by the end
+ * or by `, `. `offered` maps each label as offered, and unmarked, to its
+ * unmarked form. Null when the whole answer does not split.
+ */
+function splitLabels(answer, offered) {
+  const parts = [];
+  let at = 0;
+  while (at < answer.length) {
+    let best = null;
+    for (const label of offered.keys()) {
+      if (label === '' || !answer.startsWith(label, at)) continue;
+      const end = at + label.length;
+      if ((end === answer.length || answer.startsWith(', ', end)) && (best === null || label.length > best.length)) best = label;
+    }
+    if (best === null) return null;
+    parts.push(offered.get(best));
+    at += best.length;
+    if (at < answer.length) at += 2;
+  }
+  return parts.length > 0 ? parts : null;
+}
+
+/**
+ * The note for an Antigravity CLI `ask_question` result, read through
+ * `labels`, the label map of the call (`A1`, `A2`, … in call order, each
+ * `{question, multi, labels}`, a label with its mark dropped mapped to its
+ * option id or, for a note, the note text). Entry `A<k>` is read only when
+ * question k of the call offers every label it maps, both read with the mark
+ * dropped: positions carry no question id, so a call made for another
+ * question, or with its questions in another order, leaves that entry's
+ * question unanswered. Every line before the first one
+ * opening `A1: ` is ignored (a `Duration:` line, the notice of a hook's
+ * overwrite); answer k runs from the line opening `A<k>: ` to the next
+ * answer's, its continuation lines kept. An empty answer, or `User Skipped`,
+ * is no answer. A single-select answer equal to an offered label, both read
+ * with the mark dropped, is mapped through `labels`; a multi-select answer is
+ * split into offered labels (`splitLabels`) and its mapped values joined with
+ * `, `; a label the map lacks leaves its question unanswered. An answer that
+ * matches no offered label is the person's own words, listed in `typed`.
+ * Answers are keyed by question id, as a single value when the call asked one
+ * question. Never `host`. Pure: reads no file.
+ */
+export function agyNote(result, call, labels, at = new Date().toISOString()) {
+  const map = labels !== null && typeof labels === 'object' ? labels : {};
+  const keys = Object.keys(map).filter(key => /^A\d+$/.test(key)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  const asked = [...new Set(keys.map(key => map[key]?.question).filter(id => typeof id === 'string'))];
+  const note = { outcome: 'none', at, questions: asked };
+  const lines = (typeof result === 'string' ? result : '').replace(/\r\n/g, '\n').split('\n');
+  const opens = k => new RegExp(`^A${k}:(?: |$)`);
+  const texts = new Map();
+  let line = lines.findIndex(each => opens(1).test(each));
+  for (let k = 1; line !== -1 && line < lines.length; k += 1) {
+    const next = lines.findIndex((each, i) => i > line && opens(k + 1).test(each));
+    const end = next === -1 ? lines.length : next;
+    const first = lines[line].replace(opens(k), '');
+    texts.set(`A${k}`, [first, ...lines.slice(line + 1, end)].join('\n').trim());
+    line = next;
+  }
+  const values = new Map();
+  const typed = [];
+  keys.forEach((key, index) => {
+    const entry = map[key];
+    const answer = texts.get(key) ?? '';
+    if (typeof entry?.question !== 'string' || answer === '' || answer === 'User Skipped') return;
+    const targets = entry.labels !== null && typeof entry.labels === 'object' ? entry.labels : {};
+    const options = call?.questions?.[index]?.options;
+    if (!Array.isArray(options)) return;
+    const offeredLabels = options.map(String);
+    // The entry is read only for the question it was written for: one that offers every label it maps.
+    const plain = new Set(offeredLabels.map(unmarked));
+    if (!Object.keys(targets).every(label => plain.has(label))) return;
+    const offered = new Map(offeredLabels.flatMap(label => [[label, unmarked(label)], [unmarked(label), unmarked(label)]]));
+    const multi = entry.multi === true || call?.questions?.[index]?.is_multi_select === true;
+    const parts = multi ? splitLabels(answer, offered) : offered.has(unmarked(answer)) ? [unmarked(answer)] : null;
+    if (parts === null) {
+      values.set(entry.question, answer);
+      typed.push(entry.question);
+      return;
+    }
+    const mapped = parts.map(part => targets[part]);
+    if (mapped.every(value => typeof value === 'string')) values.set(entry.question, mapped.join(', '));
+  });
+  if (values.size === 0) return note;
+  const ids = [...values.keys()];
+  note.outcome = 'person';
+  note.questions = ids;
+  note.answers = asked.length <= 1 && ids.length === 1 ? values.get(ids[0]) : Object.fromEntries(values);
+  if (typed.length > 0) note.typed = typed;
+  return note;
+}
+
+/** On the Antigravity CLI, the call's signature: each question in order, whether it is a multi-select and its labels, unmarked and sorted. */
+function agySignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  return JSON.stringify(questions.map(question => [
+    question?.is_multi_select === true,
+    (Array.isArray(question?.options) ? question.options : []).map(unmarked).sort(),
+  ]));
+}
+
+/** The plugin folder, this script's parent's parent: the working directory the Antigravity CLI starts a hook in. */
+const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+/** A folder with its links resolved, so it compares with the plugin folder. */
+function real(dir) {
+  try { return fs.realpathSync(dir); } catch { return path.resolve(dir); }
+}
+
+/**
+ * On the Antigravity CLI, the project root: the first of the payload's `cwd`,
+ * then each `workspacePaths` entry, that is not inside the plugin folder and
+ * whose walk up finds `.maister/tasks`. Null when none does.
+ */
+function agyProjectRoot(input) {
+  const candidates = [input?.cwd, ...(Array.isArray(input?.workspacePaths) ? input.workspacePaths : [])];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' || candidate === '') continue;
+    const dir = real(candidate);
+    const relative = path.relative(PLUGIN_ROOT, dir);
+    if (relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))) continue;
+    const root = projectRoot(dir);
+    try {
+      if (fs.statSync(path.join(root, '.maister', 'tasks')).isDirectory()) return root;
+    } catch { /* no project above this one */ }
+  }
+  return null;
+}
+
+/** On the Antigravity CLI, whether the payload is a subagent's: its own conversation and the root one both set and different. */
+function agySubagent(input) {
+  const own = input?.conversationId;
+  const root = input?.rootConversationId;
+  return typeof own === 'string' && own !== '' && typeof root === 'string' && root !== '' && own !== root;
+}
+
+/**
+ * The Antigravity CLI's hook: tie the call to its runs and write each one's
+ * note, or warn once when the payload carries no result text. Answers `{}`.
+ */
+function agyMain() {
+  try {
+    const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    if (agySubagent(input) || input?.toolCall?.name !== 'ask_question') return;
+    const call = input.toolCall.args ?? null;
+    const failed = input.error !== undefined && input.error !== null && input.error !== '';
+    if (!failed && typeof input.result !== 'string') {
+      const what = Object.hasOwn(input, 'result') ? 'a result that is not text' : 'no result';
+      process.stderr.write(`maister: the question's outcome came back with ${what}, so no answer was recorded; the answer stands on the session's word.\n`);
+      return;
+    }
+    const root = agyProjectRoot(input);
+    if (root === null) return;
+    // A failed call is read as an answer of nothing: a `none` note naming the questions asked.
+    const text = failed ? '' : input.result;
+    for (const run of tiedRuns(root, call, Date.now())) {
+      const labels = readJson(path.join(run.dir, LABELS));
+      try { writeNote(run.dir, agyNote(text, call, labels)); } catch { /* one run's failure leaves the others */ }
+    }
+  } catch {
+    // Fail open: nothing is recorded.
+  } finally {
+    process.stdout.write('{}\n');
+    process.exitCode = 0;
+  }
+}
+
 const mtime = file => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
@@ -370,7 +647,7 @@ function runsOf(root, now) {
 /** The runs this question is tied to. */
 function tiedRuns(root, call, now) {
   const runs = runsOf(root, now);
-  const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : signature;
+  const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : HOOK_SHAPE === 'agy' ? agySignature : HOOK_SHAPE === 'opencode' ? opencodeSignature : signature;
   const wanted = signatureOf(call);
   if (wanted) {
     const matching = runs.filter(run => [USED, RECORD].some(name => {
@@ -405,15 +682,16 @@ function main() {
   try {
     const input = JSON.parse(fs.readFileSync(0, 'utf8'));
     const codex = HOOK_SHAPE === 'codex';
-    // A subagent's payload carries agent_id on Codex, agent_type elsewhere.
-    const agent = input?.[codex ? 'agent_id' : 'agent_type'];
+    const opencode = HOOK_SHAPE === 'opencode';
+    // A subagent's payload carries agent_id on Codex and opencode, agent_type elsewhere.
+    const agent = input?.[codex || opencode ? 'agent_id' : 'agent_type'];
     // On Codex only a result holding answers is one: accepted, or a refusal, leaves no note.
     const result = codex ? codexAnswer(input?.tool_response) : null;
     if ((typeof agent !== 'string' || agent === '') && (!codex || result !== null)) {
       let call = null;
       try { call = argumentsOf(input); } catch { /* a call it cannot read is a free-form one */ }
       const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
-      const note = codex ? null : noteOf(input, call);
+      const note = codex || opencode ? null : noteOf(input, call);
       for (const run of tiedRuns(root, call, Date.now())) {
         // On Codex each run's note is read through that run's own label map,
         // and a later page of a split multi-select folds into the note in place.
@@ -421,6 +699,15 @@ function main() {
         if (codex) {
           const labels = readJson(path.join(run.dir, LABELS));
           written = codexFolded(run.dir, call, labels, result, codexNote(result, labels));
+        } else if (opencode) {
+          // On opencode each run's note is read through that run's own label map; a failed call is no answer.
+          // The map is read by position, so it answers only the call it was written with: the record when
+          // one waits, else the one the hand-over used up. A run tied to any other call (an earlier used
+          // question, the fresh active run, or one holding a person note) gets none, as on Codex.
+          const wanted = opencodeSignature(call);
+          const current = readJson(path.join(run.dir, RECORD)) ?? readJson(path.join(run.dir, USED));
+          const printed = wanted !== null && opencodeSignature(current) === wanted;
+          written = opencodeNote(input?.error || !printed ? null : input?.tool_response, readJson(path.join(run.dir, LABELS)));
         }
         if (written === null) continue;
         try { writeNote(run.dir, written); } catch { /* one run's failure leaves the others */ }
@@ -441,5 +728,8 @@ function invokedPath(arg) {
   }
 }
 
-// Run as a hook, not when a test imports `codexNote`.
-if (process.argv[1] && invokedPath(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+// Run as a hook, not when a test imports `codexNote` or `agyNote`.
+if (process.argv[1] && invokedPath(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (HOOK_SHAPE === 'agy') agyMain();
+  else main();
+}
