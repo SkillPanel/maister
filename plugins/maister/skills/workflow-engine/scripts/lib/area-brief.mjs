@@ -98,7 +98,7 @@ import path from 'node:path';
 import { Refusal, openTemp } from '../../../../lib/canonical.mjs';
 import { parse, isPlainObject } from './state-read.mjs';
 import { reread } from './gate-brief.mjs';
-import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, unrecommended } from './checkpoint.mjs';
+import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, opencodeQuestion, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
   CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, sketchFolder,
@@ -128,6 +128,7 @@ const NOT_DECLARED = `${WARNING.missing}:not-declared`;
 export function formOf(picker) {
   if (SHIPPED_HOST === 'codex') return codexAreaForm(picker).call;
   if (SHIPPED_HOST === 'agy') return agyAreaForm(picker).call;
+  if (SHIPPED_HOST === 'opencode') return opencodeAreaForm(picker).call;
   const form = pickerForm(picker);
   if (!picker.options.some(option => option.id === INVESTIGATE_FIRST_ID)) return form;
   const { requestedSchema } = form;
@@ -190,6 +191,27 @@ export function agyAreaForm(picker) {
 }
 
 /**
+ * An area as opencode's question tool takes it, `{call, labels, check}`: one
+ * question carrying only the choice, every option of the plain profile listed
+ * — the alternatives, the recommended first, "Investigate first" when the area
+ * offers it, and More details — since the tool limits no count. Its label map
+ * is an array of one entry, `decision`. There is no text field for what to
+ * check: `check` is the question asked as typed text when "Investigate first"
+ * is chosen, null when the area does not offer it. Each option's description
+ * is the one `areaBrief` carried over.
+ */
+export function opencodeAreaForm(picker) {
+  const investigate = picker.options.some(option => option.id === INVESTIGATE_FIRST_ID);
+  const asked = opencodeQuestion({
+    header: picker.header,
+    question: picker.question,
+    options: picker.options.map(each => ({ id: each.id, label: unrecommended(each.label), description: each.description ?? '', recommended: each.recommended === true })),
+  });
+  const check = investigate ? `What should be checked first, in the code and the docs, for ${picker.header}?` : null;
+  return { call: { questions: [asked.question] }, labels: [{ id: FORM_PROPERTY, labels: asked.labels }], check };
+}
+
+/**
  * One area of the run's decision areas in the form asked for: `form` is
  * `picker`, `write-up`, `set` or `check` (no area: the file's usability); `areas` the `--area` ids (exactly one for the
  * first two forms, which the entry point checks); `picker` the profile.
@@ -249,6 +271,14 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
     const rich = new Map(areaPicker(area, all, 'rich', added).options.map(option => [option.id, option.description]));
     const plain = areaPicker(area, all, picker, added);
     return { ...plain, options: plain.options.map(option => (rich.get(option.id) ? { ...option, description: rich.get(option.id) } : option)), warnings };
+  }
+  if (form === 'picker' && picker === 'plain' && SHIPPED_HOST === 'opencode') {
+    // opencode's tool shows each option's description too: every
+    // alternative's and "Investigate first"'s is the driven entry's, which
+    // caps none, and More details' the rich profile's.
+    const described = new Map([...areaPicker(area, all, 'rich', null).options, ...areaEntry(area, all, added).options].map(option => [option.id, option.description]));
+    const plain = areaPicker(area, all, picker, added);
+    return { ...plain, options: plain.options.map(option => (described.get(option.id) ? { ...option, description: described.get(option.id) } : option)), warnings };
   }
   if (form === 'picker') return { ...areaPicker(area, all, picker, added), warnings };
   return { ok: true, text: areaDetails(area, all, added), errors: [], warnings };

@@ -193,7 +193,7 @@ export const SHIPPED = Object.freeze({
 /** The keys of each level. A key outside its level's set warns and is dropped. */
 const BLOCK_KEYS = ['tiers', 'presets', 'default', 'agents', 'workflows'];
 const LAYER_KEYS = ['presets', 'default', 'agents', 'workflows'];
-const CELL_KEYS = ['claude', 'copilot', 'codex', 'agy', 'effort', 'premium'];
+const CELL_KEYS = ['claude', 'copilot', 'codex', 'agy', 'opencode', 'effort', 'premium'];
 const ENTRY_KEYS = ['tier', 'preset', 'model', 'effort', 'choose', 'allowed', 'unassessed', 'ceiling', 'budget'];
 const HANDED_IN_KEYS = keysOf(HANDED_IN_LADDER);
 const WORKFLOW_KEYS = ['agents', 'nodes'];
@@ -207,6 +207,14 @@ const NAME = /^[A-Za-z0-9._-]+$/;
 
 /** A model name: one token, nothing the one-line writer would refuse. */
 const MODEL = /^[A-Za-z0-9._:/@[\]-]+$/;
+
+/**
+ * An opencode model: `provider/model`, the form opencode names a model in,
+ * with an optional `#variant` (a provider's named setting, such as a
+ * reasoning effort). A bare id names no provider, and a Claude Code alias is
+ * no model there.
+ */
+const OPENCODE_MODEL = /^[A-Za-z0-9._@-]+\/[A-Za-z0-9._:/@[\]-]+(?:#[A-Za-z0-9._-]+)?$/;
 
 /** Where a project's config lives, relative to its root. */
 const CONFIG = path.join('.maister', 'config.yml');
@@ -359,7 +367,7 @@ function judgeCells(value, where, file, context, { tiers }) {
       continue;
     }
     if (!isMap(cell)) {
-      fault(at, `a ${tiers ? 'tier' : 'preset'} is a mapping of claude, copilot, codex, agy, effort and premium`);
+      fault(at, `a ${tiers ? 'tier' : 'preset'} is a mapping of claude, copilot, codex, agy, opencode, effort and premium`);
       continue;
     }
     const kept = {};
@@ -367,6 +375,10 @@ function judgeCells(value, where, file, context, { tiers }) {
       const field = `${at}.${key}`;
       if (!CELL_KEYS.includes(key)) {
         unknownKey(context, file, field, CELL_KEYS);
+        continue;
+      }
+      if (key === 'opencode' && !isOpencodeModel(item)) {
+        fault(field, opencodeRefusal(item));
         continue;
       }
       if (key === 'claude' || key === 'copilot' || key === 'codex' || key === 'agy') {
@@ -986,6 +998,19 @@ function claudeRefusal(value) {
 
 function isModel(value) {
   return typeof value === 'string' && MODEL.test(value);
+}
+
+/** A model an opencode call takes: `provider/model`, an optional `#variant`, or `inherit`. */
+function isOpencodeModel(value) {
+  return value === INHERIT || (typeof value === 'string' && OPENCODE_MODEL.test(value));
+}
+
+/** Why a value is no opencode cell, with the form one takes. */
+function opencodeRefusal(value) {
+  const form = 'an opencode cell names a model as provider/model, with an optional #variant, such as openai/gpt-6.2-sol#high, or inherit';
+  if (CLAUDE_ALIASES.includes(value)) return `"${value}" is a Claude Code alias, which opencode does not take: ${form}`;
+  if (isModel(value) && !value.includes('/')) return `"${value}" names no provider: ${form}`;
+  return `${describe(value)} is not a model name: ${form}`;
 }
 
 function isMap(value) {

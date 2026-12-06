@@ -609,14 +609,34 @@ test('the host block equals the engine\'s declarations, in the source file and i
         line: shapes.QUESTION_LINE.agy,
         typed: shapes.TYPED_LINE,
       },
+      opencode: {
+        tool: 'question',
+        header: 12,
+        keys: {
+          header: { type: 'string', required: true },
+          question: { type: 'string', required: true },
+          options: { type: 'array', required: true, items: { type: 'object', keys: { label: { type: 'string', required: true }, description: { type: 'string', required: true } } } },
+          multiple: { type: 'boolean', required: true },
+        },
+        label_map: '.ask.labels.json',
+        label_shape: {
+          type: 'array',
+          required: true,
+          items: { type: 'object', keys: { id: { type: 'string', required: true }, labels: { type: 'object', required: true, value_type: 'string' } } },
+        },
+        line: shapes.QUESTION_LINE.opencode,
+        typed: shapes.TYPED_LINE,
+      },
     },
   };
   assert.deepEqual(shapes.CODEX_ASK, { tool: 'request_user_input', questions: 3, options: 3, header: 12 });
   assert.deepEqual(shapes.AGY_ASK, { tool: 'ask_question' }, 'the Antigravity CLI question tool takes no limits');
   assert.match(shapes.QUESTION_LINE.agy, /^question: printed below — ask_question's arguments, whole/);
-  assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex', 'agy']);
+  assert.deepEqual(shapes.OPENCODE_ASK, { tool: 'question', header: 12 }, 'opencode limits no count of questions or options');
+  assert.equal(Object.hasOwn(INTERFACE.host.questions.opencode.label_shape.items.keys, 'question'), false, 'the label map has no split arm');
+  assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex', 'agy', 'opencode']);
   assert.equal(expected.session.variable, 'MAISTER_SESSION_ID');
-  assert.deepEqual(expected.session.own, { claude: 'CLAUDE_CODE_SESSION_ID', copilot: 'COPILOT_AGENT_SESSION_ID', codex: 'CODEX_SESSION_ID', agy: 'ANTIGRAVITY_CONVERSATION_ID' });
+  assert.deepEqual(expected.session.own, { claude: 'CLAUDE_CODE_SESSION_ID', copilot: 'COPILOT_AGENT_SESSION_ID', codex: 'CODEX_SESSION_ID', agy: 'ANTIGRAVITY_CONVERSATION_ID', opencode: 'OPENCODE_SESSION_ID' });
   assert.deepEqual(INTERFACE.host, expected);
   assert.equal(Object.hasOwn(INTERFACE.host, 'variable'), false, 'no variable declares a session\'s host');
   const variant = JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'));

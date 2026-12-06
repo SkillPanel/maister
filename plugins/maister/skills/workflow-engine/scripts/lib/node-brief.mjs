@@ -190,11 +190,11 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { agyAnswerLines, answerLines, callOf, codexAnswerLines } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
-import { UNDEFINED_AGENT, codexAgent } from './dispatch-model.mjs';
+import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
 /** The engine's entry script, which the `ask with:` line names by its absolute path. */
 const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
@@ -250,10 +250,22 @@ const CODEX_OPENING = '`spawn_agent` with no agent type: `task_name` the agent\'
 const CODEX_TAIL = 'The prompt carries';
 
 /** The rows printed whole on every brief, never kept in the conventions marker. */
-const ALWAYS_WHOLE = new Set([CODEX_ROW]);
+const ALWAYS_WHOLE = new Set([CODEX_ROW, '`agent:` step on opencode']);
 
-/** The row a step of `known`'s scheme reads: the Codex row for an `agent:` step on a Codex run. */
+/**
+ * The convention row an `agent:` step reads on the opencode build, in place of
+ * the `agent:` step row, and a `direct:` step with delegates beside its own: built
+ * like the Codex row, from the `agent:` step row's text from "The prompt carries" on.
+ */
+const OPENCODE_ROW = '`agent:` step on opencode';
+const OPENCODE_OPENING = 'The `subagent` tool: `agent` `general` (`explore` for Explore), a `description` of three to five words, '
+  + 'and the `model` the line prints for the agent, a model the line does not print left off the call; no effort is ever set. '
+  + 'The `prompt` opens `Read the agent definition at <the definition path the line prints> and act as that agent.` and then carries the prompt; '
+  + 'where the line prints no definition, the prompt is the prompt alone. End the turn after the call: the agent\'s reply arrives as a later message.';
+
+/** The row a step of `known`'s scheme reads: the Codex row for an `agent:` step on a Codex run, opencode's on an opencode tree. */
 function rowOf(known, agent, codex) {
+  if (agent && onOpencode()) return OPENCODE_ROW;
   return agent && codex ? CODEX_ROW : known.row;
 }
 
@@ -622,14 +634,14 @@ function askItLine(state, node, doc) {
 }
 
 /** The flags that print each host's question as its tool's arguments. */
-const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask' };
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask', opencode: '--ask' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
  */
-export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true, agy: true };
+export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true, agy: true, opencode: true };
 
 /** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
 export { QUESTION_LINE };
@@ -665,9 +677,10 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
  * built: the call `gate-brief --ask` prints for the host, under the `rich`
  * profile on Claude Code, where `answers` are the lines saying what each
  * answer means, since that tool's arguments carry no ids — and on Codex too,
- * whose tool returns the labels a person chose, and on the Antigravity CLI,
- * likewise. On Copilot, Codex and the Antigravity CLI the call's record is
- * written beside the state, on Codex and the Antigravity CLI its label map first,
+ * whose tool returns the labels a person chose, and on the Antigravity CLI
+ * and opencode, likewise. On Copilot, Codex, the Antigravity CLI and opencode
+ * the call's record is written beside the state, on Codex, the Antigravity CLI
+ * and opencode its label map first,
  * and the previous answer's note retired; Claude Code has no hook to hand a
  * record to, so none is kept. Either way the panel is published, as the
  * verb's own forms publish it. Nothing is written for a question that is not
@@ -677,8 +690,9 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const copilot = host === 'copilot';
   const codex = host === 'codex';
   const agy = host === 'agy';
+  const opencode = host === 'opencode';
   // A refusal of the question is never the brief's: it becomes the warning below.
-  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex || agy ? 'plain' : 'rich', doc });
+  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex || agy || opencode ? 'plain' : 'rich', doc });
   if (!ok) {
     const code = errors?.[0]?.code ?? 'unknown';
     warnings.push(`node-brief-question-unbuilt: ${code}: the question could not be built; ask it with the ask it line`);
@@ -706,6 +720,13 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     if (picker.options.length === 0) return null;
     const target = gateTarget(state, node);
     const answers = agyAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.agy} --note=${id}`, details: `gate-brief ${target} --details` });
+    return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
+  }
+  if (opencode) {
+    // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    const target = gateTarget(state, node);
+    const answers = opencodeAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.opencode} --note=${id}`, details: `gate-brief ${target} --details` });
     return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
   }
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
@@ -743,6 +764,8 @@ function modelText(agent, node, doc) {
     node,
     host: shippedHost(),
   });
+  // opencode's call carries a model only when the cell names one, and never an effort.
+  if (onOpencode()) return answer.model === 'omit' ? `the session's own model (source: ${answer.source})` : `model ${answer.model} (source: ${answer.source})`;
   return `model ${modelShown(answer.model)}, effort ${answer.effort} (source: ${answer.source})`;
 }
 
@@ -764,14 +787,18 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const scheme = uses ? uses.slice(0, uses.indexOf(':')) : String(entry.kind ?? '');
   const known = SCHEMES[scheme] ?? null;
   const dispatched = typeof resolved?.dir === 'string' && resolved.dir !== '';
-  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : known?.how ?? 'unknown';
+  const skillId = scheme === 'skill' && uses && onOpencode() ? uses.slice(uses.indexOf(':') + 1) : null;
+  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
   const codex = onCodex();
   const agy = onAgy();
   const model = agent ? ` as ${dispatchName(agent)}, ${modelText(agent, node, context.doc)}` : '';
   const lines = [`## Node: ${node} — ${title}`, `runs: ${uses ?? scheme} — ${how}${model}`];
-  if (agent && codex) {
+  if (agent && onOpencode()) {
+    const call = opencodeCall(agent, node, context);
+    lines.splice(1, 1, `runs: ${uses} — ${call.runs}`, ...call.stop);
+  } else if (agent && codex) {
     const call = codexCall(agent, node, context);
     lines.splice(1, 1, `runs: ${uses} — ${call.runs}`, ...call.stop);
   }
@@ -789,7 +816,13 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   }
   const brief = (sources ? briefOfRun(context.doc, context.runDir, sources) : null)?.[node] ?? {};
   const delegates = scheme === 'direct' && !dispatched ? delegatesFor(brief, runHost(context.doc)) : [];
-  if (delegates.length && codex) {
+  if (delegates.length && onOpencode()) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through the subagent tool`;
+    lines.push(OPENCODE_DELEGATES(node), ...delegates.flatMap(each => {
+      const call = opencodeCall(each, node, context, each.slice(each.indexOf(':') + 1));
+      return [`- ${call.name}: ${call.delegate}`, ...call.stop];
+    }));
+  } else if (delegates.length && codex) {
     lines[1] = `runs: ${uses} — inline, its delegates dispatched through spawn_agent`;
     lines.push(CODEX_DELEGATES(node), ...delegates.flatMap(each => {
       const call = codexCall(each, node, context, each.slice(each.indexOf(':') + 1));
@@ -825,6 +858,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const keys = [];
   if (known && (scheme !== 'direct' || section === null || pages.length)) keys.push(rowOf(known, agent, codex));
   if (codex && delegates.length) keys.push(CODEX_ROW);
+  if (onOpencode() && delegates.length) keys.push(OPENCODE_ROW);
   if (writes.length || Object.keys(values).length) keys.push('every step');
   if (explainer !== null) keys.push(EXPLAINER_ROW);
 
@@ -1032,6 +1066,11 @@ function onCodex() {
   return shippedHost() === 'codex';
 }
 
+/** Whether this copy of the plugin is opencode's build: its dispatch lines name the subagent tool. */
+function onOpencode() {
+  return shippedHost() === 'opencode';
+}
+
 /**
  * Whether this copy of the plugin is the Antigravity CLI's build, whose lines
  * dispatch an agent through invoke_subagent by its bare name, as onCodex
@@ -1075,11 +1114,16 @@ const AGY_DELEGATES = node => 'delegates: dispatch each agent below through invo
  * An agent as a line that dispatches it prints it, with its model and effort:
  * on the Codex build the agent through spawn_agent, pointed at its
  * definition (`codexCall`), on the Antigravity CLI's through invoke_subagent
- * by its bare name, on any other build its dispatch name. `stop` holds
+ * by its bare name, on opencode's through the subagent tool (`opencodeCall`),
+ * on any other build its dispatch name. `stop` holds
  * the lines that go directly under the line.
  */
 function agentCall(agent, node, context) {
   if (onAgy()) return { text: `${agyType(agent)} through invoke_subagent, ${modelText(agent, node, context.doc)}`, stop: [] };
+  if (onOpencode()) {
+    const call = opencodeCall(agent, node, context);
+    return { text: `${call.name} through the subagent tool, ${call.delegate}`, stop: call.stop };
+  }
   if (!onCodex()) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
   const call = codexCall(agent, node, context);
   return { text: `${call.name} through spawn_agent, ${call.delegate}`, stop: call.stop };
@@ -1114,6 +1158,40 @@ function codexCall(agent, node, context, resolvedAs = agent) {
     stop: [`stop: ${name} has no definition file to point a subagent at — do not dispatch it and do not do its work here; stop this step and report the missing agent`],
   };
 }
+
+/**
+ * The parts of an agent's lines on the opencode build, beside `codexCall`, from
+ * the one place that says where a definition is (`codexAgent`) and how the call
+ * reads (`opencodeSubagent`): `name`, `runs`, `delegate` and `stop`, as the
+ * Codex parts. Explore goes as `explore` with the prompt alone, any other
+ * built-in type or an agent with a definition as `general`. The model is
+ * resolved for `resolvedAs`; no effort is printed.
+ */
+function opencodeCall(agent, node, context, resolvedAs = agent) {
+  const { name, builtIn, definition } = codexAgent(agent, context.root);
+  const model = modelText(resolvedAs, node, context.doc);
+  const call = opencodeSubagent(name, definition, builtIn);
+  const end = 'then end the turn: the reply arrives as a later message';
+  if (definition === null && !builtIn) {
+    if (!context.undefinedAgents.has(name)) {
+      context.undefinedAgents.add(name);
+      context.warnings.push(`node-brief-agent-undefined: ${name} ${UNDEFINED_AGENT}; on opencode an agent is dispatched by its definition`);
+    }
+    return {
+      name,
+      runs: `subagent tool, definition not found, ${model}`,
+      delegate: `definition not found, ${model}`,
+      stop: [`stop: ${name} has no definition file to point a subagent at — do not dispatch it and do not do its work here; stop this step and report the missing agent`],
+    };
+  }
+  const text = `subagent tool with agent ${call.agent}, description "${call.description}", ${call.prompt}, ${model}; ${end}`;
+  return { name, runs: text, delegate: text.replace(/^subagent tool with /, ''), stop: [] };
+}
+
+/** A `direct:` step's `delegates:` line on the opencode build. */
+const OPENCODE_DELEGATES = node => 'delegates: dispatch each agent below through the subagent tool, pointed at the definition beside it, on the model beside it, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + `The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=${node} pasted unedited`;
 
 /** A `direct:` step's `delegates:` line on the Codex build. */
 const CODEX_DELEGATES = node => 'delegates: dispatch each agent below through spawn_agent, pointed at the definition beside it, on the model and effort beside it, '
@@ -1336,6 +1414,9 @@ function askWithLine(state, runDir, node, host) {
   if (host === 'agy') {
     return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the ask_question call it prints whole, as printed — never compose the call yourself`;
   }
+  if (host === 'opencode') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question tool call it prints whole, as printed — never compose the call yourself`;
+  }
   return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }
 
@@ -1524,6 +1605,7 @@ function conventionsOf() {
   const agentRow = rows.get(SCHEMES.agent.row);
   const tail = typeof agentRow === 'string' ? agentRow.indexOf(CODEX_TAIL) : -1;
   if (tail >= 0) rows.set(CODEX_ROW, `${CODEX_OPENING} ${agentRow.slice(tail)}`);
+  if (tail >= 0) rows.set(OPENCODE_ROW, `${OPENCODE_OPENING} ${agentRow.slice(tail)}`);
   return rows.size ? rows : null;
 }
 

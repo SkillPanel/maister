@@ -23,7 +23,7 @@
  * item and policy helpers.
  */
 
-import { agyQuestion, codexQuestion, flowLine, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
+import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, canonicalKeys } from './interface-shapes.mjs';
 import { HEADER_MAX } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
@@ -536,6 +536,35 @@ export function agySetForm(checkpoint) {
     questions.push(asked.question);
     labels[`A${index + 1}`] = asked.labels;
   });
+  return { call: { questions }, labels };
+}
+
+/**
+ * A question set as opencode's question tool takes it, `{call, labels}`: one
+ * question an entry, in the set's order, its header cut to the engine's, its
+ * question, why it is asked and the technical note in its text, and every
+ * option with its description, the recommended one first and marked. A
+ * multi-select is one question with `multiple` set, never split. The label
+ * map is an array in the same order, `[{id, labels}]`, each label without its
+ * mark mapped to the option's id, since the call carries no question id and
+ * the answer is read by position. Plain text throughout.
+ */
+export function opencodeSetForm(checkpoint) {
+  const questions = [];
+  const labels = [];
+  for (const question of checkpoint.questions) {
+    const lines = [unmarked(question.question)];
+    if (question.why) lines.push(unmarked(question.why));
+    if (question.addressee === 'technical') lines.push(TECHNICAL_NOTE);
+    const asked = opencodeQuestion({
+      header: question.header,
+      question: lines.join('\n'),
+      options: question.options.map(option => ({ id: option.id, label: unmarked(unrecommended(option.label)), description: unmarked(option.description ?? ''), recommended: option.recommended === true })),
+      multiple: question.multi_select === true,
+    });
+    questions.push(asked.question);
+    labels.push({ id: question.id, labels: asked.labels });
+  }
   return { call: { questions }, labels };
 }
 

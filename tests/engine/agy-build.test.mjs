@@ -514,7 +514,7 @@ test('the agy tree\'s interface file carries the source\'s host block and depart
   const source = JSON.parse(read(ROOT, 'plugins/maister/interface.json'));
   const face = JSON.parse(read(agy, 'interface.json'));
   assert.deepEqual(face.host, source.host);
-  assert.deepEqual(face.host.hosts, ['claude', 'copilot', 'codex', 'agy']);
+  assert.deepEqual(face.host.hosts, ['claude', 'copilot', 'codex', 'agy', 'opencode']);
   assert.equal(face.host.session.own.agy, 'ANTIGRAVITY_CONVERSATION_ID');
   assert.equal(face.host.questions.agy.tool, 'ask_question');
   const differing = Object.keys(source).filter(key => JSON.stringify(source[key]) !== JSON.stringify(face[key]));

@@ -69,7 +69,7 @@ const TEXT_CHECKS = [
   [/EnterPlanMode|ExitPlanMode/, 'names a Claude Code plan-mode tool, which Codex has none of'],
   [/WebFetch|WebSearch/, 'names a Claude Code web tool; write "a web tool if the session offers one"'],
   [/AskUserQuestion/, 'names AskUserQuestion; Codex asks with `request_user_input`'],
-  [/^\s*<!--\s*\/?(?:claude-code|copilot|codex|agy)(?:\s|-->|$)/, 'carries a host marker the build should have resolved'],
+  [/^\s*<!--\s*\/?(?:claude-code|copilot|codex|agy|opencode)(?:\s|-->|$)/, 'carries a host marker the build should have resolved'],
   [/rich-picker|plain-picker|--picker=rich/, 'carries a picker marker or the rich profile the build should have resolved'],
 ];
 
@@ -84,7 +84,7 @@ const HOOKS_FILE = './hooks/hooks.json';
 /** A hook entry's command in shell form: Node on one script under the plugin root. */
 const SHELL_ENTRY = /^node "\$\{PLUGIN_ROOT\}\/hooks\/[A-Za-z0-9_.-]+\.mjs"$/;
 
-const HOST_OPEN = /^\s*<!--\s*(copilot|codex|agy)\s*$/;
+const HOST_OPEN = /^\s*<!--\s*(copilot|codex|agy|opencode)\s*$/;
 const CLAUDE_OPEN = /^\s*<!--\s*claude-code\s*-->\s*$/;
 const CLAUDE_CLOSE = /^\s*<!--\s*\/claude-code\s*-->\s*$/;
 const COMMENT_CLOSE = /^\s*-->\s*$/;

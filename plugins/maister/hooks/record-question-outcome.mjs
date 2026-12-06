@@ -61,12 +61,30 @@
  * `workspacePaths`, skipping any inside the plugin folder. It never writes
  * `host`: a headless call's empty answer is nobody's. It answers `{}`.
  *
+ * On opencode (HOOK_SHAPE opencode) the plugin module starts this hook after a
+ * `question` call with the payload the Codex branch reads: `session_id`,
+ * `cwd`, `tool_name` (`question`), `tool_input` (the call), and `agent_id` for
+ * a subagent only, so the main session is the payload with no `agent_id`;
+ * after an answer it adds `tool_response` (`{answers: [[label, …], …]}`, one
+ * label list per question, in call order), or `error` (the message) when the
+ * call failed. `opencodeNote` reads each list by position through the label
+ * map beside the record (`.ask.labels.json`, an array in call order,
+ * `[{id, labels: {<label>: <option id>}}]`), which this hook only reads, and
+ * writes a note of the same shape: a label the map holds is its option id, a
+ * label it lacks is the person's own words, listed in `typed`. A failed call
+ * (a dismissed form) and an answer whose every list is empty or `Unanswered`
+ * write `none`. A call is tied to its record by each question's header and
+ * labels, in order, and is read through the map only when it is the question
+ * the map was written with: `.ask.json` while it waits, else `.ask.used.json`;
+ * any other call writes `none`. opencode asks a multi-select whole, so nothing
+ * folds.
+ *
  * It acts for the main session only, prints nothing (`{}` on the Antigravity
  * CLI), never blocks and fails open: input it cannot read, no run, or any
  * error, and it writes nothing. Registered for the Copilot variant
  * (`platforms/copilot-cli/hooks.json`), the Codex variant
  * (`platforms/codex/hooks.json`) and the Antigravity CLI variant
- * (`platforms/agy/hooks.json`).
+ * (`platforms/agy/hooks.json`); on opencode the build's plugin module starts it.
  *
  * Registered in the exec form, zero dependencies, Node >= 20; on Codex, in
  * the shell form that starts Node on it.
@@ -264,6 +282,77 @@ export function codexNote(response, labels, at = new Date().toISOString()) {
   note.answers = asked.length <= 1 && ids.length === 1 ? values.get(ids[0]) : Object.fromEntries(values);
   if (typed.size > 0) note.typed = [...typed];
   return note;
+}
+
+/** The label opencode shows for a question nobody answered: no answer, unless the map holds it as an option. */
+const UNANSWERED = 'Unanswered';
+
+/**
+ * The note for an opencode `question` result, `{answers: [[label, …], …]}`
+ * (or its JSON string), one label list per question in call order, read by
+ * position through `labels`, the call's label map `[{id, labels: {<label>:
+ * <option id>}}]`. A label is looked up as given, then with a trailing
+ * `(Recommended)` dropped; one the map lacks is the person's own words, kept
+ * as typed and listed in `typed`. A list that is empty or holds only
+ * `Unanswered` is no answer, and the note lists only the questions answered.
+ * A result with no `answers` list (a failed call is passed as null), or one
+ * where no question was answered, is `none`. Answers are keyed by the question
+ * id the map records, several labels joined with `, `, as a single value when
+ * the call asked one question. Pure: reads no file.
+ */
+function opencodeNote(response, labels, at = new Date().toISOString()) {
+  const map = Array.isArray(labels) ? labels : [];
+  const asked = map.map(entry => entry?.id).filter(id => typeof id === 'string');
+  const note = { outcome: 'none', at, questions: asked };
+  let result = response;
+  try {
+    if (typeof result === 'string') result = JSON.parse(result);
+  } catch {
+    return note;
+  }
+  const lists = result?.answers;
+  if (!Array.isArray(lists)) return note;
+  const values = new Map();
+  const typed = [];
+  lists.forEach((given, position) => {
+    const id = map[position]?.id;
+    const offered = map[position]?.labels !== null && typeof map[position]?.labels === 'object' ? map[position].labels : {};
+    if (typeof id !== 'string' || !Array.isArray(given)) return;
+    const chosen = [];
+    let own = false;
+    for (const label of given) {
+      if (typeof label !== 'string' || label.trim() === '') continue;
+      const exact = label.trim();
+      const plain = exact.replace(/\s*\(recommended\)$/i, '');
+      const key = [exact, plain].find(each => Object.hasOwn(offered, each) && typeof offered[each] === 'string');
+      if (key !== undefined) chosen.push(offered[key]);
+      else if (plain !== UNANSWERED) {
+        chosen.push(exact);
+        own = true;
+      }
+    }
+    if (chosen.length === 0) return;
+    values.set(id, chosen.join(', '));
+    if (own) typed.push(id);
+  });
+  if (values.size === 0) return note;
+  const ids = [...values.keys()];
+  note.outcome = 'person';
+  note.questions = ids;
+  note.answers = asked.length <= 1 && ids.length === 1 ? values.get(ids[0]) : Object.fromEntries(values);
+  if (typed.length > 0) note.typed = typed;
+  return note;
+}
+
+/** On opencode, what makes a call the same question: each question's header and its labels, unmarked, in order. */
+function opencodeSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.header),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')),
+  ]);
+  return JSON.stringify(ids);
 }
 
 /** On Codex, the ids that make a call the same question: each question's id and its labels, unmarked and sorted. */
@@ -558,7 +647,7 @@ function runsOf(root, now) {
 /** The runs this question is tied to. */
 function tiedRuns(root, call, now) {
   const runs = runsOf(root, now);
-  const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : HOOK_SHAPE === 'agy' ? agySignature : signature;
+  const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : HOOK_SHAPE === 'agy' ? agySignature : HOOK_SHAPE === 'opencode' ? opencodeSignature : signature;
   const wanted = signatureOf(call);
   if (wanted) {
     const matching = runs.filter(run => [USED, RECORD].some(name => {
@@ -593,15 +682,16 @@ function main() {
   try {
     const input = JSON.parse(fs.readFileSync(0, 'utf8'));
     const codex = HOOK_SHAPE === 'codex';
-    // A subagent's payload carries agent_id on Codex, agent_type elsewhere.
-    const agent = input?.[codex ? 'agent_id' : 'agent_type'];
+    const opencode = HOOK_SHAPE === 'opencode';
+    // A subagent's payload carries agent_id on Codex and opencode, agent_type elsewhere.
+    const agent = input?.[codex || opencode ? 'agent_id' : 'agent_type'];
     // On Codex only a result holding answers is one: accepted, or a refusal, leaves no note.
     const result = codex ? codexAnswer(input?.tool_response) : null;
     if ((typeof agent !== 'string' || agent === '') && (!codex || result !== null)) {
       let call = null;
       try { call = argumentsOf(input); } catch { /* a call it cannot read is a free-form one */ }
       const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
-      const note = codex ? null : noteOf(input, call);
+      const note = codex || opencode ? null : noteOf(input, call);
       for (const run of tiedRuns(root, call, Date.now())) {
         // On Codex each run's note is read through that run's own label map,
         // and a later page of a split multi-select folds into the note in place.
@@ -609,6 +699,15 @@ function main() {
         if (codex) {
           const labels = readJson(path.join(run.dir, LABELS));
           written = codexFolded(run.dir, call, labels, result, codexNote(result, labels));
+        } else if (opencode) {
+          // On opencode each run's note is read through that run's own label map; a failed call is no answer.
+          // The map is read by position, so it answers only the call it was written with: the record when
+          // one waits, else the one the hand-over used up. A run tied to any other call (an earlier used
+          // question, the fresh active run, or one holding a person note) gets none, as on Codex.
+          const wanted = opencodeSignature(call);
+          const current = readJson(path.join(run.dir, RECORD)) ?? readJson(path.join(run.dir, USED));
+          const printed = wanted !== null && opencodeSignature(current) === wanted;
+          written = opencodeNote(input?.error || !printed ? null : input?.tool_response, readJson(path.join(run.dir, LABELS)));
         }
         if (written === null) continue;
         try { writeNote(run.dir, written); } catch { /* one run's failure leaves the others */ }

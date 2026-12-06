@@ -134,14 +134,14 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
-import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, grantsText, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
-import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 import { CODEX_ASK } from './interface-shapes.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
@@ -714,6 +714,12 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
     const { call, labels } = agySetForm(checkpoint);
     return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
   }
+  // On opencode the call carries labels only too, so its label map goes
+  // beside it; the tool limits no count, so the page is never refused.
+  if (form === 'ask' && SHIPPED_HOST === 'opencode') {
+    const { call, labels } = opencodeSetForm(checkpoint);
+    return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
   if (form === 'ask') return { ok: true, ask: setForm(checkpoint), panel: null, errors: [], warnings };
   // The panel a pending set shows: display only, as a gate's is, so one that
   // cannot be built costs the brief nothing. The asking node is running, so it
@@ -954,6 +960,10 @@ function pickerWith(picker, shaped, header) {
   }
   if (picker === 'plain' && SHIPPED_HOST === 'agy') {
     const { call, labels } = agyGateForm(fields);
+    return { picker, form: call, labels, ...fields };
+  }
+  if (picker === 'plain' && SHIPPED_HOST === 'opencode') {
+    const { call, labels } = opencodeGateForm(fields);
     return { picker, form: call, labels, ...fields };
   }
   return picker === 'plain' ? { picker, form: formOf(fields), ...fields } : { picker, ...fields };

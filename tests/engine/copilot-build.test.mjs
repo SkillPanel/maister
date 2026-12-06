@@ -248,6 +248,7 @@ test('the directory rule never has a run folder made before its freeze: the free
 const CLAUDE_ONLY = 'Claude Code sentinel: send both calls in the same message.';
 const COPILOT_ONLY = 'Copilot sentinel: ask with AskUserQuestion after the first call returns.';
 const CODEX_ONLY = 'Codex sentinel: ask with request_user_input after the first call returns.';
+const OPENCODE_ONLY = 'opencode sentinel: ask with the question tool after the first call returns.';
 const HOST_PASSAGES = [
   '',
   '<!-- claude-code -->',
@@ -259,6 +260,9 @@ const HOST_PASSAGES = [
   '<!-- codex',
   CODEX_ONLY,
   '-->',
+  '<!-- opencode',
+  OPENCODE_ONLY,
+  '-->',
   '<!-- rich-picker -->',
   'Rich picker sentinel.',
   '<!-- /rich-picker -->',
@@ -269,7 +273,7 @@ const HOST_PASSAGES = [
 ].join('\n');
 const MARKED_FILES = ['skills/quick-dev/SKILL.md', 'skills/workflow-engine/references/gates.md', 'agents/implementation-runner.md'];
 /** A host marker line, any host, opener or closer. */
-const HOST_MARKER = /^[ \t]*<!--[ \t]*\/?(?:claude-code|copilot|codex|agy)(?:[ \t]|-->|$)/m;
+const HOST_MARKER = /^[ \t]*<!--[ \t]*\/?(?:claude-code|copilot|codex|agy|opencode)(?:[ \t]|-->|$)/m;
 
 let markedBuild = null;
 /** One build of a scratch root whose MARKED_FILES end in HOST_PASSAGES, shared by the tests below. */
@@ -322,16 +326,18 @@ test('no host marker line is left in the build\'s skills and agents', () => {
   }
 });
 
-test('the Copilot build holds no codex passage: neither its marker nor its text, in the passages planted or the source\'s own', () => {
+test('the Copilot build holds no codex or opencode passage: neither its marker nor its text, in the passages planted or the source\'s own', () => {
   const { source, out } = hostMarkedBuild();
   for (const file of MARKED_FILES) {
-    assert.ok(read(source, file).includes(`<!-- codex\n${CODEX_ONLY}\n-->`), file);
+    assert.ok(read(source, file).includes(`<!-- codex\n${CODEX_ONLY}\n-->\n<!-- opencode\n${OPENCODE_ONLY}\n-->`), file);
     assert.ok(!read(out, file).includes(CODEX_ONLY), file);
+    assert.ok(!read(out, file).includes(OPENCODE_ONLY), file);
   }
   for (const variant of [out, variantRoot()]) {
     for (const file of markdown(variant)) {
-      assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /<!--[ \t]*codex(?:[ \t]|$)/m, path.relative(variant, file));
+      assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /<!--[ \t]*(?:codex|opencode)(?:[ \t]|$)/m, path.relative(variant, file));
     }
   }
   assert.ok(!read(variantRoot(), 'skills/workflow-engine/references/gates.md').includes('request_user_input'));
+  assert.ok(!read(variantRoot(), 'skills/init/SKILL.md').includes('opencode\'s `question` tool is always on'));
 });

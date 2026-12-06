@@ -53,6 +53,18 @@
  * Every answer carries an explicit decision: `{"decision":"allow"}`, or with
  * the record's questions as `overwrite` when it is handed over.
  *
+ * On opencode (HOOK_SHAPE opencode) the plugin module starts this hook before
+ * a `question` call with the payload the Codex branch reads: `session_id`,
+ * `cwd`, `tool_name` (`question`), `tool_input` (the call, `{questions:
+ * [{header, question, options: [{label, description}], multiple}]}`), and
+ * `agent_id` for a subagent only, so the main session is the payload with no
+ * `agent_id`. The call carries no question or option ids, so a record is the
+ * call being made when each question's header and its labels, each without
+ * its `(Recommended)` mark, are the same, in order (the engine's
+ * `opencodeSignature`). The record goes out as Claude Code's `updatedInput`,
+ * which the module assigns to the call's input. Freshness, single use and the
+ * never-renamed label map are as on Codex.
+ *
  * Registered in the exec form, zero dependencies, Node >= 20; on Codex, in
  * the shell form that starts Node on it.
  */
@@ -116,7 +128,18 @@ function agySignature(call) {
   ]));
 }
 
-const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : HOOK_SHAPE === 'agy' ? agySignature : signature;
+/** On opencode, what makes a call the same question: each question's header and its labels, unmarked, in order. */
+function opencodeSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.header),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')),
+  ]);
+  return JSON.stringify(ids);
+}
+
+const signatureOf = HOOK_SHAPE === 'codex' ? codexSignature : HOOK_SHAPE === 'agy' ? agySignature : HOOK_SHAPE === 'opencode' ? opencodeSignature : signature;
 
 /** The plugin folder, this script's parent's parent: the working directory the Antigravity CLI starts a hook in. */
 const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -146,14 +169,14 @@ function agyProjectRoot(input) {
   return null;
 }
 
-/** Whether the call is the main session's: on Codex a subagent's payload carries `agent_id`, elsewhere `agent_type`; on the Antigravity CLI its own conversation differs from the root one. */
+/** Whether the call is the main session's: on Codex and opencode a subagent's payload carries `agent_id`, elsewhere `agent_type`; on the Antigravity CLI its own conversation differs from the root one. */
 function mainSession(input) {
   if (HOOK_SHAPE === 'agy') {
     const own = input?.conversationId;
     const root = input?.rootConversationId;
     return !(typeof own === 'string' && own !== '' && typeof root === 'string' && root !== '' && own !== root);
   }
-  const key = HOOK_SHAPE === 'codex' ? 'agent_id' : 'agent_type';
+  const key = HOOK_SHAPE === 'codex' || HOOK_SHAPE === 'opencode' ? 'agent_id' : 'agent_type';
   return typeof input?.[key] !== 'string' || input[key] === '';
 }
 

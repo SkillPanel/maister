@@ -28,7 +28,7 @@
  */
 
 import { BRIEF_KEYS, briefValueProblems } from './graph.mjs';
-import { frozenOnAgy, frozenOnCodex, frozenOnCopilot, sourcesOf } from './state.mjs';
+import { frozenOnAgy, frozenOnCodex, frozenOnCopilot, frozenOnOpencode, sourcesOf } from './state.mjs';
 import { shippedHost } from './subagents.mjs';
 
 /**
@@ -124,12 +124,14 @@ export function delegatesFor(entry, host) {
  * otherwise, and the host this plugin ships for when the run records none.
  * Every freeze records one, on the host it names or else the one the build
  * ships for.
+ * `opencode` when it was frozen on opencode (`frozenOnOpencode`).
  */
 export function runHost(doc) {
   const options = isMap(doc?.orchestrator) && isMap(doc.orchestrator.options) ? doc.orchestrator.options : {};
   if (!isMap(options.delegation)) return shippedHost();
   if (frozenOnCopilot(options.delegation)) return 'copilot';
   if (frozenOnAgy(options.delegation)) return 'agy';
+  if (frozenOnOpencode(options.delegation)) return 'opencode';
   return frozenOnCodex(options.delegation) ? 'codex' : 'claude';
 }
 

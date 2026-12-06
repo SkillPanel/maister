@@ -95,6 +95,29 @@ const AGY_CALL = () => 'note: on the Antigravity CLI each agent above is one inv
   + 'The call returns at once and the agent\'s result comes back as its message: end the turn and wait for every agent started before any step that reads its output';
 
 /**
+ * The parts of an opencode `subagent` call for an agent `codexAgent` described:
+ * `agent` (`explore` for Explore, `general` otherwise), a three-to-five word
+ * `description`, and `prompt` saying how the prompt opens. An agent with a
+ * definition file is pointed at it by its absolute path; Explore and the other
+ * built-in types have none and go with the prompt alone.
+ */
+export function opencodeSubagent(name, definition, builtIn) {
+  const words = name.replace(/^.*:/, '').split(/[-_\s]+/).filter(Boolean).slice(0, 3).join(' ');
+  return {
+    agent: name === 'Explore' ? 'explore' : 'general',
+    description: `Run ${words} agent`,
+    prompt: definition !== null && !builtIn
+      ? `prompt opening "Read the agent definition at ${definition} and act as that agent."`
+      : 'prompt alone',
+  };
+}
+
+/** The note, printed once for `opencode`, that says how each agent above is called. */
+const OPENCODE_CALL = 'note: on opencode each agent above is one subagent tool call: agent general (explore for Explore), a description of three to five words, '
+  + 'a prompt that opens "Read the agent definition at <its definition> and act as that agent." (a built-in agent type has no definition: the prompt alone), '
+  + 'and the model printed, left off when it prints omit; no effort is ever set. End the turn after the call: the reply arrives as a later message';
+
+/**
  * Resolve each of `agents` for `host`, as typed, with or without a state.
  * Returns `{ok, text, errors, warnings}`; `text` ends with a newline.
  */
@@ -143,7 +166,9 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
   const ignored = [];
   for (const agent of agents) {
     const answer = resolveAgent(agent, { block, workflow, node, tier, host, used });
-    lines.push(`${agent}: model ${modelShown(answer.model)}, effort ${answer.effort} — source: ${answer.source}`);
+    lines.push(host === 'opencode'
+      ? `${agent}: model ${modelShown(answer.model)} — source: ${answer.source}`
+      : `${agent}: model ${modelShown(answer.model)}, effort ${answer.effort} — source: ${answer.source}`);
     if (answer.budget) notes.push(budgetNote(agent, answer.budget));
     if (answer.tierIgnored) ignored.push(agent);
   }
@@ -163,6 +188,18 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
     }
   }
   if (host === 'agy') notes.push(AGY_CALL());
+  if (host === 'opencode') {
+    notes.push(OPENCODE_CALL);
+    for (const agent of agents) {
+      const { builtIn, definition } = codexAgent(agent, project);
+      if (definition !== null) notes.push(`note: ${agent} definition: ${definition}`);
+      else if (builtIn) notes.push(`note: ${agent} is a built-in agent type with no definition: its prompt is the prompt alone`);
+      else {
+        notes.push(`note: ${agent} has no definition file: do not dispatch it; stop and report the missing agent`);
+        warnings.push(`dispatch-model-agent-undefined: ${agent} ${UNDEFINED_AGENT}`);
+      }
+    }
+  }
   const text = [...lines, ...(notes.length ? ['', ...new Set(notes)] : [])].map(line => `${line}\n`).join('');
   return { ok: true, text, errors: [], warnings };
 }

@@ -192,6 +192,13 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   a gate under drift or a question that could not be built keeps an `ask it:` line, whose call
   is run as printed.
 -->
+<!-- opencode
+  A due gate asked in session needs no call of its own: the brief the closing write's `--next`
+  or `node-brief` prints already ends with its question, the `--ask` call, below `question:`,
+  `ask again:` and `details:` lines (*Terminal mode*). Only a gate not yet due, a driven gate,
+  a gate under drift or a question that could not be built keeps an `ask it:` line, whose call
+  is run as printed.
+-->
 - **`gate-brief-no-summary` or `gate-brief-value-missing`**: send the patch the message names
   through `write-state`, then run the verb again. The value-missing patch carries the node's
   whole `values` map, because a node's values are replaced whole on patch. A missing gate value
@@ -426,6 +433,19 @@ as words, as the `rich` profile does, and records nothing. `--patch-file` prints
 call, one question to an entry with a multi-select asked as one and no page limit, then the
 `typed:` line for a free-text question the node names beside the set.
 -->
+<!-- opencode
+On an opencode build the `plain` profile's `form` is the call of opencode's `question` tool —
+`{questions: [{header, question, options[{label, description}], multiple}]}`, one question,
+its header within 12 characters, the gate's options with the recommended one first and its label
+ending `(Recommended)`, each title split into its label and its description, and More details
+last — and `labels` beside it, the label map: each label, its mark dropped, to the option id it
+stands for. opencode offers a typed answer on every question itself, so no option is Other.
+`--ask` writes the map to `.ask.labels.json` before the record, a list in call order with one
+entry per question, and prints the call below the `question:` line and the lines saying what
+each answer records. `--note=<revise option>` prints that revise's note question the same way.
+`--patch-file` prints the set's call, a multi-select one question with `multiple: true`, then
+the `typed:` line for a free-text question the node names beside the set.
+-->
 With
 `--patch-file` and a running node, the node's question
 set as one call — a property per question, keyed by its id and titled by its header, its
@@ -567,6 +587,33 @@ questions.
    > what you wrote before it one line at most? If you rebuilt, shortened, reworded or added to
    > it, STOP and pass the JSON as given. Then ask.
 -->
+<!-- opencode
+   The question tool is opencode's `question` tool, and `gate-brief --ask` prints its call as
+   JSON, below a `question:` line and the lines saying what each answer records: `{questions:
+   [{header, question, options: [{label, description}], multiple}]}`, one question, a header of
+   12 characters or fewer, the question whole — the glance, then the ask — and the gate's
+   options, the recommended one first, its label ending `(Recommended)`, More details last.
+   **Pass the JSON as the arguments, unchanged.** opencode offers a typed answer on every
+   question itself, so never add Other. The tool returns the label chosen, and the line for that
+   label says what to record. A typed answer is the person's own words: "details" is More
+   details, an option's name is that option. The engine keeps the call beside the run's state
+   with its label map, and this host's plugin hands the call over and records who answered from
+   the map; that is a safety net, not a reason to send less.
+
+   **When nobody answers.** A dismissed question, an empty answer and one shown as Unanswered
+   (outcome `none`) are never an answer, and a note saying so refuses whatever you would record. **An empty answer never
+   counts as an answer.** So ask again through the engine first: run the brief's `ask again:`
+   call (an in-node set's or an area's own `--ask` call, which have no `ask again:` line), which
+   prints the question again, records it afresh and retires the note. Then ask it as plain text
+   in your message, the question and each option on a line of its own, and end the turn: no
+   other tool asks it. The person types the answer in the next turn, and that reply is the
+   answer, taken on your word: record the option it names.
+
+   > **SELF-CHECK before the `question` tool call** (the gate SELF-CHECK): are the arguments
+   > exactly the JSON `--ask` printed — every option with its label, `(Recommended)` on one, More
+   > details last, no Other? Is what you wrote before it one line at most? If you rebuilt,
+   > shortened, reworded or added to it, STOP and pass the JSON as given. Then ask.
+-->
 
    Where the picker has no header or no description, leave them out; the labels still carry the
    choice. The recorded answer is the chosen option's `id`, never its label. **The
@@ -616,6 +663,17 @@ questions.
    an `ask it:` line instead of the question. More details is the `details:` call: write its
    output out as your message, as given, then run `ask again:` and ask what it prints, in the
    same turn. A typed "details" is the same request.
+-->
+<!-- opencode
+   **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
+   call, below its `question:`, `ask again:` and `details:` lines: pass it to the `question`
+   tool whole, as printed, never rebuilt. After a brief that printed a question, make no other
+   call that prints one — another brief, `gate-brief --ask` or `--json` — before asking it:
+   such a call overwrites `.ask.json` and retires the answer note. Run the question call by
+   hand only after the details print, after a revise's note (`--ask --note`), and when the
+   brief printed an `ask it:` line instead of the question. More details is the `details:`
+   call: write its output out as your message, as given, then run `ask again:` and ask what it
+   prints, in the same turn. A typed "details" is the same request.
 -->
    When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.
@@ -1030,6 +1088,18 @@ message, word for word, and end the turn — no question tool call — and the r
 taken on your word; a reply of "yes" sends the one suggestion the question names. `User
 Skipped`, or an empty result, is no note: run the same call again, then ask the note as typed
 text. The `send it:` line is the call below, spelled for this gate and option.
+-->
+<!-- opencode
+`gate-brief --ask --note=<the revise option>` prints that question's call: run it, alone, and
+pass what it prints to the `question` tool whole and unchanged, as at the gate. With two
+suggestions or more it is one question, `note`, its options the suggestions, none recommended,
+any of them chosen: the note is the chosen suggestions' notes joined by `; `, then any answer
+typed in their place, the person's own words. With fewer it prints the question as words, under
+a line that says so: send them as your message, word for word, and end the turn — no question
+tool call — and the reply is the note, taken on your word; a reply of "yes" sends the one
+suggestion the question names. A dismissed question, an empty answer or one shown as Unanswered
+is no note: run the same call again, then ask the note as typed text. The `send it:` line is the call below, spelled for
+this gate and option.
 -->
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
 A send-back with no person's answer to it is refused with the writer's `state-answer-needs-person`

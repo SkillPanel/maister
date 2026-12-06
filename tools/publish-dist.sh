@@ -1,13 +1,13 @@
 #!/bin/bash
-# Publishes the GitHub Copilot CLI, Codex and Antigravity CLI builds of one
-# source commit to the branch dist/<channel>: folders copilot/, codex/ and agy/,
-# and at the branch root the Codex marketplace file
+# Publishes the GitHub Copilot CLI, Codex, Antigravity CLI and opencode builds
+# of one source commit to the branch dist/<channel>: folders copilot/, codex/,
+# agy/ and opencode/, and at the branch root the Codex marketplace file
 # .agents/plugins/marketplace.json, which lists the codex/ beside it. The agy
 # host installs from the branch's URL and has no marketplace file. One commit per changed build, naming the source commit it
 # was built from. CI runs it after a push to beta or master; it is dev tooling
 # and never ships in the plugin. Its build inputs are plugins/maister,
-# platforms/copilot-cli, platforms/codex, platforms/agy, platforms/lib.sh (which
-# the build scripts source) and tools/interface.mjs.
+# platforms/copilot-cli, platforms/codex, platforms/agy, platforms/opencode,
+# platforms/lib.sh (which the build scripts source) and tools/interface.mjs.
 #
 #   usage: publish-dist.sh --source-branch <beta|master> [--source-sha <sha>] [--remote <name>] [--no-push]
 #   --source-branch  the pushed branch: beta publishes dist/beta, master dist/stable
@@ -200,10 +200,28 @@ else
   echo "publish: agy interface: no baseline on dist/$CHANNEL or dist/beta; the agy build starts its interface version afresh"
 fi
 
+# The opencode build's baseline, the same way: the opencode build this one
+# replaces, else the beta one, else its interface version starts afresh, as on
+# the first publish after the opencode build was added.
+OPENCODE_BASELINE="$WORK/opencode-baseline.json"
+OPENCODE_BASELINE_ARGS=()
+opencode_baseline_from() { # opencode_baseline_from <branch> <commit>: true when it holds an opencode build
+  [ -n "$2" ] && git -C "$ROOT" cat-file -e "$2:opencode/interface.json" 2>/dev/null || return 1
+  git -C "$ROOT" show "$2:opencode/interface.json" > "$OPENCODE_BASELINE" \
+    || fail "$1 holds opencode/interface.json, but it cannot be read"
+  echo "publish: opencode interface baseline from $1 ($2)"
+}
+if opencode_baseline_from "dist/$CHANNEL" "$TIP" || opencode_baseline_from dist/beta "$BETA_TIP"; then
+  OPENCODE_BASELINE_ARGS=(--baseline "$OPENCODE_BASELINE")
+else
+  echo "publish: opencode interface: no baseline on dist/$CHANNEL or dist/beta; the opencode build starts its interface version afresh"
+fi
+
 bash "$ROOT/platforms/copilot-cli/build.sh" --out "$WORK/tree/copilot" --baseline "$BASELINE" --require-baseline
 bash "$ROOT/platforms/codex/build.sh" --out "$WORK/tree/codex" ${CODEX_BASELINE_ARGS[@]+"${CODEX_BASELINE_ARGS[@]}"}
 bash "$ROOT/platforms/agy/build.sh" --out "$WORK/tree/agy" ${AGY_BASELINE_ARGS[@]+"${AGY_BASELINE_ARGS[@]}"}
-make -C "$ROOT" validate VARIANT="$WORK/tree/copilot" CODEX_VARIANT="$WORK/tree/codex" AGY_VARIANT="$WORK/tree/agy"
+bash "$ROOT/platforms/opencode/build.sh" --out "$WORK/tree/opencode" ${OPENCODE_BASELINE_ARGS[@]+"${OPENCODE_BASELINE_ARGS[@]}"}
+make -C "$ROOT" validate VARIANT="$WORK/tree/copilot" CODEX_VARIANT="$WORK/tree/codex" AGY_VARIANT="$WORK/tree/agy" OPENCODE_VARIANT="$WORK/tree/opencode"
 
 # The Codex marketplace file at the branch root: the channel's marketplace,
 # listing the codex/ beside it. A Codex user adds the repository at this
@@ -231,7 +249,7 @@ node -e '
 # and each build is maister at the source plugin's version.
 node -e '
   const fs = require("fs");
-  const [tree, baseline, codexBaseline, agyBaseline, source] = process.argv.slice(1);
+  const [tree, baseline, codexBaseline, agyBaseline, opencodeBaseline, source] = process.argv.slice(1);
   const read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
   const wanted = read(source).version;
   const check = (build, manifest, baselineFile) => {
@@ -247,12 +265,15 @@ node -e '
   check("copilot", ".claude-plugin/plugin.json", baseline);
   check("codex", ".codex-plugin/plugin.json", fs.existsSync(codexBaseline) ? codexBaseline : null);
   check("agy", "plugin.json", fs.existsSync(agyBaseline) ? agyBaseline : null);
-' "$WORK/tree" "$BASELINE" "$CODEX_BASELINE" "$AGY_BASELINE" "$SOURCE_MANIFEST"
+  check("opencode", ".claude-plugin/plugin.json", fs.existsSync(opencodeBaseline) ? opencodeBaseline : null);
+  // The opencode package manifest is the one opencode installs from.
+  check("opencode", "package.json", null);
+' "$WORK/tree" "$BASELINE" "$CODEX_BASELINE" "$AGY_BASELINE" "$OPENCODE_BASELINE" "$SOURCE_MANIFEST"
 
-# The tree check: the branch holds the three builds and the Codex marketplace
+# The tree check: the branch holds the four builds and the Codex marketplace
 # file, and nothing else.
-[ "$(ls -A "$WORK/tree" | LC_ALL=C sort | paste -sd' ' -)" = '.agents agy codex copilot' ] \
-  || fail "the dist tree holds $(ls -A "$WORK/tree" | paste -sd' ' -), not exactly .agents/, agy/, codex/ and copilot/"
+[ "$(ls -A "$WORK/tree" | LC_ALL=C sort | paste -sd' ' -)" = '.agents agy codex copilot opencode' ] \
+  || fail "the dist tree holds $(ls -A "$WORK/tree" | paste -sd' ' -), not exactly .agents/, agy/, codex/, copilot/ and opencode/"
 
 # The commit, built with plumbing in an index of its own, so neither the
 # checkout nor its index is touched.
@@ -270,7 +291,7 @@ PARENT=()
 [ -z "$TIP" ] || PARENT=(-p "$TIP")
 BOT='github-actions[bot]'
 BOT_EMAIL='github-actions[bot]@users.noreply.github.com'
-COMMIT="$(printf 'Build copilot, codex and agy from %s\n\nSource branch: %s\nSource commit: %s\n' "$SHA" "$BRANCH" "$SHA" \
+COMMIT="$(printf 'Build copilot, codex, agy and opencode from %s\n\nSource branch: %s\nSource commit: %s\n' "$SHA" "$BRANCH" "$SHA" \
   | GIT_AUTHOR_NAME="$BOT" GIT_AUTHOR_EMAIL="$BOT_EMAIL" GIT_COMMITTER_NAME="$BOT" GIT_COMMITTER_EMAIL="$BOT_EMAIL" \
     git -C "$ROOT" commit-tree "$TREE" ${PARENT[@]+"${PARENT[@]}"})"
 
