@@ -1,0 +1,53 @@
+{
+  "maister-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/skill-invocation-reminder.mjs",
+        "timeout": 10
+      }
+    ]
+  },
+  "maister-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/block-destructive-commands.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "maister-question-hand-over": {
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/hand-over-question.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "maister-question-outcome": {
+    "PostToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/record-question-outcome.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

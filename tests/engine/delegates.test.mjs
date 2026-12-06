@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, freeze, freezePatch, readState, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, ROOT, codexEngine, codexRoot, freeze, freezePatch, readState, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
 
 // A `direct:` step's declared delegates: `brief.<node>.delegates` names the
 // agents a step run inline always dispatches. The brief names them on its
@@ -264,4 +264,72 @@ test('on the Copilot build a built-in delegate that inherits carries the session
   const own = brief(perHostRun(t, delegates, 'claude'), 'step');
   assert.equal(own.code, 0, own.stderr);
   assert.match(own.stdout, /^- Plan: model omit, effort omit \(source: shipped default\)$/m);
+});
+
+test('validate: a per-host map takes a codex set, and still refuses a name that is no host', t => {
+  for (const good of ['{codex: [gap-analyzer]}', '{claude: [Plan], copilot: [spec-auditor], codex: ["maister:implementation-planner"]}']) {
+    assert.deepEqual(validateWith(t, { step: good }).errors, [], good);
+  }
+  const unknown = validateWith(t, { step: '{gemini: [spec-auditor]}' });
+  assert.equal(unknown.ok, false);
+  assert.ok(unknown.errors.some(error => error.message === '"gemini" is not a host: name claude, copilot, codex, agy or opencode'), JSON.stringify(unknown.errors));
+  const empty = validateWith(t, { step: '{}' });
+  assert.ok(empty.errors.some(error => error.message === 'delegates per host is a mapping of host (claude, copilot, codex, agy, opencode) to the agents the step dispatches there; an empty mapping names none'), JSON.stringify(empty.errors));
+});
+
+test('a Codex run is held to the map\'s codex set, and the other hosts\' sets are refused', t => {
+  const delegates = { ...PER_HOST, codex: ['gap-analyzer'] };
+  for (const other of [['Plan'], ['maister:implementation-planner']]) {
+    const run = perHostRun(t, delegates, 'codex');
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = completeStep(run, other);
+    assert.equal(refused.code, 1, refused.stdout);
+    assert.match(refused.stderr, /state-delegates-unrecorded/);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+    const landed = completeStep(run, ['gap-analyzer']);
+    assert.equal(landed.code, 0, landed.stderr);
+  }
+  // A map that leaves codex out holds a Codex run to nothing; a list holds it to the list.
+  assert.equal(completeStep(perHostRun(t, PER_HOST, 'codex'), undefined).code, 0);
+  const listed = completeStep(perHostRun(t, ['gap-analyzer'], 'codex'), undefined);
+  assert.equal(listed.code, 1, listed.stdout);
+  assert.match(listed.stderr, /state-delegates-unrecorded/);
+});
+
+test('the refusal of a missing delegate names the Task tool on the source tree, a run frozen on Codex included', t => {
+  // The wording follows the tree's stamp, the session's host, not the run's
+  // record: the session resuming a Codex run here dispatches through the Task tool.
+  const refusals = {};
+  for (const host of ['claude', 'copilot', 'codex']) {
+    const run = perHostRun(t, ['spec-auditor'], host);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = completeStep(run, []);
+    assert.equal(refused.code, 1, refused.stdout);
+    assert.match(refused.stderr, /state-delegates-unrecorded/);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before, `${host}: nothing written`);
+    refusals[host] = refused.stderr;
+  }
+  assert.match(refusals.claude, /Dispatch each missing agent through the Task tool as the brief's delegates: line says/);
+  assert.equal(refusals.copilot, refusals.claude);
+  assert.equal(refusals.codex, refusals.claude);
+  assert.doesNotMatch(refusals.codex, /spawn_agent/);
+});
+
+test('the refusal of a missing delegate names spawn_agent on the Codex build, the rest of it the source tree\'s words', t => {
+  const engine = codexEngine();
+  const refusals = {};
+  for (const [tree, script] of [['source', ENGINE], ['codex', engine]]) {
+    const run = perHostRun(t, ['spec-auditor'], 'codex');
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = runScript(script, ['write-state', `--state=${run.state}`], { nodes: { step: { status: 'completed' } }, node_summaries: { step: { headline: 'The plan is written.', summary: 'One plan.', delegated: [] } } });
+    assert.equal(refused.code, 1, refused.stdout);
+    assert.match(refused.stderr, /state-delegates-unrecorded/);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before, `${tree}: nothing written`);
+    refusals[tree] = refused.stderr;
+  }
+  assert.match(refusals.codex, /Dispatch each missing agent through spawn_agent as the brief's delegates: line says/);
+  assert.doesNotMatch(refusals.codex, /Task tool/);
+  // The rules line names each tree's own reference.
+  const masked = (text, root) => text.split(root).join('<root>');
+  assert.equal(masked(refusals.codex, codexRoot()), masked(refusals.source, path.join(ROOT, 'plugins/maister')).replace('through the Task tool', 'through spawn_agent'));
 });

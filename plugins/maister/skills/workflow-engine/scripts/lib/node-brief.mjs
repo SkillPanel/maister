@@ -51,9 +51,10 @@
  *   recorded. The step proposes one in its summary's `gate_family`, and the
  *   closing patch then shows the key.
  * - An `ask with:` line under the `asks` line only for a run asked in session
- *   on Copilot, whose question tool takes a message and a form: it names the
- *   one command that builds the form, with the run's real paths, at the point
- *   of asking. A session that composed the form itself from memory dropped the
+ *   on a Copilot or a Codex tree — by the tree's stamp, not the host the run
+ *   was frozen on — whose question tool takes a call the engine builds: it
+ *   names the one command that builds it, with the run's real paths, at the
+ *   point of asking. A session that composed the form itself from memory dropped the
  *   descriptions and the recommendation the engine's form carries. Claude
  *   Code's picker is composed in the session, so its brief has no such line.
  * - A `direct:` step's `delegates:` line only when its `brief:` declares
@@ -173,7 +174,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { gateKindOf, titleOf } from './display.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
@@ -189,10 +190,11 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { answerLines, callOf } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
+import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
 /** The engine's entry script, which the `ask with:` line names by its absolute path. */
 const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
@@ -240,6 +242,41 @@ const ENGINE_SCRIPT = fileURLToPath(new URL('../workflow.mjs', import.meta.url))
 const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${quoted(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
 const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; a patch as a here-string';
 const FILES_LINE = 'plugin files: print them only with reference, never the file tool, sed or cat; a patch file is .state-patch.json beside the state file, never /dev/stdin';
+
+/**
+ * The convention row an `agent:` step reads on the Codex build, in
+ * place of the `agent:` step row, and a `direct:` step with delegates beside
+ * its own: its key, and the opening it holds here. The rest of its text is the
+ * `agent:` step row's own from "The prompt carries" on, joined at read time
+ * (`conventionsOf`), so the two cannot drift. Codex holds it nowhere else a
+ * session could print it again, so it is printed whole on every brief.
+ */
+const CODEX_ROW = '`agent:` step on Codex';
+const CODEX_OPENING = '`spawn_agent` with no agent type: `task_name` the agent\'s name with each dash turned to an underscore, `fork_turns` `none`, '
+  + 'and the `model` and `reasoning_effort` the line prints for the agent, a field it prints as `omit` left off the call. '
+  + 'The `message` opens `Read the agent definition at <the definition path the line prints> and act as that agent.` and then carries the prompt; '
+  + 'where the line prints no definition, the agent is a built-in type and the message is the prompt alone.';
+const CODEX_TAIL = 'The prompt carries';
+
+/** The rows printed whole on every brief, never kept in the conventions marker. */
+const ALWAYS_WHOLE = new Set([CODEX_ROW, '`agent:` step on opencode']);
+
+/**
+ * The convention row an `agent:` step reads on the opencode build, in place of
+ * the `agent:` step row, and a `direct:` step with delegates beside its own: built
+ * like the Codex row, from the `agent:` step row's text from "The prompt carries" on.
+ */
+const OPENCODE_ROW = '`agent:` step on opencode';
+const OPENCODE_OPENING = 'The `subagent` tool: `agent` `general` (`explore` for Explore), a `description` of three to five words, '
+  + 'and the `model` the line prints for the agent, a model the line does not print left off the call; no effort is ever set. '
+  + 'The `prompt` opens `Read the agent definition at <the definition path the line prints> and act as that agent.` and then carries the prompt; '
+  + 'where the line prints no definition, the prompt is the prompt alone. End the turn after the call: the agent\'s reply arrives as a later message.';
+
+/** The row a step of `known`'s scheme reads: the Codex row for an `agent:` step on a Codex run, opencode's on an opencode tree. */
+function rowOf(known, agent, codex) {
+  if (agent && onOpencode()) return OPENCODE_ROW;
+  return agent && codex ? CODEX_ROW : known.row;
+}
 
 /** How each scheme runs, and the convention row that applies to it. */
 const SCHEMES = {
@@ -313,7 +350,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
 
   const nodes = current.graph?.nodes ?? [];
   const byId = new Map(nodes.map(entry => [entry.id, entry]));
-  const context = contextOf({ doc, state, runDir, recorded, byId, current });
+  const context = contextOf({ doc, state, runDir, recorded, byId, current, warnings });
   const resolved = byId.get(node) ?? null;
   if (resolved === null && current.graph !== null) {
     warnings.push(`node-brief-node-gone: ${node} is not in the definition as it reads now; the header comes from the frozen node entry alone`);
@@ -520,8 +557,11 @@ export function configContinue({ state, node }) {
  * The facts a brief reads its statuses, guards and inputs from, built once per
  * read of the state.
  */
-function contextOf({ doc, state, runDir, recorded, byId, current }) {
+function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] }) {
   return {
+    // An agent a Codex line points at with no definition file warns here once, however many lines name it.
+    warnings,
+    undefinedAgents: new Set(),
     doc,
     state: path.resolve(state),
     runDir,
@@ -632,14 +672,14 @@ function prepareLine({ state, node, kind, warnings }) {
 }
 
 /** The flags that print each host's question as its tool's arguments. */
-const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask' };
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask', opencode: '--ask' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
  */
-export const FOLDED_QUESTION = { claude: true, copilot: true };
+export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true, agy: true, opencode: true };
 
 /** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
 export { QUESTION_LINE };
@@ -674,16 +714,23 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
  * takes it — `{text, answers}` — or null with one warning when it cannot be
  * built: the call `gate-brief --ask` prints for the host, under the `rich`
  * profile on Claude Code, where `answers` are the lines saying what each
- * answer means, since that tool's arguments carry no ids. On Copilot the
- * call's record is written beside the state and the previous answer's note
- * retired; Claude Code has no hook to hand a record to, so none is kept.
- * Either way the panel is published, as the verb's own forms publish it.
- * Nothing is written for a question that is not built.
+ * answer means, since that tool's arguments carry no ids — and on Codex too,
+ * whose tool returns the labels a person chose, and on the Antigravity CLI
+ * and opencode, likewise. On Copilot, Codex, the Antigravity CLI and opencode
+ * the call's record is written beside the state, on Codex, the Antigravity CLI
+ * and opencode its label map first,
+ * and the previous answer's note retired; Claude Code has no hook to hand a
+ * record to, so none is kept. Either way the panel is published, as the
+ * verb's own forms publish it. Nothing is written for a question that is not
+ * built.
  */
 function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const copilot = host === 'copilot';
+  const codex = host === 'codex';
+  const agy = host === 'agy';
+  const opencode = host === 'opencode';
   // A refusal of the question is never the brief's: it becomes the warning below.
-  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot ? 'plain' : 'rich', doc });
+  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex || agy || opencode ? 'plain' : 'rich', doc });
   if (!ok) {
     const code = errors?.[0]?.code ?? 'unknown';
     warnings.push(`node-brief-question-unbuilt: ${code}: the question could not be built; ask it with the ask it line`);
@@ -699,6 +746,27 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     }
   }
   if (copilot) return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers: [] };
+  if (codex) {
+    // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    const target = gateTarget(state, node);
+    const answers = codexAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.codex} --note=${id}`, details: `gate-brief ${target} --details` });
+    return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
+  }
+  if (agy) {
+    // As on Codex: a gate with no option to list keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    const target = gateTarget(state, node);
+    const answers = agyAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.agy} --note=${id}`, details: `gate-brief ${target} --details` });
+    return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
+  }
+  if (opencode) {
+    // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    const target = gateTarget(state, node);
+    const answers = opencodeAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.opencode} --note=${id}`, details: `gate-brief ${target} --details` });
+    return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
+  }
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
   const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
@@ -723,8 +791,8 @@ function refuse(code, message) {
 /**
  * The model and effort an `agent:` step's call carries, as `dispatch-model`
  * resolves them from the block the run froze, for the host this plugin ships
- * for — `omit` leaving the field off the call, and `session` putting the
- * session's own model id on it.
+ * for — `omit` leaving the field
+ * off the call, and `session` putting the session's own model id on it.
  */
 function modelText(agent, node, doc) {
   const options = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
@@ -734,6 +802,8 @@ function modelText(agent, node, doc) {
     node,
     host: shippedHost(),
   });
+  // opencode's call carries a model only when the cell names one, and never an effort.
+  if (onOpencode()) return answer.model === 'omit' ? `the session's own model (source: ${answer.source})` : `model ${answer.model} (source: ${answer.source})`;
   return `model ${modelShown(answer.model)}, effort ${answer.effort} (source: ${answer.source})`;
 }
 
@@ -755,23 +825,51 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const scheme = uses ? uses.slice(0, uses.indexOf(':')) : String(entry.kind ?? '');
   const known = SCHEMES[scheme] ?? null;
   const dispatched = typeof resolved?.dir === 'string' && resolved.dir !== '';
-  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : known?.how ?? 'unknown';
+  const skillId = scheme === 'skill' && uses && onOpencode() ? uses.slice(uses.indexOf(':') + 1) : null;
+  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
+  const codex = onCodex();
+  const agy = onAgy();
   const model = agent ? ` as ${dispatchName(agent)}, ${modelText(agent, node, context.doc)}` : '';
   const lines = [`## Node: ${node} — ${title}`, `runs: ${uses ?? scheme} — ${how}${model}`];
+  if (agent && onOpencode()) {
+    const call = opencodeCall(agent, node, context);
+    lines.splice(1, 1, `runs: ${uses} — ${call.runs}`, ...call.stop);
+  } else if (agent && codex) {
+    const call = codexCall(agent, node, context);
+    lines.splice(1, 1, `runs: ${uses} — ${call.runs}`, ...call.stop);
+  }
+  if (agent && agy) {
+    lines.splice(1, 1, `runs: ${uses} — invoke_subagent with TypeName ${agyType(agent)}, ${modelText(agent, node, context.doc)}, its Prompt opening ${agyRootLine()}`, AGY_WAIT);
+  }
   if (resolved && typeof resolved.when === 'string') lines.push(whenLine(resolved.when, context));
   const attempt = attemptOf(entry);
   const status = entry.status ?? 'pending';
   if (attempt > 1 || status !== 'pending') lines.push(`attempt: ${attempt} — ${status}`);
   if (status === 'waiting') lines.push(WAITING);
   if (resolved === null) {
-    lines.push(...convention(known ? [known.row, 'every step'] : ['every step']), `rules: ${rules}`);
+    lines.push(...convention(known ? [rowOf(known, agent, codex), 'every step'] : ['every step']), `rules: ${rules}`);
     return lines;
   }
   const brief = (sources ? briefOfRun(context.doc, context.runDir, sources) : null)?.[node] ?? {};
   const delegates = scheme === 'direct' && !dispatched ? delegatesFor(brief, runHost(context.doc)) : [];
-  if (delegates.length) {
+  if (delegates.length && onOpencode()) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through the subagent tool`;
+    lines.push(OPENCODE_DELEGATES(node), ...delegates.flatMap(each => {
+      const call = opencodeCall(each, node, context, each.slice(each.indexOf(':') + 1));
+      return [`- ${call.name}: ${call.delegate}`, ...call.stop];
+    }));
+  } else if (delegates.length && codex) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through spawn_agent`;
+    lines.push(CODEX_DELEGATES(node), ...delegates.flatMap(each => {
+      const call = codexCall(each, node, context, each.slice(each.indexOf(':') + 1));
+      return [`- ${call.name}: ${call.delegate}`, ...call.stop];
+    }));
+  } else if (delegates.length && agy) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through invoke_subagent`;
+    lines.push(AGY_DELEGATES(node), ...delegates.map(each => `- ${each} (TypeName ${agyType(each)}): ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
+  } else if (delegates.length) {
     lines[1] = `runs: ${uses} — inline, its delegates dispatched through the Task tool`;
     lines.push(delegatesLine(node), ...delegates.map(each => `- ${dispatchName(each)}: ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
   }
@@ -788,7 +886,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const { lines: writes, pages } = writeLines(node, resolved, entry, brief, context, sources);
   if (writes.length) lines.push('writes:', ...writes);
   const explainer = dispatched ? null : explainerState(context.doc, context.runDir, node, { nodes: { [node]: resolved } });
-  if (explainer !== null) lines.push(...explainerLines(node, context.doc, explainer));
+  if (explainer !== null) lines.push(...explainerLines(node, context, explainer));
 
   const values = isPlainObject(resolved.outputs?.values) ? resolved.outputs.values : {};
   if (Object.keys(values).length) {
@@ -796,7 +894,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   }
 
   const keys = [];
-  if (known && (scheme !== 'direct' || section === null || pages.length)) keys.push(known.row);
+  if (known && (scheme !== 'direct' || section === null || pages.length)) keys.push(rowOf(known, agent, codex));
+  if (codex && delegates.length) keys.push(CODEX_ROW);
+  if (onOpencode() && delegates.length) keys.push(OPENCODE_ROW);
   if (writes.length || Object.keys(values).length) keys.push('every step');
   if (explainer !== null) keys.push(EXPLAINER_ROW);
 
@@ -948,11 +1048,15 @@ function closesRun(node, doc) {
  * step's other pages, because which explainer is off, and why, is the run's
  * answer and not the prose's.
  */
-function explainerLines(node, doc, explainer) {
+function explainerLines(node, context, explainer) {
   if (explainer.off) return [explainerLine(explainer)];
+  const writer = agentCall(EXPLAINER_WRITER, node, context);
+  // On the Antigravity CLI a direct step prints no wait line of its own, so the writer's line carries it.
+  const wait = onAgy() ? `. ${AGY_WAIT_FIRST}` : '';
   return [
     explainerLine(explainer),
-    `explainer writer: ${dispatchName(EXPLAINER_WRITER)}, ${modelText(EXPLAINER_WRITER, node, doc)} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script`,
+    `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script${wait}`,
+    ...writer.stop,
     `- check_script: ${CHECK_EXPLAINER}`,
   ];
 }
@@ -989,6 +1093,148 @@ function dispatchName(agent) {
 
 /** The name this plugin is registered under, the same on every host. */
 const OWN_PLUGIN = 'maister';
+
+/**
+ * Whether this copy of the plugin is Codex's build. The lines that dispatch an
+ * agent read it: there they print Codex's call, on any other build the call of
+ * the host it ships for. A run's recorded host does not change them, so a run
+ * resumed under another host's build prints that host's calls.
+ */
+function onCodex() {
+  return shippedHost() === 'codex';
+}
+
+/** Whether this copy of the plugin is opencode's build: its dispatch lines name the subagent tool. */
+function onOpencode() {
+  return shippedHost() === 'opencode';
+}
+
+/**
+ * Whether this copy of the plugin is the Antigravity CLI's build, whose lines
+ * dispatch an agent through invoke_subagent by its bare name, as onCodex
+ * decides Codex's.
+ */
+function onAgy() {
+  return shippedHost() === 'agy';
+}
+
+/**
+ * An agent as the Antigravity CLI's invoke_subagent takes it in `TypeName`:
+ * its name without this plugin's prefix (another plugin's kept as written),
+ * and `Explore` as the CLI's built-in `research`, its read-and-search type.
+ */
+function agyType(agent) {
+  const at = agent.indexOf(':');
+  const name = at >= 0 && agent.slice(0, at) === OWN_PLUGIN ? agent.slice(at + 1) : agent;
+  return name === 'Explore' ? 'research' : name;
+}
+
+/** The first line of every agent prompt on the Antigravity CLI, quoted: this tree's plugin root. */
+function agyRootLine() {
+  return `"Maister plugin root: ${pluginRoot()}"`;
+}
+
+/**
+ * The wait line on the Antigravity CLI, under the `runs:` line of an `agent:`
+ * step and in the `delegates:` line; the explainer writer's line carries its
+ * first sentence.
+ */
+const AGY_WAIT_FIRST = 'invoke_subagent returns at once: end your turn and wait for each agent\'s message before you read what it writes or send the step\'s closing write.';
+const AGY_WAIT = `${AGY_WAIT_FIRST} A notice that an agent went idle is not its result: ask it for its result with send_message and wait again.`;
+
+/** A `direct:` step's `delegates:` line on the Antigravity CLI's build. */
+const AGY_DELEGATES = node => 'delegates: dispatch each agent below through invoke_subagent with the TypeName beside it, on the model beside it, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + 'The closing write lists each in "delegated" and is refused without it — "delegated" lists each by the name before the parenthesis; '
+  + `each prompt opens ${agyRootLine()}, then carries run-context --node=${node} pasted unedited. ${AGY_WAIT}`;
+
+/**
+ * An agent as a line that dispatches it prints it, with its model and effort:
+ * on the Codex build the agent through spawn_agent, pointed at its
+ * definition (`codexCall`), on the Antigravity CLI's through invoke_subagent
+ * by its bare name, on opencode's through the subagent tool (`opencodeCall`),
+ * on any other build its dispatch name. `stop` holds
+ * the lines that go directly under the line.
+ */
+function agentCall(agent, node, context) {
+  if (onAgy()) return { text: `${agyType(agent)} through invoke_subagent, ${modelText(agent, node, context.doc)}`, stop: [] };
+  if (onOpencode()) {
+    const call = opencodeCall(agent, node, context);
+    return { text: `${call.name} through the subagent tool, ${call.delegate}`, stop: call.stop };
+  }
+  if (!onCodex()) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
+  const call = codexCall(agent, node, context);
+  return { text: `${call.name} through spawn_agent, ${call.delegate}`, stop: call.stop };
+}
+
+/**
+ * The parts of an agent's lines on the Codex build, from the one
+ * place that says how an agent is dispatched there (`codexAgent`): `name`,
+ * `runs` for an `agent:` step's line, `delegate` for a delegate's, and `stop`
+ * — for an agent that is no built-in type and has no definition file, the
+ * line that stops the step, its warning added to the brief's once. Its
+ * model is resolved for `resolvedAs`, the name the line on another host
+ * resolves it by.
+ */
+function codexCall(agent, node, context, resolvedAs = agent) {
+  const { name, builtIn, definition } = codexAgent(agent, context.root);
+  const model = modelText(resolvedAs, node, context.doc);
+  if (definition !== null) {
+    return { name, runs: `spawn_agent with no agent type, definition ${definition}, ${model}`, delegate: `definition ${definition}, ${model}`, stop: [] };
+  }
+  if (builtIn) {
+    return { name, runs: `spawn_agent with no agent type and no definition: the prompt alone, ${model}`, delegate: `no definition: the prompt alone, ${model}`, stop: [] };
+  }
+  if (!context.undefinedAgents.has(name)) {
+    context.undefinedAgents.add(name);
+    context.warnings.push(`node-brief-agent-undefined: ${name} ${UNDEFINED_AGENT}; on Codex an agent is dispatched by its definition`);
+  }
+  return {
+    name,
+    runs: `spawn_agent with no agent type, definition not found, ${model}`,
+    delegate: `definition not found, ${model}`,
+    stop: [`stop: ${name} has no definition file to point a subagent at — do not dispatch it and do not do its work here; stop this step and report the missing agent`],
+  };
+}
+
+/**
+ * The parts of an agent's lines on the opencode build, beside `codexCall`, from
+ * the one place that says where a definition is (`codexAgent`) and how the call
+ * reads (`opencodeSubagent`): `name`, `runs`, `delegate` and `stop`, as the
+ * Codex parts. Explore goes as `explore` with the prompt alone, any other
+ * built-in type or an agent with a definition as `general`. The model is
+ * resolved for `resolvedAs`; no effort is printed.
+ */
+function opencodeCall(agent, node, context, resolvedAs = agent) {
+  const { name, builtIn, definition } = codexAgent(agent, context.root);
+  const model = modelText(resolvedAs, node, context.doc);
+  const call = opencodeSubagent(name, definition, builtIn);
+  const end = 'then end the turn: the reply arrives as a later message';
+  if (definition === null && !builtIn) {
+    if (!context.undefinedAgents.has(name)) {
+      context.undefinedAgents.add(name);
+      context.warnings.push(`node-brief-agent-undefined: ${name} ${UNDEFINED_AGENT}; on opencode an agent is dispatched by its definition`);
+    }
+    return {
+      name,
+      runs: `subagent tool, definition not found, ${model}`,
+      delegate: `definition not found, ${model}`,
+      stop: [`stop: ${name} has no definition file to point a subagent at — do not dispatch it and do not do its work here; stop this step and report the missing agent`],
+    };
+  }
+  const text = `subagent tool with agent ${call.agent}, description "${call.description}", ${call.prompt}, ${model}; ${end}`;
+  return { name, runs: text, delegate: text.replace(/^subagent tool with /, ''), stop: [] };
+}
+
+/** A `direct:` step's `delegates:` line on the opencode build. */
+const OPENCODE_DELEGATES = node => 'delegates: dispatch each agent below through the subagent tool, pointed at the definition beside it, on the model beside it, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + `The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=${node} pasted unedited`;
+
+/** A `direct:` step's `delegates:` line on the Codex build. */
+const CODEX_DELEGATES = node => 'delegates: dispatch each agent below through spawn_agent, pointed at the definition beside it, on the model and effort beside it, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + `The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=${node} pasted unedited`;
 
 /** A declared value's placeholder: its literal alternatives, or the kind of string it takes. */
 function placeholderOf(type) {
@@ -1089,19 +1335,20 @@ function typeText(type) {
 /**
  * `asks (<driver>): <ids>` for the question ids the node's section declares;
  * when nobody can be asked, the same ids and a pointer at the Without line of
- * each, which states the default that stands in. Asked in session on Copilot,
- * an `ask with:` line follows, naming the command that turns the node's set
- * into the question tool's call.
+ * each, which states the default that stands in. Asked in session on a
+ * Copilot or a Codex tree, an `ask with:` line follows, naming the command
+ * that turns the node's set into the question tool's call.
  */
-function askLines(origin, resolved, { doc, state, runDir }, node) {
+function askLines(origin, resolved, context, node) {
+  const { doc, state, runDir } = context;
   const ids = origin === null ? [] : declaredQuestionIds(origin, sectionNameOf(resolved));
   if (!ids.length) return [];
   const clarifications = declaredClarificationIds(origin, sectionNameOf(resolved));
-  const families = [...familyLines(doc, ids, node), ...readerLines(doc, ids, clarifications, node)];
-  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, technicalLine(node, doc)];
+  const families = [...familyLines(context, ids, node), ...readerLines(context, ids, clarifications, node)];
+  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, ...technicalLine(node, context)];
   if (!canAsk(doc)) return [`asks (nobody can be asked): ${ids.join(', ')} — the Without line of each applies${asksTail('When nobody can be asked')}`, ...families];
   const lines = [`asks (in session): ${ids.join(', ')}${asksTail('In-node questions')}`, ...families];
-  if (runHost(doc) === 'copilot') lines.push(askWithLine(state, runDir, node));
+  if (shippedHost() !== 'claude') lines.push(askWithLine(state, runDir, node, shippedHost()));
   return lines;
 }
 
@@ -1124,7 +1371,8 @@ const asksTail = section => ` — before the first, print reference --at="refere
  * question from being lowered (`CHOICE_WORDS`); a line with none ends as it
  * always did.
  */
-function familyLines(doc, ids, node) {
+function familyLines(context, ids, node) {
+  const { doc } = context;
   const orchestrator = isPlainObject(doc.orchestrator) ? doc.orchestrator : {};
   if (orchestrator.classes_questions !== true) return [];
   const { policy, hash } = loadPolicy();
@@ -1134,10 +1382,11 @@ function familyLines(doc, ids, node) {
     const offered = questionFamilies({ policy, workflow, id, declaredIds: ids });
     if (offered.length < 2) return [];
     const list = offered.map(({ name, description, lower }) => `${name} — ${oneLine(description)}${lower ? ' (needs the reader\'s agreement)' : ''}`).join('; ');
-    const reader = offered.some(({ lower }) => lower)
-      ? ` — a family marked as needing the reader's agreement is taken only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)}; never for a question worded as a choice (${CHOICE_WORDS.map(word => `"${word}"`).join(', ')})`
+    const call = offered.some(({ lower }) => lower) ? agentCall(QUESTION_READER, node, context) : null;
+    const reader = call !== null
+      ? ` — a family marked as needing the reader's agreement is taken only with the verdict of ${call.text}; never for a question worded as a choice (${CHOICE_WORDS.map(word => `"${word}"`).join(', ')})`
       : '';
-    return [`families (${id}): ${list}${reader}`];
+    return [`families (${id}): ${list}${reader}`, ...(call?.stop ?? [])];
   });
 }
 
@@ -1150,7 +1399,8 @@ function familyLines(doc, ids, node) {
  * call and says to dispatch it for each question the node sends that the run
  * may settle; without one, the question is asked.
  */
-function readerLines(doc, ids, clarifications, node) {
+function readerLines(context, ids, clarifications, node) {
+  const { doc } = context;
   const orchestrator = isPlainObject(doc.orchestrator) ? doc.orchestrator : {};
   if (orchestrator.classes_questions !== true || !clarifications.length) return [];
   const { policy, hash } = loadPolicy();
@@ -1165,8 +1415,9 @@ function readerLines(doc, ids, clarifications, node) {
     const offered = questionFamilies({ policy, workflow, id, declaredIds: ids }).map(each => each.name);
     const names = offered.length ? offered : typeof policy.unknown_family === 'string' ? [policy.unknown_family] : [];
     if (!names.some(settled)) return [];
-    return [`reader (${id}): a clarification is settled as a fact only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
-      + 'dispatch it for each question of the set the run may settle, copy its verdict on as reader, and send none you could not get: the question is then asked'];
+    const call = agentCall(QUESTION_READER, node, context);
+    return [`reader (${id}): a clarification is settled as a fact only with the verdict of ${call.text} — `
+      + 'dispatch it for each question of the set the run may settle, copy its verdict on as reader, and send none you could not get: the question is then asked', ...call.stop];
   });
 }
 
@@ -1176,10 +1427,11 @@ function readerLines(doc, ids, clarifications, node) {
  * reader's agreement, so the line names the reader's call as the `families`
  * line does, and where the rule is written.
  */
-function technicalLine(node, doc) {
-  return `technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${dispatchName(QUESTION_READER)}, ${modelText(QUESTION_READER, node, doc)} — `
+function technicalLine(node, context) {
+  const call = agentCall(QUESTION_READER, node, context);
+  return [`technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${call.text} — `
     + 'dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step\'s person '
-    + '(print reference --at="references/in-node-questions.md § A technical choice")';
+    + '(print reference --at="references/in-node-questions.md § A technical choice")', ...call.stop];
 }
 
 /** The agent whose verdict a proposal below a row's first family needs. */
@@ -1187,11 +1439,23 @@ const QUESTION_READER = 'question-reader';
 
 /**
  * The `ask with:` line: the patch file the set is written to and the
- * `gate-brief` call whose whole output is the question tool's arguments.
+ * `gate-brief` call whose whole output is the question tool's arguments, by
+ * the host this tree ships for. On Codex a call holds three questions at most,
+ * so the line says how a set is paged; the Antigravity CLI's takes any number.
  */
-function askWithLine(state, runDir, node) {
+function askWithLine(state, runDir, node, host) {
   const patch = quoted(path.join(runDir, '.state-patch.json'));
-  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
+  const call = `node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch}`;
+  if (host === 'codex') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it — at most three questions a page, a multi-select alone on its page with at most three of its options — then run ${call} once a page and pass the request_user_input call it prints whole, as printed — never compose the call yourself`;
+  }
+  if (host === 'agy') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the ask_question call it prints whole, as printed — never compose the call yourself`;
+  }
+  if (host === 'opencode') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question tool call it prints whole, as printed — never compose the call yourself`;
+  }
+  return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }
 
 /**
@@ -1376,6 +1640,10 @@ function conventionsOf() {
     rows.set(cells.slice(0, at).trim(), cells.slice(at + 1).trim());
   }
   rows.delete('Applies to');
+  const agentRow = rows.get(SCHEMES.agent.row);
+  const tail = typeof agentRow === 'string' ? agentRow.indexOf(CODEX_TAIL) : -1;
+  if (tail >= 0) rows.set(CODEX_ROW, `${CODEX_OPENING} ${agentRow.slice(tail)}`);
+  if (tail >= 0) rows.set(OPENCODE_ROW, `${OPENCODE_OPENING} ${agentRow.slice(tail)}`);
   return rows.size ? rows : null;
 }
 
@@ -1389,9 +1657,9 @@ function conventionsOf() {
 function conventionLines(table, keys, shown = null, printed = new Set()) {
   if (table === null) return ['convention: see rules'];
   const present = keys.filter(key => table.has(key));
-  const named = shown === null ? [] : present.filter(key => shown.has(key));
+  const named = shown === null ? [] : present.filter(key => shown.has(key) && !ALWAYS_WHOLE.has(key));
   const whole = present.filter(key => !named.includes(key));
-  for (const key of whole) printed.add(key);
+  for (const key of whole) if (!ALWAYS_WHOLE.has(key)) printed.add(key);
   return [
     ...(named.length ? [`${IN_FORCE} (${named.join(', ')}): ${IN_FORCE_TAIL}`] : []),
     ...whole.map(key => `convention (${key}): ${table.get(key)}`),

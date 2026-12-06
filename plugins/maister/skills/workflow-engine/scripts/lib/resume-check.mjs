@@ -19,7 +19,10 @@
  * The install line it gives is the one for the host this copy ships in, told
  * apart by `SHIPPED_HOST`, which the build records in `lib/host.mjs`: the plugin
  * carries the same name on every host, and the Copilot CLI copy installs from
- * Copilot's shell commands rather than Claude Code's slash commands.
+ * Copilot's shell commands rather than Claude Code's slash commands. No 2.x
+ * build exists for Codex, so a Codex copy gives no install line: it names the
+ * two hosts a 2.x task can still be resumed under. Nor does one exist for the
+ * Antigravity CLI, whose copy says the same with that host's name.
  *
  * A run waiting on a gate is also told what is on disk for that gate, because a
  * session given no stamped line reports where the run stands and may have nothing
@@ -106,7 +109,10 @@ function stepOf({ doc, dir, state, gate, revision }) {
   };
 }
 
-/** The 2.x line's install commands, per host. */
+/** The hosts with no 2.x build, each by the name a message gives it. */
+const NO_2X = { codex: 'Codex', agy: 'the Antigravity CLI', opencode: 'opencode' };
+
+/** The 2.x line's install commands, per host; Codex, the Antigravity CLI and opencode have none, since no 2.x build exists for them. */
 const INSTALL_2X = {
   claude: '`/plugin marketplace add SkillPanel/maister#release/2.x`, then `/plugin install maister@maister-plugins-2x` '
     + '(uninstall any other maister channel first, for example `/plugin uninstall maister@maister-plugins`). ',
@@ -132,32 +138,50 @@ export const NODE_UNAVAILABLE = 'RUN-FAILED: node-unavailable';
  *
  * `version` is `process.versions.node` unless given, which is how a test fakes
  * an older one; no flag takes it. A version that cannot be read is let through:
- * the check only refuses a release it knows is too old.
+ * the check only refuses a release it knows is too old. `host` is the host
+ * this copy ships for unless a caller names another; on Codex, the
+ * Antigravity CLI and opencode, which have no 2.x line to stay on, the
+ * message names no install line.
  */
-export function nodeUnavailable(version = process.versions.node) {
+export function nodeUnavailable(version = process.versions.node, host = SHIPPED_HOST) {
   const major = Number.parseInt(String(version).replace(/^v/, ''), 10);
   if (!Number.isFinite(major) || major >= NODE_MAJOR) return null;
+  const opening = `This workflow needs Node.js ${NODE_MAJOR} or newer, and this is Node.js ${String(version).replace(/^v/, '')}. `;
+  if (Object.hasOwn(NO_2X, host)) {
+    return {
+      marker: NODE_UNAVAILABLE,
+      message: `${opening}Nothing was written. There is no 2.x build of maister for ${NO_2X[host]} to stay on, so the fix is to `
+        + `install Node.js ${NODE_MAJOR} or newer and run the command again.`,
+    };
+  }
   return {
     marker: NODE_UNAVAILABLE,
     message: [
-      `This workflow needs Node.js ${NODE_MAJOR} or newer, and this is Node.js ${String(version).replace(/^v/, '')}. `,
+      opening,
       `Nothing was written. Install Node.js ${NODE_MAJOR} or newer and run the command again; an install that cannot run it `,
       'stays on the 2.x line: ',
-      (INSTALL_2X[SHIPPED_HOST] ?? INSTALL_2X.claude).trimEnd(),
+      (INSTALL_2X[host] ?? INSTALL_2X.claude).trimEnd(),
     ].join(''),
   };
 }
 
 /**
  * What an operator reads when a 2.x directory is offered for resume, with the
- * install line for the host this copy ships for.
+ * install line for `host`, the host this copy ships for unless a caller names
+ * another. On Codex, the Antigravity CLI and opencode, which have no 2.x
+ * build, it names the two hosts the task can still be resumed under, each
+ * with its own 2.x line.
  */
-export function writtenBy2x() {
+export function writtenBy2x(host = SHIPPED_HOST) {
+  const resume = Object.hasOwn(NO_2X, host)
+    ? `There is no 2.x build of maister for ${NO_2X[host]}, so it cannot be finished here. To finish it, resume it on the 2.x line `
+      + `under Claude Code or under Copilot CLI. Under Claude Code: ${INSTALL_2X.claude}Under Copilot CLI: ${INSTALL_2X.copilot}`
+    : `To finish it, install the 2.x line and resume it there: ${INSTALL_2X[host] ?? INSTALL_2X.claude}`;
   return [
     'This task was started on the maister 2.x plugin — its `orchestrator-state.yml` has no `workflow:` block — ',
     'and maister 3.0 does not resume it. Nothing in the directory was changed, and its artifacts are still ',
-    'readable in place. To finish it, install the 2.x line and resume it there: ',
-    INSTALL_2X[SHIPPED_HOST] ?? INSTALL_2X.claude,
+    'readable in place. ',
+    resume,
     'To start the work over on 3.0, run the command again without a task path; a development, research or product design run ',
     'started with `--context=<this task directory>` reads this task\'s files as background.',
   ].join('');

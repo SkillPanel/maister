@@ -2,7 +2,7 @@
 
 # Maister
 
-**Structured, standards-aware development workflows for Claude Code and GitHub Copilot CLI**
+**Structured, standards-aware development workflows for Claude Code, GitHub Copilot CLI, Codex, the Antigravity CLI and opencode**
 
 [![Release](https://img.shields.io/github/v/release/SkillPanel/maister)](https://github.com/SkillPanel/maister/releases)
 [![Tests](https://github.com/SkillPanel/maister/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/SkillPanel/maister/actions/workflows/test.yml)
@@ -16,7 +16,7 @@ Maister gives a coding agent a working method. You describe a task. A workflow r
 > **Upgrading from 2.x?** Version 3 needs Node.js 20, does not resume tasks started on 2.x, and on GitHub Copilot CLI replaces the `maister-copilot` plugin with `maister`. Read [Upgrading from 2.x](docs/upgrading-from-2x.md) before you update.
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="The dashboard of a finished development run: the Done band with its verification result, every phase with its summary, the verification findings, decisions and open risks beside them, and the Documents card that opens each page" width="860">
+  <img src="docs/images/dashboard.png" alt="The dashboard of a development run during implementation: the Running band with the wave and task groups in progress, every finished phase with its summary and decisions, and the decisions and open risks beside them" width="860">
 </p>
 
 ## Quick start
@@ -52,6 +52,46 @@ copilot plugin install maister@maister-plugins
 Commands are typed the same way as on Claude Code: `/maister:init`, `/maister:development`. [Maister on GitHub Copilot CLI](docs/copilot.md) covers the rest, including the one-time reinstall if you used the earlier `maister-copilot` plugin.
 
 Copilot asks before the workflow engine's `node` commands; [Approving the engine's commands](docs/copilot.md#approving-the-engines-commands) shows how to keep a run flowing.
+
+</details>
+
+<details>
+<summary><b>On Codex</b></summary>
+
+You need Codex CLI 0.173 or newer and Node.js 20 or newer.
+
+```bash
+codex plugin marketplace add SkillPanel/maister --ref dist/stable
+codex plugin add maister@maister-plugins
+```
+
+Start a new session and trust the plugin's hooks when Codex asks; until you do, none of them runs. Codex has no plugin slash commands, so each command is a skill typed with `$`: `$maister:init`, `$maister:development`. [Maister on Codex](docs/codex.md) covers the rest, including the question picker `$maister:init` offers to turn on.
+
+</details>
+
+<details>
+<summary><b>On the Antigravity CLI</b></summary>
+
+You need Antigravity CLI 1.5.25 or newer and Node.js 20 or newer. The plugin installs from the `agy/` folder of the build branch, so there is no marketplace to add:
+
+```bash
+agy plugin install https://github.com/SkillPanel/maister/tree/dist/stable/agy
+```
+
+The beta channel installs from `dist/beta/agy` instead. Both channels install under the name `maister`, so install one only. Commands are skills typed with `/`: `/maister:init`, `/maister:development`. [Maister on the Antigravity CLI](docs/agy.md) covers the rest, including what the CLI does differently from Claude Code.
+
+</details>
+
+<details>
+<summary><b>On opencode</b></summary>
+
+You need opencode 2.4.4 or newer and Node.js 20 or newer.
+
+```bash
+opencode plugin add 'github:SkillPanel/maister#dist/stable::path:opencode'
+```
+
+Start a new session. Commands are typed as on Claude Code: `/maister:init`, `/maister:development`. Run workflows in the terminal interface, not `opencode run`, which cancels every question. [Maister on opencode](docs/opencode.md) covers the rest.
 
 </details>
 
@@ -274,20 +314,20 @@ What Maister does not do:
 
 Every setting in `.maister/config.yml`, the task directory layout and the subagent models are described in [Configuration](docs/configuration.md).
 
-## Claude Code and GitHub Copilot CLI
+## Claude Code, GitHub Copilot CLI, Codex, the Antigravity CLI and opencode
 
-| | Claude Code | GitHub Copilot CLI |
-|---|---|---|
-| Plugin | `maister` | `maister` |
-| Commands | `/maister:<name>` | `/maister:<name>` |
-| Checkpoints | Options, with the detail beside the one you are on | The same detail, in the question |
-| Run status in the terminal | A band above the prompt and a panel at each checkpoint | Not drawn |
-| Implementation and verification | Each loop runs in a subagent of its own | The loops run in your session |
-| Browser steps | `playwright-cli`, a Playwright MCP server, Claude in Chrome or the desktop app's browser | `playwright-cli` |
+| | Claude Code | GitHub Copilot CLI | Codex | Antigravity CLI | opencode |
+|---|---|---|---|---|---|
+| Plugin | `maister` | `maister` | `maister` | `maister` | `maister` |
+| Commands | `/maister:<name>` | `/maister:<name>` | `$maister:<name>` | `/maister:<name>` | `/maister:<name>` |
+| Checkpoints | Options, with the detail beside the one you are on | The same detail, in the question | The same detail, in the question; a picker once a config line turns it on, typed answers otherwise | The same detail, in the question; the CLI's own picker, with no previews | opencode's question form, with a typed answer always offered |
+| Run status in the terminal | A band above the prompt and a panel at each checkpoint | Not drawn | Not drawn | Not drawn | Not drawn |
+| Implementation and verification | Each loop runs in a subagent of its own | The loops run in your session | Each loop runs in a subagent of its own | Each loop runs in a subagent of its own, nested two levels | The loops run in your session |
+| Browser steps | `playwright-cli`, a Playwright MCP server, Claude in Chrome or the desktop app's browser | `playwright-cli` | A browser tool the session has | No browser inside subagents; a browser step warns and is offered without one | A browser tool the session has |
 
 Browser checks, user guides with screenshots and the mockup looks and pictures use the browser tool your session already has. Maister ships none. Without one, the browser checks and the user guide are offered without the browser, and a mockup version is still published, with no look and no pictures, and says so.
 
-More in [Maister on GitHub Copilot CLI](docs/copilot.md).
+More in [Maister on GitHub Copilot CLI](docs/copilot.md), [Maister on Codex](docs/codex.md), [Maister on the Antigravity CLI](docs/agy.md) and [Maister on opencode](docs/opencode.md).
 
 ## Documentation
 
@@ -302,6 +342,9 @@ The [documentation index](docs/README.md) routes you by what you want to do. The
 - [Extending Maister](docs/extending.md): overlays, your own workflows, your skills and agents as steps
 - [Workflow reference](docs/workflow-reference.md): each built-in's steps and checkpoints by id, for overlay authors
 - [Maister on GitHub Copilot CLI](docs/copilot.md): installing, running and the differences
+- [Maister on Codex](docs/codex.md): installing, trusting the hooks, the question picker and the differences
+- [Maister on the Antigravity CLI](docs/agy.md): installing, answering questions, the guard, the models and the differences
+- [Maister on opencode](docs/opencode.md): installing, running in the terminal interface, the question form and the differences
 - [Upgrading from 2.x](docs/upgrading-from-2x.md): what changes and what to do first
 - [Troubleshooting](docs/troubleshooting.md): symptoms and fixes
 - [Changelog](CHANGELOG.md): what changed in each release
@@ -313,7 +356,7 @@ claude plugin marketplace update maister-plugins
 claude plugin update maister@maister-plugins
 ```
 
-Then start a new session. `/reload-plugins` loads the new skills, but the session keeps using parts of the old version, so it is no substitute. On GitHub Copilot CLI, `copilot plugin update maister@maister-plugins` does the same; it replaces the files under any open session, so finish or stop a run first.
+Then start a new session. `/reload-plugins` loads the new skills, but the session keeps using parts of the old version, so it is no substitute. On GitHub Copilot CLI, `copilot plugin update maister@maister-plugins` does the same; it replaces the files under any open session, so finish or stop a run first. On Codex, `codex plugin marketplace upgrade` does the same, and every update asks you to trust the plugin's hooks again: until you do, the session-start instructions, the destructive-command guard and the record of your answers stay off. On the Antigravity CLI, run the install line again, then start a new session. On opencode, a branch install updates itself when opencode checks for plugin updates; start a new session afterwards.
 
 > [!IMPORTANT]
 > Coming from 2.x? Version 3 needs Node.js 20 and does not resume tasks started on 2.x. Read [Upgrading from 2.x](docs/upgrading-from-2x.md) before you update.
@@ -345,6 +388,12 @@ claude plugin update maister@maister-plugins-beta
 ```
 
 On GitHub Copilot CLI, `copilot plugin update maister@maister-plugins-beta` does the same.
+
+On Codex, the beta channel is the `dist/beta` branch: `codex plugin marketplace add SkillPanel/maister --ref dist/beta`, then `codex plugin add maister@maister-plugins-beta`, and `codex plugin marketplace upgrade` to update.
+
+On the Antigravity CLI, the beta channel is the `agy/` folder of the `dist/beta` branch: `agy plugin install https://github.com/SkillPanel/maister/tree/dist/beta/agy`. Installing it replaces an installed stable build, since both are named `maister`.
+
+On opencode, the beta channel is the `dist/beta` branch: `opencode plugin add 'github:SkillPanel/maister#dist/beta::path:opencode'`.
 
 On Claude Code, if two channels are enabled together, a warning at session start names both and the command that disables each, and workflows do not start or resume until only one is enabled and the session restarted. [Troubleshooting](docs/troubleshooting.md) has the fix.
 

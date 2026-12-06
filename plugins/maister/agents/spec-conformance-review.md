@@ -32,7 +32,9 @@ final message when you could not, and never stop one you did not start.
 | `mode`, issue ids | Present on a re-check |
 
 With `review_brief` (the verification runner always passes one), read it first: the range
-(`base` to the working tree), the changed files, `tests` and `checks` — context, whose failures
+(`base` to the working tree; when the brief has `snapshot_objects`, a git command reading one of
+its snapshot trees sets `GIT_OBJECT_DIRECTORY` to that folder, whose `info/alternates` names the
+repository's own objects as its alternate), the changed files, `tests` and `checks` — context, whose failures
 the test-suite runner alone files — the paths of the run's documents and the profile. Nobody writes you a prompt for this change; the documents are your
 source. Follow the contract at its `contract` path for the findings file — exactly
 `verification/spec-findings.json`, even when empty — and re-check mode. Never search the filesystem for the contract or any plugin

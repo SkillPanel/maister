@@ -350,14 +350,21 @@ its bare name, and the engine looks for the file behind that name in four places
 
 | Place | Skills | Agents |
 |---|---|---|
-| The project | `.claude/skills/<name>/SKILL.md`, or `.github/skills/<name>/SKILL.md` | `.claude/agents/<name>.md`, or `.github/agents/<name>.md` (also `<name>.agent.md`) |
-| Your own | `~/.claude/skills/<name>/SKILL.md`, or `~/.copilot/skills/<name>/SKILL.md` | `~/.claude/agents/<name>.md`, or `~/.copilot/agents/<name>.md` (also `<name>.agent.md`) |
+| The project | `.claude/skills/<name>/SKILL.md`, `.github/skills/<name>/SKILL.md`, or Codex's `.agents/skills/<name>/SKILL.md` | `.claude/agents/<name>.md`, or `.github/agents/<name>.md` (also `<name>.agent.md`) |
+| Your own | `~/.claude/skills/<name>/SKILL.md`, `~/.copilot/skills/<name>/SKILL.md`, or Codex's `~/.codex/skills/<name>/SKILL.md` and `~/.agents/skills/<name>/SKILL.md`; on opencode only, also opencode's `~/.config/opencode/skills/<name>/SKILL.md` | `~/.claude/agents/<name>.md`, or `~/.copilot/agents/<name>.md` (also `<name>.agent.md`); on opencode only, also opencode's `~/.config/opencode/agents/<name>.md` |
 | This plugin | its `skills/<name>/SKILL.md` | its `agents/<name>.md` |
-| Installed plugins | `skills/<name>/SKILL.md` under each install | `agents/<name>.md` under each install |
+| Installed plugins | `skills/<name>/SKILL.md` under each install; on opencode only, also under each plugin package in opencode's npm cache | `agents/<name>.md` under each install; on opencode only, also under each plugin package in opencode's npm cache |
 
 The project is whatever the host declares as the project directory, or the directory the workflow
-is run from. Both hosts' layouts are searched whatever host is running, so a project opened under
-Claude Code and under Copilot CLI resolves the same names.
+is run from. The Claude Code, Copilot CLI and Codex layouts are searched whatever host is running,
+so a project opened under any of the five hosts finds the names those layouts hold. opencode's own folders are searched only when the workflow runs under opencode, so a
+name found only there resolves under opencode alone. Codex's home is `$CODEX_HOME` when that is
+set, else `~/.codex`. opencode's configuration folder is `$XDG_CONFIG_HOME/opencode` when that is
+set, else `~/.config/opencode`, and its npm cache is `opencode/npm` under `$XDG_CACHE_HOME` when
+that is set, else under `~/.cache`. The Antigravity CLI's folders are not in this table: the engine
+does not search them for a skill or an agent, whichever host runs, and a plugin installed there is
+not swept either. A workflow or overlay that names a skill of yours on the Antigravity CLI reaches
+it only through the CLI's own lookup.
 
 Your own directories sit above this plugin deliberately. The engine does not perform the lookup
 that finally runs a target — it hands the name to the host, and the host resolves it, putting your
@@ -366,7 +373,8 @@ declaration off one file while the host ran another. So a skill of yours named l
 plugin's replaces it everywhere a definition names it bare, which is the point; name the plugin
 explicitly, as below, where you mean the plugin's. Installed plugins are found through each
 host's own install tree — Claude Code's plugin cache and its index of installs, Copilot CLI's
-installed-plugins directory — so a skill from any plugin you have installed is a legal target.
+installed-plugins directory, Codex's plugin cache — so a skill from any plugin you have installed
+is a legal target.
 
 **Naming a plugin explicitly.** When two plugins ship a skill of the same name, or when you want
 to be sure which one you mean, write the plugin's name in front of the skill's with one colon:
@@ -526,9 +534,9 @@ refused rather than quietly dropping the guard.
 
 A tool that pins a commit of the plugin — a dashboard, a validator, a script that reads run
 state — can read what that commit offers from one file instead of keeping its own list:
-`interface.json` at the plugin's root (`plugins/maister/interface.json`). The GitHub Copilot build
-carries its own, because its hooks and tool names are that host's: `copilot/interface.json` on the
-`dist/stable` and `dist/beta` branches. Diff it between two pins to see what changed.
+`interface.json` at the plugin's root (`plugins/maister/interface.json`). The GitHub Copilot,
+Codex, Antigravity CLI and opencode builds carry their own, because their hooks and tool names are that host's:
+`copilot/interface.json`, `codex/interface.json`, `agy/interface.json` and `opencode/interface.json` on the `dist/stable` and `dist/beta` branches. Diff it between two pins to see what changed.
 
 It lists the agents, skills and commands the plugin ships, its hooks, the MCP tool names it calls,
 the built-in workflows, the engine's verbs with their flags and the refusal codes each can raise,

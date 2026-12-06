@@ -629,13 +629,19 @@ function findAbsence(phases, suffix) {
   return null;
 }
 
+/* The wave the implementation is at: the running wave while one runs, else the last finished one; null when neither is known. */
+function shownWave(p) {
+  const given = w => w != null && w !== "";
+  return given(p.running_wave) ? p.running_wave : given(p.current_wave) ? p.current_wave : null;
+}
+
 /* interior progress reported by the skill owning a long phase; absent on older data files */
 function progressLine(ph) {
   const p = ph.progress;
   if (!p || !(p.groups_total > 0)) return null;
   const done = p.groups_done > 0 ? p.groups_done : 0;
-  const wave = p.current_wave != null && p.current_wave !== "" ? " · wave " + p.current_wave : "";
-  return done + "/" + p.groups_total + " groups" + wave;
+  const wave = shownWave(p);
+  return done + "/" + p.groups_total + " groups" + (wave != null ? " · wave " + wave : "");
 }
 
 function progressNotes(ph) {
@@ -677,7 +683,7 @@ function waveParts(d, ph) {
   if (!p || !Array.isArray(p.groups) || !p.groups.length) return "";
   const strip = '<div class="strip db-groups">' + p.groups.map(g => '<i class="' + (GROUP_TONE[g.state] || "") + '" title="Group ' + esc(g.group) + '"></i>').join("") + '</div>';
   const said = [];
-  const wave = p.running_wave != null ? p.running_wave : p.current_wave;
+  const wave = shownWave(p);
   const lead = wave != null && p.waves_total > 0 ? '<b>Wave ' + esc(wave) + ' of ' + esc(p.waves_total) + '.</b> ' : "";
   const running = p.groups.filter(g => g.state === "running").map(g => String(g.group));
   if (running.length === 1) said.push("Group " + esc(running[0]) + " is running");

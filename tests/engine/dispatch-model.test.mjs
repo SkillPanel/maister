@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, ROOT, freezePatch, scratch, verb } from '../helpers.mjs';
+import { ENGINE_DIR, ROOT, freezePatch, maskRoot, scratch, verb } from '../helpers.mjs';
 
 // `dispatch-model` prints the model and effort an agent call carries, one line
 // per agent, resolved by one precedence order: the plan tier; every entry naming
@@ -345,7 +345,7 @@ test('a per-host tier that does not name the host is passed over there, and the 
 });
 
 test('a malformed per-host tier refuses the block, naming the field', t => {
-  for (const tier of ['{ claude: huge }', '{ copilot: standard, codex: deep }', '{}', '[deep, standard]']) {
+  for (const tier of ['{ claude: huge }', '{ copilot: standard, otherhost: deep }', '{}', '[deep, standard]']) {
     const run = scratch(t);
     config(run, `subagents:\n  agents:\n    code-risk-review: { tier: ${tier} }\n`);
     const result = dispatch(run, ['--agent=code-risk-review'], { state: false });
@@ -685,8 +685,8 @@ test('usage errors exit 2 and print nothing', t => {
   const run = scratch(t);
   freezeRun(run);
   for (const [args, host, message] of [
-    [['--agent=x'], null, /dispatch-model needs --host=claude or --host=copilot/],
-    [['--agent=x'], 'codex', /--host is claude or copilot, not "codex"/],
+    [['--agent=x'], null, /dispatch-model needs --host=claude, --host=copilot, --host=codex, --host=agy or --host=opencode/],
+    [['--agent=x'], 'otherhost', /--host is claude, copilot, codex, agy or opencode, not "otherhost"/],
     [[], 'claude', /dispatch-model needs --agent/],
     [['--agent=x', '--tier=huge'], 'claude', /--tier is light, standard or deep, not "huge"/],
   ]) {
@@ -724,4 +724,204 @@ test('neither runner has an entry: both run on the session\'s model on both host
         `${runner}: model omit, effort omit — source: shipped default`);
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// Codex: the cells, the per-agent entries and the host the lookup answers for
+// ---------------------------------------------------------------------------
+
+/** One `dispatch-model` call with an environment laid over the isolated one. */
+function dispatchWith(run, args, { env = {}, state = true } = {}) {
+  const flags = [...(state ? [`--state=${run.state}`] : []), ...args];
+  return verb(['dispatch-model', ...flags], undefined, { CLAUDE_PROJECT_DIR: run.root, ...env });
+}
+
+/** Freeze the sample with `--host` naming `host`, so the run records that host. */
+function freezeWith(run, host) {
+  const result = verb(['write-state', `--state=${run.state}`, `--host=${host}`], freezePatch().patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(result.code, 0, result.stderr);
+}
+
+test('codex: each rung answers its own model id, and the light rung keeps its effort', t => {
+  const run = scratch(t);
+  for (const [agent, model, effort] of [
+    ['project-analyzer', 'gpt-6-luna', 'high'],
+    ['task-group-implementer', 'gpt-6.2-sol', 'omit'],
+  ]) {
+    const flags = agent === 'task-group-implementer' ? ['--tier=standard'] : [];
+    assert.equal(lineOf(run, agent, flags, { state: false, host: 'codex' }).replace(/ — source: .*/, ''), `${agent}: model ${model}, effort ${effort}`);
+  }
+  assert.equal(lineOf(run, 'task-group-implementer', ['--tier=deep'], { state: false, host: 'codex' }).replace(/ — source: .*/, ''),
+    'task-group-implementer: model gpt-6.2-astra, effort omit');
+  assert.equal(lineOf(run, 'task-group-implementer', ['--tier=light'], { state: false, host: 'codex' }).replace(/ — source: .*/, ''),
+    'task-group-implementer: model gpt-6-luna, effort high');
+});
+
+test('codex: the per-agent entries read their own cell, and a built-in agent type that inherits stays omit', t => {
+  const run = scratch(t);
+  const values = agent => lineOf(run, agent, [], { state: false, host: 'codex' }).replace(/ — source: .*/, '');
+  for (const agent of ['docs-operator', 'standards-scanner']) assert.equal(values(agent), `${agent}: model omit, effort omit`);
+  for (const agent of REVIEWERS) assert.equal(values(agent), `${agent}: model gpt-6.2-astra, effort omit`);
+  assert.equal(values('Explore'), 'Explore: model gpt-6-luna, effort high');
+  assert.equal(values('Plan'), 'Plan: model omit, effort omit');
+  // The implementer's ceiling is the top rung on Codex: a deep plan tier is not clamped.
+  assert.match(lineOf(run, 'task-group-implementer', ['--tier=deep'], { state: false, host: 'codex' }), /source: plan tier deep within shipped agents\.task-group-implementer$/);
+});
+
+test('codex: a pinned model is skipped, as on Copilot, and the next level answers', t => {
+  const run = scratch(t);
+  config(run, 'subagents:\n  agents:\n    spec-auditor: { model: sonnet }\n    Plan: { model: opus }\n');
+  freezeRun(run);
+  assert.equal(lineOf(run, 'spec-auditor', [], { host: 'claude' }), 'spec-auditor: model sonnet, effort omit — source: project agents.spec-auditor');
+  assert.equal(lineOf(run, 'spec-auditor', [], { host: 'codex' }), 'spec-auditor: model gpt-6.2-astra, effort omit — source: shipped agents.spec-auditor, tier deep');
+  assert.equal(lineOf(run, 'Plan', [], { host: 'codex' }), 'Plan: model omit, effort omit — source: shipped default');
+});
+
+test('codex: a project block that names no codex resolves to the shipped values', t => {
+  const run = scratch(t);
+  config(run, [
+    'subagents:',
+    '  tiers:',
+    '    deep: { claude: opus, copilot: claude-opus-5.5, premium: true }',
+    '  agents:',
+    '    docs-operator: { tier: { claude: inherit, copilot: standard } }',
+    '    spec-auditor: { tier: { claude: deep } }',
+    '    task-group-implementer: { choose: by-plan-tier, ceiling: { claude: deep, copilot: standard } }',
+  ].join('\n'));
+  freezeRun(run);
+  const values = (agent, args = []) => lineOf(run, agent, args, { host: 'codex' }).replace(/ — source: .*/, '');
+  assert.equal(values('docs-operator'), 'docs-operator: model omit, effort omit');
+  assert.equal(values('spec-auditor'), 'spec-auditor: model gpt-6.2-astra, effort omit');
+  assert.equal(values('task-group-implementer', ['--tier=deep']), 'task-group-implementer: model gpt-6.2-astra, effort omit');
+  assert.equal(values('task-group-implementer', ['--tier=light']), 'task-group-implementer: model gpt-6-luna, effort high');
+});
+
+test('the subagents block init writes resolves, on codex, to the values of no block', t => {
+  const skill = fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/init/SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const block = [...skill.matchAll(/```yaml\n([\s\S]*?)```/g)].map(match => match[1]).find(text => /^subagents:/m.test(text));
+  assert.ok(block, 'init carries a subagents block');
+  const agents = `--agent=Explore,project-analyzer,docs-operator,standards-scanner,task-classifier,test-suite-runner,html-companion-writer,question-reader,${REVIEWERS.join(',')},task-group-implementer,gap-analyzer`;
+  const values = result => result.stdout.replace(/ — source: [^\n]*/g, '');
+  const written = scratch(t);
+  config(written, block);
+  const bare = scratch(t);
+  for (const tier of [[], ['--tier=light'], ['--tier=standard'], ['--tier=deep']]) {
+    const own = dispatch(written, [agents, ...tier], { state: false, host: 'codex' });
+    assert.equal(own.code, 0, own.stderr);
+    assert.equal(own.stderr, '', 'the written block draws no warning');
+    assert.equal(values(own), values(dispatch(bare, [agents, ...tier], { state: false, host: 'codex' })), tier.join(' '));
+  }
+  for (const [workflow, node] of BUILT_IN_FIX_LOOPS) {
+    const own = freezeBuiltIn(t, workflow, block);
+    const plain = freezeBuiltIn(t, workflow);
+    for (const at of [node, workflow === 'migration' ? 'execution' : 'implementation']) {
+      assert.equal(values(dispatch(own, [agents, `--node=${at}`], { host: 'codex' })), values(dispatch(plain, [agents, `--node=${at}`], { host: 'codex' })), `${workflow} ${at}`);
+    }
+  }
+});
+
+const LUNA = 'project-analyzer: model gpt-6-luna, effort high — source: shipped agents.project-analyzer, tier light\n';
+/** The note every answer for codex closes on: how each agent above is called there. */
+const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with no agent type: task_name the agent\'s name with dashes as underscores, '
+  + 'fork_turns none, the model and reasoning_effort printed (a field printed omit left off), and a message that opens '
+  + '"Read the agent definition at <its definition> and act as that agent." before the prompt';
+/** A whole answer for codex, the plugin root masked: `line`, then the call form and the agent's definition. */
+const codexOut = (line, agent = 'project-analyzer') => `${line}\n\n${[
+  CODEX_CALL,
+  `note: ${agent} definition: ${path.join('<root>', 'plugins', 'maister', 'agents', `${agent}.md`)}`,
+].join('\n')}\n`;
+const LUNA_LINE = LUNA.trimEnd();
+
+test('the lookup\'s host: --host answers as typed, with and without --state, and no note says it was overruled', t => {
+  const run = scratch(t);
+  freezeWith(run, 'codex');
+  for (const state of [true, false]) {
+    const codex = dispatchWith(run, ['--host=codex', '--agent=project-analyzer'], { state });
+    assert.equal(codex.code, 0, codex.stderr);
+    assert.equal(maskRoot(codex.stdout, ROOT), codexOut(LUNA_LINE), `typed codex, state: ${state}`);
+    // A run that recorded codex does not overrule a typed claude or copilot.
+    for (const [typed, model] of [['claude', 'haiku'], ['copilot', 'claude-haiku-5.5']]) {
+      const result = dispatchWith(run, [`--host=${typed}`, '--agent=project-analyzer'], { state });
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.stdout, `project-analyzer: model ${model}, effort high — source: shipped agents.project-analyzer, tier light\n`, `typed ${typed}, state: ${state}`);
+      assert.doesNotMatch(result.stdout + result.stderr, /overruled/);
+    }
+  }
+});
+
+test('the lookup\'s host: a Claude Code or Copilot record never overrules what is typed', t => {
+  for (const [host, model] of [['claude', 'haiku'], ['copilot', 'claude-haiku-5.5']]) {
+    const run = scratch(t);
+    freezeWith(run, host);
+    const result = dispatchWith(run, ['--host=codex', '--agent=project-analyzer']);
+    assert.equal(maskRoot(result.stdout, ROOT), codexOut(LUNA_LINE), `a ${host} run, typed codex`);
+    const typed = dispatchWith(run, [`--host=${host}`, '--agent=project-analyzer']);
+    assert.match(typed.stdout, new RegExp(`^project-analyzer: model ${model.replace('.', '\\.')},`));
+    assert.equal(typed.stdout.includes('note:'), false);
+  }
+});
+
+test('the lookup\'s host: --host is required and names claude, copilot, codex, agy or opencode, each a usage error at exit 2', t => {
+  const run = scratch(t);
+  const bad = dispatchWith(run, ['--host=otherhost', '--agent=project-analyzer'], { state: false });
+  assert.equal(bad.code, 2);
+  assert.equal(bad.stdout, '');
+  assert.match(bad.stderr, /--host is claude, copilot, codex, agy or opencode, not "otherhost"/);
+  const missing = dispatchWith(run, ['--agent=project-analyzer'], { state: false });
+  assert.equal(missing.code, 2);
+  assert.match(missing.stderr, /dispatch-model needs --host=claude, --host=copilot, --host=codex, --host=agy or --host=opencode/);
+  assert.match(missing.stderr, /--host=<claude, copilot, codex, agy or opencode>/, 'the usage line lists the five hosts');
+});
+
+test('codex: the notes say how each agent is called, once, and where each definition is; an agent with no file warns on stderr and still exits 0', t => {
+  const run = scratch(t);
+  freezeWith(run, 'codex');
+  // The person's home is the scratch project, so no agent installed on this machine is found.
+  const home = { HOME: run.root, USERPROFILE: run.root };
+  const agents = ['spec-auditor', 'maister:question-reader', 'Explore', 'ghost-agent'];
+  for (const state of [true, false]) {
+    const result = dispatchWith(run, ['--host=codex', `--agent=${agents.join(',')}`], { state, env: home });
+    assert.equal(result.code, 0, result.stderr);
+    const [lines, notes] = maskRoot(result.stdout, ROOT).split('\n\n');
+    assert.equal(lines.split('\n').length, agents.length, 'one line per agent, in its own format');
+    const definition = agent => path.join('<root>', 'plugins', 'maister', 'agents', `${agent}.md`);
+    assert.deepEqual(notes.trimEnd().split('\n'), [
+      CODEX_CALL,
+      `note: spec-auditor definition: ${definition('spec-auditor')}`,
+      `note: maister:question-reader definition: ${definition('question-reader')}`,
+      'note: Explore is a built-in agent type with no definition: its message is the prompt alone',
+      'note: ghost-agent has no definition file: do not dispatch it; stop and report the missing agent',
+    ], `state: ${state}`);
+    for (const agent of ['spec-auditor', 'question-reader']) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'plugins', 'maister', 'agents', `${agent}.md`)), `${agent}: the note names a file on disk`);
+    }
+    assert.equal(result.stderr,
+      "warning: dispatch-model-agent-undefined: ghost-agent is no built-in agent type and has no definition file under the project's, the person's or a plugin's agents\n");
+  }
+  // The project's own agent comes first, spelt from the project the lookup reads.
+  const own = path.join(run.root, '.claude', 'agents', 'ghost-agent.md');
+  fs.mkdirSync(path.dirname(own), { recursive: true });
+  fs.writeFileSync(own, '---\nname: ghost-agent\ndescription: A project agent.\n---\n');
+  const found = dispatchWith(run, ['--host=codex', '--agent=ghost-agent'], { env: home });
+  assert.equal(found.stderr, '');
+  assert.ok(maskRoot(found.stdout, run.root).includes(`note: ghost-agent definition: ${path.join('<root>', '.claude', 'agents', 'ghost-agent.md')}\n`), found.stdout);
+});
+
+test('codex notes: the answer for claude and for copilot is unchanged, with no call note and no definition', t => {
+  const run = scratch(t);
+  for (const host of ['claude', 'copilot']) {
+    const result = dispatchWith(run, [`--host=${host}`, '--agent=spec-auditor,ghost-agent'], { state: false });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout.includes('\n\n'), false, `${host}: no notes`);
+    assert.doesNotMatch(result.stdout, /spawn_agent|definition/);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout.split('\n').filter(Boolean).length, 2);
+  }
+});
+
+test('the dispatch-model usage line names the five hosts', () => {
+  const usage = verb(['dispatch-model', '--bogus'], '', {});
+  assert.equal(usage.code, 2, usage.stderr);
+  assert.equal(usage.stdout, '');
+  assert.match(usage.stderr, /--host=<claude, copilot, codex, agy or opencode>/);
 });

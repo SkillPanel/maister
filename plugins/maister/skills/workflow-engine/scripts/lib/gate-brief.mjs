@@ -50,7 +50,10 @@
  * `gate-brief-questions-invalid` (the set itself, corrected in the patch file,
  * or a set lacking an id the classing write left to ask) and
  * `gate-brief-nothing-to-ask` (the classing write settled every question, so
- * the node carries on and asks nothing). When the node's summary records the
+ * the node carries on and asks nothing); on a Codex build, asked in session,
+ * a fifth, `gate-brief-page-oversized` (a page holds more questions than one
+ * call of Codex's tool takes, a multi-select's options counted after its
+ * split, so the node pages the set). When the node's summary records the
  * classing write's `asking`, the request carries those questions only. The
  * run's closing checkpoint `held-approval` has one of its own,
  * `gate-brief-nothing-held` (no choice waits for approval, so the run closes
@@ -74,7 +77,9 @@
  * descriptions and puts the whole brief in the recommended option's preview;
  * `plain` puts the whole brief in the question and lists labels only, and
  * returns `form`, the same question and options as the asking tool's own
- * arguments, so the session passes them rather than building a form. Both mark
+ * arguments, so the session passes them rather than building a form — on a
+ * Codex build the call of `request_user_input`, its label map beside it as
+ * `labels`, since that tool returns labels and the engine records ids. Both mark
  * the recommended label, keep every option's id, and add "More details" — the
  * request for the full brief, never an answer — while the tool has a slot free.
  * `--oneline` is the driven form a gate request carries, and it is the shape a
@@ -129,14 +134,16 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
-import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, grantsText, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
-import { ROUNDS_MAX, addressed, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { CODEX_ASK } from './interface-shapes.mjs';
+import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
@@ -234,10 +241,11 @@ const CEILING_REACHED = ' (no revises are left at this checkpoint)';
 
 /**
  * The most suggestions a revise option carries: a picker offers at most four
- * options, and the operator's own words are the fallback beside them. There is
- * no fewest: a stretch with nothing open offers none, and the note is typed.
+ * options, and the operator's own words are the fallback beside them — three
+ * on a Codex build, whose question tool lists three of a question's own. There
+ * is no fewest: a stretch with nothing open offers none, and the note is typed.
  */
-const SUGGESTIONS_MAX = 4;
+const SUGGESTIONS_MAX = SHIPPED_HOST === 'codex' ? CODEX_ASK.options : 4;
 
 /** How long a suggested note may run: a risk and the change it needs, whole. */
 const NOTE_MAX = 400;
@@ -686,7 +694,32 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
     run: { dir: runDir, dashboard: hasViewer(doc, runDir) ? path.join(runDir, 'dashboard.html') : null },
   });
   // In session the set is the question tool's call and nothing else: no
-  // panel, since no request waits on a driver while the session asks it.
+  // panel, since no request waits on a driver while the session asks it. On
+  // Codex the call carries labels only, so its label map goes beside it, and
+  // a page longer than the tool takes is the node's to split.
+  if (form === 'ask' && SHIPPED_HOST === 'codex') {
+    const count = codexQuestionCount(checkpoint.questions);
+    if (count > CODEX_ASK.questions || (checkpoint.questions.length > 1 && checkpoint.questions.some(question => question.multi_select))) {
+      return refuse('gate-brief-page-oversized',
+        `this page is ${count} questions to Codex's question tool, which takes at most three questions to a call — a multi-select counted as one question per option, since each becomes a yes-or-no question — and a multi-select alone on its page. `
+        + 'Nothing was written and the patch file is kept. Page the set: write at most three questions to the patch file and ask them with --ask, then the next page the same way, '
+        + 'a multi-select alone on its page with at most three of its options and its id unchanged, until every question is asked', warnings);
+    }
+    const { call, labels } = codexSetForm(checkpoint);
+    return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
+  // On the Antigravity CLI the call carries labels only too, with no limit on
+  // its questions: the label map goes beside it, and the set is never paged.
+  if (form === 'ask' && SHIPPED_HOST === 'agy') {
+    const { call, labels } = agySetForm(checkpoint);
+    return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
+  // On opencode the call carries labels only too, so its label map goes
+  // beside it; the tool limits no count, so the page is never refused.
+  if (form === 'ask' && SHIPPED_HOST === 'opencode') {
+    const { call, labels } = opencodeSetForm(checkpoint);
+    return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
   if (form === 'ask') return { ok: true, ask: setForm(checkpoint), panel: null, errors: [], warnings };
   // The panel a pending set shows: display only, as a gate's is, so one that
   // cannot be built costs the brief nothing. The asking node is running, so it
@@ -914,10 +947,25 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
 
 /**
  * The picker as returned: its profile, then — on the plain profile — the form
- * the asking tool takes as it stands, then its fields under their header.
+ * the asking tool takes as it stands, then its fields under their header. On
+ * a Codex build the plain profile's form is the call Codex's question tool
+ * takes, with its label map beside it, and on an Antigravity CLI build the
+ * call of its own question tool, likewise.
  */
 function pickerWith(picker, shaped, header) {
   const fields = { ...shaped, header };
+  if (picker === 'plain' && SHIPPED_HOST === 'codex') {
+    const { call, labels } = codexGateForm(fields);
+    return { picker, form: call, labels, ...fields };
+  }
+  if (picker === 'plain' && SHIPPED_HOST === 'agy') {
+    const { call, labels } = agyGateForm(fields);
+    return { picker, form: call, labels, ...fields };
+  }
+  if (picker === 'plain' && SHIPPED_HOST === 'opencode') {
+    const { call, labels } = opencodeGateForm(fields);
+    return { picker, form: call, labels, ...fields };
+  }
   return picker === 'plain' ? { picker, form: formOf(fields), ...fields } : { picker, ...fields };
 }
 

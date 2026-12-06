@@ -270,6 +270,16 @@ test('resume-check: a run it accepts points the session at it, as a state write 
   assert.deepEqual(resumed, writer, 'one shape for both writers');
 });
 
+test('resume-check (copilot build): COPILOT_AGENT_SESSION_ID names the pointer, never an inherited Claude Code id', t => {
+  const run = scratch(t);
+  freeze(run);
+  const variantEngine = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const result = runScript(variantEngine, ['resume-check', `--state=${run.state}`, '--no-open'], undefined, { COPILOT_AGENT_SESSION_ID: 'copilot-session-1', CLAUDE_CODE_SESSION_ID: 'outer-session-1' });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(pointerOf(run.root, 'copilot-session-1').run_dir, run.dir);
+  assert.equal(pointerOf(run.root, 'outer-session-1'), null);
+});
+
 test('resume-check: a session id changes neither what it prints nor how it exits', t => {
   const run = scratch(t);
   freeze(run, { task: { title: 'Frozen run' } });
@@ -435,6 +445,35 @@ test('node check: below Node.js 20 the marker and the 2.x install line come back
     assert.ok(unavailable.message.includes('`/plugin install maister@maister-plugins-2x`'), 'the source tree ships for Claude Code');
     assert.doesNotMatch(unavailable.message, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+: /, 'a marker, never a refusal code first');
   }
+});
+
+test('node check and the 2.x refusal on Codex: no 2.x Codex build exists, and neither message gives a Codex install line', async () => {
+  const { nodeUnavailable, writtenBy2x } = await import(pathToFileURL(RESUME_CHECK_MODULE).href);
+  const refusal = writtenBy2x('codex');
+  assert.match(refusal, /started on the maister 2\.x plugin/);
+  assert.match(refusal, /no 2\.x build of maister for Codex/);
+  assert.ok(refusal.includes('`/plugin install maister@maister-plugins-2x`'), 'Claude Code\'s 2.x line, as where the task resumes');
+  assert.ok(refusal.includes('`copilot plugin install maister-copilot@maister-plugins-2x`'), 'Copilot CLI\'s 2.x line, as where the task resumes');
+  assert.match(refusal, /under Claude Code[^.]*or under Copilot CLI/, 'each line is named under its own host');
+  assert.ok(refusal.includes('`--context=<this task directory>`'), 'the start-over route on 3.0 stays');
+  assert.doesNotMatch(refusal, /codex plugin|\$maister|install[^.]* for Codex/i, 'no Codex install line');
+
+  const unavailable = nodeUnavailable('18.19.1', 'codex');
+  assert.equal(unavailable.marker, 'RUN-FAILED: node-unavailable');
+  assert.match(unavailable.message, /needs Node\.js 20 or newer/);
+  assert.match(unavailable.message, /no 2\.x build of maister for Codex/);
+  assert.match(unavailable.message, /install Node\.js 20 or newer/i);
+  assert.doesNotMatch(unavailable.message, /plugin (?:install|marketplace)|`/, 'no install line at all');
+
+  assert.equal(writtenBy2x(), writtenBy2x('claude'), 'the source tree ships for Claude Code');
+  assert.ok(nodeUnavailable('18.19.1', 'copilot').message.includes('`copilot plugin install maister-copilot@maister-plugins-2x`'));
+});
+
+test('node check and the 2.x refusal on opencode: worded as on Codex, naming opencode, with no opencode install line', async () => {
+  const { nodeUnavailable, writtenBy2x } = await import(pathToFileURL(RESUME_CHECK_MODULE).href);
+  assert.equal(writtenBy2x('opencode'), writtenBy2x('codex').replace('for Codex', 'for opencode'));
+  assert.deepEqual(nodeUnavailable('18.19.1', 'opencode'),
+    { ...nodeUnavailable('18.19.1', 'codex'), message: nodeUnavailable('18.19.1', 'codex').message.replace('for Codex', 'for opencode') });
 });
 
 test('node check: Node.js 20 and newer pass, and so does this one, so resume-check answers as before', async t => {

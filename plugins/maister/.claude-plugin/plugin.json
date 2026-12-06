@@ -1,6 +1,6 @@
 {
   "name": "maister",
-  "version": "3.1.1-beta.2",
+  "version": "3.2.0-beta.2",
   "description": "Structured, standards-aware development workflows for Claude Code",
   "types": "./types/index.d.ts",
   "author": {

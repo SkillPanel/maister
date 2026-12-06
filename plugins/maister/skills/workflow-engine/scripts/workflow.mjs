@@ -18,7 +18,7 @@
  *                  --state instead, the definition, overlays and profile
  *                  that run recorded and the kind of each of its gates)
  *   write-state    --state, --patch-file (or the patch as JSON on stdin),
- *                  --host at the freeze (claude or copilot), optional
+ *                  --host at the freeze (claude, copilot, codex, agy or opencode), optional
  *                  --no-open (the freeze opens the run's dashboard otherwise),
  *                  optional --next
  *                                                             changed paths
@@ -286,7 +286,8 @@ import { isNewerVersion, readDefinition } from './lib/definition.mjs';
 // Shared with the session-start hook, which warns on the same detection, so it
 // sits at the plugin root beside `canonical.mjs` rather than in this skill.
 import { findEditionCollision } from '../../../lib/editions.mjs';
-import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
+import { HOSTS, SHIPPED_HOST, hostsText } from '../../../lib/host.mjs';
+import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, TYPED_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
 // Shared with the umbrella runtime's `--input-file`: one rule for a document
 // read from a fixed file instead of stdin.
 import { anchoredFile, consume as consumeFile, readFileText } from '../../../lib/input-file.mjs';
@@ -483,7 +484,7 @@ const USAGE = {
   locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
   'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
-  'write-state': '--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<claude or copilot>, at the freeze] [--no-open] [--next]',
+  'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set>))',
   'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate> [--check]',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
@@ -502,7 +503,7 @@ const USAGE = {
   import: '--state=<orchestrator-state.yml> --to=<folder of the run> --from=<file or directory>… [--as=<file or folder name>, with one --from]',
   'sync-plan': '--plan=<implementation-plan.md>',
   'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
-  'dispatch-model': '--agent=<name>[,<name>…] --host=<claude or copilot> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]',
+  'dispatch-model': `--agent=<name>[,<name>…] --host=<${hostsText()}> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]`,
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] | --refresh]',
   'findings-merge': '(--state=<orchestrator-state.yml> | --task-path=<task directory>) [--cycle=<cycle number>]',
   'project-profile': '[--patch-file=.maister/.project-profile.json | the profile as JSON on stdin] [--fill]',
@@ -979,10 +980,7 @@ async function runLocate(flags) {
 
 async function runWriteState(flags) {
   if (!flags.state) throw new UsageError('write-state needs --state');
-  if (flags.host !== undefined) {
-    const subagents = await loadModule('subagents.mjs');
-    if (!subagents.HOSTS.includes(flags.host)) throw new UsageError(`--host is claude or copilot, not "${flags.host}"`);
-  }
+  if (flags.host !== undefined && !HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
   const module = await loadModule(VERBS['write-state'].module);
   const write = entryOf(module, 'writeState', VERBS['write-state'].module);
   // The verb that freezes a run and carries every write after it, so refusing
@@ -1664,7 +1662,13 @@ async function runGateBrief(flags) {
   if (form === 'ask') {
     const code = picker === 'rich' && questions === undefined
       ? await printRichAsk(flags, result)
-      : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
+      : SHIPPED_HOST === 'codex'
+        ? await printCodexAsk(flags, result)
+        : SHIPPED_HOST === 'agy'
+          ? await printAgyAsk(flags, result)
+          : SHIPPED_HOST === 'opencode'
+            ? await printOpencodeAsk(flags, result)
+            : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
     // The set has become the call: a file left behind would read as a patch
     // not yet applied. A refusal keeps it, for the caller to correct.
     if (code === EXIT.OK && questions !== undefined) consumeFile(patchFileOf(flags));
@@ -1759,6 +1763,120 @@ async function printRichAsk(flags, result) {
   return EXIT.OK;
 }
 
+/**
+ * `gate-brief --ask` on a Codex build: the call of Codex's question tool,
+ * `request_user_input`, below the `question:` line (`printCall`), its label map
+ * written beside the record. A gate's call has the lines that say what each
+ * answer means above it (`codexAnswerLines`), since the tool returns labels;
+ * a revise's note (`--note`) has its notes and the `send it:` line above it,
+ * or with fewer than two suggestions is the question as words to send, as on
+ * Claude Code, with no call and so no record. A question set's call has the
+ * line for a free-text question the node names beside it after the call.
+ * A gate with no option left prints its question as words.
+ */
+async function printCodexAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (result.ask) return printCall(flags, result.ask, { labels: result.labels, after: [TYPED_LINE.property] });
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = entryOf(shapes, 'codexAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, details: `gate-brief ${target} --details` });
+    return printCall(flags, result.picker.form, { labels: result.picker.labels, lines });
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'codexNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printCall(flags, note.call, { labels: note.labels, lines: note.lines });
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
+/**
+ * `gate-brief --ask` on an Antigravity CLI build: the call of its question
+ * tool, `ask_question`, below the `question:` line (`printCall`), its
+ * position-keyed label map written beside the record. A gate's call has the
+ * lines that say what each answer means above it (`agyAnswerLines`), since the
+ * tool returns labels; a revise's note (`--note`) has its notes and the
+ * `send it:` line above it, or with fewer than two suggestions is the question
+ * as words to send, with no call and so no record. A question set's call has
+ * the line for a free-text question the node names beside it after the call.
+ * A gate with no option left prints its question as words.
+ */
+async function printAgyAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (result.ask) return printCall(flags, result.ask, { labels: result.labels, after: [TYPED_LINE.property] });
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = entryOf(shapes, 'agyAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, details: `gate-brief ${target} --details` });
+    return printCall(flags, result.picker.form, { labels: result.picker.labels, lines });
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'agyNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printCall(flags, note.call, { labels: note.labels, lines: note.lines });
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
+/**
+ * `gate-brief --ask` on an opencode build: the call of opencode's question
+ * tool below the `question:` line (`printCall`), its label map written beside
+ * the record, as on Codex. A gate's call has the lines that say what each
+ * answer means above it (`opencodeAnswerLines`), since the tool returns
+ * labels; a revise's note (`--note`) has its notes and the `send it:` line
+ * above it, or with fewer than two suggestions is the question as words to
+ * send, with no call and so no record. A question set's call has the line for
+ * a free-text question the node names beside it after the call. A gate with
+ * no option left prints its question as words.
+ */
+async function printOpencodeAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (result.ask) return printCall(flags, result.ask, { labels: result.labels, after: [TYPED_LINE.property] });
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = entryOf(shapes, 'opencodeAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, details: `gate-brief ${target} --details` });
+    return printCall(flags, result.picker.form, { labels: result.picker.labels, lines });
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'opencodeNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printCall(flags, note.call, { labels: note.labels, lines: note.lines });
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
 /** The lines, a blank line and the call, as a gate's brief prints them. */
 function printLined(lines, call) {
   process.stdout.write(`${lines.join('\n')}\n\n${askText(call)}`);
@@ -1778,11 +1896,14 @@ function refuseNote(flags, result) {
  * run's state (`lib/ask-record.mjs` writes it and retires the previous note).
  * On Copilot the call is printed below the `question:` line a gate's brief
  * carries: a session handed the JSON alone left `type` and `required` out of
- * its first call. The record holds the call alone.
+ * its first call. On Codex, the Antigravity CLI and opencode the label map
+ * `labels` is written before the record, `lines` go between the `question:` line and the
+ * call, and `after` follows the call, apart by a blank line. The record holds the call alone.
  */
-function printCall(flags, call) {
-  const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call });
-  process.stdout.write(printedAsk(text));
+function printCall(flags, call, { labels = null, lines = [], after = [] } = {}) {
+  const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call, labels });
+  process.stdout.write(printedAsk(text, SHIPPED_HOST, lines));
+  if ((SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'agy' || SHIPPED_HOST === 'opencode') && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
   return EXIT.OK;
 }
 
@@ -1854,7 +1975,19 @@ async function runAreaBrief(flags) {
     if (!result.ok) return EXIT.REJECTED;
     if (result.fallback) return EXIT.OK;
     if (flags.details === true) process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
-    else return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result));
+    else if (SHIPPED_HOST === 'codex') {
+      // Codex's tool takes no text: what to check is asked as words after the call.
+      const { call, labels, check } = entryOf(module, 'codexAreaForm', VERBS['area-brief'].module)(result);
+      return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
+    } else if (SHIPPED_HOST === 'agy') {
+      // What to check is asked as words after the call, as on Codex.
+      const { call, labels, check } = entryOf(module, 'agyAreaForm', VERBS['area-brief'].module)(result);
+      return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
+    } else if (SHIPPED_HOST === 'opencode') {
+      // opencode's tool takes what to check as words after the call, as Codex's does.
+      const { call, labels, check } = entryOf(module, 'opencodeAreaForm', VERBS['area-brief'].module)(result);
+      return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
+    } else return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result));
     return EXIT.OK;
   }
   if (form === 'picker') {
@@ -2173,10 +2306,10 @@ async function runImport(flags) {
  * config.yml as one `warning:` line each, exit 0.
  */
 async function runDispatchModel(flags) {
-  if (!flags.host) throw new UsageError('dispatch-model needs --host=claude or --host=copilot');
+  if (!flags.host) throw new UsageError(`dispatch-model needs ${hostsText(host => `--host=${host}`)}`);
   const module = await loadModule(VERBS['dispatch-model'].module);
   const subagents = await loadModule('subagents.mjs');
-  if (!subagents.HOSTS.includes(flags.host)) throw new UsageError(`--host is claude or copilot, not "${flags.host}"`);
+  if (!HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
   const agents = String(flags.agent ?? '').split(',').map(each => each.trim()).filter(Boolean);
   if (!agents.length) throw new UsageError('dispatch-model needs --agent, one name or several joined by commas');
   if (flags.tier !== undefined && !subagents.LADDER.includes(flags.tier)) {

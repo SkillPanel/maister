@@ -1,0 +1,141 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { FIXTURES, freeze, reach, readState, scratch } from '../helpers.mjs';
+import { codexNote } from '../../plugins/maister/hooks/record-question-outcome.mjs';
+import { answerEvidence, needsPerson, writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
+
+// Codex's question tool, `request_user_input`, returns the labels a person
+// chose, `{"answers":{"<id>":{"answers":[…]}}}` as a JSON string, while the
+// engine records option ids. The outcome hook maps each label back through the
+// label map the engine wrote beside the question record and leaves the note
+// every host leaves; the state writer then judges a gate's answer from that
+// note on Codex as it does on Copilot CLI, except that with no current note a
+// typed answer stands on the session's word, as on Claude Code. Each Codex
+// branch is called here with the host `codex`.
+
+const LABELS = {
+  decision: { 'Publish the draft': 'publish-draft', 'Revise it': 'revise' },
+};
+const at = '2026-12-04T10:00:00.000Z';
+const result = answers => JSON.stringify({ answers });
+
+test('the parse: a label maps to its option id, its (Recommended) suffix dropped', () => {
+  const note = codexNote(result({ decision: { answers: ['Publish the draft (Recommended)'] } }), LABELS, at);
+  assert.deepEqual(note, { outcome: 'person', at, questions: ['decision'], answers: 'publish-draft' });
+  assert.deepEqual(codexNote(result({ decision: { answers: ['Revise it'] } }), LABELS, at).answers, 'revise');
+});
+
+test('the parse: a label the map does not hold is no answer', () => {
+  assert.deepEqual(codexNote(result({ decision: { answers: ['Ship it'] } }), LABELS, at), { outcome: 'none', at, questions: ['decision'] });
+  assert.equal(codexNote(result({ decision: { answers: ['Revise it'] } }), null, at).outcome, 'none', 'no map, no label is known');
+});
+
+test('the parse: None of the above with a note is the person\'s own words; with no note it is no answer', () => {
+  const typed = codexNote(result({ decision: { answers: ['None of the above', 'user_note: hold it until Monday'] } }), LABELS, at);
+  assert.deepEqual(typed, { outcome: 'person', at, questions: ['decision'], answers: 'hold it until Monday', typed: ['decision'] });
+  assert.deepEqual(codexNote(result({ decision: { answers: ['None of the above'] } }), LABELS, at), { outcome: 'none', at, questions: ['decision'] });
+  assert.equal(codexNote(result({ decision: { answers: ['None of the above', 'user_note:   '] } }), LABELS, at).outcome, 'none', 'a blank note is no note');
+});
+
+test('the parse: None of the above with the note "details" asks for the brief and is no answer', () => {
+  for (const words of ['details', '  Details ', 'DETAILS']) {
+    const asked = codexNote(result({ decision: { answers: ['None of the above', `user_note: ${words}`] } }), LABELS, at);
+    assert.deepEqual(asked, { outcome: 'none', at, questions: ['decision'] }, JSON.stringify(words));
+  }
+  const reasoned = codexNote(result({ decision: { answers: ['None of the above', 'user_note: details are wrong, revise'] } }), LABELS, at);
+  assert.equal(reasoned.outcome, 'person', 'a note that says more than "details" is the person\'s own words');
+});
+
+test('the parse: an empty result is nobody answering; anything unreadable is no answer', () => {
+  assert.deepEqual(codexNote(result({}), LABELS, at), { outcome: 'host', at, questions: ['decision'] });
+  assert.equal(codexNote('{"accepted":true}', LABELS, at).outcome, 'none');
+  assert.equal(codexNote('not json', LABELS, at).outcome, 'none');
+  assert.equal(codexNote({ answers: { decision: { answers: ['Revise it'] } } }, LABELS, at).answers, 'revise', 'an object result reads as its string would');
+});
+
+test('the parse: several questions give a map by question id, a split item\'s labels its original question\'s', () => {
+  const labels = {
+    ...LABELS,
+    'features-1': { Yes: { question: 'features', option: 'search' } },
+    'features-2': { Yes: { question: 'features', option: 'export' } },
+  };
+  const note = codexNote(result({ decision: { answers: ['Revise it'] }, 'features-1': { answers: ['Yes'] }, 'features-2': { answers: ['Yes'] } }), labels, at);
+  assert.deepEqual(note, { outcome: 'person', at, questions: ['decision', 'features'], answers: { decision: 'revise', features: 'search, export' } });
+});
+
+// ---------------------------------------------------------------------------
+// the state writer's reads of the note
+// ---------------------------------------------------------------------------
+
+const NOTE = '.ask.result.json';
+const USED = '.ask.result.used.json';
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const CONTINUE = { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft' }] } } };
+
+const note = (dir, outcome, name = NOTE) => fs.writeFileSync(path.join(dir, name), `${JSON.stringify({ outcome, at, questions: ['decision'] })}\n`);
+
+test('answerEvidence on Codex: null with no current note, a retired one included; a current host, none or empty note is no person\'s', t => {
+  const run = scratch(t);
+  assert.equal(answerEvidence(run.dir, {}, 'codex'), null, 'no note at all');
+  note(run.dir, 'person', USED);
+  assert.equal(answerEvidence(run.dir, {}, 'codex'), null, 'only a retired note: a typed answer stands on the session\'s word');
+  assert.deepEqual(answerEvidence(run.dir, {}, 'copilot'), { person: false, host: false, questions: [] }, 'Copilot keeps its rule');
+  note(run.dir, 'host');
+  assert.deepEqual(answerEvidence(run.dir, {}, 'codex'), { person: false, host: true, questions: ['decision'] });
+  note(run.dir, 'none');
+  assert.deepEqual(answerEvidence(run.dir, {}, 'codex'), { person: false, host: false, questions: [] });
+  fs.writeFileSync(path.join(run.dir, NOTE), '');
+  assert.deepEqual(answerEvidence(run.dir, {}, 'codex'), { person: false, host: false, questions: [] });
+  assert.equal(answerEvidence(run.dir, {}, 'claude'), null, 'Claude Code reads no note');
+});
+
+test('the refusal on Codex says to ask again, then as plain text with the turn ended, never through a tool that queues the question', () => {
+  const { message, code } = needsPerson('an answer at review-approval', { host: 'codex' });
+  assert.equal(code, 'state-answer-needs-person');
+  assert.match(message, /then ask it with request_user_input, or as plain text in your message and end the turn, and record the answer the person types in the next turn\./);
+  assert.doesNotMatch(message, /request_user_input_async|autopilot/);
+});
+
+/** A run of the review loop with its review done, its checkpoint next. */
+function atCheckpoint(t) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  reach(run, { nodes: { review: { status: 'completed' } } });
+  return run;
+}
+
+test('the typed read on Codex: with no current note the answer stands; a current host, none or empty note refuses it', t => {
+  const plain = atCheckpoint(t);
+  const recorded = writeState({ state: plain.state, patch: CONTINUE, shipped: 'codex' });
+  assert.equal(recorded.ok, true, JSON.stringify(recorded.errors));
+  assert.equal(readState(plain).node_summaries['review-approval'].decisions[0].option, 'publish-draft');
+
+  const retired = atCheckpoint(t);
+  note(retired.dir, 'host', USED);
+  assert.equal(writeState({ state: retired.state, patch: CONTINUE, shipped: 'codex' }).ok, true, 'a retired note does not count');
+
+  for (const outcome of ['host', 'none', '']) {
+    const run = atCheckpoint(t);
+    if (outcome === '') fs.writeFileSync(path.join(run.dir, NOTE), '');
+    else note(run.dir, outcome);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = writeState({ state: run.state, patch: CONTINUE, shipped: 'codex' });
+    assert.equal(refused.ok, false, `a current ${outcome || 'empty'} note`);
+    assert.equal(refused.errors[0].code, 'state-answer-needs-person');
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before, 'nothing written');
+  }
+
+  const details = atCheckpoint(t);
+  const asked = codexNote(result({ decision: { answers: ['None of the above', 'user_note: details'] } }), LABELS, at);
+  fs.writeFileSync(path.join(details.dir, NOTE), `${JSON.stringify(asked)}\n`);
+  const own = writeState({ state: details.state, patch: CONTINUE, shipped: 'codex' });
+  assert.equal(own.ok, false, 'a details request does not cover the session\'s own pick');
+  assert.equal(own.errors[0].code, 'state-answer-needs-person');
+
+  const claude = atCheckpoint(t);
+  note(claude.dir, 'host');
+  assert.equal(writeState({ state: claude.state, patch: CONTINUE }).ok, true, 'the source tree reads no note');
+});

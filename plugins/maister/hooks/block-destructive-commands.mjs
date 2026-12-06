@@ -24,6 +24,29 @@
  * whitelist is matched on the bare name or on this plugin's own spelling of it,
  * `maister:<name>`. An agent under any other prefix, another plugin's or a
  * project's of the same name, is judged like any other agent.
+ *
+ * On Codex (HOOK_SHAPE codex, which reads Claude Code's output shape) every
+ * subagent is guarded: a subagent is any payload carrying `agent_id`, and the
+ * main session's carries none. Codex names no agent — its `agent_type` is
+ * always "default" — so no name is mapped to the whitelist there, and
+ * test-suite-runner is guarded like any other subagent.
+ *
+ * On the Antigravity CLI (HOOK_SHAPE agy) the payload is camelCase and names
+ * no agent either: a subagent is a payload whose `conversationId` and
+ * `rootConversationId` are both set and differ, and every subagent is guarded
+ * with no exemption. The command is `toolCall.args.CommandLine` of a
+ * `run_command` call; any other call is let through. Every answer carries an
+ * explicit decision, `{"decision":"allow"}` or `{"decision":"deny","reason"}`,
+ * and input that is not JSON is denied with exit 0, since only the decision on
+ * stdout was seen to act there.
+ *
+ * On opencode (HOOK_SHAPE opencode) the guard is treated as on Codex: the
+ * plugin module starts it for a subagent's shell call with the payload the
+ * Codex branch reads — `session_id`, `cwd`, `tool_name` (`shell`),
+ * `tool_input.command`, and `agent_id` for a subagent only — so a subagent is
+ * a payload carrying `agent_id`, no name is mapped to the whitelist, and
+ * test-suite-runner is guarded too. The deny goes out in Claude Code's output
+ * shape, which the module reads.
  */
 
 import fs from 'node:fs';
@@ -46,6 +69,7 @@ const DESTRUCTIVE = /git\s+stash(?!\s+(?:list|show)\b)|git\s+reset\s+--hard|git\
 
 /** One deny payload, in the host's shape. */
 function denyJson(reason) {
+  if (HOOK_SHAPE === 'agy') return JSON.stringify({ decision: 'deny', reason });
   const decision = { permissionDecision: 'deny', permissionDecisionReason: reason };
   return JSON.stringify(HOOK_SHAPE === 'copilot' ? decision : { hookSpecificOutput: { hookEventName: 'PreToolUse', ...decision } });
 }
@@ -58,15 +82,37 @@ try {
   // which is the only channel the operator watching the terminal sees.
   process.stdout.write(`${denyJson('maister guard: unreadable hook input')}\n`);
   process.stderr.write('maister guard: the hook input is not JSON, so the call cannot be judged and is denied.\n');
-  process.exit(2);
+  process.exit(HOOK_SHAPE === 'agy' ? 0 : 2);
 }
 
-const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
-const command = typeof input?.tool_input?.command === 'string' ? input.tool_input.command : '';
-const agentName = agentType.startsWith(OWN_PREFIX) ? agentType.slice(OWN_PREFIX.length) : agentType;
+/** On the Antigravity CLI: the subagent's conversation, or '' for the main session. */
+function agySubagentId(payload) {
+  const own = payload?.conversationId;
+  const root = payload?.rootConversationId;
+  return typeof own === 'string' && own !== '' && typeof root === 'string' && root !== '' && own !== root ? own : '';
+}
 
-if (agentType !== '' && !WHITELIST.includes(agentName) && DESTRUCTIVE.test(command)) {
+/** On the Antigravity CLI: a `run_command` call's command line, or '' for any other call. */
+function agyCommand(payload) {
+  const toolCall = payload?.toolCall;
+  return toolCall?.name === 'run_command' && typeof toolCall?.args?.CommandLine === 'string' ? toolCall.args.CommandLine : '';
+}
+
+const agy = HOOK_SHAPE === 'agy';
+const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
+const command = agy ? agyCommand(input) : typeof input?.tool_input?.command === 'string' ? input.tool_input.command : '';
+const agentName = agentType.startsWith(OWN_PREFIX) ? agentType.slice(OWN_PREFIX.length) : agentType;
+const agentId = agy ? agySubagentId(input) : typeof input?.agent_id === 'string' ? input.agent_id : '';
+const codex = HOOK_SHAPE === 'codex' || HOOK_SHAPE === 'opencode';
+const subagent = codex || agy ? agentId !== '' : agentType !== '';
+const exempt = !codex && !agy && WHITELIST.includes(agentName);
+
+if (subagent && !exempt && DESTRUCTIVE.test(command)) {
   const shown = Array.from(command).slice(0, 80).join('');
-  process.stdout.write(`${denyJson(`Destructive command blocked for agent '${agentType}': ${shown}`)}\n`);
+  const who = codex || agy ? `subagent '${agentId}'` : `agent '${agentType}'`;
+  process.stdout.write(`${denyJson(`Destructive command blocked for ${who}: ${shown}`)}\n`);
+} else if (agy) {
+  // The Antigravity CLI is answered with an explicit decision every time.
+  process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);
 }
 process.exitCode = 0;
