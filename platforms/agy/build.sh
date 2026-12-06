@@ -605,7 +605,104 @@ if grep -rln --include='*.md' 'AskUserQuestion' "$OUT" >&2; then
   exit 1
 fi
 
-# 15. The skill split runs here, last of the rewrites, on the text that ships.
+# 15. The skill split, last of the rewrites, on the text that ships. This host
+#     loads at most 24,000 bytes of a skill, so a body at or over that moves its
+#     `##` sections, largest first (a tie to the later one), into
+#     references/<slug>.md until it is 20,000 bytes or less. In SKILL.md a moved
+#     section keeps its heading and gains one line telling the reader to read the
+#     file now; the file opens with a line saying what it is part of. Only a
+#     markdown link that opens with references/, assets/, scripts/ or ../ is
+#     rewritten, so it still resolves from references/. The build prints one
+#     line for each skill it split, and stops when a name is taken or a body
+#     stays over the limit.
+node - "$OUT" <<'JS'
+const fs = require('fs');
+const path = require('path');
+const out = process.argv[2];
+const fail = message => { process.stderr.write(`build: ${message}\n`); process.exit(1); };
+const LIMIT = 24000;
+const TARGET = 20000;
+const bytes = text => Buffer.byteLength(text, 'utf8');
+const FRONT = /^---\n[\s\S]*?\n---\n/;
+const isFence = line => /^\s*(```|~~~)/.test(line);
+// A moved section's relative links keep resolving from references/.
+const RELATIVE = /^(?:references|assets|scripts)\/|^\.\.\//;
+const relink = text => {
+  let fenced = false;
+  return text.split('\n').map(line => {
+    if (isFence(line)) { fenced = !fenced; return line; }
+    if (fenced) return line;
+    return line.split(/(`+[^`]*`+)/).map((part, at) => at % 2 === 1 ? part : part.replace(/(\]\()([^)\s]+)(\))/g, (all, open, target, close) => (RELATIVE.test(target) ? `${open}../${target}${close}` : all))).join('');
+  }).join('\n');
+};
+const slugOf = heading => heading.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+const skillsDir = path.join(out, 'skills');
+for (const skill of fs.readdirSync(skillsDir).sort()) {
+  const file = path.join(skillsDir, skill, 'SKILL.md');
+  if (!fs.existsSync(file)) continue;
+  const text = fs.readFileSync(file, 'utf8');
+  const front = FRONT.exec(text);
+  const head = front ? front[0] : '';
+  let body = text.slice(head.length);
+  const before = bytes(body);
+  if (before < LIMIT) continue;
+  // The sections: each from its ## heading line to the next, outside a fence.
+  const lines = body.split('\n');
+  const starts = [];
+  let fenced = false;
+  lines.forEach((line, at) => {
+    if (isFence(line)) fenced = !fenced;
+    else if (!fenced && /^## /.test(line)) starts.push(at);
+  });
+  const sections = starts.map((start, at) => {
+    const end = at + 1 < starts.length ? starts[at + 1] : lines.length;
+    const own = lines.slice(start, end).join('\n') + (end < lines.length ? '\n' : '');
+    return { start, end, heading: lines[start], text: own, size: bytes(own), moved: false };
+  });
+  const pointers = new Map();
+  const written = [];
+  const slugs = new Set();
+  let size = before;
+  const pointerFor = slug => `This section is in its own file because this host loads at most 24,000 bytes of a skill: read \`<plugin root>/skills/${skill}/references/${slug}.md\` now and follow it as this section, then go on below.`;
+  while (size > TARGET) {
+    let pick = null;
+    sections.forEach((section, at) => { if (!section.moved && (pick === null || section.size >= sections[pick].size)) pick = at; });
+    if (pick === null) break;
+    const section = sections[pick];
+    const title = section.heading.replace(/^## /, '');
+    const slug = slugOf(title);
+    if (!slug) fail(`the section "${title}" of skill ${skill} has no letters or digits for a file name`);
+    const target = path.join(skillsDir, skill, 'references', `${slug}.md`);
+    if (slugs.has(slug) || fs.existsSync(target)) fail(`moving the section "${title}" of skill ${skill} would overwrite references/${slug}.md, which exists already`);
+    slugs.add(slug);
+    const core = section.text.replace(/\s+$/, '');
+    const tail = section.text.slice(core.length);
+    const replacement = `${section.heading}\n\n${pointerFor(slug)}${tail}`;
+    const intro = `This file is part of \`<plugin root>/skills/${skill}/SKILL.md\`, moved whole by the build; a relative path in it such as \`references/<x>.md\` is relative to \`<plugin root>/skills/${skill}/\`.`;
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, `${intro}\n\n${relink(core)}\n`);
+    written.push(target);
+    pointers.set(pick, replacement);
+    section.moved = true;
+    size -= section.size - bytes(replacement);
+  }
+  if (size >= LIMIT) fail(`skill ${skill} is ${size} bytes after its sections are moved; this host loads at most ${LIMIT}`);
+  const parts = [];
+  let at = 0;
+  sections.forEach((section, index) => {
+    if (!pointers.has(index)) return;
+    parts.push(lines.slice(at, section.start).join('\n') + (section.start > at ? '\n' : ''));
+    parts.push(pointers.get(index));
+    at = section.end;
+  });
+  parts.push(lines.slice(at).join('\n'));
+  body = parts.join('');
+  fs.writeFileSync(file, head + body);
+  const after = bytes(body);
+  const list = written.map(each => path.relative(out, each).split(path.sep).join('/')).join(', ');
+  process.stdout.write(`split ${skill}: body ${before} bytes to ${after}; wrote ${list}\n`);
+}
+JS
 
 # 16. The variant's own install surface, copied last: it is written for the
 #     Antigravity CLI already, and no substitution applies to it.

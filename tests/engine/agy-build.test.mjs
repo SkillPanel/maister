@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { ROOT, agyRoot, bashPath } from '../helpers.mjs';
+import { ROOT, agyRoot, agyEngine, bashPath, run } from '../helpers.mjs';
 
 // The Antigravity CLI build, run the way make and CI run it: bash with the
 // script's path, its findings on stderr. Each test reads a tree the build
@@ -230,6 +230,10 @@ test('every path a build message prints is spelled with forward slashes, on Wind
   assert.equal(ok.code, 0, ok.stderr);
   assert.match(ok.stdout, /^Built Antigravity CLI variant at \/?[^\\\n]*\/agy$/m);
   for (const text of [ok.stdout, ok.stderr]) assert.ok(!text.includes('\\'), text);
+  // The split prints one line for each skill it split, its files spelled with slashes.
+  const splitLines = ok.stdout.split('\n').filter(line => line.startsWith('split '));
+  assert.ok(splitLines.length >= 5, ok.stdout);
+  for (const line of splitLines) assert.match(line, /^split [a-z-]+: body \d+ bytes to \d+; wrote skills\/[a-z-]+\/references\/[a-z0-9-]+\.md(, skills\/[a-z-]+\/references\/[a-z0-9-]+\.md)*$/, line);
   const root = scratchRoot(t);
   edit(root, 'agents/gap-analyzer.md', text => text.replace(/^name: (.*)$/m, 'name: $1\ntools: [Read]'));
   const refused = build(['--out', slash(path.join(tempDir(t), 'agy'))], root);
@@ -247,7 +251,7 @@ test('every path a build message prints is spelled with forward slashes, on Wind
       assert.ok(line.slice(found.index + found[0].length).startsWith(".split(path.sep).join('/')"), `line ${index + 1} prints ${found[0]} with the host's separator`);
     }
   });
-  const PLAIN = new Set(['name', 'what', 'message', 'error.message', 'from', 'agent', 'skill', 'count', 'manifest.name', 'list', 'value']);
+  const PLAIN = new Set(['name', 'what', 'message', 'error.message', 'from', 'agent', 'skill', 'count', 'manifest.name', 'list', 'value', 'before', 'after', 'title', 'slug', 'size', 'LIMIT']);
   const windows = new Proxy({}, {
     has: () => true,
     get: (target, key) => (key === Symbol.unscopables ? undefined : key === 'path' ? path.win32 : /^(out|OUT|root|dir|base)$/.test(key) ? 'C:\\work\\agy' : 'C:\\work\\agy\\agents\\demo.md'),
@@ -276,8 +280,9 @@ test('the instructions file is AGENTS.md with the docs-index include, and the ba
   const template = read(agy, 'skills/docs-manager/references/claude-md-template.md');
   assert.match(template, /Add this section to the project's `AGENTS\.md` file/);
   assert.ok(template.includes('Read @[Project docs](.maister/docs/INDEX.md) to see what\'s documented.'));
-  const manager = read(agy, 'skills/docs-manager/SKILL.md');
-  assert.ok(manager.includes('Read @[Project docs](.maister/docs/INDEX.md) to see what\'s documented.') || manager.includes('@[Project docs](.maister/docs/INDEX.md)'), 'the validation names the include');
+  // The validation sits in the section the split moves to its own file.
+  const manager = read(agy, 'skills/docs-manager/references/capabilities.md');
+  assert.ok(manager.includes('@[Project docs](.maister/docs/INDEX.md)'), 'the validation names the include');
   const warn = manager.split('\n').filter(line => line.includes('Warn if it uses a bare @'));
   assert.equal(warn.length, 1);
   assert.ok(warn[0].includes('Warn if it uses a bare @.maister/docs/INDEX.md import, which the Antigravity CLI leaves as plain text'));
@@ -289,7 +294,7 @@ test('the instructions file is AGENTS.md with the docs-index include, and the ba
     });
   }
   assert.equal(bare.length, 1, bare.join(', '));
-  assert.match(bare[0], /^skills\/docs-manager\/SKILL\.md:/);
+  assert.match(bare[0], /^skills\/docs-manager\/references\/capabilities\.md:/);
 });
 
 // ---------------------------------------------------------------------------
@@ -359,4 +364,77 @@ test('a runner is dispatched with no background field and the session waits for 
   assert.doesNotMatch(squash(fanOut), /end the turn/, fanOut);
   assert.ok(squash(fanOut).includes('printed (a field printed as `omit` left out), and its `report_path` in the prompt'));
   assert.ok(squash(read(agy, 'agents/verification-runner.md')).includes('goes with no background field, which `invoke_subagent` does not take'));
+});
+
+// ---------------------------------------------------------------------------
+// 9. the skill split
+// ---------------------------------------------------------------------------
+
+const bodyOf = text => text.slice(frontOf(text)?.[0].length ?? 0);
+const skillFiles = tree => fs.readdirSync(path.join(tree, 'skills')).filter(name => fs.existsSync(path.join(tree, 'skills', name, 'SKILL.md')));
+const POINTER = /read `<plugin root>\/skills\/([a-z-]+)\/references\/([a-z0-9-]+)\.md` now and follow it as this section, then go on below\./g;
+
+test('every skill body is under 24,000 bytes', () => {
+  const agy = agyRoot();
+  for (const name of skillFiles(agy)) {
+    const bytes = Buffer.byteLength(bodyOf(read(agy, `skills/${name}/SKILL.md`)), 'utf8');
+    assert.ok(bytes < 24000, `${name} is ${bytes} bytes`);
+  }
+});
+
+test('every split pointer names an existing continuation file that opens with its part-of line, and each continuation file is named once', () => {
+  const agy = agyRoot();
+  const named = new Map();
+  for (const name of skillFiles(agy)) {
+    const text = read(agy, `skills/${name}/SKILL.md`);
+    for (const [, skill, slug] of text.matchAll(POINTER)) {
+      assert.equal(skill, name, `${name} points into its own folder`);
+      const file = `skills/${skill}/references/${slug}.md`;
+      assert.ok(fs.existsSync(path.join(agy, file)), `${file} exists`);
+      named.set(file, (named.get(file) ?? 0) + 1);
+      assert.ok(read(agy, file).startsWith(`This file is part of \`<plugin root>/skills/${skill}/SKILL.md\`, moved whole by the build;`), `${file} opens with its part-of line`);
+    }
+  }
+  assert.ok(named.size >= 5, 'the oversize skills are split');
+  for (const [file, count] of named) assert.equal(count, 1, `${file} is named by one pointer`);
+  // Every continuation file the split wrote is among them: it is the one kind of file that opens so.
+  for (const file of treeMarkdown(agy)) {
+    const rel = slash(path.relative(agy, file));
+    if (read(file, '').startsWith('This file is part of `<plugin root>/skills/')) assert.ok(named.has(rel), `${rel} is named by a pointer`);
+  }
+});
+
+test('the docs-index include in a moved section keeps its target, and no link in the tree reaches ../.maister', () => {
+  const agy = agyRoot();
+  assert.ok(read(agy, 'skills/docs-manager/references/capabilities.md').includes('@[Project docs](.maister/docs/INDEX.md)'));
+  for (const file of markdown(agy)) assert.ok(!read(file, '').includes('../.maister/docs/INDEX.md'), slash(path.relative(agy, file)));
+});
+
+test('the engine skill\'s reference print on the agy tree stays under 20,000 characters', () => {
+  const printed = run(agyEngine(), ['reference', '--at=SKILL.md']);
+  assert.equal(printed.code, 0, printed.stderr);
+  assert.ok(printed.stdout.length < 20000, `${printed.stdout.length} characters`);
+});
+
+test('the split leaves the source untouched and gives the same skills tree on a second build', t => {
+  const before = new Map();
+  for (const file of markdown(path.join(ROOT, 'plugins/maister/skills'))) before.set(file, fs.readFileSync(file));
+  const first = path.join(tempDir(t), 'agy');
+  const second = path.join(tempDir(t), 'agy');
+  assert.equal(build(['--out', slash(first)]).code, 0);
+  assert.equal(build(['--out', slash(second)]).code, 0);
+  for (const [file, bytes] of before) assert.ok(fs.readFileSync(file).equals(bytes), `${slash(path.relative(ROOT, file))} keeps its bytes`);
+  const files = dir => [...markdown(dir)].map(file => slash(path.relative(dir, file))).sort();
+  assert.deepEqual(files(path.join(first, 'skills')), files(path.join(second, 'skills')));
+  for (const file of files(path.join(first, 'skills'))) assert.equal(read(first, `skills/${file}`), read(second, `skills/${file}`), file);
+});
+
+test('a source references file that a moved section would overwrite stops the build, naming the skill', t => {
+  const root = scratchRoot(t);
+  const folder = path.join(root, 'plugins/maister/skills/mockup-studio/references');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'the-turn.md'), 'held\n');
+  const refused = build(['--out', slash(path.join(tempDir(t), 'agy'))], root);
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.match(refused.stderr, /^build: moving the section "The turn" of skill mockup-studio would overwrite references\/the-turn\.md/m);
 });
