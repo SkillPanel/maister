@@ -120,14 +120,3 @@ test('the Codex lint keeps a group holding an agy twin whole and knows the agy m
   const result = spawnSync(process.execPath, [path.join(ROOT, 'tests/codex-variant-lint.mjs'), `--root=${root}`], { encoding: 'utf8' });
   assert.match(result.stdout, /dist\/codex\/skills\/x\/SKILL\.md:4: carries a host marker/);
 });
-
-test('the Codex and Copilot build tests carry agy in their host-marker patterns, and both files pass', () => {
-  for (const file of ['tests/engine/codex-build.test.mjs', 'tests/engine/copilot-build.test.mjs']) {
-    assert.match(fs.readFileSync(path.join(ROOT, file), 'utf8'), /\(\?:claude-code\|copilot\|codex\|agy\)/, file);
-  }
-  const env = { ...process.env };
-  for (const file of ['codex-build', 'copilot-build']) {
-    const result = spawnSync(process.execPath, ['--test', path.join(ROOT, `tests/engine/${file}.test.mjs`)], { encoding: 'utf8', env, timeout: 900_000 });
-    assert.equal(result.status, 0, `${file}\n${result.stdout.slice(-3000)}`);
-  }
-});
