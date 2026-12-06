@@ -9,19 +9,21 @@ author to date.
 ## Making a change
 
 1. Make your change under `plugins/maister/` (or the relevant top-level directory). The Copilot
-   CLI and Codex builds are generated from it and never committed.
+   CLI, Codex and Antigravity CLI builds are generated from it and never committed.
 2. `make build` — regenerate `plugins/maister/interface.json` and build the Copilot CLI variant
-   into `dist/copilot/` and the Codex variant into `dist/codex/`, which git ignores. The two
-   generators are `platforms/copilot-cli/build.sh` and `platforms/codex/build.sh`, which share
-   `platforms/lib.sh`.
-3. `make validate` — build both variants afresh, then lint them and the plugin source.
-4. `make test` — run the engine verb suite (`tests/`). It builds its own copy of both variants
+   into `dist/copilot/`, the Codex variant into `dist/codex/` and the Antigravity CLI variant into
+   `dist/agy/`, which git ignores. The three generators are `platforms/copilot-cli/build.sh`,
+   `platforms/codex/build.sh` and `platforms/agy/build.sh`, which share `platforms/lib.sh`.
+3. `make validate` — build all three variants afresh, then lint them and the plugin source. The
+   Antigravity CLI variant lint (`tests/agy-variant-lint.mjs`) holds what only that build must
+   hold: its root manifest and four hooks, the skill size cap and the `agy` passages.
+4. `make test` — run the engine verb suite (`tests/`). It builds its own copy of each variant
    first. Needs Node 20 or newer and nothing installed.
 5. `make test-mod` — when you change `hooks/display.mjs` or its contract in `types/`: the
    Claude Code CLI validates the plugin and runs the hooks module's tests (`tests/mod/`).
    Skipped where the `claude` CLI is not installed.
 6. Commit the source change, with `plugins/maister/interface.json` when `make build` changed it.
-   Nothing under `dist/` is committed: CI publishes both builds to the `dist/beta` and
+   Nothing under `dist/` is committed: CI publishes the builds to the `dist/beta` and
    `dist/stable` branches, with the Codex marketplace file at each branch's root.
    `bash tests/publish-dist-proof.sh --no-push` proves that publish locally, against scratch
    repositories, without a push.

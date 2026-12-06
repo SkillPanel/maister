@@ -15,6 +15,12 @@ in flight.
   `$maister:init` offers to turn on Codex's question picker for the project; without it, questions
   are answered as typed text. See
   [Maister on Codex](https://github.com/SkillPanel/maister/blob/master/docs/codex.md).
+- **Maister on the Antigravity CLI.** A build for the Antigravity CLI, `maister`, with the same
+  workflows, agents and engine, tried on CLI 1.5.25. Install from the build branch with
+  `agy plugin install https://github.com/SkillPanel/maister/tree/dist/stable/agy` (or
+  `dist/beta/agy`); commands are typed `/maister:<name>`, and the CLI's own picker asks the
+  questions. See
+  [Maister on the Antigravity CLI](https://github.com/SkillPanel/maister/blob/master/docs/agy.md).
 
 ## 3.1.0
 
