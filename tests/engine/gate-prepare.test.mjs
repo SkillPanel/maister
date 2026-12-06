@@ -90,9 +90,27 @@ test('gate-prepare: a listed kind prints the line before the call, asked in sess
     const lines = linesOf(briefed.stdout);
     const at = lines.indexOf(prepareLine(sample.state, 'approve'));
     assert.ok(at >= 0, `${driver?.kind ?? 'terminal'}: ${briefed.stdout}`);
-    const call = lines.findIndex(line => line.startsWith('ask it: ') || line.startsWith('question: '));
+    const call = lines.findIndex(line => line.startsWith('ask it: '));
     assert.ok(call > at, `${driver?.kind ?? 'terminal'}: the call comes after the prepare line`);
   }
+});
+
+test('gate-prepare: asked in session, a prepared gate keeps its call and builds no question before the preparation', t => {
+  const engine = preparingEngine(t);
+  const sample = atApprove(t);
+  const briefed = brief(engine, sample.state, 'approve');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  const lines = linesOf(briefed.stdout);
+  assert.ok(!lines.some(line => line.startsWith('question: ')), `no question block: ${briefed.stdout}`);
+  assert.ok(!lines.some(line => line.startsWith('ask again: ') || line.startsWith('details: ')), briefed.stdout);
+  const at = lines.indexOf(prepareLine(sample.state, 'approve'));
+  assert.ok(at >= 0, briefed.stdout);
+  assert.equal(lines[at + 1], `ask it: gate-brief --state=${sample.state} --node=approve --ask --picker=rich`, 'the call that builds the question follows the prepare line');
+
+  // The same gate in an edition that does not list its kind folds its question into the brief.
+  const plain = brief(preparingEngine(t, { kinds: ['documentation-approval'] }), atApprove(t).state, 'approve');
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.ok(linesOf(plain.stdout).some(line => line.startsWith('question: ')), plain.stdout);
 });
 
 test('gate-prepare: a kind the edition does not list, and a gate the config continues, print no line', t => {

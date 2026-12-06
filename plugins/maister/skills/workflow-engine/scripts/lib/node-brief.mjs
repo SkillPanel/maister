@@ -411,14 +411,16 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
       if (auto.say) lines.push(auto.say);
+      // An edition that prepares this kind of gate has its step run first, on every driver.
+      const prepare = prepareLine({ state, node, kind: gateKindOf(current.display, node), warnings });
       // A due gate asked in session prints its question last, built here; any
       // other gate, or one whose question could not be built, keeps its call.
-      const question = FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
+      // A gate prepared first keeps its call too: its question is built by that
+      // call, after the preparation, so what the edition prepared reaches it.
+      const question = prepare === null && FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
         ? foldedQuestion({ state, node, doc, runDir, host, warnings })
         : null;
       const ask = foldedAsk({ host, state, node, askIt, question: question?.text ?? null, answers: question?.answers });
-      // An edition that prepares this kind of gate has its step run first, on every driver.
-      const prepare = prepareLine({ state, node, kind: gateKindOf(current.display, node), warnings });
       if (prepare !== null) lines.push(prepare);
       // An exception still asks the gate: the call comes first, the exception after it.
       lines.push(...ask.lines);
