@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE, freeze, freezePatch, run, scratch, scratchPlugin, snapshot, verb, write } from '../helpers.mjs';
+import { ENGINE, agyRoot, codexRoot, freeze, freezePatch, opencodeRoot, run, scratch, scratchPlugin, snapshot, variantRoot, verb, write } from '../helpers.mjs';
 
 // An edition's preparation before a gate (references/gates.md § An edition's
 // preparation before a gate): the brief of an asked gate whose declared kind
@@ -34,8 +34,8 @@ const STAND_IN_PREPARER = `export function gatePrepare({ state, node, check }) {
 `;
 
 /** A scratch plugin carrying an edition that prepares `kinds`; `list` overrides the JSON file's text, `module` the preparer's (false ships none). */
-function preparingEngine(t, { kinds = ['code-approval'], list = null, module = STAND_IN_PREPARER } = {}) {
-  const engine = scratchPlugin(t);
+function preparingEngine(t, { kinds = ['code-approval'], list = null, module = STAND_IN_PREPARER, from = undefined } = {}) {
+  const engine = scratchPlugin(t, { from });
   const lib = path.join(path.dirname(engine), 'lib');
   fs.writeFileSync(path.join(lib, 'gate-prepare.json'), list ?? `${JSON.stringify({ gate_kinds: kinds })}\n`);
   if (module) fs.writeFileSync(path.join(lib, 'gate-prepare.mjs'), module);
@@ -247,4 +247,27 @@ test('gate-prepare: a gate already answered prints no line', t => {
   const briefed = brief(engine, sample.state, 'approve');
   assert.equal(briefed.code, 0, briefed.stderr);
   assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+});
+
+test('gate-prepare: every host build prints the line before its plain call, runs the module and refuses a node that is no gate', t => {
+  for (const [host, root] of [['copilot', variantRoot], ['codex', codexRoot], ['agy', agyRoot], ['opencode', opencodeRoot]]) {
+    const engine = preparingEngine(t, { from: root() });
+    const sample = atApprove(t);
+    const briefed = brief(engine, sample.state, 'approve');
+    assert.equal(briefed.code, 0, `${host}: ${briefed.stderr}`);
+    const lines = linesOf(briefed.stdout);
+    const at = lines.indexOf(prepareLine(sample.state, 'approve'));
+    assert.ok(at >= 0, `${host}: ${briefed.stdout}`);
+    assert.equal(lines[at + 1], `ask it: gate-brief --state=${sample.state} --node=approve --ask`, `${host}: the plain call follows`);
+    assert.ok(!lines.some(line => line.startsWith('question: ')), `${host}: no question is built before the preparation`);
+
+    const prepared = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve']);
+    assert.equal(prepared.code, 0, `${host}: ${prepared.stderr}`);
+    assert.match(prepared.stdout, /^prepared: approve$/m, host);
+
+    const refused = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=../../../etc/passwd']);
+    assert.equal(refused.code, 1, `${host}: ${refused.stderr}`);
+    assert.match(refused.stderr, /^gate-prepare-not-a-gate: /m, host);
+    assert.equal(refused.stdout, '', `${host}: the module never ran`);
+  }
 });
