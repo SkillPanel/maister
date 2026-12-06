@@ -6,8 +6,8 @@
 # It copies this working tree (uncommitted work included) into a scratch source
 # repository with a scratch bare repository as its origin, runs the publish
 # from there, and checks what lands on the dist branches: one commit holding
-# copilot/, codex/ and the root .agents/plugins/marketplace.json, and nothing
-# else. Nothing outside the scratch folders is written. The proof itself never
+# copilot/, codex/, agy/ and the root .agents/plugins/marketplace.json, and
+# nothing else. Nothing outside the scratch folders is written. The proof itself never
 # runs git push: the scratch origin fetches what it needs from the source
 # repository. Every scenario prints PASS, FAIL or SKIP; any FAIL exits 1. It
 # needs bash, git, node and make, and runs `make validate` once per build.
@@ -112,21 +112,24 @@ take_source() { git -C "$1" fetch -q "$2" "refs/heads/$3:refs/heads/$3"; }
 json() {
   git -C "$3" show "$2:$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(eval(process.argv[1]))})' "$4"
 }
-# The checks every build commit passes: a tree of exactly .agents/, codex/ and
-# copilot/, the root Codex marketplace file the channel's, and both builds
-# maister at the source version. Prints the first failing reason, or nothing.
+# The checks every build commit passes: a tree of exactly .agents/, agy/,
+# codex/ and copilot/, the root Codex marketplace file the channel's and no
+# marketplace file for agy, and the three builds maister at the source version. Prints the first failing reason, or nothing.
 check_build() { # check_build <bare repo> <commit> <marketplace name> <display name> <version>
   local names
   names="$(git -C "$1" ls-tree --name-only "$2" | paste -sd' ' -)"
-  if [ "$names" != '.agents codex copilot' ]; then echo "the commit holds '$names', not exactly .agents/, codex/ and copilot/"; return; fi
+  if [ "$names" != '.agents agy codex copilot' ]; then echo "the commit holds '$names', not exactly .agents/, agy/, codex/ and copilot/"; return; fi
   if [ "$(git -C "$1" ls-tree -r --name-only "$2" -- .agents)" != .agents/plugins/marketplace.json ]; then echo '.agents/ holds more than plugins/marketplace.json'; return; fi
   local wanted got
   wanted="$(node -e 'console.log(JSON.stringify({name:process.argv[1],interface:{displayName:process.argv[2]},plugins:[{name:"maister",source:{source:"local",path:"./codex"},policy:{installation:"AVAILABLE"},category:"Development"}]}))' "$3" "$4")"
   got="$(json .agents/plugins/marketplace.json "$2" "$1" 'JSON.stringify(j)')"
   if [ "$got" != "$wanted" ]; then echo "the root marketplace file is $got, not $wanted"; return; fi
-  local copilot codex
+  local copilot codex agy
   copilot="$(json copilot/.claude-plugin/plugin.json "$2" "$1" 'j.name+" "+j.version')"
   codex="$(json codex/.codex-plugin/plugin.json "$2" "$1" 'j.name+" "+j.version')"
+  agy="$(json agy/plugin.json "$2" "$1" 'j.name+" "+j.version')"
+  if [ "$agy" != "maister $5" ]; then echo "the agy manifest reads '$agy', not 'maister $5'"; return; fi
+  if [ -n "$(git -C "$1" ls-tree -r --name-only "$2" -- agy | grep -E '(^|/)(\.agents|marketplace\.json)' || true)" ]; then echo 'the agy build carries a marketplace file'; return; fi
   if [ "$copilot" != "maister $5" ]; then echo "the Copilot manifest reads '$copilot', not 'maister $5'"; return; fi
   if [ "$codex" != "maister $5" ]; then echo "the Codex manifest reads '$codex', not 'maister $5'"; return; fi
   if git -C "$1" cat-file -e "$2:copilot/.codex-plugin" 2>/dev/null || git -C "$1" cat-file -e "$2:codex/.claude-plugin" 2>/dev/null; then echo "a build carries the other host's manifest"; return; fi
@@ -171,26 +174,29 @@ git -C "$SRC" remote add origin "$BARE"
 take_source "$BARE" "$SRC" beta || { echo "FAIL setup: the scratch origin could not take the source branch"; exit 1; }
 
 # --- (1) The first publish --------------------------------------------------
-desc='the first publish creates dist/beta from the history baseline, with the Codex build afresh'
+desc='the first publish creates dist/beta from the history baseline, with the Codex and agy builds afresh'
 reason=''
 publish "$SRC" "$BARE" --source-branch beta --source-sha "$S1"
 T1="$(tip "$BARE" dist/beta)"
-expected_message="$(printf 'Build copilot and codex from %s\n\nSource branch: beta\nSource commit: %s' "$S1" "$S1")"
+expected_message="$(printf 'Build copilot, codex and agy from %s\n\nSource branch: beta\nSource commit: %s' "$S1" "$S1")"
 if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ -z "$T1" ]; then reason='dist/beta was not created on the origin'
 elif [ "$(parent_count "$BARE" "$T1")" != 1 ]; then reason='the commit has a parent'
-elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming both builds and the source commit'
+elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming the three builds and the source commit'
 elif [ "$(git -C "$BARE" log -1 --format='%an <%ae>|%cn <%ce>' "$T1")" != 'github-actions[bot] <github-actions[bot]@users.noreply.github.com>|github-actions[bot] <github-actions[bot]@users.noreply.github.com>' ]; then reason='the author or committer is not github-actions[bot]'
 else
   reason="$(check_build "$BARE" "$T1" maister-plugins-beta 'Maister (beta)' "$VERSION")"
   if [ -z "$reason" ]; then
     v="$(json copilot/interface.json "$T1" "$BARE" j.interface_version)"
     cv="$(json codex/interface.json "$T1" "$BARE" j.interface_version)"
+    av="$(json agy/interface.json "$T1" "$BARE" j.interface_version)"
     if [ -z "$v" ] || [ "$v" = 1.0 ]; then reason="the Copilot interface_version is '$v'"
     elif ! grep -q 'interface baseline from the source history' "$LOG"; then reason='the Copilot baseline was not reported from the source history'
     elif [ "$cv" != 1.0 ]; then reason="the Codex interface_version is '$cv', not 1.0"
     elif ! grep -q 'codex interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the Codex build was not reported as starting afresh'
+    elif [ "$av" != 1.0 ]; then reason="the agy interface_version is '$av', not 1.0"
+    elif ! grep -q 'agy interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the agy build was not reported as starting afresh'
     fi
   fi
 fi
@@ -201,7 +207,7 @@ MIRROR="$(scratch)"
 git clone -q --mirror "$BARE" "$MIRROR/stale.git"
 
 # --- (2) A committed skill edit ---------------------------------------------
-desc='a committed skill edit adds a commit on top of the first, the Codex build versioned against it'
+desc='a committed skill edit adds a commit on top of the first, the Codex and agy builds versioned against it'
 reason=''
 printf '\nA line added by the publish proof.\n' >> "$SRC/plugins/maister/skills/quick-dev/SKILL.md"
 git -C "$SRC" commit -q -am "Edit a skill"
@@ -215,6 +221,7 @@ elif [ "$T2" = "$T1" ]; then reason='dist/beta did not move'
 elif [ "$(parents "$BARE" "$T2")" != "$T1" ]; then reason='the new commit is not a child of the first'
 elif ! git -C "$BARE" log -1 --format=%B "$T2" | grep -qx "Source commit: $S2"; then reason='the message does not name the new source commit'
 elif ! grep -q "codex interface baseline from dist/beta ($T1)" "$LOG"; then reason='the Codex baseline was not reported from dist/beta'
+elif ! grep -q "agy interface baseline from dist/beta ($T1)" "$LOG"; then reason='the agy baseline was not reported from dist/beta'
 else reason="$(check_build "$BARE" "$T2" maister-plugins-beta 'Maister (beta)' "$VERSION")"
 fi
 report 2 "$desc" "$reason"
@@ -251,7 +258,7 @@ else
 fi
 
 # --- (5) The first stable publish -------------------------------------------
-desc='the first dist/stable publish takes both baselines from dist/beta'
+desc='the first dist/stable publish takes the Codex and agy baselines from dist/beta'
 reason=''
 git -C "$SRC" checkout -q -b master
 node -e '
@@ -273,6 +280,7 @@ elif [ -z "$T5" ]; then reason='dist/stable was not created on the origin'
 elif [ "$(parent_count "$BARE" "$T5")" != 1 ]; then reason='the commit has a parent'
 elif ! grep -q '^publish: interface baseline from dist/beta' "$LOG"; then reason='the Copilot baseline was not reported from dist/beta'
 elif ! grep -q "codex interface baseline from dist/beta ($T2)" "$LOG"; then reason='the Codex baseline was not reported from dist/beta'
+elif ! grep -q "agy interface baseline from dist/beta ($T2)" "$LOG"; then reason='the agy baseline was not reported from dist/beta'
 elif ! git -C "$BARE" log -1 --format=%B "$T5" | grep -qx "Source branch: master"; then reason='the message does not name the master branch'
 elif ! git -C "$BARE" log -1 --format=%B "$T5" | grep -qx "Source commit: $S5"; then reason='the message does not name the source commit'
 elif [ "$(tip "$BARE" dist/beta)" != "$T2" ]; then reason='dist/beta moved'
@@ -382,7 +390,7 @@ copilot_only() { # copilot_only <build commit> <source branch> <source commit>: 
 OLD_BETA="$(copilot_only "$T1" beta "$S1")"
 land "$BARE" "$OLD_BETA" "$OLD_ORIGIN" dist/beta
 
-desc='a dist/beta holding copilot/ only gets the Codex build afresh, Copilot versioned against it'
+desc='a dist/beta holding copilot/ only gets the Codex and agy builds afresh, Copilot versioned against it'
 reason=''
 publish "$SRC" "$OLD_ORIGIN" --source-branch beta --remote old
 T13="$(tip "$OLD_ORIGIN" dist/beta)"
@@ -391,12 +399,13 @@ elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ "$(parents "$OLD_ORIGIN" "$T13")" != "$OLD_BETA" ]; then reason='the new commit is not a child of the copilot-only tip'
 elif ! grep -q "^publish: interface baseline from dist/beta ($OLD_BETA)" "$LOG"; then reason='the Copilot baseline was not reported from dist/beta'
 elif ! grep -q 'codex interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the Codex build was not reported as starting afresh'
+elif ! grep -q 'agy interface: no baseline on dist/beta or dist/beta' "$LOG"; then reason='the agy build was not reported as starting afresh'
 elif ! git -C "$OLD_ORIGIN" log -1 --format=%B "$T13" | grep -qx "Source commit: $S11"; then reason='the message does not name the source commit'
 else reason="$(check_build "$OLD_ORIGIN" "$T13" maister-plugins-beta 'Maister (beta)' "$VERSION")"
 fi
 report 13 "$desc" "$reason"
 
-desc='a dist/stable holding copilot/ only takes the Codex baseline from dist/beta'
+desc='a dist/stable holding copilot/ only takes the Codex and agy baselines from dist/beta'
 reason=''
 OLD_STABLE="$(copilot_only "$T5" master "$S5")"
 land "$BARE" "$OLD_STABLE" "$OLD_ORIGIN" dist/stable
@@ -408,8 +417,77 @@ elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ "$(parents "$OLD_ORIGIN" "$T14")" != "$OLD_STABLE" ]; then reason='the new commit is not a child of the copilot-only tip'
 elif ! grep -q "^publish: interface baseline from dist/stable ($OLD_STABLE)" "$LOG"; then reason='the Copilot baseline was not reported from dist/stable'
 elif ! grep -q "codex interface baseline from dist/beta ($T13)" "$LOG"; then reason='the Codex baseline was not reported from dist/beta'
+elif ! grep -q "agy interface baseline from dist/beta ($T13)" "$LOG"; then reason='the agy baseline was not reported from dist/beta'
 else reason="$(check_build "$OLD_ORIGIN" "$T14" maister-plugins Maister "$VERSION")"
 fi
 report 14 "$desc" "$reason"
+
+# --- (15)-(17) The agy checks that run after the build ----------------------
+# A scratch origin holding the master build (T5, agy at 1.0), and a `make`
+# in front of the real one that edits the agy tree after validate has passed,
+# as a build of the wrong name, the wrong version or an older interface would
+# leave it. SRC is on master, at the source commit T5 was built from.
+TAMPER_ORIGIN="$(scratch)"
+git -C "$TAMPER_ORIGIN" init -q --bare
+land "$BARE" "$T5" "$TAMPER_ORIGIN" dist/stable
+git -C "$SRC" remote add tamper "$TAMPER_ORIGIN"
+FAKE_BIN="$(scratch)"
+REAL_MAKE="$(command -v make)"
+cat > "$FAKE_BIN/make" <<FAKE
+#!/bin/bash
+"$REAL_MAKE" "\$@" || exit \$?
+for a in "\$@"; do
+  case "\$a" in AGY_VARIANT=*) dir="\${a#AGY_VARIANT=}" ;; esac
+done
+[ -n "\${PROOF_TAMPER:-}" ] && [ -n "\${dir:-}" ] || exit 0
+node -e '
+  const fs = require("fs");
+  const [dir, how] = process.argv.slice(1);
+  const edit = (f, fn) => { const j = JSON.parse(fs.readFileSync(f, "utf8")); fn(j); fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\\n"); };
+  if (how === "name") edit(dir + "/plugin.json", (j) => { j.name = "other"; });
+  if (how === "version") edit(dir + "/plugin.json", (j) => { j.version = "0.0.1"; });
+  if (how === "behind") edit(dir + "/interface.json", (j) => { j.interface_version = "0.1"; });
+' "\$dir" "\$PROOF_TAMPER"
+FAKE
+chmod +x "$FAKE_BIN/make"
+
+tampered_publish() { # tampered_publish <how>
+  PATH="$FAKE_BIN:$PATH" PROOF_TAMPER="$1" publish "$SRC" "$TAMPER_ORIGIN" --source-branch master --remote tamper
+}
+
+desc='an agy build with the wrong name is refused'
+reason=''
+tampered_publish name
+if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
+elif ! grep -q 'the agy build is named "other", not maister' "$LOG"; then reason='the agy name message was not printed'
+elif [ "$(tip "$TAMPER_ORIGIN" dist/stable)" != "$T5" ]; then reason='dist/stable moved'
+fi
+report 15 "$desc" "$reason"
+
+desc='an agy build with the wrong version is refused'
+reason=''
+tampered_publish version
+if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
+elif ! grep -q "the agy build carries version 0.0.1, not the source plugin version $VERSION" "$LOG"; then reason='the agy version message was not printed'
+elif [ "$(tip "$TAMPER_ORIGIN" dist/stable)" != "$T5" ]; then reason='dist/stable moved'
+fi
+report 16 "$desc" "$reason"
+
+desc='an agy interface behind its baseline is refused'
+reason=''
+tampered_publish behind
+if [ "$STATUS" -ne 1 ]; then reason="exit $STATUS, not 1"
+elif ! grep -q "agy interface baseline from dist/stable ($T5)" "$LOG"; then reason='the agy baseline was not read from dist/stable'
+elif ! grep -q "the agy build's interface_version 0.1 is behind the baseline's" "$LOG"; then reason='the agy behind-baseline message was not printed'
+elif [ "$(tip "$TAMPER_ORIGIN" dist/stable)" != "$T5" ]; then reason='dist/stable moved'
+fi
+report 17 "$desc" "$reason"
+
+desc='no marketplace file is written for agy: the root file lists codex alone, and agy/ holds none'
+reason=''
+if [ "$(json .agents/plugins/marketplace.json "$T5" "$BARE" 'j.plugins.map((p) => p.name + ":" + p.source.path).join()')" != 'maister:./codex' ]; then reason='the root marketplace file lists more than the codex/ build'
+elif [ "$(git -C "$BARE" ls-tree -r --name-only "$T5" | grep -c marketplace)" != 1 ]; then reason='the commit holds a marketplace file besides the root one'
+fi
+report 18 "$desc" "$reason"
 
 exit "$FAILED"

@@ -26,9 +26,9 @@ jobs:
         with:
           node-version: 20
 
-      # Both builds: make build and make validate cover the Copilot CLI tree
-      # and the Codex tree.
-      - name: Build and validate the Copilot CLI and Codex variants
+      # All three builds: make build and make validate cover the Copilot CLI
+      # tree, the Codex tree and the Antigravity CLI tree.
+      - name: Build and validate the Copilot CLI, Codex and Antigravity CLI variants
         run: make build && make validate
 
       # The build writes plugins/maister/interface.json, which is committed.
@@ -110,17 +110,19 @@ jobs:
         with:
           node-version: 20
 
-      # The engine tests read a built Copilot CLI variant and a built Codex
-      # variant. The mixed `D:/…` form of the path reads the same in Git Bash
+      # The engine tests read a built Copilot CLI variant, a built Codex
+      # variant and a built Antigravity CLI variant. The mixed `D:/…` form of the path reads the same in Git Bash
       # and in Node.
-      - name: Build the Copilot CLI and Codex variants for the tests
+      - name: Build the Copilot CLI, Codex and Antigravity CLI variants for the tests
         shell: bash
         run: |
           variants="$(cygpath -m "$RUNNER_TEMP")/variants"
           bash platforms/copilot-cli/build.sh --out "$variants/copilot"
           bash platforms/codex/build.sh --out "$variants/codex"
+          bash platforms/agy/build.sh --out "$variants/agy"
           echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
           echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_AGY_VARIANT=$variants/agy" >> "$GITHUB_ENV"
 
       - name: Test the engine verbs
         shell: bash
@@ -146,10 +148,11 @@ jobs:
         shell: bash
         run: node tests/shell-smoke.mjs --shell=bash
 
-  # Builds the Copilot CLI and Codex variants of this push and commits them,
-  # with the Codex marketplace file at the branch root, to dist/beta (from
-  # beta) or dist/stable (from master), the branches the Copilot and Codex
-  # marketplace files point at. Only pushes to those two branches of this
+  # Builds the Copilot CLI, Codex and Antigravity CLI variants of this push and
+  # commits them, with the Codex marketplace file at the branch root, to
+  # dist/beta (from beta) or dist/stable (from master), the branches the
+  # Copilot and Codex marketplace files and the Antigravity CLI's install URL
+  # point at. Only pushes to those two branches of this
   # repository publish: never release/*, never a pull request. Its own
   # concurrency group queues publishes of one branch instead of cancelling one
   # mid-push; a superseded run cancelled by the workflow group is safe, since a
@@ -179,7 +182,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Publish the Copilot CLI and Codex variants
+      - name: Publish the Copilot CLI, Codex and Antigravity CLI variants
         id: publish
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
@@ -286,3 +289,64 @@ jobs:
             fi
           done
           echo "maister $VERSION installed from $MARKETPLACE at dist/$CHANNEL"
+
+  # Installs the published Antigravity CLI build the way a user does, from a
+  # clean CLI with no sign-in: validate the agy/ folder of the dist branch just
+  # published by its URL, install it from there, and check the plugin list.
+  # The CLI is the release archive below, checked against a pinned sha256. The
+  # job holds no credential: no permissions, no checkout, and every agy call
+  # runs with the key and token variables unset under a scratch home.
+  agy-install-smoke:
+    needs: publish
+    if: needs.publish.outputs.result == 'committed' || needs.publish.outputs.result == 'unchanged'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 10
+    steps:
+      - name: Install maister from its dist branch with a clean Antigravity CLI
+        env:
+          REPO: ${{ github.repository }}
+          CHANNEL: ${{ needs.publish.outputs.channel }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          AGY_VERSION: 1.5.25
+          AGY_SHA256: 1b46028b579c9e14ddff352caa5d921a4e9c6bd81cdfa936ab4c48ec5c217210
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          mkdir -p "$scratch/cli" "$scratch/home" "$scratch/project"
+          curl -fsSL -o "$scratch/agy.tar.gz" "https://github.com/google-antigravity/antigravity-cli/releases/download/$AGY_VERSION/agy_cli_linux_x64.tar.gz"
+          echo "$AGY_SHA256  $scratch/agy.tar.gz" | sha256sum -c -
+          tar -xzf "$scratch/agy.tar.gz" -C "$scratch/cli"
+          mv "$scratch/cli/antigravity" "$scratch/cli/agy"
+          chmod +x "$scratch/cli/agy"
+          cd "$scratch/project"
+          isolated_agy() {
+            env -u GH_TOKEN -u GITHUB_TOKEN -u GEMINI_API_KEY -u GOOGLE_API_KEY \
+              HOME="$scratch/home" \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+              "$scratch/cli/agy" "$@"
+          }
+          url="https://github.com/$REPO/tree/dist/$CHANNEL/agy"
+          isolated_agy --version
+          isolated_agy plugin validate --strict --json "$url"
+          isolated_agy plugin install "$url"
+          isolated_agy plugin list --json > "$scratch/plugins.json"
+          # The list's keys were never logged, so the walk takes an entry named
+          # maister with the published version and an enabled flag anywhere.
+          if ! node -e '
+            const hit = (v) => {
+              if (Array.isArray(v)) return v.some(hit);
+              if (v === null || typeof v !== "object") return false;
+              const on = Object.entries(v).some(([k, x]) => /^(enabled|isEnabled|is_enabled)$/.test(k) && x === true);
+              const named = Object.values(v).includes("maister");
+              const versioned = Object.values(v).includes(process.env.VERSION);
+              return (on && named && versioned) || Object.values(v).some(hit);
+            };
+            process.exit(hit(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) ? 0 : 1);
+          ' "$scratch/plugins.json"; then
+            echo "::error::the installed plugins hold no enabled maister $VERSION"
+            cat "$scratch/plugins.json"
+            exit 1
+          fi
+          isolated_agy --version
+          echo "maister $VERSION installed from $url"
