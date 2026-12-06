@@ -778,7 +778,8 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const scheme = uses ? uses.slice(0, uses.indexOf(':')) : String(entry.kind ?? '');
   const known = SCHEMES[scheme] ?? null;
   const dispatched = typeof resolved?.dir === 'string' && resolved.dir !== '';
-  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : known?.how ?? 'unknown';
+  const skillId = scheme === 'skill' && uses && onOpencode() ? uses.slice(uses.indexOf(':') + 1) : null;
+  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
   const codex = onCodex();

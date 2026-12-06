@@ -172,10 +172,11 @@ const DISPATCH_DEFINITION = [
   'brief:', '  delegating:', '    delegates: [spec-auditor, Explore]',
   'nodes:',
   '  found:', '    uses: agent:spec-auditor', '    needs: []',
-  '  delegating:', '    uses: direct:delegating', '    needs: [found]', '',
+  '  delegating:', '    uses: direct:delegating', '    needs: [found]',
+  '  analysing:', '    uses: skill:codebase-analyzer', '    needs: [delegating]', '',
 ].join('\n');
 const DISPATCH_GUIDE = ['# Opencode dispatch', '', 'Dispatches agents of each kind.', '',
-  ...['found', 'delegating'].flatMap(id => [`## \`${id}\``, '', `**Does.** The ${id} step.`, '']), ''].join('\n');
+  ...['found', 'delegating', 'analysing'].flatMap(id => [`## \`${id}\``, '', `**Does.** The ${id} step.`, '']), ''].join('\n');
 
 /** A scratch project holding the dispatch definition, its run frozen and briefed through the opencode build. */
 function dispatchRun(t, config = null) {
@@ -218,6 +219,13 @@ test('an Explore dispatch on opencode is agent explore with the prompt alone, a 
   assert.match(lines[at + 1], /^- spec-auditor: agent general, description "Run spec auditor agent", prompt opening "Read the agent definition at /);
   assert.match(lines[at + 2], /^- Explore: agent explore, description "Run Explore agent", prompt alone, /);
   assert.doesNotMatch(lines.slice(at, at + 3).join('\n'), /Read the agent definition at [^\n]*Explore|effort/);
+});
+
+test('a skill step on opencode names the skill tool and the skill by its folder id, never the Skill tool', t => {
+  const { brief } = dispatchRun(t);
+  const lines = brief('analysing');
+  assert.equal(lines[1], 'runs: skill:codebase-analyzer — the skill tool, id codebase-analyzer');
+  assert.doesNotMatch(lines.join('\n'), /Skill tool/);
 });
 
 const NAMED = 'subagents:\n  tiers:\n    standard: { opencode: "openai/gpt-6.2-sol#high" }\n  agents:\n    spec-auditor: { tier: standard, effort: high }\n';
