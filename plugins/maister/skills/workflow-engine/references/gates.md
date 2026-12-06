@@ -308,6 +308,44 @@ the revise and stop previews, More details, and the held choices, which lead eve
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
 stand; never re-select, re-order or re-word them.
 
+## An edition's preparation before a gate
+
+An edition may prepare some kinds of gate before they are asked, for example by having the
+session write material the person reads beside the question. It ships two files beside the
+engine's modules in `scripts/lib/`: `gate-prepare.json`, an object whose `gate_kinds` lists the
+kinds it prepares (`references/grammar.md` § 3.1), and `gate-prepare.mjs`, whose
+`gatePrepare({state, node, check})` returns `{ok, lines, warnings, errors}`. An edition without
+them prepares no gate, and nothing below happens.
+
+- **A brief that prints `prepare it: gate-prepare --state=<state> --node=<gate>, before the call
+  below: do what it prints, then ask or request the gate` is run in that order**: run the call,
+  do what it prints, then ask or request the gate with the brief's `ask it:` line. Such a brief
+  never folds the gate's question in, even when asked in session: the `ask it:` call builds the
+  question after the preparation, so what the edition prepared reaches it. The line is printed
+  on every driver, and only for a gate that waits to be asked and whose declared kind the file
+  lists: never for a gate the configuration continues or its guard skips, one already answered
+  or requested, or `held-approval`.
+- **Preparation decides nothing.** It never changes how a gate is classed, who may answer it or
+  what an option grants, and the engine records nothing about it: what it writes stays in the
+  run folder, the edition's to keep, and running it again is safe. A revise gives the gate a new
+  attempt, and that attempt's brief prints the line again.
+- **`--check`** asks the edition to check what the preparation left; a refusal names what to fix
+  before the gate is asked.
+- **`gate-prepare-failed`** means the edition's preparation failed: its module could not be
+  loaded, threw, or answered no object. Unlike a `--check` refusal, it names nothing to fix
+  first: nothing counts as prepared, and the gate is asked or requested as its brief says, with
+  no preparation. A broken edition never stops a gate. The engine sets no time limit on the
+  module; a preparation that never returns is the edition's to bound.
+- **`gate-prepare-unavailable`** means this edition prepares no gate: ask or request the gate as
+  its brief says.
+- **`gate-prepare-not-frozen`, `gate-prepare-not-a-gate` and `gate-prepare-kind-unlisted`** mean
+  the call named no gate the edition prepares: a state that is not a frozen run, a node the run
+  did not record as a gate, or a gate whose declared kind the edition does not list. The engine
+  checks these before the edition's module sees the call; correct the arguments to the ones the
+  brief printed, or ask or request the gate as its brief says.
+- **`node-brief-gate-prepare-unreadable`** is a warning: the edition's list could not be read, or
+  it lists kinds with no `gate-prepare.mjs` beside it, and the gate is asked with no preparation.
+
 ## The `gate-brief` forms
 
 `gate-brief --state=<state> --node=<gate>` takes at most one form flag; with `--node` naming a
