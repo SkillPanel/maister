@@ -220,6 +220,26 @@ test('gate-prepare: a list with no module beside it is one warning, and the gate
   assert.match(refused.stderr, /^gate-prepare-unavailable: /m);
 });
 
+test('gate-prepare: a gate its guard skips, and a gate with no declared kind, print no line', t => {
+  const engine = preparingEngine(t, { kinds: ['code-approval', 'documentation-approval'] });
+  const guarded = DEFINITION.flatMap(line => (line === '    needs: [draft]' ? [line, '    when: "${inputs.review}"'] : [line]))
+    .concat(['inputs:', '  review: {type: bool, required: false, default: false}']);
+  const skipped = atApprove(t, { definition: guarded });
+  const briefed = brief(engine, skipped.state, 'approve');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+  assert.match(briefed.stdout, /^skip it: its guard /m, 'the guard skips the gate');
+
+  const unkinded = atApprove(t, { definition: DEFINITION.slice(0, DEFINITION.indexOf('display:')) });
+  const plain = brief(engine, unkinded.state, 'approve');
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.ok(!plain.stdout.includes('prepare it:'), plain.stdout);
+  const refused = run(engine, ['gate-prepare', `--state=${unkinded.state}`, '--node=approve']);
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.match(refused.stderr, /^gate-prepare-kind-unlisted: .*declares no kind/m);
+  assert.equal(refused.stdout, '');
+});
+
 test('gate-prepare: a gate already answered prints no line', t => {
   const engine = preparingEngine(t);
   const sample = atApprove(t);
