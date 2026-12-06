@@ -940,7 +940,7 @@ export function guideRows(text) {
 /**
  * Rows of `guideRows` as a step reads them, which is as Claude Code reads the
  * source: every `<!-- plain-picker` … `-->`, `<!-- copilot` … `-->` and
- * `<!-- codex` … `-->` comment dropped whole — it ends at the first line
+ * `<!-- codex` … `-->` and `<!-- agy` … `-->` comment dropped whole — it ends at the first line
  * holding `-->`, or with the rows —
  * and the rich-picker and claude-code marker lines dropped with the text
  * between them kept. No marker counts inside a fence. `node-brief` and
@@ -955,7 +955,7 @@ export function readerRows(rows) {
       if (row.text.includes('-->')) plain = false;
       continue;
     }
-    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex)(?![\w-])/.test(row.text))) {
+    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex|agy)(?![\w-])/.test(row.text))) {
       plain = !row.text.includes('-->');
       continue;
     }
@@ -1096,13 +1096,13 @@ function userHomes() {
   return [claudeConfigDir(), path.join(os.homedir(), '.copilot'), codexHome(), path.join(os.homedir(), '.agents')];
 }
 
-/** Where a plugin's own manifest sits, in the order they are tried: Codex's tree, then Claude Code's and Copilot CLI's. */
-const MANIFESTS = [path.join('.codex-plugin', 'plugin.json'), path.join('.claude-plugin', 'plugin.json')];
+/** Where a plugin's own manifest sits, in the order they are tried: Codex's tree, then Claude Code's and Copilot CLI's, then the Antigravity CLI's root one. */
+const MANIFESTS = [path.join('.codex-plugin', 'plugin.json'), path.join('.claude-plugin', 'plugin.json'), 'plugin.json'];
 
 /**
  * A plugin's own manifest, parsed: the first of `MANIFESTS` under `root` that
  * reads as a JSON object, or null when none does. The tree built for Codex
- * carries the first, the others the second.
+ * carries the first, the Antigravity CLI's the last, the others the second.
  */
 export function pluginManifest(root) {
   for (const relative of MANIFESTS) {
