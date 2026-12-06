@@ -369,7 +369,11 @@ function splitLabels(answer, offered) {
  * The note for an Antigravity CLI `ask_question` result, read through
  * `labels`, the label map of the call (`A1`, `A2`, … in call order, each
  * `{question, multi, labels}`, a label with its mark dropped mapped to its
- * option id or, for a note, the note text). Every line before the first one
+ * option id or, for a note, the note text). Entry `A<k>` is read only when
+ * question k of the call offers every label it maps, both read with the mark
+ * dropped: positions carry no question id, so a call made for another
+ * question, or with its questions in another order, leaves that entry's
+ * question unanswered. Every line before the first one
  * opening `A1: ` is ignored (a `Duration:` line, the notice of a hook's
  * overwrite); answer k runs from the line opening `A<k>: ` to the next
  * answer's, its continuation lines kept. An empty answer, or `User Skipped`,
@@ -405,7 +409,11 @@ export function agyNote(result, call, labels, at = new Date().toISOString()) {
     if (typeof entry?.question !== 'string' || answer === '' || answer === 'User Skipped') return;
     const targets = entry.labels !== null && typeof entry.labels === 'object' ? entry.labels : {};
     const options = call?.questions?.[index]?.options;
-    const offeredLabels = Array.isArray(options) ? options.map(String) : Object.keys(targets);
+    if (!Array.isArray(options)) return;
+    const offeredLabels = options.map(String);
+    // The entry is read only for the question it was written for: one that offers every label it maps.
+    const plain = new Set(offeredLabels.map(unmarked));
+    if (!Object.keys(targets).every(label => plain.has(label))) return;
     const offered = new Map(offeredLabels.flatMap(label => [[label, unmarked(label)], [unmarked(label), unmarked(label)]]));
     const multi = entry.multi === true || call?.questions?.[index]?.is_multi_select === true;
     const parts = multi ? splitLabels(answer, offered) : offered.has(unmarked(answer)) ? [unmarked(answer)] : null;

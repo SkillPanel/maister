@@ -87,6 +87,31 @@ test('agyNote, multi-select and Write-in: the answer split left to right on the 
   assert.deepEqual(note('A1: User Skipped\nA2: '), { outcome: 'none', at, questions: asked });
 });
 
+test('agyNote, a call made for another question: an entry is read only when its question offers every label the entry maps, so an unrelated call and a reordered set answer nothing', async () => {
+  const { agyNote } = await outcomeHook();
+  const gate = { A1: { question: 'decision', multi: false, labels: { Approve: 'approve', Revise: 'revise' } } };
+  const nobody = { outcome: 'none', at, questions: ['decision'] };
+
+  // The gate's own call, the hand-over's or retyped: its options and its Write-in still count.
+  const own = { questions: [{ question: 'Approve the plan?', options: ['Approve (Recommended)', 'Revise', 'More details'], is_multi_select: false }] };
+  assert.deepEqual(agyNote('A1: Approve (Recommended)', own, gate, at), { outcome: 'person', at, questions: ['decision'], answers: 'approve' });
+  assert.deepEqual(agyNote('A1: Approve once the tests pass', own, gate, at),
+    { outcome: 'person', at, questions: ['decision'], answers: 'Approve once the tests pass', typed: ['decision'] });
+
+  // A call the session made for something else, against the same current map.
+  const unrelated = { questions: [{ question: 'Run the slow tests too?', options: ['Approve', 'Skip'], is_multi_select: false }] };
+  assert.deepEqual(agyNote('A1: Approve', unrelated, gate, at), nobody, 'a label the gate shares is not the gate\'s answer');
+  assert.deepEqual(agyNote('A1: Only the fast ones', unrelated, gate, at), nobody, 'Write-in text to another question is not typed text for the gate');
+  assert.deepEqual(agyNote('A1: Approve', null, gate, at), nobody, 'a call with no questions answers nothing');
+
+  // The set's questions in another order: neither entry's labels are offered at its position.
+  const reordered = { questions: [SET.call.questions[1], SET.call.questions[0]] };
+  const asked = ['follow-ups', 'store'];
+  assert.deepEqual(agyNote('A1: Memory\nA2: Tests, Docs', reordered, SET.labels, at), { outcome: 'none', at, questions: asked });
+  assert.deepEqual(agyNote('A1: Keep it in a file\nA2: Some of the docs', reordered, SET.labels, at), { outcome: 'none', at, questions: asked },
+    'Write-in text is not put under the question id of another position');
+});
+
 // ---------------------------------------------------------------------------
 // the builders, through the built agy engine
 // ---------------------------------------------------------------------------
