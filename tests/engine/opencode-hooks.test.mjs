@@ -223,6 +223,35 @@ test('outcome: a dismissed form (error) and an answer with every list empty or U
   assert.equal(readIn(dir, NOTE).at, 'earlier', 'a subagent never answers for the person');
 });
 
+test('outcome: a call no run printed is read through no label map, so a fresh gate record is left with none; a handed-over call still records the person', t => {
+  const root = projectRoot(t);
+  const dir = opencodeRun(root, '2026-12-05-a', { '.ask.json': PRINTED, [LABELS]: PRINTED_LABELS });
+  const other = opencodeRun(root, '2026-12-05-b', { [LABELS]: [PRINTED_LABELS[0]] });
+  fs.writeFileSync(path.join(other, NOTE), '{"outcome":"person","at":"earlier","questions":["decision"],"answers":"stop-development"}\n');
+  const earlier = new Date(Date.now() - 60 * 60 * 1000);
+  fs.utimesSync(path.join(other, 'orchestrator-state.yml'), earlier, earlier); // the first run is the fresh active one
+  const none = questions => ({ outcome: 'none', at: '<at>', questions });
+
+  // An unrelated question, and a gate call retyped with a label changed, answered while the record is fresh.
+  const lunch = { questions: [{ header: 'Lunch', question: 'What for lunch?', options: [{ label: 'Pizza', description: 'Pizza' }], multiple: false }] };
+  const relabelled = structuredClone(RETYPED);
+  relabelled.questions[0].options[1].label = 'Approve anyway';
+  for (const [call, answers] of [[lunch, [['Pizza']]], [relabelled, [['Approve anyway'], ['Alpha']]]]) {
+    const result = outcome(root, call, { tool_response: { answers } });
+    assert.deepEqual([result.code, result.stdout], [0, ''], result.stderr);
+    assert.deepEqual(at(readIn(dir, NOTE)), none(['decision', 'follow-ups']), JSON.stringify(call.questions[0].header));
+    assert.deepEqual(at(readIn(other, NOTE)), none(['decision']), 'a run holding a person note gets none too');
+  }
+
+  // The retyped gate call, handed over, records the answer whichever input the after event carries.
+  handOver(root, RETYPED);
+  for (const call of [PRINTED, RETYPED]) {
+    fs.rmSync(path.join(dir, NOTE));
+    outcome(root, call, { tool_response: { answers: [['Stop here'], ['Beta']] } });
+    assert.deepEqual(at(readIn(dir, NOTE)), { outcome: 'person', at: '<at>', questions: ['decision', 'follow-ups'], answers: { decision: 'stop-development', 'follow-ups': 'beta' } });
+  }
+});
+
 test('the built reminder script prints Claude Code\'s SessionStart shape worded for opencode and names its own tree as the plugin root', () => {
   const tree = opencodeRoot();
   const result = spawnSync(process.execPath, [path.join(tree, 'hooks', 'skill-invocation-reminder.mjs')], { encoding: 'utf8' });

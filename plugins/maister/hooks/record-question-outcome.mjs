@@ -510,7 +510,11 @@ function main() {
           written = codexFolded(run.dir, call, labels, result, codexNote(result, labels));
         } else if (opencode) {
           // On opencode each run's note is read through that run's own label map; a failed call is no answer.
-          written = opencodeNote(input?.error ? null : input?.tool_response, readJson(path.join(run.dir, LABELS)));
+          // The map is read by position, so it answers only the call that run printed: a run tied to any
+          // other call (the fresh active run, or one holding a person note) gets none, as on Codex.
+          const wanted = opencodeSignature(call);
+          const printed = wanted !== null && [USED, RECORD].some(name => opencodeSignature(readJson(path.join(run.dir, name))) === wanted);
+          written = opencodeNote(input?.error || !printed ? null : input?.tool_response, readJson(path.join(run.dir, LABELS)));
         }
         if (written === null) continue;
         try { writeNote(run.dir, written); } catch { /* one run's failure leaves the others */ }
