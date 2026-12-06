@@ -33,12 +33,12 @@ const STAND_IN_PREPARER = `export function gatePrepare({ state, node, check }) {
 }
 `;
 
-/** A scratch plugin carrying an edition that prepares `kinds`; `list` overrides the JSON file's text. */
-function preparingEngine(t, { kinds = ['code-approval'], list = null, module = true } = {}) {
+/** A scratch plugin carrying an edition that prepares `kinds`; `list` overrides the JSON file's text, `module` the preparer's (false ships none). */
+function preparingEngine(t, { kinds = ['code-approval'], list = null, module = STAND_IN_PREPARER } = {}) {
   const engine = scratchPlugin(t);
   const lib = path.join(path.dirname(engine), 'lib');
   fs.writeFileSync(path.join(lib, 'gate-prepare.json'), list ?? `${JSON.stringify({ gate_kinds: kinds })}\n`);
-  if (module) fs.writeFileSync(path.join(lib, 'gate-prepare.mjs'), STAND_IN_PREPARER);
+  if (module) fs.writeFileSync(path.join(lib, 'gate-prepare.mjs'), module);
   return engine;
 }
 
@@ -184,4 +184,24 @@ test('gate-prepare: the verb refuses a gate whose kind the edition does not list
   const missing = run(engine, ['gate-prepare', `--state=${path.join(bare.dir, 'absent.yml')}`, '--node=approve']);
   assert.equal(missing.code, 1, missing.stderr);
   assert.match(missing.stderr, /^state-unreadable: /m);
+});
+
+test('gate-prepare: a module that fails is one named refusal, never an internal error, and the gate is still asked', t => {
+  const failing = {
+    throws: 'export function gatePrepare() { throw new Error(\'stand-in broke\'); }\n',
+    rejects: 'export async function gatePrepare() { throw new Error(\'stand-in broke\'); }\n',
+    null: 'export function gatePrepare() { return null; }\n',
+    string: 'export function gatePrepare() { return \'prepared\'; }\n',
+    'no entry': 'export const nothing = 1;\n',
+    'syntax error': 'export function gatePrepare( {\n',
+  };
+  for (const [how, module] of Object.entries(failing)) {
+    const engine = preparingEngine(t, { module });
+    const sample = atApprove(t);
+    const before = snapshot(sample.dir);
+    const failed = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve']);
+    assert.equal(failed.code, 1, `${how}: ${failed.stderr}`);
+    assert.match(failed.stderr, /^gate-prepare-failed: .*ask or request the gate as its brief says, with no preparation$/m, how);
+    assert.deepEqual(snapshot(sample.dir), before, `${how}: nothing written`);
+  }
 });

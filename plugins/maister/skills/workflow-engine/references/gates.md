@@ -328,6 +328,11 @@ them prepares no gate, and nothing below happens.
   attempt, and that attempt's brief prints the line again.
 - **`--check`** asks the edition to check what the preparation left; a refusal names what to fix
   before the gate is asked.
+- **`gate-prepare-failed`** means the edition's preparation failed: its module could not be
+  loaded, threw, or answered no object. Unlike a `--check` refusal, it names nothing to fix
+  first: nothing counts as prepared, and the gate is asked or requested as its brief says, with
+  no preparation. A broken edition never stops a gate. The engine sets no time limit on the
+  module; a preparation that never returns is the edition's to bound.
 - **`gate-prepare-unavailable`** means this edition prepares no gate: ask or request the gate as
   its brief says.
 - **`gate-prepare-not-frozen`, `gate-prepare-not-a-gate` and `gate-prepare-kind-unlisted`** mean

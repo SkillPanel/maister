@@ -1519,6 +1519,7 @@
           "state"
         ],
         "refusals": [
+          "gate-prepare-failed",
           "gate-prepare-kind-unlisted",
           "gate-prepare-not-a-gate",
           "gate-prepare-not-frozen",

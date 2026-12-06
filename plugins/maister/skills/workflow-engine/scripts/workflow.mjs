@@ -55,7 +55,9 @@
  *                  edition without the module, and `gate-prepare-not-frozen`,
  *                  `gate-prepare-not-a-gate` or `gate-prepare-kind-unlisted`
  *                  for a run, node or kind it does not prepare, before the
- *                  module sees them, with nothing written
+ *                  module sees them, with nothing written; a module that
+ *                  throws or answers no object is refused
+ *                  `gate-prepare-failed`, and the gate is still asked
  *   gate-revise    --state, --node, --option, --patch-file (or the note as
  *                  JSON on stdin)                             changed paths
  *                  (the stretch from the option's rerun node to the gate reset
@@ -769,6 +771,9 @@ function moduleAvailable(name) {
 /** The one message a driven run reads when it cannot suspend at a gate. */
 const GATE_REQUEST_UNAVAILABLE = 'gate-request-unavailable: this edition of the plugin carries no gate module, so a driven run cannot suspend at a gate. Stop with RUN-FAILED: gate-request-unavailable; never ask in session and never take a default answer.';
 
+/** What a failed preparation tells the session to do: the gate is still asked, as with no edition. */
+const GATE_PREPARE_FAILED_NEXT = 'nothing can be taken as prepared, so ask or request the gate as its brief says, with no preparation';
+
 /** What `gate-prepare` answers in an edition that prepares no gate. */
 const GATE_PREPARE_UNAVAILABLE = 'gate-prepare-unavailable: this edition of the plugin prepares no gate, so there is nothing to run; ask or request the gate as its brief says.';
 
@@ -1387,13 +1392,26 @@ async function runGatePrepare(flags) {
     for (const reason of target.errors) process.stderr.write(`${reason.message}\n`);
     return EXIT.REJECTED;
   }
-  const module = await loadModule(VERBS['gate-prepare'].module);
-  const prepare = entryOf(module, 'gatePrepare', VERBS['gate-prepare'].module);
-  const result = await prepare({ state: flags.state, node: flags.node, check: flags.check === true });
-  for (const line of result.lines || []) process.stdout.write(`${line}\n`);
-  for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning.message ?? warning}\n`);
+  // A broken edition never stops a gate: a module that cannot be loaded, throws
+  // or answers no object is one refusal, and the gate is asked as its brief says.
+  let result;
+  try {
+    const module = await loadModule(VERBS['gate-prepare'].module);
+    const prepare = entryOf(module, 'gatePrepare', VERBS['gate-prepare'].module);
+    result = await prepare({ state: flags.state, node: flags.node, check: flags.check === true });
+  } catch (err) {
+    process.stderr.write(`gate-prepare-failed: the edition's preparation failed (${err?.message ?? err}); ${GATE_PREPARE_FAILED_NEXT}\n`);
+    return EXIT.REJECTED;
+  }
+  if (result === null || typeof result !== 'object' || Array.isArray(result)) {
+    process.stderr.write(`gate-prepare-failed: the edition's preparation answered ${result === null ? 'null' : Array.isArray(result) ? 'a list' : typeof result}, not the object it owes; ${GATE_PREPARE_FAILED_NEXT}\n`);
+    return EXIT.REJECTED;
+  }
+  const listOf = value => (Array.isArray(value) ? value : []);
+  for (const line of listOf(result.lines)) process.stdout.write(`${line}\n`);
+  for (const warning of listOf(result.warnings)) process.stderr.write(`warning: ${warning?.message ?? warning}\n`);
   if (result.ok) return EXIT.OK;
-  for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
+  for (const reason of listOf(result.errors)) process.stderr.write(`${reason?.message ?? reason}\n`);
   return EXIT.REJECTED;
 }
 

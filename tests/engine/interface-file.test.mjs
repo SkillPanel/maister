@@ -580,8 +580,8 @@ test('the file is at interface version 2.26, one minor step over the published 2
   assert.ok(verbs.validate.flags.includes('short'), 'validate takes --short');
   assert.deepEqual(verbs['gate-prepare'].flags, ['check', 'node', 'state'], 'an edition\'s preparation before a gate takes the run, the gate and --check');
   assert.ok(verbs['gate-prepare'].refusals.includes('gate-prepare-unavailable'), 'an edition that prepares no gate refuses it by name');
-  for (const code of ['gate-prepare-not-frozen', 'gate-prepare-not-a-gate', 'gate-prepare-kind-unlisted']) {
-    assert.ok(verbs['gate-prepare'].refusals.includes(code), `a call naming no gate the edition prepares is refused as ${code}, before the edition sees it`);
+  for (const code of ['gate-prepare-not-frozen', 'gate-prepare-not-a-gate', 'gate-prepare-kind-unlisted', 'gate-prepare-failed']) {
+    assert.ok(verbs['gate-prepare'].refusals.includes(code), `a call naming no gate the edition prepares, or whose preparation fails, is refused as ${code}`);
   }
 });
 
