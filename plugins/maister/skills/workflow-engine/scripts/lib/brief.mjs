@@ -28,7 +28,7 @@
  */
 
 import { BRIEF_KEYS, briefValueProblems } from './graph.mjs';
-import { frozenOnCodex, frozenOnCopilot, sourcesOf } from './state.mjs';
+import { frozenOnAgy, frozenOnCodex, frozenOnCopilot, frozenOnOpencode, sourcesOf } from './state.mjs';
 import { shippedHost } from './subagents.mjs';
 
 /**
@@ -119,15 +119,19 @@ export function delegatesFor(entry, host) {
 /**
  * The host a run is on, as its freeze recorded it: `copilot` when the
  * delegation was frozen on Copilot (`frozenOnCopilot`), `codex` when it was
- * frozen on Codex (`frozenOnCodex`), `claude` when a delegation was frozen
+ * frozen on Codex (`frozenOnCodex`), `agy` when it was frozen on the
+ * Antigravity CLI (`frozenOnAgy`), `claude` when a delegation was frozen
  * otherwise, and the host this plugin ships for when the run records none.
  * Every freeze records one, on the host it names or else the one the build
  * ships for.
+ * `opencode` when it was frozen on opencode (`frozenOnOpencode`).
  */
 export function runHost(doc) {
   const options = isMap(doc?.orchestrator) && isMap(doc.orchestrator.options) ? doc.orchestrator.options : {};
   if (!isMap(options.delegation)) return shippedHost();
   if (frozenOnCopilot(options.delegation)) return 'copilot';
+  if (frozenOnAgy(options.delegation)) return 'agy';
+  if (frozenOnOpencode(options.delegation)) return 'opencode';
   return frozenOnCodex(options.delegation) ? 'codex' : 'claude';
 }
 

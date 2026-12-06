@@ -118,6 +118,8 @@ delete env.CLAUDE_PROJECT_DIR;
 // pointer goes.
 delete env.MAISTER_SESSION_ID;
 delete env.CODEX_SESSION_ID;
+delete env.OPENCODE_SESSION_ID;
+delete env.MAISTER_OPENCODE_PID;
 
 const engine = path.join(pluginRoot, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs');
 

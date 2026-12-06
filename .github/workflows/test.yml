@@ -26,9 +26,9 @@ jobs:
         with:
           node-version: 20
 
-      # Both builds: make build and make validate cover the Copilot CLI tree
-      # and the Codex tree.
-      - name: Build and validate the Copilot CLI and Codex variants
+      # All four builds: make build and make validate cover the Copilot CLI
+      # tree, the Codex tree, the Antigravity CLI tree and the opencode tree.
+      - name: Build and validate the Copilot CLI, Codex, Antigravity CLI and opencode variants
         run: make build && make validate
 
       # The build writes plugins/maister/interface.json, which is committed.
@@ -110,17 +110,22 @@ jobs:
         with:
           node-version: 20
 
-      # The engine tests read a built Copilot CLI variant and a built Codex
-      # variant. The mixed `D:/…` form of the path reads the same in Git Bash
-      # and in Node.
-      - name: Build the Copilot CLI and Codex variants for the tests
+      # The engine tests read a built Copilot CLI variant, a built Codex
+      # variant, a built Antigravity CLI variant and a built opencode variant.
+      # The mixed `D:/…` form of the path reads the same in Git Bash and in
+      # Node.
+      - name: Build the Copilot CLI, Codex, Antigravity CLI and opencode variants for the tests
         shell: bash
         run: |
           variants="$(cygpath -m "$RUNNER_TEMP")/variants"
           bash platforms/copilot-cli/build.sh --out "$variants/copilot"
           bash platforms/codex/build.sh --out "$variants/codex"
+          bash platforms/agy/build.sh --out "$variants/agy"
+          bash platforms/opencode/build.sh --out "$variants/opencode"
           echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
           echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_AGY_VARIANT=$variants/agy" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_OPENCODE_VARIANT=$variants/opencode" >> "$GITHUB_ENV"
 
       - name: Test the engine verbs
         shell: bash
@@ -146,10 +151,11 @@ jobs:
         shell: bash
         run: node tests/shell-smoke.mjs --shell=bash
 
-  # Builds the Copilot CLI and Codex variants of this push and commits them,
-  # with the Codex marketplace file at the branch root, to dist/beta (from
-  # beta) or dist/stable (from master), the branches the Copilot and Codex
-  # marketplace files point at. Only pushes to those two branches of this
+  # Builds the Copilot CLI, Codex, Antigravity CLI and opencode variants of
+  # this push and commits them, with the Codex marketplace file at the branch
+  # root, to dist/beta (from beta) or dist/stable (from master), the branches
+  # the Copilot and Codex marketplace files, the Antigravity CLI's install URL
+  # and opencode's plugin specifier point at. Only pushes to those two branches of this
   # repository publish: never release/*, never a pull request. Its own
   # concurrency group queues publishes of one branch instead of cancelling one
   # mid-push; a superseded run cancelled by the workflow group is safe, since a
@@ -179,7 +185,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Publish the Copilot CLI and Codex variants
+      - name: Publish the Copilot CLI, Codex, Antigravity CLI and opencode variants
         id: publish
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
@@ -286,3 +292,198 @@ jobs:
             fi
           done
           echo "maister $VERSION installed from $MARKETPLACE at dist/$CHANNEL"
+
+  # Installs the published Antigravity CLI build the way a user does, from a
+  # clean CLI with no sign-in: validate the agy/ folder of the dist branch just
+  # published by its URL, install it from there, and check the plugin list.
+  # The CLI is the release archive below, checked against a pinned sha256. The
+  # job holds no credential: no permissions, no checkout, and every agy call
+  # runs with the key and token variables unset under a scratch home.
+  agy-install-smoke:
+    needs: publish
+    if: needs.publish.outputs.result == 'committed' || needs.publish.outputs.result == 'unchanged'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 10
+    steps:
+      - name: Install maister from its dist branch with a clean Antigravity CLI
+        env:
+          REPO: ${{ github.repository }}
+          CHANNEL: ${{ needs.publish.outputs.channel }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          AGY_VERSION: 1.5.25
+          AGY_SHA256: 1b46028b579c9e14ddff352caa5d921a4e9c6bd81cdfa936ab4c48ec5c217210
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          mkdir -p "$scratch/cli" "$scratch/home" "$scratch/project"
+          curl -fsSL -o "$scratch/agy.tar.gz" "https://github.com/google-antigravity/antigravity-cli/releases/download/$AGY_VERSION/agy_cli_linux_x64.tar.gz"
+          echo "$AGY_SHA256  $scratch/agy.tar.gz" | sha256sum -c -
+          tar -xzf "$scratch/agy.tar.gz" -C "$scratch/cli"
+          mv "$scratch/cli/antigravity" "$scratch/cli/agy"
+          chmod +x "$scratch/cli/agy"
+          cd "$scratch/project"
+          isolated_agy() {
+            env -u GH_TOKEN -u GITHUB_TOKEN -u GEMINI_API_KEY -u GOOGLE_API_KEY \
+              HOME="$scratch/home" \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+              "$scratch/cli/agy" "$@"
+          }
+          url="https://github.com/$REPO/tree/dist/$CHANNEL/agy"
+          isolated_agy --version
+          isolated_agy plugin validate --strict --json "$url"
+          isolated_agy plugin install "$url"
+          isolated_agy plugin list --json > "$scratch/plugins.json"
+          # The list's keys were never logged, so the walk takes an entry named
+          # maister with the published version and an enabled flag anywhere.
+          if ! node -e '
+            const hit = (v) => {
+              if (Array.isArray(v)) return v.some(hit);
+              if (v === null || typeof v !== "object") return false;
+              const on = Object.entries(v).some(([k, x]) => /^(enabled|isEnabled|is_enabled)$/.test(k) && x === true);
+              const named = Object.values(v).includes("maister");
+              const versioned = Object.values(v).includes(process.env.VERSION);
+              return (on && named && versioned) || Object.values(v).some(hit);
+            };
+            process.exit(hit(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) ? 0 : 1);
+          ' "$scratch/plugins.json"; then
+            echo "::error::the installed plugins hold no enabled maister $VERSION"
+            cat "$scratch/plugins.json"
+            exit 1
+          fi
+          isolated_agy --version
+          echo "maister $VERSION installed from $url"
+
+  # Installs the published opencode build the way a person does, from a clean
+  # opencode with no sign-in: `opencode plugin add` of this repository's dist
+  # branch, the installed package checked for name and version, then a private
+  # server that lists the skills and commands the plugin registered, which
+  # needs no sign-in. The job holds no credential: no permissions, no
+  # checkout, no token handed to setup-node, every key and token variable
+  # unset, and HOME and every XDG home in a scratch folder. A person's own
+  # opencode service listens on port 49374, so the job checks that port is
+  # free before it runs `plugin add` and after, starts its server on another
+  # free port, and stops every opencode process it started.
+  opencode-install-smoke:
+    needs: publish
+    if: needs.publish.outputs.result == 'committed' || needs.publish.outputs.result == 'unchanged'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          token: ''
+
+      - name: Install maister from the dist branch with a clean opencode
+        env:
+          REPO: ${{ github.repository }}
+          CHANNEL: ${{ needs.publish.outputs.channel }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          OPENCODE_VERSION: 2.4.4
+          SERVICE_PORT: 49374
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          home="$scratch/home"
+          project="$scratch/project"
+          mkdir -p "$home" "$project"
+          npm install --prefix "$scratch/cli" --no-audit --no-fund "@opencode/cli@$OPENCODE_VERSION"
+          server_pid=""
+          # Stops what this job started, whatever way it ends: the server it
+          # launched and any other process running from the scratch install.
+          cleanup() {
+            [ -z "$server_pid" ] || kill "$server_pid" 2>/dev/null || true
+            pkill -f "$scratch/cli" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          port_in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+          if port_in_use "$SERVICE_PORT"; then
+            echo "::error::port $SERVICE_PORT already answers; the install smoke never runs plugin add where an opencode service may be listening"
+            exit 1
+          fi
+          isolated_opencode() {
+            env -i PATH="$PATH" LANG=C.UTF-8 \
+              HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" \
+              XDG_STATE_HOME="$home/.local/state" XDG_CACHE_HOME="$home/.cache" \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+              "$scratch/cli/node_modules/.bin/opencode" "$@"
+          }
+          cd "$project"
+          isolated_opencode --standalone --version
+          # `plugin add` takes no --standalone: the port checks before and
+          # after are what keep it off a person's service.
+          isolated_opencode plugin add "github:$REPO#dist/$CHANNEL::path:opencode"
+          package="$(find "$home/.cache/opencode/npm" -type d -path '*/node_modules/maister' -prune | head -n 1)"
+          if [ -z "$package" ]; then
+            echo "::error::the install left no maister package under the isolated cache"
+            exit 1
+          fi
+          if ! node -e 'const p = JSON.parse(require("fs").readFileSync(process.argv[1] + "/package.json", "utf8")); process.exit(p.name === "maister" && p.version === process.env.VERSION ? 0 : 1)' "$package"; then
+            echo "::error::the installed package is not maister $VERSION"
+            cat "$package/package.json"
+            exit 1
+          fi
+          # `serve` takes no --standalone: it is itself the server. Run on a
+          # free loopback port in the isolated home, without --service, it is
+          # the private server the listing needs.
+          port="$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')"
+          isolated_opencode serve --hostname 127.0.0.1 --port "$port" > "$scratch/serve.log" 2>&1 &
+          server_pid=$!
+          for _ in $(seq 1 60); do
+            grep -q 'server listening' "$scratch/serve.log" && break
+            kill -0 "$server_pid" 2>/dev/null || { cat "$scratch/serve.log"; echo "::error::the private opencode server stopped before it listened"; exit 1; }
+            sleep 1
+          done
+          grep -q 'server listening' "$scratch/serve.log" || { cat "$scratch/serve.log"; echo "::error::the private opencode server did not listen"; exit 1; }
+          password="$(sed -n 's/^server password //p' "$scratch/serve.log" | head -n 1)"
+          auth=()
+          [ -z "$password" ] || auth=(-u "opencode:$password")
+          # opencode loads the plugin on the first request after a start, so a
+          # first listing may come back without Maister: each route is asked
+          # again, up to 30 tries two seconds apart, until every name is listed
+          # as an entry's name. A request is given 20 seconds; a failed or timed
+          # out request counts as a try.
+          tries=30
+          expect_listed() {
+            local route="$1" missing="${*:2}" try
+            for try in $(seq 1 "$tries"); do
+              if curl -fsS --connect-timeout 5 --max-time 20 "${auth[@]+"${auth[@]}"}" "http://127.0.0.1:$port/api/$route" > "$scratch/$route.json" 2> "$scratch/$route.err"; then
+                missing="$(node -e '
+                  const names = new Set();
+                  const walk = value => {
+                    if (Array.isArray(value)) return value.forEach(walk);
+                    if (!value || typeof value !== "object") return;
+                    if (typeof value.name === "string") names.add(value.name);
+                    Object.values(value).forEach(walk);
+                  };
+                  try { walk(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))); } catch {}
+                  console.log(process.argv.slice(2).filter(name => !names.has(name)).join(" "));
+                ' "$scratch/$route.json" "${@:2}")"
+                [ -n "$missing" ] || return 0
+              fi
+              [ "$try" -eq "$tries" ] || sleep 2
+            done
+            echo "::error::GET /api/$route lists no $missing after $tries tries; the last response follows"
+            cat "$scratch/$route.err"
+            head -c 4000 "$scratch/$route.json"
+            echo
+            exit 1
+          }
+          # Skills are listed under their own names, commands as the plugin
+          # registers them: maister:<name>, never opencode's own init.
+          expect_listed skill maister:init maister:development
+          expect_listed command maister:init maister:development maister:work
+          cleanup
+          server_pid=""
+          sleep 2
+          if pgrep -f "$scratch/cli" > /dev/null; then
+            echo "::error::an opencode process is still running after the job stopped its server"
+            pgrep -af "$scratch/cli"
+            exit 1
+          fi
+          if port_in_use "$SERVICE_PORT"; then
+            echo "::error::port $SERVICE_PORT answers after the install; an opencode service was left behind"
+            exit 1
+          fi
+          echo "maister $VERSION installed from dist/$CHANNEL; skills and commands listed; no opencode process left"

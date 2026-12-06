@@ -7,7 +7,7 @@ to a finished change, checkpoint by checkpoint.
 
 You need:
 
-- Claude Code, GitHub Copilot CLI or Codex at the minimum version the [README](../README.md#quick-start) gives, or newer;
+- Claude Code, GitHub Copilot CLI, Codex, the Antigravity CLI or opencode at the minimum version the [README](../README.md#quick-start) gives, or newer;
 - Node.js 20 or newer. Every workflow needs it; without it a workflow command stops before it
   creates anything and says why.
 
@@ -15,7 +15,10 @@ Install the plugin as the [README](../README.md) shows, then restart your sessio
 follow [Maister on GitHub Copilot CLI](copilot.md); the commands are typed the same way,
 `/maister:<name>`. On Codex, follow [Maister on Codex](codex.md): trust the plugin's hooks when
 Codex asks, and type each command as a skill, `$maister:<name>`, so `/maister:init` below is
-`$maister:init` there.
+`$maister:init` there. On the Antigravity CLI, follow [Maister on the Antigravity CLI](agy.md): the
+commands are typed the same way as on Claude Code, `/maister:<name>`, and the picker has no previews.
+On opencode, follow [Maister on opencode](opencode.md): the commands are typed as on Claude Code,
+and workflows run in the terminal interface.
 
 ## Set up the project
 
@@ -137,7 +140,7 @@ text.
 
 - **The recommended answer gives its reason**, and keeps every criterion your task states.
 - **In Claude Code, moving to an option shows its detail beside the options**: what choosing it
-  does, or an alternative's pros and cons. On Copilot CLI and Codex, which show no previews, the detail is in
+  does, or an alternative's pros and cons. On Copilot CLI, Codex, the Antigravity CLI and opencode, which show no previews, the detail is in
   the question.
 - **More details** writes the full context out and asks the same question again; it records
   nothing. When a question does not list it, type *details* instead.
@@ -204,7 +207,7 @@ the session: a card when the run starts, a band above the prompt with the curren
 `phase 5 of 12 · Implementation planning`, and at each checkpoint a short panel above the question.
 The step count leaves out checkpoints, and a skipped step keeps its place, so the total never
 shrinks. Nothing is drawn in the VS Code extension, in `claude -p`, with plugin modules switched off,
-or on Copilot CLI or Codex; each checkpoint question carries its context either way.
+or on Copilot CLI, Codex, the Antigravity CLI or opencode; each checkpoint question carries its context either way.
 
 ## Closing the session and resuming
 

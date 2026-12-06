@@ -161,9 +161,9 @@ render_plain_picker() {
 #    Where the hosts are told different things — what two calls may share a
 #    message, how a question is asked — the source holds each, marked, one
 #    marker to a line:
-#      <!-- claude-code -->     <!-- copilot          <!-- codex
-#      … Claude Code only …     … Copilot only …      … Codex only …
-#      <!-- /claude-code -->    -->                   -->
+#      <!-- claude-code -->     <!-- copilot          <!-- codex          <!-- agy
+#      … Claude Code only …     … Copilot only …      … Codex only …      … agy only …
+#      <!-- /claude-code -->    -->                   -->                 -->
 #    A Claude Code passage is dropped with its markers; the named host's is
 #    uncommented, its text already through the build's substitutions; every
 #    other host's comment is dropped whole. Host and picker passages never nest
@@ -173,7 +173,7 @@ render_host_passages() {
     /^[[:space:]]*<!-- claude-code -->[[:space:]]*$/  { claude = 1; next }
     /^[[:space:]]*<!-- \/claude-code -->[[:space:]]*$/ { claude = 0; next }
     claude { next }
-    /^[[:space:]]*<!-- (copilot|codex)[[:space:]]*$/ { open = 1; kept = ($0 ~ ("<!-- " host "[[:space:]]*$")); next }
+    /^[[:space:]]*<!-- (copilot|codex|agy|opencode)[[:space:]]*$/ { open = 1; kept = ($0 ~ ("<!-- " host "[[:space:]]*$")); next }
     open && /^[[:space:]]*-->[[:space:]]*$/ { open = 0; next }
     open && !kept { next }
     { print }

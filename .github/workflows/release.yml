@@ -26,9 +26,10 @@ jobs:
       # from an ancestor of it: an identical build makes no new dist commit, so
       # the tip can name an earlier source commit. An ancestor is accepted only
       # when the build inputs (plugins/maister, platforms/copilot-cli,
-      # platforms/codex, platforms/lib.sh and tools/interface.mjs) are the same
-      # in both commits. Both builds on dist/stable must carry the version: the
-      # Copilot manifest and the Codex one. If they differ,
+      # platforms/codex, platforms/agy, platforms/opencode, platforms/lib.sh and
+      # tools/interface.mjs) are the same in both commits. The four builds on
+      # dist/stable must carry the version: the Copilot manifest, the Codex one,
+      # the agy one and the opencode manifest and package file. If they differ,
       # master's publish of the tagged commit has not landed yet, and a re-run
       # after it lands succeeds. A tip built from any other commit, or naming
       # no source commit, is refused. The dist/v… tag matches neither this
@@ -75,7 +76,7 @@ jobs:
             echo "::error::dist/stable does not exist yet — wait for master's publish to land"
             exit 1
           fi
-          for manifest in copilot/.claude-plugin/plugin.json codex/.codex-plugin/plugin.json; do
+          for manifest in copilot/.claude-plugin/plugin.json codex/.codex-plugin/plugin.json agy/plugin.json opencode/.claude-plugin/plugin.json opencode/package.json; do
             version="$(git show "origin/dist/stable:$manifest" 2>/dev/null \
               | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { try { console.log(JSON.parse(s).version); } catch { console.log(""); } })')"
             if [ "$version" != "${TAG#v}" ]; then
@@ -94,7 +95,7 @@ jobs:
             exit 1
           fi
           if [ "$source" != "$GITHUB_SHA" ] \
-            && ! git diff --quiet "$source" "$GITHUB_SHA" -- plugins/maister platforms/copilot-cli platforms/codex platforms/lib.sh tools/interface.mjs; then
+            && ! git diff --quiet "$source" "$GITHUB_SHA" -- plugins/maister platforms/copilot-cli platforms/codex platforms/agy platforms/opencode platforms/lib.sh tools/interface.mjs; then
             echo "::error::dist/stable was built from $source, and the build changed between it and $TAG's commit $GITHUB_SHA — wait for master's publish to land"
             exit 1
           fi

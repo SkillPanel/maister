@@ -469,6 +469,13 @@ test('node check and the 2.x refusal on Codex: no 2.x Codex build exists, and ne
   assert.ok(nodeUnavailable('18.19.1', 'copilot').message.includes('`copilot plugin install maister-copilot@maister-plugins-2x`'));
 });
 
+test('node check and the 2.x refusal on opencode: worded as on Codex, naming opencode, with no opencode install line', async () => {
+  const { nodeUnavailable, writtenBy2x } = await import(pathToFileURL(RESUME_CHECK_MODULE).href);
+  assert.equal(writtenBy2x('opencode'), writtenBy2x('codex').replace('for Codex', 'for opencode'));
+  assert.deepEqual(nodeUnavailable('18.19.1', 'opencode'),
+    { ...nodeUnavailable('18.19.1', 'codex'), message: nodeUnavailable('18.19.1', 'codex').message.replace('for Codex', 'for opencode') });
+});
+
 test('node check: Node.js 20 and newer pass, and so does this one, so resume-check answers as before', async t => {
   const { nodeUnavailable } = await import(pathToFileURL(RESUME_CHECK_MODULE).href);
   for (const version of ['20.0.0', 'v20.19.0', '22.22.2', '24.1.0', process.versions.node]) assert.equal(nodeUnavailable(version), null, version);

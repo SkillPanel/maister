@@ -10,8 +10,9 @@
  * verbs that print a call, the state writer and the hooks agree on them:
  *
  *   ASK_RECORD       the call as printed, replaced by each question
- *   ASK_RESULT       the note the Copilot and Codex builds' after-question hook
- *                    leaves (who answered the last question)
+ *   ASK_RESULT       the note the Copilot, Codex, Antigravity CLI and opencode
+ *                    builds' after-question hook leaves (who answered the last
+ *                    question)
  *   ASK_RESULT_USED  the note once retired
  *   ASK_LABELS       on Codex, the label map of the call as printed: per
  *                    question id, each option's label, its `(Recommended)`
@@ -20,12 +21,22 @@
  *                    `{question, option}`, the original question's id and the
  *                    option's. Codex's question tool returns labels, and the
  *                    engine records option ids; the outcome hook maps one to
- *                    the other through it, and only reads it.
+ *                    the other through it, and only reads it. On the
+ *                    Antigravity CLI the map is keyed by position, `A1`,
+ *                    `A2`, … in call order, each `{question, multi, labels}`:
+ *                    the question id, whether it is a multi-select, and each
+ *                    label, its mark dropped, mapped to its option id or, for
+ *                    a revise's note, the note it sends. On opencode, an
+ *                    array in call order, one entry a question,
+ *                    `[{id, labels: {<label>: <option id>}}]`: its call
+ *                    carries no question id, and its answer is one label list
+ *                    a question, read by position.
  *
  * Every question recorded retires the note left by the one before it — on the
- * Copilot and Codex builds — so a person's answer to that question never
- * counts for this one. The one exception is a later page of a split
- * multi-select on Codex, whose answers add to the note the earlier page left.
+ * Copilot, Codex, Antigravity CLI and opencode builds — so a person's answer
+ * to that question never counts for this one. The one exception is a later
+ * page of a split multi-select on Codex, whose answers add to the note the
+ * earlier page left.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,7 +49,7 @@ export const ASK_RESULT_USED = '.ask.result.used.json';
 export const ASK_LABELS = '.ask.labels.json';
 
 /** The hosts whose after-question hook leaves a note, which every new question retires. */
-const NOTE_HOSTS = new Set(['copilot', 'codex']);
+const NOTE_HOSTS = new Set(['copilot', 'codex', 'agy', 'opencode']);
 
 /**
  * The `question:` line each host's brief prints above its question. Copilot's
@@ -49,13 +60,15 @@ export const QUESTION_LINE = {
   claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
   copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
   codex: 'question: printed below — request_user_input\'s arguments, whole: pass them exactly as printed, never rebuilt. Refused, or answered empty or with None of the above and no note, nobody answered: ask again through the engine, then ask as typed text and end the turn',
+  agy: "question: printed below — ask_question's arguments, whole: pass them exactly as printed, never rebuilt. Answered User Skipped or with nothing, nobody answered: ask again through the engine",
+  opencode: 'question: printed below — the question tool\'s arguments, whole: pass them exactly as printed, never rebuilt. Dismissed, or answered empty or Unanswered, nobody answered: ask again through the engine, then ask as typed text and end the turn',
 };
 
 /**
- * On Codex, the lines above a question the question tool cannot ask, printed
- * after the call: `check`, a decision area's what-to-check, asked only when
- * "Investigate first" is chosen; `property`, a free-text question a node's own
- * section names beside a set. Each says the reply is taken on the session's
+ * On Codex, the Antigravity CLI and opencode, the lines above a question the
+ * question tool cannot ask, printed after the call: `check`, a decision area's
+ * what-to-check, asked only when "Investigate first" is chosen; `property`,
+ * a free-text question a node's own section names beside a set. Each says the reply is taken on the session's
  * word, since no note says who typed it.
  */
 export const TYPED_LINE = {
@@ -96,11 +109,14 @@ export function askText(call) {
  * What a verb prints for a call whose text is `text`: on Copilot its
  * `question:` line, a blank line and the call, as a gate's brief prints them;
  * on Codex its `question:` line, then `lines` (what each answer means), a
- * blank line and the call; on Claude Code the call alone. The record never
- * holds the lines.
+ * blank line and the call; on the Antigravity CLI and opencode as on Codex,
+ * under its own `question:` line; on Claude Code the call alone. The record
+ * never holds the lines.
  */
 export function printedAsk(text, host = SHIPPED_HOST, lines = []) {
   if (host === 'codex') return `${[QUESTION_LINE.codex, ...lines].join('\n')}\n\n${text}`;
+  if (host === 'agy') return `${[QUESTION_LINE.agy, ...lines].join('\n')}\n\n${text}`;
+  if (host === 'opencode') return `${[QUESTION_LINE.opencode, ...lines].join('\n')}\n\n${text}`;
   return host === 'copilot' ? `${QUESTION_LINE.copilot}\n\n${text}` : text;
 }
 
@@ -117,6 +133,39 @@ export function codexSignature(call) {
     String(question?.id),
     (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
   ]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return JSON.stringify(ids);
+}
+
+/**
+ * The labels that make an Antigravity CLI call the same question: each
+ * question in order, whether it is a multi-select, and the labels it offers,
+ * each without its `(Recommended)` mark, sorted. An agy call carries no ids,
+ * so the hooks tie a call to its record by these, with a copy of this
+ * function of their own. Null for a call that is not one.
+ */
+export function agySignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  return JSON.stringify(questions.map(question => [
+    question?.is_multi_select === true,
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option).replace(/\s*\(recommended\)\s*$/i, '')).sort(),
+  ]));
+}
+
+/**
+ * The ids that make an opencode call the same question: each question's
+ * header and the labels it offers, each without its `(Recommended)` mark, in
+ * order. An opencode call carries no question id and no option ids, so the
+ * hooks tie a call to its record by these; the hand-over hook and the outcome
+ * hook each hold a copy. Null for a call that is not one.
+ */
+export function opencodeSignature(call) {
+  const questions = call?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const ids = questions.map(question => [
+    String(question?.header),
+    (Array.isArray(question?.options) ? question.options : []).map(option => String(option?.label).replace(/\s*\(recommended\)\s*$/i, '')),
+  ]);
   return JSON.stringify(ids);
 }
 
@@ -151,9 +200,11 @@ export function writeRecord(runDir, text, name = ASK_RECORD) {
 }
 
 /**
- * Record one question: on Codex first the label map (`labels`, or an empty
- * map, so the previous question's labels never pair with this call), then
- * retire the previous note (Copilot and Codex), then write the record with the
+ * Record one question: on Codex and the Antigravity CLI first the label map
+ * (`labels`, or an empty map, so the previous question's labels never pair
+ * with this call), on opencode the array label map (`labels`, or an empty
+ * array), then retire the previous note (Copilot, Codex, the Antigravity CLI
+ * and opencode), then write the record with the
  * bytes of `askText(call)`, each written through a temp file and a rename.
  * `runDir` is the run's directory (the folder holding its state file); `host`
  * defaults to the host this build ships for. Returns the text, so a caller
@@ -161,9 +212,13 @@ export function writeRecord(runDir, text, name = ASK_RECORD) {
  */
 export function recordAsk({ runDir, call, host = SHIPPED_HOST, labels = null }) {
   const text = askText(call);
-  const map = host === 'codex' ? (labels !== null && typeof labels === 'object' ? labels : {}) : null;
+  const map = host === 'codex' || host === 'agy' ? (labels !== null && typeof labels === 'object' ? labels : {}) : null;
   if (map !== null) writeRecord(runDir, `${JSON.stringify(map, null, 2)}\n`, ASK_LABELS);
-  if (map === null || !laterPage(runDir, call, map)) retireNote(runDir, host);
+  if (host === 'opencode') {
+    // opencode asks a multi-select whole, so no page builds on an earlier one's note.
+    writeRecord(runDir, `${JSON.stringify(Array.isArray(labels) ? labels : [], null, 2)}\n`, ASK_LABELS);
+    retireNote(runDir, host);
+  } else if (map === null || host === 'agy' || !laterPage(runDir, call, map)) retireNote(runDir, host);
   writeRecord(runDir, text);
   return text;
 }

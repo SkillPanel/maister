@@ -138,6 +138,12 @@ before each wave's fan-out (`<plugin_root>/skills/workflow-engine/references/ver
 <!-- codex
    after the start returns:
 -->
+<!-- agy
+   after the start returns:
+-->
+<!-- opencode
+   after the start returns:
+-->
    `in-flight --state=<state> --node=<node> --runner=implementation
    --record=group-<A>:implementation/group-reports/group-<A>.md,group-<B>:…`. It clears each
    group's old report, so a report on disk always answers this dispatch. Every later send of a
@@ -189,6 +195,12 @@ Without waiting for its siblings:
   **after the write returns**.
 -->
 <!-- codex
+  **after the write returns**.
+-->
+<!-- agy
+  **after the write returns**.
+-->
+<!-- opencode
   **after the write returns**.
 -->
   Members back together are
