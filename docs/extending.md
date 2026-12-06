@@ -351,14 +351,17 @@ its bare name, and the engine looks for the file behind that name in four places
 | Place | Skills | Agents |
 |---|---|---|
 | The project | `.claude/skills/<name>/SKILL.md`, `.github/skills/<name>/SKILL.md`, or Codex's `.agents/skills/<name>/SKILL.md` | `.claude/agents/<name>.md`, or `.github/agents/<name>.md` (also `<name>.agent.md`) |
-| Your own | `~/.claude/skills/<name>/SKILL.md`, `~/.copilot/skills/<name>/SKILL.md`, or Codex's `~/.codex/skills/<name>/SKILL.md` and `~/.agents/skills/<name>/SKILL.md` | `~/.claude/agents/<name>.md`, or `~/.copilot/agents/<name>.md` (also `<name>.agent.md`) |
+| Your own | `~/.claude/skills/<name>/SKILL.md`, `~/.copilot/skills/<name>/SKILL.md`, or Codex's `~/.codex/skills/<name>/SKILL.md` and `~/.agents/skills/<name>/SKILL.md`; on opencode only, also opencode's `~/.config/opencode/skills/<name>/SKILL.md` | `~/.claude/agents/<name>.md`, or `~/.copilot/agents/<name>.md` (also `<name>.agent.md`); on opencode only, also opencode's `~/.config/opencode/agents/<name>.md` |
 | This plugin | its `skills/<name>/SKILL.md` | its `agents/<name>.md` |
-| Installed plugins | `skills/<name>/SKILL.md` under each install | `agents/<name>.md` under each install |
+| Installed plugins | `skills/<name>/SKILL.md` under each install; on opencode only, also under each plugin package in opencode's npm cache | `agents/<name>.md` under each install; on opencode only, also under each plugin package in opencode's npm cache |
 
 The project is whatever the host declares as the project directory, or the directory the workflow
-is run from. Every host's layout is searched whatever host is running, so a project opened under
-Claude Code, Copilot CLI, Codex or opencode resolves the same names. Codex's home is `$CODEX_HOME` when that
-is set, else `~/.codex`.
+is run from. The Claude Code, Copilot CLI and Codex layouts are searched whatever host is running,
+so a project opened under any of the four hosts finds the names those layouts hold. opencode's own
+folders are searched only when the workflow runs under opencode, so a name found only there resolves
+under opencode alone. Codex's home is `$CODEX_HOME` when that is set, else `~/.codex`. opencode's
+configuration folder is `$XDG_CONFIG_HOME/opencode` when that is set, else `~/.config/opencode`, and
+its npm cache is `opencode/npm` under `$XDG_CACHE_HOME` when that is set, else under `~/.cache`.
 
 Your own directories sit above this plugin deliberately. The engine does not perform the lookup
 that finally runs a target — it hands the name to the host, and the host resolves it, putting your
