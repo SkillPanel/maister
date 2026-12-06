@@ -205,3 +205,17 @@ test('gate-prepare: a module that fails is one named refusal, never an internal 
     assert.deepEqual(snapshot(sample.dir), before, `${how}: nothing written`);
   }
 });
+
+test('gate-prepare: a list with no module beside it is one warning, and the gate is asked with no preparation', t => {
+  const engine = preparingEngine(t, { module: false });
+  const sample = atApprove(t);
+  const briefed = brief(engine, sample.state, 'approve');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+  assert.match(`${briefed.stdout}${briefed.stderr}`, /node-brief-gate-prepare-unreadable: .*gate-prepare\.mjs is not beside it/);
+  assert.ok(linesOf(briefed.stdout).some(line => line.startsWith('question: ')), 'the gate is asked as with no edition, its question folded in');
+
+  const refused = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^gate-prepare-unavailable: /m);
+});

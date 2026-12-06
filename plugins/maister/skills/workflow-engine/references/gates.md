@@ -340,8 +340,8 @@ them prepares no gate, and nothing below happens.
   did not record as a gate, or a gate whose declared kind the edition does not list. The engine
   checks these before the edition's module sees the call; correct the arguments to the ones the
   brief printed, or ask or request the gate as its brief says.
-- **`node-brief-gate-prepare-unreadable`** is a warning: the edition's list could not be read, and
-  the gate is asked with no preparation.
+- **`node-brief-gate-prepare-unreadable`** is a warning: the edition's list could not be read, or
+  it lists kinds with no `gate-prepare.mjs` beside it, and the gate is asked with no preparation.
 
 ## The `gate-brief` forms
 

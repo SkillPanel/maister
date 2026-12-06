@@ -33,9 +33,9 @@ export const GATE_PREPARE_MODULE = fileURLToPath(new URL('./gate-prepare.mjs', i
 
 /**
  * The kinds the edition prepares: `{kinds}` when its list reads as a JSON
- * object whose `gate_kinds` is a list of kinds, `{kinds: null}` with no
- * list, and `{unreadable}` — the reason, one line — when the list cannot be
- * read so.
+ * object whose `gate_kinds` is a list of kinds and the module is beside it,
+ * `{kinds: null}` with no list, and `{unreadable}` — the reason, one line —
+ * when the list cannot be read so, or lists kinds with no module to run.
  */
 export function preparedKinds() {
   if (!fs.existsSync(GATE_PREPARE_FILE)) return { kinds: null };
@@ -47,6 +47,9 @@ export function preparedKinds() {
   }
   if (!isPlainObject(declared) || !Array.isArray(declared.gate_kinds) || !declared.gate_kinds.every(each => typeof each === 'string')) {
     return { unreadable: `${GATE_PREPARE_FILE} is not a JSON object whose gate_kinds is a list of kinds` };
+  }
+  if (!fs.existsSync(GATE_PREPARE_MODULE)) {
+    return { unreadable: `${GATE_PREPARE_FILE} lists kinds, but ${path.basename(GATE_PREPARE_MODULE)} is not beside it to prepare them` };
   }
   return { kinds: declared.gate_kinds };
 }
