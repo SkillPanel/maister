@@ -368,6 +368,45 @@ test('each refusal is listed under the verb that raises it, and not under one th
   assert.ok(!refusals('gate-brief').includes('closeout-unpublished'));
 });
 
+/**
+ * A stand-in for an edition's preparation module, refusing in the shapes a real
+ * one would: a code in its own `errors` result, one through a `refuse` helper,
+ * and one returned by a function of its own that it calls.
+ */
+const STAND_IN_PREPARER = `function refuse(code, message) {
+  return { ok: false, lines: [], warnings: [], errors: [{ code, message: code + ': ' + message }] };
+}
+
+function nothingStaged(node) {
+  return { ok: false, lines: [], warnings: [], errors: [{ code: 'stand-in-nothing-staged', message: 'stand-in-nothing-staged: nothing is staged for ' + node }] };
+}
+
+export function gatePrepare({ state, node, check }) {
+  if (!state) return refuse('stand-in-no-run', 'no run was named');
+  if (check) return { ok: false, lines: [], warnings: [], errors: [{ code: 'stand-in-check-failed', message: 'stand-in-check-failed: nothing was prepared for ' + node }] };
+  if (node === 'empty') return nothingStaged(node);
+  return { ok: true, lines: ['prepared: ' + node], warnings: [], errors: [] };
+}
+`;
+
+test('in an edition that prepares gates, gate-prepare lists the preparation module\'s refusals beside the engine\'s own', t => {
+  const root = treeCopy(t);
+  fs.writeFileSync(engineFile(root, 'lib/gate-prepare.json'), `${JSON.stringify({ gate_kinds: ['code-approval'] })}\n`);
+  fs.writeFileSync(engineFile(root, 'lib/gate-prepare.mjs'), STAND_IN_PREPARER);
+  const result = run(GENERATOR, ['--root', root]);
+  assert.equal(result.code, 0, result.stderr);
+  const description = generated(root);
+  const refusals = description.engine.verbs['gate-prepare'].refusals;
+  for (const code of ['stand-in-check-failed', 'stand-in-no-run', 'stand-in-nothing-staged']) {
+    assert.ok(refusals.includes(code), `the edition's module raises ${code}: ${refusals.join(', ')}`);
+  }
+  for (const code of ['gate-prepare-unavailable', 'gate-prepare-not-frozen', 'gate-prepare-not-a-gate', 'gate-prepare-kind-unlisted', 'gate-prepare-failed']) {
+    assert.ok(refusals.includes(code), `the engine raises ${code}: ${refusals.join(', ')}`);
+  }
+  const [major] = INTERFACE.interface_version.split('.').map(Number);
+  assert.equal(Number(description.interface_version.split('.')[0]), major, 'the edition\'s refusals add to the file; none is dropped');
+});
+
 test('write-state lists --next, and neither it nor node-brief lists a warning code the closing walk or the brief prints', () => {
   const warningCodes = ['next-skip-refused', 'next-walk-unsettled', 'next-brief-failed', 'node-brief-question-unbuilt'];
   for (const description of [INTERFACE, JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'))]) {

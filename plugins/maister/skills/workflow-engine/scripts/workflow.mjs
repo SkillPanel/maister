@@ -1394,14 +1394,15 @@ async function runGatePrepare(flags) {
   }
   // A broken edition never stops a gate: a module that cannot be loaded, throws
   // or answers no object is one refusal, and the gate is asked as its brief says.
+  // The failure is carried as a refusal result, reported below as the module's
+  // own refusals are, so the module's refusals are traced under this verb too.
   let result;
   try {
     const module = await loadModule(VERBS['gate-prepare'].module);
     const prepare = entryOf(module, 'gatePrepare', VERBS['gate-prepare'].module);
     result = await prepare({ state: flags.state, node: flags.node, check: flags.check === true });
   } catch (err) {
-    process.stderr.write(`gate-prepare-failed: the edition's preparation failed (${err?.message ?? err}); ${GATE_PREPARE_FAILED_NEXT}\n`);
-    return EXIT.REJECTED;
+    result = { ok: false, errors: [{ code: 'gate-prepare-failed', message: `gate-prepare-failed: the edition's preparation failed (${err?.message ?? err}); ${GATE_PREPARE_FAILED_NEXT}` }] };
   }
   if (result === null || typeof result !== 'object' || Array.isArray(result)) {
     process.stderr.write(`gate-prepare-failed: the edition's preparation answered ${result === null ? 'null' : Array.isArray(result) ? 'a list' : typeof result}, not the object it owes; ${GATE_PREPARE_FAILED_NEXT}\n`);
