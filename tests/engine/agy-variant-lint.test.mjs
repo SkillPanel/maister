@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 import { ROOT, agyRoot } from '../helpers.mjs';
 
@@ -107,7 +108,7 @@ test('a source group holding a copilot passage and no agy passage is a FAIL nami
 });
 
 test('the Codex lint keeps a group holding an agy twin whole and knows the agy marker', async t => {
-  const { passageGroups } = await import(path.join(ROOT, 'tests/codex-variant-lint.mjs'));
+  const { passageGroups } = await import(pathToFileURL(path.join(ROOT, 'tests/codex-variant-lint.mjs')).href);
   const groups = passageGroups(['<!-- copilot', 'a', '-->', '<!-- agy', 'b', '-->', '<!-- codex', 'c', '-->']);
   assert.equal(groups.length, 1);
   assert.deepEqual([...groups[0].kinds].sort(), ['agy', 'codex', 'copilot']);

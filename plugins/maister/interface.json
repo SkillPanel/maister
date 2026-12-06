@@ -2606,9 +2606,36 @@
     "hosts": [
       "claude",
       "copilot",
-      "codex"
+      "codex",
+      "agy"
     ],
     "questions": {
+      "agy": {
+        "keys": {
+          "is_multi_select": {
+            "required": true,
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "question": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "label_map": ".ask.labels.json",
+        "line": "question: printed below — ask_question's arguments, whole: pass them exactly as printed, never rebuilt. Answered User Skipped or with nothing, nobody answered: ask again through the engine",
+        "tool": "ask_question",
+        "typed": {
+          "check": "check: only when the answer is \"Investigate first\", send the question below as your message, word for word, and end the turn: the reply is the area's check, what to look at, taken on your word",
+          "property": "typed: a free-text question this step's own section names beside the set is not in the call: after the answer, send it as your message, word for word, and end the turn: the reply is that property's value, taken on your word"
+        }
+      },
       "codex": {
         "header": 12,
         "keys": {
@@ -2655,6 +2682,7 @@
     },
     "session": {
       "own": {
+        "agy": "ANTIGRAVITY_CONVERSATION_ID",
         "claude": "CLAUDE_CODE_SESSION_ID",
         "codex": "CODEX_SESSION_ID",
         "copilot": "COPILOT_AGENT_SESSION_ID"
@@ -2662,7 +2690,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.24",
+  "interface_version": "2.25",
   "mcp": {
     "servers": [],
     "tools": [

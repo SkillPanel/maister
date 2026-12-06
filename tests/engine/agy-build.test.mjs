@@ -466,3 +466,80 @@ test('a source references file that a moved section would overwrite stops the bu
   assert.equal(refused.code, 1, refused.stderr);
   assert.match(refused.stderr, /^build: moving the section "The turn" of skill mockup-studio would overwrite references\/the-turn\.md/m);
 });
+
+// ---------------------------------------------------------------------------
+// the question rule paragraph and the interface files the trees carry
+// ---------------------------------------------------------------------------
+
+const QUESTION_RULE = /^\*\*Questions on this host\.\*\* [^\n]*$/gm;
+const HAND_OFFS = ['development', 'migration', 'performance', 'product-design', 'research'];
+
+test('the question rule sits right after the frontmatter, once, in a file that asks of its own, and never in a file whose only mention is the gate rule', () => {
+  const agy = agyRoot();
+  const carriers = [];
+  for (const file of treeMarkdown(agy)) {
+    const text = read(agy, slash(path.relative(agy, file)));
+    const rules = text.match(QUESTION_RULE) ?? [];
+    if (rules.length === 0) continue;
+    const name = slash(path.relative(agy, file));
+    carriers.push(name);
+    assert.equal(rules.length, 1, `${name} carries the rule once`);
+    const front = frontOf(text);
+    assert.ok(front, `${name} has frontmatter`);
+    let body = text.slice(front[0].length);
+    if (name.startsWith('agents/')) {
+      assert.ok(body.startsWith(`\n${SEND_MESSAGE}\n`), `${name} opens with the send_message line`);
+      body = body.slice(SEND_MESSAGE.length + 2);
+    }
+    assert.ok(body.startsWith(`\n${rules[0]}\n`), `${name} opens its body with the question rule`);
+  }
+  for (const name of ['quick-design', 'run', 'init', 'workflow-author']) assert.ok(carriers.includes(`skills/${name}/SKILL.md`), `${name} asks questions of its own and carries the rule`);
+  for (const name of [...HAND_OFFS, 'workflow-engine']) assert.ok(!carriers.includes(`skills/${name}/SKILL.md`), `${name} names ask_question only in the gate rule and carries no rule`);
+  // What the paragraph tells a session, each point of the spec's rule.
+  const [rule] = read(agy, 'skills/quick-design/SKILL.md').match(QUESTION_RULE);
+  for (const point of [
+    '`ask_question`, takes `{questions: [{question, options: [<label>, …], is_multi_select}]}`',
+    'each option is a plain label, its description written in the question text',
+    'The recommended option comes first, its label ending ` (Recommended)`',
+    'the CLI adds Write-in, for the person\'s own words, itself, so no option is Other',
+    'a form\'s properties are the call\'s questions, and a free-text answer is asked as typed text after the call, and the turn ends',
+    'A call the engine prints is passed whole, as printed',
+    'An answer of `User Skipped`, or none, is no answer: ask again through the engine',
+    'In print mode nobody can answer: stop and say so',
+  ]) assert.ok(rule.includes(point), point);
+});
+
+test('the agy tree\'s interface file carries the source\'s host block and departs from the source only in its commands, hooks and skills', () => {
+  const agy = agyRoot();
+  const source = JSON.parse(read(ROOT, 'plugins/maister/interface.json'));
+  const face = JSON.parse(read(agy, 'interface.json'));
+  assert.deepEqual(face.host, source.host);
+  assert.deepEqual(face.host.hosts, ['claude', 'copilot', 'codex', 'agy']);
+  assert.equal(face.host.session.own.agy, 'ANTIGRAVITY_CONVERSATION_ID');
+  assert.equal(face.host.questions.agy.tool, 'ask_question');
+  const differing = Object.keys(source).filter(key => JSON.stringify(source[key]) !== JSON.stringify(face[key]));
+  assert.deepEqual(differing.filter(key => key !== 'interface_version'), ['commands', 'hooks', 'skills']);
+});
+
+test('the Codex tree\'s interface file steps by the agy additions alone: one minor step over a file without them', t => {
+  const codex = codexRoot();
+  const source = JSON.parse(read(ROOT, 'plugins/maister/interface.json'));
+  const face = JSON.parse(read(codex, 'interface.json'));
+  assert.deepEqual(face.host, source.host, 'the Codex tree carries the agy host block too');
+  // A baseline at 1.0 that is today's file with the agy additions taken out.
+  const baseline = structuredClone(face);
+  baseline.interface_version = '1.0';
+  baseline.host.hosts = baseline.host.hosts.filter(host => host !== 'agy');
+  delete baseline.host.session.own.agy;
+  delete baseline.host.questions.agy;
+  const dir = tempDir(t, 'maister-agy-codex-face-');
+  const tree = path.join(dir, 'codex');
+  fs.cpSync(codex, tree, { recursive: true });
+  const file = path.join(dir, 'baseline.json');
+  fs.writeFileSync(file, `${JSON.stringify(baseline, null, 2)}\n`);
+  const result = run(path.join(ROOT, 'tools/interface.mjs'), ['--root', tree, '--baseline', file]);
+  assert.equal(result.code, 0, result.stderr);
+  const stepped = JSON.parse(fs.readFileSync(path.join(tree, 'interface.json'), 'utf8'));
+  assert.equal(stepped.interface_version, '1.1', 'additions only: a minor step');
+  assert.deepEqual({ ...stepped, interface_version: face.interface_version }, face, 'nothing else moves');
+});
