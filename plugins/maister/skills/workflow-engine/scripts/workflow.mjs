@@ -52,7 +52,10 @@
  *                  prints: its preparation before a gate of a kind it lists
  *                  in lib/gate-prepare.json, run before the gate is asked or
  *                  requested; refused `gate-prepare-unavailable` in an
- *                  edition without the module, with nothing written
+ *                  edition without the module, and `gate-prepare-not-frozen`,
+ *                  `gate-prepare-not-a-gate` or `gate-prepare-kind-unlisted`
+ *                  for a run, node or kind it does not prepare, before the
+ *                  module sees them, with nothing written
  *   gate-revise    --state, --node, --option, --patch-file (or the note as
  *                  JSON on stdin)                             changed paths
  *                  (the stretch from the option's rerun node to the gate reset
@@ -1364,7 +1367,9 @@ async function builtRequest(flags) {
  * brief names only when the edition lists the gate's kind in
  * `lib/gate-prepare.json`. The edition's module prints what the session does
  * and, with `--check`, checks what that left; the engine passes the run and
- * the gate and records nothing. An edition without the module is answered by
+ * the gate and records nothing. The module is handed only a gate of a frozen
+ * run whose kind the edition lists, the gate its brief named: any other
+ * `--state` or `--node` is refused by name before the module is loaded. An edition without the module is answered by
  * name, with nothing written: there is nothing to prepare, and the gate is
  * asked or requested as its brief says.
  */
@@ -1373,6 +1378,13 @@ async function runGatePrepare(flags) {
   if (!flags.node) throw new UsageError('gate-prepare needs --node');
   if (!moduleAvailable(VERBS['gate-prepare'].module)) {
     process.stderr.write(`${GATE_PREPARE_UNAVAILABLE}\n`);
+    return EXIT.REJECTED;
+  }
+  // The run, the gate and its kind are checked before the edition sees either.
+  const preparation = await loadModule('gate-preparation.mjs');
+  const target = preparation.gatePrepareTarget({ state: flags.state, node: flags.node });
+  if (!target.ok) {
+    for (const reason of target.errors) process.stderr.write(`${reason.message}\n`);
     return EXIT.REJECTED;
   }
   const module = await loadModule(VERBS['gate-prepare'].module);

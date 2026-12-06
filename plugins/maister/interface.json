@@ -1519,7 +1519,11 @@
           "state"
         ],
         "refusals": [
-          "gate-prepare-unavailable"
+          "gate-prepare-kind-unlisted",
+          "gate-prepare-not-a-gate",
+          "gate-prepare-not-frozen",
+          "gate-prepare-unavailable",
+          "state-unreadable"
         ]
       },
       "gate-request": {

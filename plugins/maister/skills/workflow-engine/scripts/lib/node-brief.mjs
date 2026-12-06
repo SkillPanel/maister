@@ -177,6 +177,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { gateKindOf, titleOf } from './display.mjs';
+import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
@@ -211,15 +212,6 @@ const CONVENTIONS = '# Node conventions';
  * variant names its own copy.
  */
 const ENGINE_SKILL = fileURLToPath(new URL('../../SKILL.md', import.meta.url));
-
-/**
- * The gate kinds an edition prepares before a gate is asked or requested. Only
- * an edition that prepares ships this file, beside the `gate-prepare` verb's
- * module; read here, rather than asked of that module, because a brief is
- * built synchronously (`references/gates.md` § *An edition's preparation
- * before a gate*).
- */
-const GATE_PREPARE_FILE = fileURLToPath(new URL('./gate-prepare.json', import.meta.url));
 
 /** The gates reference, which the `close-out:` line points into. */
 const GATES_FILE = fileURLToPath(new URL('../../references/gates.md', import.meta.url));
@@ -655,21 +647,14 @@ function askItLine(state, node, doc) {
  * gate from being asked.
  */
 function prepareLine({ state, node, kind, warnings }) {
-  if (kind === null || !fs.existsSync(GATE_PREPARE_FILE)) return null;
-  let kinds = null;
-  try {
-    const declared = JSON.parse(fs.readFileSync(GATE_PREPARE_FILE, 'utf8'));
-    if (isPlainObject(declared) && Array.isArray(declared.gate_kinds) && declared.gate_kinds.every(each => typeof each === 'string')) {
-      kinds = declared.gate_kinds;
-    }
-  } catch {
-    // Reported below, with the shape refusal.
-  }
-  if (kinds === null) {
-    warnings.push(`node-brief-gate-prepare-unreadable: ${GATE_PREPARE_FILE} is not a JSON object whose gate_kinds is a list of kinds; no preparation is run before this gate`);
+  if (kind === null) return null;
+  // Read here, rather than asked of the edition's module, because a brief is built synchronously.
+  const listed = preparedKinds();
+  if (listed.unreadable) {
+    warnings.push(`node-brief-gate-prepare-unreadable: ${listed.unreadable}; no preparation is run before this gate`);
     return null;
   }
-  if (!kinds.includes(kind)) return null;
+  if (listed.kinds === null || !listed.kinds.includes(kind)) return null;
   return `prepare it: gate-prepare ${gateTarget(state, node)}, before the call below: do what it prints, then ask or request the gate`;
 }
 

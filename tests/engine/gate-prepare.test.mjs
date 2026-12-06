@@ -152,3 +152,36 @@ test('gate-prepare: the verb runs the edition module with the run, the gate and 
   assert.equal(checked.code, 1);
   assert.match(checked.stderr, /^stand-in-check-failed: nothing was prepared for approve$/m);
 });
+
+test('gate-prepare: the verb refuses a node that is no gate of the run, before the edition sees it', t => {
+  const engine = preparingEngine(t);
+  const sample = atApprove(t);
+  for (const node of ['../../../etc/passwd', 'nowhere', 'draft', 'held-approval']) {
+    const before = snapshot(sample.dir);
+    const refused = run(engine, ['gate-prepare', `--state=${sample.state}`, `--node=${node}`]);
+    assert.equal(refused.code, 1, `${node}: ${refused.stderr}`);
+    assert.match(refused.stderr, /^gate-prepare-not-a-gate: /m, node);
+    assert.equal(refused.stdout, '', `${node}: the edition's module never ran`);
+    assert.deepEqual(snapshot(sample.dir), before, `${node}: nothing written`);
+  }
+});
+
+test('gate-prepare: the verb refuses a gate whose kind the edition does not list, and a state that is no frozen run', t => {
+  const engine = preparingEngine(t);
+  const sample = atApprove(t);
+  const unlisted = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=release']);
+  assert.equal(unlisted.code, 1, unlisted.stderr);
+  assert.match(unlisted.stderr, /^gate-prepare-kind-unlisted: --node=release .*does not list documentation-approval/m);
+  assert.equal(unlisted.stdout, '');
+
+  const bare = scratch(t, { type: 'notes', name: '2026-12-05-bare' });
+  fs.writeFileSync(bare.state, 'task:\n  status: in_progress\n');
+  const unfrozen = run(engine, ['gate-prepare', `--state=${bare.state}`, '--node=approve']);
+  assert.equal(unfrozen.code, 1, unfrozen.stderr);
+  assert.match(unfrozen.stderr, /^gate-prepare-not-frozen: /m);
+  assert.equal(unfrozen.stdout, '');
+
+  const missing = run(engine, ['gate-prepare', `--state=${path.join(bare.dir, 'absent.yml')}`, '--node=approve']);
+  assert.equal(missing.code, 1, missing.stderr);
+  assert.match(missing.stderr, /^state-unreadable: /m);
+});
