@@ -374,15 +374,40 @@ jobs:
           password="$(sed -n 's/^server password //p' "$scratch/serve.log" | head -n 1)"
           auth=()
           [ -z "$password" ] || auth=(-u "opencode:$password")
-          for route in skill command; do
-            curl -fsS "${auth[@]+"${auth[@]}"}" "http://127.0.0.1:$port/api/$route" > "$scratch/$route.json"
-            for name in init development work; do
-              if ! grep -q "\"$name\"" "$scratch/$route.json" && ! grep -q "maister:$name" "$scratch/$route.json"; then
-                echo "::error::GET /api/$route lists no $name"
-                exit 1
+          # opencode loads the plugin on the first request after a start, so a
+          # first listing may come back without Maister: each route is asked
+          # again, up to 30 tries two seconds apart, until every name is listed
+          # as an entry's name. A failed request counts as a try.
+          tries=30
+          expect_listed() {
+            local route="$1" missing="${*:2}" try
+            for try in $(seq 1 "$tries"); do
+              if curl -fsS "${auth[@]+"${auth[@]}"}" "http://127.0.0.1:$port/api/$route" > "$scratch/$route.json" 2> "$scratch/$route.err"; then
+                missing="$(node -e '
+                  const names = new Set();
+                  const walk = value => {
+                    if (Array.isArray(value)) return value.forEach(walk);
+                    if (!value || typeof value !== "object") return;
+                    if (typeof value.name === "string") names.add(value.name);
+                    Object.values(value).forEach(walk);
+                  };
+                  try { walk(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))); } catch {}
+                  console.log(process.argv.slice(2).filter(name => !names.has(name)).join(" "));
+                ' "$scratch/$route.json" "${@:2}")"
+                [ -n "$missing" ] || return 0
               fi
+              [ "$try" -eq "$tries" ] || sleep 2
             done
-          done
+            echo "::error::GET /api/$route lists no $missing after $tries tries; the last response follows"
+            cat "$scratch/$route.err"
+            head -c 4000 "$scratch/$route.json"
+            echo
+            exit 1
+          }
+          # Skills are listed under their own names, commands as the plugin
+          # registers them: maister:<name>, never opencode's own init.
+          expect_listed skill maister:init maister:development
+          expect_listed command maister:init maister:development maister:work
           cleanup
           server_pid=""
           sleep 2
