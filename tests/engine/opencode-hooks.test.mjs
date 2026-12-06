@@ -252,6 +252,35 @@ test('outcome: a call no run printed is read through no label map, so a fresh ga
   }
 });
 
+test('outcome: an earlier question the hand-over used up is not read through a newer question\'s label map; the newer printed call still records the person', t => {
+  const root = projectRoot(t);
+  const scope = {
+    questions: [{
+      header: 'Scope', question: 'How big is the change?',
+      options: [{ label: 'Small (Recommended)', description: 'One module' }, { label: 'Large', description: 'Several modules' }],
+      multiple: false,
+    }],
+  };
+  const gate = { questions: [PRINTED.questions[0]] };
+  // The Scope question was handed over and used; the engine has since printed the gate, with its own map.
+  const dir = opencodeRun(root, '2026-12-05-a', { '.ask.used.json': scope, '.ask.json': gate, [LABELS]: [PRINTED_LABELS[0]] });
+
+  // The Scope question retyped again, answered: the gate's map does not read it, so no person answer.
+  const stale = outcome(root, { questions: [{ ...scope.questions[0], question: 'Scope?' }] }, { tool_response: { answers: [['Small (Recommended)']] } });
+  assert.deepEqual([stale.code, stale.stdout], [0, ''], stale.stderr);
+  assert.deepEqual(at(readIn(dir, NOTE)), { outcome: 'none', at: '<at>', questions: ['decision'] });
+
+  // The gate itself, handed over and answered, records the person.
+  handOver(root, gate);
+  assert.deepEqual(readIn(dir, '.ask.used.json'), gate, 'the hand-over has used the gate record up');
+  outcome(root, gate, { tool_response: { answers: [['Stop here']] } });
+  assert.deepEqual(at(readIn(dir, NOTE)), { outcome: 'person', at: '<at>', questions: ['decision'], answers: 'stop-development' });
+
+  // Once the gate's record is used, the Scope call it replaced matches nothing the map was written with.
+  outcome(root, scope, { tool_response: { answers: [['Small (Recommended)']] } });
+  assert.notEqual(readIn(dir, NOTE)?.outcome, 'person');
+});
+
 test('the built reminder script prints Claude Code\'s SessionStart shape worded for opencode and names its own tree as the plugin root', () => {
   const tree = opencodeRoot();
   const result = spawnSync(process.execPath, [path.join(tree, 'hooks', 'skill-invocation-reminder.mjs')], { encoding: 'utf8' });

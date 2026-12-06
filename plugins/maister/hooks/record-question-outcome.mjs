@@ -60,7 +60,10 @@
  * label it lacks is the person's own words, listed in `typed`. A failed call
  * (a dismissed form) and an answer whose every list is empty or `Unanswered`
  * write `none`. A call is tied to its record by each question's header and
- * labels, in order. opencode asks a multi-select whole, so nothing folds.
+ * labels, in order, and is read through the map only when it is the question
+ * the map was written with: `.ask.json` while it waits, else `.ask.used.json`;
+ * any other call writes `none`. opencode asks a multi-select whole, so nothing
+ * folds.
  *
  * It acts for the main session only, prints nothing, never blocks and fails
  * open: input it cannot read, no run, or any error, and it writes nothing.
@@ -510,10 +513,12 @@ function main() {
           written = codexFolded(run.dir, call, labels, result, codexNote(result, labels));
         } else if (opencode) {
           // On opencode each run's note is read through that run's own label map; a failed call is no answer.
-          // The map is read by position, so it answers only the call that run printed: a run tied to any
-          // other call (the fresh active run, or one holding a person note) gets none, as on Codex.
+          // The map is read by position, so it answers only the call it was written with: the record when
+          // one waits, else the one the hand-over used up. A run tied to any other call (an earlier used
+          // question, the fresh active run, or one holding a person note) gets none, as on Codex.
           const wanted = opencodeSignature(call);
-          const printed = wanted !== null && [USED, RECORD].some(name => opencodeSignature(readJson(path.join(run.dir, name))) === wanted);
+          const current = readJson(path.join(run.dir, RECORD)) ?? readJson(path.join(run.dir, USED));
+          const printed = wanted !== null && opencodeSignature(current) === wanted;
           written = opencodeNote(input?.error || !printed ? null : input?.tool_response, readJson(path.join(run.dir, LABELS)));
         }
         if (written === null) continue;
