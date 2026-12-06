@@ -1857,8 +1857,8 @@ function refuseNote(flags, result) {
  * run's state (`lib/ask-record.mjs` writes it and retires the previous note).
  * On Copilot the call is printed below the `question:` line a gate's brief
  * carries: a session handed the JSON alone left `type` and `required` out of
- * its first call. On Codex and the Antigravity CLI the label map `labels` is
- * written before the record, `lines` go between the `question:` line and the
+ * its first call. On Codex, the Antigravity CLI and opencode the label map
+ * `labels` is written before the record, `lines` go between the `question:` line and the
  * call, and `after` follows the call, apart by a blank line. The record holds the call alone.
  */
 function printCall(flags, call, { labels = null, lines = [], after = [] } = {}) {

@@ -1883,7 +1883,7 @@ test('host at the freeze (codex build): with no --host the run records Codex, an
   assert.deepEqual(delegationOf(codex), CODEX_RECORD);
 });
 
-test('the write-state usage line and the script\'s header name the three hosts', () => {
+test('the write-state usage line and the script\'s header name the five hosts', () => {
   const usage = verb(['write-state'], '', {});
   assert.equal(usage.code, 2, usage.stderr);
   assert.match(usage.stderr, /\[--host=<claude, copilot, codex, agy or opencode>, at the freeze\]/);

@@ -44,7 +44,7 @@
  *      passed over there, as a pinned model is on Copilot, and the next level
  *      answers;
  *   4. the host, when nothing answers or the answer is `inherit` — an
- *      entry's `tier` or `model`, or a `claude`, `copilot`, `codex` or `agy` cell of a rung or
+ *      entry's `tier` or `model`, or a `claude`, `copilot`, `codex`, `agy` or `opencode` cell of a rung or
  *      a preset: the call then carries no model and the host's own order
  *      applies. `inherit` is never a Copilot alias and never a premium model.
  *      One exception: on Copilot a built-in agent type has a default model of
@@ -806,7 +806,7 @@ function resolveOwn(agent, { block = null, workflow = null, node = null, tier = 
   }
   hits.push(...defaults);
 
-  // A pinned model is Claude Code's; on Copilot and Codex the next level answers. So does
+  // A pinned model is Claude Code's; on every other host the next level answers. So does
   // it for a tier given per host that does not name this one.
   const usable = hits.filter(hit => !(host !== 'claude' && isPin(hit.entry)) && tierOf(hit.entry, host) !== null);
   const hit = usable[0] ?? null;

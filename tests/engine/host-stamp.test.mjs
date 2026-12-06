@@ -55,7 +55,7 @@ test('write-state --host=codex at the freeze records Codex with no note; an inva
   assert.equal(fs.existsSync(refused.state), false, 'nothing written');
 });
 
-test('dispatch-model --host=codex answers for codex, with and without --state, with no overruled note; the usage line lists the four hosts', t => {
+test('dispatch-model --host=codex answers for codex, with and without --state, with no overruled note; the usage line lists the five hosts', t => {
   const run = scratch(t);
   assert.equal(verb(['write-state', `--state=${run.state}`, '--host=claude'], freezePatch().patch).code, 0);
   for (const state of [[`--state=${run.state}`], []]) {

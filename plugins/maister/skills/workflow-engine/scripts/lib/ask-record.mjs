@@ -10,8 +10,9 @@
  * verbs that print a call, the state writer and the hooks agree on them:
  *
  *   ASK_RECORD       the call as printed, replaced by each question
- *   ASK_RESULT       the note the Copilot and Codex builds' after-question hook
- *                    leaves (who answered the last question)
+ *   ASK_RESULT       the note the Copilot, Codex, Antigravity CLI and opencode
+ *                    builds' after-question hook leaves (who answered the last
+ *                    question)
  *   ASK_RESULT_USED  the note once retired
  *   ASK_LABELS       on Codex, the label map of the call as printed: per
  *                    question id, each option's label, its `(Recommended)`

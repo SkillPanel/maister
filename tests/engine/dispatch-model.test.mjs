@@ -919,7 +919,7 @@ test('codex notes: the answer for claude and for copilot is unchanged, with no c
   }
 });
 
-test('the dispatch-model usage line names the four hosts', () => {
+test('the dispatch-model usage line names the five hosts', () => {
   const usage = verb(['dispatch-model', '--bogus'], '', {});
   assert.equal(usage.code, 2, usage.stderr);
   assert.equal(usage.stdout, '');

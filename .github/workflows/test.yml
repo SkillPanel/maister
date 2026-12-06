@@ -442,12 +442,13 @@ jobs:
           # opencode loads the plugin on the first request after a start, so a
           # first listing may come back without Maister: each route is asked
           # again, up to 30 tries two seconds apart, until every name is listed
-          # as an entry's name. A failed request counts as a try.
+          # as an entry's name. A request is given 20 seconds; a failed or timed
+          # out request counts as a try.
           tries=30
           expect_listed() {
             local route="$1" missing="${*:2}" try
             for try in $(seq 1 "$tries"); do
-              if curl -fsS "${auth[@]+"${auth[@]}"}" "http://127.0.0.1:$port/api/$route" > "$scratch/$route.json" 2> "$scratch/$route.err"; then
+              if curl -fsS --connect-timeout 5 --max-time 20 "${auth[@]+"${auth[@]}"}" "http://127.0.0.1:$port/api/$route" > "$scratch/$route.json" 2> "$scratch/$route.err"; then
                 missing="$(node -e '
                   const names = new Set();
                   const walk = value => {

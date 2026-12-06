@@ -187,7 +187,7 @@ if [ "$STATUS" -ne 0 ]; then reason="exit $STATUS"
 elif [ "$RESULT" != committed ]; then reason="result '$RESULT', not committed"
 elif [ -z "$T1" ]; then reason='dist/beta was not created on the origin'
 elif [ "$(parent_count "$BARE" "$T1")" != 1 ]; then reason='the commit has a parent'
-elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming the three builds and the source commit'
+elif [ "$(git -C "$BARE" log -1 --format=%B "$T1")" != "$expected_message" ]; then reason='the message is not the three-line message naming the builds and the source commit'
 elif [ "$(git -C "$BARE" log -1 --format='%an <%ae>|%cn <%ce>' "$T1")" != 'github-actions[bot] <github-actions[bot]@users.noreply.github.com>|github-actions[bot] <github-actions[bot]@users.noreply.github.com>' ]; then reason='the author or committer is not github-actions[bot]'
 else
   reason="$(check_build "$BARE" "$T1" maister-plugins-beta 'Maister (beta)' "$VERSION")"

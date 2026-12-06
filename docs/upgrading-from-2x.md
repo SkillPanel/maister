@@ -103,7 +103,7 @@ safe.
 You have three choices for a task in flight.
 
 **Finish it on 2.x.** Do this before you upgrade, or install the 2.x line later (see
-[Staying on 2.x](#staying-on-2x)). There is no 2.x build for Codex or the Antigravity CLI: finish the
+[Staying on 2.x](#staying-on-2x)). There is no 2.x build for Codex, the Antigravity CLI or opencode: finish the
 task under Claude Code or Copilot CLI on their 2.x lines.
 
 **Continue it as a new run on 3.0.** Development, research and product design accept the old task

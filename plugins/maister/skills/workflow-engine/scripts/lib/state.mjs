@@ -1661,8 +1661,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // The run's frozen graph, proven, for the checks that need the definition;
   // resolved at most once per write, and only if one of them asks.
   const graphOf = frozenGraphOf(doc, runDir);
-  // Who answered the run's last question, on the Copilot and Codex builds
-  // only, read from the state before any part of the patch lands
+  // Who answered the run's last question, on the Copilot, Codex, Antigravity
+  // CLI and opencode builds only, read from the state before any part of the patch lands
   // (`answerEvidence`): null leaves every path below as it was.
   const prior = NOTE_HOSTS.has(shipped) && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
   out.evidence = prior === null ? null : answerEvidence(runDir, prior, shipped);
@@ -5262,8 +5262,8 @@ export function answerVia(state) {
 const NOTE_HOSTS = new Set(['copilot', 'codex', 'agy', 'opencode']);
 
 /**
- * The note the Copilot and Codex builds' after-question hook leaves beside the
- * run's state: who answered the last question the session asked with the question
+ * The note the Copilot, Codex, Antigravity CLI and opencode builds'
+ * after-question hook leaves beside the run's state: who answered the last question the session asked with the question
  * tool — `{outcome: person|host|none, at, questions, answers?, typed?}`, plus
  * `bound: true` once a write has used part of it. Retired, it is renamed to
  * ASK_RESULT_USED: by the next question `--ask` prints (`workflow.mjs`) and by
@@ -5276,7 +5276,7 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * state before a write's patch lands; null when there is nothing to judge, and
  * the write takes every path it took before the hook existed. It is null
  * unless `host` (the host this copy ships for, unless a caller names another)
- * is Copilot or Codex, the run directory is known, the run is answered in
+ * is Copilot, Codex, the Antigravity CLI or opencode, the run directory is known, the run is answered in
  * session (`answerVia` is `terminal`), and the run holds a note (ASK_RESULT)
  * or, on Copilot, a retired one (ASK_RESULT_USED): a run the hook never
  * reported on has no evidence either way. On Codex only a current note counts,

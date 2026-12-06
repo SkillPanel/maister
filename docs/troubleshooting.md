@@ -20,7 +20,7 @@ its version is below 20, the workflow stops. The plugin's hooks also run on Node
 `node --version` in the same shell you start the session from, then start a new session and run
 the command again. Nothing was created, so there is nothing to clean up. An install that cannot
 run Node.js 20 can stay on the 2.x line: see [Upgrading from 2.x](upgrading-from-2x.md#staying-on-2x).
-There is no 2.x line for Codex, so on Codex and opencode the fix is a newer Node.js.
+There is no 2.x line for Codex, the Antigravity CLI or opencode, so on those hosts the fix is a newer Node.js.
 
 ## Every step asks for permission
 
