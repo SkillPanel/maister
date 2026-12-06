@@ -93,15 +93,29 @@ const toolEvent = (tool, sessionID, input, agent = sessionID === SUB ? 'general'
 
 const QUESTION = { questions: [{ header: 'Go', question: 'Go on?', options: [{ label: 'Yes', description: 'y' }, { label: 'No', description: 'n' }] }] };
 
-test('the version floor refuses opencode below 2.4.4 before registering anything, and lets 2.4.4, a pre-release of it, a later minor and an unreadable version through', async t => {
+test('below opencode 2.4.4 no skill or hook is registered and every /maister: command answers with the floor; 2.4.4, a pre-release of it, a later minor and an unreadable version run whole', async t => {
   const plugin = await loadPlugin(opencodeRoot());
   assert.equal(plugin.id, 'maister');
   const directory = tempDir(t, 'maister-opencode-project-');
+  const whole = fakeCtx({ version: '2.4.4', directory });
+  await plugin.setup(whole.ctx);
+  const names = whole.rec.commands.map(command => command.name);
+  const logged = t.mock.method(console, 'error', () => {});
   for (const version of ['2.4.3', '1.99.99', '2.3.10']) {
+    const floor = `Maister needs opencode 2.4.4 or newer; this is opencode ${version}.`;
     const { ctx, rec } = fakeCtx({ version, directory });
-    await assert.rejects(async () => plugin.setup(ctx), { message: `Maister needs opencode 2.4.4 or newer; this is opencode ${version}.` });
-    assert.equal(rec.count(), 0, `${version} registered something`);
+    await plugin.setup(ctx);
+    assert.equal(rec.skills.length, 0, `${version} registered a skill`);
+    assert.deepEqual([rec.tool, rec.session, rec.shell].map(hooks => Object.keys(hooks).length), [0, 0, 0], `${version} registered a hook`);
+    assert.deepEqual(rec.commands.map(command => command.name), names, `${version} did not register every command`);
+    for (const command of rec.commands) {
+      assert.equal(command.description, floor);
+      await assert.rejects(async () => command.execute({ sessionID: MAIN, prompt: { text: 'a task' } }), { message: floor });
+    }
+    assert.equal(rec.prompts.length, 0, `${version} prompted the session`);
+    assert.ok(logged.mock.calls.some(call => String(call.arguments[0]).includes(floor)), `${version} logged no floor`);
   }
+  logged.mock.restore();
   for (const version of ['2.4.4', '2.4.4-beta.1', '2.10.0', undefined, 'local']) {
     const { ctx, rec } = fakeCtx({ version, directory });
     await plugin.setup(ctx);

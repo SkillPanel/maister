@@ -170,10 +170,27 @@ const plugin = {
   id: 'maister',
   async setup(ctx) {
     const version = ctx?.app?.version;
-    if (belowFloor(version)) throw new Error(`Maister needs opencode 2.4.4 or newer; this is opencode ${version}.`);
-
     const skills = readSkills();
     const commands = readCommands(skills);
+
+    // Below the floor nothing of Maister runs: no skill and no hook is
+    // registered. opencode only logs a plugin that fails to load, so each
+    // /maister: command is still registered and answers with the floor, which
+    // is where the person looks; the message also goes to the log once.
+    if (belowFloor(version)) {
+      const floor = `Maister needs opencode 2.4.4 or newer; this is opencode ${version}.`;
+      console.error(`maister: ${floor}`);
+      try {
+        await ctx.command.transform(draft => {
+          for (const command of commands) {
+            draft.add({ name: command.name, description: floor, execute: async () => { throw new Error(floor); } });
+          }
+        });
+      } catch {
+        throw new Error(floor);
+      }
+      return;
+    }
     const sessions = new Map();
     let reminder = null;
 

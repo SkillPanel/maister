@@ -10,8 +10,8 @@ covers what is different on opencode.
 
 ### Requirements
 
-- **opencode 2.4.4 or newer.** An older opencode loads nothing of Maister and says so (see
-  [Troubleshooting](#troubleshooting)).
+- **opencode 2.4.4 or newer.** On an older opencode no workflow runs: every `/maister:` command
+  says which version it needs (see [Troubleshooting](#troubleshooting)).
 - **Node.js 20 or newer.** Every workflow runs on the workflow engine, which needs it. Without
   Node, a workflow stops before it creates a task folder and says why. The plugin's hooks run on
   Node too.
@@ -213,10 +213,14 @@ as `/maister:<name>`: `/maister:workflow-author` writes and checks a workflow or
 
 ## Troubleshooting
 
-**"Maister needs opencode 2.4.4 or newer; this is opencode <version>."** The plugin refuses to load
-on an older opencode and registers nothing. Update opencode, then start a new session. How a
-refused load is shown has not been confirmed on every opencode version; if no Maister command
-appears in a session, run `opencode --version` first.
+**"Maister needs opencode 2.4.4 or newer; this is opencode <version>."** On an older opencode the
+plugin registers no skill and no hook: each `/maister:` command is still listed, with this line as
+its description, and running one gives this message instead of starting a workflow. Update
+opencode, then start a new session.
+
+**No Maister command in the list right after installing.** opencode installs a plugin in the
+background the first time it starts with it. Start a new session; if the commands are still
+missing, run `opencode --version` and check the version above.
 
 **Your own skills load into the project.** opencode reads `.claude/skills`. A project inside
 your home folder gets the skills in your home's `.claude/skills` loaded too, which can blur which
