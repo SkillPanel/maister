@@ -130,6 +130,84 @@ test('every file a build message names is spelled with forward slashes, on Windo
       }
     });
   }
+  // Every other value a node block prints that is not plain text is a path, and
+  // run with Windows' path module and a backslashed path it prints none.
+  const PLAIN = new Set(['name', 'what', 'message', 'error.message', 'from', 'index + 1', 'manifest.name', 'manifest.version']);
+  const windows = new Proxy({}, {
+    has: () => true,
+    get: (target, key) => (key === Symbol.unscopables ? undefined : key === 'path' ? path.win32 : /^(out|dir)$/.test(key) ? 'C:\\work\\opencode' : 'C:\\work\\opencode\\commands\\work.md'),
+  });
+  let checked = 0;
+  for (const script of ['platforms/opencode/build.sh', 'platforms/lib.sh']) {
+    fs.readFileSync(path.join(ROOT, script), 'utf8').split('\n').forEach((line, index) => {
+      if (!/process\.(?:stderr|stdout)\.write\(|\bfail\(/.test(line)) return;
+      for (const [, expression] of line.matchAll(/\$\{([^{}]*(?:\([^()]*\)[^{}]*)*)\}/g)) {
+        if (PLAIN.has(expression)) continue;
+        assert.match(expression, /\.split\(path\.sep\)\.join\('\/'\)$/, `${script}:${index + 1} prints \${${expression}} unsplit`);
+        // eslint-disable-next-line no-new-func
+        const printed = new Function('scope', `with (scope) { return (${expression}); }`)(windows);
+        assert.ok(!printed.includes('\\'), `${script}:${index + 1}: ${expression} prints ${printed} under Windows`);
+        checked += 1;
+      }
+    });
+  }
+  assert.ok(checked > 0, 'the build prints at least one path from node');
+});
+
+/**
+ * Bash run with a grep that reads as Git for Windows' grep does: in text mode,
+ * where a carriage return never reaches the pattern, so a search for one finds
+ * nothing. Everything else goes to the real grep. A function, exported, so the
+ * build's own bash takes it too, on every platform.
+ */
+function textModeBash(script, args) {
+  const shim = 'grep() { local a; for a in "$@"; do [ "$a" = $\'\\r\' ] && return 1; done; command grep "$@"; }; export -f grep; ';
+  const result = spawnSync(bashPath(), ['-c', `${shim}${script}`, 'bash', ...args], { encoding: 'utf8', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  if (result.error) throw result.error;
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+const crlf = text => text.replace(/\r?\n/g, '\r\n');
+
+test('a CRLF checkout builds with LF endings and its rewrites applied, a command\'s two-line rule included, though grep cannot see a carriage return', t => {
+  // A Windows checkout gives every markdown file CRLF, and Git for Windows' grep
+  // reads in text mode; the command files pass through no sed or awk before the
+  // prose rewrites, so only the build's own strip can make them LF.
+  const root = scratchRoot(t);
+  for (const file of ['commands/work.md', 'skills/quick-dev/SKILL.md', 'agents/gap-analyzer.md']) edit(root, file, crlf);
+  const out = path.join(tempDir(t), 'opencode');
+  const result = textModeBash('"$BASH" "$1" --out "$2"', [slash(path.join(root, 'platforms/opencode/build.sh')), slash(out)]);
+  assert.equal(result.code, 0, result.stderr);
+  for (const file of ['commands/work.md', 'skills/quick-dev/SKILL.md', 'agents/gap-analyzer.md']) {
+    assert.equal(fs.readFileSync(path.join(out, file), 'utf8').includes('\r'), false, `${file} holds a carriage return`);
+  }
+  assert.match(fs.readFileSync(path.join(out, 'commands/work.md'), 'utf8'), /^Load the skill with the skill tool and follow it, with:\n {2}skill: "\[orchestrator-name\]"$/m);
+});
+
+test('strip_crlf takes every carriage return out of each markdown file under a folder and leaves every other file as it is', t => {
+  const dir = path.join(tempDir(t), 'a folder');
+  const files = {
+    'top.md': 'one\r\ntwo\r\n',
+    'commands/deep/nested.md': '---\r\nname: x\r\n---\r\nbody\r\n',
+    'lone.md': 'a\rb\n',
+    'plain.md': 'already\nlf\n',
+    'notes.txt': 'kept\r\n',
+  };
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  }
+  const plain = path.join(dir, 'plain.md');
+  const stamp = new Date('2026-01-01T00:00:00Z');
+  fs.utimesSync(plain, stamp, stamp);
+  const result = textModeBash('. "$1"; strip_crlf "$2"', [slash(path.join(ROOT, 'platforms/lib.sh')), slash(dir)]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'top.md'), 'utf8'), 'one\ntwo\n');
+  assert.equal(fs.readFileSync(path.join(dir, 'commands/deep/nested.md'), 'utf8'), '---\nname: x\n---\nbody\n');
+  assert.equal(fs.readFileSync(path.join(dir, 'lone.md'), 'utf8'), 'ab\n');
+  assert.equal(fs.readFileSync(plain, 'utf8'), 'already\nlf\n');
+  assert.equal(fs.statSync(plain).mtimeMs, stamp.getTime(), 'a file with no carriage return is not written');
+  assert.equal(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'kept\r\n');
 });
 
 // ---------------------------------------------------------------------------
@@ -200,7 +278,7 @@ test('an agent\'s skill preload becomes a line telling it to load the skill firs
   assert.ok(operator.includes('**Load the skill you work from first.** On this host an agent preloads no skill: before anything else, load the skill `docs-manager` with the skill tool and follow it.'));
 
   const root = scratchRoot(t);
-  edit(root, 'agents/docs-operator.md', text => text.replace(/^(skills:\n\s+- )docs-manager$/m, '$1ghost-skill'));
+  edit(root, 'agents/docs-operator.md', text => text.replace(/^(skills:\r?\n\s+- )docs-manager$/m, '$1ghost-skill'));
   const refused = build(['--out', slash(path.join(tempDir(t), 'opencode'))], root);
   assert.equal(refused.code, 1, refused.stderr);
   assert.match(refused.stderr, /^build: .*agents\/docs-operator\.md preloads the skill ghost-skill, which the build does not hold$/m);

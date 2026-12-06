@@ -254,7 +254,8 @@ test('dispatch-model --host=opencode prints the cell\'s model or omit, no effort
   assert.equal(lines[3], 'Explore: model omit — source: shipped agents.Explore, tier light');
   assert.doesNotMatch(lines.slice(0, 4).join('\n'), /effort/);
   assert.match(result.stdout, /^note: on opencode each agent above is one subagent tool call: agent general \(explore for Explore\)/m);
-  assert.match(result.stdout, /^note: spec-auditor definition: .*agents\/spec-auditor\.md$/m);
+  // The definition is printed as a resolved path, with the host's separator.
+  assert.ok(result.stdout.split(/\r?\n/).includes(`note: spec-auditor definition: ${path.join(opencodeRoot(), 'agents', 'spec-auditor.md')}`), result.stdout);
   assert.match(result.stdout, /^note: Explore is a built-in agent type with no definition/m);
 });
 

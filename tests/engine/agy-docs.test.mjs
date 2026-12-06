@@ -9,7 +9,8 @@ import { ROOT } from '../helpers.mjs';
 // The Antigravity CLI's user docs and the repository guidance around them.
 // Each check reads the files of this repository as they are; nothing is built.
 
-const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// A Windows checkout gives the markdown CRLF; the sections are read line by line.
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 
 /** The `## ` headings of a markdown text, in order. */
 function headings(text) {
