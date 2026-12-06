@@ -271,6 +271,25 @@ test('every path a build message prints is spelled with forward slashes, on Wind
   assert.ok(checked > 0, 'the build prints at least one path from node');
 });
 
+test('a CRLF checkout builds with LF endings and its rewrites applied, though grep cannot see a carriage return', t => {
+  // A Windows checkout gives every markdown file CRLF, and Git for Windows'
+  // grep reads in text mode, where a carriage return never reaches the
+  // pattern. The grep here does the same, as an exported function the build's
+  // own bash takes too.
+  const root = scratchRoot(t);
+  const files = { 'commands/work.md': 'skills/work/SKILL.md', 'skills/quick-dev/SKILL.md': 'skills/quick-dev/SKILL.md', 'agents/gap-analyzer.md': 'agents/gap-analyzer.md' };
+  for (const file of Object.keys(files)) edit(root, file, text => text.replace(/\r?\n/g, '\r\n'));
+  const out = path.join(tempDir(t), 'agy');
+  const shim = 'grep() { local a; for a in "$@"; do [ "$a" = $\'\\r\' ] && return 1; done; command grep "$@"; }; export -f grep; ';
+  const result = spawnSync(bashPath(), ['-c', `${shim}"$BASH" "$1" --out "$2"`, 'bash', slash(path.join(root, 'platforms/agy/build.sh')), slash(out)], { encoding: 'utf8', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stderr);
+  for (const built of Object.values(files)) {
+    assert.equal(fs.readFileSync(path.join(out, built), 'utf8').includes('\r'), false, `${built} holds a carriage return`);
+  }
+  assert.match(fs.readFileSync(path.join(out, 'skills/work/SKILL.md'), 'utf8'), /^Read <plugin root>\/skills\/\[orchestrator-name\]\/SKILL\.md and follow it, with:\n {2}skill: /m);
+});
+
 // ---------------------------------------------------------------------------
 // 6. the docs-index include
 // ---------------------------------------------------------------------------

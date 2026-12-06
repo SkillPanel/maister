@@ -66,7 +66,7 @@ const path = require('path');
 const [source, out] = process.argv.slice(2);
 const fail = message => { process.stderr.write(`build: ${message}\n`); process.exit(1); };
 let manifest;
-try { manifest = JSON.parse(fs.readFileSync(source, 'utf8')); } catch (error) { fail(`${source} is not a JSON manifest: ${error.message}`); }
+try { manifest = JSON.parse(fs.readFileSync(source, 'utf8')); } catch (error) { fail(`${source.split(path.sep).join('/')} is not a JSON manifest: ${error.message}`); }
 if (manifest.name !== 'maister') fail(`the source manifest is named '${manifest.name}', not 'maister'; opencode would list its skills under another prefix`);
 if (typeof manifest.version !== 'string' || !/^[A-Za-z0-9.+_-]+$/.test(manifest.version)) {
   fail(`the source manifest's version '${manifest.version}' holds a character the package file refuses; only ASCII letters, digits, '.', '+', '_' and '-' are allowed`);
