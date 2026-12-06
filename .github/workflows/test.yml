@@ -345,7 +345,9 @@ jobs:
               "$scratch/cli/node_modules/.bin/opencode" "$@"
           }
           cd "$project"
-          isolated_opencode --version
+          isolated_opencode --standalone --version
+          # `plugin add` takes no --standalone: the port checks before and
+          # after are what keep it off a person's service.
           isolated_opencode plugin add "github:$REPO#dist/$CHANNEL::path:opencode"
           package="$(find "$home/.cache/opencode/npm" -type d -path '*/node_modules/maister' -prune | head -n 1)"
           if [ -z "$package" ]; then
@@ -357,6 +359,9 @@ jobs:
             cat "$package/package.json"
             exit 1
           fi
+          # `serve` takes no --standalone: it is itself the server. Run on a
+          # free loopback port in the isolated home, without --service, it is
+          # the private server the listing needs.
           port="$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')"
           isolated_opencode serve --hostname 127.0.0.1 --port "$port" > "$scratch/serve.log" 2>&1 &
           server_pid=$!
