@@ -188,22 +188,24 @@ is ignored, and the run still starts. `/maister:run <workflow> --check` and
 ## Subagent models
 
 Most of a run's work is done by subagents. The `subagents` key says which model and effort each
-one runs on, on Claude Code, on GitHub Copilot CLI and on Codex.
+one runs on, on Claude Code, on GitHub Copilot CLI, on Codex and on the Antigravity CLI.
 
 ### The defaults
 
-| Agents | Claude Code | Copilot CLI | Codex |
-|---|---|---|---|
-| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` | `light` |
-| The docs operator and the standards scanner | your session's model | `standard` | your session's model |
-| The three reviewers and the specification audit | `deep` | `standard` | `deep` |
-| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` | the same, up to `deep` |
-| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model | your session's model |
-| Every other agent | your session's model | your session's model | your session's model |
+| Agents | Claude Code | Copilot CLI | Codex | Antigravity CLI |
+|---|---|---|---|---|
+| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` | `light` | `light` |
+| The docs operator and the standards scanner | your session's model | `standard` | your session's model | your session's model |
+| The three reviewers and the specification audit | `deep` | `standard` | `deep` | `deep` |
+| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` | the same, up to `deep` | the same, up to `deep` |
+| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model | your session's model | your session's model |
+| Every other agent | your session's model | your session's model | your session's model | your session's model |
 
 Copilot bills its deep model at 15 times the standard rate, which is why the reviewers and
 implementers stop at `standard` there. On Codex the tiers are `gpt-6-luna` (`light`),
-`gpt-6.2-sol` (`standard`) and `gpt-6.2-astra` (`deep`).
+`gpt-6.2-sol` (`standard`) and `gpt-6.2-astra` (`deep`). On the Antigravity CLI they are the tier
+words `flash_lite` (`light`), `flash` (`standard`) and `pro` (`deep`), and no agent call carries an
+effort.
 
 `/maister:init` writes these defaults into `.maister/config.yml` as a `subagents` block you can
 edit. It adds the block to a file that has none and leaves an existing block alone. In a codebase
@@ -243,7 +245,9 @@ This is a shortened copy of what init writes; init's file lists every agent it a
   `/model` lists it; mark one billed above one request with `premium: true`. A `codex` cell is a
   model id as Codex's `/model` lists it, such as `gpt-6.2-sol`; a Claude Code alias there is
   refused. A rung the block gives no `codex` cell keeps Maister's own Codex model, and on Codex
-  the effort travels on each agent call as `reasoning_effort`. `inherit`, in a cell
+  the effort travels on each agent call as `reasoning_effort`. An `agy` cell is a tier word,
+  `flash_lite`, `flash` or `pro`, or `inherit`; the Antigravity CLI takes no effort, so a rung
+  there carries none, and a Claude Code alias there is refused. `inherit`, in a cell
   or as an entry's `model`, means your session's model: the agent call carries no model, and the
   agent runs on the session's. On Copilot, a call to one of Copilot's built-in agents, such as
   `explore`, carries the session's own model id instead, because a built-in agent called without
@@ -291,7 +295,7 @@ without that field and the run notes it once.
 
 Whatever starts a session — a script, a CI job, a launcher — can say what the tiers mean for the
 sessions it starts, whichever project they open. It sets the environment variable
-`MAISTER_SUBAGENTS` before it starts Claude Code, Copilot CLI or Codex:
+`MAISTER_SUBAGENTS` before it starts Claude Code, Copilot CLI, Codex or the Antigravity CLI:
 
 ```sh
 export MAISTER_SUBAGENTS='{
@@ -340,6 +344,8 @@ call per pass instead of several per step. You are asked exactly the same questi
   so no Maister agent there starts subagents, and both loops run in your session.
 - **Codex**: always. Codex lets a subagent start subagents of its own one level down, which is
   what the runners need.
+- **Antigravity CLI**: always. The CLI lets a subagent start subagents of its own, nested two
+  levels below your session, which is what the runners need.
 
 Where the runners cannot be used, or a runner finds it cannot start subagents, the loop runs in
 your session as before. While verification runs, the status shows `nested` or `inline` to say

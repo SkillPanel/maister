@@ -103,8 +103,8 @@ safe.
 You have three choices for a task in flight.
 
 **Finish it on 2.x.** Do this before you upgrade, or install the 2.x line later (see
-[Staying on 2.x](#staying-on-2x)). There is no 2.x build for Codex: finish the task under Claude
-Code or Copilot CLI on their 2.x lines.
+[Staying on 2.x](#staying-on-2x)). There is no 2.x build for Codex or the Antigravity CLI: finish the
+task under Claude Code or Copilot CLI on their 2.x lines.
 
 **Continue it as a new run on 3.0.** Development, research and product design accept the old task
 directory as background:
@@ -214,6 +214,14 @@ another host resumes under Claude Code or GitHub Copilot CLI on their 2.x lines 
 [Staying on 2.x](#staying-on-2x)), or starts over on 3.x, on Codex as anywhere else. Given a 2.x
 task directory, the Codex build says the same and changes nothing in it. See
 [Maister on Codex](codex.md).
+
+## Antigravity CLI
+
+There is no 2.x build for the Antigravity CLI; Maister on the Antigravity CLI starts with 3.x. A
+task started on 2.x resumes under Claude Code or GitHub Copilot CLI on their 2.x lines (see
+[Staying on 2.x](#staying-on-2x)), or starts over on 3.x, on the Antigravity CLI as anywhere else.
+Given a 2.x task directory, the Antigravity CLI build says the same and changes nothing in it. See
+[Maister on the Antigravity CLI](agy.md).
 
 ## Staying on 2.x
 

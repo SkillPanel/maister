@@ -44,8 +44,9 @@
  *   in (`lib/interface-shapes.mjs`, from `lib/host.mjs`), and under
  *   `questions.codex` the question call a Codex build prints — the tool, its
  *   limits, a question's keys, the label map's file, the `question:` line and
- *   the lines above a typed question (`lib/interface-shapes.mjs`, from
- *   `lib/ask-record.mjs`);
+ *   the lines above a typed question — and under `questions.agy` the same for
+ *   an Antigravity CLI build, whose tool takes no limits
+ *   (`lib/interface-shapes.mjs`, from `lib/ask-record.mjs`);
  * - `mockup_studio`: the mockup studio's workflow, its layout, the shape of
  *   every file a turn writes, the capture constants with the reasons a screen
  *   is not pictured, and the script with the verbs a reader of a mockups
@@ -253,6 +254,13 @@ export async function describe(root) {
           line: shapes.QUESTION_LINE.codex,
           typed: shapes.TYPED_LINE,
         },
+        agy: {
+          ...shapes.AGY_ASK,
+          keys: declared(shapes.AGY_QUESTION),
+          label_map: shapes.ASK_LABELS,
+          line: shapes.QUESTION_LINE.agy,
+          typed: shapes.TYPED_LINE,
+        },
       },
     },
     workflows: builtins,
@@ -355,15 +363,34 @@ function names(dir, keep, name = each => each) {
   return fs.readdirSync(dir, { withFileTypes: true }).filter(keep).map(entry => name(entry.name)).sort();
 }
 
-/** The events `hooks/hooks.json` registers, each with its matchers (`*` for none), and the hooks modules it names. */
+/**
+ * The events `hooks/hooks.json` registers, each with its matchers (`*` for
+ * none), and the hooks modules it names. A tree with no `hooks/hooks.json`
+ * may carry a root `hooks.json` of named hooks instead (the Antigravity
+ * CLI's): each top-level key a hook's name, mapping events to their entries,
+ * which are flattened here into one registration per event.
+ */
 function hooksOf(root) {
-  const config = readJson(path.join(root, 'hooks/hooks.json')) ?? {};
+  const config = fs.existsSync(path.join(root, 'hooks/hooks.json'))
+    ? readJson(path.join(root, 'hooks/hooks.json')) ?? {}
+    : namedHooks(readJson(path.join(root, 'hooks.json')));
   const events = {};
   for (const [event, entries] of Object.entries(config.hooks ?? {})) {
     events[event] = [...new Set((entries ?? []).map(entry => entry.matcher ?? '*'))].sort();
   }
   const modules = (config.modules ?? []).map(each => path.posix.basename(each)).sort();
   return { events, modules };
+}
+
+/** A root `hooks.json` of named hooks, as the shape `hooksOf` reads: its events' entries gathered across the names. */
+function namedHooks(config) {
+  const hooks = {};
+  for (const events of Object.values(isMap(config) ? config : {})) {
+    for (const [event, entries] of Object.entries(isMap(events) ? events : {})) {
+      hooks[event] = [...(hooks[event] ?? []), ...(Array.isArray(entries) ? entries : [])];
+    }
+  }
+  return { hooks };
 }
 
 /**

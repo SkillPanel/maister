@@ -199,7 +199,7 @@ Keys are node ids; each entry holds any of these keys:
 | `absent` | Artifact key → a one-line reason the node may leave that artifact unwritten |
 | `budget` | A whole number from 1 to 10: the recovery attempts the node may make, printed as a rule and not enforced. A node with no recovery budget has no `budget` key |
 | `recommends` | `with:` key → (value → continue option id): which option the gate the node feeds should recommend for each value. Values are read as text, so quote `"yes"`, `"no"`, `"true"`, `"false"` |
-| `delegates` | The agents a `direct:` node always dispatches, each named as `agent:` names one or as a built-in agent type (`Explore`, `general-purpose`, `Plan`), each once: a list, which holds on every host, or a map of host (`claude`, `copilot`, `codex`) to that host's own list, for a step whose delegate depends on the host. The engine uses the set for the run's host, as its freeze recorded it; a host the map leaves out declares nothing there — the node runs inline like one with no delegates, and nothing is held. The brief names the set on its `runs:` line and prints each agent beside the model and effort its call carries, and the writer refuses the node's completion until its summary lists every one under `delegated` (`state-delegates-unrecorded`). An agent the node dispatches only sometimes is not one |
+| `delegates` | The agents a `direct:` node always dispatches, each named as `agent:` names one or as a built-in agent type (`Explore`, `general-purpose`, `Plan`), each once: a list, which holds on every host, or a map of host (`claude`, `copilot`, `codex`, `agy`) to that host's own list, for a step whose delegate depends on the host. The engine uses the set for the run's host, as its freeze recorded it; a host the map leaves out declares nothing there — the node runs inline like one with no delegates, and nothing is held. The brief names the set on its `runs:` line and prints each agent beside the model and effort its call carries, and the writer refuses the node's completion until its summary lists every one under `delegated` (`state-delegates-unrecorded`). An agent the node dispatches only sometimes is not one |
 
 A question the node asks inside itself has no key here: its default is stated once, in the
 *Without question sets* line of the node's section (§ 11), which the brief prints.
@@ -211,7 +211,7 @@ error in a definition. A node an overlay or the profile disables gets no brief d
 
 **Checks.** A block that is not a mapping, a key that is not a node id, an entry that is not a
 mapping, a key outside the table, and a value of the wrong shape or with a line break are errors — for
-`delegates` also an empty list or map, a host key other than `claude`, `copilot` and `codex`, and an agent
+`delegates` also an empty list or map, a host key other than `claude`, `copilot`, `codex` and `agy`, and an agent
 listed twice in one set —
 each located at its path (`brief.<node>.<key>…`, prefixed `profiles.<name>.` in a profile). A
 node the resolved graph does not carry, an `absent` key the node does not declare, a `recommends`
@@ -243,7 +243,7 @@ state, which is why the set is closed. An `id:` written inside a node is refused
 | `options` | gate | The gate's answers and their effects (§ 6). A task node may not carry it |
 | `on` | both | Which endings of the node's needs let it run (§ 7) |
 | `dir` | task | A member repository this node dispatches into, which makes the definition a chain; may interpolate |
-| `provider` | task | The host a dispatched node's worker runs on, `claude`, `copilot` or `codex`; only on a node that carries `dir:` |
+| `provider` | task | The host a dispatched node's worker runs on, `claude`, `copilot`, `codex` or `agy`; only on a node that carries `dir:` |
 
 **Order.** Execution follows the ready set, not the file. Among nodes ready at once, the frozen
 order breaks the tie by id, and the order `needs` lists its entries in carries no meaning. A cycle
@@ -731,7 +731,7 @@ eject:
 | Tunable | How it merges |
 |---|---|
 | `with` | Key by key, one level deep: a key you name takes your value, `null` deletes the key, a key you leave out keeps its value, and a key whose value is a map is replaced whole |
-| `provider` | Replaces the node's own, `claude`, `copilot` or `codex` |
+| `provider` | Replaces the node's own, `claude`, `copilot`, `codex` or `agy` |
 
 **`add`** introduces a node under an id the graph does not carry. It must attach through a
 non-empty `needs`. An added node takes every node key, plus one:
@@ -777,13 +777,13 @@ overlay's over the project's, and any entry naming an agent, the shipped table's
 over every `default`. The shipped table puts the clerical agents and `Explore` on `light`, whose
 cell carries `effort: high`, and `task-group-implementer` on the planner's tier (`choose:
 by-plan-tier` over the whole ladder, `unassessed: standard`, `ceiling: {claude: deep, copilot:
-standard, codex: deep}`, no `budget`), except in the built-in fix-loop nodes — development's and
+standard, codex: deep, agy: deep}`, no `budget`), except in the built-in fix-loop nodes — development's and
 performance's `verification`, migration's `issue-resolution` — where it has `model: inherit`;
-the three verification reviewers and `spec-auditor` on `tier: {claude: deep, copilot: standard, codex: deep}`;
+the three verification reviewers and `spec-auditor` on `tier: {claude: deep, copilot: standard, codex: deep, agy: deep}`;
 every other agent inherits. A `ceiling` is a rung or a rung per host, and a host it does not
-name has the top rung. A tier cell takes `codex` beside `claude` and `copilot`: a model id (`light` is `gpt-6-luna`, `standard` `gpt-6.2-sol`, `deep` `gpt-6.2-astra`) or `inherit`, and a project block that names no `codex` keeps the shipped values. An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
+name has the top rung. A tier cell takes `codex` beside `claude` and `copilot`: a model id (`light` is `gpt-6-luna`, `standard` `gpt-6.2-sol`, `deep` `gpt-6.2-astra`) or `inherit`, and a project block that names no `codex` keeps the shipped values. A tier cell takes `agy` too, a tier word the Antigravity CLI names its models by (`light` is `flash_lite`, `standard` `flash`, `deep` `pro`) or `inherit`, never a Claude Code alias; a project block that names no `agy` keeps those. An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
 whose per-host `tier` does not name the host is passed over there, as a pinned `model` is on
-Copilot and on Codex, and the next level answers. `inherit` in a `claude`, `copilot` or `codex` cell or an entry's `model` is the
+Copilot, on Codex and on the Antigravity CLI, and the next level answers. `inherit` in a `claude`, `copilot`, `codex` or `agy` cell or an entry's `model` is the
 session's model: it prints as `omit`, and is never refused as an alias nor counted as premium. A rung's effort applies to whatever runs on it unless the
 entry sets its own, and a project's cell is laid over the shipped one, so it keeps `high` unless
 it sets an effort; `effort: inherit` sends none. `dispatch-model` prints what an agent resolves to (its row: `references/verbs.md` § *The verbs some steps call* § `dispatch-model`). A block with an
@@ -905,7 +905,7 @@ Warnings never block, and each one is worth reading:
 | `brief-delegates-not-direct:<path>:<node>` | `delegates` on a node that is not a `direct:` step: an `agent:` or `skill:` step already names what runs it, so nothing is printed or held for it |
 | `brief-retired-key:<path>:<node>` | A `summary_keys` entry: the phase-summary mirror it named is retired and nothing reads it; remove the key |
 | `orphan-prose-section:<companion>:<name>` | A `` ## `name` `` heading outside a fence that no node of the definition or overlay beside it finds its section by (§ 11) — a renamed node or a mistyped `direct:` target; rename the heading to the name, or delete the section. A node an overlay or profile disables still counts |
-| `subagents-error:<file>:<path>` | A `subagents` block the engine cannot apply — a `claude` cell or a pinned `model` that is not `haiku`, `sonnet`, `opus`, `fable` or `inherit`, a Claude Code alias in a `copilot` or a `codex` cell, an unknown tier or preset, an effort outside `low` … `max` and `inherit`, `allowed` outside the ladder, a `tier` or a `ceiling` that is neither a rung nor a rung per host, `tiers` in an overlay or profile, or a value of the wrong shape; the whole block is refused and the shipped defaults apply. A finding whose `<file>` reads `MAISTER_SUBAGENTS` is about the ladder handed to the session — one of the same faults, a `preset`, or, with no `<path>`, a value that is not JSON or a path that cannot be read; the handed-in ladder is refused whole and the project's settings apply |
+| `subagents-error:<file>:<path>` | A `subagents` block the engine cannot apply — a `claude` cell or a pinned `model` that is not `haiku`, `sonnet`, `opus`, `fable` or `inherit`, a Claude Code alias in a `copilot`, a `codex` or an `agy` cell, an unknown tier or preset, an effort outside `low` … `max` and `inherit`, `allowed` outside the ladder, a `tier` or a `ceiling` that is neither a rung nor a rung per host, `tiers` in an overlay or profile, or a value of the wrong shape; the whole block is refused and the shipped defaults apply. A finding whose `<file>` reads `MAISTER_SUBAGENTS` is about the ladder handed to the session — one of the same faults, a `preset`, or, with no `<path>`, a value that is not JSON or a path that cannot be read; the handed-in ladder is refused whole and the project's settings apply |
 | `subagents-unknown-agent:<file>:<path>` | An agent no tier provides; the built-in `Explore`, `general-purpose` and `Plan` are known in any case |
 | `subagents-premium-model:<file>:<path>` | A `copilot` cell naming a model Copilot bills above one request, without `premium: true` beside it |
 | `subagents-unknown-key:<file>:<path>` | A key the `subagents` block does not take at that level; it is ignored. A handed-in ladder takes `tiers` and `agents` only |

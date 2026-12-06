@@ -3993,6 +3993,7 @@ function assertRunFolder(doc, patch, runDir) {
  *             number, else the host's own 3
  *   copilot   the host's own 4; the variable is Claude Code's and is not read
  *   codex     the host's own 2; the variable is not read either
+ *   agy       the Antigravity CLI's own 2; the variable is not read either
  *
  * The host is the `--host` the freeze names, the one `dispatch-model` takes,
  * else the host this build ships for (its stamp, `SHIPPED_HOST`); a sub-run's
@@ -4003,7 +4004,7 @@ function assertRunFolder(doc, patch, runDir) {
  * own, which a binding to the driver's session does not cover, so the runners
  * keep their loops in the main session. A cockpit or dispatch driver, which the freeze patch carries,
  * follows the same rule, its `source` naming the SDK release nesting was
- * checked under (`SDK_CHECKED`), or on Codex the Codex release (`CODEX_CHECKED`); the cockpit strips the depth variable from a
+ * checked under (`SDK_CHECKED`), or on Codex the Codex release (`CODEX_CHECKED`), or on the Antigravity CLI its release (`AGY_CHECKED`); the cockpit strips the depth variable from a
  * session's environment, so its depth is the host's own. A freeze naming no
  * host records the host this build ships for (`SHIPPED_HOST`), which the
  * Copilot build switches to `copilot`.
@@ -4015,7 +4016,7 @@ function seedDelegation(orchestrator, host) {
   const on = host ?? SHIPPED_HOST;
   const { depth, source } = hostDepth(on);
   const nests = depth >= NESTED_DEPTH && on !== 'copilot';
-  const checked = on === 'codex' ? CODEX_CHECKED : SDK_CHECKED;
+  const checked = on === 'codex' ? CODEX_CHECKED : on === 'agy' ? AGY_CHECKED : SDK_CHECKED;
   const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${checked} (${source})` : source };
   if (on === 'copilot') delegation.reason = COPILOT_REASON;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
@@ -4027,6 +4028,7 @@ function seedDelegation(orchestrator, host) {
 function hostDepth(host) {
   if (host === 'copilot') return { depth: COPILOT_DEPTH, source: 'copilot default' };
   if (host === 'codex') return { depth: CODEX_DEPTH, source: 'codex default' };
+  if (host === 'agy') return { depth: AGY_DEPTH, source: 'agy default' };
   const raw = process.env[DEPTH_ENV];
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) return { depth: Number(raw.trim()), source: DEPTH_ENV };
   return { depth: CLAUDE_DEPTH, source: 'claude default' };
@@ -4037,6 +4039,7 @@ const DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH';
 const CLAUDE_DEPTH = 3;
 const COPILOT_DEPTH = 4;
 const CODEX_DEPTH = 2;
+const AGY_DEPTH = 2;
 
 /** Why a Copilot run never nests, recorded as its delegation's reason. */
 export const COPILOT_REASON = 'Copilot runs every subagent level under a session of its own, so the runners do not nest on this host';
@@ -4058,6 +4061,14 @@ export function frozenOnCodex(delegation) {
   return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()codex default\)?$/.test(delegation.source);
 }
 
+/**
+ * Whether a delegation record was frozen on the Antigravity CLI: its source
+ * names that host's depth, alone or inside a driver's source.
+ */
+export function frozenOnAgy(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()agy default\)?$/.test(delegation.source);
+}
+
 /** The depth at which a subagent can dispatch subagents of its own. */
 const NESTED_DEPTH = 2;
 
@@ -4066,6 +4077,9 @@ const SDK_CHECKED = 'SDK nesting checked at 0.3.285';
 
 /** The Codex release a driven Codex session's nesting was checked under. */
 const CODEX_CHECKED = 'Codex nesting checked at 0.173';
+
+/** The Antigravity CLI release a driven agy session's nesting was checked under. */
+const AGY_CHECKED = 'Antigravity CLI nesting checked at 1.5.25';
 
 /**
  * A patch's own `options.delegation`. The freeze records it from the host, so
@@ -5223,7 +5237,7 @@ export function answerVia(state) {
 }
 
 /** The hosts whose after-question hook leaves a note the state writer reads. */
-const NOTE_HOSTS = new Set(['copilot', 'codex']);
+const NOTE_HOSTS = new Set(['copilot', 'codex', 'agy']);
 
 /**
  * The note the Copilot and Codex builds' after-question hook leaves beside the
@@ -5246,7 +5260,8 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * reported on has no evidence either way. On Codex only a current note counts,
  * so with none, or only a retired one, a typed answer stands on the session's
  * word, as on Claude Code; Codex's typed reply to a question is the fallback
- * when its question tool is refused.
+ * when its question tool is refused. The Antigravity CLI's build reads a note
+ * as Codex's does: only a current one counts.
  *
  * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
  * current note whose outcome is `person` — `questions` the property ids the
@@ -5268,7 +5283,7 @@ export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
     // A note that is there but cannot be read is still the hook's report.
     if (err?.code !== 'ENOENT') text = '';
   }
-  if (text === null && (host === 'codex' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
+  if (text === null && (host === 'codex' || host === 'agy' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
   if (answerVia(state) !== 'terminal') return null;
   let note = null;
   try {
@@ -5340,8 +5355,20 @@ function chose({ answers, typed }, option) {
  * the clause for a checkpoint recorded skipped. On Codex (`host`, the host
  * this copy ships for unless a caller names one) the way on is to ask again
  * through the engine, then as typed text: Codex has no autopilot to switch off.
+ * On the Antigravity CLI it is to ask again through the engine, then with
+ * ask_question, and in print mode, where nobody can answer, to stop.
  */
 export function needsPerson(what, { subject = 'checkpoint', skip = false, host = SHIPPED_HOST } = {}) {
+  if (host === 'agy') {
+    // A note that is no person's answer came back empty, User Skipped, or
+    // naming another option; headless, the CLI answers every question empty.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but ask_question returned no person's answer to it — it came back empty, User Skipped, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with ask_question. A session with no terminal (print mode) cannot ask: stop, and tell the person to continue the run in an interactive session. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
   if (host === 'codex') {
     // Codex has no autopilot: a note that is no person's answer came back from
     // the tool empty, with None of the above and no note, or naming another option.
@@ -6211,7 +6238,8 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
  * holds on every host, a per-host map only its own host's list, and a host the
  * map leaves out is held to nothing. The refusal says how to dispatch a missing
  * agent on the host this copy ships for, which is the session's: through
- * spawn_agent on Codex's copy, else through the Task tool.
+ * spawn_agent on Codex's copy, through invoke_subagent on the Antigravity
+ * CLI's, else through the Task tool.
  *
  * Names compare by their agent part, after any plugin name and colon, so the
  * name under either variant's prefix and the bare name are one delegate. A
@@ -6242,7 +6270,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${SHIPPED_HOST === 'codex' ? 'through spawn_agent' : 'through the Task tool'} as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${SHIPPED_HOST === 'codex' ? 'through spawn_agent' : SHIPPED_HOST === 'agy' ? 'through invoke_subagent' : 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }

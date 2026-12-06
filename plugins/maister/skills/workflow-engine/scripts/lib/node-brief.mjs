@@ -174,7 +174,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
@@ -190,7 +190,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { answerLines, callOf, codexAnswerLines } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -622,14 +622,14 @@ function askItLine(state, node, doc) {
 }
 
 /** The flags that print each host's question as its tool's arguments. */
-const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask' };
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
  */
-export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true };
+export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true, agy: true };
 
 /** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
 export { QUESTION_LINE };
@@ -665,8 +665,9 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
  * built: the call `gate-brief --ask` prints for the host, under the `rich`
  * profile on Claude Code, where `answers` are the lines saying what each
  * answer means, since that tool's arguments carry no ids — and on Codex too,
- * whose tool returns the labels a person chose. On Copilot and Codex the
- * call's record is written beside the state, on Codex its label map first,
+ * whose tool returns the labels a person chose, and on the Antigravity CLI,
+ * likewise. On Copilot, Codex and the Antigravity CLI the call's record is
+ * written beside the state, on Codex and the Antigravity CLI its label map first,
  * and the previous answer's note retired; Claude Code has no hook to hand a
  * record to, so none is kept. Either way the panel is published, as the
  * verb's own forms publish it. Nothing is written for a question that is not
@@ -675,8 +676,9 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
 function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const copilot = host === 'copilot';
   const codex = host === 'codex';
+  const agy = host === 'agy';
   // A refusal of the question is never the brief's: it becomes the warning below.
-  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex ? 'plain' : 'rich', doc });
+  const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex || agy ? 'plain' : 'rich', doc });
   if (!ok) {
     const code = errors?.[0]?.code ?? 'unknown';
     warnings.push(`node-brief-question-unbuilt: ${code}: the question could not be built; ask it with the ask it line`);
@@ -697,6 +699,13 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     if (picker.options.length === 0) return null;
     const target = gateTarget(state, node);
     const answers = codexAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.codex} --note=${id}`, details: `gate-brief ${target} --details` });
+    return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
+  }
+  if (agy) {
+    // As on Codex: a gate with no option to list keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    const target = gateTarget(state, node);
+    const answers = agyAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.agy} --note=${id}`, details: `gate-brief ${target} --details` });
     return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
   }
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
@@ -759,11 +768,15 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
   const codex = onCodex();
+  const agy = onAgy();
   const model = agent ? ` as ${dispatchName(agent)}, ${modelText(agent, node, context.doc)}` : '';
   const lines = [`## Node: ${node} — ${title}`, `runs: ${uses ?? scheme} — ${how}${model}`];
   if (agent && codex) {
     const call = codexCall(agent, node, context);
     lines.splice(1, 1, `runs: ${uses} — ${call.runs}`, ...call.stop);
+  }
+  if (agent && agy) {
+    lines.splice(1, 1, `runs: ${uses} — invoke_subagent with TypeName ${agyType(agent)}, ${modelText(agent, node, context.doc)}, its Prompt opening ${agyRootLine()}`, AGY_WAIT);
   }
   if (resolved && typeof resolved.when === 'string') lines.push(whenLine(resolved.when, context));
   const attempt = attemptOf(entry);
@@ -782,6 +795,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
       const call = codexCall(each, node, context, each.slice(each.indexOf(':') + 1));
       return [`- ${call.name}: ${call.delegate}`, ...call.stop];
     }));
+  } else if (delegates.length && agy) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through invoke_subagent`;
+    lines.push(AGY_DELEGATES(node), ...delegates.map(each => `- ${each} (TypeName ${agyType(each)}): ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
   } else if (delegates.length) {
     lines[1] = `runs: ${uses} — inline, its delegates dispatched through the Task tool`;
     lines.push(delegatesLine(node), ...delegates.map(each => `- ${dispatchName(each)}: ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
@@ -963,9 +979,11 @@ function closesRun(node, doc) {
 function explainerLines(node, context, explainer) {
   if (explainer.off) return [explainerLine(explainer)];
   const writer = agentCall(EXPLAINER_WRITER, node, context);
+  // On the Antigravity CLI a direct step prints no wait line of its own, so the writer's line carries it.
+  const wait = onAgy() ? `. ${AGY_WAIT_FIRST}` : '';
   return [
     explainerLine(explainer),
-    `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script`,
+    `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script${wait}`,
     ...writer.stop,
     `- check_script: ${CHECK_EXPLAINER}`,
   ];
@@ -1015,12 +1033,53 @@ function onCodex() {
 }
 
 /**
+ * Whether this copy of the plugin is the Antigravity CLI's build, whose lines
+ * dispatch an agent through invoke_subagent by its bare name, as onCodex
+ * decides Codex's.
+ */
+function onAgy() {
+  return shippedHost() === 'agy';
+}
+
+/**
+ * An agent as the Antigravity CLI's invoke_subagent takes it in `TypeName`:
+ * its name without this plugin's prefix (another plugin's kept as written),
+ * and `Explore` as the CLI's built-in `research`, its read-and-search type.
+ */
+function agyType(agent) {
+  const at = agent.indexOf(':');
+  const name = at >= 0 && agent.slice(0, at) === OWN_PLUGIN ? agent.slice(at + 1) : agent;
+  return name === 'Explore' ? 'research' : name;
+}
+
+/** The first line of every agent prompt on the Antigravity CLI, quoted: this tree's plugin root. */
+function agyRootLine() {
+  return `"Maister plugin root: ${pluginRoot()}"`;
+}
+
+/**
+ * The wait line on the Antigravity CLI, under the `runs:` line of an `agent:`
+ * step and in the `delegates:` line; the explainer writer's line carries its
+ * first sentence.
+ */
+const AGY_WAIT_FIRST = 'invoke_subagent returns at once: end your turn and wait for each agent\'s message before you read what it writes or send the step\'s closing write.';
+const AGY_WAIT = `${AGY_WAIT_FIRST} A notice that an agent went idle is not its result: ask it for its result with send_message and wait again.`;
+
+/** A `direct:` step's `delegates:` line on the Antigravity CLI's build. */
+const AGY_DELEGATES = node => 'delegates: dispatch each agent below through invoke_subagent with the TypeName beside it, on the model beside it, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + 'The closing write lists each in "delegated" and is refused without it — "delegated" lists each by the name before the parenthesis; '
+  + `each prompt opens ${agyRootLine()}, then carries run-context --node=${node} pasted unedited. ${AGY_WAIT}`;
+
+/**
  * An agent as a line that dispatches it prints it, with its model and effort:
  * on the Codex build the agent through spawn_agent, pointed at its
- * definition (`codexCall`), on any other build its dispatch name. `stop` holds
+ * definition (`codexCall`), on the Antigravity CLI's through invoke_subagent
+ * by its bare name, on any other build its dispatch name. `stop` holds
  * the lines that go directly under the line.
  */
 function agentCall(agent, node, context) {
+  if (onAgy()) return { text: `${agyType(agent)} through invoke_subagent, ${modelText(agent, node, context.doc)}`, stop: [] };
   if (!onCodex()) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
   const call = codexCall(agent, node, context);
   return { text: `${call.name} through spawn_agent, ${call.delegate}`, stop: call.stop };
@@ -1266,13 +1325,16 @@ const QUESTION_READER = 'question-reader';
  * The `ask with:` line: the patch file the set is written to and the
  * `gate-brief` call whose whole output is the question tool's arguments, by
  * the host this tree ships for. On Codex a call holds three questions at most,
- * so the line says how a set is paged.
+ * so the line says how a set is paged; the Antigravity CLI's takes any number.
  */
 function askWithLine(state, runDir, node, host) {
   const patch = quoted(path.join(runDir, '.state-patch.json'));
   const call = `node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch}`;
   if (host === 'codex') {
     return `ask with: write each question set to ${patch} as the in-node questions reference shapes it — at most three questions a page, a multi-select alone on its page with at most three of its options — then run ${call} once a page and pass the request_user_input call it prints whole, as printed — never compose the call yourself`;
+  }
+  if (host === 'agy') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the ask_question call it prints whole, as printed — never compose the call yourself`;
   }
   return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }

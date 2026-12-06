@@ -98,7 +98,7 @@ import path from 'node:path';
 import { Refusal, openTemp } from '../../../../lib/canonical.mjs';
 import { parse, isPlainObject } from './state-read.mjs';
 import { reread } from './gate-brief.mjs';
-import { CODEX_DETAILS, FORM_PROPERTY, codexQuestion, formOf as pickerForm, unrecommended } from './checkpoint.mjs';
+import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
   CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, sketchFolder,
@@ -127,6 +127,7 @@ const NOT_DECLARED = `${WARNING.missing}:not-declared`;
  */
 export function formOf(picker) {
   if (SHIPPED_HOST === 'codex') return codexAreaForm(picker).call;
+  if (SHIPPED_HOST === 'agy') return agyAreaForm(picker).call;
   const form = pickerForm(picker);
   if (!picker.options.some(option => option.id === INVESTIGATE_FIRST_ID)) return form;
   const { requestedSchema } = form;
@@ -161,6 +162,31 @@ export function codexAreaForm(picker) {
   });
   const check = investigate ? `What should be checked first, in the code and the docs, for ${picker.header}?` : null;
   return { call: { questions: [asked.question] }, labels: { [FORM_PROPERTY]: asked.labels }, check };
+}
+
+/**
+ * An area as the Antigravity CLI's question tool takes it, `{call, labels,
+ * check}`: one single-select question, `decision`, carrying only the choice.
+ * Every alternative is listed, the recommended first, then "Investigate
+ * first" when the area offers it, then More details, never an answer; each
+ * description is in the question's text. `check` is what to look at, asked as
+ * typed text when "Investigate first" is chosen, null when the area does not
+ * offer it. Each description is the one the `rich` profile gives it, where
+ * `areaBrief` added it.
+ */
+export function agyAreaForm(picker) {
+  const own = picker.options.filter(option => !option.details);
+  const investigate = own.find(option => option.id === INVESTIGATE_FIRST_ID) ?? null;
+  const option = each => ({ id: each.id, label: unrecommended(each.label), description: each.description ?? '', recommended: each.recommended === true });
+  const asked = agyQuestion({
+    id: FORM_PROPERTY,
+    question: picker.question,
+    options: own.filter(each => each !== investigate).map(option),
+    last: investigate ? option(investigate) : null,
+    unmapped: picker.options.filter(each => each.details).map(each => each.label),
+  });
+  const check = investigate ? `What should be checked first, in the code and the docs, for ${picker.header}?` : null;
+  return { call: { questions: [asked.question] }, labels: { A1: asked.labels }, check };
 }
 
 /**
@@ -216,9 +242,10 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
   if (form === 'set') return driven({ doc, workflow, node, all, asked, found, sketchWarnings: warnings, runDir, patchFile, sources: located.sources });
   const [area] = asked;
   const added = found.get(area.id) ?? null;
-  if (form === 'picker' && picker === 'plain' && SHIPPED_HOST === 'codex') {
-    // Codex's tool shows each option's description, which the plain profile
-    // leaves out: each one the rich profile gives is carried over.
+  if (form === 'picker' && picker === 'plain' && (SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'agy')) {
+    // Codex's tool shows each option's description, and the Antigravity CLI's
+    // question carries them in its text, which the plain profile leaves out:
+    // each one the rich profile gives is carried over.
     const rich = new Map(areaPicker(area, all, 'rich', added).options.map(option => [option.id, option.description]));
     const plain = areaPicker(area, all, picker, added);
     return { ...plain, options: plain.options.map(option => (rich.get(option.id) ? { ...option, description: rich.get(option.id) } : option)), warnings };

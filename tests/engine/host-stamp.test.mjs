@@ -24,7 +24,7 @@ const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
 test('the stamp: the source tree is Claude Code\'s, and the session\'s host is its stamp', () => {
   assert.equal(SHIPPED_HOST, 'claude');
   assert.equal(sessionHost(), SHIPPED_HOST);
-  assert.deepEqual(HOSTS, ['claude', 'copilot', 'codex']);
+  assert.deepEqual(HOSTS, ['claude', 'copilot', 'codex', 'agy']);
 });
 
 test('write-state --host=codex at the freeze records Codex with no note; an invalid --host is a usage error and nothing is written', t => {
@@ -37,11 +37,11 @@ test('write-state --host=codex at the freeze records Codex with no note; an inva
   const refused = scratch(t);
   const bad = verb(['write-state', `--state=${refused.state}`, '--host=otherhost'], freezePatch().patch);
   assert.equal(bad.code, 2);
-  assert.match(bad.stderr, /--host is claude, copilot or codex, not "otherhost"/);
+  assert.match(bad.stderr, /--host is claude, copilot, codex or agy, not "otherhost"/);
   assert.equal(fs.existsSync(refused.state), false, 'nothing written');
 });
 
-test('dispatch-model --host=codex answers for codex, with and without --state, with no overruled note; the usage line lists the three hosts', t => {
+test('dispatch-model --host=codex answers for codex, with and without --state, with no overruled note; the usage line lists the four hosts', t => {
   const run = scratch(t);
   assert.equal(verb(['write-state', `--state=${run.state}`, '--host=claude'], freezePatch().patch).code, 0);
   for (const state of [[`--state=${run.state}`], []]) {
@@ -53,7 +53,7 @@ test('dispatch-model --host=codex answers for codex, with and without --state, w
   }
   const usage = verb(['dispatch-model', '--agent=project-analyzer'], undefined, { CLAUDE_PROJECT_DIR: run.root });
   assert.equal(usage.code, 2);
-  assert.match(usage.stderr, /--host=<claude, copilot or codex>/);
+  assert.match(usage.stderr, /--host=<claude, copilot, codex or agy>/);
 });
 
 test('hostOwnSession and hostSession: MAISTER_SESSION_ID first, then that host\'s own variable alone; another host\'s, beside it or alone, is never read', () => {

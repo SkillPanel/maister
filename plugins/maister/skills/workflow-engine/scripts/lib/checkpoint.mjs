@@ -1302,6 +1302,103 @@ export function codexNoteCallOf(option, revise) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// The Antigravity CLI's question tool
+// ---------------------------------------------------------------------------
+
+/**
+ * One Antigravity CLI question, `{question, labels}`: `question` the call's
+ * entry and `labels` its entry of the label map, which the caller keys by the
+ * question's place in the call (`A1`, `A2`, …). `options` are the question's
+ * own, each `{id, label, description, recommended, value?}`, the label bare:
+ * every one is listed, the recommended first, their labels marked, the rest in
+ * their order, then `last` when given, then the labels of `unmapped` (More
+ * details), which are never an answer. The text is `question`, then `lines`,
+ * then one `- <label>: <description>` line an option that has a description.
+ * The map takes each listed label to `value`, or to the option's id.
+ */
+export function agyQuestion({ id, question, options, multi = false, last = null, unmapped = [], lines = [] }) {
+  const ranked = [...options.filter(option => option.recommended), ...options.filter(option => !option.recommended), ...(last ? [last] : [])];
+  const described = ranked.filter(option => option.description).map(option => `- ${option.label}: ${option.description}`);
+  return {
+    question: {
+      question: [question, ...lines, ...described].join('\n'),
+      options: [...ranked.map(option => markedLabel(option.label, option.recommended)), ...unmapped],
+      is_multi_select: multi,
+    },
+    labels: { question: id, multi, labels: Object.fromEntries(ranked.map(option => [option.label, option.value ?? option.id])) },
+  };
+}
+
+/**
+ * A labels-only picker as the Antigravity CLI's question tool takes it,
+ * `{call, labels}`: one single-select question, `decision` (FORM_PROPERTY),
+ * its options the gate's own in order, each label the part of its title
+ * before the dash and its description the part after, its first letter
+ * raised, as `codexGateForm` splits them — then More details, listed and never
+ * an answer.
+ */
+export function agyGateForm({ question, options }) {
+  const own = options.filter(option => !option.details).map(option => {
+    const title = unrecommended(option.label);
+    const at = title.indexOf(' — ');
+    const what = at < 0 ? '' : title.slice(at + 3);
+    return { id: option.id, label: at < 0 ? title : title.slice(0, at), description: what && `${what.charAt(0).toUpperCase()}${what.slice(1)}`, recommended: option.recommended === true };
+  });
+  const asked = agyQuestion({ id: FORM_PROPERTY, question, options: own, unmapped: options.filter(option => option.details).map(option => option.label) });
+  return { call: { questions: [asked.question] }, labels: { A1: asked.labels } };
+}
+
+/**
+ * What each answer to a gate's Antigravity CLI question means, one line an
+ * option, as `answerLines` says them, each by the label the call shows it
+ * under; More details naming the call that prints the brief (`details`), the
+ * person's Write-in words, and an answer of User Skipped or nothing, which is
+ * no answer.
+ */
+export function agyAnswerLines(picker, { gate, noteCall, details }) {
+  const shown = new Map(Object.entries(picker.labels?.A1?.labels ?? {}).map(([label, id]) => [id, label]));
+  const options = picker.options.filter(option => !option.details).map(option => ({
+    ...option,
+    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
+  }));
+  const more = picker.options.filter(option => option.details).map(option => `answer ${JSON.stringify(option.label)}: never recorded — write out what ${details} prints, then ask this again`);
+  return [
+    ...answerLines({ options }, { gate, noteCall }),
+    ...more,
+    'answer Write-in: the person\'s own words — the option they name, recorded as its line says, or typed text where the question takes it',
+    'answer User Skipped, or empty: no answer, nobody answered — ask again through the engine',
+  ];
+}
+
+/**
+ * A revise's note question on the Antigravity CLI: `{call, labels, lines}`
+ * with two or more suggestions — one multi-select question, `note`
+ * (NOTE_PROPERTY), of every suggestion, none recommended, each label mapped to
+ * the note it sends, and the lines that give each note, how the note is put
+ * together and the write that sends it — or, with fewer, `noteCallOf`'s text
+ * form, the question as words to send.
+ */
+export function agyNoteCallOf(option, revise) {
+  const suggestions = option.suggestions ?? [];
+  if (suggestions.length < PICKER_MIN) return noteCallOf(option, revise);
+  const asked = agyQuestion({
+    id: NOTE_PROPERTY,
+    question: unmarked(option.note_question.question),
+    options: suggestions.map(each => ({ id: each.note, value: each.note, label: unmarked(each.label), description: unmarked(each.description || each.note), recommended: false })),
+    multi: true,
+  });
+  return {
+    call: { questions: [asked.question] },
+    labels: { A1: asked.labels },
+    lines: [
+      ...Object.entries(asked.labels.labels).map(([label, note]) => `note ${JSON.stringify(label)}: ${note}`),
+      'the note: the notes chosen, joined by "; ", or the Write-in text',
+      `send it: ${revise}: {"note": "<the note>"}`,
+    ],
+  };
+}
+
 /** An inline code span: a run of backticks, the code, and a run of the same length. */
 const CODE_SPAN = /(?<!`)(`+)([^`\n][^\n]*?)(?<!`)\1(?!`)/g;
 

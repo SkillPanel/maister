@@ -272,9 +272,9 @@ test('validate: a per-host map takes a codex set, and still refuses a name that 
   }
   const unknown = validateWith(t, { step: '{gemini: [spec-auditor]}' });
   assert.equal(unknown.ok, false);
-  assert.ok(unknown.errors.some(error => error.message === '"gemini" is not a host: name claude, copilot or codex'), JSON.stringify(unknown.errors));
+  assert.ok(unknown.errors.some(error => error.message === '"gemini" is not a host: name claude, copilot, codex or agy'), JSON.stringify(unknown.errors));
   const empty = validateWith(t, { step: '{}' });
-  assert.ok(empty.errors.some(error => error.message === 'delegates per host is a mapping of host (claude, copilot, codex) to the agents the step dispatches there; an empty mapping names none'), JSON.stringify(empty.errors));
+  assert.ok(empty.errors.some(error => error.message === 'delegates per host is a mapping of host (claude, copilot, codex, agy) to the agents the step dispatches there; an empty mapping names none'), JSON.stringify(empty.errors));
 });
 
 test('a Codex run is held to the map\'s codex set, and the other hosts\' sets are refused', t => {

@@ -10,8 +10,9 @@ import { reference } from '../../plugins/maister/skills/workflow-engine/scripts/
 
 // A passage that holds for one host only is marked in the source, one marker to
 // a line: Claude Code's text between `<!-- claude-code -->` and
-// `<!-- /claude-code -->`, Copilot's inside a `<!-- copilot` … `-->` comment
-// and Codex's inside a `<!-- codex` … `-->` one. Each build drops Claude
+// `<!-- /claude-code -->`, Copilot's inside a `<!-- copilot` … `-->` comment,
+// Codex's inside a `<!-- codex` … `-->` one and the Antigravity CLI's inside a
+// `<!-- agy` … `-->` one. Each build drops Claude
 // Code's, uncomments its own and drops the other host's
 // (`copilot-build.test.mjs`, `codex-build.test.mjs`); the engine's own reader
 // reads the source as Claude Code does; and `make validate` refuses a marker
@@ -21,6 +22,7 @@ import { reference } from '../../plugins/maister/skills/workflow-engine/scripts/
 const CLAUDE = 'Claude Code sentinel: send both calls in the same message.';
 const COPILOT = 'Copilot sentinel: send the dependent call after the first returns.';
 const CODEX = 'Codex sentinel: send the dependent call after the first returns.';
+const AGY = 'Agy sentinel: send the dependent call after the first returns.';
 const MARKED = [
   '## Calls',
   '',
@@ -34,11 +36,14 @@ const MARKED = [
   '<!-- codex',
   CODEX,
   '-->',
+  '<!-- agy',
+  AGY,
+  '-->',
   'After the pair.',
   '',
 ].join('\n');
 
-test('the reader keeps a claude-code passage\'s text without its markers and drops a copilot or codex comment whole, in reference too', t => {
+test('the reader keeps a claude-code passage\'s text without its markers and drops a copilot, codex or agy comment whole, in reference too', t => {
   const kept = readerRows(guideRows(MARKED)).map(row => row.text);
   assert.deepEqual(kept, ['## Calls', '', 'Before the pair.', CLAUDE, 'After the pair.', '']);
 
@@ -51,7 +56,7 @@ test('the reader keeps a claude-code passage\'s text without its markers and dro
   const printed = reference({ ats: ['skills/demo/SKILL.md § Calls'], pluginRoot: root });
   assert.equal(printed.ok, true, JSON.stringify(printed.errors));
   assert.ok(printed.text.includes(CLAUDE), printed.text);
-  assert.doesNotMatch(printed.text, /<!--\s*\/?(?:claude-code|copilot|codex)|Copilot sentinel|Codex sentinel/, printed.text);
+  assert.doesNotMatch(printed.text, /<!--\s*\/?(?:claude-code|copilot|codex|agy)|Copilot sentinel|Codex sentinel|Agy sentinel/, printed.text);
 });
 
 test('reference --at on a source section holding a Codex twin prints no Codex text', () => {

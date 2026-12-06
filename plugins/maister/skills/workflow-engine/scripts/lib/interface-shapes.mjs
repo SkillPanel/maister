@@ -431,6 +431,23 @@ export const CODEX_QUESTION = {
   options: { type: 'array', required: true, items: { type: 'object', keys: CODEX_OPTION } },
 };
 
+/**
+ * The Antigravity CLI's question tool as the engine prints its call on an agy
+ * build: `{questions: [AGY_QUESTION]}`, with no limit on the questions or
+ * their options. Options are plain labels, the recommended first and marked;
+ * each option's description goes in the question's text, and the CLI adds its
+ * own Write-in. The label map written beside the record is keyed by position
+ * (`A1`, `A2`, … in call order), each `{question, multi, labels}`.
+ */
+export const AGY_ASK = { tool: 'ask_question' };
+
+/** One question of an agy call. */
+export const AGY_QUESTION = {
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'string' } },
+  is_multi_select: flag,
+};
+
 /** The question record's label map, and the lines a Codex brief prints above a call and above a typed question. */
 export { ASK_LABELS, QUESTION_LINE, TYPED_LINE } from './ask-record.mjs';
 
