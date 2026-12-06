@@ -403,8 +403,11 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
       if (auto.say) lines.push(auto.say);
-      // An edition that prepares this kind of gate has its step run first, on every driver.
-      const prepare = prepareLine({ state, node, kind: gateKindOf(current.display, node), warnings });
+      // An edition that prepares this kind of gate has its step run first, on every driver,
+      // while the gate waits to be asked: one answered or already requested is not prepared again.
+      const prepare = context.status.get(node) === 'pending'
+        ? prepareLine({ state, node, kind: gateKindOf(current.display, node), warnings })
+        : null;
       // A due gate asked in session prints its question last, built here; any
       // other gate, or one whose question could not be built, keeps its call.
       // A gate prepared first keeps its call too: its question is built by that

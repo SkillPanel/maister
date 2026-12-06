@@ -43,11 +43,11 @@ function preparingEngine(t, { kinds = ['code-approval'], list = null, module = S
 }
 
 /** A frozen run of the `notes` workflow, its draft closed so `approve` is due; `config` is the project's config.yml. */
-function atApprove(t, { orchestrator = {}, config = null } = {}) {
+function atApprove(t, { orchestrator = {}, config = null, definition = DEFINITION } = {}) {
   const sample = scratch(t, { type: 'notes', name: '2026-12-05-notes' });
   const home = path.join(sample.root, '.maister/workflows');
   fs.mkdirSync(home, { recursive: true });
-  fs.writeFileSync(path.join(home, 'notes.yml'), `${DEFINITION.join('\n')}\n`);
+  fs.writeFileSync(path.join(home, 'notes.yml'), `${definition.join('\n')}\n`);
   fs.writeFileSync(path.join(home, 'notes.md'), '# Notes\n\nDrafts release notes and has them approved.\n');
   if (config === null) {
     freeze(sample, { definition: path.join(home, 'notes.yml'), orchestrator });
@@ -218,4 +218,13 @@ test('gate-prepare: a list with no module beside it is one warning, and the gate
   const refused = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve']);
   assert.equal(refused.code, 1);
   assert.match(refused.stderr, /^gate-prepare-unavailable: /m);
+});
+
+test('gate-prepare: a gate already answered prints no line', t => {
+  const engine = preparingEngine(t);
+  const sample = atApprove(t);
+  write(sample, { nodes: { approve: { status: 'completed' } }, node_summaries: { approve: { headline: 'Approved.', decisions: [{ option: 'continue', by: 'operator' }] } } });
+  const briefed = brief(engine, sample.state, 'approve');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
 });

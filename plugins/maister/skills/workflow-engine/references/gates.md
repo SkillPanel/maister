@@ -317,11 +317,14 @@ kinds it prepares (`references/grammar.md` § 3.1), and `gate-prepare.mjs`, whos
 `gatePrepare({state, node, check})` returns `{ok, lines, warnings, errors}`. An edition without
 them prepares no gate, and nothing below happens.
 
-- **A brief that prints `prepare it: gate-prepare --state=<state> --node=<gate>` is run in that
-  order**: run the call, do what it prints, then ask or request the gate as the same brief says
-  (its question, its `ask it:` line, or `gate-request`). The line is printed on every driver, and
-  only for a gate that is asked and whose declared kind the file lists: never for a gate the
-  configuration continues or its guard skips, and never for `held-approval`.
+- **A brief that prints `prepare it: gate-prepare --state=<state> --node=<gate>, before the call
+  below: do what it prints, then ask or request the gate` is run in that order**: run the call,
+  do what it prints, then ask or request the gate with the brief's `ask it:` line. Such a brief
+  never folds the gate's question in, even when asked in session: the `ask it:` call builds the
+  question after the preparation, so what the edition prepared reaches it. The line is printed
+  on every driver, and only for a gate that waits to be asked and whose declared kind the file
+  lists: never for a gate the configuration continues or its guard skips, one already answered
+  or requested, or `held-approval`.
 - **Preparation decides nothing.** It never changes how a gate is classed, who may answer it or
   what an option grants, and the engine records nothing about it: what it writes stays in the
   run folder, the edition's to keep, and running it again is safe. A revise gives the gate a new
