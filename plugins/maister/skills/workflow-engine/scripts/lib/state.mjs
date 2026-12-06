@@ -5237,7 +5237,7 @@ export function answerVia(state) {
 }
 
 /** The hosts whose after-question hook leaves a note the state writer reads. */
-const NOTE_HOSTS = new Set(['copilot', 'codex']);
+const NOTE_HOSTS = new Set(['copilot', 'codex', 'agy']);
 
 /**
  * The note the Copilot and Codex builds' after-question hook leaves beside the
@@ -5260,7 +5260,8 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * reported on has no evidence either way. On Codex only a current note counts,
  * so with none, or only a retired one, a typed answer stands on the session's
  * word, as on Claude Code; Codex's typed reply to a question is the fallback
- * when its question tool is refused.
+ * when its question tool is refused. The Antigravity CLI's build reads a note
+ * as Codex's does: only a current one counts.
  *
  * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
  * current note whose outcome is `person` — `questions` the property ids the
@@ -5282,7 +5283,7 @@ export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
     // A note that is there but cannot be read is still the hook's report.
     if (err?.code !== 'ENOENT') text = '';
   }
-  if (text === null && (host === 'codex' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
+  if (text === null && (host === 'codex' || host === 'agy' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
   if (answerVia(state) !== 'terminal') return null;
   let note = null;
   try {
@@ -5354,8 +5355,20 @@ function chose({ answers, typed }, option) {
  * the clause for a checkpoint recorded skipped. On Codex (`host`, the host
  * this copy ships for unless a caller names one) the way on is to ask again
  * through the engine, then as typed text: Codex has no autopilot to switch off.
+ * On the Antigravity CLI it is to ask again through the engine, then with
+ * ask_question, and in print mode, where nobody can answer, to stop.
  */
 export function needsPerson(what, { subject = 'checkpoint', skip = false, host = SHIPPED_HOST } = {}) {
+  if (host === 'agy') {
+    // A note that is no person's answer came back empty, User Skipped, or
+    // naming another option; headless, the CLI answers every question empty.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but ask_question returned no person's answer to it — it came back empty, User Skipped, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with ask_question. A session with no terminal (print mode) cannot ask: stop, and tell the person to continue the run in an interactive session. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
   if (host === 'codex') {
     // Codex has no autopilot: a note that is no person's answer came back from
     // the tool empty, with None of the above and no note, or naming another option.
