@@ -18,7 +18,8 @@ Or on the beta channel:
 opencode plugin add 'github:SkillPanel/maister#dist/beta::path:opencode'
 ```
 
-Install one channel only. To update, add the plugin again, then start a new session.
+Install one channel only. A plugin installed from a branch updates itself when opencode checks
+for plugin updates; then start a new session.
 
 To run a local checkout, build it with `make build`; the tree is `dist/opencode`.
 
