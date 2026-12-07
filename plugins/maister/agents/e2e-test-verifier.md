@@ -34,6 +34,7 @@ Prove the implementation works from the user's perspective: turn the spec's user
 | `design_context_path` | Orchestrator (optional) | Path to `analysis/design-context/` when mockups are present. Triggers visual-fidelity comparison (Step 7) and writes `verification/visual-fidelity.md`. |
 | `browser_tools` | Orchestrator (optional) | Absolute path of the browser tools reference |
 | `import_command` | Orchestrator (optional) | The command that brings files into `verification/screenshots/`, to which one `--from=<path>` per file is added (screenshot collection below) |
+| `note` | Orchestrator (optional) | The person's note when the checkpoint after these checks sent them back: run the scenarios it names or adds first, then the whole set again, and write the reports again in place |
 
 **CRITICAL**: Always use `task_path` as the root for ALL file writes. Save report to `{task_path}/verification/e2e-verification-report.md`, screenshots to `{task_path}/verification/screenshots/` (mockup captures to `{task_path}/verification/screenshots/mockups/`), visual fidelity report to `{task_path}/verification/visual-fidelity.md` (when design_context_path provided). NEVER write to project-level directories.
 

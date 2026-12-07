@@ -44,6 +44,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs User documentation with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-documentation",
+              "label": "Revise the documentation",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "user-docs",
+                  "title": "User documentation"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -85,6 +103,14 @@
             "id": "continue-to-finalization",
             "label": "Continue to the final summary",
             "recommended": true
+          },
+          {
+            "description": "Re-runs User documentation with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-documentation",
+            "label": "Revise the documentation",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -144,6 +170,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Browser checks with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-browser-checks",
+              "label": "Revise the browser checks",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "e2e-verification",
+                  "title": "Browser checks"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -185,6 +229,14 @@
             "id": "continue-past-e2e",
             "label": "Continue to finalization",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Browser checks with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-browser-checks",
+            "label": "Revise the browser checks",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -387,6 +439,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-implementation",
+              "label": "Revise the implementation",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "implementation",
+                  "title": "Implementation"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -428,6 +498,14 @@
             "id": "continue-past-implementation",
             "label": "Continue to choosing the checks",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Implementation with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-implementation",
+            "label": "Revise the implementation",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -982,6 +1060,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Failing test with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-failing-test",
+              "label": "Revise the failing test",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "tdd-red",
+                  "title": "Failing test"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -1023,6 +1119,14 @@
             "id": "continue-past-tdd-red",
             "label": "Continue to specification",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Failing test with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-failing-test",
+            "label": "Revise the failing test",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -1261,6 +1365,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs User documentation with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-documentation",
+              "label": "Revise the documentation",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "user-docs",
+                  "title": "User documentation"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -1302,6 +1424,14 @@
             "id": "continue-to-finalization",
             "label": "Continue to the final summary",
             "recommended": true
+          },
+          {
+            "description": "Re-runs User documentation with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-documentation",
+            "label": "Revise the documentation",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -1361,6 +1491,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Browser checks with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-browser-checks",
+              "label": "Revise the browser checks",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "e2e-verification",
+                  "title": "Browser checks"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -1402,6 +1550,14 @@
             "id": "continue-past-e2e",
             "label": "Continue to finalization",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Browser checks with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-browser-checks",
+            "label": "Revise the browser checks",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -1604,6 +1760,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-implementation",
+              "label": "Revise the implementation",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "implementation",
+                  "title": "Implementation"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -1645,6 +1819,14 @@
             "id": "continue-past-implementation",
             "label": "Continue to choosing the checks",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Implementation with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-implementation",
+            "label": "Revise the implementation",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -2199,6 +2381,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Failing test with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-failing-test",
+              "label": "Revise the failing test",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "tdd-red",
+                  "title": "Failing test"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-development",
@@ -2240,6 +2440,14 @@
             "id": "continue-past-tdd-red",
             "label": "Continue to specification",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Failing test with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-failing-test",
+            "label": "Revise the failing test",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -2444,6 +2652,11 @@
             "label": "Continue to the final summary (Recommended)"
           },
           {
+            "description": "Re-runs User documentation with your note, then asks this again.",
+            "id": "revise-documentation",
+            "label": "Revise the documentation"
+          },
+          {
             "description": "Ends the run here.",
             "id": "stop-development",
             "label": "Stop here"
@@ -2463,6 +2676,11 @@
             "description": "Runs finalization next.",
             "id": "continue-past-e2e",
             "label": "Continue to finalization (Recommended)"
+          },
+          {
+            "description": "Re-runs Browser checks with your note, then asks this again.",
+            "id": "revise-browser-checks",
+            "label": "Revise the browser checks"
           },
           {
             "description": "Ends the run here.",
@@ -2510,6 +2728,11 @@
             "description": "Runs choosing the checks next.",
             "id": "continue-past-implementation",
             "label": "Continue to choosing the checks (Recommended)"
+          },
+          {
+            "description": "Re-runs Implementation with your note, then asks this again.",
+            "id": "revise-implementation",
+            "label": "Revise the implementation"
           },
           {
             "description": "Ends the run here.",
@@ -2635,6 +2858,11 @@
             "description": "Runs specification next.",
             "id": "continue-past-tdd-red",
             "label": "Continue to specification (Recommended)"
+          },
+          {
+            "description": "Re-runs Failing test with your note, then asks this again.",
+            "id": "revise-failing-test",
+            "label": "Revise the failing test"
           },
           {
             "description": "Ends the run here.",

@@ -75,6 +75,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 **`tdd-red-approval`** (kind `verification-approval`) asks: "The failing test is written. Continue?"
 
 - `continue-past-tdd-red`: continue
+- `revise-failing-test`: revise: sends the run back to `tdd-red`
 - `stop-development`: stop: ends the run
 
 **`mockup-approval`** (kind `design-approval`) asks: "UI mockups complete. Continue to specification?"
@@ -104,6 +105,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 **`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue?"
 
 - `continue-past-implementation`: continue
+- `revise-implementation`: revise: sends the run back to `implementation`
 - `stop-development`: stop: ends the run
 
 **`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"
@@ -116,11 +118,13 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 **`e2e-approval`** (kind `verification-approval`) asks: "E2E verification complete. Continue?"
 
 - `continue-past-e2e`: continue
+- `revise-browser-checks`: revise: sends the run back to `e2e-verification`
 - `stop-development`: stop: ends the run
 
 **`docs-approval`** (kind `documentation-approval`) asks: "Documentation complete. Continue to finalization?"
 
 - `continue-to-finalization`: continue
+- `revise-documentation`: revise: sends the run back to `user-docs`
 - `stop-development`: stop: ends the run
 
 ### What each step declares

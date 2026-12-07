@@ -41,6 +41,32 @@ test('development: the mockup gate sends the run back to the mockups with the no
   assert.match(result.stdout, /^revised: mockup-approval reruns=ui-mockups revision=1\/10 reset=ui-mockups,mockup-approval$/m);
 });
 
+test('development: the failing-test, implementation, browser-check and documentation gates each send the run back to their step with the note', t => {
+  // What switches each guarded stretch on: two step values, and the browser
+  // checks' continue at the verification gate, whose value it sets.
+  const values = {
+    'gap-analysis': { nodes: { 'gap-analysis': { values: { has_reproducible_defect: true } } } },
+    'verification-options': { nodes: { 'verification-options': { values: { user_docs_enabled: true } } } },
+    'verification-approval': { node_summaries: { 'verification-approval': { decisions: [{ option: 'continue-to-browser-checks' }] } } },
+  };
+  for (const [gate, option, step] of [
+    ['tdd-red-approval', 'revise-failing-test', 'tdd-red'],
+    ['implementation-approval', 'revise-implementation', 'implementation'],
+    ['e2e-approval', 'revise-browser-checks', 'e2e-verification'],
+    ['docs-approval', 'revise-documentation', 'user-docs'],
+  ]) {
+    const { run, graph } = atGate(t, 'development', gate, { task_description: 'Fix the export' });
+    assert.deepEqual(graph.nodes.find(node => node.id === gate).options[option], { effect: 'revise', reruns: step }, gate);
+    const at = id => graph.nodes.findIndex(node => node.id === id);
+    for (const [node, patch] of Object.entries(values)) if (at(node) < at(gate)) write(run, patch);
+    const result = revise(run, gate, option, 'Cover the empty export too');
+    assert.equal(result.code, 0, `${gate}: ${result.stderr}`);
+    assert.match(result.stdout, new RegExp(`^revised: ${gate} reruns=${step} revision=1/10 reset=${step},${gate}$`, 'm'));
+    const context = verb(['prior-context', `--state=${run.state}`, `--node=${step}`]);
+    assert.match(context.stdout, /Note: Cover the empty export too/, gate);
+  }
+});
+
 test('development: the passing test has no approval of its own; the checks follow it directly', t => {
   const { graph } = atGate(t, 'development', 'verification-options', { task_description: 'Fix the parser' });
   assert.equal(graph.nodes.some(node => node.id === 'tdd-green-approval'), false);

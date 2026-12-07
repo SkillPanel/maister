@@ -167,7 +167,7 @@ A flag a workflow does not take is named as not taken, and the run goes on witho
 
 ## Workflows
 
-- **Checkpoints can send a run back.** Where a checkpoint closes a document, "revise" returns the
+- **Checkpoints can send a run back.** Where a checkpoint closes a step's work, "revise" returns the
   run to the step that wrote it, with a note from you. That step and the steps between it and the
   checkpoint run again, and the checkpoint asks again.
 - **Clear fixes are made without asking.** When verification finds issues, fixes that are obvious

@@ -58,6 +58,7 @@ The user documentation generator transforms technical specifications into user-f
 | `browser_tools` | Orchestrator (optional) | Absolute path of the browser tools reference |
 | `output_path` | Orchestrator (optional) | Where the guide is written, relative to `task_path` (default `documentation/user-guide.md`); an absolute path is used as given |
 | `import_command` | Orchestrator (optional) | The command that brings files into `documentation/screenshots/`, to which one `--from=<path>` per file is added (Step 7) |
+| `note` | Orchestrator (optional) | The person's note when the checkpoint after the guide sent it back: revise the guide in place as it asks, keep what it does not reopen, and reuse the screenshots that still show what the guide says |
 
 **CRITICAL**: Always use `task_path` as the root for ALL file writes. Save the guide to the `output_path` (relative to `task_path`, default `documentation/user-guide.md`; an absolute path is used as given), screenshots to `{task_path}/documentation/screenshots/`. NEVER write to project-level directories.
 
