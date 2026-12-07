@@ -89,6 +89,24 @@ test('guard: a subagent\'s rm -rf and git stash are denied with an explicit deci
   assert.match(unreadable.stderr, /not JSON/);
 });
 
+test('guard: a subagent\'s checkout of files and restore of the working tree are denied, read against the call\'s Cwd; a branch switch is allowed', t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-agy-guard-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(cwd, 'docs'));
+  const guard = (command, who = SUBAGENT) => hook('block-destructive-commands.mjs', {
+    hookEventName: 'PreToolUse', ...who, cwd: agyRoot(), toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: cwd } },
+  });
+  const trial = 'git checkout README.md src/index.mjs src/stats.mjs test/stats.test.mjs';
+  assert.deepEqual(guard(trial).json, { decision: 'deny', reason: `Destructive command blocked for subagent 'conv-sub': ${trial} (it discards uncommitted changes to files; switch branches with git switch)` });
+  for (const command of ['git checkout -- src/a.mjs', 'git restore README.md', 'git checkout docs', 'git switch --discard-changes main']) {
+    assert.equal(guard(command).json.decision, 'deny', command);
+  }
+  for (const command of ['git checkout main', 'git checkout -b feat', 'git switch main', 'git restore --staged a.txt']) {
+    assert.deepEqual(guard(command).json, { decision: 'allow' }, command);
+  }
+  assert.deepEqual(guard('git restore README.md', MAIN).json, { decision: 'allow' }, 'the main session runs it');
+});
+
 // ---------------------------------------------------------------------------
 // the hand-over
 // ---------------------------------------------------------------------------

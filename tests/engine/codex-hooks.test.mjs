@@ -99,6 +99,24 @@ test('guard: a payload with agent_id is a subagent, its git clean and rm -rf den
   assert.equal(guard('git status', subagent).stdout, '', 'an ordinary command goes through');
 });
 
+test('guard: a subagent\'s checkout of files and restore of the working tree are denied in Claude Code\'s shape; a branch switch goes through', () => {
+  const guard = command => hook('block-destructive-commands.mjs', {
+    hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: os.tmpdir(), agent_id: 'a1', agent_type: 'default',
+  });
+  const trial = 'git checkout README.md src/index.mjs src/stats.mjs test/stats.test.mjs';
+  assert.deepEqual(guard(trial).json, { hookSpecificOutput: {
+    hookEventName: 'PreToolUse',
+    permissionDecision: 'deny',
+    permissionDecisionReason: `Destructive command blocked for subagent 'a1': ${trial} (it discards uncommitted changes to files; switch branches with git switch)`,
+  } });
+  for (const command of ['git checkout -- src/a.mjs', 'git restore README.md', 'git checkout -f main']) {
+    assert.equal(guard(command).json?.hookSpecificOutput?.permissionDecision, 'deny', command);
+  }
+  for (const command of ['git checkout main', 'git checkout -b feat', 'git switch main', 'git restore --staged a.txt']) {
+    assert.equal(guard(command).stdout, '', command);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // the hand-over
 // ---------------------------------------------------------------------------

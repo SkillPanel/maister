@@ -575,7 +575,10 @@ as one more task group: before invoking the skill, append to
 change>`, `n` counting this step's re-runs, its steps the change and the tests
 that prove it, and its `**Dependencies:**`, `**Files to Modify:**`,
 `**Tier:**`, `**Serves:**` and `**Acceptance Criteria:**` lines in the form
-the planner writes them. Never untick a finished group: the waves continue from
+the planner writes them. The criteria speak of this group's own edits ("this
+group changes only `<files>`"), never of the working tree against the last
+commit: the earlier groups' work sits in that tree uncommitted, and an
+implementer holding the tree to such a line would throw that work away. Never untick a finished group: the waves continue from
 the plan's checkboxes, so only the new group runs, then the full suite and the
 closing entry. Say in the summary what the change touched.
 

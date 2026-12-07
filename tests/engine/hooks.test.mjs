@@ -236,6 +236,77 @@ for (const [tree, dir, decisionOf] of [
     assert.equal(decisionOf(result.json), 'deny', result.stdout);
   });
 
+  // A checkout of paths, a restore of the working tree and a forced switch
+  // throw away files' uncommitted changes — another group's finished work in
+  // a run — while a checkout that switches to or creates a branch loses
+  // nothing. The hook tells the two apart without running git.
+  test(`guard (${tree}): a subagent's discard of files' uncommitted changes is denied, a branch switch is let through`, t => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-guard-'));
+    t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(cwd, 'docs'));
+    fs.writeFileSync(path.join(cwd, 'Makefile'), '');
+    const judge = command => hook(dir, 'block-destructive-commands.mjs', {
+      hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, agent_type: 'maister:task-group-implementer', cwd,
+    });
+    const denied = [
+      'git checkout README.md src/index.mjs src/stats.mjs test/stats.test.mjs',
+      'git checkout -- src/a.mjs',
+      'git checkout HEAD -- a.txt',
+      'git checkout HEAD~1 a.txt',
+      'git checkout -- .',
+      'git checkout src/',
+      'git checkout \'*.mjs\'',
+      'git checkout .env',
+      'git checkout docs',
+      'git checkout Makefile',
+      'git checkout $FILES',
+      'git checkout "$(git diff --name-only)"',
+      'git checkout -p',
+      'git checkout -f main',
+      'git -C sub checkout x.js',
+      'npm test && git checkout README.md',
+      'git restore a.txt',
+      'git restore .',
+      'git restore --source=HEAD a.txt',
+      'git restore -S -W a.txt',
+      'git restore --staged --worktree a.txt',
+      'git switch -f main',
+      'git switch --discard-changes main',
+    ];
+    for (const command of denied) {
+      const result = judge(command);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(decisionOf(result.json), 'deny', `${command}: ${result.stdout}`);
+    }
+    const reason = tree === 'source' ? judge('git restore a.txt').json.hookSpecificOutput.permissionDecisionReason : judge('git restore a.txt').json.permissionDecisionReason;
+    assert.equal(reason, "Destructive command blocked for agent 'maister:task-group-implementer': git restore a.txt (it discards uncommitted changes to files; switch branches with git switch)");
+    const allowed = [
+      'git checkout main',
+      'git checkout feature/x',
+      'git checkout v1.2',
+      'git checkout -',
+      'git checkout @{-1}',
+      'git checkout -b feat',
+      'git checkout -B feat origin/main',
+      'git checkout --orphan pages',
+      'git checkout',
+      'git switch main',
+      'git switch -c feat',
+      'git restore --staged a.txt',
+      'git restore -S a.txt',
+      'echo "git checkout a.txt"',
+      'git diff -- src/a.mjs',
+    ];
+    for (const command of allowed) {
+      const result = judge(command);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.stdout, '', command);
+    }
+    // The main session is never judged, and the whitelist stands.
+    assert.equal(guard(dir, null, 'git restore a.txt').stdout, '');
+    assert.equal(guard(dir, 'maister:test-suite-runner', 'git restore a.txt').stdout, '');
+  });
+
   test(`guard (${tree}): input it cannot parse is denied, exit 2, the reason on stderr`, () => {
     const result = hook(dir, 'block-destructive-commands.mjs', 'not json');
     assert.equal(result.code, 2);
