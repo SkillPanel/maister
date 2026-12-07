@@ -1,6 +1,6 @@
 ---
 name: maister:development
-description: Unified orchestrator for all development tasks. ALWAYS execute when invoked — never skip for 'straightforward' tasks. Phases adapt based on detected task characteristics rather than predetermined types. Use for any development work that modifies code.
+description: The orchestrator for every development task that changes code. ALWAYS execute when invoked, never skip it for a task that looks straightforward. Its phases adapt to the task, not to a predetermined type.
 user-invocable: true
 ---
 
