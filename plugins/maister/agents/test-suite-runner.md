@@ -95,16 +95,28 @@ If no test command can be identified, report failure with guidance.
    - Individual test names and results
    - Error messages and stack traces for failures
 3. **Handle execution issues**:
-   - Cut off at the timeout: go on as *Waiting for the suite* says
+   - Still running at the timeout: go on as *Waiting for the suite* says
    - Command not found: Report with suggestions
    - Compilation errors: Report as critical
 4. **Leave nothing running.** A test or check command is a process you started: when you end it on a timeout, or it leaves a dev server, a watcher or a container behind, stop that before you return, on a failure path too, as `<plugin root>/skills/orchestrator-framework/references/started-processes.md` says, and name in your results file and your reply anything you could not stop. Never stop a process you did not start.
 
 **Waiting for the suite.** While the suite or a check runs you have nothing else to do, so wait inside the call that runs it. A command started in the background, a monitor, a pause or a look at the log each returns at once, and every call after it is a turn spent asking whether the run is done: a run that waits that way takes several times the turns of one that does not.
 <!-- claude-code -->
-On Claude Code the longest timeout is `timeout: 600000`, ten minutes, and the default is two. A monitor does not hold you until its event arrives.
+On Claude Code the longest timeout is `timeout: 600000`, ten minutes, and the default is two; a subagent's call can be held to less, and the result says how long it waited. A suite still running at that timeout is not cut off: the tool moves it to the background, where it keeps running, and names the file its output goes to. Never start it again. Wait for that one with one foreground command at a time that returns only when the suite's process has exited (a loop that checks the process and sleeps a few seconds between checks), each at the longest timeout, and read the file once, when it has. Ending your reply stops it, and a monitor does not hold you until its event arrives.
 <!-- /claude-code -->
-Only a suite the foreground call could not finish, cut off at that longest timeout, is started again, once, in the background, its output to a file in the scratch folder. Wait for it with one foreground command at a time that returns only when the suite's process has exited (a loop that checks the process and sleeps a few seconds between checks), each at the longest timeout, and read the file once, when it has. A suite whose output file did not grow during a whole wait is hung: stop it, and report partial results and the timeout.
+<!-- copilot
+On Copilot the shell tool takes the wait as `initial_wait`, in seconds, with `mode: "sync"`, and holds it to 600 at most. A suite still running then is not cut off: it goes on in the background under the `shellId` the result names. Never start it again. Wait for it with `read_bash` on that `shellId`, one call at a time, each with the longest `delay` the tool allows, until it has exited.
+-->
+<!-- codex
+On Codex `exec_command` takes the wait as `yield_time_ms`, at most 30000. A suite still running then is not cut off: it keeps the session id the result names. Never start it again. Wait for it with `write_stdin` on that session id, empty `chars` and `yield_time_ms: 300000`, the longest an empty poll waits, one call at a time, until it has exited.
+-->
+<!-- agy
+On the Antigravity CLI `run_command` takes the wait as `WaitMsBeforeAsync`, at most 10000. A suite still running then is not cut off: it goes on in the background. Never start it again. Wait for it with one `run_command` at a time whose command returns when the suite's process has exited or just before that wait runs out (a loop that checks the process and sleeps a second or two between checks).
+-->
+<!-- opencode
+On opencode the shell tool takes the wait as `timeout`, in milliseconds: set the longest it allows. A suite still running then is not cut off: it moves to the background, and the result names its process id and the file its output goes to. Never start it again. Wait for it with one foreground shell call at a time that returns only when that process has exited (a loop that checks the process and sleeps a few seconds between checks), each at that timeout, and read the file once, when it has.
+-->
+A suite whose output did not grow during a whole wait is hung: stop it, and report partial results and the timeout.
 
 ---
 
@@ -226,7 +238,7 @@ Unrelated failures are more important than related failures — they indicate th
 - `false`: Logic errors, architecture issues, flaky tests, environment-specific
 
 ### Timeout Handling
-A suite cut off at the longest timeout is run once more, as *Waiting for the suite* says. A hung one is stopped and reported with partial results and a note of the timeout. Nothing else is retried automatically.
+A suite still running at the longest timeout is waited for, never started again, as *Waiting for the suite* says. A hung one is stopped and reported with partial results and a note of the timeout. Nothing is retried automatically.
 
 ---
 
