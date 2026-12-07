@@ -129,7 +129,11 @@ one of the ten kinds the grammar lists. A tool that shows or routes checkpoints 
 gate's request; it labels the gate and never changes who may answer it or how it is asked. The
 block is optional, and a gate no kind fits is left out of it; `/maister:workflow-author check`
 notes each gate that has none. A definition with a `part` input can also give a gate a question of
-its own for a run that builds one part of a larger delivery, under `display.part_asks`. The definition's `name` is lower-case
+its own for a run that builds one part of a larger delivery, under `display.part_asks`. To have the
+task dashboard open a run's main result first, list its pages under `display.main_result`, in the
+order to try, as a step and one of its artifact keys (`verification.report`) or a step alone for
+its first page: the first one written is the main result. A workflow that names none shows every
+written document alike, with none marked. The definition's `name` is lower-case
 letters, digits and dashes, starting with a letter, and matches the file name; `version: 1` is
 the bare number, never quoted; and each entry under `inputs:` declares its `type` as `string`,
 `bool` or `path`. A declared artifact is a literal path relative to the run's task directory:

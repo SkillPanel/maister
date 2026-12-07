@@ -138,7 +138,8 @@ questions:
 - `<name>.yml` — `name`, `version: 1`, `description`, `changes_code` when the answer was yes,
   `inputs`, `nodes` wired by `needs` in the
   order given, gates after the phases chosen, guards, outputs, `html_companions` when any page was
-  chosen, `display.titles` for every node, `display.gate_kinds` for each gate given a kind.
+  chosen, `display.titles` for every node, `display.gate_kinds` for each gate given a kind,
+  `display.main_result` naming the page or pages that are the run's result, in the order to try.
   Pass what a node needs from earlier ones through `with:` using `${…}` references inside its
   `needs` closure (§ 9); a value a skipped node may leave null is read from state by the prose,
   not interpolated (§ 9).
