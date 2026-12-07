@@ -854,6 +854,14 @@ function phaseBody(d, ph) {
     (ph.gate ? '<div class="db-line t-body">Checkpoint: ' + esc(ph.gate.question || "") + (ph.gate.answer ? ' → <b>' + esc(ph.gate.answer) + '</b>' : "") + '</div>' : "");
 }
 
+/* A skipped phase's line: "Skipped" or "Stopped" and its reason, or the reason alone when it already opens with that word. */
+function skipLine(ph) {
+  const word = ph.stopped === true ? "Stopped" : "Skipped";
+  const reason = String(ph.skip_reason || "").trim();
+  if (!reason) return word;
+  return new RegExp("^" + word + "\\b", "i").test(reason) ? reason : word + ": " + reason;
+}
+
 function phaseRow(d, ph, now) {
   const id = String(ph.id || ph.name);
   const st = ph.status || "pending";
@@ -866,7 +874,7 @@ function phaseRow(d, ph, now) {
   const time = phaseTime(ph, now);
   const dot = waitingHere ? "warn" : ({ completed: "ok", in_progress: "run", failed: "crit", skipped: "skip" }[st] || "todo");
   const meta = waitingHere ? "A checkpoint: waits for your answer in the terminal."
-    : st === "skipped" ? (ph.stopped === true ? "Stopped" : "Skipped") + (ph.skip_reason ? ": " + ph.skip_reason : "")
+    : st === "skipped" ? skipLine(ph)
     : (ph.headline || "");
   const hasBody = decsNow || list(ph.decisions).length || risks || fixes || arts || list(ph.absent).length || ph.gate || progressNotes(ph).length ||
     (ph.summary && st !== "skipped") || ph.headline || waitingHere;

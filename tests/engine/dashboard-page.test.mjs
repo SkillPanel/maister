@@ -334,6 +334,13 @@ test('the figures kept: the about strip, the phase rows and their pills, the rig
   assert.ok(text(page().phaseRow(data, data.phases[0], NOW)).includes('4 decisions1 risk1 document43m'), text(page().phaseRow(data, data.phases[0], NOW)));
   assert.ok(page().phaseRow(data, data.phases[1], NOW).startsWith('<div class="db-prow dim"><span class="dot skip"></span><span class="db-pw"><b>UI mockups</b><span class="t-meta">Skipped: the brief already covers every view</span>'));
   assert.ok(text(page().phaseRow(data, data.phases[4], NOW)).endsWith('not started'));
+  // A reason that already opens with the row's word is not given the word again.
+  const said = (reason, extra = {}) => page().phaseRow(data, { ...data.phases[1], skip_reason: reason, ...extra }, NOW).match(/<span class="t-meta">([^<]*)<\/span>/)[1];
+  assert.equal(said('Skipped: no defect to reproduce.'), 'Skipped: no defect to reproduce.');
+  assert.equal(said('skipped with the failing test: no defect.'), 'skipped with the failing test: no defect.');
+  assert.equal(said('Skipping it saved a day'), 'Skipped: Skipping it saved a day', 'only the word itself');
+  assert.equal(said('Stopped at the plan', { stopped: true }), 'Stopped at the plan');
+  assert.equal(said('Skipped: earlier', { stopped: true }), 'Stopped: Skipped: earlier', 'a stopped row keeps its own word');
   assert.ok(row.includes('<div class="over">Fixed by the run</div>') && row.includes('<div class="over">Open questions and risks</div><div class="db-line t-body dim">None recorded in this phase.</div>'));
   assert.ok(row.includes('<div class="over">Skipped and sent-back groups</div>'));
   // The right column: the verification wordings, the decisions with who settled each, the risks, the characteristics.
