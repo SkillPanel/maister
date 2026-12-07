@@ -210,7 +210,9 @@ test('the research explainer on disk is listed among the run\'s pages, named Exp
   fs.writeFileSync(file, '<!DOCTYPE html>\n');
   write(run, {});
   const pages = readDashboard(run).pages;
-  assert.deepEqual(pages.filter(page => page.kind === 'explainer'), [{ kind: 'explainer', name: 'Explainer', href: 'outputs/research-explainer.html', phase: 'research-foundation', written: true, changing: false }]);
+  // Written, it is the research's main result: the first of the definition's main_result list.
+  assert.deepEqual(pages.filter(page => page.kind === 'explainer'), [{ kind: 'explainer', name: 'Explainer', href: 'outputs/research-explainer.html', phase: 'research-foundation', written: true, changing: false, main: true }]);
+  assert.equal(pages.filter(page => page.main).length, 1, 'one main result');
   // The documents come first, the explainer after them.
   assert.ok(pages.findIndex(page => page.kind === 'explainer') > pages.findLastIndex(page => page.kind === 'document'));
 });

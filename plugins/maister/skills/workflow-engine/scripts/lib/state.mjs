@@ -6520,8 +6520,8 @@ export function isStalePage(md, html) {
 }
 
 /**
- * The pages `ids` owe that this run can hold them to, as `{node, md, html,
- * shown}` — both files absolute, `shown` the page's path as the check lines
+ * The pages `ids` owe that this run can hold them to, as `{node, key, md,
+ * html, shown}` — `key` the artifact key the page is owed for, both files absolute, `shown` the page's path as the check lines
  * print it — by the skips `missingCompanions` lists.
  */
 export function owedPages({ companions, nodes, ids, runDir, absences }) {
@@ -6546,7 +6546,7 @@ export function owedPages({ companions, nodes, ids, runDir, absences }) {
     const sanctioned = absences(id);
     for (const { key, md, html } of owed) {
       if (sanctioned.has(key)) continue;
-      pages.push({ node: id, md: path.resolve(base, md), html: path.resolve(base, html), shown: prefix === null ? html : path.posix.join(prefix, html) });
+      pages.push({ node: id, key, md: path.resolve(base, md), html: path.resolve(base, html), shown: prefix === null ? html : path.posix.join(prefix, html) });
     }
   }
   return pages;

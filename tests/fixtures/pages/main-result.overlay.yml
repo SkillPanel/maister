@@ -1,0 +1,6 @@
+# Overlays the main result sample: its own list replaces the base's whole,
+# naming the screens step alone, which names that step's first page.
+extends: main-result.yml
+
+display:
+  main_result: [screens]

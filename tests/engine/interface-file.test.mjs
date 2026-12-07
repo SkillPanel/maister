@@ -598,8 +598,9 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.26, one minor step over the published 2.25, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version and the gate-prepare verb', () => {
-  assert.equal(INTERFACE.interface_version, '2.26');
+test('the file is at interface version 2.27, one minor step over the published 2.26, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb and the main result display key', () => {
+  assert.equal(INTERFACE.interface_version, '2.27');
+  assert.ok(INTERFACE.grammar.display_keys.includes('main_result'), 'a definition may name its main result');
   const check = INTERFACE.mockup_studio.verbs.capture.check;
   assert.deepEqual(check.removed, check.not_pictured, 'the pictures check lists each file it removed, in the shape of a screen not pictured');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
@@ -854,8 +855,8 @@ test('a gate request whose checkpoint holds a later item and an open one naming 
   assert.deepEqual(departures(request, REQUEST), []);
 });
 
-test('the display keys a definition may carry are listed, the part ask among them, with the one reference it takes', () => {
-  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds']);
+test('the display keys a definition may carry are listed, the part ask and the main result among them, with the one reference a part ask takes', () => {
+  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result']);
   assert.equal(INTERFACE.grammar.part_reference, '${inputs.part}');
 });
 

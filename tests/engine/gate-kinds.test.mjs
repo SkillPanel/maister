@@ -150,11 +150,11 @@ test('a kind for a gate an overlay disables is passed over, so the base stays va
   assert.deepEqual(report.warnings.filter(warning => warning.includes('gate_kinds')), []);
 });
 
-test('an unknown display key is still refused, and the accepted keys now end in gate_kinds', t => {
+test('an unknown display key is still refused, and the error lists every accepted key', t => {
   const { definition } = project(t, ['gate_kind:', '  approve: plan-approval']);
   const { report } = validate(`--definition=${definition}`);
   const error = report.errors.find(each => each.path === 'display.gate_kind');
-  assert.match(error.message, /did you mean "gate_kinds"\? The accepted keys are icons, titles, option_labels, headers, part_asks, gate_kinds$/);
+  assert.match(error.message, /did you mean "gate_kinds"\? The accepted keys are icons, titles, option_labels, headers, part_asks, gate_kinds, main_result$/);
 });
 
 // ---------------------------------------------------------------------------

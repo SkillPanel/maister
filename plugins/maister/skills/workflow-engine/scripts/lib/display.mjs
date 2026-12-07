@@ -8,7 +8,8 @@
  * an option id; `headers`, keyed by gate id, the short chip a picker shows
  * above a gate's question; `part_asks`, keyed by gate id, the question asked of
  * a run given a part; and `gate_kinds`, keyed by gate id, what kind of
- * checkpoint the gate is. None is graph data. All stay outside the canonical
+ * checkpoint the gate is; and `main_result`, the ordered list of pages that are
+ * the run's main result, the first one written winning. None is graph data. All stay outside the canonical
  * node list and therefore outside the hash, so correcting a glyph, a title or a
  * label moves no frozen run and no chain. An answer is still recorded by its
  * option id: a label is only what the operator reads.
@@ -149,6 +150,33 @@ export function gateKindOf({ gate_kinds: kinds } = {}, gate) {
 }
 
 /**
+ * The shape of one `main_result` reference: a node id, or a node id and one of
+ * its artifact keys joined by a dot (`verification.report`). A bare node names
+ * that step's first page; a key names the page of that declared artifact — a
+ * companion document, an explainer or a mockups folder.
+ */
+const RESULT_REF = /^[a-z][a-z0-9-]{1,40}(?:\.[a-z][a-z0-9_]*)?$/;
+
+/** Whether `value` is a `main_result` reference a reader may use. */
+export function isResultRef(value) {
+  return typeof value === 'string' && RESULT_REF.test(value);
+}
+
+/**
+ * Whether `value` is a `main_result` list the merge takes: references, none
+ * twice. Anything else contributes nothing, as a malformed companion list does.
+ */
+export function isResultList(value) {
+  return Array.isArray(value) && value.every(isResultRef) && new Set(value).size === value.length;
+}
+
+/** A `main_result` reference split into its node and its artifact key, the key null for a bare node. */
+export function resultRefParts(ref) {
+  const at = ref.indexOf('.');
+  return at < 0 ? { node: ref, key: null } : { node: ref.slice(0, at), key: ref.slice(at + 1) };
+}
+
+/**
  * The word a viewer shows for the run's delegation record, `nested` or
  * `inline`, read off `orchestrator.options.delegation.mode` of a parsed state
  * document; null when the run recorded none, or a mode no viewer knows.
@@ -165,10 +193,12 @@ const DELEGATION_MODES = ['nested', 'inline'];
 
 /**
  * The display a resolved graph carries: `{icons, titles, option_labels,
- * headers, part_asks, gate_kinds}`, each a null-prototyped map keyed by node id —
- * `option_labels` one level deeper, by option id, and merged option by option,
- * so an overlay can relabel one option of a gate and keep the base's label for
- * the other.
+ * headers, part_asks, gate_kinds, main_result}`, each but the last a
+ * null-prototyped map keyed by node id — `option_labels` one level deeper, by
+ * option id, and merged option by option, so an overlay can relabel one option
+ * of a gate and keep the base's label for the other. `main_result` is a list,
+ * and a later layer's list replaces the earlier one whole; an empty list or
+ * `null` clears it, so a workflow that names nothing has an empty list.
  *
  * Base first, then each overlay's own `display:`, then the `display:` of each
  * overlay's selected profile — the order the resolver applies operations in, so
@@ -190,6 +220,7 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
   const headers = Object.create(null);
   const partAsks = Object.create(null);
   const kinds = Object.create(null);
+  let mainResult = [];
   const blocks = [docOf(definition)?.display];
   for (const overlay of overlays) blocks.push(docOf(overlay)?.display);
   if (profile !== null) {
@@ -223,8 +254,10 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     for (const [gate, kind] of Object.entries(isMap(block.gate_kinds) ? block.gate_kinds : {})) {
       if (typeof kind === 'string' && GATE_KINDS.includes(kind)) kinds[gate] = kind;
     }
+    if (block.main_result === null) mainResult = [];
+    else if (isResultList(block.main_result)) mainResult = [...block.main_result];
   }
-  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, gate_kinds: kinds };
+  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, gate_kinds: kinds, main_result: mainResult };
 }
 
 function docOf(source) {
