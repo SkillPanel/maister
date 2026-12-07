@@ -322,7 +322,7 @@ const STEP_ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
  * The run's pages for the dashboard's data, in the run's order, as `{kind,
  * name, href, phase, written, changing}`: the dashboard; each declared
  * document under its phase, phases in run order, documents in the order they
- * are declared; each declared explainer on disk; one entry per mockup step
+ * are declared, a skipped step's left out unless its page is on disk; each declared explainer on disk; one entry per mockup step
  * that registered a version. `href` is the page's address from the run
  * directory, `phase` the step that writes it (absent on the dashboard),
  * `written` whether the file is on disk, `changing` true only on the
@@ -343,6 +343,8 @@ export function pagesOfRun({ doc, runDir, executor = null }) {
   // Each entry keeps, until the main result is chosen, the artifact key its page is owed for.
   const pages = [{ kind: 'dashboard', name: 'Dashboard', href: 'dashboard.html', written: isFile(path.join(runDir, 'dashboard.html')), changing: false }];
   for (const entry of runPages(doc, runDir) ?? []) {
+    // A skipped step owes no page: listed, its pages would read as not written.
+    if (statusOf(entry.node) === 'skipped' && !isFile(entry.html)) continue;
     const markdown = readText(entry.md);
     pages.push({
       kind: 'document',

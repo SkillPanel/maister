@@ -64,7 +64,10 @@ able to write:
   `prior-context` each announce one holding a decision or a risk with one
   `warning: legacy-mirror-ignored:` line. `node_summaries` merges entry by entry, and
   **each node summary merges field by field**: a field you send replaces that field whole, and
-  a field you leave out keeps its value. So a later node retagging one earlier risk `resolved`
+  a field you leave out keeps its value. `artifacts` alone merges by path: an entry you send
+  again is replaced in place, a held entry whose file is gone from the task folder is dropped,
+  the others stay and yours follow — so a step that runs again lists only what it wrote this
+  time, and its earlier documents stay listed. So a later node retagging one earlier risk `resolved`
   sends only that node's `risks`, and its summary, artifacts and answers stay. Send a field as
   `null` to clear it. **The user's answers are history**: a write of a node's `decisions` keeps every
   earlier `by: operator` item it leaves out, unless it carries the same `question_id`, question

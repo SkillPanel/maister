@@ -4414,7 +4414,10 @@ function applyContext(doc, contextKey, context, changed) {
  * (`assertAbsent`).
  *
  * A `node_summaries` entry merges field by field: a field the write sends
- * replaces that field whole, and a field it leaves out keeps its value. The
+ * replaces that field whole, and a field it leaves out keeps its value.
+ * `artifacts` is the exception, merged by path (`mergedArtifacts`): a step
+ * that runs again after a revise lists only the files it wrote this time,
+ * and its earlier documents still sit in the task folder. The
  * entry used to be written whole, so a later node retagging one earlier risk
  * `resolved` — sending only `risks` — erased the summary, the artifacts and
  * every answer the user had given in that node. `status` is the exception: it
@@ -4576,6 +4579,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     const prior = heldOf(key);
     if (prior) {
       const { status: _status, ...kept } = prior;
+      if (Array.isArray(entry.artifacts) && Array.isArray(kept.artifacts) && runDir !== null) {
+        entry.artifacts = mergedArtifacts(kept.artifacts, entry.artifacts, runDir);
+      }
       entry = { ...kept, ...entry };
     }
     if (dropAsking) for (const own of WRITER_SUMMARY_KEYS) delete entry[own];
@@ -6035,6 +6041,42 @@ function runOf(doc, runDir) {
     html,
     companions: html ? companionsOfRun(state, runDir) : null,
   };
+}
+
+/**
+ * A summary's `artifacts` after a write that sends a list over one it already
+ * holds, merged by path: each held entry keeps its place, an entry the write
+ * sends again takes its new form there, a held entry whose file or folder is
+ * gone from the task folder is dropped, and the write's new entries follow.
+ *
+ * A step that runs again lists only what that run wrote — the revise group's
+ * report, not the reports of the groups before it — and the list used to be
+ * replaced whole, so the step's earlier documents left the dashboard though
+ * they were still on disk. A write that means to empty the list sends
+ * `artifacts: null`, which clears it as it clears any field.
+ */
+function mergedArtifacts(held, sent, runDir) {
+  const pathOf = item => (typeof item === 'string' ? item : isPlainObject(item) ? item.path : undefined);
+  const resent = new Map(sent.map(item => [pathOf(item), item]));
+  const onDisk = at => typeof at === 'string' && at !== '' && !path.isAbsolute(at)
+    && (isFile(path.resolve(runDir, at)) || isDirectory(path.resolve(runDir, at)));
+  const merged = [];
+  const seen = new Set();
+  for (const item of held) {
+    const at = pathOf(item);
+    if (seen.has(at)) continue;
+    if (resent.has(at)) merged.push(resent.get(at));
+    else if (onDisk(at)) merged.push(item);
+    else continue;
+    seen.add(at);
+  }
+  for (const item of sent) {
+    const at = pathOf(item);
+    if (seen.has(at)) continue;
+    merged.push(item);
+    seen.add(at);
+  }
+  return merged;
 }
 
 /**
