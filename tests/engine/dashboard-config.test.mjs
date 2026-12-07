@@ -49,7 +49,7 @@ test('documents: a key document whose page the config turned off is its path wit
     { kind: 'document', name: 'Specification', href: 'implementation/spec.html', phase: 'specification', written: true, changing: false },
   ];
   const rows = viewer().documentRows({ task: { type: 'development' }, phases: PHASES, pages, companions_off: ['implementation/implementation-plan.md'] }).join('\n');
-  assert.ok(rows.includes('<a href="implementation/spec.html" target="_blank" rel="noopener">Specification <span class="fs-nt">↗</span></a><span class="end">Specification</span>'));
+  assert.ok(rows.includes('<a class="db-drow" href="implementation/spec.html" target="_blank" rel="noopener"><span class="db-dn">Specification <span class="fs-nt">↗</span></span><span class="end">Specification</span></a>'));
   assert.ok(rows.includes('<div class="db-drow"><span class="fs-plain">implementation/implementation-plan.md</span><span class="end">no page</span></div>'));
   assert.equal(rows.split('implementation/spec.html').length - 1, 1, 'the specification is listed once');
 });

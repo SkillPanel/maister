@@ -1,0 +1,23 @@
+# One mockup step whose folder is an input, as the mockup studio's own
+# workflow writes it: the pages list reads the folder from the run's recorded
+# inputs, else the input's default, and the step alone is the main result.
+name: mockup-turn
+version: 1
+
+inputs:
+  output_subdir: {type: string, required: false, default: analysis/mockups}
+
+display:
+  titles:
+    turn: "Mockup turn"
+  main_result: [turn]
+
+nodes:
+  turn:
+    uses: skill:mockup-studio
+    needs: []
+    with:
+      output_subdir: "${inputs.output_subdir}"
+    outputs:
+      artifacts:
+        turn_result: turn-result.json

@@ -249,7 +249,7 @@ test('pages: each workflow lists its explainers on disk, each named and under it
     for (const page of listed) assert.equal(page.name, page.href.endsWith('spec-explainer.html') ? 'Specification explainer' : 'Explainer');
     // The documents card links each one, marked an explainer.
     const rows = viewer().documentRows(data).join('\n');
-    for (const page of listed) assert.ok(rows.includes(`<a href="${page.href}" target="_blank" rel="noopener">${page.name} <span class="fs-nt">↗</span></a><span class="end">Explainer</span>`), `${name}: ${page.href}`);
+    for (const page of listed) assert.ok(rows.includes(`<a class="db-drow" href="${page.href}" target="_blank" rel="noopener"><span class="db-dn">${page.name} <span class="fs-nt">↗</span></span><span class="end">Explainer</span></a>`), `${name}: ${page.href}`);
   }
   const off = withExplainers(t, 'development', 'workflows:\n  development:\n    explainers:\n      spec-audit: false\n');
   assert.deepEqual(off.pages.filter(page => page.kind === 'explainer').map(page => page.href), ['verification/change-explainer.html']);
