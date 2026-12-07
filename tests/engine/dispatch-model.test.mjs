@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, ROOT, freezePatch, maskRoot, scratch, verb } from '../helpers.mjs';
+import { HOSTS } from '../../plugins/maister/lib/host.mjs';
 
 // `dispatch-model` prints the model and effort an agent call carries, one line
 // per agent, resolved by one precedence order: the plan tier; every entry naming
@@ -423,7 +424,7 @@ test('inherit is the session\'s model in a tier cell, a preset cell and an entry
     + 'simplicity-review: model omit, effort max — source: project agents.simplicity-review\n');
 });
 
-test('the subagents block init writes holds exactly the built-in values', t => {
+test('the subagents block init writes holds exactly the built-in values, on every host', t => {
   const skill = fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/init/SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
   const block = [...skill.matchAll(/```yaml\n([\s\S]*?)```/g)].map(match => match[1]).find(text => /^subagents:/m.test(text));
   assert.ok(block, 'init carries a subagents block');
@@ -439,7 +440,7 @@ test('the subagents block init writes holds exactly the built-in values', t => {
   const written = scratch(t);
   config(written, block);
   const bare = scratch(t);
-  for (const host of ['claude', 'copilot']) {
+  for (const host of HOSTS) {
     for (const tier of tiers) compare(written, bare, [agents, ...tier], { state: false, host }, `${host} ${tier.join(' ')}`);
   }
   // In a run of each built-in workflow, at its fix loop and at its implementation.
@@ -447,7 +448,7 @@ test('the subagents block init writes holds exactly the built-in values', t => {
     const own = freezeBuiltIn(t, workflow, block);
     const plain = freezeBuiltIn(t, workflow);
     for (const at of [node, workflow === 'migration' ? 'execution' : 'implementation']) {
-      for (const host of ['claude', 'copilot']) {
+      for (const host of HOSTS) {
         for (const tier of tiers) compare(own, plain, [agents, `--node=${at}`, ...tier], { host }, `${workflow} ${at} ${host} ${tier.join(' ')}`);
       }
     }
