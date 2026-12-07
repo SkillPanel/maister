@@ -88,7 +88,8 @@ A project chooses the model and effort its subagents run on (`subagents` in `.ma
 | Refusal | Response |
 |---|---|
 | `move-base-state-unreadable` | `--state` cannot be read or parsed as a state document. Name the run's `orchestrator-state.yml` with `--state` and run the verb again. |
-| `move-base-no-repository` | The project is not inside a git repository, git is not installed, or a status or ancestry read failed partway. A run outside git has no base to move; otherwise fix what git reports and call `move-base` again. |
+| `move-base-git-unavailable` | git could not be started — not installed, or refused by the system or a sandbox around the session — so the repository cannot be read; the message names the cause. Call `move-base` again where the engine can start git. |
+| `move-base-no-repository` | The project is not inside a git repository, or a status or ancestry read failed partway. A run outside git has no base to move; otherwise fix what git reports and call `move-base` again. |
 | `move-base-merge-in-progress` | A merge is in progress (`MERGE_HEAD` exists). Commit the merge first, then call `move-base` again. |
 | `move-base-no-base` | The run records no `task.base_commit`, or the recorded commit is gone from the repository. Give `review-brief --base` for this run instead. |
 | `move-base-bad-ref` | `--to` names no commit. Name a commit, a branch or a tag. |
@@ -101,7 +102,8 @@ A project chooses the model and effort its subagents run on (`subagents` in `.ma
 |---|---|
 | `review-brief-state-unreadable` | `--state` cannot be read or parsed as a state document. Point it at the run's `orchestrator-state.yml` and run the verb again. |
 | `review-brief-task-unreadable` | `--task-path` is not a directory. Point it at the task directory under review. |
-| `review-brief-not-a-repository` | The project is not inside a git repository, or git is not installed, so there is no change to measure. Run verification from the project's checkout; without git the reviewers find their scope as they did without a brief. |
+| `review-brief-git-unavailable` | git could not be started — not installed, or refused by the system or a sandbox around the session — so whether the project is a repository is unknown; the message names the cause. Run verification where the engine can start git; without it the reviewers find their scope as they did without a brief. |
+| `review-brief-not-a-repository` | The project is not inside a git repository, so there is no change to measure. Run verification from the project's checkout; without git the reviewers find their scope as they did without a brief. |
 | `review-brief-no-base` | The run has no `task.base_commit` — it was frozen before the key was recorded — or a standalone call gave no `--base`. Run the verb again with `--base=<the commit the work started from>`; never guess one. |
 | `review-brief-bad-base` | `--base`, or the run's recorded base, names no commit of the repository (history was rewritten since). Run the verb again with `--base` naming the commit the work started from. |
 | `review-brief-no-previous` | A re-check builds on the previous cycle's brief, and there is none. Build a full brief instead (no `--recheck`), or name the right `--cycle`. |
