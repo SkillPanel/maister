@@ -252,6 +252,34 @@ test('the session context gets the reminder in its system prompt for a main sess
   assert.deepEqual(stub.calls().map(call => call.script), ['skill-invocation-reminder']);
 });
 
+test('the reminder goes into the system prompt in the shape it already has, and never twice', async t => {
+  const stub = stubTree(t, { 'skill-invocation-reminder': { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'REMINDER TEXT' } } });
+  const { ctx, rec } = fakeCtx({ directory: tempDir(t, 'maister-opencode-project-') });
+  await (await loadPlugin(stub.root)).setup(ctx);
+  const part = { type: 'text', text: 'REMINDER TEXT' };
+  const parts = () => [{ type: 'text', text: 'a' }, { type: 'text', text: 'b', metadata: { source: 'x' } }, { type: 'text', text: 'c', cache: { type: 'ephemeral' } }];
+
+  const cases = [
+    ['a list of system parts', parts(), [...parts(), part]],
+    ['a list of strings', ['base'], ['base', 'REMINDER TEXT']],
+    ['a string', 'base', 'base\n\nREMINDER TEXT'],
+    ['an empty string', '', 'REMINDER TEXT'],
+    ['an empty list', [], [part]],
+    ['a null system', null, [part]],
+    ['no system', undefined, [part]],
+  ];
+  for (const [shape, system, expected] of cases) {
+    const event = { sessionID: MAIN, agent: 'build', messages: [] };
+    if (system !== undefined) event.system = system;
+    await rec.session.context(event);
+    assert.deepEqual(event.system, expected, `${shape}: the reminder was not added in its shape`);
+    if (Array.isArray(system) && system.length > 0) assert.equal(event.system, system, `${shape}: the list was replaced, not changed in place`);
+    const once = structuredClone(event.system);
+    await rec.session.context(event);
+    assert.deepEqual(event.system, once, `${shape}: the reminder was added twice`);
+  }
+});
+
 test("every shell opencode creates carries MAISTER_OPENCODE_PID, the server's process id, and stamping it starts no Node", async t => {
   const stub = stubTree(t);
   const { ctx, rec } = fakeCtx({ directory: tempDir(t, 'maister-opencode-project-') });
