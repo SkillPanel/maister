@@ -63,6 +63,26 @@ test('overlay writes its companion whenever it adds a direct: step, and routes b
   assert.match(body, /\| A step's budget, absences or recommendation changed \| `brief:`/);
 });
 
+test('a gate\'s kind is asked in new, routed in overlay, advised in check and shown by nodes and preview from locate', () => {
+  const created = part(skill, '`new <name>`');
+  assert.match(created, /\*\*What kind of checkpoint is each gate\?\*\*/);
+  assert.match(created, /the answer becomes `display\.gate_kinds`\. A gate none fits is left out/);
+  assert.match(created, /it changes nothing about how the gate is asked/);
+  assert.match(part(skill, '`overlay <builtin>`'), /\| Different titles or icons, or a gate's kind \| `display` — `gate_kinds` for the kind/);
+  const check = part(skill, '`check');
+  assert.match(check, /\*\*Gate kinds\*\* — a kind outside the list, or for something that is not a gate, is already an error in the report above/);
+  assert.match(check, /one finding per gate that `locate --name`'s `gate_kinds` \(the same overlays and profile\) leaves out/);
+  assert.match(part(skill, '`nodes <builtin>`'), /`locate --name=<builtin>`'s `html_companions` and `gate_kinds`, never from the files by hand/);
+  assert.match(part(skill, '`preview <name>`'), /each with its kind from `locate --name`'s `gate_kinds`/);
+
+  const hints = fs.readFileSync(path.join(path.dirname(SKILL), '../run/SKILL.md'), 'utf8');
+  assert.ok(hints.includes('| `is not a gate kind`, `a gate kind is one of` |'), 'the check\'s hint table has a row for a kind outside the list');
+  assert.ok(hints.includes('| `gate_kinds names "X", which no node declares`, `which is not a gate` |'), 'and one for a key that names no gate');
+  const docs = flat(fs.readFileSync(EXTENDING, 'utf8'));
+  assert.match(docs, /under `display\.gate_kinds`/);
+  assert.match(docs, /it labels the gate and never changes who may answer it or how it is asked/);
+});
+
 test('the skill cites no docs/ page, and extending.md agrees with the engine on the section-less step', () => {
   assert.doesNotMatch(skill, /docs\//, 'the shipped skill cites no repository docs');
   const docs = fs.readFileSync(EXTENDING, 'utf8');

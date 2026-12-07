@@ -368,6 +368,45 @@ test('each refusal is listed under the verb that raises it, and not under one th
   assert.ok(!refusals('gate-brief').includes('closeout-unpublished'));
 });
 
+/**
+ * A stand-in for an edition's preparation module, refusing in the shapes a real
+ * one would: a code in its own `errors` result, one through a `refuse` helper,
+ * and one returned by a function of its own that it calls.
+ */
+const STAND_IN_PREPARER = `function refuse(code, message) {
+  return { ok: false, lines: [], warnings: [], errors: [{ code, message: code + ': ' + message }] };
+}
+
+function nothingStaged(node) {
+  return { ok: false, lines: [], warnings: [], errors: [{ code: 'stand-in-nothing-staged', message: 'stand-in-nothing-staged: nothing is staged for ' + node }] };
+}
+
+export function gatePrepare({ state, node, check }) {
+  if (!state) return refuse('stand-in-no-run', 'no run was named');
+  if (check) return { ok: false, lines: [], warnings: [], errors: [{ code: 'stand-in-check-failed', message: 'stand-in-check-failed: nothing was prepared for ' + node }] };
+  if (node === 'empty') return nothingStaged(node);
+  return { ok: true, lines: ['prepared: ' + node], warnings: [], errors: [] };
+}
+`;
+
+test('in an edition that prepares gates, gate-prepare lists the preparation module\'s refusals beside the engine\'s own', t => {
+  const root = treeCopy(t);
+  fs.writeFileSync(engineFile(root, 'lib/gate-prepare.json'), `${JSON.stringify({ gate_kinds: ['code-approval'] })}\n`);
+  fs.writeFileSync(engineFile(root, 'lib/gate-prepare.mjs'), STAND_IN_PREPARER);
+  const result = run(GENERATOR, ['--root', root]);
+  assert.equal(result.code, 0, result.stderr);
+  const description = generated(root);
+  const refusals = description.engine.verbs['gate-prepare'].refusals;
+  for (const code of ['stand-in-check-failed', 'stand-in-no-run', 'stand-in-nothing-staged']) {
+    assert.ok(refusals.includes(code), `the edition's module raises ${code}: ${refusals.join(', ')}`);
+  }
+  for (const code of ['gate-prepare-unavailable', 'gate-prepare-not-frozen', 'gate-prepare-not-a-gate', 'gate-prepare-kind-unlisted', 'gate-prepare-failed']) {
+    assert.ok(refusals.includes(code), `the engine raises ${code}: ${refusals.join(', ')}`);
+  }
+  const [major] = INTERFACE.interface_version.split('.').map(Number);
+  assert.equal(Number(description.interface_version.split('.')[0]), major, 'the edition\'s refusals add to the file; none is dropped');
+});
+
 test('write-state lists --next, and neither it nor node-brief lists a warning code the closing walk or the brief prints', () => {
   const warningCodes = ['next-skip-refused', 'next-walk-unsettled', 'next-brief-failed', 'node-brief-question-unbuilt'];
   for (const description of [INTERFACE, JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'))]) {
@@ -415,6 +454,9 @@ const DEFINITION_URL = pathToFileURL(path.join(SOURCE, 'skills/workflow-engine/s
 
 test('the file names the mockup-studio workflow and every built-in workflow, at interface version 1.9 or later', () => {
   assert.equal(INTERFACE.mockup_studio.workflow, 'mockup-studio');
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.next_turn.inputs).sort(), ['against', 'fidelity', 'note', 'output_subdir', 'task_path']);
+  assert.equal(INTERFACE.mockup_studio.next_turn.inputs.fidelity, "the previous run's values.fidelity, unless the new turn names one");
+  assert.equal(INTERFACE.mockup_studio.inputs.fidelity.default, 'sketch', 'the definition keeps its default, a first turn\'s');
   const stems = fs.readdirSync(WORKFLOWS).filter(name => name.endsWith('.yml')).map(name => name.slice(0, -4)).sort();
   assert.deepEqual(INTERFACE.workflows, stems);
   for (const builtin of ['development', 'research', 'performance', 'migration', 'product-design', 'mockup-studio']) {
@@ -450,6 +492,18 @@ test('the inputs and values mockup-studio.yml declares equal the shapes module i
     assert.equal(carried.maps_to, spec.maps_to, name);
   }
   assert.equal(INTERFACE.mockup_studio.inputs.note.maps_to, 'turn.note');
+  // the areas input: a path the workflow takes, not required, no default, the turn's own `areas`
+  assert.equal(doc.inputs.areas.type, 'path');
+  assert.equal(doc.inputs.areas.required, false);
+  assert.equal(doc.inputs.areas.default, undefined);
+  assert.deepEqual(INTERFACE.mockup_studio.inputs.areas, { input_type: 'path', required: false, type: 'string|null', maps_to: 'areas' });
+  // the context input: a folder the workflow takes, not required, no default, forwarded to the turn as `context`
+  assert.equal(doc.inputs.context.type, 'path');
+  assert.equal(doc.inputs.context.required, false);
+  assert.equal(doc.inputs.context.default, undefined);
+  assert.deepEqual(INTERFACE.mockup_studio.inputs.context, { input_type: 'path', required: false, type: 'string|null', maps_to: 'context' });
+  assert.equal(doc.nodes.turn.with.context, '${inputs.context}');
+  assert.equal(doc.nodes.turn.with.areas, '${inputs.areas}');
 });
 
 test('the files real turn.mjs runs write depart from nothing the file declares', t => {
@@ -544,8 +598,10 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.21, one minor step over the published beta, and lists the next and short flags, the handed-in ladder, the pack\'s references, the request key aliases and a screen\'s phone version', () => {
-  assert.equal(INTERFACE.interface_version, '2.21');
+test('the file is at interface version 2.26, one minor step over the published 2.25, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version and the gate-prepare verb', () => {
+  assert.equal(INTERFACE.interface_version, '2.26');
+  const check = INTERFACE.mockup_studio.verbs.capture.check;
+  assert.deepEqual(check.removed, check.not_pictured, 'the pictures check lists each file it removed, in the shape of a screen not pictured');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
@@ -561,6 +617,206 @@ test('the file is at interface version 2.21, one minor step over the published b
   assert.ok(verbs['write-state'].flags.includes('next'), 'write-state takes --next');
   assert.ok(verbs.resolve.flags.includes('short'), 'resolve takes --short');
   assert.ok(verbs.validate.flags.includes('short'), 'validate takes --short');
+  assert.deepEqual(verbs['gate-prepare'].flags, ['check', 'node', 'state'], 'an edition\'s preparation before a gate takes the run, the gate and --check');
+  assert.ok(verbs['gate-prepare'].refusals.includes('gate-prepare-unavailable'), 'an edition that prepares no gate refuses it by name');
+  for (const code of ['gate-prepare-not-frozen', 'gate-prepare-not-a-gate', 'gate-prepare-kind-unlisted', 'gate-prepare-failed']) {
+    assert.ok(verbs['gate-prepare'].refusals.includes(code), `a call naming no gate the edition prepares, or whose preparation fails, is refused as ${code}`);
+  }
+});
+
+test('the host block equals the engine\'s declarations, in the source file and in the Copilot build\'s', async () => {
+  const shapes = await import(pathToFileURL(path.join(SOURCE, 'skills/workflow-engine/scripts/lib/interface-shapes.mjs')).href);
+  const expected = {
+    hosts: shapes.HOSTS,
+    session: { variable: shapes.MAISTER_SESSION_ID, own: shapes.OWN_SESSION_VARIABLES },
+    questions: {
+      codex: {
+        ...shapes.CODEX_ASK,
+        keys: {
+          id: { type: 'string', required: true },
+          header: { type: 'string', required: true },
+          question: { type: 'string', required: true },
+          options: { type: 'array', required: true, items: { type: 'object', keys: { label: { type: 'string', required: true }, description: { type: 'string', required: true } } } },
+        },
+        label_map: '.ask.labels.json',
+        line: shapes.QUESTION_LINE.codex,
+        typed: shapes.TYPED_LINE,
+      },
+      agy: {
+        tool: 'ask_question',
+        keys: {
+          question: { type: 'string', required: true },
+          options: { type: 'array', required: true, items: { type: 'string' } },
+          is_multi_select: { type: 'boolean', required: true },
+        },
+        label_map: '.ask.labels.json',
+        line: shapes.QUESTION_LINE.agy,
+        typed: shapes.TYPED_LINE,
+      },
+      opencode: {
+        tool: 'question',
+        header: 12,
+        keys: {
+          header: { type: 'string', required: true },
+          question: { type: 'string', required: true },
+          options: { type: 'array', required: true, items: { type: 'object', keys: { label: { type: 'string', required: true }, description: { type: 'string', required: true } } } },
+          multiple: { type: 'boolean', required: true },
+        },
+        label_map: '.ask.labels.json',
+        label_shape: {
+          type: 'array',
+          required: true,
+          items: { type: 'object', keys: { id: { type: 'string', required: true }, labels: { type: 'object', required: true, value_type: 'string' } } },
+        },
+        line: shapes.QUESTION_LINE.opencode,
+        typed: shapes.TYPED_LINE,
+      },
+    },
+  };
+  assert.deepEqual(shapes.CODEX_ASK, { tool: 'request_user_input', questions: 3, options: 3, header: 12 });
+  assert.deepEqual(shapes.AGY_ASK, { tool: 'ask_question' }, 'the Antigravity CLI question tool takes no limits');
+  assert.match(shapes.QUESTION_LINE.agy, /^question: printed below — ask_question's arguments, whole/);
+  assert.deepEqual(shapes.OPENCODE_ASK, { tool: 'question', header: 12 }, 'opencode limits no count of questions or options');
+  assert.equal(Object.hasOwn(INTERFACE.host.questions.opencode.label_shape.items.keys, 'question'), false, 'the label map has no split arm');
+  assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex', 'agy', 'opencode']);
+  assert.equal(expected.session.variable, 'MAISTER_SESSION_ID');
+  assert.deepEqual(expected.session.own, { claude: 'CLAUDE_CODE_SESSION_ID', copilot: 'COPILOT_AGENT_SESSION_ID', codex: 'CODEX_SESSION_ID', agy: 'ANTIGRAVITY_CONVERSATION_ID', opencode: 'OPENCODE_SESSION_ID' });
+  assert.deepEqual(INTERFACE.host, expected);
+  assert.equal(Object.hasOwn(INTERFACE.host, 'variable'), false, 'no variable declares a session\'s host');
+  const variant = JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'));
+  assert.deepEqual(variant.host, expected, 'the Copilot build carries the same block');
+});
+
+test('the file declares the manifest keys a viewer reads first, the pictures\' path and the capture constants, all as additions', async () => {
+  const studio = INTERFACE.mockup_studio;
+  const optional = { type: 'string', required: false };
+  const strings = { type: 'array', required: false, items: { type: 'string' } };
+  assert.deepEqual(studio.manifest.areas, {
+    type: 'array',
+    required: false,
+    items: {
+      type: 'object',
+      keys: {
+        id: { type: 'string', required: true },
+        title: { type: 'string', required: true },
+        options: {
+          type: 'array',
+          required: true,
+          items: {
+            type: 'object',
+            keys: { id: { type: 'string', required: true }, title: { type: 'string', required: true }, screens: { type: 'array', required: true, items: { type: 'string' } } },
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(studio.manifest.reuse, strings);
+  const screen = studio.manifest.screens.items.keys;
+  assert.deepEqual([screen.page, screen.notes], [optional, optional]);
+  assert.deepEqual(screen.captures, {
+    type: 'array',
+    required: false,
+    items: { type: 'object', keys: { width: { type: 'integer', required: true }, file: { type: 'string', required: true } } },
+  });
+  assert.equal(screen.live.required, false, 'live stays the one key that tells a prototype scene from a still frame');
+  assert.equal(studio.manifest.note.required, true, 'the version-level note stays as it was');
+  assert.equal(studio.layout.versions.files.captures, 'versions/<version>/captures/<slug>-<width>.png');
+  assert.equal(studio.layout.versions.files.pages, 'versions/<version>/<slug>.html', 'no existing path moves');
+  const { not_pictured_reasons: reasons, ...constants } = studio.capture;
+  assert.deepEqual(constants, {
+    desktop_width: 1280, phone_width: 390, max_height: 6000, max_bytes: 2097152, pixel_ratio: 1, still_fragment: 'still',
+  });
+  const { CAPTURE, NOT_PICTURED_REASONS, PHONE_WIDTH } = await import(SHAPES_URL);
+  assert.deepEqual(constants, CAPTURE, 'published from the constants the scripts use');
+  assert.deepEqual(reasons, NOT_PICTURED_REASONS);
+  assert.equal(CAPTURE.phone_width, PHONE_WIDTH);
+});
+
+test('the capture verb is published from the declarations the script runs: real runs print no key the file does not declare, and its refusals in the published words', t => {
+  const studio = INTERFACE.mockup_studio;
+  assert.equal(studio.script, 'skills/mockup-studio/scripts/turn.mjs');
+  assert.ok(fs.existsSync(path.join(SOURCE, studio.script)));
+  assert.deepEqual(studio.capture.not_pictured_reasons, ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool']);
+  const verbSpec = studio.verbs.capture;
+  assert.deepEqual(verbSpec.flags, ['task-path', 'subdir', 'version', 'screens']);
+  assert.deepEqual(verbSpec.switches, ['plan', 'check', 'retake', 'no-browser-tool']);
+  assert.deepEqual(Object.keys(verbSpec.refusals).sort(), ['capture-browser-tool-found', 'capture-not-html', 'capture-screen-unknown', 'capture-undeclared', 'capture-version-unknown']);
+  assert.deepEqual(verbSpec.other_refusals, ['index-malformed', 'folder-unwritable']);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-capture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  // PATH replaced whole by an empty folder, so the switch below is taken whatever the developer's machine holds.
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-no-browser-'));
+  t.after(() => fs.rmSync(empty, { recursive: true, force: true }));
+  const noTool = Object.fromEntries([...Object.keys(process.env).filter(key => key.toUpperCase() === 'PATH'), 'PATH'].map(key => [key, empty]));
+  const call = (args, env = {}) => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, env, root);
+  const fill = (code, values) => verbSpec.refusals[code].replace(/<([a-z]+)>/g, (whole, name) => values[name] ?? whole);
+
+  const none = call(['capture', '--plan']);
+  assert.equal(none.code, 1);
+  assert.deepEqual(JSON.parse(none.stdout), {
+    ok: false, code: 'capture-version-unknown',
+    message: fill('capture-version-unknown', { version: 'latest', folder: path.join(task, 'analysis', 'mockups'), versions: 'none' }),
+  });
+
+  const started = JSON.parse(call(['begin']).stdout);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+    screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', phone: 'home-phone' }, { slug: 'home-phone', title: 'Home', html: '<p>home</p>' }],
+  }));
+  assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
+  const unknown = call(['capture', '--check', '--screens=away']);
+  assert.deepEqual(JSON.parse(unknown.stdout).message, fill('capture-screen-unknown', { unknown: 'away', version: 'v001', slugs: 'home, home-phone' }));
+
+  const plan = call(['capture', '--plan']);
+  assert.equal(plan.code, 0, plan.stdout + plan.stderr);
+  const check = call(['capture', '--check', '--no-browser-tool'], noTool);
+  assert.equal(check.code, 0, check.stdout + check.stderr);
+  for (const [label, printed, keys] of [['plan', JSON.parse(plan.stdout), verbSpec.plan], ['check', JSON.parse(check.stdout), verbSpec.check]]) {
+    assert.deepEqual(departures(printed, { type: 'object', keys }, label), [], label);
+  }
+  assert.deepEqual(JSON.parse(check.stdout).not_pictured.map(each => each.reason), ['no-browser-tool', 'no-browser-tool']);
+});
+
+test('the shell verb and the viewer\'s two paths are published as additions: a real run prints no key the file does not declare, and its refusal in the published words', t => {
+  const studio = INTERFACE.mockup_studio;
+  assert.deepEqual(studio.layout.viewer.shell, 'index.html');
+  assert.deepEqual(studio.layout.viewer.data, 'viewer-data.js');
+  assert.equal(typeof studio.layout.viewer.note, 'string');
+  assert.equal(studio.layout.versions.files.gallery, 'versions/<version>/index.html', 'the gallery\'s path does not move');
+  const verbSpec = studio.verbs.shell;
+  assert.deepEqual(verbSpec.flags, ['task-path', 'subdir']);
+  assert.deepEqual(verbSpec.switches, []);
+  assert.deepEqual(Object.keys(verbSpec.refusals), ['shell-folder-unknown']);
+  assert.deepEqual(verbSpec.other_refusals, ['index-locked', 'index-malformed', 'folder-unwritable']);
+  assert.equal(Object.hasOwn(studio, 'viewer_data'), false, 'the data file\'s keys are the shell\'s own and are not published');
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-shell-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  // PATH replaced whole by an empty folder, so the switch below is taken whatever the developer's machine holds.
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-no-browser-'));
+  t.after(() => fs.rmSync(empty, { recursive: true, force: true }));
+  const noTool = Object.fromEntries([...Object.keys(process.env).filter(key => key.toUpperCase() === 'PATH'), 'PATH'].map(key => [key, empty]));
+  const call = (args, env = {}) => run(path.join(STUDIO, 'turn.mjs'), [...args.slice(0, 1), `--task-path=${task}`, ...args.slice(1)], undefined, env, root);
+
+  const unknown = call(['shell']);
+  assert.equal(unknown.code, 1);
+  assert.deepEqual(JSON.parse(unknown.stdout), {
+    ok: false, code: 'shell-folder-unknown', message: verbSpec.refusals['shell-folder-unknown'].replace('<folder>', path.join(task, 'analysis', 'mockups')),
+  });
+
+  const started = JSON.parse(call(['begin']).stdout);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }],
+  }));
+  assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
+  const shell = call(['shell']);
+  assert.equal(shell.code, 0, shell.stdout + shell.stderr);
+  assert.deepEqual(departures(JSON.parse(shell.stdout), { type: 'object', keys: verbSpec.result }, 'shell'), []);
 });
 
 test('a risk item is declared: the checkpoint\'s groups with the later one, and the summary\'s tags and keys', () => {
@@ -599,8 +855,41 @@ test('a gate request whose checkpoint holds a later item and an open one naming 
 });
 
 test('the display keys a definition may carry are listed, the part ask among them, with the one reference it takes', () => {
-  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks']);
+  assert.deepEqual(INTERFACE.grammar.display_keys, ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds']);
   assert.equal(INTERFACE.grammar.part_reference, '${inputs.part}');
+});
+
+test('the gate kinds are listed, declared as one optional key of a gate request and of a gate checkpoint, with the verb a reader takes them from', t => {
+  const kinds = INTERFACE.grammar.gate_kinds;
+  assert.equal(kinds.length, 10);
+  const declared = { type: 'string', required: false, values: kinds };
+  assert.deepEqual(INTERFACE.gate_request.keys.gate_kind, declared);
+  assert.deepEqual(INTERFACE.checkpoint.keys.gate.gate_kind, declared);
+  assert.equal(Object.hasOwn(INTERFACE.checkpoint.keys.question, 'gate_kind'), false, 'a question set is no gate');
+  assert.deepEqual(INTERFACE.grammar.gate_kinds_read, {
+    definition: { verb: 'locate', flag: 'name', key: 'gate_kinds' },
+    run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
+  });
+  assert.deepEqual(INTERFACE.engine.verbs.locate.flags, ['name', 'overlay', 'profile', 'state']);
+
+  // A request that carries a kind departs from nothing the file declares, and one outside the list would.
+  const runDir = scratch(t);
+  const definition = path.join(runDir.root, 'kinded.yml');
+  fs.writeFileSync(definition, [
+    'name: development', 'version: 1',
+    'display:', '  gate_kinds:', '    approval: plan-approval',
+    'nodes:',
+    '  analysis: {uses: "direct:analysis", needs: []}',
+    '  approval:', '    type: gate', '    needs: [analysis]', '    ask: "Plan ready?"',
+    '    options: {continue: continue, stop-here: stop}', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(runDir.root, 'kinded.md'), '# Kinded workflow\n\nA gate with a kind.\n');
+  freeze(runDir, { definition });
+  write(runDir, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: { summary: 'Planned.' } } });
+  const request = requestAt([`--state=${runDir.state}`, '--node=approval']);
+  assert.equal(request.gate_kind, 'plan-approval');
+  assert.deepEqual(departures(request, REQUEST), []);
+  assert.notDeepEqual(departures({ ...request, gate_kind: 'sign-off' }, REQUEST), []);
 });
 
 // ---------------------------------------------------------------------------
@@ -775,4 +1064,30 @@ test('the file declares the standards a step and its task groups applied, from t
   } finally {
     fs.rmSync(scratched.root, { recursive: true, force: true });
   }
+});
+
+test('a manifest a real turn writes with notes, reuse, areas, a phone version and a prototype scene departs from nothing the file declares', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-interface-manifest-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const task = path.join(root, '.maister', 'tasks', 'development', '2026-01-01-task');
+  fs.mkdirSync(task, { recursive: true });
+  const turn = args => {
+    const result = run(path.join(STUDIO, 'turn.mjs'), args, undefined, {}, root);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const started = turn(['begin', `--task-path=${task}`]);
+  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+    reuse: ['The row is the shared table row.'],
+    areas: [{ id: 'layout', title: 'Layout', options: [{ id: 'list', title: 'One list', screens: ['inbox'] }] }],
+    screens: [
+      { slug: 'inbox', title: 'Inbox', html: '<p>inbox</p>', notes: 'Bulk actions above the list.', phone: 'inbox-phone' },
+      { slug: 'inbox-phone', title: 'Inbox on a phone', html: '<p>inbox</p>' },
+    ],
+  }));
+  turn(['finish', `--task-path=${task}`, `--version=${started.version}`]);
+  const manifest = JSON.parse(fs.readFileSync(path.join(started.version_dir, 'manifest.json'), 'utf8'));
+  for (const key of ['areas', 'reuse']) assert.ok(Object.hasOwn(manifest, key), `the manifest carries ${key}`);
+  assert.deepEqual(departures(manifest, { type: 'object', keys: INTERFACE.mockup_studio.manifest }, 'manifest'), []);
 });

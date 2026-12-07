@@ -1037,6 +1037,22 @@
           "required": true,
           "type": "array"
         },
+        "gate_kind": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "scope-approval",
+            "direction-approval",
+            "design-approval",
+            "technical-design",
+            "specification",
+            "plan-approval",
+            "code-approval",
+            "verification-approval",
+            "findings-approval",
+            "documentation-approval"
+          ]
+        },
         "grants": {
           "required": true,
           "type": "object"
@@ -1371,6 +1387,21 @@
           "dispatch-model-unknown-node"
         ]
       },
+      "draw-pages": {
+        "flags": [
+          "file",
+          "state"
+        ],
+        "refusals": [
+          "draw-pages-file-kind",
+          "draw-pages-file-outside",
+          "draw-pages-file-unreadable",
+          "draw-pages-not-a-run",
+          "draw-pages-page-unwritable",
+          "draw-pages-run-ended",
+          "draw-pages-state-unreadable"
+        ]
+      },
       "finding-brief": {
         "flags": [
           "findings-file",
@@ -1470,6 +1501,7 @@
           "gate-brief-note-not-revise",
           "gate-brief-nothing-held",
           "gate-brief-nothing-to-ask",
+          "gate-brief-page-oversized",
           "gate-brief-questions-invalid",
           "gate-brief-questions-unsupported",
           "gate-brief-reask-not-revise",
@@ -1477,6 +1509,21 @@
           "gate-brief-unknown-node",
           "gate-brief-value-missing",
           "gate-guard-false",
+          "state-unreadable"
+        ]
+      },
+      "gate-prepare": {
+        "flags": [
+          "check",
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "gate-prepare-failed",
+          "gate-prepare-kind-unlisted",
+          "gate-prepare-not-a-gate",
+          "gate-prepare-not-frozen",
+          "gate-prepare-unavailable",
           "state-unreadable"
         ]
       },
@@ -1496,6 +1543,7 @@
           "gate-brief-not-askable",
           "gate-brief-nothing-held",
           "gate-brief-nothing-to-ask",
+          "gate-brief-page-oversized",
           "gate-brief-questions-invalid",
           "gate-brief-questions-unsupported",
           "gate-brief-reask-not-revise",
@@ -1673,7 +1721,8 @@
         "flags": [
           "name",
           "overlay",
-          "profile"
+          "profile",
+          "state"
         ],
         "refusals": []
       },
@@ -2258,6 +2307,22 @@
         "required": false,
         "type": "array"
       },
+      "gate_kind": {
+        "required": false,
+        "type": "string",
+        "values": [
+          "scope-approval",
+          "direction-approval",
+          "design-approval",
+          "technical-design",
+          "specification",
+          "plan-approval",
+          "code-approval",
+          "verification-approval",
+          "findings-approval",
+          "documentation-approval"
+        ]
+      },
       "kind": {
         "required": true,
         "type": "string",
@@ -2505,8 +2570,33 @@
       "titles",
       "option_labels",
       "headers",
-      "part_asks"
+      "part_asks",
+      "gate_kinds"
     ],
+    "gate_kinds": [
+      "scope-approval",
+      "direction-approval",
+      "design-approval",
+      "technical-design",
+      "specification",
+      "plan-approval",
+      "code-approval",
+      "verification-approval",
+      "findings-approval",
+      "documentation-approval"
+    ],
+    "gate_kinds_read": {
+      "definition": {
+        "flag": "name",
+        "key": "gate_kinds",
+        "verb": "locate"
+      },
+      "run": {
+        "flag": "state",
+        "key": "gate_kinds",
+        "verb": "locate"
+      }
+    },
     "guard_operators": [
       "||",
       "&&"
@@ -2527,7 +2617,156 @@
       "display.mjs"
     ]
   },
-  "interface_version": "2.21",
+  "host": {
+    "hosts": [
+      "claude",
+      "copilot",
+      "codex",
+      "agy",
+      "opencode"
+    ],
+    "questions": {
+      "agy": {
+        "keys": {
+          "is_multi_select": {
+            "required": true,
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "question": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "label_map": ".ask.labels.json",
+        "line": "question: printed below — ask_question's arguments, whole: pass them exactly as printed, never rebuilt. Answered User Skipped or with nothing, nobody answered: ask again through the engine",
+        "tool": "ask_question",
+        "typed": {
+          "check": "check: only when the answer is \"Investigate first\", send the question below as your message, word for word, and end the turn: the reply is the area's check, what to look at, taken on your word",
+          "property": "typed: a free-text question this step's own section names beside the set is not in the call: after the answer, send it as your message, word for word, and end the turn: the reply is that property's value, taken on your word"
+        }
+      },
+      "codex": {
+        "header": 12,
+        "keys": {
+          "header": {
+            "required": true,
+            "type": "string"
+          },
+          "id": {
+            "required": true,
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "keys": {
+                "description": {
+                  "required": true,
+                  "type": "string"
+                },
+                "label": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "question": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "label_map": ".ask.labels.json",
+        "line": "question: printed below — request_user_input's arguments, whole: pass them exactly as printed, never rebuilt. Refused, or answered empty or with None of the above and no note, nobody answered: ask again through the engine, then ask as typed text and end the turn",
+        "options": 3,
+        "questions": 3,
+        "tool": "request_user_input",
+        "typed": {
+          "check": "check: only when the answer is \"Investigate first\", send the question below as your message, word for word, and end the turn: the reply is the area's check, what to look at, taken on your word",
+          "property": "typed: a free-text question this step's own section names beside the set is not in the call: after the answer, send it as your message, word for word, and end the turn: the reply is that property's value, taken on your word"
+        }
+      },
+      "opencode": {
+        "header": 12,
+        "keys": {
+          "header": {
+            "required": true,
+            "type": "string"
+          },
+          "multiple": {
+            "required": true,
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "keys": {
+                "description": {
+                  "required": true,
+                  "type": "string"
+                },
+                "label": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "question": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "label_map": ".ask.labels.json",
+        "label_shape": {
+          "items": {
+            "keys": {
+              "id": {
+                "required": true,
+                "type": "string"
+              },
+              "labels": {
+                "required": true,
+                "type": "object",
+                "value_type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": true,
+          "type": "array"
+        },
+        "line": "question: printed below — the question tool's arguments, whole: pass them exactly as printed, never rebuilt. Dismissed, or answered empty or Unanswered, nobody answered: ask again through the engine, then ask as typed text and end the turn",
+        "tool": "question",
+        "typed": {
+          "check": "check: only when the answer is \"Investigate first\", send the question below as your message, word for word, and end the turn: the reply is the area's check, what to look at, taken on your word",
+          "property": "typed: a free-text question this step's own section names beside the set is not in the call: after the answer, send it as your message, word for word, and end the turn: the reply is that property's value, taken on your word"
+        }
+      }
+    },
+    "session": {
+      "own": {
+        "agy": "ANTIGRAVITY_CONVERSATION_ID",
+        "claude": "CLAUDE_CODE_SESSION_ID",
+        "codex": "CODEX_SESSION_ID",
+        "copilot": "COPILOT_AGENT_SESSION_ID",
+        "opencode": "OPENCODE_SESSION_ID"
+      },
+      "variable": "MAISTER_SESSION_ID"
+    }
+  },
+  "interface_version": "2.26",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2537,6 +2776,23 @@
     ]
   },
   "mockup_studio": {
+    "capture": {
+      "desktop_width": 1280,
+      "max_bytes": 2097152,
+      "max_height": 6000,
+      "not_pictured_reasons": [
+        "missing",
+        "not-png",
+        "wrong-width",
+        "too-tall",
+        "too-large",
+        "blank",
+        "no-browser-tool"
+      ],
+      "phone_width": 390,
+      "pixel_ratio": 1,
+      "still_fragment": "still"
+    },
     "degraded_reasons": [
       "no-node",
       "render-touches-dom",
@@ -2657,9 +2913,21 @@
         "required": false,
         "type": "string|null"
       },
+      "areas": {
+        "input_type": "path",
+        "maps_to": "areas",
+        "required": false,
+        "type": "string|null"
+      },
       "brief": {
         "input_type": "string",
         "maps_to": "brief",
+        "required": false,
+        "type": "string|null"
+      },
+      "context": {
+        "input_type": "path",
+        "maps_to": "context",
         "required": false,
         "type": "string|null"
       },
@@ -2737,6 +3005,7 @@
         "files": {
           "ascii": "versions/<version>/ascii-mockups.md",
           "base": "versions/<version>/base/<reference>.html",
+          "captures": "versions/<version>/captures/<slug>-<width>.png",
           "gallery": "versions/<version>/index.html",
           "manifest": "versions/<version>/manifest.json",
           "mockups_json": "versions/<version>/.mockups.json",
@@ -2750,9 +3019,55 @@
           "versions/<version>/.turn.json",
           "versions/<version>/.frames.json"
         ]
+      },
+      "viewer": {
+        "data": "viewer-data.js",
+        "note": "Both files are written at every publish and by the shell verb, whatever the version's format; a preview writes neither. The data file's keys are the shell's own and are not published.",
+        "shell": "index.html"
       }
     },
     "manifest": {
+      "areas": {
+        "items": {
+          "keys": {
+            "id": {
+              "required": true,
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "keys": {
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "screens": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": true,
+                    "type": "array"
+                  },
+                  "title": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "title": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
       "created": {
         "required": true,
         "type": "string"
@@ -2809,6 +3124,13 @@
         "required": false,
         "type": "string"
       },
+      "reuse": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "screens": {
         "items": {
           "keys": {
@@ -2823,6 +3145,23 @@
               "required": false,
               "type": "array"
             },
+            "captures": {
+              "items": {
+                "keys": {
+                  "file": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "width": {
+                    "required": true,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
+              "type": "array"
+            },
             "changed": {
               "required": true,
               "type": "boolean"
@@ -2832,6 +3171,14 @@
               "type": "string"
             },
             "live": {
+              "required": false,
+              "type": "string"
+            },
+            "notes": {
+              "required": false,
+              "type": "string"
+            },
+            "page": {
               "required": false,
               "type": "string"
             },
@@ -2934,6 +3281,7 @@
       "fresh_run": true,
       "inputs": {
         "against": "the previous run's values.version, or latest in versions/index.json",
+        "fidelity": "the previous run's values.fidelity, unless the new turn names one",
         "note": "the new note",
         "output_subdir": "the same as the previous turn",
         "task_path": "the same as the previous turn"
@@ -3086,6 +3434,262 @@
           "type": "string",
           "value_type": "id"
         }
+      }
+    },
+    "script": "skills/mockup-studio/scripts/turn.mjs",
+    "verbs": {
+      "capture": {
+        "check": {
+          "call": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "check"
+            ]
+          },
+          "close": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "copied": {
+            "required": true,
+            "type": "integer"
+          },
+          "not_pictured": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "missing",
+                    "not-png",
+                    "wrong-width",
+                    "too-tall",
+                    "too-large",
+                    "blank",
+                    "no-browser-tool"
+                  ]
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "removed": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "missing",
+                    "not-png",
+                    "wrong-width",
+                    "too-tall",
+                    "too-large",
+                    "blank",
+                    "no-browser-tool"
+                  ]
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "summary": {
+            "required": true,
+            "type": "string"
+          },
+          "taken": {
+            "required": true,
+            "type": "integer"
+          },
+          "version": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "flags": [
+          "task-path",
+          "subdir",
+          "version",
+          "screens"
+        ],
+        "other_refusals": [
+          "index-malformed",
+          "folder-unwritable"
+        ],
+        "plan": {
+          "call": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "plan"
+            ]
+          },
+          "captures_dir": {
+            "required": true,
+            "type": "string"
+          },
+          "copied": {
+            "items": {
+              "keys": {
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "parent": {
+            "required": true,
+            "type": "string|null"
+          },
+          "present": {
+            "required": true,
+            "type": "integer"
+          },
+          "take": {
+            "items": {
+              "keys": {
+                "address": {
+                  "required": true,
+                  "type": "string"
+                },
+                "file": {
+                  "required": true,
+                  "type": "string"
+                },
+                "served": {
+                  "required": true,
+                  "type": "string"
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "width": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "window_height": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "version": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "refusals": {
+          "capture-browser-tool-found": "--no-browser-tool says this session has no browser tool, but <tool> is on this machine and runs through the shell. Nothing was checked and nothing was removed; take the pictures capture --plan lists with it, then run capture --check without --no-browser-tool, which gives a picture still not there as missing.",
+          "capture-not-html": "<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.",
+          "capture-screen-unknown": "--screens names <unknown>, which <version> does not hold (it holds <slugs>). Nothing was written; name screens of that version, or leave --screens out to picture every screen.",
+          "capture-undeclared": "The manifest of <version> declares no pictures, so the version was drawn before pictures were declared. Nothing was written; picture a version drawn since, or draw the next version with a turn, whose manifest declares them.",
+          "capture-version-unknown": "<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one."
+        },
+        "switches": [
+          "plan",
+          "check",
+          "retake",
+          "no-browser-tool"
+        ]
+      },
+      "shell": {
+        "flags": [
+          "task-path",
+          "subdir"
+        ],
+        "other_refusals": [
+          "index-locked",
+          "index-malformed",
+          "folder-unwritable"
+        ],
+        "refusals": {
+          "shell-folder-unknown": "<folder> has no versions/index.json, so no turn has published into it. Nothing was written; pass the task folder and --subdir of a mockups folder, or publish a first version with a turn."
+        },
+        "result": {
+          "data": {
+            "required": true,
+            "type": "string"
+          },
+          "latest": {
+            "required": true,
+            "type": "string|null"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "root": {
+            "required": true,
+            "type": "string"
+          },
+          "shell": {
+            "required": true,
+            "type": "string"
+          },
+          "versions": {
+            "required": true,
+            "type": "integer"
+          }
+        },
+        "switches": []
       }
     },
     "versions_index": {

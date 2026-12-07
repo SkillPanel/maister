@@ -121,7 +121,11 @@ import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDrive
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
-import { DISPLAY_DIR, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
+import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
+// The draw of a run's pages, after each write's commit; `pages.mjs` reads the
+// owed pages from this module, and the two only call into each other.
+import { drawRunPages, pagesOfRun } from './pages.mjs';
+import { RUN_ENDED } from './resume-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
 // same depth as the reader above, and `build.sh` copies both unmodified. The
@@ -172,12 +176,13 @@ const DASHBOARD = 'dashboard-data.js';
 const DASHBOARD_TMP = 'dashboard-data.js.tmp';
 
 /**
- * The dashboard viewer and where it ships: the plugin's own copy, found from
- * this module's location so every install of the plugin — either variant —
- * copies the page it was built with.
+ * The dashboard viewer and where it ships: the page and its script, the
+ * plugin's own copies, found from this module's location so every install of
+ * the plugin — either variant — copies the files it was built with.
  */
 const VIEWER = 'dashboard.html';
-const VIEWER_SOURCE = fileURLToPath(new URL('../../../orchestrator-framework/assets/dashboard.html', import.meta.url));
+const VIEWER_FILES = [VIEWER, 'dashboard.js'];
+const VIEWER_ASSETS = fileURLToPath(new URL('../../../orchestrator-framework/assets/', import.meta.url));
 
 /**
  * The two refusals the shared publish path can raise while publishing the
@@ -546,13 +551,13 @@ const WORKFLOW_CONTEXT = {
  * classing write, `classQuestions`), lists the question ids still to ask, in
  * set order; `workflow.mjs` prints them on an `ask:` line.
  *
- * `companionMissing`, present only when it is not empty, lists `{node, path}`
- * for each HTML companion a node this write completed owes and that is not on
- * disk (`companionCheck`); `workflow.mjs` prints one `companion-missing:` line
- * for each. It is data about the run, never a refusal: the write landed.
- * `companionStale`, on the same terms, lists `{node, path}` for each companion
- * of a completed node that is older than its markdown, checked on every write
- * that completes a node (`staleCheck`); one `companion-stale:` line each.
+ * After the commit the write draws every page the run owes (`drawPagesOf`),
+ * unless the run had already ended before it; a page it could not draw is a
+ * warning. `companionMissing`, present only when it is not empty, lists
+ * `{node, path}` for each page a node this write completed owes and that the
+ * draw did not leave on disk (`companionCheck`); `workflow.mjs` prints one
+ * `companion-missing:` line for each. It is data about the run, never a
+ * refusal: the write landed.
  *
  * `next`, present only on a write that completed or skipped a node, is
  * `{id, title}` for the node due next or `{id: null}` when only the closing
@@ -575,7 +580,7 @@ const WORKFLOW_CONTEXT = {
  * writer keeps `task_groups` on the summary of the step that runs the plan
  * from them (`taskGroupsOf`).
  */
-export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null }) {
+export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -607,11 +612,14 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // write completed from one completed earlier: the registration fix in
     // `apply` and the companion check below both judge only the former.
     const before = statusesOf(doc.text());
+    // Whether the run had already ended before this write: a finished run's
+    // pages are never drawn again, while the write that ends it still draws.
+    const endedBefore = runEnded(doc.text());
     // `asking`: the ids a classing write left to ask, null when the write sent no question set.
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
     const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null };
-    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups)) allowed.add(key);
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
     // Before the state commit, so a refusal out of the index leaves the state
@@ -626,6 +634,11 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     commit(state, text);
     // Only once the write has landed: a refused write never retires a note.
     if (out.noteUse !== null) retireNote(path.dirname(path.resolve(state)), out.noteUse, out.evidence, warnings);
+    // The run's document pages, drawn from the state this write committed and
+    // so after the commit: a refused write draws nothing. A page that cannot
+    // be drawn is a warning, on the projection's terms, and the missing-page
+    // check below names it.
+    if (!endedBefore) drawPagesOf(state, text, warnings);
     // After the commit, and the asymmetry against `syncIndex` above is
     // deliberate: the index mirrors request files that are already on disk, so
     // publishing it early can never be wrong, while the dashboard is a projection
@@ -645,8 +658,6 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     if (out.asking !== null) result.asking = out.asking;
     const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
     if (companionMissing.length) result.companionMissing = companionMissing;
-    const companionStale = staleCheck(text, path.dirname(path.resolve(state)), before);
-    if (companionStale.length) result.companionStale = companionStale;
     const next = nextCheck(text, path.dirname(path.resolve(state)), before);
     if (next !== null) result.next = next;
     return result;
@@ -913,34 +924,158 @@ function project(state, text, now, changed, warnings) {
       return;
     }
 
-    const definition = definitionOf(doc, runDir);
-    const view = {
-      state: doc,
-      display: displayOfRun(doc, runDir),
-      gates: gateRequests(runDir),
-      progress: progressOf(doc, definition, runDir),
-      declared: declaredOf(doc, definition, runDir),
-      verifier: dashboard.verifierNodeOf(definition),
-      executor: dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc),
-      place: { runDir, root: projectRootOf(runDir) },
-      companionsOff: companionsOffOf(doc, runDir),
-    };
-    canonical.commit({
-      target,
-      text: dashboard.render(view, { now }),
-      tmp: path.join(runDir, DASHBOARD_TMP),
-      codes: DASHBOARD_CODES,
-    });
+    publishData(runDir, viewOf(doc, runDir), now);
     changed.push(DASHBOARD);
   } catch (err) {
-    const code = err instanceof Refusal ? err.code : DASHBOARD_CODES.unwritable;
-    // `Refusal` prefixes its own message with its code, which is what makes the
-    // code the first stderr token on the refusal path. Here the code is a field,
-    // and `workflow.mjs` spells it itself — so the prefix is stripped rather than
-    // printed twice inside one set of parentheses.
-    const raw = err && err.message ? String(err.message) : String(err);
-    const prefix = `${code}: `;
-    warnings.push({ code, message: raw.startsWith(prefix) ? raw.slice(prefix.length) : raw });
+    warnings.push(projectionWarning(err));
+  }
+}
+
+/** What `dashboard.render` reads for one run, from its parsed state. */
+function viewOf(doc, runDir) {
+  const definition = definitionOf(doc, runDir);
+  const executor = dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc);
+  return {
+    state: doc,
+    display: displayOfRun(doc, runDir),
+    gates: gateRequests(runDir),
+    progress: progressOf(doc, definition, runDir),
+    declared: declaredOf(doc, definition, runDir),
+    verifier: dashboard.verifierNodeOf(definition),
+    executor,
+    place: { runDir, root: projectRootOf(runDir) },
+    companionsOff: companionsOffOf(doc, runDir),
+    pages: pagesOfRun({ doc, runDir, executor }),
+  };
+}
+
+/** `dashboard-data.js` written from `view`, through its temp file. */
+function publishData(runDir, view, now) {
+  canonical.commit({
+    target: path.join(runDir, DASHBOARD),
+    text: dashboard.render(view, { now }),
+    tmp: path.join(runDir, DASHBOARD_TMP),
+    codes: DASHBOARD_CODES,
+  });
+}
+
+/** A projection's failure as one warning entry `{code, message}`. */
+function projectionWarning(err) {
+  const code = err instanceof Refusal ? err.code : DASHBOARD_CODES.unwritable;
+  // `Refusal` prefixes its own message with its code, which is what makes the
+  // code the first stderr token on the refusal path. Here the code is a field,
+  // and `workflow.mjs` spells it itself — so the prefix is stripped rather than
+  // printed twice inside one set of parentheses.
+  const raw = err && err.message ? String(err.message) : String(err);
+  const prefix = `${code}: `;
+  return { code, message: raw.startsWith(prefix) ? raw.slice(prefix.length) : raw };
+}
+
+/**
+ * The projection from the state file as it is on disk: `dashboard-data.js`
+ * written as a state write's projection writes it, and never the state file.
+ * Nothing is written when the run's HTML output is off. Returns the warnings,
+ * each `{code, message}`: it catches everything, on the projection's terms.
+ */
+export function projectRun({ state, waiting = undefined }) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(fs.readFileSync(state, 'utf8'));
+    if (!htmlOutput(doc)) return [];
+    const view = viewOf(doc, runDir);
+    if (typeof waiting === 'function') view.waiting = waiting(runDir, doc);
+    publishData(runDir, view, canonical.stamp());
+    return [];
+  } catch (err) {
+    return [projectionWarning(err)];
+  }
+}
+
+/** The most review files a waiting checkpoint names to read first. */
+const READ_FIRST_MAX = 3;
+
+/**
+ * The projection again, with the checkpoint that waits for an answer: run
+ * directly after a checkpoint's panel is published, it reads the panel
+ * (`display/next.json`) and, when the panel's `kind` is `gate`, writes the
+ * data with `waiting` — `{node, title, question, since, read_first}`. `since`
+ * is kept from the data on disk when that already waits on the same node;
+ * `read_first` is up to three of the panel's review files, each with its page,
+ * `href` null when it has none. No state is written, and a state write's
+ * projection never carries the key, so the write that records the answer
+ * clears it. Returns the warnings; it catches everything.
+ */
+export function reprojectWaiting({ state }) {
+  return projectRun({
+    state,
+    waiting: (runDir) => {
+      const panel = JSON.parse(fs.readFileSync(path.join(runDir, DISPLAY_DIR, NEXT_PANEL), 'utf8'));
+      if (!isPlainObject(panel) || panel.kind !== 'gate' || typeof panel.node !== 'string') return undefined;
+      const review = Array.isArray(panel.parts) ? panel.parts.find(part => isPlainObject(part) && part.key === 'review') : null;
+      const files = review && Array.isArray(review.files) ? review.files : [];
+      const read_first = files
+        .filter(file => isPlainObject(file) && typeof file.path === 'string' && file.path !== '')
+        .slice(0, READ_FIRST_MAX)
+        .map(file => ({ path: file.path, href: pageOfFile(runDir, file.path) }));
+      return {
+        node: panel.node,
+        title: typeof panel.header === 'string' ? panel.header : panel.node,
+        question: typeof panel.question === 'string' ? panel.question : '',
+        since: waitingSince(runDir, panel.node) ?? canonical.stamp(),
+        read_first,
+      };
+    },
+  });
+}
+
+/** The page a review file has, from the run directory: itself when it is a page, its `.html` twin on disk; else null. */
+function pageOfFile(runDir, file) {
+  const spelled = file.split('\\').join('/');
+  if (/\.html?$/i.test(spelled)) return isFile(path.join(runDir, spelled)) ? spelled : null;
+  if (!/\.md$/i.test(spelled)) return null;
+  const page = spelled.replace(/\.md$/i, '.html');
+  return isFile(path.join(runDir, page)) ? page : null;
+}
+
+/** The `since` of the data on disk when it already waits on `node`, else null. */
+function waitingSince(runDir, node) {
+  try {
+    const text = fs.readFileSync(path.join(runDir, DASHBOARD), 'utf8');
+    const data = JSON.parse(text.slice(text.indexOf('=') + 1).trim().replace(/;$/, ''));
+    return isPlainObject(data.waiting) && data.waiting.node === node && typeof data.waiting.since === 'string' ? data.waiting.since : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Draw every page the run owes from the state this write just committed, on
+ * the projection's terms: a page that cannot be drawn is one warning naming
+ * it, and nothing here reaches `writeState`'s outer `catch`. Which pages, and
+ * how each is written only when its text changed, is `pages.mjs`'s to say.
+ */
+function drawPagesOf(state, text, warnings) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const drawn = drawRunPages({ doc: parseState(text), runDir });
+    for (const page of drawn.pages) {
+      if (page.status === 'undrawn') warnings.push({ file: page.page, code: PAGE_UNDRAWN, message: page.reason });
+    }
+  } catch (err) {
+    warnings.push({ file: 'the run\'s pages', code: PAGE_UNDRAWN, message: err && err.message ? String(err.message) : String(err) });
+  }
+}
+
+/** The warning code of a page a write could not draw. */
+const PAGE_UNDRAWN = 'page-undrawn';
+
+/** Whether the state text records the run as ended; false when it cannot be read. */
+function runEnded(text) {
+  try {
+    const task = parseState(text).task;
+    return isPlainObject(task) && RUN_ENDED.has(task.status);
+  } catch {
+    return false;
   }
 }
 
@@ -1021,11 +1156,13 @@ function createFolders(state, text, warnings) {
 }
 
 /**
- * Copy the dashboard viewer into the run directory, at the freeze only.
+ * Copy the dashboard viewer, its page and its script, into the run directory,
+ * at the freeze only.
  *
  * `dashboard-data.js` is regenerated on every write, but it is only data; the
- * page that renders it is a static file the run directory needs once, so the
- * freeze — the write that starts a run — installs it.
+ * page and the script that render it are static files the run directory needs
+ * once, so the freeze — the write that starts a run — installs them, each on
+ * its own terms.
  *
  * Never over an existing file, a link included: an operator's own page or an
  * older viewer they still open stays as it is. Skipped when the run has turned
@@ -1034,13 +1171,102 @@ function createFolders(state, text, warnings) {
  */
 function installViewer(state, text, changed, warnings) {
   if (!htmlOutput(parseState(text))) return;
-  const target = path.join(path.dirname(path.resolve(state)), VIEWER);
+  const runDir = path.dirname(path.resolve(state));
+  for (const name of VIEWER_FILES) {
+    try {
+      fs.copyFileSync(path.join(VIEWER_ASSETS, name), path.join(runDir, name), fs.constants.COPYFILE_EXCL);
+      changed.push(name);
+    } catch (err) {
+      if (err && err.code === 'EEXIST') continue;
+      warnings.push({ file: name, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) });
+    }
+  }
+}
+
+/**
+ * The dashboard's two files copied again into a run that is resumed, over the
+ * files that are there, each only when its bytes differ from the plugin's own
+ * copy, and the two together or not at all: the page is no use without its
+ * script, and a run from before the script was a file of its own holds a page
+ * that works alone. Each file that differs is first written beside its place;
+ * only then is each renamed into place, the script before the page, so a link
+ * where a file was is replaced and never written through. When one cannot be
+ * put in place, the one already renamed is put back as it was (`putBack`) and
+ * the run keeps the dashboard it had. Returns `{written, warnings}`: the names
+ * written, and one `{file, code, message}` naming the file that stopped the
+ * copy, on the projection's terms. The caller decides whether the run is one
+ * to write in.
+ */
+export function refreshViewer(runDir) {
+  const staged = [];
+  const placed = [];
+  let at = null;
   try {
-    fs.copyFileSync(VIEWER_SOURCE, target, fs.constants.COPYFILE_EXCL);
-    changed.push(VIEWER);
+    for (const name of [...VIEWER_FILES].reverse()) {
+      at = name;
+      const target = path.join(runDir, name);
+      const source = fs.readFileSync(path.join(VIEWER_ASSETS, name));
+      const before = standingAt(target);
+      if (before.bytes && before.bytes.equals(source)) continue;
+      const entry = { name, target, tmp: `${target}.tmp`, before };
+      staged.push(entry);
+      fs.writeFileSync(entry.tmp, source);
+    }
+    for (const entry of staged) {
+      at = entry.name;
+      fs.renameSync(entry.tmp, entry.target);
+      placed.push(entry);
+    }
   } catch (err) {
-    if (err && err.code === 'EEXIST') return;
-    warnings.push({ file: VIEWER, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) });
+    for (const entry of placed) putBack(entry);
+    for (const entry of staged) {
+      try {
+        fs.rmSync(entry.tmp, { force: true });
+      } catch {
+        // What cannot be removed is left; the warning below is what is said.
+      }
+    }
+    return { written: [], warnings: [{ file: at, code: 'viewer-uncopied', message: err && err.message ? String(err.message) : String(err) }] };
+  }
+  return { written: VIEWER_FILES.filter(name => staged.some(entry => entry.name === name)), warnings: [] };
+}
+
+/**
+ * What stands at `file`, kept so it can be put back: `{none: true}` for
+ * nothing, `{link}` for a link (never read through), `{bytes}` for a file,
+ * and `{}` for anything that cannot be read.
+ */
+function standingAt(file) {
+  let stat;
+  try {
+    stat = fs.lstatSync(file);
+  } catch (err) {
+    return err && err.code === 'ENOENT' ? { none: true } : {};
+  }
+  try {
+    return stat.isSymbolicLink() ? { link: fs.readlinkSync(file) } : { bytes: fs.readFileSync(file) };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Put back what stood where the refresh placed a file, when the other file
+ * could not follow: the file's bytes, the link, or nothing. What could not be
+ * read before is left as placed, and a failure here is left too: the caller's
+ * warning already says the copy did not land.
+ */
+function putBack({ target, tmp, before }) {
+  try {
+    if (before.bytes) {
+      fs.writeFileSync(tmp, before.bytes);
+      fs.renameSync(tmp, target);
+    } else if (before.none || before.link !== undefined) {
+      fs.rmSync(target, { force: true });
+      if (before.link !== undefined) fs.symlinkSync(before.link, target);
+    }
+  } catch {
+    // Left as it is.
   }
 }
 
@@ -1121,7 +1347,7 @@ function definitionOf(doc, runDir) {
  * rather than costing every other title, and any failure yields the empty
  * display: every phase then shows its humanized id.
  */
-function displayOfRun(doc, runDir) {
+export function displayOfRun(doc, runDir) {
   try {
     const sources = sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
     if (sources === null) return displayOf();
@@ -1362,7 +1588,7 @@ function progressOf(doc, definition, runDir) {
 
   let derived;
   try {
-    derived = dashboard.deriveProgress(fs.readFileSync(plan, 'utf8'), fs.readFileSync(log, 'utf8'));
+    derived = dashboard.deriveProgress(fs.readFileSync(plan, 'utf8'), fs.readFileSync(log, 'utf8'), { sequential: doc?.orchestrator?.options?.sequential === true });
   } catch {
     return progress;
   }
@@ -1425,19 +1651,21 @@ function fallbackExecutor(doc) {
  *
  * `host` is the `--host` the call named, or null; only the freeze reads it
  * (`seedDelegation`). `moveBase` is `writeState`'s option of that name, checked;
- * `taskGroups` its option of that name.
+ * `taskGroups` its option of that name. `shipped` is the host this copy ships
+ * for (`SHIPPED_HOST`) unless a caller names another; the answer evidence reads
+ * it, never the freeze's `host`.
  */
-function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null) {
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
   // The run's frozen graph, proven, for the checks that need the definition;
   // resolved at most once per write, and only if one of them asks.
   const graphOf = frozenGraphOf(doc, runDir);
-  // Who answered the run's last question, on the Copilot build only, read
-  // from the state before any part of the patch lands (`answerEvidence`):
-  // null leaves every path below as it was.
-  const prior = SHIPPED_HOST === 'copilot' && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
-  out.evidence = prior === null ? null : answerEvidence(runDir, prior);
+  // Who answered the run's last question, on the Copilot, Codex, Antigravity
+  // CLI and opencode builds only, read from the state before any part of the patch lands
+  // (`answerEvidence`): null leaves every path below as it was.
+  const prior = NOTE_HOSTS.has(shipped) && runDir !== null && doc.has('workflow') ? typedOf(doc) : null;
+  out.evidence = prior === null ? null : answerEvidence(runDir, prior, shipped);
   // Before any pass reads `patch.nodes`: a closing patch's unexecuted nodes
   // sent `skipped` are recorded as the `stopped` a run's end leaves them.
   patch = stopUnexecuted(doc, patch, runDir, notes);
@@ -3764,19 +3992,27 @@ function assertRunFolder(doc, patch, runDir) {
  *   claude    `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` when it is a whole
  *             number, else the host's own 3
  *   copilot   the host's own 4; the variable is Claude Code's and is not read
+ *   codex     the host's own 2; the variable is not read either
+ *   agy       the Antigravity CLI's own 2; the variable is not read either
+ *   opencode  the host's own 1: opencode lets a subagent start no subagent
+ *             of its own by default
  *
  * The host is the `--host` the freeze names, the one `dispatch-model` takes,
- * else the host this build ships for. `mode` is `nested` at a depth
+ * else the host this build ships for (its stamp, `SHIPPED_HOST`); a sub-run's
+ * freeze names its parent's. `mode` is `nested` at a depth
  * of two or more — a subagent and the subagents it dispatches — and `inline`
  * below it, except on Copilot, which is always `inline` with the reason
  * `COPILOT_REASON`: there every subagent level runs under a session of its
  * own, which a binding to the driver's session does not cover, so the runners
  * keep their loops in the main session. A cockpit or dispatch driver, which the freeze patch carries,
  * follows the same rule, its `source` naming the SDK release nesting was
- * checked under (`SDK_CHECKED`); the cockpit strips the depth variable from a
+ * checked under (`SDK_CHECKED`), or on Codex the Codex release (`CODEX_CHECKED`), or on the Antigravity CLI its release (`AGY_CHECKED`); the cockpit strips the depth variable from a
  * session's environment, so its depth is the host's own. A freeze naming no
  * host records the host this build ships for (`SHIPPED_HOST`), which the
  * Copilot build switches to `copilot`.
+ * An opencode run is `inline` at its depth of 1, with the reason
+ * `OPENCODE_REASON`; a driven one names the opencode release its nesting was
+ * checked under (`OPENCODE_CHECKED`).
  * No write after the freeze widens it (`narrowDelegation`).
  */
 function seedDelegation(orchestrator, host) {
@@ -3785,8 +4021,10 @@ function seedDelegation(orchestrator, host) {
   const on = host ?? SHIPPED_HOST;
   const { depth, source } = hostDepth(on);
   const nests = depth >= NESTED_DEPTH && on !== 'copilot';
-  const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${SDK_CHECKED} (${source})` : source };
+  const checked = on === 'codex' ? CODEX_CHECKED : on === 'agy' ? AGY_CHECKED : on === 'opencode' ? OPENCODE_CHECKED : SDK_CHECKED;
+  const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${checked} (${source})` : source };
   if (on === 'copilot') delegation.reason = COPILOT_REASON;
+  if (on === 'opencode') delegation.reason = OPENCODE_REASON;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
   const options = isPlainObject(base.options) ? base.options : {};
   return { ...base, options: { ...options, delegation } };
@@ -3795,6 +4033,9 @@ function seedDelegation(orchestrator, host) {
 /** The levels of subagents a host allows below the main session, and where the number came from. */
 function hostDepth(host) {
   if (host === 'copilot') return { depth: COPILOT_DEPTH, source: 'copilot default' };
+  if (host === 'codex') return { depth: CODEX_DEPTH, source: 'codex default' };
+  if (host === 'agy') return { depth: AGY_DEPTH, source: 'agy default' };
+  if (host === 'opencode') return { depth: OPENCODE_DEPTH, source: 'opencode default' };
   const raw = process.env[DEPTH_ENV];
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) return { depth: Number(raw.trim()), source: DEPTH_ENV };
   return { depth: CLAUDE_DEPTH, source: 'claude default' };
@@ -3804,9 +4045,15 @@ function hostDepth(host) {
 const DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH';
 const CLAUDE_DEPTH = 3;
 const COPILOT_DEPTH = 4;
+const CODEX_DEPTH = 2;
+const AGY_DEPTH = 2;
+const OPENCODE_DEPTH = 1;
 
 /** Why a Copilot run never nests, recorded as its delegation's reason. */
 export const COPILOT_REASON = 'Copilot runs every subagent level under a session of its own, so the runners do not nest on this host';
+
+/** Why an opencode run never nests, recorded as its delegation's reason. */
+export const OPENCODE_REASON = 'opencode lets a subagent start no subagent of its own by default, so the runners do not nest on this host';
 
 /**
  * Whether a delegation record was frozen on Copilot: its source names
@@ -3817,11 +4064,44 @@ export function frozenOnCopilot(delegation) {
   return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()copilot default\)?$/.test(delegation.source);
 }
 
+/**
+ * Whether a delegation record was frozen on Codex: its source names Codex's
+ * depth, alone or inside a driver's source.
+ */
+export function frozenOnCodex(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()codex default\)?$/.test(delegation.source);
+}
+
+/**
+ * Whether a delegation record was frozen on the Antigravity CLI: its source
+ * names that host's depth, alone or inside a driver's source.
+ */
+export function frozenOnAgy(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()agy default\)?$/.test(delegation.source);
+}
+
+/**
+ * Whether a delegation record was frozen on opencode: its source names
+ * opencode's depth, alone or inside a driver's source.
+ */
+export function frozenOnOpencode(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()opencode default\)?$/.test(delegation.source);
+}
+
 /** The depth at which a subagent can dispatch subagents of its own. */
 const NESTED_DEPTH = 2;
 
 /** The SDK release a driven session's nesting was checked under: the runner reaches depth 2, and the plugin's hooks see it. */
 const SDK_CHECKED = 'SDK nesting checked at 0.3.285';
+
+/** The Codex release a driven Codex session's nesting was checked under. */
+const CODEX_CHECKED = 'Codex nesting checked at 0.173';
+
+/** The Antigravity CLI release a driven agy session's nesting was checked under. */
+const AGY_CHECKED = 'Antigravity CLI nesting checked at 1.5.25';
+
+/** The opencode release a driven opencode session's nesting was checked under. */
+const OPENCODE_CHECKED = 'opencode nesting checked at 2.4.4';
 
 /**
  * A patch's own `options.delegation`. The freeze records it from the host, so
@@ -4978,9 +5258,12 @@ export function answerVia(state) {
   return DRIVEN_VIA.has(kind) ? kind : 'terminal';
 }
 
+/** The hosts whose after-question hook leaves a note the state writer reads. */
+const NOTE_HOSTS = new Set(['copilot', 'codex', 'agy', 'opencode']);
+
 /**
- * The note the Copilot build's after-question hook leaves beside the run's
- * state: who answered the last question the session asked with the question
+ * The note the Copilot, Codex, Antigravity CLI and opencode builds'
+ * after-question hook leaves beside the run's state: who answered the last question the session asked with the question
  * tool — `{outcome: person|host|none, at, questions, answers?, typed?}`, plus
  * `bound: true` once a write has used part of it. Retired, it is renamed to
  * ASK_RESULT_USED: by the next question `--ask` prints (`workflow.mjs`) and by
@@ -4992,10 +5275,16 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * What the run holds about who answered its last question, read from the
  * state before a write's patch lands; null when there is nothing to judge, and
  * the write takes every path it took before the hook existed. It is null
- * unless this is the Copilot build, the run directory is known, the run is
- * answered in session (`answerVia` is `terminal`), and the run holds a note
- * (ASK_RESULT) or a retired one (ASK_RESULT_USED): a run the hook never
- * reported on has no evidence either way.
+ * unless `host` (the host this copy ships for, unless a caller names another)
+ * is Copilot, Codex, the Antigravity CLI or opencode, the run directory is known, the run is answered in
+ * session (`answerVia` is `terminal`), and the run holds a note (ASK_RESULT)
+ * or, on Copilot, a retired one (ASK_RESULT_USED): a run the hook never
+ * reported on has no evidence either way. On Codex only a current note counts,
+ * so with none, or only a retired one, a typed answer stands on the session's
+ * word, as on Claude Code; Codex's typed reply to a question is the fallback
+ * when its question tool is refused. The Antigravity CLI's build reads a note
+ * as Codex's does: only a current one counts. opencode takes the Codex rule
+ * too: its typed reply is the fallback when its question form is dismissed.
  *
  * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
  * current note whose outcome is `person` — `questions` the property ids the
@@ -5008,8 +5297,8 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * (the host answered, nobody was there), and `questions` the property ids that
  * note asked; for anything else `host` is false and `questions` empty.
  */
-export function answerEvidence(runDir, state) {
-  if (SHIPPED_HOST !== 'copilot' || runDir === null || runDir === undefined) return null;
+export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
+  if (!NOTE_HOSTS.has(host) || runDir === null || runDir === undefined) return null;
   let text = null;
   try {
     text = fs.readFileSync(path.join(runDir, ASK_RESULT), 'utf8');
@@ -5017,7 +5306,7 @@ export function answerEvidence(runDir, state) {
     // A note that is there but cannot be read is still the hook's report.
     if (err?.code !== 'ENOENT') text = '';
   }
-  if (text === null && !fs.existsSync(path.join(runDir, ASK_RESULT_USED))) return null;
+  if (text === null && (host === 'codex' || host === 'agy' || host === 'opencode' || !fs.existsSync(path.join(runDir, ASK_RESULT_USED)))) return null;
   if (answerVia(state) !== 'terminal') return null;
   let note = null;
   try {
@@ -5086,9 +5375,45 @@ function chose({ answers, typed }, option) {
  * write records …" — `an answer at <gate>`, `<gate> skipped while it is still
  * on the run's path`, or for an in-step question `an answer to <id>, which the
  * run's policy classes for approval` with `subject: 'question'`. `skip` adds
- * the clause for a checkpoint recorded skipped.
+ * the clause for a checkpoint recorded skipped. On Codex (`host`, the host
+ * this copy ships for unless a caller names one) the way on is to ask again
+ * through the engine, then as typed text: Codex has no autopilot to switch off.
+ * On the Antigravity CLI it is to ask again through the engine, then with
+ * ask_question, and in print mode, where nobody can answer, to stop. On
+ * opencode the same as on Codex, worded for its question tool, which has no
+ * autopilot either.
  */
-export function needsPerson(what, { subject = 'checkpoint', skip = false } = {}) {
+export function needsPerson(what, { subject = 'checkpoint', skip = false, host = SHIPPED_HOST } = {}) {
+  if (host === 'agy') {
+    // A note that is no person's answer came back empty, User Skipped, or
+    // naming another option; headless, the CLI answers every question empty.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but ask_question returned no person's answer to it — it came back empty, User Skipped, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with ask_question. A session with no terminal (print mode) cannot ask: stop, and tell the person to continue the run in an interactive session. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
+  if (host === 'opencode') {
+    // A note that is no person's answer came back from a dismissed form, an
+    // empty or Unanswered answer, or one naming another option.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but the question tool returned no person's answer to it — the form was dismissed, or it came back empty or Unanswered, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with the question tool, or as plain text in your message and end the turn, and record the answer the person types in the next turn. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
+  if (host === 'codex') {
+    // Codex has no autopilot: a note that is no person's answer came back from
+    // the tool empty, with None of the above and no note, or naming another option.
+    return new Refusal('state-answer-needs-person',
+      `this write records ${what}, but request_user_input returned no person's answer to it — it came back empty, with None of the above and no note, `
+      + `or with another option than this write records — so the answer is the session's own pick. A person must answer this ${subject}. `
+      + 'Nothing was written. Ask it again through the engine — a gate\'s ask again: call, or the step\'s own --ask call — which records the question afresh, '
+      + 'then ask it with request_user_input, or as plain text in your message and end the turn, and record the answer the person types in the next turn. '
+      + `Never send the answer again with a name, ${skip ? 'never record the checkpoint completed without one, and never skip a checkpoint the run has to ask' : 'and never record the checkpoint completed without one'}`);
+  }
   return new Refusal('state-answer-needs-person',
     `this write records ${what}, but the question tool returned no person's answer to it — under Copilot's autopilot `
     + 'it reports that nobody is available; a skipped, declined, cancelled or failed question, or one never asked with '
@@ -5700,13 +6025,15 @@ function runOf(doc, runDir) {
   }
   const workflow = isPlainObject(state.workflow) ? state.workflow : {};
   const root = projectRootOf(runDir);
+  const html = htmlOutput(state);
   return {
     runDir,
     root,
     where: whereOf({ state, runDir, root }),
     definition,
     nodes: isPlainObject(workflow.nodes) ? workflow.nodes : {},
-    html: htmlOutput(state),
+    html,
+    companions: html ? companionsOfRun(state, runDir) : null,
   };
 }
 
@@ -5724,9 +6051,11 @@ function runOf(doc, runDir) {
  *   that the summary does not already name, is appended as
  *   `{path, label: null, html}`, spelled relative to the run directory
  *   (`registeredPath`);
- * - every registered `.md` file with no `html` gains the sibling `.html` when
- *   that file exists and the run's `html_output` is not off. A directory has
- *   no companion.
+ * - every registered `.md` file with no `html` gains its page when the run's
+ *   `html_output` is not off: a document the node owes a page for gains it
+ *   whether or not the page is on disk yet, since the engine draws it right
+ *   after this write lands; any other `.md` gains the sibling `.html` only
+ *   when that file exists. A directory has no page.
  *
  * Nothing is removed and nothing the summary states is overwritten. An
  * interpolated path (`${...}`) is someone else's output, so it is not claimed.
@@ -5748,13 +6077,22 @@ function registerArtifacts(entry, nodeId, run) {
     && !relative.includes('${');
   const exists = relative => literal(relative)
     && (isFile(path.join(run.runDir, relative)) || isDirectory(path.join(run.runDir, relative)));
+  const registered = registeredPath(node, nodeId, run);
+  // The pages the engine draws for this node's documents, by the document's
+  // path as the summary spells it.
+  const drawn = new Map();
+  for (const owed of run.companions ? owedCompanions(run.companions, nodeId) : []) {
+    const md = registered(owed.md);
+    const html = registered(owed.html);
+    if (md !== null && html !== null) drawn.set(md, html);
+  }
   const companion = relative => {
     if (!run.html || !literal(relative) || !relative.endsWith('.md')) return null;
     if (isDirectory(path.join(run.runDir, relative))) return null;
+    if (drawn.has(relative) && isFile(path.join(run.runDir, relative))) return drawn.get(relative);
     const html = `${relative.slice(0, -'.md'.length)}.html`;
     return isFile(path.join(run.runDir, html)) ? html : null;
   };
-  const registered = registeredPath(node, nodeId, run);
 
   let touched = JSON.stringify(artifacts) !== JSON.stringify(listed);
   for (const declaredPath of declared) {
@@ -5932,8 +6270,11 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
  * before anything lands, and told which agents to dispatch.
  *
  * The declared set is the run's host's (`delegatesFor`, `runHost`): a list
- * holds on both hosts, a per-host map only its own host's list, and a host the
- * map leaves out is held to nothing.
+ * holds on every host, a per-host map only its own host's list, and a host the
+ * map leaves out is held to nothing. The refusal says how to dispatch a missing
+ * agent on the host this copy ships for, which is the session's: through
+ * spawn_agent on Codex's copy, through invoke_subagent on the Antigravity
+ * CLI's, through the subagent tool on opencode's, else through the Task tool.
  *
  * Names compare by their agent part, after any plugin name and colon, so the
  * name under either variant's prefix and the bare name are one delegate. A
@@ -5964,7 +6305,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent through the Task tool as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${{ codex: 'through spawn_agent', agy: 'through invoke_subagent', opencode: 'through the subagent tool' }[SHIPPED_HOST] ?? 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }
@@ -6031,16 +6372,16 @@ function statusesOf(text) {
 }
 
 /**
- * The write-state companion check: `{node, path}` for each HTML companion a
- * node this write completed owes and that is not on disk, read from the
- * committed text and the disk only, in `workflow.nodes` order. Nothing when
- * the run's `html_output` is off.
+ * The write-state missing-page check: `{node, path}` for each page a node
+ * this write completed owes and that is not on disk, read from the committed
+ * text and the disk only, in `workflow.nodes` order, after the write's draw.
+ * Nothing when the run's `html_output` is off.
  *
- * It exists because a companion is the one file a node can forget without any
- * reader noticing: the dashboard links what is there, and the markdown alone
- * reads as finished. The write is the moment the node is still the one running
- * and the companion is still cheap to write, so the writer names it there and
- * then, rather than leaving it for the close to find.
+ * The write draws every owed page whose markdown is on disk, so a page named
+ * here is one the draw could not leave there: its file could not be written.
+ * The write is the moment the node is still the one running, so the writer
+ * names it there and then, rather than leaving it for the close to find; the
+ * remedy is `draw-pages --state=<state>` once the path is free.
  *
  * Never a refusal and never a failure of the write: a definition that cannot
  * be read yields nothing.
@@ -6054,35 +6395,6 @@ function companionCheck(text, runDir, before) {
       && before[id] !== 'completed');
     if (!ids.length) return [];
     return missingCompanions({ companions: companionsOfRun(doc, runDir), nodes, ids, runDir, absences: sanctionedAbsences(doc) });
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The write-state staleness check: `{node, path}` for each HTML companion of a
- * completed node that is on disk and older than its markdown, in
- * `workflow.nodes` order — read only on a write that completes a node, and
- * then over every completed node of the run, not just the ones it completed.
- *
- * It exists because a page goes stale behind its own node's back: a later
- * step edits an earlier step's markdown — an audit applying its fixes to the
- * specification — and registers nothing of it, so nothing tied to the first
- * node's write would notice. The next write that completes a node is the
- * first moment after such an edit that the engine sees, and the page is still
- * cheap to regenerate before the checkpoint shows it.
- *
- * Never a refusal and never a failure of the write: a definition that cannot
- * be read yields nothing.
- */
-function staleCheck(text, runDir, before) {
-  try {
-    const doc = parseState(text);
-    if (!htmlOutput(doc)) return [];
-    const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
-    const completed = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed');
-    if (!completed.some(id => before[id] !== 'completed')) return [];
-    return staleCompanions({ companions: companionsOfRun(doc, runDir), nodes, ids: completed, runDir, absences: sanctionedAbsences(doc) });
   } catch {
     return [];
   }
@@ -6198,20 +6510,6 @@ export function missingCompanions({ companions, nodes, ids, runDir, absences }) 
   return missing;
 }
 
-/**
- * The HTML companions `ids` owe that are on disk and older than their
- * markdown, as `{node, path}` in `missingCompanions`' order and spelling: the
- * markdown was written again after its page, so the page shows what the
- * markdown no longer says. Same skips as `missingCompanions`.
- */
-export function staleCompanions({ companions, nodes, ids, runDir, absences }) {
-  const stale = [];
-  for (const page of owedPages({ companions, nodes, ids, runDir, absences })) {
-    if (isStalePage(page.md, page.html)) stale.push({ node: page.node, path: page.shown });
-  }
-  return stale;
-}
-
 /** Whether the page at `html` is on disk and older than the markdown at `md`. */
 export function isStalePage(md, html) {
   try {
@@ -6226,7 +6524,7 @@ export function isStalePage(md, html) {
  * shown}` — both files absolute, `shown` the page's path as the check lines
  * print it — by the skips `missingCompanions` lists.
  */
-function owedPages({ companions, nodes, ids, runDir, absences }) {
+export function owedPages({ companions, nodes, ids, runDir, absences }) {
   if (companions === null || companions === undefined) return [];
   const definitionNodes = isPlainObject(companions.definition?.nodes) ? companions.definition.nodes : {};
   const root = projectRootOf(runDir);

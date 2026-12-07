@@ -1,0 +1,2194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockups</title>
+<!--
+  The mockup studio's shell: one self-contained page, copied to a mockups
+  folder's root as index.html beside viewer-data.js, which assigns the
+  folder's versions and their manifests to window.MAISTER_MOCKUPS. It works
+  from a plain file with no server, loads nothing else, and stores nothing: a
+  person's place is the address fragment, #<version>/<screen>/phone/notes.
+  Every value it draws comes from the data file; it never writes a file.
+  Maintained in plugins/maister/skills/mockup-studio/assets/shell.html.
+-->
+<script>
+document.documentElement.setAttribute('data-theme', window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<style>
+:root {
+  --bg: #fbfaff;
+  --surface: #ffffff;
+  --surface-2: #f3f0fa;
+  --surface-hover: #fcfbff;
+  --border: #e6e1f2;
+  --text: #24212c;
+  --dim: #645e73;
+  --faint: #8e879e;
+  --accent: #7036d6;
+  --accent-soft: #efe8fc;
+  --on-accent: #fbfaff;
+  --ok: #0f7a37;
+  --ok-soft: #ecfdf3;
+  --warn: #805818;
+  --warn-soft: #fbf3df;
+  --crit: #934638;
+  --crit-soft: #fbede9;
+  --info: #2563eb;
+  --info-soft: #eff6ff;
+  --stage: #ececee;
+  --shadow-raised: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  --shadow-deep: 0 12px 32px -6px rgba(36,33,44,.16), 0 2px 6px rgba(36,33,44,.06);
+  color-scheme: light;
+}
+/* The system's dark setting sets this attribute when the page opens; the switch sets it after. */
+:root[data-theme="dark"] {
+  --bg: #131118;
+  --surface: #1b1823;
+  --surface-2: #25212f;
+  --surface-hover: #211d2a;
+  --border: #342e42;
+  --text: #ece9f3;
+  --dim: #a9a2b9;
+  --faint: #7b748c;
+  --accent: #a98df5;
+  --accent-soft: #2c2348;
+  --on-accent: #131118;
+  --ok: #5fd08a;
+  --ok-soft: #12291c;
+  --warn: #e0b45c;
+  --warn-soft: #2e2410;
+  --crit: #f0998a;
+  --crit-soft: #34191a;
+  --info: #7aa7f7;
+  --info-soft: #17233b;
+  --stage: #0c0c0e;
+  --shadow-raised: 0 1px 2px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.4);
+  --shadow-deep: 0 12px 32px -6px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+kbd, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+kbd {
+  font-size: 11px;
+  line-height: 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 4px;
+  background: var(--surface-2);
+  color: var(--dim);
+}
+a { color: var(--accent); text-decoration: none; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.noscript, .void { max-width: 520px; margin: 80px auto; padding: 0 20px; color: var(--dim); font-size: 14px; line-height: 21px; }
+.void.ready-line { margin-top: -64px; color: var(--text); }
+.ready-line b { font-weight: 600; }
+.ready-line .link { border: 0; padding: 0; background: none; color: var(--accent); font-weight: 600; cursor: pointer; }
+
+/* The two regions: the list, then the bar over the view. */
+.app { display: flex; height: 100vh; }
+.app.folded .side { display: none; }
+.side { width: 226px; flex: none; display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--border); }
+.filter { margin: 10px 10px 6px; display: flex; gap: 6px; align-items: center; }
+.filter .in { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.filter .in:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.filter input { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; line-height: 19px; outline: none; }
+.filter input::placeholder { color: var(--faint); }
+.pill { display: inline-block; flex: none; font-size: 12px; line-height: 16px; font-weight: 550; padding: 2px 6px; border: 0; border-radius: 5px; background: var(--surface-2); color: var(--dim); cursor: pointer; }
+.pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.pill:disabled { cursor: default; }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
+.over { margin: 0; font-size: 11px; line-height: 16px; font-weight: 650; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); padding: 10px 14px 2px; }
+.row { display: flex; align-items: center; gap: 7px; height: 30px; margin: 0 6px; padding: 0 9px; border-radius: 7px; color: var(--dim); font-size: 13px; transition: background-color 150ms; }
+.row:hover { background: var(--surface-hover); color: var(--text); }
+.row.sub { padding-left: 22px; }
+.row.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .play { font-size: 9px; color: var(--faint); flex: none; }
+.row.on .play { color: var(--accent); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--info); margin-left: auto; flex: none; }
+.nomatch { padding: 10px 14px; display: grid; gap: 8px; justify-items: start; color: var(--dim); font-size: 12.5px; line-height: 19px; }
+.nomatch p { margin: 0; }
+.keys { padding: 8px 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11.5px; line-height: 16px; white-space: nowrap; }
+.keys kbd + kbd { margin-left: 2px; }
+.keys .gap { display: inline-block; width: 10px; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bar { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 12.5px; white-space: nowrap; }
+.btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font-weight: 500; display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; line-height: 18px; cursor: pointer; transition: background-color 150ms; }
+.btn:hover { background: var(--surface-hover); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--dim); }
+.btn.quiet:hover { background: var(--surface-2); color: var(--text); }
+.btn.pressed { border-color: transparent; background: var(--surface-2); color: var(--text); }
+.btn.icon { padding: 4px 6px; }
+.btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.caret { color: var(--faint); }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 2px; }
+.seg button { padding: 3px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); line-height: 18px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-raised); }
+.crumb { color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb b { color: var(--text); font-weight: 600; }
+.sp { flex: 1; }
+
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.board { flex: 1; overflow: auto; padding: 4px 18px 18px; background: var(--bg); }
+.band .over { padding-left: 0; }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.card { width: 186px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-raised); overflow: hidden; color: var(--text); }
+.card:hover { border-color: var(--faint); }
+.card .pic { position: relative; height: 96px; display: flex; align-items: center; justify-content: center; background: var(--stage); border-bottom: 1px solid var(--border); overflow: hidden; }
+.card .pic-none { color: var(--faint); font-size: 11.5px; }
+.card .pic img { position: absolute; left: 8px; top: 8px; width: calc(100% - 16px); height: calc(100% - 8px); object-fit: cover; object-position: top; border: 1px solid var(--border); border-bottom: 0; border-radius: 3px 3px 0 0; box-shadow: var(--shadow-raised); opacity: 0; }
+.card .pic.ready img { opacity: 1; }
+.card .pic.ready .pic-none { visibility: hidden; }
+.card .t { display: flex; align-items: center; gap: 6px; padding: 7px 10px 0; font-weight: 600; font-size: 13px; }
+.card .t:last-child { padding-bottom: 9px; }
+.card .t .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .n { padding: 1px 10px 9px; color: var(--dim); font-size: 12px; line-height: 16px; }
+.lone { margin: 16px 0 0; color: var(--dim); font-size: 12.5px; line-height: 19px; }
+
+/* One screen: the page framed on the neutral stage, its size or what it is on a line in the corner. */
+.stage-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+.stage { flex: 1; min-width: 0; overflow: auto; background: var(--stage); padding: 16px 18px 0; }
+.stage.empty { display: flex; align-items: center; justify-content: center; padding: 20px; }
+.frame { margin: 0 auto; overflow: hidden; background: white; border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; box-shadow: var(--shadow-raised); }
+.frame iframe { display: block; border: 0; transform-origin: 0 0; background: white; }
+.size { position: absolute; right: 12px; bottom: 8px; font-size: 11.5px; line-height: 16px; color: var(--dim); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; }
+.missing { margin: 0; color: var(--dim); font-size: 14px; line-height: 21px; }
+.bar .warn-line { color: var(--warn); background: var(--warn-soft); border-radius: 5px; padding: 2px 6px; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bar .dot { margin-left: 0; }
+.bar .pill { cursor: pointer; }
+.bar.second { height: 36px; }
+
+/* Live reload's line under the bar: a newer version is ready. */
+.notice { flex: none; display: flex; gap: 6px; align-items: center; justify-content: flex-end; padding: 6px 12px; background: var(--info-soft); border-bottom: 1px solid var(--border); font-size: 12.5px; line-height: 18px; }
+.notice b { font-weight: 600; }
+.notice .link { border: 0; padding: 0; background: none; color: var(--accent); font-weight: 600; cursor: pointer; }
+
+/* Compare: panes at one width and one scale, each scrolling on its own. */
+.stage.tight { display: flex; gap: 10px; padding: 12px 12px 0; justify-content: center; }
+.stage.tight.full { justify-content: flex-start; overflow-x: auto; }
+.pane { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.stage.tight.full .pane { flex: none; }
+.pane-h { display: flex; align-items: center; gap: 7px; min-height: 24px; font-weight: 600; font-size: 12.5px; color: var(--text); white-space: nowrap; }
+.pane-h .pane-t { border: 0; padding: 0; background: none; font-weight: 600; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.pane-h .pane-t:hover { color: var(--accent); }
+.pane-h .dot { margin-left: 0; }
+.pane-h .w { color: var(--dim); font-weight: 400; font-size: 11.5px; }
+.pane-h .w + .btn { margin-left: auto; }
+.pane-h .btn.icon { padding: 0 6px; line-height: 18px; }
+.pane .frame { margin: 0; }
+.pane .lone-pane { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--dim); background: var(--surface); border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; padding: 12px; text-align: center; }
+
+/* The notes panel, a column to the right of the bar and the stage; a sheet over the screen at phone width. */
+#panel-slot { display: contents; }
+.panel { width: 248px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--border); font-size: 12.5px; line-height: 19px; overflow: hidden; }
+.panel-h { display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none; padding: 0 14px; border-bottom: 1px solid var(--border); }
+.panel-h .over { padding: 0; }
+.panel-b { padding: 12px 14px; display: grid; gap: 10px; align-content: start; overflow-y: auto; }
+.panel-b p, .panel-b h3 { margin: 0; }
+.panel-b ul { margin: 0; padding-left: 16px; color: var(--dim); }
+.panel-b .lab { font-size: 12px; line-height: 16px; font-weight: 550; color: var(--dim); }
+.panel-b .dim { color: var(--dim); }
+.panel-b h3 { font-size: 12.5px; font-weight: 600; }
+.panel-b .fold { border-top: 1px solid var(--border); padding-top: 10px; color: var(--dim); }
+.panel-b .fold summary { cursor: pointer; }
+.panel-b .fold .reuse { margin-top: 8px; }
+.panel-b .fold[open] summary { margin-bottom: 4px; }
+.pill.info { background: var(--info-soft); color: var(--text); cursor: default; }
+.pill.info i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; background: var(--info); }
+
+/* A menu: the version picker, "More" and "Add a screen". */
+.menu { position: fixed; z-index: 5; min-width: 220px; max-width: calc(100vw - 16px); max-height: calc(100vh - 60px); overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-deep); padding: 6px; display: grid; gap: 2px; }
+.menu.versions { width: 372px; }
+.menu .item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 6px 8px; border: 0; border-radius: 7px; background: none; color: var(--text); text-align: left; font-size: 12.5px; line-height: 18px; cursor: pointer; }
+.menu .item:hover { background: var(--surface-hover); }
+.menu .v { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: baseline; color: var(--dim); }
+.menu .v b { color: var(--text); font-weight: 600; }
+.menu .v .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .v.on { background: var(--accent-soft); }
+.menu .v.on b { color: var(--accent); }
+.menu .v[aria-disabled="true"] { cursor: default; }
+.menu .item[aria-checked="true"] { color: var(--accent); font-weight: 600; }
+
+/* The list of keys behind "?". */
+.dialog { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(12,12,14,.32); }
+.dialog .box { width: 340px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-deep); }
+.dialog .box h2 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
+.dialog .box .head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.dialog dl { margin: 0; padding: 10px 14px 14px; display: grid; grid-template-columns: 64px 1fr; gap: 6px 10px; font-size: 12.5px; line-height: 19px; }
+.dialog dt { white-space: nowrap; }
+.dialog dd { margin: 0; color: var(--dim); }
+
+/* At phone width: the list is a view of its own, a screen opens full width under the bar. */
+@media (max-width: 899px) {
+  .app { flex-direction: column; position: relative; }
+  .main { display: contents; }
+  .bar { order: 0; padding: 0 8px; gap: 6px; }
+  .notice { order: 1; }
+  .pane-h { padding: 4px 8px 0; }
+  .pane-h .pane-t, .pane-h .w { display: none; }
+  .pane-h .w + .btn { margin-left: 0; }
+  .pane-h:not(:has(.btn)) { display: none; }
+  .side { order: 2; width: auto; flex: 1; min-height: 0; border-right: 0; }
+  .view { order: 3; }
+  .app.folded .side { display: flex; }
+  .app.at-screen .side { display: none; }
+  .app:not(.at-screen) .view { display: none; }
+  .row { height: 44px; font-size: 14px; }
+  .keys { display: none; }
+  .stage { padding: 0; }
+  .stage.tight { padding: 0; }
+  .frame { border: 0; border-radius: 0; box-shadow: none; }
+  .size { display: none; }
+  .panel { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: 62%; border-left: 0; border-top: 1px solid var(--border); border-radius: 10px 10px 0 0; box-shadow: var(--shadow-deep); }
+  .menu .item { min-height: 44px; }
+  .menu.versions { width: auto; left: 8px !important; right: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+/* family:bar */
+/* The family's look: one token set, light and dark, under the root class .fam. Light is the only
+   side drawn without a class; the page's script adds .dark when the system is set to dark.
+   No colour, size or shape outside this file. */
+.fam {
+  --bg:#fbfaff; --surface:#ffffff; --surface-2:#f3f0fa; --surface-hover:#fcfbff; --border:#e6e1f2;
+  --text:#24212c; --dim:#645e73; --faint:#8e879e;
+  --accent:#7036d6; --accent-soft:#efe8fc; --on-accent:#fbfaff;
+  --ok:#0f7a37; --ok-soft:#ecfdf3; --warn:#805818; --warn-soft:#fbf3df;
+  --crit:#934638; --crit-soft:#fbede9; --info:#2563eb; --info-soft:#eff6ff;
+  --stage:#ececee;
+  --shadow:0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  --pop:0 12px 32px -6px rgba(36,33,44,.16), 0 2px 6px rgba(36,33,44,.06);
+  background:var(--bg); color:var(--text);
+  font:13px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  text-align:left;
+}
+.fam.dark {
+  --bg:#131118; --surface:#1b1823; --surface-2:#25212f; --surface-hover:#211d2a; --border:#342e42;
+  --text:#ece9f3; --dim:#a9a2b9; --faint:#7b748c;
+  --accent:#a98df5; --accent-soft:#2c2348; --on-accent:#131118;
+  --ok:#5fd08a; --ok-soft:#12291c; --warn:#e0b45c; --warn-soft:#2e2410;
+  --crit:#f0998a; --crit-soft:#34191a; --info:#7aa7f7; --info-soft:#17233b;
+  --stage:#0c0c0e;
+  --shadow:0 1px 2px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.4);
+  --pop:0 12px 32px -6px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
+}
+/* The bar: the run's title, the page's name, the "Pages" control with its menu and the light and
+   dark switch, at the top of the page; inside another page's frame the control alone; never printed. */
+.fam .fam-bar { position:relative; display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 14px; background:var(--surface); border-bottom:1px solid var(--border); color:var(--text); }
+.fam .fam-bar.fam-slim { min-height:36px; padding:4px 12px; }
+.fam .fam-run { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; color:var(--text); text-decoration:none; }
+.fam a.fam-run { color:var(--accent); }
+.fam .fam-sep { flex:none; color:var(--faint); }
+.fam .fam-here { flex:none; font-weight:600; white-space:nowrap; }
+.fam .fam-grow { flex:1 1 auto; }
+.fam .fam-anchor { position:relative; display:inline-flex; flex:none; }
+.fam .fam-pages { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; font-size:12px; line-height:16px; white-space:nowrap; cursor:pointer; }
+.fam .fam-pages[aria-expanded="true"] { background:var(--surface-2); }
+.fam .fam-caret { color:var(--faint); font-size:10px; }
+.fam .fam-menu { position:absolute; top:32px; left:0; z-index:20; min-width:240px; max-height:70vh; overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:var(--pop); padding:6px; }
+.fam .fam-menu[hidden] { display:none; }
+.fam .fam-group { padding:8px 8px 2px; font-size:11px; line-height:16px; text-transform:uppercase; letter-spacing:1.2px; color:var(--dim); font-weight:600; }
+.fam .fam-row { display:flex; align-items:center; gap:8px; min-height:30px; padding:4px 8px; border-radius:7px; color:var(--text); font-size:13px; line-height:18px; text-decoration:none; }
+.fam .fam-row:hover { background:var(--surface-hover); }
+.fam .fam-row.fam-cur { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.fam .fam-end { margin-left:auto; padding-left:16px; color:var(--dim); font-size:11.5px; font-weight:400; }
+.fam .fam-nt { font-size:11px; }
+.fam .fam-switch { flex:none; display:inline-flex; width:28px; height:28px; align-items:center; justify-content:center; padding:0; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--dim); font:inherit; cursor:pointer; }
+.fam .fam-switch:focus-visible, .fam .fam-pages:focus-visible, .fam .fam-run:focus-visible, .fam .fam-row:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-width:900px) {
+  .fam .fam-bar { gap:8px; padding-left:12px; padding-right:12px; }
+  .fam .fam-sep, .fam .fam-here { display:none; }
+  .fam .fam-anchor { position:static; }
+  .fam .fam-menu { top:100%; left:0; right:0; min-width:0; max-height:none; border-width:0 0 1px; border-radius:0; box-shadow:none; padding:4px 8px 8px; }
+  .fam .fam-group { padding:8px 8px 4px; }
+  .fam .fam-row { min-height:44px; }
+}
+@media print {
+  .fam .fam-bar { display:none; }
+}
+/* /family:bar */
+
+/* The family's bar sits first on the viewer's bar, on every view, inside one element of the root class, and takes the
+   viewer's surface; the viewer's own controls follow in an element of their own. The two share one row while both fit;
+   when they do not, the controls take a second row under the title and the menu. The rule between the two is the
+   controls' left edge: on a second row it falls under the list's edge, or off the page, and is not seen. */
+.main > .bar { height: auto; min-height: 44px; flex-wrap: wrap; gap: 4px 8px; padding: 6px 12px 6px 0; }
+.famslot { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; padding-left: 12px; }
+.famslot:empty { display: none; }
+.bar .famslot { background: transparent; font: inherit; }
+.bar .famslot > div { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; }
+.controls { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 8px; margin-left: -1px; padding-left: 12px; border-left: 1px solid var(--border); }
+@media (max-width: 899px) {
+  .main > .bar { position: relative; gap: 4px 6px; padding-right: 8px; }
+  .bar .famslot > div { position: static; }
+  .famslot { padding-left: 8px; }
+  .controls { gap: 6px; padding-left: 8px; }
+}
+</style>
+</head>
+<body>
+<noscript><p class="noscript">This page needs scripts. Each version lists its screens at versions/vNNN/index.html.</p></noscript>
+<p id="void" class="void" hidden>No versions in this folder yet.</p>
+<p id="void-ready" class="void ready-line" role="status" hidden></p>
+<div id="app" class="app" hidden>
+  <aside class="side" id="side">
+    <div class="filter">
+      <label class="in"><input id="filter" type="text" placeholder="Filter" aria-label="Filter" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <button type="button" class="pill" id="changed" data-act="changed" aria-pressed="false">Changed <span id="changed-count">0</span></button>
+    </div>
+    <nav class="list" id="list" aria-label="Screens"></nav>
+    <div class="keys"><kbd>[</kbd> fold<span class="gap"></span><kbd>j</kbd><kbd>k</kbd> move<span class="gap"></span><kbd>?</kbd> keys</div>
+  </aside>
+  <main class="main">
+    <div class="bar" id="bar"><span class="fam famslot" id="famslot"></span><span class="controls" id="controls"></span></div>
+    <div class="notice" id="notice" role="status" hidden></div>
+    <div class="view" id="view"></div>
+  </main>
+  <div id="panel-slot"></div>
+</div>
+<div class="menu" id="menu" role="menu" hidden></div>
+<div class="dialog" id="keys-dialog" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="keys-title">
+    <div class="head"><h2 id="keys-title">Keys</h2><button type="button" class="btn quiet" data-act="close-keys">Close</button></div>
+    <dl>
+      <dt><kbd>/</kbd></dt><dd>Filter</dd>
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next and previous screen</dd>
+      <dt><kbd>[</kbd></dt><dd>Fold or unfold the list</dd>
+      <dt><kbd>p</kbd></dt><dd>Desktop or phone</dd>
+      <dt><kbd>f</kbd></dt><dd>Fit or 100%</dd>
+      <dt><kbd>c</kbd></dt><dd>Compare</dd>
+      <dt><kbd>n</kbd></dt><dd>Notes</dd>
+      <dt><kbd>v</kbd></dt><dd>Versions</dd>
+      <dt><kbd>t</kbd></dt><dd>Light or dark</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close</dd>
+    </dl>
+  </div>
+</div>
+<script src="viewer-data.js"></script>
+<script>
+// family:bar
+/*
+ * The family's script. It defines one global, MAISTER_FAMILY, and starts by itself only on a page
+ * whose <body> carries data-fam-name, which a drawn document page and a filled explainer do. A page
+ * is complete with no script: this only draws the bar (the run's title, the page's name, the "Pages"
+ * control and the light and dark switch), adds the dark side when the system is set to dark, marks
+ * the contents entry of the section being read and shows that entry's third-level headings alone,
+ * rewrites each <time> to the reader's local time and opens every fold for printing. It reads the
+ * run's data once by a script element, the way the dashboard reads it: when the data lists the run's
+ * pages, the title links to the dashboard, the menu lists the pages and the spans naming a sibling
+ * page or file become links; when it does not, each link to a sibling file becomes plain text. On
+ * the implementation plan's page it also hides the "Progress as recorded" line and reloads the page
+ * once the run's progress has moved. Anywhere else it starts nothing until its caller calls
+ * MAISTER_FAMILY.bar(options). It fetches nothing, keeps nothing and makes no network call.
+ */
+var MAISTER_FAMILY = (function () {
+  'use strict';
+
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  /** The dark side when the system is set to dark; the page is light otherwise, and nothing is stored. */
+  function setSide(root) {
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) root.classList.add('dark');
+  }
+
+  /** The bar drawn so far, whether the first call has set the side, and whether the pages menu is open. */
+  var drawn = { bar: null, sided: false, open: false, close: null, anchor: null, listening: false };
+
+  function part(doc, tag, cls, text) {
+    var el = doc.createElement(tag);
+    el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  /** Whether the run's data lists its pages, which is how a page tells its siblings are there. */
+  function hasPages(data) {
+    return !!(data && Object.prototype.toString.call(data.pages) === '[object Array]');
+  }
+
+  /**
+   * The pages menu's lines from the data's `pages`, written entries only, in their order: the
+   * dashboard; each phase's title as a group label over its document rows; the group
+   * "Explainers"; the group "Mockups". A line is `{group}` or `{name, href, current}`, `current`
+   * on the row whose address is `page`.
+   */
+  function menuOf(data, page) {
+    var lines = [];
+    if (!hasPages(data)) return lines;
+    var titles = {};
+    var phases = data.phases || [];
+    for (var i = 0; i < phases.length; i++) {
+      if (phases[i] && phases[i].id !== undefined) titles[phases[i].id] = phases[i].name || phases[i].id;
+    }
+    var label = null;
+    for (var j = 0; j < data.pages.length; j++) {
+      var entry = data.pages[j];
+      if (!entry || !entry.written || typeof entry.href !== 'string') continue;
+      var group = null;
+      if (entry.kind === 'explainer') group = 'Explainers';
+      else if (entry.kind === 'mockups') group = 'Mockups';
+      else if (entry.kind !== 'dashboard') group = titles[entry.phase] || entry.phase || '';
+      if (group !== null && group !== label) lines.push({ group: group });
+      label = group;
+      lines.push({ name: entry.name || entry.href, href: entry.href, current: entry.href === page });
+    }
+    return lines;
+  }
+
+  /** The prefix that turns an address from the run directory into one from this page: the dashboard's folder. */
+  function prefixOf(home) {
+    if (typeof home !== 'string' || home === '') return '';
+    var at = home.lastIndexOf('/');
+    return at === -1 ? '' : home.slice(0, at + 1);
+  }
+
+  /** Whether `node` is `el` or sits inside it. */
+  function inside(node, el) {
+    for (var at = node; at; at = at.parentNode) {
+      if (at === el) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The "Pages" control and its menu, closed unless it was open before this draw. The menu takes
+   * the keys its role names: opened by the control, or by the down arrow on it, it puts the focus
+   * on its first row, and on its last when the up arrow opened it; the arrows move between the
+   * rows and go round the ends, Home and End go to the first and the last row, Space follows a row
+   * as Enter does, Tab closes the menu and moves on, and Escape closes it with the focus back on
+   * the control, as closing it by the control does; a click anywhere outside the control and the menu
+   * closes it and leaves the focus where the click put it.
+   */
+  function pagesControl(doc, lines, prefix) {
+    var anchor = part(doc, 'div', 'fam-anchor');
+    var button = part(doc, 'button', 'fam-pages', 'Pages ');
+    button.setAttribute('type', 'button');
+    button.setAttribute('aria-haspopup', 'true');
+    button.appendChild(part(doc, 'span', 'fam-caret', '▾'));
+    var menu = part(doc, 'div', 'fam-menu');
+    menu.setAttribute('role', 'menu');
+    var rows = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.group !== undefined) {
+        menu.appendChild(part(doc, 'div', 'fam-group', line.group));
+        continue;
+      }
+      var row = part(doc, 'a', line.current ? 'fam-row fam-cur' : 'fam-row', line.name);
+      row.setAttribute('href', prefix + line.href);
+      row.setAttribute('role', 'menuitem');
+      row.setAttribute('tabindex', '-1');
+      if (line.current) {
+        row.setAttribute('aria-current', 'page');
+        row.appendChild(part(doc, 'span', 'fam-end', 'this page'));
+      }
+      rows.push(row);
+      menu.appendChild(row);
+    }
+    function show(open) {
+      drawn.open = open;
+      menu.hidden = !open;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    /** The focus on the row at `at`, counted round the ends. */
+    function reach(at) {
+      if (rows.length) rows[(at + rows.length) % rows.length].focus();
+    }
+    drawn.close = function () {
+      if (drawn.open) show(false);
+    };
+    drawn.anchor = anchor;
+    show(drawn.open);
+    button.addEventListener('click', function () {
+      show(!drawn.open);
+      if (drawn.open) reach(0);
+      else button.focus();
+    });
+    anchor.addEventListener('keydown', function (event) {
+      var key = event ? event.key : '';
+      var open = drawn.open;
+      var on = rows.indexOf(doc.activeElement);
+      if (key === 'Tab') {
+        if (open) show(false);
+        return;
+      }
+      if (key === 'Escape' && open) {
+        show(false);
+        button.focus();
+      } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+        var step = key === 'ArrowDown' ? 1 : -1;
+        if (!open) show(true);
+        reach(on === -1 ? (step === 1 ? 0 : -1) : on + step);
+      } else if (key === 'Home' && open) reach(0);
+      else if (key === 'End' && open) reach(-1);
+      else if ((key === ' ' || key === 'Spacebar') && on !== -1) rows[on].click();
+      else return;
+      // The key was the menu's: the page does not scroll by it, and nothing around the bar takes it too.
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    anchor.appendChild(button);
+    anchor.appendChild(menu);
+    return anchor;
+  }
+
+  /**
+   * What in the bar holds the focus, to hand it back once the bar is drawn again: the element's
+   * class, its address when it is a link, and how far the menu is scrolled; null when the focus
+   * is anywhere else.
+   */
+  function heldIn(doc, el) {
+    var at = doc.activeElement;
+    if (!el || !at || at === el || !inside(at, el)) return null;
+    var cls = String(at.className).split(' ')[0];
+    if (!cls) return null;
+    var menu = el.querySelector('.fam-menu');
+    return { cls: cls, href: at.getAttribute('href'), top: menu ? menu.scrollTop : 0 };
+  }
+
+  /**
+   * The focus handed back after a draw, the page left where it is scrolled: to the same menu row
+   * by its address, and to the menu's first row when that row is no longer listed; to the title,
+   * the control or the switch when one of them held it.
+   */
+  function handBack(el, held) {
+    var menu = el.querySelector('.fam-menu');
+    if (menu && held.top) menu.scrollTop = held.top;
+    var same = el.querySelectorAll('.' + held.cls);
+    var to = same[0] || null;
+    for (var i = 0; i < same.length; i++) {
+      if (same[i].getAttribute('href') === held.href) to = same[i];
+    }
+    if (to) to.focus({ preventScroll: true });
+  }
+
+  /**
+   * The bar at the top of the page: the run's title, the page's name, the "Pages" control and the
+   * light and dark switch. `options` are `data` (the run's data, or null), `name` (the page's
+   * name), `title` (the run's title, else the data's), `page` and `home` (the page's address and
+   * the dashboard's: `page` from the run directory, `home` from this page) and `theme` (false
+   * draws no switch). Once `data` lists the run's pages the title links to `home`, when there is
+   * one, and the menu lists the pages; before that the title is text and the control is absent.
+   * Called again it draws the bar again in place, the menu as open as it was and the focus where
+   * it was: on the same row of the menu, or on its first row when that row is gone. The first
+   * call sets the dark side by the system's setting; the switch changes the page while it is open
+   * and stores nothing. Inside another page's frame the bar is the "Pages" control only.
+   */
+  function bar(options) {
+    var opts = options || {};
+    var doc = document;
+    var root = doc.body;
+    if (!drawn.sided) {
+      drawn.sided = true;
+      setSide(root);
+    }
+    var data = opts.data || null;
+    var listed = hasPages(data);
+    var framed = window.self !== window.top;
+    if (framed && !listed) return null;
+    var title = opts.title || (data && data.task && data.task.title) || opts.name || '';
+    var el = drawn.bar;
+    if (!el) {
+      el = part(doc, 'div', 'fam-bar');
+      root.insertBefore(el, root.firstChild);
+      drawn.bar = el;
+    }
+    if (!drawn.listening) {
+      drawn.listening = true;
+      // A click anywhere outside the control and its menu closes the menu; the focus stays where the click put it.
+      window.addEventListener('click', function (event) {
+        if (drawn.open && drawn.close && !(event && inside(event.target, drawn.anchor))) drawn.close();
+      });
+    }
+    var held = heldIn(doc, el);
+    el.className = framed ? 'fam-bar fam-slim' : 'fam-bar';
+    el.textContent = '';
+    var prefix = prefixOf(opts.home);
+    if (framed) {
+      el.appendChild(pagesControl(doc, menuOf(data, opts.page), prefix));
+      el.appendChild(part(doc, 'span', 'fam-grow'));
+      if (held) handBack(el, held);
+      return el;
+    }
+    var home = listed && typeof opts.home === 'string' && opts.home !== '';
+    var run = part(doc, home ? 'a' : 'span', 'fam-run', title);
+    if (home) run.setAttribute('href', opts.home);
+    el.appendChild(run);
+    if (opts.name && opts.name !== title) {
+      el.appendChild(part(doc, 'span', 'fam-sep', '›'));
+      el.appendChild(part(doc, 'span', 'fam-here', opts.name));
+    }
+    if (listed) el.appendChild(pagesControl(doc, menuOf(data, opts.page), prefix));
+    el.appendChild(part(doc, 'span', 'fam-grow'));
+    if (opts.theme !== false) {
+      var flip = part(doc, 'button', 'fam-switch', '\u25D0');
+      flip.setAttribute('type', 'button');
+      flip.setAttribute('aria-label', 'Light or dark');
+      flip.setAttribute('title', 'Light or dark');
+      flip.addEventListener('click', function () {
+        root.classList.toggle('dark');
+      });
+      el.appendChild(flip);
+    }
+    if (held) handBack(el, held);
+    return el;
+  }
+
+  function two(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  /** Each <time datetime> as the reader's local "D Mon, HH:MM", without the zone. */
+  function localTimes(doc) {
+    var times = doc.querySelectorAll('time[datetime]');
+    for (var i = 0; i < times.length; i++) {
+      var at = new Date(times[i].getAttribute('datetime'));
+      if (isNaN(at.getTime())) continue;
+      times[i].textContent = at.getDate() + ' ' + MONTHS[at.getMonth()] + ', ' + two(at.getHours()) + ':' + two(at.getMinutes());
+    }
+  }
+
+  /**
+   * The contents entry of the section being read is marked, and only its third-level headings
+   * show; with no script every entry shows its own.
+   */
+  function markContents(doc) {
+    var toc = doc.querySelector('.fs-toc');
+    if (!toc) return;
+    var rows = toc.querySelectorAll('a.row[data-section]');
+    var subs = toc.querySelectorAll('a.row[data-under]');
+    var heads = [];
+    for (var i = 0; i < rows.length; i++) {
+      var head = doc.getElementById(rows[i].getAttribute('data-section'));
+      if (head) heads.push({ row: rows[i], head: head, id: rows[i].getAttribute('data-section') });
+    }
+    if (!heads.length) return;
+    var current = null;
+    function update() {
+      var at = heads[0];
+      for (var j = 0; j < heads.length; j++) {
+        if (heads[j].head.getBoundingClientRect().top <= 80) at = heads[j];
+      }
+      if (at === current) return;
+      current = at;
+      for (var k = 0; k < heads.length; k++) heads[k].row.classList.toggle('cur', heads[k] === at);
+      for (var m = 0; m < subs.length; m++) subs[m].hidden = subs[m].getAttribute('data-under') !== at.id;
+    }
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+  }
+
+  /** Every fold opened for printing, and closed again after, as each was. */
+  function foldsForPrint(doc) {
+    var opened = [];
+    window.addEventListener('beforeprint', function () {
+      var folds = doc.querySelectorAll('details:not([open])');
+      for (var i = 0; i < folds.length; i++) {
+        folds[i].open = true;
+        opened.push(folds[i]);
+      }
+    });
+    window.addEventListener('afterprint', function () {
+      while (opened.length) opened.pop().open = false;
+    });
+  }
+
+  /**
+   * The progress a plan's page is drawn with, from the run's data: the implementation phase's count
+   * of groups done and the last wave started, as "<done>:<wave>"; null when no phase carries one.
+   */
+  function progressOf(data) {
+    var phases = data && data.phases;
+    if (!phases || !phases.length) return null;
+    for (var i = 0; i < phases.length; i++) {
+      var p = phases[i] && phases[i].progress;
+      if (!p || typeof p.groups_done !== 'number') continue;
+      var last = 0;
+      var waves = p.waves || [];
+      for (var j = 0; j < waves.length; j++) {
+        if (waves[j] && waves[j].started !== null && waves[j].wave > last) last = waves[j].wave;
+      }
+      return p.groups_done + ':' + last;
+    }
+    return null;
+  }
+
+  /** The run's data read once, by a script element for <root>/dashboard-data.js; `done` gets it, or null. */
+  function readData(doc, root, done) {
+    var tag = doc.createElement('script');
+    tag.src = root + '/dashboard-data.js?t=' + Date.now();
+    tag.onload = function () {
+      tag.remove();
+      done(window.MAISTER_DATA || null);
+    };
+    tag.onerror = function () {
+      tag.remove();
+      done(null);
+    };
+    doc.body.appendChild(tag);
+  }
+
+  /**
+   * On the plan's page: the "Progress as recorded" line hidden, the run's data read every five
+   * seconds, and the page reloaded when the progress there no longer matches the page's own, since
+   * the engine has by then drawn the page again.
+   */
+  function followProgress(doc) {
+    var drawn = doc.body.getAttribute('data-fam-progress');
+    if (drawn === null) return;
+    var lines = doc.querySelectorAll('.pl-asof');
+    for (var i = 0; i < lines.length; i++) lines[i].hidden = true;
+    var root = doc.body.getAttribute('data-fam-root') || '.';
+    setInterval(function () {
+      readData(doc, root, function (data) {
+        var now = progressOf(data);
+        if (now !== null && now !== drawn) window.location.reload();
+      });
+    }, 5000);
+  }
+
+  /**
+   * Whether an address leads to a sibling file: a relative path, neither an in-page anchor nor
+   * an address with a scheme (a web address among them), nor one from the root of a host.
+   */
+  function isSibling(href) {
+    if (typeof href !== 'string') return false;
+    var value = href.replace(/^\s+|\s+$/g, '');
+    if (value === '' || value.charAt(0) === '#' || value.charAt(0) === '/' || value.charAt(0) === '\\') return false;
+    return !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value);
+  }
+
+  /** One element put in place of another, the old one's children moved into it. */
+  function swap(old, el) {
+    while (old.firstChild) el.appendChild(old.firstChild);
+    old.parentNode.replaceChild(el, old);
+  }
+
+  /** A span carrying a link turned into the link, in a new tab with the new-tab mark. */
+  function linkSpan(doc, span) {
+    var a = part(doc, 'a', span.className);
+    a.setAttribute('href', span.getAttribute('data-href'));
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener');
+    swap(span, a);
+    a.appendChild(doc.createTextNode(' '));
+    a.appendChild(part(doc, 'span', 'fam-nt', '↗'));
+  }
+
+  /** The spans of the given kinds turned into links. */
+  function linkSpans(doc, kinds) {
+    var spans = doc.querySelectorAll('span.fam-link[data-href]');
+    for (var i = 0; i < spans.length; i++) {
+      if (kinds.indexOf(spans[i].getAttribute('data-kind')) !== -1) linkSpan(doc, spans[i]);
+    }
+  }
+
+  /** Each link to a sibling file turned into its own text, for a page that cannot tell its siblings are there. */
+  function plainSiblings(doc) {
+    var links = doc.querySelectorAll('a[href]');
+    for (var i = 0; i < links.length; i++) {
+      if (isSibling(links[i].getAttribute('href'))) swap(links[i], part(doc, 'span', 'fs-plain'));
+    }
+  }
+
+  function start() {
+    var doc = document;
+    var body = doc.body;
+    var root = body.getAttribute('data-fam-root');
+    var facts = {
+      data: null,
+      name: body.getAttribute('data-fam-name'),
+      title: body.getAttribute('data-fam-title'),
+      page: body.getAttribute('data-fam-page'),
+      home: root === null ? null : root + '/dashboard.html',
+    };
+    bar(facts);
+    linkSpans(doc, ['web']);
+    localTimes(doc);
+    markContents(doc);
+    foldsForPrint(doc);
+    followProgress(doc);
+    function arrived(data) {
+      if (!hasPages(data)) {
+        plainSiblings(doc);
+        return;
+      }
+      facts.data = data;
+      bar(facts);
+      linkSpans(doc, ['page', 'file', 'source']);
+    }
+    if (root === null) arrived(null);
+    else readData(doc, root, arrived);
+  }
+
+  if (typeof document !== 'undefined' && document.body && document.body.hasAttribute('data-fam-name')) start();
+
+  return { start: start, bar: bar, progressOf: progressOf, menuOf: menuOf, isSibling: isSibling };
+})();
+// /family:bar
+</script>
+<script>
+'use strict';
+
+// ---- What the page knows, as pure functions over the data file. None touches the document. ----
+
+const WIDTHS = { desktop: 1280, phone: 390 };
+
+function plural(count, one, many) {
+  return count + ' ' + (count === 1 ? one : many);
+}
+
+/** The word a version picker row shows for a version that is not HTML. */
+function formatLabel(format) {
+  if (format === 'ascii') return 'ASCII';
+  if (format === 'scope') return 'Written scope';
+  return '';
+}
+
+/** The index's latest version, else the last one listed; null with no version or no data file. */
+function latestEntry(data) {
+  const versions = data && Array.isArray(data.versions) ? data.versions : [];
+  if (!versions.length) return null;
+  return versions.find(entry => entry.version === data.latest) || versions[versions.length - 1];
+}
+
+/** Whether the shell draws this version: an HTML version whose manifest was read. */
+function drawable(entry) {
+  return !!entry && entry.format === 'html' && entry.readable !== false && !!entry.manifest && Array.isArray(entry.manifest.screens);
+}
+
+function screensOf(entry) {
+  return drawable(entry) ? entry.manifest.screens.filter(screen => screen && typeof screen.slug === 'string') : [];
+}
+
+/** The screen a screen's `phone` names, when the version holds it. */
+function phoneScreen(entry, slug) {
+  const screens = screensOf(entry);
+  const screen = screens.find(each => each.slug === slug);
+  return screen && screen.phone ? screens.find(each => each.slug === screen.phone) || null : null;
+}
+
+/**
+ * The list: one group per area with a row per option, an option of several
+ * screens holding them as `children`; then the screens in no option under
+ * "Other screens", or every screen under "Screens" for a version with no
+ * areas. A phone version another screen names is no row: it is that row's
+ * `phone`. A row is changed when its screen or its phone version changed or is new.
+ */
+function buildList(entry) {
+  const screens = screensOf(entry);
+  const bySlug = new Map(screens.map(screen => [screen.slug, screen]));
+  const paired = new Set(screens.map(screen => screen.phone).filter(slug => slug && bySlug.has(slug)));
+  const fresh = new Set((entry && entry.new_screens) || []);
+  const changed = screen => !!screen && (screen.changed === true || fresh.has(screen.slug));
+  const row = (screen, extra) => Object.assign({
+    slug: screen.slug,
+    title: screen.title,
+    area: '',
+    option: '',
+    changed: changed(screen) || changed(bySlug.get(screen.phone)),
+    scene: !!screen.live,
+    phone: screen.phone && bySlug.has(screen.phone) ? screen.phone : null,
+    crumb: [screen.title],
+  }, extra);
+  const areas = drawable(entry) && Array.isArray(entry.manifest.areas) ? entry.manifest.areas : [];
+  const groups = [];
+  const placed = new Set();
+  for (const area of areas) {
+    const rows = [];
+    for (const option of area.options || []) {
+      const slugs = (option.screens || []).filter(slug => bySlug.has(slug) && !paired.has(slug));
+      if (!slugs.length) continue;
+      slugs.forEach(slug => placed.add(slug));
+      const where = { area: area.title, option: option.title };
+      if (slugs.length === 1) {
+        rows.push(row(bySlug.get(slugs[0]), Object.assign({ title: option.title, crumb: [area.title, option.title] }, where)));
+        continue;
+      }
+      const children = slugs.map(slug => row(bySlug.get(slug), Object.assign({ crumb: [area.title, option.title, bySlug.get(slug).title] }, where)));
+      rows.push(Object.assign({ slug: slugs[0], title: option.title, changed: children.some(child => child.changed), scene: false, phone: null, crumb: [area.title, option.title], children }, where));
+    }
+    if (rows.length) groups.push({ title: area.title, kind: 'area', rows });
+  }
+  const rest = screens.filter(screen => !placed.has(screen.slug) && !paired.has(screen.slug)).map(screen => row(screen));
+  if (rest.length) groups.push(areas.length ? { title: 'Other screens', kind: 'other', rows: rest } : { title: 'Screens', kind: 'screens', rows: rest });
+  return groups;
+}
+
+/** The rows a person moves through with j and k, in list order: an option of several screens counts as its screens. */
+function navRows(groups) {
+  const rows = [];
+  for (const group of groups) for (const row of group.rows) rows.push(...(row.children || [row]));
+  return rows;
+}
+
+function findRow(groups, slug) {
+  return navRows(groups).find(row => row.slug === slug) || null;
+}
+
+/**
+ * The place a fragment names, `#<version>/<screen>/phone/notes`, read by
+ * position. An empty or unknown version is the latest start view, an unknown
+ * screen its version's start view, `phone` without a phone version is
+ * dropped, any other part ignored. Null when there is no version at all.
+ */
+function readPlace(hash, data) {
+  const latest = latestEntry(data);
+  if (!latest) return null;
+  const parts = String(hash || '').replace(/^#/, '').split('/').map(part => {
+    try { return decodeURIComponent(part); } catch (error) { return part; }
+  });
+  const entry = data.versions.find(each => each.version === parts[0]);
+  const place = { version: (entry || latest).version, screen: null, phone: false, notes: false };
+  if (!entry || !parts[1]) return place;
+  const row = findRow(buildList(entry), parts[1]);
+  if (!row) return place;
+  const after = parts.slice(2, 4);
+  place.screen = row.slug;
+  place.phone = after.includes('phone') && !!row.phone;
+  place.notes = after.includes('notes');
+  return place;
+}
+
+function writePlace(place) {
+  const parts = [place.version];
+  if (place.screen) {
+    parts.push(place.screen);
+    if (place.phone) parts.push('phone');
+    if (place.notes) parts.push('notes');
+  }
+  return '#' + parts.map(encodeURIComponent).join('/');
+}
+
+/**
+ * The side a screen opens at, `row` its row: the Phone side only when it has a
+ * phone version. From a screen that has both sides, the side in view; from the
+ * start view or a screen with one side, the Phone side at phone width, where a
+ * desktop drawing is too small to read, and the Desktop side on a wide window.
+ */
+function openSide(inView, onPhone, row, narrow) {
+  if (!row || !row.phone) return false;
+  return inView && inView.phone ? !!onPhone : !!narrow;
+}
+
+/** How many distinct screens of the list changed or are new: the Changed pill's count. */
+function changedCount(groups) {
+  return new Set(navRows(groups).filter(row => row.changed).map(row => row.slug)).size;
+}
+
+/** The list narrowed to the rows whose title, option or area holds the text, and to changed rows when asked. */
+function filterList(groups, text, changedOnly) {
+  const query = String(text || '').trim().toLowerCase();
+  const keep = row => (!changedOnly || row.changed)
+    && (!query || [row.title, row.option, row.area].some(word => String(word || '').toLowerCase().includes(query)));
+  const kept = [];
+  for (const group of groups) {
+    const rows = [];
+    for (const row of group.rows) {
+      if (!row.children) {
+        if (keep(row)) rows.push(row);
+        continue;
+      }
+      const children = row.children.filter(keep);
+      if (children.length) rows.push(Object.assign({}, row, { children }));
+    }
+    if (rows.length) kept.push(Object.assign({}, group, { rows }));
+  }
+  return { groups: kept, count: changedCount(groups), empty: !kept.length };
+}
+
+/**
+ * What one screen frames: its bare page, or the older page at its content
+ * anchor; the page its `phone` names on the Phone side. Scripts are off. A
+ * page the data file recorded as missing is not framed. A phone drawing,
+ * one another screen names as its `phone`, is framed 390 wide, else 1280.
+ * With `view.live`, a prototype scene frames its working page at its `live`
+ * address with scripts on, unless the data file recorded the prototype missing.
+ */
+function framedAddress(entry, slug, view) {
+  const screens = screensOf(entry);
+  const screen = screens.find(each => each.slug === slug);
+  if (!screen) return null;
+  const target = (view && view.phone && phoneScreen(entry, slug)) || screen;
+  const named = screens.some(each => each.phone === target.slug);
+  const live = !!(view && view.live) && !!target.live && !entry.prototype_missing;
+  return {
+    slug: target.slug,
+    src: 'versions/' + entry.version + '/' + (live ? target.live : target.page || target.slug + '.html#mockup-container'),
+    scripts: live,
+    missing: !live && (entry.missing_pages || []).includes(target.slug),
+    width: named ? WIDTHS.phone : WIDTHS.desktop,
+  };
+}
+
+/** Whether a screen is a prototype scene, whether it is framed live, and whether the working prototype is missing. */
+function sceneOf(entry, slug, live) {
+  const screen = screensOf(entry).find(each => each.slug === slug);
+  const scene = !!(screen && screen.live);
+  const prototypeMissing = scene && !!entry.prototype_missing;
+  return { scene, live: scene && !!live && !prototypeMissing, prototypeMissing };
+}
+
+/** While live the shell cannot know where the prototype is, so the breadcrumb names where it started. */
+function sceneCrumb(title) {
+  return 'Prototype · from ' + title;
+}
+
+/** "Fit": the frame scaled down to the room there is, never up. */
+function fitScale(width, room) {
+  return room > 0 && width > 0 ? Math.min(1, room / width) : 1;
+}
+
+function sizeLine(width, fit) {
+  return width + ', ' + (fit ? 'fitted' : '100%');
+}
+
+/** The line in the stage's corner: the frame's size, or under a scene framed live what the frame is. */
+function stageLine(width, fit, live) {
+  return live ? 'the working prototype: clicks work here' : sizeLine(width, fit);
+}
+
+/** The start view's bar: areas, options and changed, or screens and changed for a version with no areas. */
+function summaryLine(entry, groups) {
+  const areas = drawable(entry) && Array.isArray(entry.manifest.areas) ? entry.manifest.areas : [];
+  const changed = changedCount(groups) + ' changed';
+  if (!areas.length) return [plural(new Set(navRows(groups).map(row => row.slug)).size, 'screen', 'screens'), changed].join(' · ');
+  const options = areas.reduce((sum, area) => sum + (area.options || []).length, 0);
+  return [plural(areas.length, 'area', 'areas'), plural(options, 'option', 'options'), changed].join(' · ');
+}
+
+/** The row j (+1) or k (-1) opens: from the start view the first or the last; the ends stay. */
+function stepRow(rows, current, delta) {
+  if (!rows.length) return null;
+  const at = rows.findIndex(row => row.slug === current);
+  if (at < 0) return rows[delta > 0 ? 0 : rows.length - 1].slug;
+  return rows[Math.max(0, Math.min(rows.length - 1, at + delta))].slug;
+}
+
+/** The start view: a band per group and a card per row, its picture the first file the screen's `captures` names. */
+function startBands(entry, groups) {
+  const screens = screensOf(entry);
+  return groups.map(group => ({
+    title: group.title,
+    cards: group.rows.map(row => {
+      const screen = screens.find(each => each.slug === row.slug) || {};
+      const first = Array.isArray(screen.captures) && screen.captures[0] && screen.captures[0].file;
+      return { slug: row.slug, title: row.title, changed: row.changed, notes: screen.notes || '', picture: first ? 'versions/' + entry.version + '/' + first : null };
+    }),
+  }));
+}
+
+function pageTitle(version) {
+  return version ? 'Mockups ' + version : 'Mockups';
+}
+
+function noMatch(text) {
+  return 'No screen matches “' + text + '”.';
+}
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+/** Compare shows three options at a time. */
+const COMPARE_MAX = 3;
+
+/**
+ * What Compare offers from a screen: the options of its area when the area
+ * has two or more (`kind: 'area'`); for a screen under "Screens" or "Other
+ * screens", every screen of the list to pick from by "Add a screen"
+ * (`kind: 'pick'`). Null when the screen's area has one option. An option is
+ * `{key, title, slugs, changed}`, `slugs` its screens in order.
+ */
+function compareOffer(groups, slug) {
+  const group = groups.find(each => navRows([each]).some(row => row.slug === slug));
+  if (!group) return null;
+  if (group.kind === 'area') {
+    if (group.rows.length < 2) return null;
+    return {
+      title: group.title,
+      kind: 'area',
+      options: group.rows.map(row => ({ key: row.slug, title: row.title, slugs: (row.children || [row]).map(each => each.slug), changed: row.changed })),
+    };
+  }
+  return { title: group.title, kind: 'pick', options: navRows(groups).map(row => ({ key: row.slug, title: row.title, slugs: [row.slug], changed: row.changed })) };
+}
+
+/** The options on when Compare opens: all of an area's when they fit, else the one in view and those after it; by pick, the screen in view. */
+function compareStart(offer, slug) {
+  const options = offer.options;
+  const at = Math.max(0, options.findIndex(option => option.slugs.includes(slug)));
+  if (offer.kind === 'pick') return [options[at].key];
+  if (options.length <= COMPARE_MAX) return options.map(option => option.key);
+  const keys = [];
+  for (let i = 0; i < COMPARE_MAX; i += 1) keys.push(options[(at + i) % options.length].key);
+  return options.map(option => option.key).filter(key => keys.includes(key));
+}
+
+/** A toggle turned: off when on, unless it is the last; on when off, and a fourth turns the oldest off. */
+function compareToggle(on, key) {
+  if (on.includes(key)) return on.length > 1 ? on.filter(each => each !== key) : on.slice();
+  const next = on.concat(key);
+  return next.slice(Math.max(0, next.length - COMPARE_MAX));
+}
+
+function compareTitle(offer) {
+  return 'Compare: ' + offer.title;
+}
+
+/** At phone width Compare steps through the options one at a time. */
+function compareStep(title, at, count) {
+  return title + ' · ' + (at + 1) + ' of ' + count;
+}
+
+/** One pane: the option's screen at its step, the phone version on the Phone side or "No phone version"; a scene as its still frame. */
+function paneOf(entry, option, step, phone) {
+  const index = Math.max(0, Math.min(option.slugs.length - 1, step || 0));
+  const slug = option.slugs[index];
+  const noPhone = !!phone && !phoneScreen(entry, slug);
+  return { slug, index, count: option.slugs.length, address: noPhone ? null : framedAddress(entry, slug, { phone: !!phone }), noPhone };
+}
+
+/**
+ * The notes panel's content for one screen: "Changed in" or "New in" from
+ * `changed` and `new_screens`; the notes line, which on the Phone side is the
+ * phone version's own when it has one, and the behaviour lines;
+ * "Changes" naming `existing`, a link to the kept copy when `kept_bases`
+ * lists its `base`, "Not from the current screen" when it names no `base`;
+ * and about the version, its note and its reuse hints: null for a version
+ * with neither, which gets no heading.
+ */
+function notesFor(entry, slug, phone) {
+  const screen = screensOf(entry).find(each => each.slug === slug) || {};
+  const narrow = phone ? phoneScreen(entry, slug) : null;
+  const fresh = (entry.new_screens || []).includes(slug);
+  const status = fresh ? 'New in ' + entry.version : screen.changed === true ? 'Changed in ' + entry.version : null;
+  const behaviour = Array.isArray(screen.behaviour) ? screen.behaviour.filter(line => typeof line === 'string' && line) : [];
+  const notes = narrow && typeof narrow.notes === 'string' && narrow.notes ? narrow.notes : typeof screen.notes === 'string' ? screen.notes : '';
+  const kept = (entry.kept_bases || []).includes(screen.base);
+  const changes = screen.existing
+    ? { name: screen.existing, href: screen.base && kept ? 'versions/' + entry.version + '/base/' + screen.base + '.html' : null, notCurrent: !screen.base }
+    : null;
+  const reuse = drawable(entry) && Array.isArray(entry.manifest.reuse) ? entry.manifest.reuse : [];
+  const note = typeof entry.note === 'string' ? entry.note.trim() : '';
+  const about = note || reuse.length ? { title: 'About ' + entry.version, note, reuse } : null;
+  return { status, notes, behaviour, changes, empty: !notes && !behaviour.length, about };
+}
+
+/**
+ * The version picker's rows, newest first: the id, the note in one line, and
+ * the count changed or the format. The count is the list's own, the one the
+ * bar and the Changed pill show for that version.
+ */
+function pickerRows(data, current) {
+  const versions = data && Array.isArray(data.versions) ? data.versions.slice().reverse() : [];
+  return versions.map(entry => {
+    const readable = entry.readable !== false;
+    const tag = !readable ? '' : entry.format === 'html' ? changedCount(buildList(entry)) + ' changed' : formatLabel(entry.format);
+    return { version: entry.version, note: readable ? entry.note || '' : 'This version cannot be read.', tag, readable, on: entry.version === current };
+  });
+}
+
+/** Where a pick goes: an HTML version at the screen of the same slug, else its start view; another format its document; an unreadable one nowhere. */
+function pickTarget(data, version, slug, notes) {
+  const entry = data && Array.isArray(data.versions) ? data.versions.find(each => each.version === version) : null;
+  if (!entry || entry.readable === false) return null;
+  if (entry.format !== 'html') return entry.document ? { document: entry.document } : null;
+  const row = slug ? findRow(buildList(entry), slug) : null;
+  return { place: { version, screen: row ? row.slug : null, phone: false, notes: !!row && !!notes } };
+}
+
+/** The interval request's address, relative to the shell: `live/<version>`, or `live` with no version in view. */
+function liveAddress(version) {
+  return version ? 'live/' + encodeURIComponent(version) : 'live';
+}
+
+/** Whether an interval answer holds its four keys: `folder` (the served folder's token), `latest` and `version` (each a string or null) and `captures`. */
+function liveAnswer(answer) {
+  const textOrNull = value => value === null || typeof value === 'string';
+  return !!answer && typeof answer === 'object' && typeof answer.folder === 'string' && answer.folder !== ''
+    && textOrNull(answer.latest) && textOrNull(answer.version)
+    && Array.isArray(answer.captures) && answer.captures.every(name => typeof name === 'string');
+}
+
+/**
+ * The first answer decides: one that fails or lacks a key ends the asking; after one that held, a failure changes nothing.
+ * `held` is the folder token of the first answer that held, or null before one. A later answer naming another
+ * folder ends the asking: another folder's server holds this address now, and nothing of it is shown.
+ */
+function liveVerdict(held, answer) {
+  if (!liveAnswer(answer)) return held ? 'skip' : 'stop';
+  return held && answer.folder !== held ? 'stop' : 'apply';
+}
+
+/** The newer version an answer names, when it differs from the one the data file was written with. */
+function readyVersion(data, answer) {
+  const latest = answer && answer.latest;
+  return typeof latest === 'string' && latest !== (data && data.latest) ? latest : null;
+}
+
+function readyText(version) {
+  return version + ' is ready';
+}
+
+/** The pictures of the version in view that the answer says are there now. */
+function arrivedPictures(entry, answer) {
+  if (!answer || answer.version !== entry.version) return [];
+  const names = new Set(answer.captures || []);
+  const pictures = [];
+  for (const screen of screensOf(entry)) {
+    const first = Array.isArray(screen.captures) && screen.captures[0] && screen.captures[0].file;
+    if (first && names.has(first.split('/').pop())) pictures.push('versions/' + entry.version + '/' + first);
+  }
+  return pictures;
+}
+
+// ---- The page: one state object, one render path. ----
+
+/** Whether the page was served, so live reload may ask its own origin; opened from a plain file it asks nothing. */
+function served(protocol) {
+  return protocol === 'http:' || protocol === 'https:';
+}
+
+/** Live reload asks the local server this often, only while the page is served. */
+const LIVE_INTERVAL_MS = 3000;
+
+/**
+ * Held in memory only, for as long as the page is open: the place mirrors the
+ * address fragment; the filter, the fit choice, the folded list, Compare,
+ * Live or Still and the theme the switch chose are never written anywhere.
+ * `compare` is `{offer, on, steps, phone, at, from}` while Compare is open;
+ * `epoch` grows when a scene is to load afresh in a new frame; `menu` is the
+ * open menu (`versions`, `more` or `add`) and the id of the button it hangs from.
+ */
+const state = {
+  data: null,
+  runData: null,
+  place: null,
+  entry: null,
+  list: [],
+  filter: '',
+  changedOnly: false,
+  fit: true,
+  folded: false,
+  themeChosen: false,
+  narrow: false,
+  compare: null,
+  live: true,
+  epoch: 0,
+  shown: '',
+  menu: null,
+  keysOpen: false,
+  ready: null,
+  liveHeld: null,
+};
+
+const STAGE_PAD_X = 18;
+const STAGE_PAD_TOP = 16;
+const PANE_GAP = 10;
+const PANE_GAP_V = 6;
+const NARROW = '(max-width: 899px)';
+const DOT = '<span class="dot" role="img" aria-label="Changed"></span>';
+const ICON_THEME = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11a5.5 5.5 0 0 0 0-11z" fill="currentColor"/></svg>';
+const ICON_LIST = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>';
+const ICON_MORE = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".75" fill="currentColor"/><circle cx="8" cy="8" r=".75" fill="currentColor"/><circle cx="12.5" cy="8" r=".75" fill="currentColor"/></svg>';
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function render() {
+  const before = state.place;
+  state.place = readPlace(location.hash, state.data);
+  if (!state.place) {
+    drawVoid();
+    return;
+  }
+  // A part the place dropped, `phone` on a screen with no phone version, leaves the address too.
+  if (state.place.screen && writePlace(state.place) !== location.hash) history.replaceState(null, '', writePlace(state.place));
+  state.entry = state.data.versions.find(entry => entry.version === state.place.version);
+  state.list = buildList(state.entry);
+  const moved = !before || before.version !== state.place.version || before.screen !== state.place.screen;
+  if (moved) {
+    // A new screen loads afresh (a scene as its working prototype), and Compare belongs to the screen it was opened from.
+    state.epoch += 1;
+    state.live = true;
+    if (state.compare && state.compare.from !== state.place.screen + '@' + state.place.version) state.compare = null;
+  }
+  state.menu = null;
+  document.title = pageTitle(state.entry.version);
+  byId('app').classList.toggle('at-screen', !!state.place.screen);
+  drawList();
+  drawBar();
+  drawNotice();
+  drawView();
+  drawMenu();
+}
+
+function drawVoid() {
+  document.title = pageTitle(null);
+  byId('app').hidden = true;
+  byId('void').hidden = false;
+}
+
+/** Moves to a place: a new version or screen adds a history entry, a change of side or of the panel replaces it. */
+function go(next, replace) {
+  const hash = writePlace(next);
+  if (hash === location.hash) {
+    render();
+  } else if (replace) {
+    history.replaceState(null, '', hash);
+    render();
+  } else {
+    location.hash = hash;
+  }
+}
+
+/** The place a row, a card or a key opens a screen at, on the side `openSide` gives. */
+function placeOf(slug) {
+  const inView = state.place.screen ? findRow(state.list, state.place.screen) : null;
+  return { version: state.place.version, screen: slug, phone: openSide(inView, state.place.phone, findRow(state.list, slug), state.narrow), notes: state.place.notes };
+}
+
+function drawList() {
+  const list = byId('list');
+  const result = filterList(state.list, state.filter, state.changedOnly);
+  const pill = byId('changed');
+  pill.setAttribute('aria-pressed', String(state.changedOnly));
+  pill.disabled = !result.count && !state.changedOnly;
+  byId('changed-count').textContent = String(result.count);
+  const focused = list.contains(document.activeElement);
+  if (result.empty && state.list.length) {
+    list.innerHTML = '<div class="nomatch"><p>' + esc(noMatch(state.filter.trim())) + '</p>'
+      + '<button type="button" class="btn" data-act="clear-filter">Clear filter</button></div>';
+    return;
+  }
+  list.innerHTML = result.groups.map(group => '<h2 class="over">' + esc(group.title) + '</h2>'
+    + group.rows.map(row => row.children
+      ? rowLink(row, 'opt') + row.children.map(child => rowLink(child, 'sub')).join('')
+      : rowLink(row, '')).join('')).join('');
+  const on = list.querySelector('.row.on');
+  if (on) {
+    on.scrollIntoView({ block: 'nearest' });
+    if (focused) on.focus({ preventScroll: true });
+  }
+}
+
+/** A row of the list; an option's own row opens its first screen and is never the current row. */
+function rowLink(row, kind) {
+  const on = kind !== 'opt' && state.place.screen === row.slug;
+  return '<a class="row' + (kind ? ' ' + kind : '') + (on ? ' on' : '') + '" href="' + esc(writePlace(placeOf(row.slug))) + '"'
+    + (on ? ' aria-current="page"' : '') + '>'
+    + (row.scene ? '<span class="play" aria-hidden="true">&#9654;</span>' : '')
+    + '<span class="label">' + esc(row.title) + '</span>' + (row.changed ? DOT : '') + '</a>';
+}
+
+function segment(label, choices) {
+  return '<span class="seg" role="group" aria-label="' + esc(label) + '">'
+    + choices.map(([act, text, on]) => '<button type="button" data-act="' + act + '" aria-pressed="' + on + '">' + esc(text) + '</button>').join('')
+    + '</span>';
+}
+
+/** A line whose part after its last " · " is bold: "Prototype · <b>from Empty</b>", "Inbox layout · <b>2 of 3</b>". */
+function boldTail(line) {
+  const cut = line.lastIndexOf(' · ') + 3;
+  return esc(line.slice(0, cut)) + '<b>' + esc(line.slice(cut)) + '</b>';
+}
+
+function crumbHtml(parts) {
+  return parts.map((part, i) => i === parts.length - 1 ? '<b>' + esc(part) + '</b>' : esc(part) + ' &rsaquo; ').join('');
+}
+
+/** The version picker's button, with a dot while a newer version is ready. */
+function versionButton() {
+  return '<button type="button" class="btn" id="version-button" data-act="versions" aria-haspopup="menu" aria-expanded="' + (!!state.menu && state.menu.name === 'versions') + '">'
+    + esc(state.entry.version) + ' <span class="caret" aria-hidden="true">&#9662;</span>' + (state.ready ? DOT.replace('Changed', 'A newer version is ready') : '') + '</button>';
+}
+
+const THEME_BUTTON = '<button type="button" class="btn quiet icon" data-act="theme" title="Light or dark" aria-label="Light or dark">' + ICON_THEME + '</button>';
+
+/** The row in view, its scene state and its Compare offer; null on the start view. */
+function screenInView() {
+  const { place, entry } = state;
+  const row = place.screen ? findRow(state.list, place.screen) : null;
+  if (!row) return null;
+  const frame = framedAddress(entry, place.screen, { phone: place.phone, live: state.live });
+  return { row, frame, scene: sceneOf(entry, frame.slug, state.live), offer: compareOffer(state.list, place.screen) };
+}
+
+/** The element the family's bar is drawn in: the first thing on the viewer's bar, kept in its place over every draw. */
+let famSlot = null;
+
+/** The address, from the run's folder, of the entry the pages menu marks: this folder's page at the version in view. */
+function familyPage(run, version) {
+  try {
+    const here = location.pathname.split('/');
+    here.pop();
+    const root = here.slice();
+    const toDashboard = run.dashboard.split('/');
+    toDashboard.pop();
+    for (const part of toDashboard) {
+      if (part === '..') root.pop();
+      else if (part !== '.' && part !== '') root.push(part);
+    }
+    if (root.length > here.length || root.some((part, at) => part !== here[at])) return '';
+    const base = here.slice(root.length).map(part => decodeURIComponent(part)).join('/');
+    return (base ? base + '/' : '') + 'index.html' + (version ? '#' + version : '');
+  } catch (err) {
+    return '';
+  }
+}
+
+/**
+ * The run's title and pages menu first on the bar, on every view, drawn by the family's script; with no run, the
+ * folder's title as text. The family's element is put in its place once and never moved after: the family's script
+ * keeps the focus over a draw, and an element moved again would lose it.
+ */
+function placeFamily() {
+  if (!famSlot || typeof MAISTER_FAMILY === 'undefined') return;
+  const run = state.data && state.data.run ? state.data.run : null;
+  const made = MAISTER_FAMILY.bar({
+    data: state.runData || null,
+    name: 'Mockups',
+    title: run && run.title ? run.title : 'Mockups',
+    page: run ? familyPage(run, state.entry && state.entry.version) : '',
+    home: run ? run.dashboard : null,
+    theme: false,
+  });
+  if (made && made.parentNode !== famSlot) famSlot.appendChild(made);
+}
+
+/** The run's data file, read once by a script element; it holds the pages once it arrives, and nothing changes when it does not. */
+function readRun() {
+  const run = state.data && state.data.run;
+  if (!run || typeof run.data !== 'string') return;
+  const el = document.createElement('script');
+  el.src = run.data;
+  el.onload = () => {
+    state.runData = window.MAISTER_DATA || null;
+    drawBar();
+    // The "Pages" control may send the viewer's controls to a second row, which leaves the stage less room.
+    layoutFrame();
+  };
+  document.head.appendChild(el);
+}
+
+/** The bar: the family's title and menu, then the viewer's own controls. */
+function drawBar() {
+  if (!famSlot) famSlot = byId('famslot');
+  drawControls();
+  placeFamily();
+}
+
+/** The viewer's own part of the bar, left to right: the version picker, the breadcrumb or the summary, the screen's controls, the switch. */
+function drawControls() {
+  const { place, entry } = state;
+  const bar = byId('controls');
+  const view = screenInView();
+  if (state.compare) {
+    bar.innerHTML = state.narrow ? compareBarNarrow() : compareBar();
+    return;
+  }
+  const parts = [];
+  if (state.narrow) {
+    if (!view) {
+      bar.innerHTML = versionButton() + '<span class="sp"></span>' + THEME_BUTTON;
+      return;
+    }
+    // One row: back to the list, the screen's title and its changed dot, the switch, and the menu holding the rest.
+    const title = view.scene.live ? sceneCrumb(view.row.title) : view.row.crumb[view.row.crumb.length - 1];
+    parts.push('<button type="button" class="btn quiet icon" data-act="back" title="Back to the list" aria-label="Back to the list">&lsaquo;</button>');
+    parts.push('<span class="crumb"><b>' + esc(title) + '</b></span>' + (view.row.changed ? DOT : ''), '<span class="sp"></span>');
+    if (view.row.phone) parts.push(segment('Desktop or phone', [['desktop', 'Desktop', !place.phone], ['phone', 'Phone', place.phone]]));
+    parts.push('<button type="button" class="btn quiet icon" id="more-button" data-act="more" title="More" aria-label="More" aria-haspopup="menu">' + ICON_MORE + '</button>');
+    bar.innerHTML = parts.join('');
+    return;
+  }
+  if (state.folded) parts.push('<button type="button" class="btn quiet icon" data-act="unfold" title="Show the list" aria-label="Show the list">' + ICON_LIST + '</button>');
+  parts.push(versionButton());
+  if (!view) {
+    parts.push('<span class="crumb">' + esc(drawable(entry) ? summaryLine(entry, state.list) : formatLabel(entry.format)) + '</span>', '<span class="sp"></span>');
+  } else if (view.scene.scene) {
+    // A prototype scene: Live or Still, and the way back to where the scene starts.
+    if (view.scene.live) parts.push('<span class="crumb">' + boldTail(sceneCrumb(view.row.title)) + '</span>');
+    else parts.push('<span class="crumb">' + crumbHtml(view.row.crumb) + '</span>');
+    if (view.scene.prototypeMissing) {
+      parts.push('<span class="warn-line">The working prototype is missing from this version.</span>');
+    } else {
+      parts.push(segment('Live or Still', [['live', 'Live', state.live], ['still', 'Still', !state.live]]));
+      if (state.live) parts.push('<button type="button" class="btn quiet" data-act="back-scene">Back to this scene</button>');
+    }
+    parts.push('<span class="sp"></span>');
+    screenControls(parts, view);
+  } else {
+    parts.push('<span class="crumb">' + crumbHtml(view.row.crumb) + '</span>', '<span class="sp"></span>');
+    screenControls(parts, view);
+  }
+  parts.push(THEME_BUTTON);
+  bar.innerHTML = parts.join('');
+}
+
+/** A screen's controls on the bar: Desktop or Phone when it has a phone version, Fit or 100%, Compare when offered, Notes. */
+function screenControls(parts, view) {
+  if (view.row.phone) parts.push(segment('Desktop or phone', [['desktop', 'Desktop', !state.place.phone], ['phone', 'Phone', state.place.phone]]));
+  if (!view.scene.live) parts.push(segment('Fit or 100%', [['fit', 'Fit', state.fit], ['full', '100%', !state.fit]]));
+  if (view.offer) parts.push('<button type="button" class="btn quiet" id="compare-button" data-act="compare">Compare</button>');
+  parts.push('<button type="button" class="btn ' + (state.place.notes ? 'pressed' : 'quiet') + '" id="notes-button" data-act="notes" aria-pressed="' + state.place.notes + '">Notes</button>');
+}
+
+/** Compare's bar: "Compare: <area>", the options as toggles (or the picked screens and "Add a screen"), Fit or 100%, Desktop or Phone, Esc. */
+function compareBar() {
+  const { offer, on, phone } = state.compare;
+  const parts = [];
+  if (state.folded) parts.push('<button type="button" class="btn quiet icon" data-act="unfold" title="Show the list" aria-label="Show the list">' + ICON_LIST + '</button>');
+  parts.push('<span class="crumb">Compare: <b>' + esc(offer.title) + '</b></span>');
+  const shown = offer.kind === 'area' ? offer.options : offer.options.filter(option => on.includes(option.key));
+  for (const option of shown) {
+    parts.push('<button type="button" class="pill" data-act="toggle-option" data-key="' + esc(option.key) + '" aria-pressed="' + on.includes(option.key) + '">' + esc(option.title) + '</button>');
+  }
+  if (offer.kind === 'pick') parts.push('<button type="button" class="btn quiet" id="add-button" data-act="add" aria-haspopup="menu">Add a screen</button>');
+  parts.push('<span class="sp"></span>');
+  parts.push(segment('Fit or 100%', [['fit', 'Fit', state.fit], ['full', '100%', !state.fit]]));
+  parts.push(segment('Desktop or phone', [['desktop', 'Desktop', !phone], ['phone', 'Phone', phone]]));
+  parts.push('<button type="button" class="btn quiet" data-act="close-compare" title="Close" aria-label="Close"><kbd>Esc</kbd></button>');
+  return parts.join('');
+}
+
+/** The options Compare steps through at phone width: all of an area's, or the screens picked. */
+function narrowOptions() {
+  const { offer, on } = state.compare;
+  return offer.kind === 'area' ? offer.options : offer.options.filter(option => on.includes(option.key));
+}
+
+/** Compare at phone width: "<area> · <i> of <n>" with the previous and next option. */
+function compareBarNarrow() {
+  const options = narrowOptions();
+  const at = Math.min(state.compare.at, options.length - 1);
+  return '<button type="button" class="btn quiet icon" data-act="close-compare" title="Close" aria-label="Close">&lsaquo;</button>'
+    + '<span class="crumb">' + boldTail(compareStep(state.compare.offer.title, at, options.length)) + '</span><span class="sp"></span>'
+    + '<button type="button" class="btn icon" data-act="option-prev" title="Previous option" aria-label="Previous option"' + (at > 0 ? '' : ' disabled') + '>&lsaquo;</button>'
+    + '<button type="button" class="btn icon" data-act="option-next" title="Next option" aria-label="Next option"' + (at < options.length - 1 ? '' : ' disabled') + '>&rsaquo;</button>';
+}
+
+/** Live reload's line while a newer version is ready: under the bar, or under the empty folder's sentence. */
+function drawNotice() {
+  const notice = byId(state.place ? 'notice' : 'void-ready');
+  notice.hidden = !state.ready;
+  if (state.ready) notice.innerHTML = '<b>' + esc(readyText(state.ready)) + '</b> · <button type="button" class="link" data-act="show-latest">Show</button>';
+}
+
+/**
+ * The view: the start view's cards, Compare's panes, or one screen framed on
+ * the stage, with the notes panel beside the bar and the view. A frame
+ * already showing its address is kept, so a change of fit or of the panel
+ * reloads nothing; a scene chosen again, or sent back to where it starts,
+ * gets a new frame (`state.epoch`).
+ */
+function drawView() {
+  const { place, entry } = state;
+  const view = byId('view');
+  drawPanel();
+  if (!place.screen) {
+    state.shown = '';
+    view.innerHTML = drawable(entry) ? boardHtml(entry) : otherHtml(entry);
+    return;
+  }
+  if (state.compare) {
+    drawCompare(view);
+    return;
+  }
+  const { frame } = screenInView();
+  const key = 'one|' + frame.src + '|' + frame.scripts + '|' + (frame.scripts ? state.epoch : '') + '|' + frame.missing;
+  if (state.shown !== key || !view.querySelector('.stage-wrap')) {
+    state.shown = key;
+    const title = (screensOf(entry).find(screen => screen.slug === frame.slug) || {}).title || frame.slug;
+    const stage = frame.missing
+      ? '<div class="stage empty"><p class="missing">' + "This screen's page is missing from the version folder." + '</p></div>'
+      : '<div class="stage" id="stage"><div class="frame" data-width="' + frame.width + '">' + frameTag(frame, title) + '</div></div><span class="size" id="size"></span>';
+    view.innerHTML = '<div class="stage-wrap">' + stage + '</div>';
+  }
+  const size = byId('size');
+  if (size) size.textContent = stageLine(frame.width, fitFor(frame.width), frame.scripts);
+  layoutFrame();
+}
+
+/** A frame: a still page with scripts off; a working prototype with scripts on and nothing else allowed. */
+function frameTag(frame, title) {
+  return '<iframe sandbox="' + (frame.scripts ? 'allow-scripts' : '') + '" title="' + esc(title) + '" src="' + esc(frame.src) + '"></iframe>';
+}
+
+/** Fitted or true size: the person's choice; at phone width a desktop drawing is fitted and a phone drawing shown at true size. */
+function fitFor(width) {
+  return state.narrow ? width > WIDTHS.phone : state.fit;
+}
+
+/** Compare: a pane per option on, at one width and one scale; one option at a time at phone width. */
+function drawCompare(view) {
+  const { entry } = state;
+  const compare = state.compare;
+  const options = state.narrow ? [narrowOptions()[Math.min(compare.at, narrowOptions().length - 1)]] : compare.offer.options.filter(option => compare.on.includes(option.key));
+  const panes = options.map(option => ({ option, pane: paneOf(entry, option, compare.steps[option.key] || 0, compare.phone) }));
+  const key = 'compare|' + state.narrow + '|' + panes.map(({ pane }) => pane.slug + (pane.address ? pane.address.src : '-')).join(',');
+  if (state.shown !== key || !view.querySelector('.stage-wrap')) {
+    state.shown = key;
+    const second = state.narrow
+      ? '<div class="bar second"><span class="crumb"><b>' + esc(options[0].title) + '</b></span><span class="sp"></span>'
+        + segment('Desktop or phone', [['desktop', 'Desktop', !compare.phone], ['phone', 'Phone', compare.phone]]) + '</div>'
+      : '';
+    view.innerHTML = second + '<div class="stage-wrap"><div class="stage tight" id="compare-stage">' + panes.map(paneHtml).join('') + '</div></div>';
+  }
+  layoutFrame();
+}
+
+/** One pane: its heading opens the option alone and names the size; an option of several screens steps with previous and next. */
+function paneHtml({ option, pane }) {
+  const title = (screensOf(state.entry).find(screen => screen.slug === pane.slug) || {}).title || option.title;
+  const steps = pane.count > 1
+    ? '<button type="button" class="btn quiet icon" data-act="pane-prev" data-key="' + esc(option.key) + '" title="Previous screen" aria-label="Previous screen"' + (pane.index > 0 ? '' : ' disabled') + '>&lsaquo;</button>'
+      + '<button type="button" class="btn quiet icon" data-act="pane-next" data-key="' + esc(option.key) + '" title="Next screen" aria-label="Next screen"' + (pane.index < pane.count - 1 ? '' : ' disabled') + '>&rsaquo;</button>'
+    : '';
+  let body;
+  if (!pane.address) body = '<div class="lone-pane">No phone version</div>';
+  else if (pane.address.missing) body = '<div class="lone-pane">' + "This screen's page is missing from the version folder." + '</div>';
+  else body = '<div class="frame" data-width="' + pane.address.width + '">' + frameTag(pane.address, title) + '</div>';
+  const width = pane.address ? pane.address.width : (state.compare.phone ? WIDTHS.phone : WIDTHS.desktop);
+  return '<div class="pane" data-width="' + width + '"><div class="pane-h">'
+    + '<button type="button" class="pane-t" data-act="open-option" data-slug="' + esc(pane.slug) + '">' + esc(option.title) + '</button>'
+    + (option.changed ? DOT : '') + '<span class="w"></span>' + steps + '</div>' + body + '</div>';
+}
+
+/** The notes panel, closed by default: about the screen in view, or in Compare each option's notes line; on the Phone side, the phone version's line. */
+function drawPanel() {
+  const slot = byId('panel-slot');
+  if (!state.place.notes) {
+    slot.innerHTML = '';
+    return;
+  }
+  const head = '<div class="panel-h"><h2 class="over">Notes</h2><span><kbd>n</kbd></span></div>';
+  let body;
+  if (state.compare) {
+    body = state.compare.offer.options.filter(option => state.compare.on.includes(option.key)).map(option => {
+      const notes = notesFor(state.entry, option.slugs[0], state.compare.phone);
+      return '<div><h3>' + esc(option.title) + '</h3>' + (notes.notes ? '<p>' + esc(notes.notes) + '</p>' : '<p class="dim">No notes for this screen.</p>') + '</div>';
+    }).join('');
+  } else {
+    body = notesHtml(notesFor(state.entry, state.place.screen, state.place.phone));
+  }
+  slot.innerHTML = '<aside class="panel" aria-label="Notes">' + head + '<div class="panel-b">' + body + '</div></aside>';
+}
+
+/** The panel's order: changed or new, the notes line, "Behaviour", "Changes", then "About <version>" with its note and "Reuse" when the version has either. */
+function notesHtml(notes) {
+  const parts = [];
+  if (notes.status) parts.push('<p><span class="pill info"><i></i>' + esc(notes.status) + '</span></p>');
+  if (notes.empty) parts.push('<p class="dim">No notes for this screen.</p>');
+  if (notes.notes) parts.push('<p>' + esc(notes.notes) + '</p>');
+  if (notes.behaviour.length) parts.push('<div><div class="lab">Behaviour</div><ul>' + notes.behaviour.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul></div>');
+  if (notes.changes) {
+    const name = notes.changes.href
+      ? '<a href="' + esc(notes.changes.href) + '" target="_blank" rel="noopener">' + esc(notes.changes.name) + '</a>'
+      : esc(notes.changes.name);
+    parts.push('<div><div class="lab">Changes</div><p>' + name + '</p>' + (notes.changes.notCurrent ? '<p class="dim">Not from the current screen</p>' : '') + '</div>');
+  }
+  const about = notes.about;
+  if (about) {
+    parts.push('<details class="fold" open><summary class="lab">' + esc(about.title) + '</summary>'
+      + (about.note ? '<p>' + esc(about.note) + '</p>' : '')
+      + (about.reuse.length ? '<div class="lab reuse">Reuse</div><ul>' + about.reuse.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '')
+      + '</details>');
+  }
+  return parts.join('');
+}
+
+function boardHtml(entry) {
+  return '<div class="board">' + startBands(entry, state.list).map(band => '<section class="band"><h2 class="over">' + esc(band.title) + '</h2>'
+    + '<div class="cards">' + band.cards.map(cardHtml).join('') + '</div></section>').join('') + '</div>';
+}
+
+/** A card: the picture loaded lazily, "Not pictured yet" in its place until the file loads; no picture declared, a plain card. */
+function cardHtml(card) {
+  const picture = card.picture
+    ? '<span class="pic"><span class="pic-none">Not pictured yet</span><img loading="lazy" alt="" src="' + esc(card.picture) + '"></span>'
+    : '';
+  return '<a class="card" href="' + esc(writePlace(placeOf(card.slug))) + '">' + picture
+    + '<span class="t"><span class="label">' + esc(card.title) + '</span>' + (card.changed ? DOT : '') + '</span>'
+    + (card.notes ? '<span class="n">' + esc(card.notes) + '</span>' : '') + '</a>';
+}
+
+/** A version the shell does not draw: another format opens its own document; an unreadable one opens nothing. */
+function otherHtml(entry) {
+  if (entry.readable === false) return '<div class="board"><p class="lone">This version cannot be read.</p></div>';
+  const label = formatLabel(entry.format);
+  if (!entry.document) return '<div class="board"></div>';
+  return '<div class="board"><section class="band"><h2 class="over">' + esc(label) + '</h2><div class="cards">'
+    + '<a class="card" href="' + esc(entry.document) + '"><span class="t"><span class="label">' + esc(entry.version) + '</span></span>'
+    + (entry.note ? '<span class="n">' + esc(entry.note) + '</span>' : '') + '</a></div></section></div>';
+}
+
+/** Sizes a frame box and its page: `width` wide at `scale`, `height` tall on screen; the page scrolls inside. */
+function sizeFrame(frame, width, scale, height) {
+  if (!frame) return;
+  const iframe = frame.querySelector('iframe');
+  iframe.style.width = width + 'px';
+  iframe.style.height = Math.floor(height / scale) + 'px';
+  iframe.style.transform = scale === 1 ? '' : 'scale(' + scale + ')';
+  frame.style.width = Math.floor(width * scale) + 'px';
+  frame.style.height = height + 'px';
+}
+
+/** Sizes the frames to the stage: as tall as the stage allows, scaled to fit or at true size; Compare's panes all at one scale. */
+function layoutFrame() {
+  const stage = byId('stage');
+  if (stage) {
+    const frame = stage.querySelector('.frame');
+    const width = Number(frame.getAttribute('data-width'));
+    const padX = state.narrow ? 0 : STAGE_PAD_X * 2 + 2;
+    const scale = fitFor(width) ? fitScale(width, stage.clientWidth - padX) : 1;
+    sizeFrame(frame, width, scale, Math.max(0, stage.clientHeight - (state.narrow ? 0 : STAGE_PAD_TOP)));
+    return;
+  }
+  const board = byId('compare-stage');
+  if (!board) return;
+  const panes = [...board.querySelectorAll('.pane')];
+  if (!panes.length) return;
+  const width = Number(panes[0].getAttribute('data-width'));
+  const fit = fitFor(width);
+  const padX = state.narrow ? 0 : 24;
+  const room = (board.clientWidth - padX - PANE_GAP * (panes.length - 1)) / panes.length;
+  const scale = fit ? fitScale(width, room) : 1;
+  // A pane's heading and the gap under it, when the heading shows.
+  const head = panes[0].querySelector('.pane-h').offsetHeight;
+  const height = Math.max(0, board.clientHeight - (state.narrow ? 0 : 12) - (head ? head + PANE_GAP_V : 0));
+  board.classList.toggle('full', !fit);
+  for (const pane of panes) {
+    pane.style.width = fit ? '' : width + 'px';
+    pane.querySelector('.w').textContent = sizeLine(width, fit);
+    sizeFrame(pane.querySelector('.frame'), width, scale, height);
+    const lone = pane.querySelector('.lone-pane');
+    if (lone) lone.style.height = height + 'px';
+  }
+}
+
+function fold(folded) {
+  state.folded = folded;
+  byId('app').classList.toggle('folded', folded);
+  drawBar();
+  layoutFrame();
+}
+
+function setFit(fit) {
+  state.fit = fit;
+  drawBar();
+  drawView();
+}
+
+function move(delta) {
+  const rows = navRows(filterList(state.list, state.filter, state.changedOnly).groups);
+  const next = stepRow(rows, state.place.screen, delta);
+  if (next && next !== state.place.screen) go(placeOf(next), false);
+}
+
+function toggleTheme() {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  state.themeChosen = true;
+}
+
+function focusFilter() {
+  if (state.folded) fold(false);
+  const input = byId('filter');
+  input.focus();
+  input.select();
+}
+
+/** Opens Compare from the screen in view when it is offered, or closes it. */
+function toggleCompare() {
+  if (state.compare) {
+    closeCompare();
+    return;
+  }
+  const slug = state.place.screen;
+  const offer = slug ? compareOffer(state.list, slug) : null;
+  if (!offer) return;
+  const on = compareStart(offer, slug);
+  const holder = offer.options.find(option => option.slugs.includes(slug));
+  const steps = {};
+  if (holder) steps[holder.key] = holder.slugs.indexOf(slug);
+  state.compare = { offer, on, steps, phone: state.place.phone, at: 0, from: slug + '@' + state.place.version };
+  state.compare.at = Math.max(0, narrowOptions().findIndex(option => option.slugs.includes(slug)));
+  state.menu = null;
+  drawBar();
+  drawView();
+  drawMenu();
+}
+
+function closeCompare() {
+  state.compare = null;
+  drawBar();
+  drawView();
+}
+
+function toggleNotes() {
+  if (state.place.screen) go(Object.assign({}, state.place, { notes: !state.place.notes }), true);
+}
+
+/** Desktop or Phone: the screen's switch, or in Compare the panes' side. */
+function setPhone(phone) {
+  if (state.compare) {
+    state.compare.phone = phone;
+    drawBar();
+    drawView();
+    return;
+  }
+  const row = state.place.screen ? findRow(state.list, state.place.screen) : null;
+  if (row && row.phone) go(Object.assign({}, state.place, { phone }), true);
+}
+
+function setLive(live) {
+  state.live = live;
+  drawBar();
+  drawView();
+}
+
+/** "Back to this scene" and a scene row chosen again: the working prototype loads afresh in a new frame. */
+function reloadScene() {
+  state.live = true;
+  state.epoch += 1;
+  drawBar();
+  drawView();
+}
+
+/** Opens a menu under the button it hangs from, or closes it when it is the one open. */
+function openMenu(name, anchor) {
+  state.menu = state.menu && state.menu.name === name ? null : { name, anchor };
+  drawMenu();
+  const first = byId('menu').querySelector('.item:not([aria-disabled="true"])');
+  if (state.menu && first) first.focus();
+}
+
+function closeMenu() {
+  if (!state.menu) return;
+  const anchor = byId(state.menu.anchor);
+  state.menu = null;
+  drawMenu();
+  if (anchor) anchor.focus();
+}
+
+/** The open menu: the version picker, "More" at phone width, or "Add a screen" in Compare. */
+function drawMenu() {
+  const menu = byId('menu');
+  const anchor = state.menu && (byId(state.menu.anchor) || byId('bar'));
+  if (!state.menu || !anchor || !state.place) {
+    menu.hidden = true;
+    menu.innerHTML = '';
+    return;
+  }
+  const item = (act, text, extra, role) => '<button type="button" class="item" role="' + (role || 'menuitem') + '" data-act="' + act + '"' + (extra || '') + '>' + text + '</button>';
+  let html = '';
+  if (state.menu.name === 'versions') {
+    html = pickerRows(state.data, state.entry.version).map(row => '<button type="button" class="item v' + (row.on ? ' on' : '') + '" role="menuitem" data-act="pick" data-version="' + esc(row.version) + '"'
+      + (row.readable ? '' : ' aria-disabled="true"') + (row.on ? ' aria-current="true"' : '') + '><b>' + esc(row.version) + '</b><span class="note">' + esc(row.note) + '</span>'
+      + (row.tag ? '<span class="pill">' + esc(row.tag) + '</span>' : '<span></span>') + '</button>').join('');
+  } else if (state.menu.name === 'add') {
+    html = state.compare ? state.compare.offer.options.filter(option => !state.compare.on.includes(option.key))
+      .map(option => item('toggle-option', esc(option.title) + (option.changed ? DOT : ''), ' data-key="' + esc(option.key) + '"')).join('') : '';
+  } else if (screenInView()) {
+    const view = screenInView();
+    const parts = [];
+    if (view.offer) parts.push(item('compare', 'Compare'));
+    parts.push(item('notes', 'Notes', ' aria-checked="' + state.place.notes + '"', 'menuitemcheckbox'));
+    parts.push(item('more-versions', 'Versions'));
+    parts.push(item('theme', 'Light or dark'));
+    if (view.scene.scene && !view.scene.prototypeMissing) {
+      parts.push(item('live', 'Live', ' aria-checked="' + state.live + '"', 'menuitemradio'), item('still', 'Still', ' aria-checked="' + !state.live + '"', 'menuitemradio'), item('back-scene', 'Back to this scene'));
+    }
+    html = parts.join('');
+  }
+  menu.className = 'menu ' + state.menu.name;
+  menu.innerHTML = html;
+  menu.hidden = !html;
+  const rect = anchor.getBoundingClientRect();
+  menu.style.top = Math.round(rect.bottom + 4) + 'px';
+  const left = state.menu.name === 'versions' && anchor.id === 'version-button' ? rect.left : rect.right - menu.offsetWidth;
+  menu.style.left = Math.round(Math.max(8, Math.min(left, window.innerWidth - menu.offsetWidth - 8))) + 'px';
+}
+
+/** A version picked: an HTML version at the screen of the same slug, on the side in view, or its start view; another format leaves for its document. */
+function pick(version) {
+  const target = pickTarget(state.data, version, state.place.screen, state.place.notes);
+  if (!target) return;
+  state.menu = null;
+  drawMenu();
+  if (target.document) location.href = target.document;
+  else go(Object.assign({}, target.place, { phone: !!target.place.screen && state.place.phone }), false);
+}
+
+function showKeys(open) {
+  state.keysOpen = open;
+  byId('keys-dialog').hidden = !open;
+  if (open) byId('keys-dialog').querySelector('button').focus();
+}
+
+/** Esc closes whatever is open, the topmost first: the list of keys, a menu, Compare, the notes panel. */
+function closeTop() {
+  if (state.keysOpen) showKeys(false);
+  else if (state.menu) closeMenu();
+  else if (state.compare) closeCompare();
+  else if (state.place && state.place.notes) toggleNotes();
+}
+
+function act(name, target) {
+  const key = target ? target.getAttribute('data-key') : null;
+  if (name === 'unfold') fold(false);
+  else if (name === 'theme') toggleTheme();
+  else if (name === 'fit') setFit(true);
+  else if (name === 'full') setFit(false);
+  else if (name === 'desktop') setPhone(false);
+  else if (name === 'phone') setPhone(true);
+  else if (name === 'versions') openMenu('versions', 'version-button');
+  else if (name === 'more') openMenu('more', 'more-button');
+  else if (name === 'more-versions') openMenu('versions', 'more-button');
+  else if (name === 'add') openMenu('add', 'add-button');
+  else if (name === 'pick') {
+    if (target.getAttribute('aria-disabled') !== 'true') pick(target.getAttribute('data-version'));
+  } else if (name === 'compare') toggleCompare();
+  else if (name === 'close-compare') closeCompare();
+  else if (name === 'toggle-option') {
+    state.compare.on = compareToggle(state.compare.on, key);
+    state.compare.at = Math.min(state.compare.at, narrowOptions().length - 1);
+    state.menu = null;
+    drawBar();
+    drawView();
+    drawMenu();
+  } else if (name === 'pane-prev' || name === 'pane-next') {
+    state.compare.steps[key] = Math.max(0, (state.compare.steps[key] || 0) + (name === 'pane-next' ? 1 : -1));
+    drawView();
+  } else if (name === 'option-prev' || name === 'option-next') {
+    const count = narrowOptions().length;
+    state.compare.at = Math.max(0, Math.min(count - 1, state.compare.at + (name === 'option-next' ? 1 : -1)));
+    drawBar();
+    drawView();
+  } else if (name === 'open-option') {
+    state.compare = null;
+    go(placeOf(target.getAttribute('data-slug')), false);
+  } else if (name === 'notes') toggleNotes();
+  else if (name === 'live') setLive(true);
+  else if (name === 'still') setLive(false);
+  else if (name === 'back-scene') reloadScene();
+  else if (name === 'back') go({ version: state.place.version, screen: null, phone: false, notes: false }, false);
+  else if (name === 'show-latest') {
+    // The new data is read only when the page loads, so "Show" loads it again at the newer version.
+    history.pushState(null, '', '#' + encodeURIComponent(state.ready));
+    location.reload();
+  } else if (name === 'close-keys') showKeys(false);
+  else if (name === 'changed') {
+    state.changedOnly = !state.changedOnly;
+    drawList();
+  } else if (name === 'clear-filter') {
+    state.filter = '';
+    byId('filter').value = '';
+    drawList();
+    byId('filter').focus();
+  }
+}
+
+function typing(target) {
+  return !!target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+}
+
+/** The keys: none but Esc while the filter holds the caret; with the list of keys open, only Esc and `?`. */
+function onKey(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === 'Escape') {
+    if (typing(event.target)) event.target.blur();
+    else closeTop();
+    return;
+  }
+  if (typing(event.target) || !state.place) return;
+  if (state.keysOpen) {
+    if (event.key === '?') {
+      event.preventDefault();
+      showKeys(false);
+    }
+    return;
+  }
+  const keys = {
+    '/': focusFilter,
+    j: () => move(1),
+    k: () => move(-1),
+    '[': () => fold(!state.folded),
+    p: () => setPhone(state.compare ? !state.compare.phone : !state.place.phone),
+    f: () => { if (state.place.screen) setFit(!state.fit); },
+    c: toggleCompare,
+    n: toggleNotes,
+    v: () => openMenu('versions', byId('version-button') ? 'version-button' : 'more-button'),
+    t: toggleTheme,
+    '?': () => showKeys(true),
+  };
+  if (!keys[event.key]) return;
+  event.preventDefault();
+  keys[event.key]();
+}
+
+/** Every click: a menu closes when the click lands outside it; a row of the screen in view, chosen again, loads it afresh. */
+function onClick(event) {
+  const target = event.target.closest('[data-act]');
+  if (event.target === byId('keys-dialog')) showKeys(false);
+  if (state.menu && !event.target.closest('#menu') && !(target && target.id === state.menu.anchor)) {
+    state.menu = null;
+    drawMenu();
+  }
+  const link = event.target.closest('a.row');
+  if (link && link.getAttribute('href') === location.hash) {
+    state.compare = null;
+    reloadScene();
+  }
+  if (target) act(target.getAttribute('data-act'), target);
+}
+
+/**
+ * Live reload, only when the page is served: asks its own origin every
+ * LIVE_INTERVAL_MS. The first answer decides; one that fails or lacks a key
+ * ends the asking for this page load. After one that held, a failure changes
+ * nothing and the asking goes on, so a server started again is picked up.
+ * An answer for another folder, from a server that took the same address
+ * since, ends the asking and shows nothing of it; a ready line already on
+ * the page is taken away, since "Show" would load that other folder.
+ */
+function ask() {
+  fetch(liveAddress(state.place ? state.place.version : null), { cache: 'no-store' })
+    .then(response => (response.ok ? response.json() : null))
+    .catch(() => null)
+    .then(answer => {
+      const verdict = liveVerdict(state.liveHeld, answer);
+      if (verdict === 'stop') {
+        if (state.liveHeld) clearReady();
+        return;
+      }
+      if (verdict === 'apply') {
+        state.liveHeld = answer.folder;
+        applyLive(answer);
+      }
+      setTimeout(ask, LIVE_INTERVAL_MS);
+    });
+}
+
+/** The ready line, its button and the picker's dot taken away, when one is shown. */
+function clearReady() {
+  if (!state.ready) return;
+  state.ready = null;
+  drawNotice();
+  if (!state.place) return;
+  drawBar();
+  drawMenu();
+  layoutFrame();
+}
+
+/** What an answer changes: the ready line and the picker's dot; a picture a card is waiting for, shown in place. Nobody's place moves. */
+function applyLive(answer) {
+  const ready = readyVersion(state.data, answer);
+  if (!state.place) {
+    // No version in view: only the ready line, under the empty folder's sentence.
+    state.ready = ready;
+    drawNotice();
+    return;
+  }
+  if (ready !== state.ready) {
+    state.ready = ready;
+    drawBar();
+    drawNotice();
+    drawMenu();
+    layoutFrame();
+  }
+  const arrived = new Set(arrivedPictures(state.entry, answer));
+  for (const pic of byId('view').querySelectorAll('.pic.failed')) {
+    const img = pic.querySelector('img');
+    if (!img || !arrived.has(img.getAttribute('src'))) continue;
+    pic.classList.remove('failed');
+    const fresh = document.createElement('img');
+    fresh.alt = '';
+    fresh.src = img.getAttribute('src');
+    img.replaceWith(fresh);
+  }
+}
+
+function start() {
+  state.data = window.MAISTER_MOCKUPS || null;
+  if (!latestEntry(state.data)) {
+    // An empty folder, or no data file: asks `live` alone, so a first version shows its ready line.
+    drawVoid();
+    document.addEventListener('click', onClick);
+    startAsking();
+    return;
+  }
+  byId('app').hidden = false;
+  const side = () => famSlot && famSlot.classList.toggle('dark', document.documentElement.getAttribute('data-theme') === 'dark');
+  if (typeof MutationObserver === 'function') new MutationObserver(side).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  famSlot = byId('famslot');
+  side();
+  readRun();
+  byId('filter').addEventListener('input', event => {
+    state.filter = event.target.value;
+    drawList();
+  });
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('click', onClick);
+  byId('view').addEventListener('load', event => {
+    if (event.target.tagName === 'IMG') event.target.parentNode.classList.add('ready');
+  }, true);
+  byId('view').addEventListener('error', event => {
+    if (event.target.tagName === 'IMG') event.target.parentNode.classList.add('failed');
+  }, true);
+  window.addEventListener('hashchange', render);
+  window.addEventListener('resize', () => {
+    layoutFrame();
+    drawMenu();
+  });
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+      if (!state.themeChosen) document.documentElement.setAttribute('data-theme', event.matches ? 'dark' : 'light');
+    });
+    const narrow = window.matchMedia(NARROW);
+    state.narrow = narrow.matches;
+    narrow.addEventListener('change', event => {
+      state.narrow = event.matches;
+      state.shown = '';
+      // The rows' links say which side a screen opens at, which the width decides.
+      drawList();
+      drawBar();
+      drawView();
+      drawMenu();
+    });
+  }
+  render();
+  startAsking();
+}
+
+/** Live reload starts only when the page is served; opened from a plain file it asks nothing. */
+function startAsking() {
+  if (served(location.protocol) && typeof fetch === 'function') ask();
+}
+
+start();
+</script>
+</body>
+</html>

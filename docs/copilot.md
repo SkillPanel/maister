@@ -171,7 +171,7 @@ Each workflow run gets its own task folder:
 ```
 
 It holds the run's state (`orchestrator-state.yml`), the analysis, specification, plan, work log
-and reports, many of them with an HTML companion you can open in a browser. Nothing a workflow
+and reports, many of them with an HTML page Maister draws beside them, which you can open in a browser. Both hosts get the same pages, drawn the same way. Nothing a workflow
 writes about its own progress lands outside that folder; the code changes land in your project as
 usual.
 
@@ -311,7 +311,7 @@ preToolUse hook" and the agent continues without it.
 
 **Maister's defaults.** Pick the session's model with `/model` before you start: most agents
 run on it. The clerical agents (the project analyzer, the task classifier, the test-suite runner
-and the HTML companion writer) and the built-in `explore` agent maister starts run on
+and the agent that draws a page on request) and the built-in `explore` agent maister starts run on
 `claude-haiku-5.5` at high reasoning effort. The docs operator and the standards scans run on
 `claude-sonnet-5.5`. Each task group of an implementation runs on
 the tier its plan gives it, up to `standard`: `claude-haiku-5.5` at high effort for `light`, and

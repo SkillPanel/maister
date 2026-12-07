@@ -23,6 +23,7 @@
  */
 
 import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
+import { GATE_KINDS, HEADER_MAX } from './display.mjs';
 
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
 export const CHECKPOINT_VERSION = 1;
@@ -108,10 +109,29 @@ export const REQUEST_CONTEXT = {
   checkpoint: { type: 'object', required: true, see: 'checkpoint' },
 };
 
+/**
+ * The kind of checkpoint a gate is, as its definition's `display.gate_kinds`
+ * declares it (`GATE_KINDS`, `display.mjs`): on the gate's checkpoint and its
+ * request, absent when the definition declares none. For routing and labels;
+ * nothing that classes a gate reads it.
+ */
+const gateKind = { type: 'string', required: false, values: GATE_KINDS };
+
+/**
+ * Where a reader takes the resolved kinds of every gate from before any gate is
+ * asked: for a definition by name and for a run by its state, the verb, the
+ * flag that names what is read, and the key of the answer that holds the map.
+ */
+export const GATE_KINDS_READ = {
+  definition: { verb: 'locate', flag: 'name', key: 'gate_kinds' },
+  run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
+};
+
 /** The driven gate request, as `gate-brief --request` returns it. */
 export const GATE_REQUEST = {
   node: text,
   kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
+  gate_kind: gateKind,
   question: text,
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
   options,
@@ -215,6 +235,7 @@ const COMMON = {
 export const CHECKPOINT_KEYS = {
   [CHECKPOINT_KIND.gate]: {
     ...COMMON,
+    gate_kind: gateKind,
     next: { type: 'object|null', required: true },
     subject: { type: 'object', required: false, keys: CHECKPOINT_SUBJECT },
     review: { type: 'array', required: true },
@@ -378,6 +399,88 @@ export const WORKFLOW_DECLARATIONS = {
  * the engine a ladder in: a JSON object, or the path of a file holding one.
  */
 export const HANDED_IN_VARIABLE = 'MAISTER_SUBAGENTS';
+
+/**
+ * The hosts the engine knows, the variable a starter hands the asking
+ * session's id in, and the variable each host names its own session in. Their one source is `lib/host.mjs`, beside
+ * the line the build stamps, which code outside the engine reads too.
+ */
+export { HOSTS, MAISTER_SESSION_ID, OWN_SESSION_VARIABLES } from '../../../../lib/host.mjs';
+
+/**
+ * Codex's question tool as the engine prints its call on a Codex build:
+ * `{questions: [CODEX_QUESTION]}`, at most `CODEX_ASK.questions` questions to
+ * a call — a split multi-select's item questions counted after the split —
+ * each with two to `CODEX_ASK.options` options of its own, the recommended
+ * first, and a header of `CODEX_ASK.header` characters or fewer. Codex adds
+ * None of the above, with a note, itself. A gate's question is `decision`, a
+ * revise note's `note`; the label map written beside the record maps each
+ * label back to the option id it stands for. The builders take the limits
+ * from here.
+ */
+export const CODEX_ASK = { tool: 'request_user_input', questions: 3, options: 3, header: HEADER_MAX };
+
+/** One option of a Codex question: what a person reads, and the one sentence beside it. */
+export const CODEX_OPTION = { label: text, description: text };
+
+/** One question of a Codex call. */
+export const CODEX_QUESTION = {
+  id: text,
+  header: text,
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: CODEX_OPTION } },
+};
+
+/**
+ * The Antigravity CLI's question tool as the engine prints its call on an agy
+ * build: `{questions: [AGY_QUESTION]}`, with no limit on the questions or
+ * their options. Options are plain labels, the recommended first and marked;
+ * each option's description goes in the question's text, and the CLI adds its
+ * own Write-in. The label map written beside the record is keyed by position
+ * (`A1`, `A2`, … in call order), each `{question, multi, labels}`.
+ */
+export const AGY_ASK = { tool: 'ask_question' };
+
+/** One question of an agy call. */
+export const AGY_QUESTION = {
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'string' } },
+  is_multi_select: flag,
+};
+
+/**
+ * opencode's question tool as the engine prints its call on an opencode build:
+ * `{questions: [OPENCODE_QUESTION]}`, built from the plain profile's fields.
+ * The tool limits no count of questions or options, so every option is listed,
+ * More details among them, the recommended first; a multi-select is one
+ * question with `multiple` set; a header is held to `OPENCODE_ASK.header`
+ * characters. The tool offers a typed answer on every question itself, so no
+ * Other is added. The label map written beside the record is an array in call
+ * order (`OPENCODE_LABELS`), since the call carries no question id and the
+ * answer is one label list a question, read by position.
+ */
+export const OPENCODE_ASK = { tool: 'question', header: HEADER_MAX };
+
+/** One option of an opencode question: what a person reads, and the one sentence beside it. */
+export const OPENCODE_OPTION = { label: text, description: text };
+
+/** One question of an opencode call. */
+export const OPENCODE_QUESTION = {
+  header: text,
+  question: text,
+  options: { type: 'array', required: true, items: { type: 'object', keys: OPENCODE_OPTION } },
+  multiple: flag,
+};
+
+/** The opencode label map: one entry a question, in call order, each label without its mark mapped to the option id it stands for. */
+export const OPENCODE_LABELS = {
+  type: 'array',
+  required: true,
+  items: { type: 'object', keys: { id: text, labels: { type: 'object', required: true, value_type: 'string' } } },
+};
+
+/** The question record's label map, and the lines a Codex brief prints above a call and above a typed question. */
+export { ASK_LABELS, QUESTION_LINE, TYPED_LINE } from './ask-record.mjs';
 
 /** Where the state records a handed-in ladder, written by the freeze alone. */
 export const HANDED_IN_STATE_KEY = 'orchestrator.options.subagents.handed_in';

@@ -4,16 +4,18 @@
  * is written against one. Browser steps use whatever tool the session has, so
  * neither plugin tree may
  *
- * - ship an MCP server: a `.mcp.json`, or `mcpServers` in its manifest;
+ * - ship an MCP server: a `.mcp.json`, or `mcpServers` in its manifest
+ *   (`.claude-plugin/plugin.json`, or the Codex build's `.codex-plugin/plugin.json`);
  * - name one tool's output folder (`.playwright-mcp/`) or the tool names a
  *   bundled server would get (`mcp__plugin_maister_playwright__`);
  * - grant a browser server in a Copilot agent's tool allowlist (`playwright/*`).
  *
  * Usage: `node tests/browser-tool-lint.mjs [--root=<dir>] [--variant=<dir>]`.
  * The root holds `plugins/maister/` and defaults to this repository. The
- * variant is the Copilot CLI build, resolved against the root; it defaults to
- * `dist/copilot`. A source tree or default variant that is absent is skipped; a
- * variant named with `--variant` that does not exist is a usage error.
+ * variant is a host build (`make validate` names the Copilot CLI build and the
+ * Codex build in turn), resolved against the root; it defaults to
+ * `dist/copilot`. A source tree or default variant that is absent is skipped;
+ * a variant named with `--variant` that does not exist is a usage error.
  *
  * Output: one `FAIL: <path>[:<line>]: <reason>` line per finding, the path
  * relative to the root. Exit 1 after printing every finding, 0 when there is
@@ -47,9 +49,10 @@ export function lintRoot(root, variant = path.resolve(root, DEFAULT_VARIANT)) {
     if (!fs.existsSync(dir)) continue;
     const servers = path.join(dir, '.mcp.json');
     if (fs.existsSync(servers)) fail(servers, 0, 'the plugin ships an MCP server; a browser tool is the user\'s choice');
-    const manifest = path.join(dir, '.claude-plugin/plugin.json');
-    if (fs.existsSync(manifest) && /"mcpServers"\s*:/.test(fs.readFileSync(manifest, 'utf8'))) {
-      fail(manifest, 0, 'the manifest declares MCP servers; the plugin ships none');
+    for (const manifest of ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json'].map(file => path.join(dir, file))) {
+      if (fs.existsSync(manifest) && /"mcpServers"\s*:/.test(fs.readFileSync(manifest, 'utf8'))) {
+        fail(manifest, 0, 'the manifest declares MCP servers; the plugin ships none');
+      }
     }
     for (const file of textFiles(dir)) {
       const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);

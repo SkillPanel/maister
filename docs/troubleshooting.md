@@ -2,7 +2,10 @@
 
 For people whose Maister run does not behave as expected. Each entry gives the symptom, the
 cause and the fix. Problems specific to GitHub Copilot CLI are in
-[Maister on GitHub Copilot CLI](copilot.md#troubleshooting).
+[Maister on GitHub Copilot CLI](copilot.md#troubleshooting), those specific to Codex in
+[Maister on Codex](codex.md#troubleshooting), those specific to the Antigravity CLI in
+[Maister on the Antigravity CLI](agy.md#troubleshooting) and those specific to opencode in
+[Maister on opencode](opencode.md#troubleshooting).
 
 ## A workflow stops at once and asks for Node.js
 
@@ -13,10 +16,11 @@ needs Node.js 20 or newer, and the run ends with `RUN-FAILED: node-unavailable`.
 anything, the engine checks the version of Node.js it runs on. When `node` does not run at all, or
 its version is below 20, the workflow stops. The plugin's hooks also run on Node.js.
 
-**Fix.** Install Node.js 20 or newer where you run Claude Code or Copilot CLI. Check it with
+**Fix.** Install Node.js 20 or newer where you run Claude Code, Copilot CLI, Codex, the Antigravity CLI or opencode. Check it with
 `node --version` in the same shell you start the session from, then start a new session and run
 the command again. Nothing was created, so there is nothing to clean up. An install that cannot
 run Node.js 20 can stay on the 2.x line: see [Upgrading from 2.x](upgrading-from-2x.md#staying-on-2x).
+There is no 2.x line for Codex, the Antigravity CLI or opencode, so on those hosts the fix is a newer Node.js.
 
 ## Every step asks for permission
 
@@ -35,7 +39,11 @@ that file and deletes it. Your permission settings decide whether either step as
 
 Checkpoints are asked whatever your permission mode, so allowing these takes no decision away
 from you. On Copilot CLI, see
-[Approving the engine's commands](copilot.md#approving-the-engines-commands).
+[Approving the engine's commands](copilot.md#approving-the-engines-commands). On Codex, a commit
+or another git write asks for approval too, because the default sandbox keeps `.git` read-only:
+see [Permissions and the sandbox](codex.md#permissions-and-the-sandbox). On the Antigravity CLI,
+a subagent's shell command can stop to ask for approval in an interactive session, which holds a
+nested run until you answer; see [Permissions and the guard](agy.md#permissions-and-the-guard).
 
 ## Claude Code asks to allow a read outside the working directories
 
@@ -105,7 +113,7 @@ enabled by managed settings can be changed only by the administrator who manages
 ## Browser steps are offered without the browser
 
 **Symptom.** Where a run would offer the browser checks, a user guide with screenshots or the
-HTML mockup gallery, it says there is no browser tool in the session and recommends going on
+looks and pictures of the HTML mockups, it says there is no browser tool in the session and recommends going on
 without it.
 
 **Cause.** Maister ships no browser tool. It uses whichever one the session has: `playwright-cli`,
@@ -116,6 +124,64 @@ browser. A session with none is warned, and the run goes on; it never fails for 
 in, and how to install them are in [Configuration](configuration.md). On Copilot CLI, use
 `playwright-cli`. To skip browsers altogether for mockups, set `mockup_format: ascii` in
 `.maister/config.yml`.
+
+## A document has no page, or a page looks out of date
+
+**Symptom.** A run's document has no page beside it, the dashboard lists it as a file with "no
+page", or a page does not show the latest change to its document. At the end of a run, the closing
+message lists a page that is missing under what needs you.
+
+**Cause.** Maister draws a page for each main document itself, from its Markdown, after every
+change to the run. No step writes one. A page is missing when the folder could not be written to,
+when an earlier draw left a temporary file beside it, or when the run's configuration turns the
+page off (`html_output: false`, or an empty list for the document under `workflows` in
+`.maister/config.yml`). A page for a document that has no page declared for it is never drawn.
+
+**Fix.** Free the path the message names, then carry on: the next change to the run draws every
+page again. A run that is waiting needs only a resume (`/maister:work <task folder>`), which draws
+the pages again. To have the pages drawn at once, tell the session to draw the run's pages again.
+Check the two settings above when a page never appears. A run that has ended is never drawn again,
+so its pages stay as they were.
+
+## A resumed run looks different
+
+**Symptom.** After you resume a run started on an earlier 3.x version, its dashboard and pages look
+different from before, and the session prints one line, for example "Pages drawn again: 6 document
+pages, 1 explainer and the dashboard". The line counts document pages and explainers apart and
+names only what was written.
+
+**Cause.** A resume of a run that has not ended copies the current dashboard and its script into
+the run and draws every page again, so the run shows what the current plugin draws. The line is
+shown once; a second resume says nothing.
+
+**Fix.** Nothing; this is intended. The run's state is not changed. A run that has completed,
+failed or stopped is read as it is and nothing in its folder is written, so its old pages stay.
+
+## A checkpoint says the workflow changed since the run started
+
+**Symptom.** A resumed run's checkpoint shows "Next: unknown — the definition changed since the
+freeze", with a warning that names the definition the run started from.
+
+**Cause.** The plugin was updated, or your own workflow's file was edited, while the run was open,
+so the run now reads a definition that differs from the one it started with, and cannot name its
+next step from it.
+
+**Fix.** The run goes on, and every checkpoint is still asked. To avoid it, finish the runs you
+have open before you update the plugin, or before you edit a workflow of your own. For your own
+workflow, putting its file back as it was when the run started brings the full checkpoint back;
+otherwise start a new run, which uses the definition as it is now.
+
+## A standards file cannot be written
+
+**Symptom.** Adding or changing a standard fails with a permission error on a file under
+`.maister/docs/standards/`.
+
+**Cause.** The project's standards were copied from a plugin installed read-only and kept its
+read-only modes. `/maister:init` now copies them writable, but files an earlier version copied
+stay as they are.
+
+**Fix.** Make the standards writable once, for example `chmod -R u+w .maister/docs/standards` on
+macOS or Linux, then run the command again.
 
 ## A workflow does not work in plan mode
 
@@ -160,13 +226,18 @@ in [Extending Maister](extending.md).
 ## A subagent is blocked from running a command
 
 **Symptom.** A subagent reports `Destructive command blocked for agent '<agent>': <command>`. On
-Copilot CLI it shows as "Denied by preToolUse hook".
+Copilot CLI it shows as "Denied by preToolUse hook", on Codex as a command blocked by a
+PreToolUse hook, on the Antigravity CLI as a denied `run_command` call, and on opencode as a
+blocked shell call with the same message.
 
 **Cause.** A hook stops subagents from running commands that throw work away: `git stash` (apart
 from `git stash list` and `git stash show`), `git reset --hard`, `git checkout .`, `git clean`,
 `git push --force` and `rm -rf`. Implementers run side by side, and one of these commands could
 destroy another's work. The test-suite runner is the one exception, so it can run the project's
-own check commands as written.
+own check commands as written. On Codex there is no exception: Codex does not tell the hook which
+agent made a call, so the test-suite runner is blocked too, and a check command holding one of
+these phrases cannot run inside a verification there. The Antigravity CLI and opencode have no
+exception either, for the same reason.
 
 **Fix.** Nothing; this is intended, and the agent normally finds another way. The hook applies
 only to subagents, never to your own session, so run the command yourself if it is really

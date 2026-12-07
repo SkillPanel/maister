@@ -4,7 +4,7 @@
 
 For people who write an overlay of a built-in workflow, or a workflow of their own that starts one. It lists, for each built-in, the inputs it takes, every step and checkpoint in the order a run meets them, what each checkpoint can answer and what each step declares it produces.
 
-The ids in these tables are what an overlay names: `needs` and `before` of a step you add, `disable` and `tune` of a step that is there. A **checkpoint** is a gate the run stops at for your answer. **Runs when** is the step's guard: a step whose guard is false is skipped, and a skipped step still lets the steps after it run. A guard reads an input (`${inputs.<name>}`) or a value an earlier step or checkpoint recorded (`${<id>.values.<name>}`). [Extending Maister](extending.md) explains overlays and the grammar; `/maister:workflow-author nodes <workflow>` lists what an overlay can attach to in your own project.
+The ids in these tables are what an overlay names: `needs` and `before` of a step you add, `disable` and `tune` of a step that is there. A **checkpoint** is a gate the run stops at for your answer; its **kind** says what it approves, for a tool that labels or routes checkpoints, and decides nothing about how it is asked. **Runs when** is the step's guard: a step whose guard is false is skipped, and a skipped step still lets the steps after it run. A guard reads an input (`${inputs.<name>}`) or a value an earlier step or checkpoint recorded (`${<id>.values.<name>}`). [Extending Maister](extending.md) explains overlays and the grammar; `/maister:workflow-author nodes <workflow>` lists what an overlay can attach to in your own project.
 
 - [`development`](#development)
 - [`research`](#research)
@@ -66,59 +66,59 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 
 ### Checkpoint answers
 
-**`gap-approval`** asks: "Gap analysis complete. Continue?"
+**`gap-approval`** (kind `scope-approval`) asks: "Gap analysis complete. Continue?"
 
 - `continue-past-analysis`: continue
 - `revise-gap-analysis`: revise: sends the run back to `gap-analysis`
 - `stop-development`: stop: ends the run
 
-**`tdd-red-approval`** asks: "The failing test is written. Continue?"
+**`tdd-red-approval`** (kind `verification-approval`) asks: "The failing test is written. Continue?"
 
 - `continue-past-tdd-red`: continue
 - `stop-development`: stop: ends the run
 
-**`mockup-approval`** asks: "UI mockups complete. Continue to specification?"
+**`mockup-approval`** (kind `design-approval`) asks: "UI mockups complete. Continue to specification?"
 
 - `continue-to-specification`: continue
 - `revise-mockups`: revise: sends the run back to `ui-mockups`
 - `stop-development`: stop: ends the run
 
-**`specification-approval`** asks: "Specification written and audited. Continue to implementation planning?"
+**`specification-approval`** (kind `specification`) asks: "Specification written and audited. Continue to implementation planning?"
 
 - `continue-to-planning`: continue
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-development`: stop: ends the run
 
-**`planning-approval`** asks: "Implementation plan complete. Continue to implementation?"
+**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 
-**`planning-approval-publish`** asks: "Plan ready. Build it and push the branch?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it and push ${inputs.part}'s branch?"
+**`planning-approval-publish`** (kind `plan-approval`) asks: "Plan ready. Build it and push the branch?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it and push ${inputs.part}'s branch?"
 
 - `continue-to-implementation`: continue; grants `push`, `pr-create`
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 
-**`implementation-approval`** asks: "Implementation complete. Continue?"
+**`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue?"
 
 - `continue-past-implementation`: continue
 - `stop-development`: stop: ends the run
 
-**`verification-approval`** asks: "Verification complete. Continue?"
+**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"
 
 - `continue-past-verification`: continue; sets `browser_tests_enabled: false`
 - `continue-to-browser-checks`: continue; sets `browser_tests_enabled: true`
 - `fix-findings`: revise: sends the run back to `verification`
 - `stop-development`: stop: ends the run
 
-**`e2e-approval`** asks: "E2E verification complete. Continue?"
+**`e2e-approval`** (kind `verification-approval`) asks: "E2E verification complete. Continue?"
 
 - `continue-past-e2e`: continue
 - `stop-development`: stop: ends the run
 
-**`docs-approval`** asks: "Documentation complete. Continue to finalization?"
+**`docs-approval`** (kind `documentation-approval`) asks: "Documentation complete. Continue to finalization?"
 
 - `continue-to-finalization`: continue
 - `stop-development`: stop: ends the run
@@ -190,7 +190,7 @@ Started with `/maister:research`. Definition: `plugins/maister/skills/workflow-e
 
 ### Checkpoint answers
 
-**`foundation-approval`** asks: "Research complete. Continue?"
+**`foundation-approval`** (kind `findings-approval`) asks: "Research complete. Continue?"
 
 - `continue-to-brainstorming`: continue; sets `brainstorming_enabled: true`, `design_enabled: false`
 - `continue-to-design`: continue; sets `brainstorming_enabled: false`, `design_enabled: true`
@@ -198,20 +198,20 @@ Started with `/maister:research`. Definition: `plugins/maister/skills/workflow-e
 - `revise-research`: revise: sends the run back to `research-foundation`
 - `stop-research`: stop: ends the run
 
-**`findings-approval`** asks: "Research complete. Continue?"
+**`findings-approval`** (kind `findings-approval`) asks: "Research complete. Continue?"
 
 - `continue-to-completion`: continue
 - `revise-research`: revise: sends the run back to `research-foundation`
 - `stop-research`: stop: ends the run
 
-**`convergence-approval`** asks: "Brainstorming complete. Continue?"
+**`convergence-approval`** (kind `direction-approval`) asks: "Brainstorming complete. Continue?"
 
 - `continue-to-design`: continue; sets `design_enabled: true`
 - `finish-without-design`: continue; sets `design_enabled: false`
 - `revise-convergence`: revise: sends the run back to `solution-convergence`
 - `stop-research`: stop: ends the run
 
-**`design-approval`** asks: "High-level design complete. Continue?"
+**`design-approval`** (kind `technical-design`) asks: "High-level design complete. Continue?"
 
 - `continue-to-completion`: continue
 - `revise-design`: revise: sends the run back to `high-level-design`
@@ -278,30 +278,30 @@ Started with `/maister:performance`. Definition: `plugins/maister/skills/workflo
 
 ### Checkpoint answers
 
-**`bottleneck-approval`** asks: "Performance analysis complete. Continue to specification?"
+**`bottleneck-approval`** (kind `findings-approval`) asks: "Performance analysis complete. Continue to specification?"
 
 - `continue-to-specification`: continue
 - `revise-analysis`: revise: sends the run back to `bottleneck-analysis`
 - `stop-performance`: stop: ends the run
 
-**`specification-approval`** asks: "Specification written and audited. Continue to implementation planning?"
+**`specification-approval`** (kind `specification`) asks: "Specification written and audited. Continue to implementation planning?"
 
 - `continue-to-planning`: continue
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-performance`: stop: ends the run
 
-**`planning-approval`** asks: "Implementation plan complete. Continue to implementation?"
+**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-performance`: stop: ends the run
 
-**`implementation-approval`** asks: "Implementation complete. Continue to verification options?"
+**`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue to verification options?"
 
 - `continue-to-verification-options`: continue
 - `stop-performance`: stop: ends the run
 
-**`verification-approval`** asks: "Verification complete. Continue to finalization?"
+**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue to finalization?"
 
 - `continue-to-finalization`: continue
 - `stop-performance`: stop: ends the run
@@ -369,35 +369,35 @@ Started with `/maister:migration`. Definition: `plugins/maister/skills/workflow-
 
 ### Checkpoint answers
 
-**`gap-approval`** asks: "Gap analysis complete. Continue?"
+**`gap-approval`** (kind `scope-approval`) asks: "Gap analysis complete. Continue?"
 
 - `continue-to-specification`: continue
 - `revise-gap-analysis`: revise: sends the run back to `gap-analysis`
 - `stop-migration`: stop: ends the run
 
-**`specification-approval`** asks: "Continue to implementation planning?"
+**`specification-approval`** (kind `specification`) asks: "Continue to implementation planning?"
 
 - `continue-to-planning`: continue
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-migration`: stop: ends the run
 
-**`planning-approval`** asks: "Continue to execute migration?"
+**`planning-approval`** (kind `plan-approval`) asks: "Continue to execute migration?"
 
 - `continue-to-execution`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-migration`: stop: ends the run
 
-**`execution-approval`** asks: "Continue to verification?"
+**`execution-approval`** (kind `code-approval`) asks: "Continue to verification?"
 
 - `continue-to-verification`: continue
 - `stop-migration`: stop: ends the run
 
-**`verification-approval`** asks: "Verification complete. Continue?"
+**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"
 
 - `continue-to-issue-resolution`: continue
 - `stop-migration`: stop: ends the run
 
-**`resolution-approval`** asks: "Continue to documentation?"
+**`resolution-approval`** (kind `verification-approval`) asks: "Continue to documentation?"
 
 - `continue-to-documentation`: continue
 - `stop-migration`: stop: ends the run
@@ -460,7 +460,7 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 
 ### Checkpoint answers
 
-**`problem-approval`** asks: "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?"
+**`problem-approval`** (kind `scope-approval`) asks: "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?"
 
 - `brief-with-screens`: continue; sets `with_spec: false`
 - `brief-with-spec`: continue; sets `with_spec: true`
@@ -468,13 +468,13 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 - `revise-problem`: revise: sends the run back to `problem`
 - `use-quick-design`: stop: ends the run
 
-**`direction-approval`** asks: "Design direction ready. Continue?"
+**`direction-approval`** (kind `direction-approval`) asks: "Design direction ready. Continue?"
 
 - `approve-direction`: continue
 - `revise-direction`: revise: sends the run back to `convergence`
 - `stop-design`: stop: ends the run
 
-**`brief-approval`** asks: "The brief and the screens are ready. Continue?"
+**`brief-approval`** (kind `design-approval`) asks: "The brief and the screens are ready. Continue?"
 
 - `approve-brief`: continue
 - `change-brief`: revise: sends the run back to `brief`
@@ -525,6 +525,8 @@ Started with `/maister:mockup-studio`. Definition: `plugins/maister/skills/workf
 | `format` | string | no |  |
 | `brief` | string | no |  |
 | `grounding` | path | no | `.maister/docs/design-context` |
+| `areas` | path | no |  |
+| `context` | path | no |  |
 
 ### Steps and checkpoints
 

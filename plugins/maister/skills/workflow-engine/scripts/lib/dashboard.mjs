@@ -49,6 +49,7 @@ import * as items from './items.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { approvalKey, approvalsOf, frozenIds } from './question-triage.mjs';
 import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue } from './group-id.mjs';
+import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
 
 // ---------------------------------------------------------------------------
 // the frozen vocabularies
@@ -187,6 +188,8 @@ const CHARACTERISTIC_KEYS = [
  * node that runs the implementation plan, or null, and `place` the run's
  * `{runDir, root}`, absolute, that a summary's artifact paths are placed
  * against — without it the state's `orchestrator.task_path` names the folder.
+ * `pages` is the run's pages in its order (`pagesOfRun` in `pages.mjs`), and
+ * `waiting` the checkpoint that waits, given only where its panel was published.
  *
  * `generated` is the **first** top-level key: that is what hand-written files
  * already carried, and the cockpit
@@ -225,6 +228,13 @@ export function render(view, { now }) {
   // ignores it.
   const off = Array.isArray(source.companionsOff) ? source.companionsOff.filter(each => typeof each === 'string' && each !== '') : [];
   if (off.length) data.companions_off = off;
+  // Additive: the run's pages in its order, for the documents card and the
+  // pages menu; present whenever the caller lists them.
+  if (Array.isArray(source.pages)) data.pages = source.pages;
+  // Additive, and only where a checkpoint's panel was just published: the
+  // checkpoint that waits for an answer. A state write's projection never
+  // carries it, so the write that records the answer clears it.
+  if (isPlainObject(source.waiting)) data.waiting = source.waiting;
   return `window.MAISTER_DATA = ${JSON.stringify(data, null, 1)};\n`;
 }
 
@@ -327,6 +337,9 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     // distinguishable from one that hints `plan`.
     if (Object.hasOwn(icons, id) && ICON_HINTS.includes(icons[id])) phase.icon_hint = icons[id];
     phase.status = status;
+    // Additive, and only on a node recorded stopped, which the mirror shows
+    // as skipped: the page names it "Stopped".
+    if (node.status === 'stopped') phase.stopped = true;
     // Additive, and only on a node a revise has reset: the attempt this one is
     // on. An absent key is a node on its first attempt, which is every node of
     // a run nobody sent back.
@@ -768,7 +781,7 @@ const WAVE_HEADING = group => new RegExp(`^##\\s.*\\bGroup ${group} (?:Complete|
  * "Rollback changes" recovery option. The reason is required here: an entry
  * with no reason is prose about a revert rather than the record of one.
  */
-const REVERT_HEADING = group => new RegExp(`^##\\s.*\\bGroup (${group}) Reverted \\(wave\\s*\\d+\\):\\s*(.+)$`, 'gim');
+export const REVERT_HEADING = group => new RegExp(`^##\\s.*\\bGroup (${group}) Reverted \\(wave\\s*\\d+\\):\\s*(.+)$`, 'gim');
 
 /**
  * A work-log entry announcing a wave's start, with its number and its groups.
@@ -807,12 +820,22 @@ const GROUP_LABEL = (group, reason) => `Group ${group} — ${reason}`;
  * `reverted` for a group the log reverted, else `to_run`. `running_wave` is that
  * wave's number while any of its groups runs, and null once none does.
  *
- * Both arguments are text, never paths: nothing here reads a file, so the whole
+ * `waves` lists the waves run, one per number the log's `Wave K Started:`
+ * headings carry, with that heading's stamp, then the waves still to run as
+ * `planned-waves.mjs` works them out from each group's dependencies and files
+ * (`options.sequential`, the run's "in sequence" setting, makes each one
+ * group), numbered on from the last wave run, with `started` null. A group
+ * sent back and run again is in both of its waves; one sent back and not yet
+ * run again is in the wave that ran it and in the next planned wave.
+ * `waves_total` counts them all, and each group's `at` is the stamp of the
+ * work-log heading that last set its state.
+ *
+ * Both texts are text, never paths: nothing here reads a file, so the whole
  * derivation is a total function of two strings and golden-file testable.
  * `progress` survives the phase completing, with `groups_done ==
  * groups_total` — a finished phase that goes blank reads as one that never ran.
  */
-export function deriveProgress(planText, logText) {
+export function deriveProgress(planText, logText, options = {}) {
   const plan = typeof planText === 'string' ? planText : '';
   const log = typeof logText === 'string' ? logText : '';
 
@@ -864,6 +887,25 @@ export function deriveProgress(planText, logText) {
   const stateOf = key => finished.get(key)
     ?? (running.has(key) ? 'running' : everReverted.has(key) ? 'reverted' : 'to_run');
 
+  // The waves run, from the log, one per wave number, and the waves still to
+  // run, worked out from the plan for every group that is not done, skipped or
+  // running — a group sent back among them.
+  const run = new Map();
+  for (const entry of log.matchAll(WAVE_START)) {
+    const wave = Number(entry[1]);
+    const keys = groupIdsIn(entry[2], ids).filter(key => ids.some(id => groupKey(id) === key));
+    if (!run.has(wave)) run.set(wave, { wave, started: stampOf(entry[0]), keys: [] });
+    for (const key of keys) if (!run.get(wave).keys.includes(key)) run.get(wave).keys.push(key);
+  }
+  const ran = new Set(ids.map(groupKey).filter(key => ['done', 'skipped', 'running'].includes(stateOf(key))));
+  const planned = plannedWaves({ groups: planGroupsOf(plan), ran, sequential: options.sequential === true });
+  const ranWaves = [...run.values()].sort((a, b) => a.wave - b.wave);
+  let next = ranWaves.length ? ranWaves[ranWaves.length - 1].wave : 0;
+  const waveList = [
+    ...ranWaves.map(wave => ({ wave: wave.wave, started: wave.started, groups: wave.keys.map(groupValue) })),
+    ...planned.map(wave => ({ wave: (next += 1), started: null, groups: wave.map(id => groupValue(groupKey(id))) })),
+  ];
+
   return {
     groups_done: done,
     groups_total: headings.length,
@@ -871,8 +913,39 @@ export function deriveProgress(planText, logText) {
     skipped: [...reasons].map(([group, reason]) => GROUP_LABEL(group, reason)),
     reverted: reverts.map(entry => GROUP_LABEL(entry[1], entry[2].trim())),
     running_wave: running.size > 0 ? Number(started[1]) : null,
-    groups: ids.map(id => ({ group: groupValue(id), state: stateOf(groupKey(id)) })),
+    groups: ids.map(id => ({ group: groupValue(id), state: stateOf(groupKey(id)), at: lastSetting(log, group, groupKey(id), ids) })),
+    waves_total: waveList.length,
+    waves: waveList,
   };
+}
+
+/** A work-log heading's stamp: what stands between `## ` and the first ` - `; null when there is none. */
+export function stampOf(heading) {
+  const found = /^##\s+(.+?)\s+-\s/.exec(String(heading));
+  return found ? found[1].trim() : null;
+}
+
+/**
+ * The stamp of the work-log heading that last set a group's state: a wave
+ * start naming it, or its Complete or Reverted heading; null when none has.
+ */
+function lastSetting(log, group, key, ids) {
+  const setting = new RegExp(`^##\\s.*\\bGroup (${group}) (?:Complete|Reverted) \\(wave`, 'gim');
+  let at = null;
+  let index = -1;
+  for (const entry of log.matchAll(setting)) {
+    if (groupKey(entry[1]) === key && entry.index > index) {
+      index = entry.index;
+      at = stampOf(entry[0]);
+    }
+  }
+  for (const entry of log.matchAll(WAVE_START)) {
+    if (entry.index > index && groupIdsIn(entry[2], ids).includes(key)) {
+      index = entry.index;
+      at = stampOf(entry[0]);
+    }
+  }
+  return at;
 }
 
 // ---------------------------------------------------------------------------

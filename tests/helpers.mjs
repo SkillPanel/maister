@@ -8,6 +8,7 @@
  * temp directory; the committed fixtures are never written to.
  */
 
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,6 +49,14 @@ export const DECLARED = path.join(FIXTURES, 'definitions/declared-outputs.yml');
  */
 const EMPTY_CONFIG = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-config-'));
 process.on('exit', () => fs.rmSync(EMPTY_CONFIG, { recursive: true, force: true }));
+// opencode reads its skills and plugin cache from the XDG homes; a scratch run
+// gets empty ones, so it never reads the operator's.
+const EMPTY_XDG_CONFIG = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-xdg-config-'));
+const EMPTY_XDG_CACHE = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-xdg-cache-'));
+process.on('exit', () => {
+  fs.rmSync(EMPTY_XDG_CONFIG, { recursive: true, force: true });
+  fs.rmSync(EMPTY_XDG_CACHE, { recursive: true, force: true });
+});
 
 /**
  * The person every child process answers as. The writer stamps an answer that
@@ -108,6 +117,120 @@ export function variantRoot() {
   if (result.status !== 0) throw new Error(`the Copilot CLI build exited ${result.status}: ${result.stderr}`);
   variant = fs.realpathSync(out);
   return variant;
+}
+
+/** The Codex build `codexRoot` returns, once made or found. */
+let codexVariant = null;
+
+/**
+ * The root of a Codex build of the plugin, the twin of `variantRoot`: for a
+ * test that checks what the Codex build ships, or reaches Codex behaviour
+ * through the engine it carries, whose stamp is Codex's.
+ * `MAISTER_TEST_CODEX_VARIANT` names one made already (`make test` builds
+ * once for every test file); without it, the build runs once per test process
+ * into a fresh folder under the OS temp directory, removed on exit. The path
+ * comes back resolved, as `variantRoot`'s does.
+ */
+export function codexRoot() {
+  if (codexVariant !== null) return codexVariant;
+  const given = process.env.MAISTER_TEST_CODEX_VARIANT;
+  if (given) {
+    if (!fs.existsSync(path.join(given, '.codex-plugin/plugin.json'))) {
+      throw new Error(`MAISTER_TEST_CODEX_VARIANT=${given} holds no .codex-plugin/plugin.json; it names no Codex build`);
+    }
+    codexVariant = fs.realpathSync(given);
+    return codexVariant;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-codex-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const slash = file => file.split(path.sep).join('/');
+  const out = path.join(dir, 'codex');
+  const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/codex/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`the Codex build exited ${result.status}: ${result.stderr}`);
+  codexVariant = fs.realpathSync(out);
+  return codexVariant;
+}
+
+/** The engine script of the Codex build, `codexRoot`'s `workflow.mjs`. */
+export function codexEngine() {
+  return path.join(codexRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+}
+
+/** The Antigravity CLI build `agyRoot` returns, once made or found. */
+let agyVariant = null;
+
+/**
+ * The root of an Antigravity CLI build of the plugin, the twin of `codexRoot`:
+ * for a test that checks what the agy build ships, or reaches the agy
+ * behaviour through the engine it carries, whose stamp is agy's.
+ * `MAISTER_TEST_AGY_VARIANT` names one made already (`make test` builds once
+ * for every test file); without it, the build runs once per test process into
+ * a fresh folder under the OS temp directory, removed on exit. The path comes
+ * back resolved, as `variantRoot`'s does.
+ */
+export function agyRoot() {
+  if (agyVariant !== null) return agyVariant;
+  const given = process.env.MAISTER_TEST_AGY_VARIANT;
+  if (given) {
+    if (!fs.existsSync(path.join(given, 'plugin.json')) || !fs.existsSync(path.join(given, 'hooks.json'))) {
+      throw new Error(`MAISTER_TEST_AGY_VARIANT=${given} holds no root plugin.json and hooks.json; it names no Antigravity CLI build`);
+    }
+    agyVariant = fs.realpathSync(given);
+    return agyVariant;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-agy-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const slash = file => file.split(path.sep).join('/');
+  const out = path.join(dir, 'agy');
+  const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/agy/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`the Antigravity CLI build exited ${result.status}: ${result.stderr}`);
+  agyVariant = fs.realpathSync(out);
+  return agyVariant;
+}
+
+/** The engine script of the Antigravity CLI build, `agyRoot`'s `workflow.mjs`. */
+export function agyEngine() {
+  return path.join(agyRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+}
+
+/** The opencode build `opencodeRoot` returns, once made or found. */
+let opencodeVariant = null;
+
+/**
+ * The root of an opencode build of the plugin, the twin of `codexRoot`: for a
+ * test that checks what the opencode build ships, or reaches opencode behaviour
+ * through the engine it carries, whose stamp is opencode's.
+ * `MAISTER_TEST_OPENCODE_VARIANT` names one made already (`make test` builds
+ * once for every test file); without it, the build runs once per test process
+ * into a fresh folder under the OS temp directory, removed on exit. The path
+ * comes back resolved, as `codexRoot`'s does.
+ */
+export function opencodeRoot() {
+  if (opencodeVariant !== null) return opencodeVariant;
+  const given = process.env.MAISTER_TEST_OPENCODE_VARIANT;
+  if (given) {
+    if (!fs.existsSync(path.join(given, 'package.json'))) {
+      throw new Error(`MAISTER_TEST_OPENCODE_VARIANT=${given} holds no package.json; it names no opencode build`);
+    }
+    opencodeVariant = fs.realpathSync(given);
+    return opencodeVariant;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-opencode-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const slash = file => file.split(path.sep).join('/');
+  const out = path.join(dir, 'opencode');
+  const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/opencode/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`the opencode build exited ${result.status}: ${result.stderr}`);
+  opencodeVariant = fs.realpathSync(out);
+  return opencodeVariant;
+}
+
+/** The engine script of the opencode build, `opencodeRoot`'s `workflow.mjs`. */
+export function opencodeEngine() {
+  return path.join(opencodeRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
 }
 
 /**
@@ -174,8 +297,13 @@ export function heldOpen(script, args, chunks = [], env = {}, deadline = 5000) {
 
 /** The environment every child sees: isolated from the operator's own, with `env` laid over it. */
 function isolated(env) {
+  // An inherited GIT_* variable (a hook's GIT_DIR or GIT_INDEX_FILE, an
+  // author) would point a scratch repository's git at the operator's; the
+  // ones every child needs are set below, and a test that wants others names
+  // its own.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   const childEnv = {
-    ...process.env,
+    ...inherited,
     CLAUDE_CONFIG_DIR: EMPTY_CONFIG,
     GIT_CONFIG_GLOBAL: EMPTY_GIT_CONFIG,
     GIT_CONFIG_NOSYSTEM: '1',
@@ -185,6 +313,8 @@ function isolated(env) {
   // A suite run from inside a session would otherwise write that session's run
   // pointer into every scratch project; a test that wants one names its own.
   delete childEnv.CLAUDE_CODE_SESSION_ID;
+  // The same for a suite run from inside a Copilot CLI session, under the Copilot build.
+  delete childEnv.COPILOT_AGENT_SESSION_ID;
   // The in-flight record stamps the host's process; a test that wants one names its own.
   delete childEnv.CLAUDE_PID;
   // The freeze reads the subagent depth from it; a test that wants one names its own.
@@ -192,6 +322,41 @@ function isolated(env) {
   // A suite run from a session that was handed a ladder would freeze it into
   // every scratch run; a test that wants one names its own.
   delete childEnv.MAISTER_SUBAGENTS;
+  // A suite run from a session that was handed its asking session would name it
+  // in every scratch run's gates and in-flight records; a test that wants one names its own.
+  delete childEnv.MAISTER_SESSION_ID;
+  // A suite run from inside a Codex session would otherwise name that session
+  // in every scratch run of a Codex build; a test that wants one names its own.
+  delete childEnv.CODEX_SESSION_ID;
+  // Codex names its thread in it; the engine never reads it, and a test that
+  // shows so names its own.
+  delete childEnv.CODEX_THREAD_ID;
+  // Codex names its own version in it; no scratch run should see the
+  // operator's, and a test that wants one names its own.
+  delete childEnv.CODEX_VERSION;
+  // Codex's home is swept for the operator's skills and plugins; a suite run
+  // from inside a Codex session would otherwise read that session's, and a
+  // test that wants one names its own.
+  delete childEnv.CODEX_HOME;
+  // A suite run from inside an Antigravity CLI session would otherwise name
+  // that conversation in every scratch run of an agy build, and the CLI's
+  // other variables (its plugin root among them) would reach the hooks; a
+  // test that wants one names its own.
+  for (const key of Object.keys(childEnv)) {
+    if (key.startsWith('ANTIGRAVITY_')) delete childEnv[key];
+  }
+  delete childEnv.PLUGIN_ROOT;
+  // opencode names its session, its presence and its terminal in these, and the
+  // plugin module names its process in the last; no scratch run should see
+  // the operator's, and a test that wants one names its own.
+  delete childEnv.OPENCODE_SESSION_ID;
+  delete childEnv.OPENCODE;
+  delete childEnv.OPENCODE_TERMINAL;
+  delete childEnv.MAISTER_OPENCODE_PID;
+  // The XDG homes, where opencode finds its skills and plugin cache, are empty
+  // ones, as CLAUDE_CONFIG_DIR is; a test that wants its own names it.
+  childEnv.XDG_CONFIG_HOME = EMPTY_XDG_CONFIG;
+  childEnv.XDG_CACHE_HOME = EMPTY_XDG_CACHE;
   return Object.assign(childEnv, env);
 }
 
@@ -239,11 +404,12 @@ export function snapshot(dir) {
  * engine reads from its own folder — the autonomy policy at
  * `skills/workflow-engine/policy/autonomy-policy.json`, which the loader
  * resolves from the module's location. `policy`, when given, is written there:
- * an object as JSON, a string as it is (a malformed file is a string). Returns
+ * an object as JSON, a string as it is (a malformed file is a string). `from`
+ * names a build's root to copy in place of the source (`codexRoot()`). Returns
  * the copy's `workflow.mjs`, for `run`; removed when the test ends.
  */
-export function scratchPlugin(t, { policy } = {}) {
-  const { root, engine } = copyPlugin(policy);
+export function scratchPlugin(t, { policy, from } = {}) {
+  const { root, engine } = copyPlugin(policy, from);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return engine;
 }
@@ -331,12 +497,16 @@ export function sharedPlugin({ policy } = {}) {
   return handle;
 }
 
-/** Copy the plugin tree under a fresh temp root, `policy` written as `scratchPlugin` describes. */
-function copyPlugin(policy) {
+/**
+ * Copy the plugin tree under a fresh temp root, `policy` written as
+ * `scratchPlugin` describes. `from` is the tree copied, the source unless a
+ * build's root is given (`codexRoot()`).
+ */
+function copyPlugin(policy, from = path.join(ROOT, 'plugins/maister')) {
   // Real-pathed, so a path built from it matches what the copied engine resolves from its own location.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister-plugin-')));
   const plugin = path.join(root, 'maister');
-  fs.cpSync(path.join(ROOT, 'plugins/maister'), plugin, { recursive: true });
+  fs.cpSync(from, plugin, { recursive: true });
   const engineDir = path.join(plugin, 'skills/workflow-engine');
   if (policy !== undefined) {
     const file = path.join(engineDir, 'policy/autonomy-policy.json');
@@ -607,4 +777,26 @@ export function lastLine(text) {
 export function briefOf(stdout) {
   const match = stdout.match(/\n\nrules: [^\n]*\n$/);
   return match ? stdout.slice(0, match.index + 1) : stdout;
+}
+
+/**
+ * The no-script assertion every test that draws a page calls: with every
+ * script element removed the page holds each of `content`, is light, has no
+ * bar, and names no outside file but its pictures — no stylesheet or script
+ * by address, no frame, no link but an in-page anchor, and a picture only by a
+ * relative path.
+ */
+export function assertPlainPage(html, content = [], where = 'the page') {
+  const plain = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  assert.doesNotMatch(plain, /<script\b/i, `${where}: a script element is left`);
+  for (const text of content) assert.ok(plain.includes(text), `${where}: holds ${JSON.stringify(text)} with no script`);
+  assert.doesNotMatch(plain, /<link\b|<iframe\b|<object\b|<embed\b|@import|url\(/i, `${where}: names an outside file`);
+  for (const [, href] of plain.matchAll(/\shref="([^"]*)"/g)) assert.ok(href.startsWith('#'), `${where}: a link to ${href} is not an in-page anchor`);
+  for (const [tag, src] of plain.matchAll(/<(\w+)\b[^>]*\ssrc="([^"]*)"/g)) {
+    assert.ok(tag.startsWith('<img'), `${where}: ${tag} loads a file`);
+    assert.ok(!/^[A-Za-z][A-Za-z0-9+.-]*:|^\/\//.test(src) && !src.startsWith('/'), `${where}: the picture ${src} is not beside the page`);
+  }
+  assert.doesNotMatch(plain, /class="[^"]*\bfam-bar\b/, `${where}: has a bar with no script`);
+  assert.match(plain, /<body class="fam"[\s>]/, `${where}: is drawn light, with no class for the dark side`);
+  assert.doesNotMatch(plain, /prefers-color-scheme/, `${where}: its stylesheet follows the system's side by itself`);
 }

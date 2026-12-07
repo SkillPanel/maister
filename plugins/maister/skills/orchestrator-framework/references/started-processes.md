@@ -65,3 +65,7 @@ Two cases have rules of their own, each a case of this one. The browser a browse
 closed as `browser-tools.md` beside this file says (*Which tool*). The mockup studio's viewer has
 its own `start` and `stop`, in
 `<plugin root>/skills/mockup-studio/references/visual-companion.md`.
+A server a person started is not the turn's: `start` answers `reused: true` for it and the turn
+leaves it running, stopping only a server whose own `start` answered `reused: false`. For
+the same reason an open shell asks at an interval and each request counts as activity: a server
+with a shell open in a tab keeps running until the tab is closed or the person stops it.

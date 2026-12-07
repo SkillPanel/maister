@@ -8,6 +8,9 @@ import { pathToFileURL } from 'node:url';
 import { FIXTURES, freeze, freezePatch, readState, scratch, sibling, verb, withoutDelegation, write } from '../helpers.mjs';
 import { PANEL_ROWS, questionPanelOf, rowsOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { displayStamp } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
+import { ENGINE_DIR } from '../helpers.mjs';
+import { hostOwnSession, hostSession } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
+import { SHIPPED_HOST, sessionHost } from '../../plugins/maister/lib/host.mjs';
 
 // The display files are what a screen beside the session draws — a status
 // line, the start banner, a gate's panel — written by the engine so a reader
@@ -450,4 +453,80 @@ test('display: a .gitignore already in a display directory is left as it is', t 
   fs.writeFileSync(path.join(run.dir, 'display/.gitignore'), 'status.json\n');
   freeze(run);
   assert.equal(fs.readFileSync(path.join(run.dir, 'display/.gitignore'), 'utf8'), 'status.json\n');
+});
+
+// ---------------------------------------------------------------------------
+// the session host, and the two readers of the session's id
+// ---------------------------------------------------------------------------
+
+const OWN_ID = 'own-session-1';
+const HANDED_ID = 'handed-session-1';
+const OTHER_ID = 'other-host-session-1';
+
+test('session host: the host this tree ships for, whatever session variables the environment holds', () => {
+  assert.equal(sessionHost(), SHIPPED_HOST);
+  assert.equal(SHIPPED_HOST, 'claude', 'the source tree is Claude Code\'s');
+  for (const env of [{}, { CODEX_SESSION_ID: OWN_ID }, { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }]) {
+    assert.equal(sessionHost(env), SHIPPED_HOST, JSON.stringify(env));
+  }
+});
+
+test('hostSession: MAISTER_SESSION_ID first, else the host\'s own variable alone, else no id', () => {
+  for (const [label, env, host, expected] of [
+    ['handed in on Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
+    ['handed in on copilot', { COPILOT_AGENT_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'copilot', HANDED_ID],
+    ['Copilot\'s own variable under copilot', { COPILOT_AGENT_SESSION_ID: OWN_ID }, 'copilot', OWN_ID],
+    ['Claude Code\'s variable under copilot is no id', { CLAUDE_CODE_SESSION_ID: OTHER_ID }, 'copilot', null],
+    ['Copilot\'s variable on the source tree is no id', { COPILOT_AGENT_SESSION_ID: OTHER_ID }, undefined, null],
+    ['handed in on codex', { CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'codex', HANDED_ID],
+    ['handed in with no host variable', { MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
+    ['a malformed handed-in id is no id, and the own variable is not tried', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, undefined, null],
+    ['an empty handed-in id is not set', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '' }, undefined, OWN_ID],
+    ['Codex\'s own variable under codex', { CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['Claude Code\'s variable under codex is no id', { CLAUDE_CODE_SESSION_ID: OTHER_ID }, 'codex', null],
+    ['Codex\'s variable under claude is no id', { CODEX_SESSION_ID: OTHER_ID }, 'claude', null],
+    ['Codex\'s variable on the source tree is no id', { CODEX_SESSION_ID: OTHER_ID }, undefined, null],
+    ['Codex\'s variable beside Claude Code\'s on the source tree: Claude Code\'s', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID }, undefined, OWN_ID],
+    ['Claude Code\'s variable beside Codex\'s under codex: Codex\'s', { CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['both host variables leave the handed-in id first', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, HANDED_ID],
+    ['CODEX_THREAD_ID is never read', { CODEX_THREAD_ID: OWN_ID }, 'codex', null],
+    ['a malformed own id is no id', { CODEX_SESSION_ID: 'two words' }, 'codex', null],
+  ]) assert.equal(hostSession(env, host), expected, label);
+});
+
+test('hostOwnSession: never MAISTER_SESSION_ID, set or malformed; otherwise the host\'s own variable alone', () => {
+  for (const [label, env, host, expected] of [
+    ['handed in on Claude Code: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, OWN_ID],
+    ['handed in on codex: the host\'s own id', { CODEX_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'codex', OWN_ID],
+    ['handed in alone: no id', { MAISTER_SESSION_ID: HANDED_ID }, undefined, null],
+    ['a malformed handed-in id: the host\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: '../escape' }, undefined, OWN_ID],
+    ['Claude Code\'s own id', { CLAUDE_CODE_SESSION_ID: OWN_ID }, undefined, OWN_ID],
+    ['Codex\'s own variable under codex', { CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['Claude Code\'s variable under codex is no id', { CLAUDE_CODE_SESSION_ID: OTHER_ID }, 'codex', null],
+    ['Codex\'s variable under copilot is no id', { CODEX_SESSION_ID: OTHER_ID }, 'copilot', null],
+    ['handed in on copilot: the host\'s own id', { COPILOT_AGENT_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }, 'copilot', OWN_ID],
+    ['Claude Code\'s variable beside Copilot\'s under copilot: Copilot\'s', { CLAUDE_CODE_SESSION_ID: OTHER_ID, COPILOT_AGENT_SESSION_ID: OWN_ID }, 'copilot', OWN_ID],
+    ['Copilot\'s variable under codex is no id', { COPILOT_AGENT_SESSION_ID: OTHER_ID }, 'codex', null],
+    ['Codex\'s variable beside Claude Code\'s on the source tree: Claude Code\'s', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }, undefined, OWN_ID],
+    ['Claude Code\'s variable beside Codex\'s under codex: Codex\'s', { CLAUDE_CODE_SESSION_ID: OTHER_ID, CODEX_SESSION_ID: OWN_ID }, 'codex', OWN_ID],
+    ['CODEX_THREAD_ID is never read', { CODEX_THREAD_ID: OWN_ID }, 'codex', null],
+  ]) assert.equal(hostOwnSession(env, host), expected, label);
+});
+
+test('display: the pointer and the conventions marker are named by the host\'s own id, never by MAISTER_SESSION_ID', t => {
+  const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
+  for (const [label, env] of [
+    ['Claude Code', { CLAUDE_CODE_SESSION_ID: OWN_ID, MAISTER_SESSION_ID: HANDED_ID }],
+    ['Codex\'s variable beside Claude Code\'s', { CLAUDE_CODE_SESSION_ID: OWN_ID, CODEX_SESSION_ID: OTHER_ID, MAISTER_SESSION_ID: HANDED_ID }],
+  ]) {
+    const run = scratch(t);
+    const { patch } = freezePatch({ definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
+    const frozen = verb(['write-state', `--state=${run.state}`], patch, env);
+    assert.equal(frozen.code, 0, frozen.stderr);
+    const brief = verb(['node-brief', `--state=${run.state}`, '--node=gap-analysis'], undefined, env);
+    assert.equal(brief.code, 0, brief.stderr);
+    const sessions = path.join(run.root, '.maister/display/sessions');
+    assert.deepEqual(fs.readdirSync(sessions).filter(name => name !== '.gitignore').sort(), [`${OWN_ID}.conventions`, `${OWN_ID}.json`], label);
+    assert.equal(pointer(run, OWN_ID).run_dir, run.dir, label);
+  }
 });

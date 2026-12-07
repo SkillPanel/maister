@@ -104,6 +104,10 @@ reviewers' shared contract is
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>
    --fixed-issues=<ids>` on a re-check. It prints the brief's path. A `warning: review-brief-…`
    line names a part it could not fill; the reviews fall back for that part alone.
+   `warning: review-brief-snapshot-objects` says the repository refused the snapshot's objects and
+   the brief names the run's folder holding them, `snapshot_objects`: a git command of yours that
+   reads a snapshot tree sets `GIT_OBJECT_DIRECTORY` to it, whose `info/alternates` names the
+   repository's own objects as its alternate. The reviewers read it from the brief.
    `review-brief-no-base`: you cannot ask, so end with a decision of kind `findings` naming one
    artifact finding — "the run recorded no base commit" — whose options are the merge base with
    the default branch and `HEAD`. Any other refusal: say so in the report and run the cycle
@@ -265,14 +269,10 @@ attempt and the cycle, writes `verification/runner-result.json` and prints it. *
 message is exactly what it printed**, nothing else.
 
 - **`verdict`** — `{result: verdict, verdict, report_path, findings_path, html_path, counts:
-  {critical, warning, info, fixed}}`. Only here, at the final verdict, write the HTML companion
-  `verification/implementation-verification.html`: `run-context --state=<state> --node=<node>`
-  prints its `html:` line; when it is a path, follow that style guide (verdict banner, counts,
-  findings by severity, the fixes applied, a link to the md twin — the md's content, never new
-  findings). When it is `off`, skip it and send `html_path: null`. A companion that fails is
-  noted in the report and `html_path: null`; it never blocks.
+  {critical, warning, info, fixed}}`, with `html_path: null`. You write and dispatch no page:
+  the engine draws the report's page from its markdown at the step's state writes.
 - **`needs_decision`** — `{result: needs_decision, report_path, findings_path, counts, decision:
-  {kind, findings_file, resume_token: {cycle, snapshot}}}`. The report is current; no companion.
+  {kind, findings_file, resume_token: {cycle, snapshot}}}`. The report is current.
 - **`waiting`** — `{result: waiting, pending: [<ids>]}`: you must end while agents you sent are
   still out — `suite`, `review-<stem>` and `fix-<cycle>-<n>` ids as recorded. Whenever agents are
   out, this is the result, never `unavailable`. The engine refuses one naming an agent already

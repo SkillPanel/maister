@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { FIXTURES, ROOT, freeze, run, scratch, variantRoot, write } from '../helpers.mjs';
+import { FIXTURES, ROOT, bashPath, codexRoot, freeze, run, scratch, variantRoot, write } from '../helpers.mjs';
 
 // The hooks each host runs, in the output shape each host reads. Claude Code
 // reads a SessionStart's context and a PreToolUse's decision under
@@ -264,6 +264,29 @@ for (const [tree, dir, form] of [['source', SOURCE, 'command'], ['variant', VARI
     assert.deepEqual(fs.readdirSync(dir).filter(file => file.endsWith('.sh')), [], 'no shell hook is shipped');
   });
 }
+
+// The one exception to the exec form: Codex drops an entry's `args`, so the
+// Codex tree registers each hook as a shell string that starts Node on a
+// script it ships, and each string is run here through a shell.
+test('codex hooks.json starts Node on a shipped script in shell form, and each entry runs through a shell', () => {
+  const root = codexRoot();
+  const dir = path.join(root, 'hooks');
+  const registry = JSON.parse(fs.readFileSync(path.join(dir, 'hooks.json'), 'utf8'));
+  const entries = entriesOf(registry);
+  assert.equal(entries.length, 4);
+  for (const entry of entries) {
+    assert.equal(entry.args, undefined, `${JSON.stringify(entry)} carries no args`);
+    assert.equal(entry.exec, undefined);
+    const script = entry.command.match(/^node "\$\{PLUGIN_ROOT\}\/hooks\/([A-Za-z0-9_.-]+\.mjs)"$/)?.[1];
+    assert.ok(script && fs.existsSync(path.join(dir, script)), `${entry.command} starts Node on a shipped script`);
+    const started = spawnSync(bashPath(), ['-c', entry.command], {
+      input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: os.tmpdir() }),
+      encoding: 'utf8', env: { ...process.env, PLUGIN_ROOT: root.split(path.sep).join('/') },
+    });
+    assert.equal(started.status, 0, `${entry.command}: ${started.stderr}`);
+  }
+  assert.deepEqual(fs.readdirSync(dir).filter(file => file.endsWith('.sh')), [], 'no shell hook is shipped');
+});
 
 test('variant hooks.json registers no hooks module and no compact-only start', () => {
   const registry = JSON.parse(fs.readFileSync(path.join(VARIANT, 'hooks.json'), 'utf8'));

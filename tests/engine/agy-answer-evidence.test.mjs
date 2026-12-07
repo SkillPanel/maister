@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { FIXTURES, agyEngine, agyRoot, delegating, freeze, reach, readState, run as runScript, scratch } from '../helpers.mjs';
+
+// The Antigravity CLI's outcome hook leaves the note every host with a hook
+// leaves (`.ask.result.json`), read from `ask_question`'s `A<n>:` lines through
+// the label map the engine wrote beside the record. The state writer of the
+// agy build judges a gate's answer from a current note, as Codex's does: a
+// note that is no person's refuses the write with the agy text, a person's
+// note records it, and with no current note the answer stands on the
+// session's word. Every write here runs the built agy engine, whose stamp is
+// agy's; nothing sets a host variable.
+
+const NOTE = '.ask.result.json';
+const USED = '.ask.result.used.json';
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const GATE = 'review-approval';
+const CONTINUE = { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft' }] } } };
+const at = '2026-12-05T10:00:00.000Z';
+
+/** The call the engine prints at the gate, and its label map, as `ask_question` takes them. */
+const CALL = { questions: [{ question: 'Review complete. Publish the draft?', options: ['Publish the draft (Recommended)', 'Send it back', 'Abandon', 'More details'], is_multi_select: false }] };
+const LABELS = { A1: { question: 'decision', multi: false, labels: { 'Publish the draft': 'publish-draft', 'Send it back': 'send-back', Abandon: 'abandon' } } };
+
+const agyNoteOf = async result => {
+  const { agyNote } = await import(pathToFileURL(path.join(agyRoot(), 'hooks/record-question-outcome.mjs')).href);
+  return agyNote(result, CALL, LABELS, at);
+};
+const placeNote = (dir, note, name = NOTE) => fs.writeFileSync(path.join(dir, name), `${JSON.stringify(note, null, 2)}\n`);
+const record = (run, patch) => runScript(agyEngine(), ['write-state', `--state=${run.state}`], delegating(patch));
+
+/** A run of the review loop with its review done, its checkpoint next. */
+function atCheckpoint(t) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  reach(run, { nodes: { review: { status: 'completed' } } });
+  return run;
+}
+
+test('agy evidence: a current note that is no person\'s answer — User Skipped, headless, empty, or a failed call — refuses the gate write with the agy text, and nothing is written', async t => {
+  for (const result of ['A1: User Skipped', 'Duration: 2s\nA1: ', '', 'A1: More details']) {
+    const run = atCheckpoint(t);
+    const note = await agyNoteOf(result);
+    assert.equal(note.outcome, 'none', JSON.stringify(result));
+    placeNote(run.dir, note);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const refused = record(run, CONTINUE);
+    assert.equal(refused.code, 1, `${JSON.stringify(result)}: ${refused.stdout}`);
+    assert.match(refused.stderr, /state-answer-needs-person/);
+    assert.match(refused.stderr, /ask_question returned no person's answer/);
+    assert.match(refused.stderr, /User Skipped/);
+    assert.match(refused.stderr, /ask it again through the engine/i);
+    assert.match(refused.stderr, /print mode/);
+    assert.doesNotMatch(refused.stderr, /request_user_input|autopilot/, 'neither Codex\'s nor Copilot\'s way on');
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before, 'nothing written');
+  }
+});
+
+test('agy evidence: a current person note naming the option records the answer and retires the note; one naming another option refuses it', async t => {
+  const run = atCheckpoint(t);
+  placeNote(run.dir, await agyNoteOf('Duration: 5s\nA1: Publish the draft (Recommended)'));
+  const recorded = record(run, CONTINUE);
+  assert.equal(recorded.code, 0, recorded.stderr);
+  assert.equal(readState(run).node_summaries[GATE].decisions.at(-1).option, 'publish-draft');
+  assert.equal(fs.existsSync(path.join(run.dir, NOTE)), false, 'the note the write relied on is retired');
+  assert.equal(fs.existsSync(path.join(run.dir, USED)), true);
+
+  const other = atCheckpoint(t);
+  placeNote(other.dir, await agyNoteOf('A1: Abandon'));
+  const mismatch = record(other, CONTINUE);
+  assert.equal(mismatch.code, 1, 'the note names another option');
+  assert.match(mismatch.stderr, /state-answer-needs-person/);
+});
+
+test('agy evidence: with no current note — none at all, or only a retired one — the answer stands on the session\'s word, as on Codex', t => {
+  const plain = atCheckpoint(t);
+  const recorded = record(plain, CONTINUE);
+  assert.equal(recorded.code, 0, recorded.stderr);
+  assert.equal(readState(plain).node_summaries[GATE].decisions[0].option, 'publish-draft');
+
+  const retired = atCheckpoint(t);
+  placeNote(retired.dir, { outcome: 'none', at, questions: ['decision'] }, USED);
+  const stood = record(retired, CONTINUE);
+  assert.equal(stood.code, 0, `a retired note does not count: ${stood.stderr}`);
+});

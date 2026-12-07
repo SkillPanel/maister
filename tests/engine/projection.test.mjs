@@ -185,7 +185,15 @@ test('the executor phase carries progress derived from the plan and the work log
     skipped: ['Group 2 — no fixture for the Windows path yet'],
     reverted: [],
     running_wave: null,
-    groups: [{ group: 1, state: 'done' }, { group: 2, state: 'skipped' }, { group: 11, state: 'to_run' }],
+    groups: [
+      { group: 1, state: 'done', at: '2026-01-05 10:00' },
+      { group: 2, state: 'skipped', at: '2026-01-05 11:30' },
+      { group: 11, state: 'to_run', at: null },
+    ],
+    // The additions: no wave started is in this log, so the one group left is planned, alone
+    // since it has no file list.
+    waves_total: 1,
+    waves: [{ wave: 1, started: null, groups: [11] }],
   });
   for (const phase of phases.filter(phase => phase.id !== 'implementation')) {
     assert.equal(Object.hasOwn(phase, 'progress'), false, `${phase.id} carries no progress key`);
@@ -281,7 +289,9 @@ test('deriveProgress: a reverted group is labelled with its reason', () => {
     skipped: [],
     reverted: ['Group 4 — migration left the schema half-applied'],
     running_wave: null,
-    groups: [{ group: 4, state: 'reverted' }],
+    groups: [{ group: 4, state: 'reverted', at: '2026-01-05 15:10' }],
+    waves_total: 1,
+    waves: [{ wave: 1, started: null, groups: [4] }],
   });
 });
 
@@ -298,6 +308,41 @@ test('deriveProgress: the last wave started runs until its groups finish or reve
 
   const older = deriveProgress(plan, `## … - Wave 1 Started: Group 4\n${start}`);
   assert.equal(older.groups[3].state, 'to_run', 'only the last wave started is running');
+});
+
+test('deriveProgress: waves run come from the log and waves still to run from the plan, a group sent back in both, each group stamped by the heading that last set it', () => {
+  const group = (id, deps, files, mark = ' ') => [`### Task Group ${id}: G${id}`, `**Dependencies:** ${deps}`, `**Files to Modify:** ${files}`, '', `- [${mark}] ${id}.1 step`, ''];
+  const plan = [
+    ...group(1, 'None', 'a.mjs', 'x'), ...group(2, '1', 'b.mjs'), ...group(3, '1', 'c.mjs'), ...group(4, '2, 3', 'd.mjs'),
+  ].join('\n');
+  const log = [
+    '## 2026-01-05T09:00:00Z - Wave 1 Started: Group 1',
+    '## 2026-01-05T09:20:00Z - Group 1 Complete (wave 1)',
+    '## 2026-01-05T09:21:00Z - Wave 2 Started: Groups 2, 3',
+    '## 2026-01-05T09:40:00Z - Group 3 Reverted (wave 2): tests hung',
+    '',
+  ].join('\n');
+  const progress = deriveProgress(plan, log);
+  // Every earlier key as before.
+  assert.equal(progress.groups_done, 1);
+  assert.equal(progress.running_wave, 2);
+  assert.deepEqual(progress.reverted, ['Group 3 — tests hung']);
+  assert.deepEqual(progress.groups, [
+    { group: 1, state: 'done', at: '2026-01-05T09:20:00Z' },
+    { group: 2, state: 'running', at: '2026-01-05T09:21:00Z' },
+    { group: 3, state: 'reverted', at: '2026-01-05T09:40:00Z' },
+    { group: 4, state: 'to_run', at: null },
+  ]);
+  assert.deepEqual(progress.waves, [
+    { wave: 1, started: '2026-01-05T09:00:00Z', groups: [1] },
+    { wave: 2, started: '2026-01-05T09:21:00Z', groups: [2, 3] },
+    { wave: 3, started: null, groups: [3] },
+    { wave: 4, started: null, groups: [4] },
+  ]);
+  assert.equal(progress.waves_total, 4);
+  // In sequence, the same groups still to run go one by one, which here is already the case.
+  assert.equal(deriveProgress(plan, log, { sequential: true }).waves_total, 4);
+  assert.equal(deriveProgress(plan.replace('**Dependencies:** 2, 3', '**Dependencies:** 2'), log).waves_total, 3, 'a group no longer waiting for the one sent back joins it');
 });
 
 // ---------------------------------------------------------------------------

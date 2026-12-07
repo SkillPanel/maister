@@ -34,7 +34,6 @@ Prove the implementation works from the user's perspective: turn the spec's user
 | `design_context_path` | Orchestrator (optional) | Path to `analysis/design-context/` when mockups are present. Triggers visual-fidelity comparison (Step 7) and writes `verification/visual-fidelity.md`. |
 | `browser_tools` | Orchestrator (optional) | Absolute path of the browser tools reference |
 | `import_command` | Orchestrator (optional) | The command that brings files into `verification/screenshots/`, to which one `--from=<path>` per file is added (screenshot collection below) |
-| `html` | the `run-context` block pasted in the prompt | `html: <absolute path>`: write the companion(s) following that style guide. `html: off`: this run or this node owes none |
 
 **CRITICAL**: Always use `task_path` as the root for ALL file writes. Save report to `{task_path}/verification/e2e-verification-report.md`, screenshots to `{task_path}/verification/screenshots/` (mockup captures to `{task_path}/verification/screenshots/mockups/`), visual fidelity report to `{task_path}/verification/visual-fidelity.md` (when design_context_path provided). NEVER write to project-level directories.
 
@@ -166,7 +165,7 @@ Pick the browser tool once, by the reference's preference order, and use it for 
 4. Severity is exactly one of: **Critical · Major · Minor · Cosmetic** (matches §4 severity ladder). No "warning", "blocker", or other synonyms.
 5. Status icons are exactly: **✅** (passed/match) · **⚠️** (passed with issues / minor deviation) · **❌** (failed/drift). No other glyphs.
 6. Verdict is exactly one of: **GO · GO WITH CAVEATS · NO-GO**.
-7. Screenshot references use the relative path form `screenshots/{filename}.png` — never absolute paths, never `verification/screenshots/…`.
+7. Every screenshot is a markdown picture by its relative path, `![{what it shows}](screenshots/{filename}.png)` — never absolute paths, never `verification/screenshots/…`. The engine draws the report's page from the markdown, so a picture written this way is the one the page shows.
 8. Executive Summary metrics must be arithmetically consistent: `planned ≥ executed`, `executed = passed + failed + blocked`.
 
 #### Canonical Report Template
@@ -227,7 +226,7 @@ For each scenario, repeat this exact block (numbered 4.1, 4.2, …):
 | 1 | … | … | … | ✅ / ❌ |
 
 - **Issues observed**: {bullets referencing §5 entries, or `_None observed._`}
-- **Evidence**: `screenshots/{filename}.png` (one per key state)
+- **Evidence**: `![{the state it shows}](screenshots/{filename}.png)` (one picture per key state)
 - **Acceptance criteria checklist**:
   - [ ] criterion 1
   - [x] criterion 2
@@ -240,7 +239,7 @@ For each finding, exactly:
 - **Spec requirement**: {quote/ref}
 - **Expected**: …
 - **Actual**: …
-- **Evidence**: `screenshots/…`
+- **Evidence**: `![{what it shows}](screenshots/…)`
 - **Root cause hypothesis**: …
 - **User impact**: …
 - **Recommended fix**: …
@@ -301,7 +300,7 @@ Before writing the report file, walk this checklist and only save once every ite
 5. ☐ Status icons use only ✅ / ⚠️ / ❌.
 6. ☐ Verdict is one of GO / GO WITH CAVEATS / NO-GO (no other wording).
 7. ☐ Empty sections contain the `_None observed._` / `_None._` placeholder — heading not deleted.
-8. ☐ Screenshot paths are relative (`screenshots/foo.png`), never absolute, never prefixed `verification/`.
+8. ☐ Every screenshot is a markdown picture with a relative path (`![…](screenshots/foo.png)`), never absolute, never prefixed `verification/`.
 9. ☐ Executive Summary arithmetic checks out: `planned ≥ executed`, `executed = passed + failed + blocked`.
 10. ☐ §10 recommendations reference real §5 entries (no dangling refs).
 
@@ -337,17 +336,17 @@ Before writing the report file, walk this checklist and only save once every ite
 - `analysis/design-context/mockups/` — source mockup files (HTML, screenshots, ASCII)
 - `verification/screenshots/` — screenshots captured during Steps 3-6
 
-**Capture the mockups first.** Every comparison is between two screenshots taken the same way, so the judgment is like for like. A saved studio mockup (`<slug>.html`) is the whole studio page — the title bar with its Annotations toggle, the screen tabs and the annotation tooltips around the screen, which it shows unframed at the app's own width — so it is never compared, shown or embedded as it is. For each screen, by the mockup's kind:
+**Capture the mockups first.** Every comparison is between two screenshots taken the same way, so the judgment is like for like. A saved studio mockup (`<slug>.html`) holds the screen alone when it was drawn since pages became bare, and the screen inside the studio's old title bar, Annotations toggle, screen tabs and tooltips when it was drawn earlier, so it is never compared, shown or embedded as it is: either way the screen is rendered bare from its own markup. For each screen, by the mockup's kind:
 
 - **HTML mockup** — render the screen's own markup bare and screenshot that, the same way every run:
   1. Take the screen's `html` and `css`. The studio's manifest beside the mockups, `.mockups.json`, holds them in its `mockups` list under the entry whose `id` is the file's slug. Without the manifest or that entry, take them from the saved `<slug>.html`: inside `<main id="mockup-container">`, the `<style>` element is the css and the `<div id="mockup-content">` the html. A mockup the studio did not write (no `mockup-content` element) is used whole as the html.
-  2. Navigate to `about:blank` — never open the saved file itself: its template script draws the tooltips and toggle, and a `file://` page may be refused.
+  2. Navigate to `about:blank` — never open the saved file itself: an older page's script draws the tooltips and toggle, and a `file://` page may be refused.
   3. Resize the viewport to that of the screen's implementation screenshot (§2 of the e2e report), where the tool can; otherwise note the viewport it had.
   4. Run a script in the page that replaces the document with `document.open()`, `document.write(…)` and `document.close()`, writing `<!doctype html><meta charset="utf-8"><style>html,body{margin:0}` + css + `</style>` + html, the two strings embedded as JSON string literals so no quote or backtick in them breaks the function.
   5. Take a screenshot named `mockup-<slug>.png`, full page exactly when the implementation screenshot was full page.
   6. Land it as `verification/screenshots/mockups/<slug>.png`: saved there directly when the tool takes a path; otherwise the `import_command` with its `--to=` value replaced by `verification/screenshots/mockups`, plus `--from=<reported path> --as=<slug>.png`; without one, `cp` it there.
 
-  This is the document the studio's gallery renders in each card's private frame, at full size: no studio chrome, no annotations, no scaling, nothing read from `localStorage`.
+  This is the screen at full size: no studio chrome, no annotations, no scaling, nothing read from `localStorage`.
 - **Image mockup** (png, jpg, webp) — use it as it is; it already is a screenshot.
 - **ASCII mockup** — stays text; the pair says so.
 
@@ -366,7 +365,7 @@ For each screen ID in INDEX.md:
    - **Copy text**: headings, labels, button text match (or follow project copy-tone standards if a deviation is justified)
 4. Mark each comparison ✓ (structural match), ⚠ (minor deviation, noted), or ✗ (substantive drift)
 
-**Output**: `verification/visual-fidelity.md` with this structure:
+**Output**: `verification/visual-fidelity.md` with this structure. Each screen shows its pair as a two-column table, "Mockup" and "Implementation", each cell a markdown picture by its path relative to the report (`screenshots/mockups/<slug>.png`, or the image mockup's relative path, beside `screenshots/...`); an ASCII mockup or one that could not be captured is a sentence in the mockup cell, with the reason. **Never embed an HTML mockup**: the mockup side is always its screenshot, its text or that sentence.
 
 ```markdown
 # Visual Fidelity Report
@@ -392,8 +391,11 @@ For each screen ID in INDEX.md:
 
 ### screen:login (✓ Match)
 - Mockup source: analysis/design-context/mockups/login.html
-- Mockup screenshot: verification/screenshots/mockups/login.png
-- Screenshot: verification/screenshots/03-login-page.png
+
+| Mockup | Implementation |
+|---|---|
+| ![Login, the mockup](screenshots/mockups/login.png) | ![Login, as built](screenshots/03-login-page.png) |
+
 - Layout: 2-column split matches
 - Field order: email → password → submit ✓
 - Primary action: "Sign In" button matches mockup label and placement
@@ -401,8 +403,11 @@ For each screen ID in INDEX.md:
 
 ### screen:dashboard (⚠ Minor Deviation)
 - Mockup source: analysis/design-context/mockups/dashboard.html
-- Mockup screenshot: verification/screenshots/mockups/dashboard.png
-- Screenshot: verification/screenshots/05-dashboard.png
+
+| Mockup | Implementation |
+|---|---|
+| ![Dashboard, the mockup](screenshots/mockups/dashboard.png) | ![Dashboard, as built](screenshots/05-dashboard.png) |
+
 - Layout: 3-column matches
 - Deviation: icon library differs (implementation uses Heroicons; mockup shows custom icons)
 - Impact: visual texture differs but information hierarchy preserved
@@ -410,8 +415,11 @@ For each screen ID in INDEX.md:
 
 ### screen:settings (✗ Substantive Drift)
 - Mockup source: analysis/design-context/mockups/settings.html
-- Mockup screenshot: not captured — the file would not parse; compared from its markup as text
-- Screenshot: verification/screenshots/08-settings.png
+
+| Mockup | Implementation |
+|---|---|
+| Not captured — the file would not parse; compared from its markup as text | ![Settings, as built](screenshots/08-settings.png) |
+
 - Drift: implementation uses tab navigation; mockup specifies accordion
 - Impact: information density and discoverability differ
 - Implementer's justification (from work-log): standards conflict — `frontend/navigation.md` requires tabs for ≤5 sections
@@ -419,8 +427,11 @@ For each screen ID in INDEX.md:
 
 ### screen:onboarding (✓ Match)
 - Mockup source: analysis/design-context/ascii/ui-mockups.md#onboarding
-- Mockup screenshot: none — ASCII mockup, compared as text
-- Screenshot: verification/screenshots/10-onboarding.png
+
+| Mockup | Implementation |
+|---|---|
+| ASCII mockup, compared as text | ![Onboarding, as built](screenshots/10-onboarding.png) |
+
 - Layout: single column with a step indicator matches
 ```
 
@@ -428,21 +439,7 @@ For each screen ID in INDEX.md:
 
 ---
 
-### 8. HTML Companion Reports
-
-After the markdown reports and screenshots are finalized, write user-facing HTML companions:
-
-- `verification/e2e-verification-report.html` (when its md exists)
-- `verification/visual-fidelity.html` (only when Step 7 produced `visual-fidelity.md`)
-
-Your companion follows the `html:` line of the run context in your prompt. With a path, read that guide and write the companions above. With `off`, write only the markdown and return `companion: disabled`. With no `html:` line at all, write the markdown, return `companion: not-requested` and add a warning saying the run context was missing from the prompt — never read the absence as off. A companion that fails never fails the markdown: keep the md and return `companion: failed` with the reason in warnings. With two companions, `companion` is `written` only when both are written, `failed` when either failed, and the warnings name which.
-
-1. **Follow the style guide**: self-contained single file, standard CSS block, no external resources.
-2. **E2E companion**: lead with the verdict banner and pass/fail counts; then scenario cards with embedded screenshots (`<img class="shot" src="screenshots/...">` — relative paths, same form as the md), step tables with ✅/❌ status, discrepancies sorted by severity with `.sev` badges. Link to the md twin in the header.
-3. **Visual-fidelity companion**: lead with the fidelity verdict; then one pair per screen — two `<img>` side by side at the same displayed width, captioned "Mockup" and "Implementation" (`screenshots/mockups/<slug>.png`, or the image mockup's relative path, beside `screenshots/...`) — and the discrepancy notes per screen. An ASCII mockup goes in a `<pre>` beside the screenshot; a mockup that could not be captured is a link to its file, with the reason. **Never embed an HTML mockup**: no `<iframe>`, `<object>`, `<embed>` or inline mockup markup — the mockup side is always its screenshot, its text or a link.
-4. **Same content as the md** — restructure and visualize, never add findings.
-
-### 9. Structured Result (returned to orchestrator)
+### 8. Structured Result (returned to orchestrator)
 
 ```yaml
 status: "success" | "failed"   # failed = the verification could not run (no browser tool, app unreachable)
@@ -450,9 +447,7 @@ verdict: "GO" | "GO WITH CAVEATS" | "NO-GO" | null   # null only when status is 
 report_path: "verification/e2e-verification-report.md"
 fidelity_path: "verification/visual-fidelity.md"   # null without design context
 counts: {scenarios: N, passed: N, failed: N}
-companion: "written" | "disabled" | "failed" | "not-requested"
-html_paths: ["verification/e2e-verification-report.html"]   # only the companions written; [] otherwise
-warnings: ["non-blocking observations, including any companion miss"]
+warnings: ["non-blocking observations"]
 ```
 
 ---

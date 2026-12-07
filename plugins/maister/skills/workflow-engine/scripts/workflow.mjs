@@ -14,20 +14,20 @@
  *   locate         optional --name, with it --overlay…, --profile   JSON on stdout
  *                  (one workflow found by the name it is run by, with the
  *                  --definition and --overlay values the three verbs above
- *                  take; without --name, the project's own workflows)
+ *                  take; without --name, the project's own workflows; with
+ *                  --state instead, the definition, overlays and profile
+ *                  that run recorded and the kind of each of its gates)
  *   write-state    --state, --patch-file (or the patch as JSON on stdin),
- *                  --host at the freeze (claude or copilot), optional
+ *                  --host at the freeze (claude, copilot, codex, agy or opencode), optional
  *                  --no-open (the freeze opens the run's dashboard otherwise),
  *                  optional --next
  *                                                             changed paths
  *                  (and, for a node's question set, a blank line and the
  *                  `ask:` line naming the ids still to ask, or `none`; then,
- *                  when a node it completed owes an HTML companion that is
- *                  not on disk, a blank line and one `companion-missing:
- *                  <node> <path>` line per file, followed on a write that
- *                  completes a node by one `companion-stale: <node> <path>`
- *                  line per companion of the run older than its markdown,
- *                  then the `rules:` line naming their recovery; last, on a
+ *                  when a node it completed owes a page the write's draw
+ *                  did not leave on disk, a blank line and one
+ *                  `companion-missing: <node> <path>` line per file, then
+ *                  the `rules:` line naming their recovery; last, on a
  *                  write that completed or skipped a node, a blank line and
  *                  `next: <id> (<title>) — run node-brief for it`, or
  *                  `next: none — …` when only the closing patch is left).
@@ -48,6 +48,16 @@
  *                  `gate-brief` refuses it, before anything is written; each
  *                  option's effect is set from the frozen definition, so a
  *                  request sent as a document need not state it
+ *   gate-prepare   --state, --node [--check]                  what the edition
+ *                  prints: its preparation before a gate of a kind it lists
+ *                  in lib/gate-prepare.json, run before the gate is asked or
+ *                  requested; refused `gate-prepare-unavailable` in an
+ *                  edition without the module, and `gate-prepare-not-frozen`,
+ *                  `gate-prepare-not-a-gate` or `gate-prepare-kind-unlisted`
+ *                  for a run, node or kind it does not prepare, before the
+ *                  module sees them, with nothing written; a module that
+ *                  throws or answers no object is refused
+ *                  `gate-prepare-failed`, and the gate is still asked
  *   gate-revise    --state, --node, --option, --patch-file (or the note as
  *                  JSON on stdin)                             changed paths
  *                  (the stretch from the option's rerun node to the gate reset
@@ -166,14 +176,22 @@
  *                  and no state
  *   wave-start     --plan, --wave, --groups                   JSON on stdout
  *                  (the wave's start heading appended to the work log beside
- *                  the plan, then the run's displays re-projected)
+ *                  the plan, then the run's displays re-projected and its
+ *                  pages drawn again)
  *   group-done     --plan, --groups, --entry-file             JSON on stdout
  *                  (accepted groups recorded in one call: their checkboxes
- *                  marked, the companion synced, one work-log entry each under
- *                  the wave that started it, the displays re-projected)
+ *                  marked, the plan's page drawn again, one work-log entry
+ *                  each under the wave that started it, the displays
+ *                  re-projected and every page of the run drawn again)
  *   sync-plan      --plan                                     JSON on stdout
- *                  (the plan companion's progress markers set from the
- *                  markdown plan's checkboxes; a no-op without a companion)
+ *                  (the plan's page drawn again from the markdown plan; a
+ *                  no-op with HTML output off, or with no run around the
+ *                  plan and no page beside it)
+ *   draw-pages     --state, --file, or both                  one line per page
+ *                  (each declared document's page drawn from its markdown,
+ *                  written only when its text changed: page-drawn:,
+ *                  page-unchanged:, page-undrawn:, shape-departure:,
+ *                  pages-off: or no-page:) — writes only page files
  *   dispatch-model --agent (comma-separated), --host, optional --state,
  *                  --node (with --state) and --tier         one line per agent
  *                  naming the model and effort its call carries, or `omit`,
@@ -273,7 +291,8 @@ import { isNewerVersion, readDefinition } from './lib/definition.mjs';
 // Shared with the session-start hook, which warns on the same detection, so it
 // sits at the plugin root beside `canonical.mjs` rather than in this skill.
 import { findEditionCollision } from '../../../lib/editions.mjs';
-import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
+import { HOSTS, SHIPPED_HOST, hostsText } from '../../../lib/host.mjs';
+import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, TYPED_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
 // Shared with the umbrella runtime's `--input-file`: one rule for a document
 // read from a fixed file instead of stdin.
 import { anchoredFile, consume as consumeFile, readFileText } from '../../../lib/input-file.mjs';
@@ -295,7 +314,7 @@ const VERBS = {
   // the verb lists every workflow the project itself can run by name. The
   // overlays and the profile a run would add take part only in whether the
   // named workflow is a chain, so they need the name.
-  locate: { module: 'locate.mjs', flags: ['name', 'overlay', 'profile'] },
+  locate: { module: 'locate.mjs', flags: ['name', 'overlay', 'profile', 'state'] },
   // The implementation phase's two bookkeeping moments, one call each. The
   // plan, as `sync-plan` takes it, because the executor also runs outside an
   // engine run; the work log and the state are found beside it. The entry file
@@ -317,6 +336,10 @@ const VERBS = {
   // verb build the request itself, as `gate-brief --request` builds it, so
   // the document never passes through the caller.
   'gate-request': { module: 'gate.mjs', flags: ['state', 'patch-file', 'node', 'reask'] },
+  // An edition's preparation before a gate of a kind it lists, which the gate's
+  // brief names in its `prepare it:` line. Only an edition that prepares ships
+  // the module; `--check` asks it to check what the preparation left.
+  'gate-prepare': { module: 'gate-prepare.mjs', flags: ['state', 'node', 'check'] },
   // A gate's revise option, carried out. `--node` and `--option` because the
   // state records no "current" gate and no chosen option until this write
   // records it; the note travels in the patch file for `write-state`'s reason.
@@ -407,9 +430,14 @@ const VERBS = {
   // so a document lands under the fixed name the steps after it read.
   import: { module: 'context-import.mjs', flags: ['state', 'to', 'from', 'as'] },
   // The plan, not the state file: the executor also runs outside an engine
-  // run, and the companion it keeps in step sits beside the plan either way.
-  // The run's `html_output` switch is looked up from there when a run exists.
+  // run, and the page it draws again sits beside the plan either way. The
+  // run's `html_output` switch is looked up from there when a run exists.
   'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },
+  // A run's document pages drawn from their markdown, or one document's page:
+  // `--state` names the run, `--file` the document, both the document in that
+  // run. Neither is the run's to derive from the other when a document is
+  // drawn by itself, with no run around it.
+  'draw-pages': { module: 'pages.mjs', flags: ['state', 'file'] },
   // The model and effort of an agent call, resolved once by the engine so a
   // fan-out copies the value. `--state` is optional: a skill run outside any
   // run reads the project's config.yml instead, with no workflow or node scope.
@@ -458,11 +486,12 @@ const USAGE = {
   validate: '[--definition=<definition file>] [--overlay=<overlay file>…] [--profile=<name>] [--short], at least one of --definition and --overlay',
   resolve: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--short]',
   diagram: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--out=<file>]',
-  locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>]]',
+  locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
   'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
-  'write-state': '--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<claude or copilot>, at the freeze] [--no-open] [--next]',
+  'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set>))',
+  'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate> [--check]',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
   'update-branch-result': '[--state=<orchestrator-state.yml>] [--result=<result file>], at least one of them, [--checks=<findings file>] [--patch-file=<target dir>/.update-branch-draft.json | the draft as JSON on stdin]',
@@ -478,7 +507,8 @@ const USAGE = {
   'subrun-handoff': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node> [--at=<the wake-up line\'s at= stamp>]',
   import: '--state=<orchestrator-state.yml> --to=<folder of the run> --from=<file or directory>… [--as=<file or folder name>, with one --from]',
   'sync-plan': '--plan=<implementation-plan.md>',
-  'dispatch-model': '--agent=<name>[,<name>…] --host=<claude or copilot> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]',
+  'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
+  'dispatch-model': `--agent=<name>[,<name>…] --host=<${hostsText()}> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]`,
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] | --refresh]',
   'findings-merge': '(--state=<orchestrator-state.yml> | --task-path=<task directory>) [--cycle=<cycle number>]',
   'project-profile': '[--patch-file=.maister/.project-profile.json | the profile as JSON on stdin] [--fill]',
@@ -516,7 +546,7 @@ const RULES = {
   moveBaseRefused: ['references/verbs.md', 'Refusals'],
   completeRefused: ['references/writing-state.md', 'When `run-complete` refuses'],
   nodeBrief: ['references/node-conventions.md', 'Node conventions'],
-  companion: ['references/writing-state.md', 'A missing or stale companion'],
+  companion: ['references/writing-state.md', 'A missing page'],
 };
 
 /**
@@ -741,6 +771,12 @@ function moduleAvailable(name) {
 /** The one message a driven run reads when it cannot suspend at a gate. */
 const GATE_REQUEST_UNAVAILABLE = 'gate-request-unavailable: this edition of the plugin carries no gate module, so a driven run cannot suspend at a gate. Stop with RUN-FAILED: gate-request-unavailable; never ask in session and never take a default answer.';
 
+/** What a failed preparation tells the session to do: the gate is still asked, as with no edition. */
+const GATE_PREPARE_FAILED_NEXT = 'nothing can be taken as prepared, so ask or request the gate as its brief says, with no preparation';
+
+/** What `gate-prepare` answers in an edition that prepares no gate. */
+const GATE_PREPARE_UNAVAILABLE = 'gate-prepare-unavailable: this edition of the plugin prepares no gate, so there is nothing to run; ask or request the gate as its brief says.';
+
 async function loadModule(name) {
   const specifier = new URL(`./lib/${name}`, import.meta.url);
   // Resolved through `fileURLToPath` rather than `url.pathname`, which on
@@ -941,19 +977,18 @@ async function runLocate(flags) {
   if (!flags.name && ((flags.overlay || []).length || flags.profile)) {
     throw new UsageError('locate takes --overlay and --profile only with --name');
   }
+  // A run answers from what it recorded, so nothing else may be named beside it.
+  if (flags.state && flags.name) throw new UsageError('locate takes --state or --name, never both');
   const module = await loadModule(VERBS.locate.module);
   const find = entryOf(module, 'locate', VERBS.locate.module);
-  const result = find({ name: flags.name ?? null, overlays: flags.overlay || [], profile: flags.profile ?? null });
+  const result = find({ name: flags.name ?? null, overlays: flags.overlay || [], profile: flags.profile ?? null, state: flags.state ?? null });
   report(result);
   return result.ok ? EXIT.OK : EXIT.REJECTED;
 }
 
 async function runWriteState(flags) {
   if (!flags.state) throw new UsageError('write-state needs --state');
-  if (flags.host !== undefined) {
-    const subagents = await loadModule('subagents.mjs');
-    if (!subagents.HOSTS.includes(flags.host)) throw new UsageError(`--host is claude or copilot, not "${flags.host}"`);
-  }
+  if (flags.host !== undefined && !HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
   const module = await loadModule(VERBS['write-state'].module);
   const write = entryOf(module, 'writeState', VERBS['write-state'].module);
   // The verb that freezes a run and carries every write after it, so refusing
@@ -1173,18 +1208,15 @@ function reportWrite(result, input, rules) {
   if (result.ok && Array.isArray(result.asking)) {
     process.stdout.write(`\nask: ${result.asking.length ? result.asking.join(' ') : 'none'}\n`);
   }
-  // The HTML companions the nodes this write completed owe and did not write,
-  // then the run's companions older than their markdown, after one blank line,
-  // one per line, then the `rules:` line naming their recovery. On stdout and
-  // never stderr: the write landed, and each line asks for a file, not for a
-  // different write.
+  // The pages the nodes this write completed owe that its draw did not leave
+  // on disk, after one blank line, one per line, then the `rules:` line naming
+  // their recovery. On stdout and never stderr: the write landed, and each
+  // line asks for a page, not for a different write.
   const missing = result.ok && Array.isArray(result.companionMissing) ? result.companionMissing : [];
-  const stale = result.ok && Array.isArray(result.companionStale) ? result.companionStale : [];
-  if (missing.length || stale.length) {
+  if (missing.length) {
     process.stdout.write('\n');
     for (const { node, path: file } of missing) process.stdout.write(`companion-missing: ${node} ${file}\n`);
-    for (const { node, path: file } of stale) process.stdout.write(`companion-stale: ${node} ${file}\n`);
-    // The recovery, in the same paragraph: the lines name the pages, the section how to write them.
+    // The recovery, in the same paragraph: the lines name the pages, the section how to draw them.
     process.stdout.write(`rules: ${rulesOf('companion')}\n`);
   }
   // A warning is not a refusal and must not read like one: the refusal contract
@@ -1333,6 +1365,55 @@ async function builtRequest(flags) {
   if (!result.ok) return null;
   if (result.panel) await publishPanel(flags.state, result.panel);
   return { document: JSON.parse(JSON.stringify(result.request)), file };
+}
+
+/**
+ * `gate-prepare`: an edition's preparation before a gate, which the gate's
+ * brief names only when the edition lists the gate's kind in
+ * `lib/gate-prepare.json`. The edition's module prints what the session does
+ * and, with `--check`, checks what that left; the engine passes the run and
+ * the gate and records nothing. The module is handed only a gate of a frozen
+ * run whose kind the edition lists, the gate its brief named: any other
+ * `--state` or `--node` is refused by name before the module is loaded. An edition without the module is answered by
+ * name, with nothing written: there is nothing to prepare, and the gate is
+ * asked or requested as its brief says.
+ */
+async function runGatePrepare(flags) {
+  if (!flags.state) throw new UsageError('gate-prepare needs --state');
+  if (!flags.node) throw new UsageError('gate-prepare needs --node');
+  if (!moduleAvailable(VERBS['gate-prepare'].module)) {
+    process.stderr.write(`${GATE_PREPARE_UNAVAILABLE}\n`);
+    return EXIT.REJECTED;
+  }
+  // The run, the gate and its kind are checked before the edition sees either.
+  const preparation = await loadModule('gate-preparation.mjs');
+  const target = preparation.gatePrepareTarget({ state: flags.state, node: flags.node });
+  if (!target.ok) {
+    for (const reason of target.errors) process.stderr.write(`${reason.message}\n`);
+    return EXIT.REJECTED;
+  }
+  // A broken edition never stops a gate: a module that cannot be loaded, throws
+  // or answers no object is one refusal, and the gate is asked as its brief says.
+  // The failure is carried as a refusal result, reported below as the module's
+  // own refusals are, so the module's refusals are traced under this verb too.
+  let result;
+  try {
+    const module = await loadModule(VERBS['gate-prepare'].module);
+    const prepare = entryOf(module, 'gatePrepare', VERBS['gate-prepare'].module);
+    result = await prepare({ state: flags.state, node: flags.node, check: flags.check === true });
+  } catch (err) {
+    result = { ok: false, errors: [{ code: 'gate-prepare-failed', message: `gate-prepare-failed: the edition's preparation failed (${err?.message ?? err}); ${GATE_PREPARE_FAILED_NEXT}` }] };
+  }
+  if (result === null || typeof result !== 'object' || Array.isArray(result)) {
+    process.stderr.write(`gate-prepare-failed: the edition's preparation answered ${result === null ? 'null' : Array.isArray(result) ? 'a list' : typeof result}, not the object it owes; ${GATE_PREPARE_FAILED_NEXT}\n`);
+    return EXIT.REJECTED;
+  }
+  const listOf = value => (Array.isArray(value) ? value : []);
+  for (const line of listOf(result.lines)) process.stdout.write(`${line}\n`);
+  for (const warning of listOf(result.warnings)) process.stderr.write(`warning: ${warning?.message ?? warning}\n`);
+  if (result.ok) return EXIT.OK;
+  for (const reason of listOf(result.errors)) process.stderr.write(`${reason?.message ?? reason}\n`);
+  return EXIT.REJECTED;
 }
 
 /** The one name a patch file may carry: beside the state file it patches. */
@@ -1612,7 +1693,13 @@ async function runGateBrief(flags) {
   if (form === 'ask') {
     const code = picker === 'rich' && questions === undefined
       ? await printRichAsk(flags, result)
-      : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
+      : SHIPPED_HOST === 'codex'
+        ? await printCodexAsk(flags, result)
+        : SHIPPED_HOST === 'agy'
+          ? await printAgyAsk(flags, result)
+          : SHIPPED_HOST === 'opencode'
+            ? await printOpencodeAsk(flags, result)
+            : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
     // The set has become the call: a file left behind would read as a patch
     // not yet applied. A refusal keeps it, for the caller to correct.
     if (code === EXIT.OK && questions !== undefined) consumeFile(patchFileOf(flags));
@@ -1707,6 +1794,120 @@ async function printRichAsk(flags, result) {
   return EXIT.OK;
 }
 
+/**
+ * `gate-brief --ask` on a Codex build: the call of Codex's question tool,
+ * `request_user_input`, below the `question:` line (`printCall`), its label map
+ * written beside the record. A gate's call has the lines that say what each
+ * answer means above it (`codexAnswerLines`), since the tool returns labels;
+ * a revise's note (`--note`) has its notes and the `send it:` line above it,
+ * or with fewer than two suggestions is the question as words to send, as on
+ * Claude Code, with no call and so no record. A question set's call has the
+ * line for a free-text question the node names beside it after the call.
+ * A gate with no option left prints its question as words.
+ */
+async function printCodexAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (result.ask) return printCall(flags, result.ask, { labels: result.labels, after: [TYPED_LINE.property] });
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = entryOf(shapes, 'codexAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, details: `gate-brief ${target} --details` });
+    return printCall(flags, result.picker.form, { labels: result.picker.labels, lines });
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'codexNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printCall(flags, note.call, { labels: note.labels, lines: note.lines });
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
+/**
+ * `gate-brief --ask` on an Antigravity CLI build: the call of its question
+ * tool, `ask_question`, below the `question:` line (`printCall`), its
+ * position-keyed label map written beside the record. A gate's call has the
+ * lines that say what each answer means above it (`agyAnswerLines`), since the
+ * tool returns labels; a revise's note (`--note`) has its notes and the
+ * `send it:` line above it, or with fewer than two suggestions is the question
+ * as words to send, with no call and so no record. A question set's call has
+ * the line for a free-text question the node names beside it after the call.
+ * A gate with no option left prints its question as words.
+ */
+async function printAgyAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (result.ask) return printCall(flags, result.ask, { labels: result.labels, after: [TYPED_LINE.property] });
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = entryOf(shapes, 'agyAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, details: `gate-brief ${target} --details` });
+    return printCall(flags, result.picker.form, { labels: result.picker.labels, lines });
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'agyNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printCall(flags, note.call, { labels: note.labels, lines: note.lines });
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
+/**
+ * `gate-brief --ask` on an opencode build: the call of opencode's question
+ * tool below the `question:` line (`printCall`), its label map written beside
+ * the record, as on Codex. A gate's call has the lines that say what each
+ * answer means above it (`opencodeAnswerLines`), since the tool returns
+ * labels; a revise's note (`--note`) has its notes and the `send it:` line
+ * above it, or with fewer than two suggestions is the question as words to
+ * send, with no call and so no record. A question set's call has the line for
+ * a free-text question the node names beside it after the call. A gate with
+ * no option left prints its question as words.
+ */
+async function printOpencodeAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  if (result.ask) return printCall(flags, result.ask, { labels: result.labels, after: [TYPED_LINE.property] });
+  if (flags.details === true) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.note === undefined) {
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = entryOf(shapes, 'opencodeAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, details: `gate-brief ${target} --details` });
+    return printCall(flags, result.picker.form, { labels: result.picker.labels, lines });
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'opencodeNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printCall(flags, note.call, { labels: note.labels, lines: note.lines });
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
 /** The lines, a blank line and the call, as a gate's brief prints them. */
 function printLined(lines, call) {
   process.stdout.write(`${lines.join('\n')}\n\n${askText(call)}`);
@@ -1726,11 +1927,14 @@ function refuseNote(flags, result) {
  * run's state (`lib/ask-record.mjs` writes it and retires the previous note).
  * On Copilot the call is printed below the `question:` line a gate's brief
  * carries: a session handed the JSON alone left `type` and `required` out of
- * its first call. The record holds the call alone.
+ * its first call. On Codex, the Antigravity CLI and opencode the label map
+ * `labels` is written before the record, `lines` go between the `question:` line and the
+ * call, and `after` follows the call, apart by a blank line. The record holds the call alone.
  */
-function printCall(flags, call) {
-  const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call });
-  process.stdout.write(printedAsk(text));
+function printCall(flags, call, { labels = null, lines = [], after = [] } = {}) {
+  const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call, labels });
+  process.stdout.write(printedAsk(text, SHIPPED_HOST, lines));
+  if ((SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'agy' || SHIPPED_HOST === 'opencode') && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
   return EXIT.OK;
 }
 
@@ -1802,7 +2006,19 @@ async function runAreaBrief(flags) {
     if (!result.ok) return EXIT.REJECTED;
     if (result.fallback) return EXIT.OK;
     if (flags.details === true) process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
-    else return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result));
+    else if (SHIPPED_HOST === 'codex') {
+      // Codex's tool takes no text: what to check is asked as words after the call.
+      const { call, labels, check } = entryOf(module, 'codexAreaForm', VERBS['area-brief'].module)(result);
+      return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
+    } else if (SHIPPED_HOST === 'agy') {
+      // What to check is asked as words after the call, as on Codex.
+      const { call, labels, check } = entryOf(module, 'agyAreaForm', VERBS['area-brief'].module)(result);
+      return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
+    } else if (SHIPPED_HOST === 'opencode') {
+      // opencode's tool takes what to check as words after the call, as Codex's does.
+      const { call, labels, check } = entryOf(module, 'opencodeAreaForm', VERBS['area-brief'].module)(result);
+      return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
+    } else return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result));
     return EXIT.OK;
   }
   if (form === 'picker') {
@@ -1877,16 +2093,25 @@ async function publishPanel(state, panel) {
   } catch (err) {
     warn('display/next.json', err.message);
   }
+  // The dashboard's data names the checkpoint that waits, read from the panel
+  // just published; display only, so a failure is one line like the panel's.
+  try {
+    const module = await loadModule('state.mjs');
+    const reproject = entryOf(module, 'reprojectWaiting', 'state.mjs');
+    for (const warning of reproject({ state })) warn('dashboard-data.js', `${warning.code}: ${warning.message}`);
+  } catch (err) {
+    warn('dashboard-data.js', err.message);
+  }
 }
 
 /**
- * Set the plan companion's progress markers from the markdown plan.
+ * Draw the plan's page again from the markdown plan.
  *
  * Reported like `validate` — the whole JSON result on stdout — because what a
  * caller needs back is data, not a list of files: whether anything was
- * written, and which of the plan's groups the companion carries no marker for,
- * so a miss is logged rather than silent. A no-op (no companion, or HTML
- * companions switched off for the run) is a success that names its reason.
+ * written and which groups the plan marks done. A no-op (HTML output off for
+ * the run, or no run around the plan and no page beside it) is a success that
+ * names its reason.
  */
 async function runSyncPlan(flags) {
   if (!flags.plan) throw new UsageError('sync-plan needs --plan');
@@ -1897,6 +2122,26 @@ async function runSyncPlan(flags) {
   if (result.ok) return EXIT.OK;
   for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
   return EXIT.REJECTED;
+}
+
+/**
+ * `draw-pages` prints its lines on stdout, one per page and each page's shape
+ * departures after it, and each page it could not write as a `warning:` line
+ * on stderr; a refusal's code first on stderr at exit 1. Neither flag is a
+ * usage error: there is nothing to draw.
+ */
+async function runDrawPages(flags) {
+  if (flags.state === undefined && flags.file === undefined) throw new UsageError('draw-pages needs --state, --file, or both');
+  const module = await loadModule(VERBS['draw-pages'].module);
+  const draw = entryOf(module, 'drawPages', VERBS['draw-pages'].module);
+  const result = draw({ state: flags.state ?? null, file: flags.file ?? null });
+  if (!result.ok) {
+    for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
+    return EXIT.REJECTED;
+  }
+  for (const line of result.lines) process.stdout.write(`${line}\n`);
+  for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning}\n`);
+  return EXIT.OK;
 }
 
 /** The entry file's one name, beside the plan: `group-done --entry-file` reads it from nowhere else. */
@@ -1958,6 +2203,8 @@ function reportProgress(result) {
  * directory it does not resume — so the refusal's `message`, which is written
  * for the operator, is read from the same place as the frozen workflow's name.
  * A warning goes to stderr, opening with `warning:`, and stays out of the JSON.
+ * A run it accepts that has not ended has its pages drawn again, and the JSON
+ * carries `redrawn` when that wrote a file; a run that has ended is not written.
  *
  * With no `--state` it finds the runs waiting on a gate under the working
  * directory, the project root: exit 0 however many, and nothing is opened or
@@ -2090,10 +2337,10 @@ async function runImport(flags) {
  * config.yml as one `warning:` line each, exit 0.
  */
 async function runDispatchModel(flags) {
-  if (!flags.host) throw new UsageError('dispatch-model needs --host=claude or --host=copilot');
+  if (!flags.host) throw new UsageError(`dispatch-model needs ${hostsText(host => `--host=${host}`)}`);
   const module = await loadModule(VERBS['dispatch-model'].module);
   const subagents = await loadModule('subagents.mjs');
-  if (!subagents.HOSTS.includes(flags.host)) throw new UsageError(`--host is claude or copilot, not "${flags.host}"`);
+  if (!HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
   const agents = String(flags.agent ?? '').split(',').map(each => each.trim()).filter(Boolean);
   if (!agents.length) throw new UsageError('dispatch-model needs --agent, one name or several joined by commas');
   if (flags.tier !== undefined && !subagents.LADDER.includes(flags.tier)) {
@@ -2331,6 +2578,7 @@ const RUNNERS = {
   'group-done': runGroupDone,
   'write-state': runWriteState,
   'gate-request': runGateRequest,
+  'gate-prepare': runGatePrepare,
   'gate-revise': runGateRevise,
   'move-base': runMoveBase,
   'update-branch-result': runUpdateBranchResult,
@@ -2346,6 +2594,7 @@ const RUNNERS = {
   'subrun-handoff': runSubrunHandoff,
   import: runImport,
   'sync-plan': runSyncPlan,
+  'draw-pages': runDrawPages,
   'dispatch-model': runDispatchModel,
   'review-brief': runReviewBrief,
   'findings-merge': runFindingsMerge,

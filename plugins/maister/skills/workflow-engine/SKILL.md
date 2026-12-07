@@ -37,6 +37,15 @@ A file write and the command that reads it may share a message — the patch fil
 <!-- copilot
 Calls where one needs the other's result never share a message; calls that only read may.
 -->
+<!-- codex
+Calls where one needs the other's result never share a message; calls that only read may.
+-->
+<!-- agy
+Calls where one needs the other's result never share a message; calls that only read may.
+-->
+<!-- opencode
+Calls where one needs the other's result never share a message; calls that only read may.
+-->
 
 - Close a step, record a skip (one you judged, or one a brief's `now false` or `skip it:` line gives), or record a gate's answer with `--next`. What follows the `next:` line is the next step's brief: act on it and never ask for it again.
 - Call `node-brief --state=<state> --node=<id>` only after a run's first write, after a plain `run node-brief for it` line, after `resume-check` (its `step_call`) and after `gate-revise`; read its output whole. At a gate, run an `ask it:` line's call alone, then ask what it prints; never write a gate question by hand.
@@ -44,6 +53,15 @@ Calls where one needs the other's result never share a message; calls that only 
 Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
 <!-- /claude-code -->
 <!-- copilot
+Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
+-->
+<!-- codex
+Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
+-->
+<!-- agy
+Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
+-->
+<!-- opencode
 Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
 -->
 
@@ -61,8 +79,8 @@ vocabulary is `references/writing-state.md` § *Recording an outcome — the det
 **Print what a `rules:` line names** before acting, with the `reference` verb:
 `--at="<its file> § <its heading>"`, adding ` § <the code>` after a refusal for that code's row.
 Print a step's `references/…` pointer the same way, never with the read tool: the plugin sits
-outside the project, and a host may stop the run to ask before that read. On a refusal or after
-`companion-` lines it holds the recovery.
+outside the project, and a host may stop the run to ask before that read. On a refusal or a
+`companion-missing:` line it holds the recovery.
 
 ---
 
@@ -119,10 +137,10 @@ Every verb is one command, `node <plugin root>/skills/workflow-engine/scripts/wo
 under one exit-code table: `0` success, `1` the input was rejected (the reasons are printed),
 `2` nothing ran — a malformed call (`usage:`) or a tooling fault (`workflow:`).
 
-The plugin root is this plugin's own directory — the one holding `.claude-plugin/plugin.json`,
+The plugin root is the directory holding `.codex-plugin/plugin.json` or `.claude-plugin/plugin.json`,
 two levels above the base directory the loader shows for this skill. Write it as that absolute
 path, never through the variable: wherever a command — here, in a reference or in a node's
-section — reads `${CLAUDE_PLUGIN_ROOT}`, put the directory in its place, because a permission
+section — reads `${CLAUDE_PLUGIN_ROOT}`, put the directory in its place, as a permission
 rule or hook matches only the literal path. A root holding a space goes in single quotes.
 
 **The invocation is the whole command.** No `cd` in front of it, no `set -e`, no variable

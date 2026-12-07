@@ -23,7 +23,7 @@
  * item and policy helpers.
  */
 
-import { flowLine, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
+import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, canonicalKeys } from './interface-shapes.mjs';
 import { HEADER_MAX } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
@@ -436,6 +436,139 @@ export function setForm(checkpoint) {
 }
 
 /**
+ * How many questions a set is in one Codex call: a multi-select one per
+ * option, since Codex's tool has no multi-select and `codexSetForm` splits it,
+ * any other one each.
+ */
+export function codexQuestionCount(questions) {
+  return questions.reduce((count, question) => count + (question.multi_select ? question.options.length : 1), 0);
+}
+
+/**
+ * The id of a split multi-select's `n`th item question: `<question id>-<n>`,
+ * the question id cut so the whole keeps the question id rule (41 characters
+ * at most), and unique among `used`, which it joins.
+ */
+export function codexItemId(base, n, used = new Set()) {
+  const longest = 41;
+  for (let extra = 0; ; extra += 1) {
+    const suffix = extra === 0 ? `-${n}` : `-${extra}-${n}`;
+    const id = `${base.slice(0, longest - suffix.length).replace(/-+$/, '')}${suffix}`;
+    if (!used.has(id)) {
+      used.add(id);
+      return id;
+    }
+  }
+}
+
+/**
+ * A question set as Codex's question tool takes it, `{call, labels}`: one
+ * question an entry, keyed by its id, its header cut to Codex's, its question,
+ * why it is asked and the technical note in its text, and its options with
+ * their descriptions, the recommended one first and marked — past three, the
+ * rest named in the question. Codex's tool has no multi-select, so each option
+ * of one becomes a yes-or-no question of its own (`codexItemId`), "Yes"
+ * marked where the option is recommended, its label map taking "Yes" to the
+ * original question and the option, and "No" to the question and no option:
+ * the outcome hook folds the yes answers back into the original question. The
+ * node pages the set (`codexQuestionCount`). Plain text throughout.
+ */
+export function codexSetForm(checkpoint) {
+  const questions = [];
+  const labels = {};
+  const used = new Set(checkpoint.questions.filter(question => !question.multi_select).map(question => question.id));
+  for (const question of checkpoint.questions) {
+    const lines = [unmarked(question.question)];
+    if (question.why) lines.push(unmarked(question.why));
+    if (question.addressee === 'technical') lines.push(TECHNICAL_NOTE);
+    if (!question.multi_select) {
+      const asked = codexQuestion({
+        id: question.id,
+        header: question.header,
+        question: lines.join('\n'),
+        options: question.options.map(option => ({ id: option.id, label: unmarked(unrecommended(option.label)), description: unmarked(option.description ?? ''), recommended: option.recommended === true })),
+      });
+      questions.push(asked.question);
+      labels[question.id] = asked.labels;
+      continue;
+    }
+    question.options.forEach((option, index) => {
+      const id = codexItemId(question.id, index + 1, used);
+      const item = unmarked(`${unrecommended(option.label)}${option.description ? `: ${option.description}` : ''}`);
+      questions.push({
+        id,
+        header: clipHeader(question.header),
+        question: [...lines, item].join('\n'),
+        options: [
+          { label: markedLabel('Yes', option.recommended === true), description: `Takes ${unmarked(unrecommended(option.label))}.` },
+          { label: 'No', description: 'Leaves it out.' },
+        ],
+      });
+      labels[id] = { Yes: { question: question.id, option: option.id }, No: { question: question.id, option: null } };
+    });
+  }
+  return { call: { questions }, labels };
+}
+
+/**
+ * A question set as the Antigravity CLI's question tool takes it, `{call,
+ * labels}`: one question an entry, in order, with no limit on their number —
+ * its question, why it is asked and the technical note in its text, then a
+ * line an option with its description — and its options as plain labels, the
+ * recommended first and marked. A multi-select is asked as one, natively.
+ * The label map is keyed by place (`A1`, `A2`, …), each entry naming the
+ * question's id. Plain text throughout.
+ */
+export function agySetForm(checkpoint) {
+  const questions = [];
+  const labels = {};
+  checkpoint.questions.forEach((question, index) => {
+    const lines = [];
+    if (question.why) lines.push(unmarked(question.why));
+    if (question.addressee === 'technical') lines.push(TECHNICAL_NOTE);
+    const asked = agyQuestion({
+      id: question.id,
+      question: unmarked(question.question),
+      lines,
+      multi: question.multi_select === true,
+      options: question.options.map(option => ({ id: option.id, label: unmarked(unrecommended(option.label)), description: unmarked(option.description ?? ''), recommended: option.recommended === true })),
+    });
+    questions.push(asked.question);
+    labels[`A${index + 1}`] = asked.labels;
+  });
+  return { call: { questions }, labels };
+}
+
+/**
+ * A question set as opencode's question tool takes it, `{call, labels}`: one
+ * question an entry, in the set's order, its header cut to the engine's, its
+ * question, why it is asked and the technical note in its text, and every
+ * option with its description, the recommended one first and marked. A
+ * multi-select is one question with `multiple` set, never split. The label
+ * map is an array in the same order, `[{id, labels}]`, each label without its
+ * mark mapped to the option's id, since the call carries no question id and
+ * the answer is read by position. Plain text throughout.
+ */
+export function opencodeSetForm(checkpoint) {
+  const questions = [];
+  const labels = [];
+  for (const question of checkpoint.questions) {
+    const lines = [unmarked(question.question)];
+    if (question.why) lines.push(unmarked(question.why));
+    if (question.addressee === 'technical') lines.push(TECHNICAL_NOTE);
+    const asked = opencodeQuestion({
+      header: question.header,
+      question: lines.join('\n'),
+      options: question.options.map(option => ({ id: option.id, label: unmarked(unrecommended(option.label)), description: unmarked(option.description ?? ''), recommended: option.recommended === true })),
+      multiple: question.multi_select === true,
+    });
+    questions.push(asked.question);
+    labels.push({ id: question.id, labels: asked.labels });
+  }
+  return { call: { questions }, labels };
+}
+
+/**
  * A question's options as the request carries them: each one continues the
  * run, and `recommended` is carried as the checked set says it, false included,
  * so a reader of the request finds the recommendation stated, never to derive.
@@ -595,6 +728,7 @@ export function foldAnswer(questions, answer) {
       question_id: question.id,
       question: question.question,
       answer: text,
+      ...(chosen !== null ? { chosen } : {}),
       recommended: recommended.length ? recommended.map(option => option.label).join(LABEL_JOIN) : null,
       as_recommended: asRecommended,
       ...(typeof question.addressee === 'string' ? { addressee: question.addressee } : {}),

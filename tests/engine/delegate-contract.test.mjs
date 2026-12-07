@@ -5,9 +5,10 @@ import path from 'node:path';
 
 import { ROOT } from '../helpers.mjs';
 
-// Every agent that writes an HTML companion takes the run context's `html:`
-// line as an input row, and says what became of the companion in a structured
-// `companion:` field the caller reads.
+// No agent writes a document's page: the engine draws each one from its
+// markdown. The agents that used to write one take no `html:` row and return
+// no `companion:` field; the page writer agent draws its one page by running
+// `draw-pages` and returns what that printed.
 
 const AGENTS = path.join(ROOT, 'plugins/maister/agents');
 
@@ -25,38 +26,26 @@ function agent(name) {
   return fs.readFileSync(path.join(AGENTS, `${name}.md`), 'utf8');
 }
 
-test('every companion writer has the run context html input row', () => {
-  for (const name of WRITERS) {
-    assert.match(agent(name), /^\|\s*`html`\s*\|[^\n]*run-context[^\n]*\|[^\n]*`html: off`/m, `${name} has the shared html input row`);
-  }
-});
-
-test('every companion writer returns a companion field with each status', () => {
+test('no former companion writer takes the html input row or returns a companion field', () => {
   for (const name of WRITERS) {
     const text = agent(name);
-    assert.match(text, /^\s*companion:\s*"?written/m, `${name} returns a companion field in its structured result`);
-    // The html-companion-writer is dispatched only to write a page, so a prompt
-    // with no style guide path is not a page nobody asked for.
-    const statuses = name === 'html-companion-writer' ? ['disabled', 'failed'] : ['not-requested', 'disabled', 'failed'];
-    for (const status of statuses) {
-      assert.match(text, new RegExp(`companion: ${status}`), `${name} returns companion: ${status}`);
-    }
+    assert.doesNotMatch(text, /^\|\s*`html`\s*\|/m, `${name} takes no html input row`);
+    assert.doesNotMatch(text, /^\s*companion:\s/m, `${name} returns no companion field`);
   }
 });
 
-test('the html-companion-writer reads the plugin\'s own style guide when the prompt names no path, and never searches for one', () => {
+test('the html-companion-writer draws its page with draw-pages and reads no style guide', () => {
   const text = agent('html-companion-writer');
-  assert.ok(text.includes('`<plugin root>/skills/orchestrator-framework/references/html-report-style.md`'), 'it names the guide under the plugin root');
-  assert.match(text, /never search for it/);
-  assert.doesNotMatch(text, /not-requested/, 'it never returns not-requested');
-  assert.ok(fs.existsSync(path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/references/html-report-style.md')), 'the guide is where the agent says');
+  assert.ok(text.includes('`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<md_path>`'), 'it runs the verb under the plugin root');
+  assert.doesNotMatch(text, /html-report-style/, 'it reads no style guide');
 });
 
-test('e2e-test-verifier returns its verdict and companions in a structured result', () => {
+test('e2e-test-verifier returns its verdict in a structured result with no companion field', () => {
   const text = agent('e2e-test-verifier');
-  for (const field of ['status', 'verdict', 'report_path', 'fidelity_path', 'counts', 'companion', 'html_paths', 'warnings']) {
+  for (const field of ['status', 'verdict', 'report_path', 'fidelity_path', 'counts', 'warnings']) {
     assert.match(text, new RegExp(`^\\s*${field}:`, 'm'), `structured result carries ${field}`);
   }
+  for (const field of ['companion', 'html_paths']) assert.doesNotMatch(text, new RegExp(`^\\s*${field}:`, 'm'), `no ${field}`);
 });
 
 test('no companion writer declares a tools list', () => {
@@ -66,9 +55,8 @@ test('no companion writer declares a tools list', () => {
   }
 });
 
-// The explainer writer is not a companion writer: it builds one page from
-// several sources, so it returns an `explainer:` field rather than
-// `companion:`, and it links that page from the suite once the page exists.
+// The explainer writer builds one page from several sources, so it returns an
+// `explainer:` field, and it changes no page of the suite but its own.
 test('the explainer-writer takes the html row, returns each explainer status and runs the check from its plugin path', () => {
   const text = agent('explainer-writer');
   assert.match(text, /^\|\s*`html`\s*\|[^\n]*run-context[^\n]*\|[^\n]*`html: off`/m, 'it has the shared html input row');
@@ -84,17 +72,10 @@ test('the explainer-writer takes the html row, returns each explainer status and
   assert.ok(fs.existsSync(path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/scripts/check-explainer.mjs')), 'the check script is where the agent says');
 });
 
-test('the explainer-writer adds its crumb to the suite pages after its page is written, and changes nothing else there', () => {
+test('the explainer-writer writes its own page and changes no other page of the suite', () => {
   const text = agent('explainer-writer');
   const workflow = text.split(/^## Workflow/m)[1]?.split(/^## /m)[0] ?? '';
-  const write = workflow.search(/^\d+\. \*\*Write the page/m);
-  const link = workflow.search(/^\d+\. \*\*Link the page from the suite/m);
-  assert.ok(write >= 0, 'the workflow has a step that writes the page');
-  assert.ok(link > write, 'the crumb step comes after the page is written');
-  const step = workflow.slice(link).split(/^\d+\. \*\*/m)[1] ?? '';
-  assert.ok(step.includes('`<a href="<file name>"><this page\'s label></a>`'), 'the step names the crumb link it inserts, labelled as the page is in the suite');
-  assert.match(step, /`report_suite`/, 'the crumb goes into the report_suite pages');
-  assert.match(step, /directly after the Dashboard link/, 'the crumb sits after the Dashboard link');
-  assert.match(step, /first in the bar/, 'the crumb opens a bar with no Dashboard link');
-  assert.match(step, /[Cc]hange nothing else/, 'nothing else on those pages changes');
+  assert.ok(workflow.search(/^\d+\. \*\*Write the page/m) >= 0, 'the workflow has a step that writes the page');
+  assert.ok(workflow.search(/^\d+\. \*\*Link the page from the suite/m) < 0, 'no step edits the suite\'s pages');
+  assert.match(text, /NEVER change a page of the suite other than your own/);
 });

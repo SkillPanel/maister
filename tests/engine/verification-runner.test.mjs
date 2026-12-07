@@ -797,3 +797,12 @@ test('the status line names the narrowed mode while the verifier runs', t => {
   const status = JSON.parse(fs.readFileSync(path.join(run.dir, 'display', 'status.json'), 'utf8'));
   assert.match(status.line, / · inline · /);
 });
+
+test('runner-step dispatches on a nested Codex record, and keeps the loop inline once it narrowed', t => {
+  const run = verifying(t, { host: 'codex' });
+  assert.deepEqual(readState(run).orchestrator.options.delegation, { mode: 'nested', depth: 2, source: 'codex default' });
+  assert.deepEqual(stepOf(run), { next: 'dispatch', resume: 'fresh' });
+  const reason = 'The runner had no agent tool in this session';
+  write(run, { orchestrator: { options: { delegation: { mode: 'inline', reason } } } });
+  assert.deepEqual(stepOf(run), { next: 'inline', reason });
+});

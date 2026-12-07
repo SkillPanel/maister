@@ -21,11 +21,47 @@ input, sent under the run's inputs in the same words. The description goes last,
 it, on the lines after a `task:` line: every line break, quote and backslash kept, never joined
 onto one line, reworded or put in quotes. The engine owns the run from there: it probes for Node 20,
 which this workflow requires, freezes the graph, runs the nodes and asks every gate.
+<!-- claude-code -->
 **The run's first message tells the user what the engine's start banner says**: the workflow
 and the task, how many checkpoints they will be asked at, the run's directory, its dashboard
 link and the first phase, composed from the lines the freeze prints first, the paths copied as
 printed. The terminal collapses that output, so the banner is not on screen until you write it;
 before the next call, check that you did (engine Step 4).
+<!-- /claude-code -->
+<!-- copilot
+**The run's first message tells the user what the engine's start banner says**: the workflow
+and the task, how many checkpoints they will be asked at, the run's directory, its dashboard
+link and the first phase, composed from the lines the freeze prints first, the paths copied as
+printed. The terminal collapses that output, so the banner is not on screen until you write it;
+before the next call, check that you did (engine Step 4).
+-->
+<!-- codex
+**A new run's first message tells the user what the engine's start banner says**: the workflow
+and the task, how many checkpoints they will be asked at, the run's directory, its dashboard
+link and the first phase, composed from the lines the freeze prints first, the paths copied as
+printed. The terminal collapses that output, so the banner is not on screen until you write it;
+before the next call, check that you did (engine Step 4). A resume freezes nothing, so it prints
+no banner and has none to relay: its first call is `resume-check` (engine § *Resume*), and the
+run goes on from what that prints.
+-->
+<!-- agy
+**A new run's first message tells the user what the engine's start banner says**: the workflow
+and the task, how many checkpoints they will be asked at, the run's directory, its dashboard
+link and the first phase, composed from the lines the freeze prints first, the paths copied as
+printed. The terminal collapses that output, so the banner is not on screen until you write it;
+before the next call, check that you did (engine Step 4). A resume freezes nothing, so it prints
+no banner and has none to relay: its first call is `resume-check` (engine § *Resume*), and the
+run goes on from what that prints.
+-->
+<!-- opencode
+**A new run's first message tells the user what the engine's start banner says**: the workflow
+and the task, how many checkpoints they will be asked at, the run's directory, its dashboard
+link and the first phase, composed from the lines the freeze prints first, the paths copied as
+printed. The terminal collapses that output, so the banner is not on screen until you write it;
+before the next call, check that you did (engine Step 4). A resume freezes nothing, so it prints
+no banner and has none to relay: its first call is `resume-check` (engine § *Resume*), and the
+run goes on from what that prints.
+-->
 
 - **The flags are inputs of the definition**, handed to the engine as such: `--type=TYPE` is
   `type`; `--user-docs` is `user_docs: true`; `--sequential` is `sequential: true`. An

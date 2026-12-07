@@ -4,20 +4,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { ROOT, bashPath, scratchTree } from '../helpers.mjs';
+import { ENGINE_DIR, ROOT, bashPath, scratchTree } from '../helpers.mjs';
 import { guideRows, readerRows } from '../../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
 import { reference } from '../../plugins/maister/skills/workflow-engine/scripts/lib/reference.mjs';
 
 // A passage that holds for one host only is marked in the source, one marker to
 // a line: Claude Code's text between `<!-- claude-code -->` and
-// `<!-- /claude-code -->`, Copilot's inside a `<!-- copilot` … `-->` comment.
-// The Copilot build drops the first and uncomments the second
-// (`copilot-build.test.mjs`); the engine's own reader reads the source as
-// Claude Code does; and `make validate` refuses a marker left open, written
-// inline, or opened inside a passage of another kind — host or picker.
+// `<!-- /claude-code -->`, Copilot's inside a `<!-- copilot` … `-->` comment,
+// Codex's inside a `<!-- codex` … `-->` one, the Antigravity CLI's inside a
+// `<!-- agy` … `-->` one and opencode's inside a `<!-- opencode` … `-->` one.
+// Each build drops Claude Code's, uncomments its own and drops the other hosts'
+// (`copilot-build.test.mjs`, `codex-build.test.mjs`); the engine's own reader
+// reads the source as Claude Code does; and `make validate` refuses a marker
+// left open, written inline, or opened inside a passage of another kind — host
+// or picker.
 
 const CLAUDE = 'Claude Code sentinel: send both calls in the same message.';
 const COPILOT = 'Copilot sentinel: send the dependent call after the first returns.';
+const CODEX = 'Codex sentinel: send the dependent call after the first returns.';
+const AGY = 'Agy sentinel: send the dependent call after the first returns.';
+const OPENCODE = 'opencode sentinel: send the dependent call after the first returns.';
 const MARKED = [
   '## Calls',
   '',
@@ -28,11 +34,20 @@ const MARKED = [
   '<!-- copilot',
   COPILOT,
   '-->',
+  '<!-- codex',
+  CODEX,
+  '-->',
+  '<!-- agy',
+  AGY,
+  '-->',
+  '<!-- opencode',
+  OPENCODE,
+  '-->',
   'After the pair.',
   '',
 ].join('\n');
 
-test('the reader keeps a claude-code passage\'s text without its markers and drops a copilot comment whole, in reference too', t => {
+test('the reader keeps a claude-code passage\'s text without its markers and drops a copilot, codex, agy or opencode comment whole, in reference too', t => {
   const kept = readerRows(guideRows(MARKED)).map(row => row.text);
   assert.deepEqual(kept, ['## Calls', '', 'Before the pair.', CLAUDE, 'After the pair.', '']);
 
@@ -45,7 +60,20 @@ test('the reader keeps a claude-code passage\'s text without its markers and dro
   const printed = reference({ ats: ['skills/demo/SKILL.md § Calls'], pluginRoot: root });
   assert.equal(printed.ok, true, JSON.stringify(printed.errors));
   assert.ok(printed.text.includes(CLAUDE), printed.text);
-  assert.doesNotMatch(printed.text, /<!--\s*\/?(?:claude-code|copilot)|Copilot sentinel/, printed.text);
+  assert.doesNotMatch(printed.text, /<!--\s*\/?(?:claude-code|copilot|codex|agy|opencode)|Copilot sentinel|Codex sentinel|Agy sentinel|opencode sentinel/, printed.text);
+});
+
+test('reference --at on a source section holding a Codex and an opencode twin prints neither host\'s text', () => {
+  for (const at of ['references/gates.md § Terminal mode', 'references/gates.md § Before every gate — the gate brief']) {
+    const printed = reference({ ats: [at], pluginRoot: ENGINE_DIR });
+    assert.equal(printed.ok, true, JSON.stringify(printed.errors));
+    assert.doesNotMatch(printed.text, /<!--\s*(?:codex|opencode)|request_user_input|opencode's `question` tool/, at);
+  }
+  const raw = fs.readFileSync(path.join(ENGINE_DIR, 'references/gates.md'), 'utf8');
+  assert.match(raw, /^<!-- codex\r?$/m, 'the section holds a Codex twin');
+  assert.match(raw, /^<!-- opencode\r?$/m, 'and an opencode twin');
+  assert.ok(raw.includes('request_user_input'), 'whose text names Codex\'s question tool');
+  assert.ok(raw.includes('opencode\'s `question` tool'), 'and opencode\'s');
 });
 
 const SOURCE_CHECK = 'Checking every host marker in the source is closed, on a line of its own and outside every passage of another kind...';
@@ -89,6 +117,9 @@ test('the source check passes closed markers and refuses one left open or writte
     const comment = sourceCheck(t, { [file]: '# Demo\n\n<!-- copilot\nNever closed.\n' });
     assert.equal(comment.code, 1, `${where}: ${comment.out}`);
 
+    const codex = sourceCheck(t, { [file]: '# Demo\n\n<!-- codex\nNever closed.\n' });
+    assert.equal(codex.code, 1, `${where}: ${codex.out}`);
+
     const inline = sourceCheck(t, { [file]: '# Demo\n\nText <!-- claude-code --> inline.\n' });
     assert.equal(inline.code, 1, `${where}: ${inline.out}`);
   }
@@ -100,6 +131,8 @@ test('the source check refuses a host opener inside an open picker passage, and 
     'host inside plain': ['<!-- plain-picker', '<!-- copilot', 'x', '-->'],
     'rich inside host': ['<!-- claude-code -->', '<!-- rich-picker -->', 'x', '<!-- /rich-picker -->', '<!-- /claude-code -->'],
     'plain inside copilot': ['<!-- copilot', '<!-- plain-picker', 'x', '-->'],
+    'plain inside codex': ['<!-- codex', '<!-- plain-picker', 'x', '-->'],
+    'codex inside copilot': ['<!-- copilot', '<!-- codex', 'x', '-->'],
     'host inside host': ['<!-- claude-code -->', '<!-- copilot', 'x', '-->', '<!-- /claude-code -->'],
   };
   for (const [name, lines] of Object.entries(cases)) {
