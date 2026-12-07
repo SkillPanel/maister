@@ -21,7 +21,8 @@
  * - Skill bodies: each under 24,000 bytes, every split pointer naming an
  *   existing continuation file, every continuation file named by one pointer.
  * - Agents: no `model:` line, one `tools:` line of the six granted names,
- *   `invoke_subagent` on the two runners and nowhere else.
+ *   `invoke_subagent` on the two runners and nowhere else, `manage_task` and
+ *   `schedule` on the test suite runner and nowhere else.
  * - In the source, every passage marked for Claude Code or Copilot has an
  *   `agy` passage beside it, so the agy build, which keeps only that host's,
  *   never loses the passage.
@@ -75,6 +76,8 @@ const BARE_IMPORT_WARNING = 'Warn if it uses a bare @';
 
 const GRANTED = ['read_file', 'write_file', 'edit_file', 'run_command', 'search_web'];
 const RUNNERS = ['implementation-runner', 'verification-runner'];
+/** The agents that wait on a background task by ending their turn, and the tools that lets them watch and stop it. */
+const WAITING = { 'test-suite-runner': ['manage_task', 'schedule'] };
 const MANIFEST_KEYS = ['author', 'description', 'homepage', 'name', 'repository', 'version'];
 
 /** The four hooks the agy build registers: name, event, matcher and script. */
@@ -243,9 +246,10 @@ function lintAgents(agentFiles, fail) {
       fail(file, 0, 'its `tools:` line is not a bracketed list');
       continue;
     }
-    const allowed = RUNNERS.includes(agent) ? [...GRANTED, 'invoke_subagent'] : GRANTED;
+    const allowed = [...GRANTED, ...(RUNNERS.includes(agent) ? ['invoke_subagent'] : []), ...(WAITING[agent] ?? [])];
     for (const name of names) if (!allowed.includes(name)) fail(file, 0, `its tools line names ${name}, which is not granted to ${agent}`);
     if (RUNNERS.includes(agent) && !names.includes('invoke_subagent')) fail(file, 0, 'a runner without `invoke_subagent` cannot dispatch');
+    for (const name of WAITING[agent] ?? []) if (!names.includes(name)) fail(file, 0, `without \`${name}\` it cannot tell a hung background task or stop one`);
   }
 }
 

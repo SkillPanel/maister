@@ -235,7 +235,10 @@ done
 #    names, and with no line a read-only set. The line names only tools the CLI
 #    was seen to grant a plugin agent: an unknown name can stop the agent from
 #    starting, some are dropped without a word, and browser tools are refused.
-#    `invoke_subagent` goes to the agents that dispatch, a fixed pair; a source
+#    `manage_task` and `schedule` go to the test suite runner, which waits on
+#    a background task by ending its turn: a timer armed again on each wake
+#    and the task's status are how it tells a hung suite, and `manage_task`
+#    is how it stops one. `invoke_subagent` goes to the agents that dispatch, a fixed pair; a source
 #    agent naming `subagent_type:` outside the pair stops the build, and so
 #    does one that declares `tools:` itself, which the line would override.
 #    The CLI skips an agent whose model is a Claude alias or a list, so every
@@ -249,6 +252,7 @@ const out = process.argv[2];
 const dir = path.join(out, 'agents');
 const GRANTED = ['read_file', 'write_file', 'edit_file', 'run_command', 'search_web'];
 const DISPATCHING = ['implementation-runner', 'verification-runner'];
+const WAITING = { 'test-suite-runner': ['manage_task', 'schedule'] };
 const SEND = 'On this host your reply is not passed back: send your final message\'s text to the agent that started you with `send_message`, then end.';
 let bad = false;
 const say = message => { process.stderr.write(`build: ${message}\n`); bad = true; };
@@ -267,13 +271,16 @@ for (const name of fs.readdirSync(dir).filter(each => each.endsWith('.md')).sort
   }
   const at = lines.findIndex(line => /^name:/.test(line));
   if (at < 0) { say(`${path.relative(out, file).split(path.sep).join('/')} has no name line to put the tools line after`); continue; }
-  const tools = DISPATCHING.includes(agent) ? [...GRANTED, 'invoke_subagent'] : GRANTED;
+  const tools = [...GRANTED, ...(DISPATCHING.includes(agent) ? ['invoke_subagent'] : []), ...(WAITING[agent] ?? [])];
   const kept = lines.filter(line => !/^model:/.test(line));
   kept.splice(kept.findIndex(line => /^name:/.test(line)) + 1, 0, `tools: [${tools.join(', ')}]`);
   fs.writeFileSync(file, `---\n${kept.join('\n')}\n---\n\n${SEND}\n${body}`);
 }
 for (const agent of DISPATCHING) {
   if (!fs.existsSync(path.join(dir, `${agent}.md`))) say(`agents/${agent}.md is missing; the agents granted invoke_subagent name it`);
+}
+for (const agent of Object.keys(WAITING)) {
+  if (!fs.existsSync(path.join(dir, `${agent}.md`))) say(`agents/${agent}.md is missing; the agents granted manage_task and schedule name it`);
 }
 process.exit(bad ? 1 : 0);
 JS
