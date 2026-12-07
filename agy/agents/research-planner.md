@@ -1,7 +1,7 @@
 ---
 name: research-planner
 tools: [read_file, write_file, edit_file, run_command, search_web]
-description: Research planning specialist creating structured research plans from research questions. Analyzes objectives, determines methodology, identifies data sources (codebase, documentation, web), and defines analysis frameworks.
+description: Writes a research plan from the research questions — the methodology, the data sources across codebase, documentation and web, and the analysis frameworks to apply.
 color: blue
 ---
 

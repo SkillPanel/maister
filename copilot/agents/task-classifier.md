@@ -1,7 +1,7 @@
 ---
 name: task-classifier
 tools: ["execute", "read", "edit", "search", "web", "todo", "grep", "glob", "rg", "apply_patch", "web_fetch", "update_todo"]
-description: Task classification specialist analyzing task descriptions and issue references to classify into 5 workflow types (development, performance, migration, research, product-design), or into one of the project's own workflows when the caller lists them. Supports GitHub/Jira integration, codebase context analysis, and confidence scoring.
+description: Classifies a task description and its issue references into a workflow type — one of the five built-ins, or one of the project's own when the caller lists them — with confidence, a reason, and up to three ranked alternatives.
 color: purple
 ---
 

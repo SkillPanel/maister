@@ -1,6 +1,6 @@
 ---
 name: standards-update
-description: Update or create project standards, or record project knowledge (a decision, a fact about the system) in a project document, from conversation context, an explicit description, or the standard candidates a finished workflow run handed over, or bring the plugin's changed built-in standards to a project set up on an earlier version
+description: Updates or writes the project's standards, or records project knowledge such as a decision or a system fact, from the conversation or the standard candidates a finished run handed over; also brings an older project onto built-in standards that changed.
 argument-hint: "[standard, convention or project fact] [--from=PATH] [--built-in] [--refresh-index]"
 ---
 

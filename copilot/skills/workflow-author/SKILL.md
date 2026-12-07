@@ -1,6 +1,6 @@
 ---
 name: workflow-author
-description: Helps a project author its own workflow definitions in `.maister/workflows/` — a new workflow, or an overlay of a built-in — and check them before anything runs. `new <name>` interviews the author and writes the definition with its prose companion; `overlay <builtin>` shows the built-in's attachable surface, then writes the overlay; `check` validates a workflow the way `/maister:run --check` does and adds the checks the engine does not make on executors, prose sections and artifact paths; `nodes <builtin>` lists what an overlay can attach to or disable; `preview <name>` draws the resolved graph as ASCII with every guard in words. Says plainly when a change needs an eject rather than an overlay, and what an eject costs. Writes only under `.maister/workflows/`, never freezes, writes state or runs a node — running stays with `/maister:run`.
+description: Helps a project author its own workflow definitions in `.maister/workflows/`, a new workflow or an overlay of a built-in, and check them before anything runs — it scaffolds them, adds the checks the engine does not make, and says when a change needs an eject. Running stays with `/maister:run`.
 argument-hint: "new <name> | overlay <builtin> | check [<name> | --all] [--profile=NAME] [--overlay=PATH ...] | nodes <builtin> | preview <name> [--profile=NAME] [--overlay=PATH ...]"
 user-invocable: true
 ---
@@ -142,7 +142,8 @@ questions:
 - `<name>.yml` — `name`, `version: 1`, `description`, `changes_code` when the answer was yes,
   `inputs`, `nodes` wired by `needs` in the
   order given, gates after the phases chosen, guards, outputs, `html_companions` when any page was
-  chosen, `display.titles` for every node, `display.gate_kinds` for each gate given a kind.
+  chosen, `display.titles` for every node, `display.gate_kinds` for each gate given a kind,
+  `display.main_result` naming the page or pages that are the run's result, in the order to try.
   Pass what a node needs from earlier ones through `with:` using `${…}` references inside its
   `needs` closure (§ 9); a value a skipped node may leave null is read from state by the prose,
   not interpolated (§ 9).

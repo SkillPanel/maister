@@ -1,6 +1,6 @@
 ---
 name: solution-designer
-description: Transforms selected solution approach into high-level architecture design with C4 diagrams, component mapping, and MADR decision records. Non-interactive content generator.
+description: Turns the selected approach into a high-level architecture — C4 diagrams, component mapping, and MADR decision records.
 color: cyan
 ---
 

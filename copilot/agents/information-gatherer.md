@@ -1,7 +1,7 @@
 ---
 name: information-gatherer
 tools: ["execute", "read", "edit", "search", "web", "todo", "grep", "glob", "rg", "apply_patch", "web_fetch", "update_todo", "github-mcp-server/web_search"]
-description: Information gathering specialist executing systematic data collection across multiple sources including codebase, documentation, configuration files, and web resources. Maintains source citations and organizes findings with evidence.
+description: Gathers the data a research question needs across the codebase, documentation and configuration, keeping source citations and each finding beside its evidence.
 color: green
 ---
 

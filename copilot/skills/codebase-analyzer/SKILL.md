@@ -1,6 +1,6 @@
 ---
 name: codebase-analyzer
-description: Analyzes codebase using adaptive parallel Explore subagents based on task complexity. Selects agent roles from a pool, launches Explore agents, then delegates report generation to codebase-analysis-reporter subagent.
+description: Analyses a codebase with parallel Explore agents sized to the task, then merges their findings through the codebase-analysis-reporter agent. Handed off from a workflow node or another skill.
 user-invocable: false
 ---
 

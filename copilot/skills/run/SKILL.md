@@ -1,6 +1,6 @@
 ---
 name: run
-description: Starts or resumes a workflow by name from the terminal — a workflow the project defines in `.maister/workflows/`, an eject or an overlay of a built-in, or a built-in itself. Looks the name up, validates the definition, collects the inputs it declares (asking only for required ones that are missing) and hands the run to the workflow engine, which owns the task directory, the freeze, every node and every gate from there. Given a run's task directory instead of a name, it resumes that run; with `--list`, it lists the project's own workflows; with `--check`, it validates the named workflow — overlays and profile included — and prints each problem with its file, node and field, starting nothing. A definition with nodes that hand work to another repository (`dir:`) is not started here; it names those nodes and stops.
+description: Starts or resumes a workflow by name from the terminal — the project's own in `.maister/workflows/`, an eject or overlay of a built-in, or a built-in itself. It validates the definition, collects the inputs it declares and hands the run to the engine; given a run's task directory it resumes, and `--check` validates without starting.
 argument-hint: "<name> [\"title\"] [key=value ...] [--profile=NAME] [--overlay=PATH ...] | <name> --check [--profile=NAME] [--overlay=PATH ...] | <run directory> | --list"
 user-invocable: true
 ---

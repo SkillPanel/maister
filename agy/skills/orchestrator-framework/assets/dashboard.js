@@ -463,8 +463,8 @@ var MAISTER_FAMILY = (function () {
 /*
  * The workflow dashboard's own code. It reads the run's data from dashboard-data.js beside the page
  * by adding a script element every five seconds and, when the data changed, draws the page from it
- * alone and the family's bar with it. It makes no network call and stores nothing; open rows and
- * the open description are kept only while the page is open. This file is maintained in the plugin's
+ * alone and the family's bar with it. It makes no network call and stores nothing; open rows, open
+ * folds and the open description are kept only while the page is open. This file is maintained in the plugin's
  * orchestrator-framework assets and copied into each run; do not edit a run's copy.
  */
 
@@ -474,7 +474,9 @@ let lastReadTs = 0;        // when the data file was last read
 let lastData = null;
 const openPhases = new Set();     // rows a reader opened
 const closedPhases = new Set();   // rows a reader closed that open by default
+const openSkips = new Set();      // folds of skipped phases a reader opened, by their first phase
 let descOpen = false;
+let docsOpen = false;             // the documents card, once a reader opened it
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -609,7 +611,11 @@ function aLink(href, text, cls) {
   return '<a href="' + esc(href) + '" target="_blank" rel="noopener"' + (cls ? ' class="' + cls + '"' : '') + '>' + text + '</a>';
 }
 function pageLink(href, name) { return aLink(href, esc(name) + ' <span class="fs-nt">↗</span>'); }
-function notWritten(page) { return esc(page.name) + ' — not written yet'; }
+/* Whether the run has ended: a document it left unwritten stays so. */
+function runEnded(d) { const s = (d && d.task || {}).status; return s === "completed" || s === "stopped" || s === "failed"; }
+/* Whether the page names the main result: only once the run is done, so a document written early is never called the result of work still going. */
+function showsMain(d) { return (d && d.task || {}).status === "completed"; }
+function notWritten(page, ended) { return esc(page.name) + (ended ? ' — not written' : ' — not written yet'); }
 
 function findArtifact(phases, suffix) {
   for (const ph of phases) {
@@ -730,7 +736,7 @@ function leadBand(d, now) {
           (stopAnswer(at) ? '<p class="t-body">Answered: <b>' + esc(stopAnswer(at)) + '</b></p>' : "");
       }
     }
-    return band("stopped", "crit", "Stopped", count, body);
+    return band("stopped", "crit", "Stopped", count, body + resultsRow(d, "Written"));
   }
   if (t.status === "completed") {
     const ended = phases.map(p => stampOf(p.completed)).filter(at => at !== null);
@@ -740,11 +746,10 @@ function leadBand(d, now) {
     if (last !== null) meta.push("finished " + esc(fmtWhen(new Date(last).toISOString())));
     if (last !== null && begun.length) meta.push("took " + esc(fmtSpan(last - Math.min.apply(null, begun))));
     const outcome = phases.filter(p => p.status === "completed" && p.headline).pop();
-    const links = ["product-brief.html", "implementation-verification.html"].map(suffix => pageAt(d, suffix)).filter(Boolean);
     return band("done", "ok", "Done", meta.join(" · "),
       (outcome ? '<div class="t-sect db-outcome">' + esc(outcome.headline) + '</div>' : "") +
       verificationLine(d.verification) +
-      (links.length ? '<div class="db-links t-read">' + links.map(p => pageLink(p.href, p.name)).join(" ") + '</div>' : ""));
+      mainResult(d));
   }
   const waiting = d.waiting && typeof d.waiting === "object" ? d.waiting : null;
   if (waiting) {
@@ -763,11 +768,13 @@ function leadBand(d, now) {
         (running.started ? '<span class="pill acc fs-r"><span class="dot run"></span>running for ' + elapsed(running.started, now) + '</span>' : "") + '</div>' +
       phaseStrip(phases) +
       (t.current_activity ? '<p class="t-body">Now: ' + esc(t.current_activity) + '</p>' : "") +
-      waveParts(d, running));
+      waveParts(d, running) +
+      resultsRow(d, "Written so far"));
   }
   if (phases.some(p => p.status !== "pending")) {
     const next = phases.find(p => !isEnded(p));
-    return band("between", "", "Running", count, (next ? '<div class="t-title">' + esc(next.name || next.id) + '</div>' : "") + phaseStrip(phases));
+    return band("between", "", "Running", count, (next ? '<div class="t-title">' + esc(next.name || next.id) + '</div>' : "") + phaseStrip(phases) +
+      resultsRow(d, "Written so far"));
   }
   return band("starting", "", "Starting", esc(t.type || "workflow"), phases.length ? '<div class="t-title">First phase: ' + esc(phases[0].name || phases[0].id) + '</div>' : "");
 }
@@ -812,7 +819,7 @@ function isOpen(ph) {
 function artifactRow(d, a) {
   const page = pagesOf(d).find(p => p.href === a.html || p.href.split("#")[0] === a.path);
   if (page && page.written) return '<div class="db-line t-body">' + pageLink(page.href, page.name) + (page.changing ? ' <span class="pill acc">changes as the work goes</span>' : "") + '</div>';
-  if (page) return '<div class="db-line t-body dim">' + notWritten(page) + '</div>';
+  if (page) return '<div class="db-line t-body dim">' + notWritten(page, runEnded(d)) + '</div>';
   if (a.html) return '<div class="db-line t-body">' + pageLink(a.html, a.label || fileName(a.path)) + '</div>';
   return '<div class="db-line t-body"><span class="fs-plain">' + esc(a.path) + '</span> <span class="t-meta">no page</span></div>';
 }
@@ -847,6 +854,14 @@ function phaseBody(d, ph) {
     (ph.gate ? '<div class="db-line t-body">Checkpoint: ' + esc(ph.gate.question || "") + (ph.gate.answer ? ' → <b>' + esc(ph.gate.answer) + '</b>' : "") + '</div>' : "");
 }
 
+/* A skipped phase's line: "Skipped" or "Stopped" and its reason, or the reason alone when it already opens with that word. */
+function skipLine(ph) {
+  const word = ph.stopped === true ? "Stopped" : "Skipped";
+  const reason = String(ph.skip_reason || "").trim();
+  if (!reason) return word;
+  return new RegExp("^" + word + "\\b", "i").test(reason) ? reason : word + ": " + reason;
+}
+
 function phaseRow(d, ph, now) {
   const id = String(ph.id || ph.name);
   const st = ph.status || "pending";
@@ -859,7 +874,7 @@ function phaseRow(d, ph, now) {
   const time = phaseTime(ph, now);
   const dot = waitingHere ? "warn" : ({ completed: "ok", in_progress: "run", failed: "crit", skipped: "skip" }[st] || "todo");
   const meta = waitingHere ? "A checkpoint: waits for your answer in the terminal."
-    : st === "skipped" ? (ph.stopped === true ? "Stopped" : "Skipped") + (ph.skip_reason ? ": " + ph.skip_reason : "")
+    : st === "skipped" ? skipLine(ph)
     : (ph.headline || "");
   const hasBody = decsNow || list(ph.decisions).length || risks || fixes || arts || list(ph.absent).length || ph.gate || progressNotes(ph).length ||
     (ph.summary && st !== "skipped") || ph.headline || waitingHere;
@@ -892,40 +907,159 @@ function phasesCard(d, now) {
   if (!phases.length) return '<div class="card db-phases"><div class="fs-hd"><span class="over">Phases</span></div><div class="db-line t-body dim">No phases reported yet.</div></div>';
   return '<div class="card db-phases"><div class="fs-hd"><span class="over">Phases</span><span class="t-meta fs-r">' + doneCount(phases) + ' of ' + phases.length + '</span>' +
     '<span class="db-tools"><button type="button" class="ctl plain" data-act="expand">Expand all</button><button type="button" class="ctl plain" data-act="collapse">Collapse all</button></span></div>' +
-    '<div class="db-rows">' + phases.map(ph => phaseRow(d, ph, now)).join("") + '</div></div>';
+    '<div class="db-rows">' + phaseRows(d, phases, now) + '</div></div>';
+}
+
+/* The phase rows. On a finished run each stretch of two or more skipped phases is one quiet row where the stretch stood; a run still going, a stopped phase and a lone skip keep their own rows. */
+function phaseRows(d, phases, now) {
+  if ((d.task || {}).status !== "completed") return phases.map(ph => phaseRow(d, ph, now)).join("");
+  const skipped = ph => ph.status === "skipped" && ph.stopped !== true;
+  let html = "";
+  for (let i = 0; i < phases.length;) {
+    let end = i;
+    while (end < phases.length && skipped(phases[end])) end++;
+    if (end - i >= 2) { html += skipFold(d, phases.slice(i, end), now); i = end; }
+    else { html += phaseRow(d, phases[i], now); i++; }
+  }
+  return html;
+}
+
+/* A stretch of skipped phases as one row, "N phases skipped" over their names, that opens to their own rows. */
+function skipFold(d, stretch, now) {
+  const id = String(stretch[0].id || stretch[0].name);
+  const open = openSkips.has(id);
+  return '<details class="db-skips" data-skip="' + esc(id) + '"' + (open ? " open" : "") + '>' +
+    '<summary class="db-prow dim"><span class="dot skip"></span><span class="db-pw"><b>' + esc(plural(stretch.length, "phase") + " skipped") + '</b>' +
+      '<span class="t-meta">' + esc(stretch.map(ph => ph.name || ph.id).join(" · ")) + '</span></span>' +
+      '<span class="db-tags" aria-hidden="true">' + (open ? "hide" : "show") + '</span><span class="fs-chev' + (open ? " up" : "") + '"></span></summary>' +
+    '<div class="db-skiprows">' + stretch.map(ph => phaseRow(d, ph, now)).join("") + '</div></details>';
+}
+
+/* A fold of skipped phases opened or closed: kept for the next read, its chevron and word turned with it. */
+function toggleSkips(fold) {
+  const id = fold.getAttribute("data-skip");
+  if (fold.open) openSkips.add(id); else openSkips.delete(id);
+  const chev = fold.querySelector(".fs-chev");
+  if (chev) chev.classList.toggle("up", fold.open);
+  const word = fold.querySelector(".db-tags");
+  if (word) word.textContent = fold.open ? "hide" : "show";
 }
 
 /* ===== the documents ===== */
 
-/* The "Documents" card's rows: each page the data lists, each sanctioned absence, each registered file with no page. */
-function documentRows(d) {
+/* The written documents, in run order, as {href, name, end, kind, phase, main, changing}: each written page the data lists but the dashboard, and each registered file with a page of its own the data does not list. `main` marks the run's main result, which the data names and the page never guesses. */
+function writtenDocs(d) {
   const phases = phasesOf(d);
-  const rows = [];
+  const order = id => { const at = phases.findIndex(ph => ph.id === id); return at < 0 ? phases.length : at; };
+  const out = [];
   for (const p of pagesOf(d)) {
-    if (p.kind === "dashboard") continue;
+    if (p.kind === "dashboard" || !p.written) continue;
     const end = p.kind === "explainer" ? "Explainer" : p.kind === "mockups" ? "Mockups" : phaseName(d, p.phase);
-    if (p.written) rows.push('<div class="db-drow">' + pageLink(p.href, p.name) + '<span class="end">' + esc(end) + (p.changing ? " · changes as the work goes" : "") + '</span></div>');
-    else rows.push('<div class="db-drow dim">' + notWritten(p) + '</div>');
-  }
-  for (const ph of phases) {
-    for (const x of list(ph.absent)) rows.push('<div class="db-drow dim">' + esc(fileName(x.path || x.artifact)) + ' — not produced: ' + esc(x.reason) + '</div>');
+    out.push({ href: p.href, name: p.name, end, kind: p.kind, phase: p.phase ? phaseName(d, p.phase) : "", main: p.main === true, changing: !!p.changing, at: order(p.phase) });
   }
   const seen = new Set();
   for (const ph of phases) {
     for (const a of list(ph.artifacts)) {
-      if (!a || !a.path || seen.has(a.path) || coveredBy(d, ph, a)) continue;
+      if (!a || !a.path || !a.html || seen.has(a.path) || coveredBy(d, ph, a)) continue;
       seen.add(a.path);
-      if (a.html) rows.push('<div class="db-drow">' + pageLink(a.html, a.label || fileName(a.path)) + '<span class="end">' + esc(ph.name || ph.id) + '</span></div>');
-      else rows.push('<div class="db-drow"><span class="fs-plain">' + esc(a.path) + '</span><span class="end">no page</span></div>');
+      out.push({ href: a.html, name: a.label || fileName(a.path), end: ph.name || ph.id, kind: "document", phase: ph.name || ph.id, main: false, changing: false, at: order(ph.id) });
+    }
+  }
+  return out.map((x, i) => ({ x, i })).sort((a, b) => (a.x.at - b.x.at) || (a.i - b.i)).map(item => item.x);
+}
+
+/* The quiet rows, as {html, kind}: each page the data lists that is not written, each sanctioned absence, each registered file with no page. */
+function quietRows(d) {
+  const ended = runEnded(d);
+  const phases = phasesOf(d);
+  const rows = [];
+  for (const p of pagesOf(d)) {
+    if (p.kind !== "dashboard" && !p.written) rows.push({ kind: "unwritten", html: '<div class="db-drow dim">' + notWritten(p, ended) + '</div>' });
+  }
+  for (const ph of phases) {
+    for (const x of list(ph.absent)) rows.push({ kind: "absent", html: '<div class="db-drow dim">' + esc(fileName(x.path || x.artifact)) + ' — not produced: ' + esc(x.reason) + '</div>' });
+  }
+  const seen = new Set();
+  for (const ph of phases) {
+    for (const a of list(ph.artifacts)) {
+      if (!a || !a.path || a.html || seen.has(a.path) || coveredBy(d, ph, a)) continue;
+      seen.add(a.path);
+      rows.push({ kind: "plain", html: '<div class="db-drow"><span class="fs-plain">' + esc(a.path) + '</span><span class="end">no page</span></div>' });
     }
   }
   return rows;
 }
 
+/* A written document as a row that is one target: its name, the main result's mark on a finished run, its phase. */
+function writtenRow(x, marked) {
+  return '<a class="db-drow" href="' + esc(x.href) + '" target="_blank" rel="noopener"><span class="db-dn">' + esc(x.name) + ' <span class="fs-nt">↗</span></span>' +
+    (x.main && marked ? '<span class="pill acc">main result</span>' : "") +
+    '<span class="end">' + esc(x.end) + (x.changing ? " · changes as the work goes" : "") + '</span></a>';
+}
+
+/* The "Documents" card's rows: the written documents, the main result first on a finished run and the rest in run order, then the quiet ones. */
+function documentRows(d) {
+  const docs = writtenDocs(d);
+  const first = showsMain(d) ? docs.filter(x => x.main).concat(docs.filter(x => !x.main)) : docs;
+  return first.map(x => writtenRow(x, showsMain(d))).concat(quietRows(d).map(r => r.html));
+}
+
+/* How many documents are not written, not produced or without a page. */
+function quietLabel(d, rows) {
+  const count = kind => rows.filter(r => r.kind === kind).length;
+  const parts = [];
+  if (count("unwritten")) parts.push(count("unwritten") + (runEnded(d) ? " not written" : " not written yet"));
+  if (count("absent")) parts.push(count("absent") + " not produced");
+  if (count("plain")) parts.push(count("plain") + " without a page");
+  return parts.join(" · ");
+}
+
+/* The documents, folded below the phases behind one line of counts: the band already leads to the written ones, so the card is the full list for whoever opens it. It stays open across reads once a reader opened it. */
 function documentsCard(d) {
-  const rows = documentRows(d);
-  if (!rows.length) return "";
-  return '<div class="card db-docs"><div class="fs-hd"><span class="over">Documents</span><span class="t-meta fs-r">a name opens its page in a new tab</span></div>' + rows.join("") + '</div>';
+  const docs = writtenDocs(d);
+  const quiet = quietRows(d);
+  if (!docs.length && !quiet.length) return "";
+  const counts = [docs.length + " written"].concat(quiet.length ? [quietLabel(d, quiet)] : []).join(" · ");
+  return '<details class="card db-docs db-docfold" id="documents"' + (docsOpen ? " open" : "") + '>' +
+    '<summary class="fs-hd"><span class="caret" aria-hidden="true">▸</span><span class="over">Documents</span><span class="t-meta fs-r">' + esc(counts) + '</span></summary>' +
+    (docs.length ? "" : '<div class="db-line t-body dim">No document is written yet.</div>') +
+    documentRows(d).join("") + '</details>';
+}
+
+/* A running or stopped run's row of documents to open, newest first, at most four, the rest counted with a link that opens the documents card. */
+function resultsRow(d, label) {
+  const docs = writtenDocs(d).reverse();
+  if (!docs.length) return "";
+  const shown = docs.slice(0, 4);
+  const more = docs.length - shown.length;
+  return '<div class="db-results"><span class="over">' + esc(label) + '</span>' +
+    shown.map(x => aLink(x.href, esc(x.name) + ' <span class="fs-nt">↗</span>', "ctl")).join("") +
+    (more > 0 ? '<a class="t-meta db-more" href="#documents">' + esc(more + " more below") + '</a>' : "") + '</div>';
+}
+
+/* What a main result is, in one line: its kind and the phase that wrote it. */
+const KIND_WORDS = { document: "Document", explainer: "Explainer · the whole run told on one page", mockups: "Mockups" };
+function kindLine(x) {
+  return (KIND_WORDS[x.kind] || KIND_WORDS.document) + (x.phase ? " · from " + x.phase : "");
+}
+
+/* A quiet row of documents: a label, then plain links, newest first. */
+function quietLinks(docs, label) {
+  if (!docs.length) return "";
+  return '<div class="db-links"><span class="over">' + esc(label) + '</span>' +
+    docs.map(x => aLink(x.href, esc(x.name) + ' <span class="fs-nt">↗</span>') + (x.changing ? ' <span class="t-meta">changes as the work goes</span>' : "")).join('<span class="db-qsep" aria-hidden="true">·</span>') + '</div>';
+}
+
+/* A finished run's documents in its band: the main result's name as the one primary button with what it is beside it, then the other written documents as a quiet row. A workflow that names no main result gets the quiet row alone. */
+function mainResult(d) {
+  const docs = writtenDocs(d).reverse();
+  const main = showsMain(d) ? docs.find(x => x.main) || null : null;
+  const rest = docs.filter(x => x !== main);
+  if (!main) return quietLinks(rest, "Written");
+  return '<div class="db-main"><span class="over">Main result</span>' +
+      aLink(main.href, esc(main.name) + ' <span class="fs-nt">↗</span>', "ctl primary") +
+      '<span class="t-meta db-main-kind">' + esc(kindLine(main)) + '</span></div>' +
+    quietLinks(rest, "Also written");
 }
 
 /* ===== the right column ===== */
@@ -1090,10 +1224,18 @@ function draw(d) {
   });
   app.querySelectorAll("[data-act]").forEach(button => button.addEventListener("click", () => {
     const open = button.getAttribute("data-act") === "expand";
+    app.querySelectorAll("details.db-skips").forEach(fold => { fold.open = open; });
     app.querySelectorAll('.db-prow[role="button"]').forEach(row => toggleRow(row, open));
   }));
+  app.querySelectorAll("details.db-skips").forEach(fold => fold.addEventListener("toggle", () => toggleSkips(fold)));
   const desc = app.querySelector(".db-descfold");
   if (desc) desc.addEventListener("toggle", () => { descOpen = desc.open; });
+  const docs = app.querySelector(".db-docfold");
+  if (docs) {
+    docs.addEventListener("toggle", () => { docsOpen = docs.open; });
+    // a band's "more below" leads into the card, so it opens it on the way
+    app.querySelectorAll("a.db-more").forEach(link => link.addEventListener("click", () => { docs.open = true; docsOpen = true; }));
+  }
 }
 
 /* The elapsed times and the "updated" line kept current between reads. */

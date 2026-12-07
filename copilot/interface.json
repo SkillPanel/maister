@@ -2571,7 +2571,8 @@
       "option_labels",
       "headers",
       "part_asks",
-      "gate_kinds"
+      "gate_kinds",
+      "main_result"
     ],
     "gate_kinds": [
       "scope-approval",
@@ -2770,7 +2771,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.26",
+  "interface_version": "2.27",
   "mcp": {
     "servers": [],
     "tools": [

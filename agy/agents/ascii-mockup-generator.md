@@ -1,7 +1,7 @@
 ---
 name: ascii-mockup-generator
 tools: [read_file, write_file, edit_file, run_command, search_web]
-description: Generates ASCII mockups showing UI layout and integration with existing components. Analyzes codebase to identify current layout patterns, reusable components, and navigation structure. Writes one ASCII document for one mockup version, to the absolute Output Target it is given, with a slug anchor on each screen, and returns the screens for the turn's input file. The ASCII format of the mockup-studio skill's turn. Invoked by mockup-studio.
+description: Writes one mockup version's ASCII screens to the absolute Output Target it is given, with a slug anchor per screen, and returns them for the turn's input file. The ASCII format of mockup-studio's turn.
 color: cyan
 ---
 

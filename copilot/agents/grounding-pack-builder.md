@@ -1,7 +1,7 @@
 ---
 name: grounding-pack-builder
 tools: ["execute", "read", "edit", "search", "web", "todo", "grep", "glob", "rg", "apply_patch", "web_fetch", "update_todo"]
-description: Builds a project's grounding pack for the mockup studio afresh, in a session that never saw the old pack. Clears the pack, harvests every value again from the project's theme, shell and string sources, writes each file new, writes the seal's input and seals it with the studio's script, then returns the seal's result. Dispatched by the mockup studio's --ground, and by a mockup turn whose pack is stale for a screen it changes, never chosen for a task on its own. Does not commit and does not interact with users.
+description: Builds a project's mockup-studio grounding pack afresh in a session that never saw the old one, seals it with the studio's script, and returns the seal's result. Dispatched by the studio's --ground and by a mockup turn whose pack is stale for a screen it changes, never chosen for a task on its own.
 color: cyan
 ---
 

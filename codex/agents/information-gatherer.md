@@ -1,6 +1,6 @@
 ---
 name: information-gatherer
-description: Information gathering specialist executing systematic data collection across multiple sources including codebase, documentation, configuration files, and web resources. Maintains source citations and organizes findings with evidence.
+description: Gathers the data a research question needs across the codebase, documentation and configuration, keeping source citations and each finding beside its evidence.
 color: green
 ---
 

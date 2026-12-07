@@ -28,8 +28,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { commit } from '../../../../lib/canonical.mjs';
 import { parse as parseState, isPlainObject } from './state-read.mjs';
-import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, explainerState, htmlOutput, owedPages, sanctionedAbsences } from './state.mjs';
-import { titleOf } from './display.mjs';
+import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, explainerState, htmlOutput, owedPages, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { resultRefParts, titleOf } from './display.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { drawPage, fillExplainer, pageNameOf } from './page.mjs';
@@ -327,7 +327,10 @@ const STEP_ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
  * directory, `phase` the step that writes it (absent on the dashboard),
  * `written` whether the file is on disk, `changing` true only on the
  * implementation plan's page while `executor`, the step that runs the plan,
- * has not ended. [] when the run's HTML output is off.
+ * has not ended. The run's main result carries `main: true` as well, and no
+ * other page carries the key: the first entry of the definition's
+ * `display.main_result` whose page is written (`mainPageOf`). [] when the
+ * run's HTML output is off.
  */
 export function pagesOfRun({ doc, runDir, executor = null }) {
   if (!htmlOutput(doc)) return [];
@@ -336,7 +339,8 @@ export function pagesOfRun({ doc, runDir, executor = null }) {
   const statusOf = id => (isPlainObject(nodes[id]) ? nodes[id].status : undefined);
   const companions = companionsOfRun(doc, runDir);
   const definition = isPlainObject(companions?.definition?.nodes) ? companions.definition.nodes : {};
-  const { titles } = displayOfRun(doc, runDir);
+  const { titles, main_result: results } = displayOfRun(doc, runDir);
+  // Each entry keeps, until the main result is chosen, the artifact key its page is owed for.
   const pages = [{ kind: 'dashboard', name: 'Dashboard', href: 'dashboard.html', written: isFile(path.join(runDir, 'dashboard.html')), changing: false }];
   for (const entry of runPages(doc, runDir) ?? []) {
     const markdown = readText(entry.md);
@@ -347,6 +351,7 @@ export function pagesOfRun({ doc, runDir, executor = null }) {
       phase: entry.node,
       written: isFile(entry.html),
       changing: kindOf(entry.md) === 'implementation-plan' && executor !== null && !STEP_ENDED.has(statusOf(executor)),
+      key: entry.key,
     });
   }
   for (const id of Object.keys(nodes)) {
@@ -354,24 +359,67 @@ export function pagesOfRun({ doc, runDir, executor = null }) {
     if (explainer === null || explainer.off) continue;
     const file = path.resolve(runDir, explainer.path);
     if (!isFile(file)) continue;
-    pages.push({ kind: 'explainer', name: pageNameOf(explainer.path), href: fromRun(runDir, file), phase: id, written: true, changing: false });
+    pages.push({ kind: 'explainer', name: pageNameOf(explainer.path), href: fromRun(runDir, file), phase: id, written: true, changing: false, key: explainer.key });
   }
   for (const id of Object.keys(nodes)) {
     const step = isPlainObject(definition[id]) ? definition[id] : null;
-    const folder = step && step.uses === MOCKUP_STUDIO && isPlainObject(step.with) ? step.with.output_subdir : null;
-    if (typeof folder !== 'string' || folder === '' || folder.includes('${')) continue;
+    if (!step || step.uses !== MOCKUP_STUDIO || !isPlainObject(step.with)) continue;
+    const folder = withInputs(step.with.output_subdir, doc, companions?.definition);
+    if (folder === null) continue;
     const registered = isPlainObject(summaries[id]) && Array.isArray(summaries[id].artifacts) ? summaries[id].artifacts : [];
     const paths = registered.map(item => (typeof item === 'string' ? item : isPlainObject(item) ? item.path : null)).filter(each => typeof each === 'string');
     const versions = paths.map(each => VERSION.exec(each.split('\\').join('/'))?.[1]).filter(Boolean);
     if (!versions.length) continue;
     const version = versions.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).at(-1);
     const base = folder.split(/[\\/]/).filter(Boolean).join('/');
+    // A step given a task folder of its own draws there; its page is reached from this run's folder.
+    const target = withInputs(step.with.task_path, doc, companions?.definition);
+    const home = target === null ? runDir : path.resolve(projectRootOf(runDir), target);
+    const lead = fromRun(runDir, home) === '' ? '' : `${fromRun(runDir, home)}/`;
     const shell = `${base}/index.html`;
     const gallery = paths.find(each => each.split('\\').join('/').includes(`versions/${version}/`) && each.endsWith('.html')) ?? `${base}/versions/${version}/index.html`;
-    const href = isFile(path.join(runDir, shell)) ? `${shell}#${version}` : gallery.split('\\').join('/');
-    pages.push({ kind: 'mockups', name: `${titleOf(titles, id)} ${version}`, href, phase: id, written: isFile(path.join(runDir, href.split('#')[0])), changing: false });
+    const href = isFile(path.join(home, shell)) ? `${lead}${shell}#${version}` : gallery.split('\\').join('/');
+    const declared = isPlainObject(step.outputs) && isPlainObject(step.outputs.artifacts) ? step.outputs.artifacts : {};
+    const key = Object.keys(declared).find(name => typeof declared[name] === 'string' && declared[name].split(/[\\/]/).filter(Boolean).join('/') === base) ?? null;
+    pages.push({ kind: 'mockups', name: `${titleOf(titles, id)} ${version}`, href, phase: id, written: isFile(path.join(runDir, href.split('#')[0])), changing: false, key });
   }
-  return pages;
+  const main = mainPageOf(pages, results);
+  if (main !== null) main.main = true;
+  return pages.map(({ key, ...page }) => page);
+}
+
+/**
+ * The run's main result among `pages`: the first reference of `results` (the
+ * merged `display.main_result`) whose page is written — a bare node any page of
+ * that step, a `node.key` the page owed for that artifact. Null when the
+ * definition names none, or none is written yet.
+ */
+function mainPageOf(pages, results) {
+  for (const ref of Array.isArray(results) ? results : []) {
+    const { node, key } = resultRefParts(ref);
+    const page = pages.find(each => each.kind !== 'dashboard' && each.phase === node && each.written && (key === null || each.key === key));
+    if (page) return page;
+  }
+  return null;
+}
+
+/**
+ * A mockup step's `with:` path with each `${inputs.<name>}` read from the
+ * run's recorded inputs, else the input's declared default. Null when the value
+ * is absent or a reference stays unresolved.
+ */
+function withInputs(value, doc, definition) {
+  if (typeof value !== 'string' || value === '') return null;
+  const options = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
+  const recorded = isPlainObject(options.inputs) ? options.inputs : {};
+  const declared = isPlainObject(definition?.inputs) ? definition.inputs : {};
+  const resolved = value.replace(/\$\{inputs\.([a-z][a-z0-9_]*)\}/g, (whole, name) => {
+    if (typeof recorded[name] === 'string' && recorded[name] !== '') return recorded[name];
+    const spec = declared[name];
+    if (isPlainObject(spec) && typeof spec.default === 'string' && spec.default !== '') return spec.default;
+    return whole;
+  });
+  return resolved.includes('${') || resolved.trim() === '' ? null : resolved;
 }
 
 /** One page drawn and written when its text changed: `{document, page, status, reason, departures}`. */

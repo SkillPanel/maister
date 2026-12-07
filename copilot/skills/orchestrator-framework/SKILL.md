@@ -1,6 +1,6 @@
 ---
 name: orchestrator-framework
-description: Shared orchestration patterns for all workflow orchestrators. NOT an executable skill - provides reference documentation for phase execution, state management, phase gates, and initialization. All orchestrators reference these patterns.
+description: The shared orchestration patterns — phase execution, state, gates, initialization. Reference for the workflow engine, for workflow-author and for a project's own workflow guides; never a workflow to run.
 user-invocable: false
 ---
 

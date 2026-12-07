@@ -99,6 +99,7 @@ companion's `# Title` line (§ 11).
 | `headers` | Gate id → a one-line chip of at most 12 characters shown above the gate's question; without one, the title of the node the gate closes when it fits |
 | `part_asks` | Gate id → the question the gate asks, in place of its own, a run given a `part` input (§ 8.1): one line that names the part as `${inputs.part}` and holds no other reference. A definition with a part ask declares the `part` input |
 | `gate_kinds` | Gate id → what kind of checkpoint the gate is: one kind from the table below. A gate none fits is left out |
+| `main_result` | A list of the pages that are the run's main result, in the order to try: each a node id and one of its artifact keys joined by a dot (`verification.report`), which names that artifact's page — a companion document, an explainer or a mockups folder — or a node id alone, which names that step's first page. The first one written is the one the dashboard opens first; a definition with none marks no document. A later layer's list replaces the earlier one whole, and an empty list clears it. A node the graph lacks, or an artifact key the node does not declare, warns |
 
 <!-- vocabulary: ICON_HINTS -->
 | Icon hint | Reads as |

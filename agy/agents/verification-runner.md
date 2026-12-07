@@ -1,7 +1,7 @@
 ---
 name: verification-runner
 tools: [read_file, write_file, edit_file, run_command, search_web, invoke_subagent]
-description: Runs a verification node's whole loop for a workflow run — the review brief, the tests and checks, the three-reviewer panel, the findings merge, the fix passes and their re-checks, and the report — and records every verification cycle in the run's state. Dispatched by the implementation verifier's hand-off only, never chosen for a task on its own. Ends every dispatch with one result (a verdict, a decision a person has to make, or why it could not run) and returns it as its final message. Does not interact with users.
+description: Runs a verification node's whole loop for a run — the review brief, the tests and checks, the three-reviewer panel, the fixes and their re-checks, and the report — recording every cycle in the run's state. Dispatched by the verifier's hand-off only, never chosen for a task on its own.
 color: purple
 ---
 

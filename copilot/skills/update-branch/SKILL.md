@@ -1,6 +1,6 @@
 ---
 name: update-branch
-description: Bring the current branch up to date with its default branch — merge it without committing, resolve conflicts from the branch's intent, run the project's checks, commit the merge and move an unfinished run's start commit past the merged-in work
+description: Brings the current branch up to date with its default branch — merges without committing first, resolves conflicts from the branch's intent, runs the project's checks, commits, and moves an unfinished run's start commit past the merged work.
 argument-hint: "[--onto <ref>] [--run <task dir>] [--no-run] [--result <file>]"
 ---
 

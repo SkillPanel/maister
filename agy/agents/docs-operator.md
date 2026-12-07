@@ -1,7 +1,7 @@
 ---
 name: docs-operator
 tools: [read_file, write_file, edit_file, run_command, search_web]
-description: Internal documentation management service. Executes docs-manager operations and returns results to the calling workflow.
+description: Runs docs-manager operations for the workflow that calls it and returns the result; it preloads that skill.
 ---
 
 On this host your reply is not passed back: send your final message's text to the agent that started you with `send_message`, then end.

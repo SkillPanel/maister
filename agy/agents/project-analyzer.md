@@ -1,7 +1,7 @@
 ---
 name: project-analyzer
 tools: [read_file, write_file, edit_file, run_command, search_web]
-description: Analyzes project codebase to detect tech stack, architecture, and conventions for documentation generation. Use for existing/legacy projects to auto-generate meaningful documentation.
+description: Reads an existing or legacy codebase for its tech stack, architecture and conventions, to ground generated documentation in what the project really is.
 color: blue
 ---
 

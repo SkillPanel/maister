@@ -56,6 +56,10 @@ outputs:
     fidelity: turn.values.fidelity
 
 display:
+  # The run's main result: the first page in this list that is written is the
+  # one the dashboard opens first. A step alone names its first page; a step and
+  # an artifact key name that artifact's page.
+  main_result: [turn]
   icons:
     turn: spec
   titles:

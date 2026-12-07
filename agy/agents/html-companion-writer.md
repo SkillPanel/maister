@@ -1,7 +1,7 @@
 ---
 name: html-companion-writer
 tools: [read_file, write_file, edit_file, run_command, search_web]
-description: Draws the page of one finished markdown document by running the engine's draw-pages verb on it, and returns the lines the verb printed — the page drawn or unchanged, the document's shape departures, or why the run draws no page for it. Used where a step wants one document's page drawn at once rather than at its next state write. Writes no HTML by hand. Does not interact with users.
+description: Draws one finished markdown document's page by running the engine's draw-pages verb on it and returns the lines the verb printed. Used where a step wants that page drawn at once rather than at its next state write.
 color: cyan
 ---
 

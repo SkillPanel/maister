@@ -1,6 +1,6 @@
 ---
 name: docs-operator
-description: Internal documentation management service. Executes docs-manager operations and returns results to the calling workflow.
+description: Runs docs-manager operations for the workflow that calls it and returns the result; it preloads that skill.
 ---
 
 **Load the skill you work from first.** On this host an agent preloads no skill: before anything else, load the skill `docs-manager` with the skill tool and follow it.

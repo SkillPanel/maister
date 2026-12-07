@@ -1,6 +1,6 @@
 ---
 name: implementation-verifier
-description: Internal to Maister's workflows, never started by a person. Verify completed implementations for quality assurance. Hands a workflow run's verification loop — the tests and the project's other checks, the spec conformance, code risk and simplicity reviews, the fixes they call for and their re-checks — to the verification runner subagent when the run can nest subagents, and runs the same loop in the main session when it cannot. Asks the user only the decisions the loop returns, and closes on one verification report. Use after implementation is complete and before code review/commit.
+description: Internal to Maister's workflows, never started by a person. Hand-off between a verification node and its loop — dispatches the verification runner agent, or runs the loop in the main session when the run cannot nest subagents, and asks the user only the decisions the loop returns.
 user-invocable: false
 ---
 

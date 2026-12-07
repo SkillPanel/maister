@@ -1,6 +1,6 @@
 ---
 name: orchestrator-framework
-description: Internal to Maister's workflows, never started by a person. Shared orchestration patterns for all workflow orchestrators. NOT an executable skill - provides reference documentation for phase execution, state management, phase gates, and initialization. All orchestrators reference these patterns.
+description: Internal to Maister's workflows, never started by a person. The shared orchestration patterns — phase execution, state, gates, initialization. Reference for the workflow engine, for workflow-author and for a project's own workflow guides; never a workflow to run.
 user-invocable: false
 ---
 

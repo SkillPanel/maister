@@ -1,6 +1,6 @@
 ---
 name: standards-scanner
-description: Scans one source of a project — its configuration files, its code, its documentation, or its pull requests and CI — for the coding standards it follows, and writes the findings as YAML to the one file its prompt names. Dispatched by standards discovery, one scanner per source, all in parallel. Reads the project without changing it. Does not interact with users.
+description: Scans one source of a project — its configuration files, its code, its documentation, or its pull requests and CI — for the standards it follows, and writes the findings as YAML to the file its prompt names. One scanner per source.
 color: green
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: workflow-engine
-description: Runs a workflow run for a workflow's own skill or `/maister:run` — freezes the definition's graph, runs its nodes, asks or suspends on its gates by the run's driver, and writes every state change through its script. Machinery, never a workflow a user starts directly. A person asking to carry on a driven run that is waiting on an answer gets, through it, a report of where the run stands.
+description: Runs a workflow run for a workflow's own skill or `/maister:run` — freezes the graph, runs the nodes, asks or suspends on gates by the driver, and writes every state change through its script. Machinery, never started directly by a person; a person asking to carry on a driven run that is waiting on an answer gets a report of where the run stands.
 user-invocable: false
 ---
 

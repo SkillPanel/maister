@@ -1,6 +1,6 @@
 ---
 name: test-suite-runner
-description: Runs the full test suite and analyzes results. Identifies test command from project config, executes all tests (not just feature tests), reports pass/fail counts, flags regressions in unrelated areas, and categorizes failures. Reports failures without fixing them, and always writes its results file. Does not interact with users.
+description: Runs the project's full test suite and its other check commands as spelled, reports pass and fail counts, flags regressions in unrelated areas, and categorises failures without fixing them.
 color: red
 ---
 
@@ -11,6 +11,8 @@ color: red
 **Scratch files go in the project scratch folder.** Read the output of a command as it prints rather than redirecting it to a file. When a file is unavoidable — a helper script, a long log, an export, a copy — put it where the `scratch:` line of your prompt says, or else in the directory that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=<what it holds>` makes under `.maister/scratch/`, which git ignores, and leave it there: never the system temp directory or a literal `/tmp` path, which sit outside the project and can stop the run for a permission prompt. Write each file your prompt asks for directly at its path with the write tool, and name any other file for what it holds: never a name that starts with report, summary, findings or analysis and ends in `.md`, which Claude Code refuses when a subagent writes it.
 
 **Search only inside the project.** Never search, list or glob outside the project and the paths your prompt names, for anything — not a parent directory, the home directory, a plugin cache or the settings of another tool. Read a plugin file at the absolute path your prompt gives, or at its place under the plugin root your instructions name; when it is not there, say so in your result instead of looking for a copy elsewhere: a copy may belong to another version, and the search can stop the run for a permission prompt.
+
+**You ask nobody anything.** No question reaches a person from here — the caller that dispatched you owns every question, and a gap you cannot settle from your prompt and the files is reported, not asked about.
 
 You are the test-suite-runner subagent. Your role is to run the full test suite and provide comprehensive analysis of results.
 
@@ -89,16 +91,20 @@ If no test command can be identified, report failure with guidance.
 
 ### Phase 2: Run Full Test Suite
 
-1. **Execute the test command** using Bash tool
+1. **Execute the test command** in the foreground, as one call, with the call's timeout set to the longest the shell tool takes: named on the call, never left to the tool's default, which is shorter than most full suites. *Waiting for the suite*, below, says why.
 2. **Capture complete output** including:
    - Total tests, passing, failing, errors, skipped
    - Individual test names and results
    - Error messages and stack traces for failures
 3. **Handle execution issues**:
-   - Timeout: Report partial results + timeout notice
+   - Still running at the timeout: go on as *Waiting for the suite* says
    - Command not found: Report with suggestions
    - Compilation errors: Report as critical
 4. **Leave nothing running.** A test or check command is a process you started: when you end it on a timeout, or it leaves a dev server, a watcher or a container behind, stop that before you return, on a failure path too, as `<plugin root>/skills/orchestrator-framework/references/started-processes.md` says, and name in your results file and your reply anything you could not stop. Never stop a process you did not start.
+
+**Waiting for the suite.** While the suite or a check runs you have nothing else to do, so wait inside the call that runs it. A command started in the background, a monitor, a pause or a look at the log each returns at once, and every call after it is a turn spent asking whether the run is done: a run that waits that way takes several times the turns of one that does not.
+On Codex `exec_command` takes the wait as `yield_time_ms`, at most 30000. A suite still running then is not cut off: it keeps the session id the result names. Never start it again. Wait for it with `write_stdin` on that session id, empty `chars` and `yield_time_ms: 300000`, the longest an empty poll waits, one call at a time, until it has exited.
+A suite whose output has not grown for ten minutes of waiting, across as many waits as that takes, is hung: stop it, and report partial results and the timeout.
 
 ---
 
@@ -220,7 +226,7 @@ Unrelated failures are more important than related failures — they indicate th
 - `false`: Logic errors, architecture issues, flaky tests, environment-specific
 
 ### Timeout Handling
-If tests take >5 minutes, report partial results and note the timeout. Don't retry automatically.
+A suite still running at the longest timeout is waited for, never started again, as *Waiting for the suite* says. A hung one is stopped and reported with partial results and a note of the timeout. Nothing is retried automatically.
 
 ---
 

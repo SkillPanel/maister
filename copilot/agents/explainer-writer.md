@@ -1,7 +1,7 @@
 ---
 name: explainer-writer
 tools: ["execute", "read", "edit", "search", "web", "todo", "grep", "glob", "rg", "apply_patch", "web_fetch", "update_todo"]
-description: Writes one explainer page, a single designed HTML page that answers a question from several finished documents, with every figure one a source states and every section linked to the source section holding its evidence. Runs the explainer check on the page and returns a structured result. Does not interact with users.
+description: Writes one designed HTML explainer page answering a question from several finished documents, every figure one source states and every section linked to its evidence.
 color: cyan
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: product-design
-description: Turns a fuzzy product or feature idea into a brief to build from. It explores the project, proposes the scope, decides each choice with sketches, and writes a brief with the final screens for the development workflow. Use it to decide what to build before building it.
+description: Turns a fuzzy product or feature idea into a brief to build from — explores the project, proposes the scope, decides each choice with sketches, and writes the brief with the final screens for development. Use it to decide what to build.
 user-invocable: true
 ---
 

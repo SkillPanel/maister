@@ -60,7 +60,7 @@ import { fileURLToPath } from 'node:url';
 
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { isArtifactKey, isMarkdown } from './companions.mjs';
-import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isTitle } from './display.mjs';
+import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isResultRef, isTitle, resultRefParts } from './display.mjs';
 import { HOSTS } from './interface-shapes.mjs';
 import { hostsText } from '../../../../lib/host.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -211,7 +211,7 @@ const TUNABLE = ['with', 'provider'];
 const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
-export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds'];
+export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result'];
 
 /**
  * The keys of one node's entry in the top-level `brief:` block: what the node's
@@ -353,6 +353,8 @@ const WARN = {
   labelUnknownOption: (path, node) => `option-label-unknown-option:${path}:${node}`,
   headerUnknownNode: (path, node) => `header-unknown-node:${path}:${node}`,
   partAskUnknownNode: (path, node) => `part-ask-unknown-node:${path}:${node}`,
+  resultUnknownNode: (path, node) => `main-result-unknown-node:${path}:${node}`,
+  resultUnknownArtifact: (path, node) => `main-result-unknown-artifact:${path}:${node}`,
   companionUnknownNode: (path, node) => `html-companion-unknown-node:${path}:${node}`,
   companionUnknownArtifact: (path, node) => `html-companion-unknown-artifact:${path}:${node}`,
   companionNotMarkdown: (path, node) => `html-companion-not-markdown:${path}:${node}`,
@@ -2357,6 +2359,27 @@ function checkDisplayValues(display, file, prefix, errors) {
       }
     }
   }
+  // The main result: an ordered list of `<node>` or `<node>.<artifact key>`,
+  // none twice. Errors, for the reason a companion list's are: the merge drops a
+  // malformed list whole, and the dashboard would then highlight nothing.
+  const results = display.main_result;
+  if (results !== undefined && results !== null) {
+    if (!Array.isArray(results)) {
+      fail(errors, file, `${at}.main_result`,
+        `display.main_result is a list of node ids or node.artifact references, the first written one the run's main result; ${describe(results)} is not`);
+    } else {
+      const seen = new Set();
+      for (const [index, ref] of results.entries()) {
+        if (!isResultRef(ref)) {
+          fail(errors, file, `${at}.main_result.${index}`,
+            `a main result is a node id or a node id and one of its artifact keys joined by a dot (verification.report); ${typeof ref === 'string' ? JSON.stringify(ref) : describe(ref)} is not`);
+        } else if (seen.has(ref)) {
+          fail(errors, file, `${at}.main_result.${index}`, `"${ref}" is listed twice; name each page once`);
+        }
+        seen.add(ref);
+      }
+    }
+  }
   const headers = display.headers;
   if (headers !== undefined && headers !== null && !isMap(headers)) {
     fail(errors, file, `${at}.headers`,
@@ -2417,6 +2440,31 @@ function checkDisplayNodes({ prefix, block }, nodes, warnings) {
     for (const gate of Object.keys(block.part_asks)) {
       if (!gateOf(gate)) warnings.push(WARN.partAskUnknownNode(`${prefix}display.part_asks.${gate}`, gate));
     }
+  }
+}
+
+/**
+ * A main result reference against the resolved graph: a node the graph does
+ * not declare, or an artifact key the node does not declare, warns, as a title
+ * for an absent node does — the list falls through to its next entry, so a
+ * miss costs a highlight and never a run. A node an overlay's or the selected
+ * profile's `disable` removed is passed over in silence, for the reason
+ * `checkCompanionNodes` gives.
+ */
+function checkResultNodes({ prefix, block }, nodes, removed, warnings) {
+  if (!isMap(block) || !Array.isArray(block.main_result)) return;
+  for (const [index, ref] of block.main_result.entries()) {
+    if (!isResultRef(ref)) continue;
+    const at = `${prefix}display.main_result.${index}`;
+    const { node, key } = resultRefParts(ref);
+    if (!nodes.has(node)) {
+      if (!removed.has(node)) warnings.push(WARN.resultUnknownNode(at, node));
+      continue;
+    }
+    if (key === null) continue;
+    const outputs = nodes.get(node)?.outputs;
+    const artifacts = isMap(outputs) && isMap(outputs.artifacts) ? outputs.artifacts : {};
+    if (!Object.hasOwn(artifacts, key)) warnings.push(WARN.resultUnknownArtifact(at, node));
   }
 }
 
@@ -2848,6 +2896,7 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
   checkOutputs(outputs, nodes, file, errors, removed, warnings);
   checkDisplayValues(displays[0].block, file, '', errors);
   for (const display of displays) checkDisplayNodes(display, nodes, warnings);
+  for (const display of displays) checkResultNodes(display, nodes, removed, warnings);
   for (const display of displays) checkPartInput(display, inputs, file, errors);
   // Only an author acts on a kind that names no gate: a frozen run's re-read leaves it out.
   if (!reread) for (const display of displays) checkGateKindNodes(display, nodes, removed, errors);

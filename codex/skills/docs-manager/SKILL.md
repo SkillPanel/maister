@@ -1,6 +1,6 @@
 ---
 name: docs-manager
-description: Internal to Maister's workflows, never started by a person. Internal engine for managing project documentation and technical standards in .maister/docs/. Handles file operations, INDEX.md refresh, AGENTS.md integration, and the consolidation of standard candidates at a workflow's finalization. Invoked by maister:init, standards-update, standards-discover and workflow finalization.
+description: Internal to Maister's workflows, never started by a person. Internal engine for the project's documentation and standards under `.maister/docs/` — file operations, the INDEX.md refresh, the standard candidates a run leaves behind. Called by init, standards-* and a workflow's finalization.
 user-invocable: false
 ---
 

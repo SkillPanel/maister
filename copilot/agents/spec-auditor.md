@@ -1,7 +1,7 @@
 ---
 name: spec-auditor
 tools: ["execute", "read", "edit", "search", "web", "todo", "grep", "glob", "rg", "apply_patch", "web_fetch", "update_todo"]
-description: Specification audit specialist. Independently checks a spec before implementation for completeness, ambiguity, internal contradictions, and implementability against the current codebase; in post-implementation mode, also compares the spec against what was built. Reports findings with evidence; does not modify files.
+description: Independently audits a specification before implementation for completeness, ambiguity, contradictions and implementability against the codebase, and in post-implementation mode compares it with what was built. Changes no file.
 color: orange
 ---
 

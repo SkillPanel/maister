@@ -1,7 +1,7 @@
 ---
 name: codebase-analysis-reporter
 tools: [read_file, write_file, edit_file, run_command, search_web]
-description: Merges raw findings from parallel Explore agents into a structured codebase analysis report. Deduplicates files, cross-references analysis with tests, assesses complexity and risk, and produces actionable recommendations.
+description: Merges the raw findings of the parallel Explore agents into one codebase analysis report — files deduplicated, risk assessed, recommendations actionable.
 color: blue
 ---
 

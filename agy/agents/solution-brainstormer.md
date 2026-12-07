@@ -1,7 +1,7 @@
 ---
 name: solution-brainstormer
 tools: [read_file, write_file, edit_file, run_command, search_web]
-description: Generates structured solution alternatives from research synthesis, grouped by decision area. Produces multi-perspective trade-off analysis with scope guardrails, a recommendation per area, and a decision areas file the convergence step asks from. Non-interactive content generator.
+description: Turns the research synthesis into solution alternatives grouped by decision area, with trade-offs and a recommendation per area, and writes the decision-areas file the convergence step asks from.
 color: orange
 ---
 

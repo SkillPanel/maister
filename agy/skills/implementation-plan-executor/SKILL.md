@@ -1,6 +1,6 @@
 ---
 name: implementation-plan-executor
-description: Internal to Maister's workflows, never started by a person. Execute implementation plans by delegating each task group to the task-group-implementer subagent. Hands a workflow run's waves — group dispatch, group returns, escalation, failure handling and the work-log bookkeeping — to the implementation runner subagent when the run can nest subagents, and runs the same loop in the main session when it cannot. Asks the user only the decisions the loop returns. Every wave start and group return is recorded through the workflow engine; standards are loaded per task group.
+description: Internal to Maister's workflows, never started by a person. Hand-off between an implementation node and its waves — dispatches the implementation runner agent, or runs the same loop in the main session when the run cannot nest subagents, recording every wave and group return through the engine.
 user-invocable: false
 ---
 
