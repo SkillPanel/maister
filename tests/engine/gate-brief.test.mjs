@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, briefOf, freeze, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
 import { scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { FOCUS_BUDGET, FOCUS_LINES, PREVIEW_BUDGET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { NOTHING_YET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { pageCurrent } from '../../plugins/maister/skills/workflow-engine/scripts/lib/pages.mjs';
 import { ASK_RECORD, NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 
 // A built-in step that declares delegates completes only with them listed;
@@ -1610,6 +1611,66 @@ test('Review line: a page older than its markdown is marked stale, and every for
   // Regenerated, the page is newer than its markdown: no mark and no warning.
   const later = new Date(Date.now() + 60_000);
   fs.utimesSync(page, later, later);
+  const fresh = brief(run, 'approval');
+  assert.equal(lastLine(fresh.stdout), `Review: ${fromRoot(run, 'analysis/report.md')} (HTML: report.html)`);
+  assert.doesNotMatch(fresh.stderr, /companion-stale/);
+});
+
+test('Review line: a page the engine draws that shows its markdown as it stands is never marked stale, even when its markdown reads newer', t => {
+  const run = scratch(t);
+  fs.mkdirSync(path.join(run.root, '.maister'), { recursive: true });
+  fs.writeFileSync(path.join(run.root, '.maister', 'config.yml'), 'workflows:\n  development:\n    html_companions:\n      analysis: [report]\n');
+  const { patch } = freezePatch({ orchestrator: { options: { html_output: true } } });
+  assert.equal(verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root }).code, 0);
+  onDisk(run, 'analysis/report.md');
+  writeState(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: SUMMARY } });
+  const page = path.join(run.dir, 'analysis/report.html');
+  assert.ok(fs.existsSync(page), 'the write drew the page');
+  const earlier = new Date(Date.now() - 60_000);
+  fs.utimesSync(page, earlier, earlier);
+  const text = brief(run, 'approval');
+  assert.equal(text.code, 0, text.stderr);
+  assert.equal(lastLine(text.stdout), `Review: ${fromRoot(run, 'analysis/report.md')} (HTML: report.html)`);
+  assert.doesNotMatch(text.stderr, /companion-stale/);
+});
+
+test('Review line: a page the engine draws is marked stale when a draw that failed left it behind its markdown, until a draw lands', t => {
+  const run = scratch(t);
+  fs.mkdirSync(path.join(run.root, '.maister'), { recursive: true });
+  fs.writeFileSync(path.join(run.root, '.maister', 'config.yml'), 'workflows:\n  development:\n    html_companions:\n      analysis: [report]\n');
+  const { patch } = freezePatch({ orchestrator: { options: { html_output: true } } });
+  assert.equal(verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root }).code, 0);
+  onDisk(run, 'analysis/report.md');
+  writeState(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: SUMMARY } });
+  const page = path.join(run.dir, 'analysis/report.html');
+  const drawn = fs.readFileSync(page, 'utf8');
+
+  // The markdown changes, and a temp file another writer left stops the next write's draw.
+  const earlier = new Date(Date.now() - 60_000);
+  fs.utimesSync(page, earlier, earlier);
+  onDisk(run, 'analysis/report.md', '# written\n\n## Amended after the draw\n');
+  fs.writeFileSync(`${page}.tmp`, 'held');
+  const held = writeState(run, { task: { description: 'A write whose draw is stopped' } });
+  assert.match(held.stderr, /^warning: analysis\/report\.html was not written \(page-undrawn: /m, held.stderr);
+  assert.equal(fs.readFileSync(page, 'utf8'), drawn, 'the page still shows the markdown as it was');
+
+  const warning = `warning: companion-stale: ${fromRoot(run, 'analysis/report.html')} is older than report.md; regenerate the page before asking`;
+  const text = brief(run, 'approval');
+  assert.equal(text.code, 0, text.stderr);
+  assert.equal(lastLine(text.stdout),
+    `Review: ${fromRoot(run, 'analysis/report.md')} (HTML: report.html — stale, older than its markdown: regenerate it)`);
+  assert.ok(text.stderr.split('\n').includes(warning), text.stderr);
+  const asked = verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--ask']);
+  assert.ok(asked.stderr.split('\n').includes(warning), 'the labels-only form warns too');
+  // What the mark rests on: the page on disk against the draw, read with nothing written.
+  const current = relative => pageCurrent({ doc: readState(run), runDir: run.dir, file: path.join(run.dir, relative) });
+  assert.equal(current('analysis/report.md'), false);
+  assert.equal(current('analysis/notes.md'), null, 'a document the run draws no page for');
+
+  // The path freed, the draw lands and the mark goes.
+  fs.rmSync(`${page}.tmp`);
+  assert.equal(verb(['draw-pages', `--state=${run.state}`]).stdout.trim(), 'page-drawn: analysis/report.html');
+  assert.equal(current('analysis/report.md'), true);
   const fresh = brief(run, 'approval');
   assert.equal(lastLine(fresh.stdout), `Review: ${fromRoot(run, 'analysis/report.md')} (HTML: report.html)`);
   assert.doesNotMatch(fresh.stderr, /companion-stale/);

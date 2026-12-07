@@ -34,6 +34,29 @@ Initialize `.maister/docs/` with intelligent project analysis and meaningful doc
 2. Check if `PATH/.maister/docs/standards/` exists. If not, inform the user and stop — the specified project doesn't have maister standards initialized.
 3. Store the resolved standards source path for use in Phases 4 and 5.
 
+<!-- codex
+**Codex's question picker.** Once per `init`, before anything else is asked: read the project's
+`.codex/config.toml`. When its `[features]` table already holds `default_mode_request_user_input =
+true`, say so in one line and ask nothing. Otherwise ask as plain text in your message, since
+`request_user_input` is refused until the picker is on, and end the turn; the person types the
+answer in the next turn: "Turn on Codex's question picker for this project? Maister's
+checkpoints and questions are then a list to pick from, instead of typed answers. It adds one line
+to .codex/config.toml. Yes or no?" On yes, add `default_mode_request_user_input = true` under
+`[features]` in `.codex/config.toml`: create the file or the table when it is missing, and keep
+every other key, table and comment the file holds as it stands. Codex's default sandbox keeps
+`.codex` read-only, so a file edit there fails: make the write one shell command that asks to run
+outside the sandbox, and ask for that approval as soon as the person says yes, never trying the
+plain write first or stopping at its refusal. On no, write nothing. Either way
+say, in one line, that the project's line takes effect once Codex trusts this project, which reads
+a project's `.codex/config.toml` only then, and that the same line under `[features]` in
+`~/.codex/config.toml` turns the picker on in every project. Until it is on, each question below
+is asked as typed text when `request_user_input` is refused, and the person's reply is the answer.
+-->
+<!-- opencode
+**opencode's question tool.** opencode's `question` tool is always on, so there is nothing to
+turn on and nothing to ask about it: go on to the check below. The instructions file this skill
+writes and checks is `AGENTS.md` at the project root, the file opencode reads.
+-->
 Check if `.maister/` directory already exists.
 
 **If exists**, use AskUserQuestion — "Maister is already set up here. What now?":
@@ -130,8 +153,9 @@ Wait for docs-operator to complete, then continue with Steps 2 and 3 and go on t
 ```yaml
 # Maister project configuration.
 # html_output — generate the operator dashboard (dashboard.html + dashboard-data.js,
-# auto-opened in your browser) and the HTML companion reports (.html twins of spec,
-# implementation plan, verification, and research/design outputs). Set to false for
+# auto-opened in your browser) and the document pages the engine draws from the
+# markdown (.html twins of spec, implementation plan, verification, and
+# research/design outputs). Set to false for
 # markdown-only runs. Markdown artifacts, their TL;DR summary blocks, and
 # orchestrator-state.yml are produced regardless. Default: true.
 html_output: true

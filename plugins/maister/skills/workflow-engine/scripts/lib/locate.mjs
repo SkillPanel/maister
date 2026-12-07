@@ -15,7 +15,8 @@
  * derive: the `--definition` and `--overlay` values `validate` and `resolve`
  * take, the inputs the definition declares (so a caller asks only for what is
  * missing), the nodes that dispatch into a member repository (which make the
- * definition a chain), the HTML companions its nodes owe, whether it declares
+ * definition a chain), the HTML companions its nodes owe, the kind each gate is
+ * declared as, whether it declares
  * that it changes code, and a title and a
  * summary, so a router can say what the workflow is for. The summary is the definition's own `description:` when it
  * has one and the companion's opening paragraph otherwise; the title is the
@@ -34,6 +35,13 @@
  * own command, and a generated chain belongs to the ticket it was planned for,
  * so neither is listed.
  *
+ * Given a run's state instead of a name, it answers for that run: the
+ * definition, overlays and profile the run recorded at its freeze, and the kind
+ * of each gate of its frozen graph as those sources declare it now. A reader
+ * that forecasts who will answer a run's gates needs the kinds before any gate
+ * is asked, and a run under an overlay or a profile is not the definition its
+ * name finds.
+ *
  * It reads and never writes. Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
@@ -41,6 +49,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { companionsOf } from './companions.mjs';
 import { readDefinition } from './definition.mjs';
+import { displayOf } from './display.mjs';
+import { isPlainObject, parse } from './state-read.mjs';
+import { projectRootOf, sourcesOf } from './state.mjs';
 import {
   TARGET_NAME, bareWorkflowName, changesCodeOf, companionSummary, foldDefinition, locateWorkflow, orphanOverlay, pluginRoot, projectRoot,
 } from './graph.mjs';
@@ -56,9 +67,66 @@ const HOME = '.maister/workflows';
  * the lookup is rooted at, which is otherwise the host's declared project or
  * the working directory, exactly as for `validate`.
  */
-export function locate({ name = null, overlays = [], profile = null, project = null } = {}) {
+export function locate({ name = null, overlays = [], profile = null, project = null, state = null } = {}) {
+  if (state !== null) return ofRun(String(state));
   const root = project ? path.resolve(project) : projectRoot();
   return name === null ? list(root) : one(String(name), root, { overlays, profile });
+}
+
+/**
+ * The run whose state file is `state`: what it recorded at its freeze and the
+ * kinds of its gates. The sources are found where every other reader of the
+ * run finds them (`sourcesOf`), against the run's own project root, so the
+ * answer is the same from any working directory. A source that cannot be read
+ * is refused, never answered with an empty map: a reader would take that for
+ * a run whose gates declare no kind.
+ */
+function ofRun(state) {
+  let doc;
+  try {
+    doc = parse(fs.readFileSync(state, 'utf8'));
+  } catch (err) {
+    return refusedRun(state, `${state} cannot be read as a state document (${err.message}); point --state at a run's orchestrator-state.yml`);
+  }
+  if (!isPlainObject(doc) || !isPlainObject(doc.workflow)) {
+    return refusedRun(state, `${state} carries no workflow block, so the engine never froze it and it records no definition`);
+  }
+  const { workflow } = doc;
+  const runDir = path.dirname(path.resolve(state));
+  const root = projectRootOf(runDir);
+  const sources = sourcesOf(workflow, runDir);
+  if (sources === null) {
+    return refusedRun(state, `the definition this run froze is not found: its state names ${JSON.stringify(workflow.source ?? workflow.name ?? null)}; restore that file, then run the verb again`);
+  }
+  const unreadable = [sources.definition, ...sources.overlays].flatMap(layer => layer.errors);
+  if (unreadable.length) return { ok: false, errors: unreadable };
+  const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
+  const gates = new Set(Object.keys(recorded).filter(id => isPlainObject(recorded[id]) && recorded[id].kind === 'gate'));
+  return {
+    ok: true,
+    errors: [],
+    name: typeof workflow.name === 'string' ? workflow.name : null,
+    definition: shown(sources.definition.file, root),
+    overlays: sources.overlays.map(overlay => shown(overlay.file, root)),
+    profile: sources.profile,
+    // Read from the recorded sources as they are now, like every display key,
+    // and kept to the gates the run froze: a kind for a gate the run does not
+    // carry would forecast a checkpoint nobody is asked.
+    gate_kinds: kindsOf(sources, gates),
+  };
+}
+
+/** The merged `gate_kinds` as a plain map, kept to the gates in `gates`. */
+function kindsOf({ definition, overlays, profile }, gates) {
+  const merged = displayOf({ definition, overlays, profile }).gate_kinds;
+  return Object.fromEntries(Object.entries(merged).filter(([id]) => gates.has(id)));
+}
+
+/** The gate ids of the graph a run of these sources would freeze. */
+function gatesOf(sources) {
+  const folded = foldDefinition(sources);
+  const nodes = isMap(folded?.nodes) ? folded.nodes : {};
+  return new Set(Object.keys(nodes).filter(id => isMap(nodes[id]) && nodes[id].type === 'gate'));
 }
 
 function one(name, root, { overlays: extra = [], profile = null } = {}) {
@@ -109,6 +177,10 @@ function one(name, root, { overlays: extra = [], profile = null } = {}) {
     // Which markdown artifacts owe an HTML page, merged over the same layers
     // and profile, so an author sees what a run of this name will be held to.
     html_companions: companionsFor({ definition: read, overlays: layers, profile }),
+    // The kind each gate is declared as, merged over the same layers and
+    // profile and kept to the gates the folded graph holds. For a run already
+    // frozen, `--state` answers from what the run recorded.
+    gate_kinds: kindsOf({ definition: read, overlays: layers, profile }, gatesOf({ definition: read, overlays: layers, profile })),
     // Whether it declares that it changes code, over the same layers and
     // profile: an overlay's added work may raise the base's word.
     changes_code: changesCodeOf({ definition: read, overlays: layers, profile }),
@@ -223,6 +295,10 @@ function shown(file, root) {
 
 function refused(file, message) {
   return { ok: false, errors: [{ file, node: null, path: 'name', message }] };
+}
+
+function refusedRun(file, message) {
+  return { ok: false, errors: [{ file, node: null, path: 'state', message }] };
 }
 
 function isMap(value) {

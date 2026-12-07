@@ -1,0 +1,24 @@
+# A small definition whose planning step owes a page for its implementation
+# plan, and whose implementation step runs the plan: the plan's page is drawn
+# again at each wave start and group return.
+name: plan-pages
+version: 1
+
+display:
+  titles:
+    planning: "Implementation planning"
+
+html_companions:
+  planning: [plan]
+
+nodes:
+  planning:
+    uses: direct:planning
+    needs: []
+    outputs:
+      artifacts:
+        plan: implementation/implementation-plan.md
+
+  implementation:
+    uses: skill:implementation-plan-executor
+    needs: [planning]

@@ -45,7 +45,7 @@
 
 import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
-import { REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
+import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, hostLabel } from './items.mjs';
 
 /**
@@ -1189,6 +1189,315 @@ export function noteCallOf(option, revise) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Codex's question tool
+// ---------------------------------------------------------------------------
+
+/**
+ * The line a Codex question ends with, for the full write-up: the tool lists
+ * no More details, and a person asks for it in None of the above's note.
+ */
+export const CODEX_DETAILS = {
+  brief: 'For the full brief, choose None of the above and write "details" in its note.',
+  context: 'For the full context, choose None of the above and write "details" in its note.',
+};
+
+/** `text` within a Codex header's characters, cut with an ellipsis. */
+export function codexHeader(text) {
+  const chars = [...String(text ?? '')];
+  return chars.length <= CODEX_ASK.header ? chars.join('') : `${chars.slice(0, CODEX_ASK.header - 1).join('').trimEnd()}…`;
+}
+
+/**
+ * One Codex question, `{question, labels}`: `question` the call's entry and
+ * `labels` its entry of the label map. `options` are the question's own, each
+ * `{id, label, description, recommended, value?}`, the label bare: the
+ * recommended one goes first, its label marked, and the first that fit are
+ * listed — `last`, when given, always in the last slot — while the rest are
+ * named in the question, to be taken through None of the above's note.
+ * `lines` close the question. The map takes each listed label to `value`, or
+ * to the option's id.
+ */
+export function codexQuestion({ id, header, question, options, last = null, lines = [] }) {
+  const ranked = [...options.filter(option => option.recommended), ...options.filter(option => !option.recommended)];
+  const room = CODEX_ASK.options - (last ? 1 : 0);
+  const listed = [...ranked.slice(0, room), ...(last ? [last] : [])];
+  const rest = ranked.slice(room);
+  const named = rest.length ? [`Also offered, not listed: ${rest.map(option => option.label).join('; ')} — choose None of the above and name one in its note to take it.`] : [];
+  return {
+    question: {
+      id,
+      header: codexHeader(header),
+      question: [question, ...named, ...lines].join('\n'),
+      options: listed.map(option => ({ label: markedLabel(option.label, option.recommended), description: option.description || option.label })),
+    },
+    labels: Object.fromEntries(listed.map(option => [option.label, option.value ?? option.id])),
+  };
+}
+
+/**
+ * A labels-only picker as Codex's question tool takes it, `{call, labels}`:
+ * one question, `decision` (FORM_PROPERTY), its options the gate's own in
+ * order. A labels-only title reads `<label> — <what it does>`, so the label is
+ * the part before the dash and the description the part after, its first
+ * letter raised; More details is no option, and the question's last line
+ * says how to ask for the brief.
+ */
+export function codexGateForm({ question, header, options }) {
+  const own = options.filter(option => !option.details).map(option => {
+    const title = unrecommended(option.label);
+    const at = title.indexOf(' — ');
+    const what = at < 0 ? title : title.slice(at + 3);
+    return { id: option.id, label: at < 0 ? title : title.slice(0, at), description: `${what.charAt(0).toUpperCase()}${what.slice(1)}`, recommended: option.recommended === true };
+  });
+  const lines = options.some(option => option.details) ? [CODEX_DETAILS.brief] : [];
+  const asked = codexQuestion({ id: FORM_PROPERTY, header, question, options: own, lines });
+  return { call: { questions: [asked.question] }, labels: { [FORM_PROPERTY]: asked.labels } };
+}
+
+/**
+ * What each answer to a gate's Codex question means, one line an option, as
+ * `answerLines` says them, each by the label the call shows it under — an
+ * option named only in the question by its own — then the line for None of
+ * the above: its note is the person's words, "details" asks for the brief
+ * (`details`, the call that prints it), and empty it is no answer.
+ */
+export function codexAnswerLines(picker, { gate, noteCall, details }) {
+  const shown = new Map(Object.entries(picker.labels?.[FORM_PROPERTY] ?? {}).map(([label, id]) => [id, label]));
+  const options = picker.options.filter(option => !option.details).map(option => ({
+    ...option,
+    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
+  }));
+  return [
+    ...answerLines({ options }, { gate, noteCall }),
+    `answer None of the above: its note is the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name, listed or not, is that option, recorded as its line says; with no note nobody answered: ask again`,
+  ];
+}
+
+/**
+ * A revise's note question on Codex: `{call, labels, lines}` with two or more
+ * suggestions — one question, `note` (NOTE_PROPERTY), a single choice of up to
+ * three of them, none recommended, each label mapped to the note it sends, and
+ * the lines that give each note, what None of the above's note is and the
+ * write that sends it — or, with fewer, `noteCallOf`'s text form, the question
+ * as words to send, since the tool lists two options at the least.
+ */
+export function codexNoteCallOf(option, revise) {
+  const suggestions = (option.suggestions ?? []).slice(0, CODEX_ASK.options);
+  if (suggestions.length < PICKER_MIN) return noteCallOf(option, revise);
+  const asked = codexQuestion({
+    id: NOTE_PROPERTY,
+    header: option.note_question.header,
+    question: unmarked(option.note_question.question),
+    options: suggestions.map(each => ({ id: each.note, value: each.note, label: unmarked(each.label), description: unmarked(each.description || each.note), recommended: false })),
+  });
+  return {
+    call: { questions: [asked.question] },
+    labels: { [NOTE_PROPERTY]: asked.labels },
+    lines: [
+      ...Object.entries(asked.labels).map(([label, note]) => `note ${JSON.stringify(label)}: ${note}`),
+      'answer None of the above: its note, the person\'s own words, is the note; with no note nobody answered: ask again',
+      `send it: ${revise}: {"note": "<the note>"}`,
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The Antigravity CLI's question tool
+// ---------------------------------------------------------------------------
+
+/**
+ * One Antigravity CLI question, `{question, labels}`: `question` the call's
+ * entry and `labels` its entry of the label map, which the caller keys by the
+ * question's place in the call (`A1`, `A2`, …). `options` are the question's
+ * own, each `{id, label, description, recommended, value?}`, the label bare:
+ * every one is listed, the recommended first, their labels marked, the rest in
+ * their order, then `last` when given, then the labels of `unmapped` (More
+ * details), which are never an answer. The text is `question`, then `lines`,
+ * then one `- <label>: <description>` line an option that has a description.
+ * The map takes each listed label to `value`, or to the option's id.
+ */
+export function agyQuestion({ id, question, options, multi = false, last = null, unmapped = [], lines = [] }) {
+  const ranked = [...options.filter(option => option.recommended), ...options.filter(option => !option.recommended), ...(last ? [last] : [])];
+  const described = ranked.filter(option => option.description).map(option => `- ${option.label}: ${option.description}`);
+  return {
+    question: {
+      question: [question, ...lines, ...described].join('\n'),
+      options: [...ranked.map(option => markedLabel(option.label, option.recommended)), ...unmapped],
+      is_multi_select: multi,
+    },
+    labels: { question: id, multi, labels: Object.fromEntries(ranked.map(option => [option.label, option.value ?? option.id])) },
+  };
+}
+
+/**
+ * A labels-only picker as the Antigravity CLI's question tool takes it,
+ * `{call, labels}`: one single-select question, `decision` (FORM_PROPERTY),
+ * its options the gate's own in order, each label the part of its title
+ * before the dash and its description the part after, its first letter
+ * raised, as `codexGateForm` splits them — then More details, listed and never
+ * an answer.
+ */
+export function agyGateForm({ question, options }) {
+  const own = options.filter(option => !option.details).map(option => {
+    const title = unrecommended(option.label);
+    const at = title.indexOf(' — ');
+    const what = at < 0 ? '' : title.slice(at + 3);
+    return { id: option.id, label: at < 0 ? title : title.slice(0, at), description: what && `${what.charAt(0).toUpperCase()}${what.slice(1)}`, recommended: option.recommended === true };
+  });
+  const asked = agyQuestion({ id: FORM_PROPERTY, question, options: own, unmapped: options.filter(option => option.details).map(option => option.label) });
+  return { call: { questions: [asked.question] }, labels: { A1: asked.labels } };
+}
+
+/**
+ * What each answer to a gate's Antigravity CLI question means, one line an
+ * option, as `answerLines` says them, each by the label the call shows it
+ * under; More details naming the call that prints the brief (`details`), the
+ * person's Write-in words, and an answer of User Skipped or nothing, which is
+ * no answer.
+ */
+export function agyAnswerLines(picker, { gate, noteCall, details }) {
+  const shown = new Map(Object.entries(picker.labels?.A1?.labels ?? {}).map(([label, id]) => [id, label]));
+  const options = picker.options.filter(option => !option.details).map(option => ({
+    ...option,
+    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
+  }));
+  const more = picker.options.filter(option => option.details).map(option => `answer ${JSON.stringify(option.label)}: never recorded — write out what ${details} prints, then ask this again`);
+  return [
+    ...answerLines({ options }, { gate, noteCall }),
+    ...more,
+    'answer Write-in: the person\'s own words — the option they name, recorded as its line says, or typed text where the question takes it',
+    'answer User Skipped, or empty: no answer, nobody answered — ask again through the engine',
+  ];
+}
+
+/**
+ * A revise's note question on the Antigravity CLI: `{call, labels, lines}`
+ * with two or more suggestions — one multi-select question, `note`
+ * (NOTE_PROPERTY), of every suggestion, none recommended, each label mapped to
+ * the note it sends, and the lines that give each note, how the note is put
+ * together and the write that sends it — or, with fewer, `noteCallOf`'s text
+ * form, the question as words to send.
+ */
+export function agyNoteCallOf(option, revise) {
+  const suggestions = option.suggestions ?? [];
+  if (suggestions.length < PICKER_MIN) return noteCallOf(option, revise);
+  const asked = agyQuestion({
+    id: NOTE_PROPERTY,
+    question: unmarked(option.note_question.question),
+    options: suggestions.map(each => ({ id: each.note, value: each.note, label: unmarked(each.label), description: unmarked(each.description || each.note), recommended: false })),
+    multi: true,
+  });
+  return {
+    call: { questions: [asked.question] },
+    labels: { A1: asked.labels },
+    lines: [
+      ...Object.entries(asked.labels.labels).map(([label, note]) => `note ${JSON.stringify(label)}: ${note}`),
+      'the note: the notes chosen, joined by "; ", or the Write-in text',
+      `send it: ${revise}: {"note": "<the note>"}`,
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// opencode's question tool
+// ---------------------------------------------------------------------------
+
+/** `text` within an opencode header's characters, cut with an ellipsis. */
+export function opencodeHeader(text) {
+  const chars = [...String(text ?? '')];
+  return chars.length <= OPENCODE_ASK.header ? chars.join('') : `${chars.slice(0, OPENCODE_ASK.header - 1).join('').trimEnd()}…`;
+}
+
+/**
+ * One opencode question, `{question, labels}`: `question` the call's entry and
+ * `labels` its label map entry's labels. `options` are the question's own,
+ * each `{id, label, description, recommended, value?}`, the label bare: the
+ * recommended one goes first, its label marked, and every option is listed,
+ * since the tool limits no count. `multiple` asks a multi-select whole. The
+ * map takes each label to `value`, or to the option's id.
+ */
+export function opencodeQuestion({ header, question, options, multiple = false }) {
+  const ranked = [...options.filter(option => option.recommended), ...options.filter(option => !option.recommended)];
+  return {
+    question: {
+      header: opencodeHeader(header),
+      question,
+      options: ranked.map(option => ({ label: markedLabel(option.label, option.recommended), description: option.description || option.label })),
+      multiple: multiple === true,
+    },
+    labels: Object.fromEntries(ranked.map(option => [option.label, option.value ?? option.id])),
+  };
+}
+
+/**
+ * A labels-only picker as opencode's question tool takes it, `{call,
+ * labels}`: one question, its options the gate's own in order, and its label
+ * map an array of one entry, `decision` (FORM_PROPERTY). A labels-only title
+ * reads `<label> — <what it does>`, so the label is the part before the dash
+ * and the description the part after, its first letter raised, as on Codex;
+ * More details stays an option, described as the full brief.
+ */
+export function opencodeGateForm({ question, header, options }) {
+  const own = options.map(option => {
+    if (option.details) return { id: option.id, label: unrecommended(option.label), description: DETAILS_DESCRIPTION, recommended: false };
+    const title = unrecommended(option.label);
+    const at = title.indexOf(' — ');
+    const what = at < 0 ? title : title.slice(at + 3);
+    return { id: option.id, label: at < 0 ? title : title.slice(0, at), description: `${what.charAt(0).toUpperCase()}${what.slice(1)}`, recommended: option.recommended === true };
+  });
+  const asked = opencodeQuestion({ header, question, options: own });
+  return { call: { questions: [asked.question] }, labels: [{ id: FORM_PROPERTY, labels: asked.labels }] };
+}
+
+/**
+ * What each answer to a gate's opencode question means, one line an option,
+ * as `answerLines` says them, each by the label the call shows it under; then
+ * More details, never recorded (`details`, the call that prints the brief);
+ * then a typed answer: the person's own words, "details" meaning More details,
+ * and a dismissed form, an empty answer or Unanswered nobody's answer.
+ */
+export function opencodeAnswerLines(picker, { gate, noteCall, details }) {
+  const shown = new Map(Object.entries(picker.labels?.[0]?.labels ?? {}).map(([label, id]) => [id, label]));
+  const options = picker.options.filter(option => !option.details).map(option => ({
+    ...option,
+    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
+  }));
+  const more = picker.options.find(option => option.details);
+  return [
+    ...answerLines({ options }, { gate, noteCall }),
+    ...(more ? [`answer ${JSON.stringify(shown.get(more.id) ?? unrecommended(more.label))}: never recorded — write out what ${details} prints, then ask this again`] : []),
+    `answer typed: the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name is that option, recorded as its line says; dismissed, empty or Unanswered, nobody answered: ask again`,
+  ];
+}
+
+/**
+ * A revise's note question on opencode: `{call, labels, lines}` with two or
+ * more suggestions — one question asked as a multi-select of them, none
+ * recommended, each label mapped to the note it sends, and the lines that
+ * give each note, how the note is put together and the write that sends it —
+ * or, with fewer, `noteCallOf`'s text form, the question as words to send.
+ */
+export function opencodeNoteCallOf(option, revise) {
+  const suggestions = option.suggestions ?? [];
+  if (suggestions.length < PICKER_MIN) return noteCallOf(option, revise);
+  const asked = opencodeQuestion({
+    header: option.note_question.header,
+    question: unmarked(option.note_question.question),
+    options: suggestions.map(each => ({ id: each.note, value: each.note, label: unmarked(each.label), description: unmarked(each.description || each.note), recommended: false })),
+    multiple: true,
+  });
+  return {
+    call: { questions: [asked.question] },
+    labels: [{ id: NOTE_PROPERTY, labels: asked.labels }],
+    lines: [
+      ...Object.entries(asked.labels).map(([label, note]) => `note ${JSON.stringify(label)}: ${note}`),
+      'the note: the notes of the options chosen, joined by "; ", then any text typed; dismissed, or nothing chosen and nothing typed, is no note: ask again',
+      `send it: ${revise}: {"note": "<the note>"}`,
+    ],
+  };
+}
+
 /** An inline code span: a run of backticks, the code, and a run of the same length. */
 const CODE_SPAN = /(?<!`)(`+)([^`\n][^\n]*?)(?<!`)\1(?!`)/g;
 
@@ -1255,7 +1564,8 @@ function withDetails(profile, question, options, more) {
  * checkpoint alone: the request's options keep their plain labels and their
  * keys, and a cockpit shows the grant from `checkpoint.grants` its own way.
  * `evidence`, when the checkpoint names any, repeats the files its
- * recommendation rests on. The writer adds the version, the time asked and
+ * recommendation rests on, and `gate_kind`, when the definition declares one,
+ * the kind of checkpoint the gate is. The writer adds the version, the time asked and
  * the empty answer — a caller that sent them would be refused.
  *
  * `reask` is the revise option an earlier request was answered with but no
@@ -1266,6 +1576,7 @@ export function requestOf(checkpoint, summary, reask = null) {
   return {
     node: checkpoint.node,
     kind: checkpoint.kind,
+    ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
     question: flowLine(reask === null ? checkpoint.ask : `${reaskLine(reask)} ${checkpoint.ask}`),
     context: {
       summary,

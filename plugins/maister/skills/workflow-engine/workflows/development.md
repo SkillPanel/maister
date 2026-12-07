@@ -30,8 +30,10 @@ run reads from.
    `analysis/design-context/`: a product-design task path, named in the
    description or supplied through the design input, whose brief is imported
    as `brief.md` and whose mockups under `mockups/` — its flat latest view
-   only (`analysis/mockups/*.html`, `analysis/mockups/.mockups.json` and
-   `analysis/mockups/ascii-mockups.md`), never its `versions/` folder; a
+   only: the page of each screen its flat `.mockups.json` lists, with that
+   `.mockups.json` and `analysis/mockups/ascii-mockups.md`; never another file
+   of that folder (its `index.html` and `viewer-data.js` are the folder's
+   shell, not screens) and never its `versions/` folder; a
    quick-design task path, `.maister/tasks/design/<YYYY-MM-DD-name>/`, named in
    the description or supplied through the design input, imported as the
    paragraph after this one says; inline mockup paths and design-tool links in
@@ -48,7 +50,9 @@ run reads from.
 
    - **The chosen option per area** is in its **Decision** section.
    - **Its slug** comes from the link `decision.md` gives that option's screen,
-     anywhere in the file (for ASCII, the slug it names). Otherwise it is the
+     anywhere in the file (for ASCII, the slug it names). Otherwise, in a task
+     that holds `decision-areas.json`, it is `<area id>-<option id>`, the two
+     ids as that file gives them; in a task without the file it is the
      option's name in kebab case, with the area added when two areas share an
      option name.
    - **There are no mockups** when the **Decision** section's mockup line,
@@ -245,8 +249,8 @@ command that runs it and the failing output in `implementation/tdd-red-gate.md`.
 > for the wrong reason passes `tdd-green` for the wrong reason too.
 
 **Summary.** The `headline` says which test now reproduces the defect and how
-it fails. In `summary`, the test file, the command and the failure, tied to the
-defect. In `risks`, a failure whose reason is in doubt as `open`, its `change`
+it fails. In `summary`, what the test checks and how it fails, tied to the
+defect, then its file and the command. In `risks`, a failure whose reason is in doubt as `open`, its `change`
 the rewrite that would settle it; a stretch skipped because no failing run could
 be produced as a `tradeoff`, saying the fix will land without a failing test to
 prove it.
@@ -281,6 +285,12 @@ what a revise would draw instead: the revise of `mockup-approval` is the way to
 change the screens. Record the format and fidelity actually written and the
 turn's notes. The entry carries the components designed, the screen and
 component counts and the index path.
+When the turn published an HTML version, the step closes only after the
+turn's `capture --check` has printed for that version: `summary` carries the
+check's `summary` line as printed, and when that line counts a screen as not
+pictured, one `followup` risk repeats it and names
+`/maister:mockup-studio --capture` as the way to take the pictures. No other
+reason is given for a missing picture.
 
 **Re-run.** One more turn, with the gate's revise note as its note, against the
 latest version. The earlier versions stay in the folder; the index rows come
@@ -490,6 +500,10 @@ spec left open that the audit resolved against the codebase, `by: audit`; a
 check that merely confirmed the spec goes in the summary. In `risks`, the
 findings still open as that fix pass's step 6 hands them, their `change` what a revise of
 the specification would do. The entry carries the verdict as `verdict`.
+A fix in `fixes_applied` that changed a requirement of the specification names it in
+`requirement`: the id, or a list of ids, as the requirements table's Id cell spells it. The
+specification creator's amend result gives them per fix (`requirements`); a fix that changed
+none leaves the key out.
 
 **Budget.** None: an audit that returns is an audit, whatever its verdict; a
 fix pass that fails leaves its findings open for the specification approval.
@@ -514,7 +528,7 @@ carries and how many waves they run in ("Four task groups, 23 steps, in three
 waves"). In `summary`, the groups in a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
-`tradeoff`. The entry carries the task-group count as `task_groups`.
+`tradeoff`. The entry carries the task-group count as `task_group_count`.
 
 **Re-run.** Regroup, split or reorder what the note names and keep the rest,
 and check coverage again, `implementation/visual-coverage.md` included when a
@@ -541,8 +555,8 @@ returns. A summary whose `stopped` is set is a stop: record it as one.
 
 **After the skill returns**, run the engine's `sync-plan` verb once,
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs sync-plan --plan=<task path>/implementation/implementation-plan.md`
-— idempotent, a no-op without a companion, and it catches a wave whose sync
-was missed. Then record what landed:
+— idempotent: it draws the plan's page again from the plan, so the page shows
+every group's checkboxes as they stand. Then record what landed:
 the groups completed, the files changed and the incremental test results.
 
 **Summary.** The `headline` gives what landed and how the tests stand ("All
@@ -625,8 +639,8 @@ the same rule, recorded as `user_docs_enabled`.
 
 ## `verification`
 
-**Does.** Pass no style guide path: as a skill it resolves the guide itself and
-gates its own companion on the HTML output option.
+**Does.** Pass no style guide path: the verification report's page is drawn by
+the engine from its markdown.
 
 **The loop runs in the verifier's hand-off**: with `work_log: true`, it hands
 the cycles and the fix passes (`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints them) to the
@@ -635,7 +649,7 @@ here otherwise. Either way this node asks only the decisions the loop hands
 back, as below. What this node adds: **each fix is also logged in the work
 log.**
 
-> **GATE CHECK**: the canonical report and its companion must carry the *final*
+> **GATE CHECK**: the canonical report must carry the *final*
 > post-fix verdict before this node completes. A report still showing the
 > pre-fix state after fixes landed is a stale artifact. Recompile it rather than
 > leaving a side file to carry the truth.
@@ -749,9 +763,9 @@ corrupts both sessions.
 
 Read the verifier's structured result, never its prose: `verdict` is the
 verdict the summary reports; `status: failed`, with `verdict: null`, means the
-verification could not run, which is a finding (the budget below). Its
-`companion` is the page's own status: a `failed` one, or a `companion-missing:` line, is
-recovered as the engine's `references/writing-state.md` § *A missing or stale companion* says.
+verification could not run, which is a finding (the budget below). The engine
+draws its reports' pages; a `companion-missing:` line is recovered as the engine's
+`references/writing-state.md` § *A missing page* says.
 
 **Summary.** The `headline` gives the verdict and the scenario counts ("Browser
 checks pass: 9 of 10 scenarios, one failing on the empty board"). In `summary`,
@@ -803,8 +817,8 @@ changes, recorded as one `by: default` decision.
 
 **Summary.** The `headline` names the guide and the flows it covers ("The user
 guide covers filtering by tag and exporting to CSV, with six screenshots"). In
-`summary`, the guide's path, the flows it covers and whether its screenshots
-were reused or captured fresh. In `fixes_applied`, each fix applied without
+`summary`, the flows it covers and whether its screenshots were reused or
+captured fresh; the guide's file is in `artifacts`, never in the sentence. In `fixes_applied`, each fix applied without
 asking, `{finding, change}`. In `risks`, each flow the generator could not
 document as `open`, its `change` what a second pass would add.
 

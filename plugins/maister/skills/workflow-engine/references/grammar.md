@@ -77,9 +77,9 @@ judges nothing else — so a newer definition in a mixed fleet is a diagnostic, 
 | `description` | no | One line of plain text: what the workflow is for and when to use it. `/maister:work` offers the workflow by it, ahead of the companion's first paragraph. Outside the recorded identity |
 | `inputs` | no | Input name → declaration (§ 8.1) |
 | `outputs` | no | What a parent run may read when this workflow runs as its child (§ 8.3) |
-| `display` | no | Icons, titles, option labels and gate headers for the dashboard and the gate question (§ 3.1) |
+| `display` | no | Icons, titles, option labels and gate headers for the dashboard and the gate question, and each gate's kind (§ 3.1) |
 | `nodes` | yes | Node id → node (§ 4) |
-| `html_companions` | no | Node id → the artifact keys whose markdown owes an HTML companion (§ 3.2) |
+| `html_companions` | no | Node id → the artifact keys whose markdown the engine draws a page for (§ 3.2) |
 | `brief` | no | Node id → the data a node's brief prints beside its prose (§ 3.3) |
 | `chain_only` | no | `true` for a workflow that runs only as a step of a chain (§ 1); default `false`. Outside the recorded identity |
 | `changes_code` | no | `true` for a workflow that changes the project's code; default `false`. Omitting it reads as `false`. It tells a reader what the workflow does: no run reads it, and the engine does not verify it. Outside the recorded identity. An overlay may raise it (§ 12); `locate --name` reports the folded value |
@@ -98,6 +98,7 @@ companion's `# Title` line (§ 11).
 | `option_labels` | Gate id → option id → a one-line label the operator picks; an option without one is shown as its id in sentence case. A continue option labelled `Continue` alone — or with no label, an option id of `continue` — is completed with where the run actually goes once guards are read ("Continue to implementation planning", "Finish the run"), so a gate whose next step a guard decides never names two destinations. In a run another run started, the end of this run is named by the parent's next step ("Continue to release notes"), and a stop labelled `Stop here` names the parent it also stops. The recorded answer is still the option id. Each label opens with what sets it apart from the gate's other options (`references/in-node-questions.md`, *Each option opens with what sets it apart*) |
 | `headers` | Gate id → a one-line chip of at most 12 characters shown above the gate's question; without one, the title of the node the gate closes when it fits |
 | `part_asks` | Gate id → the question the gate asks, in place of its own, a run given a `part` input (§ 8.1): one line that names the part as `${inputs.part}` and holds no other reference. A definition with a part ask declares the `part` input |
+| `gate_kinds` | Gate id → what kind of checkpoint the gate is: one kind from the table below. A gate none fits is left out |
 
 <!-- vocabulary: ICON_HINTS -->
 | Icon hint | Reads as |
@@ -110,16 +111,46 @@ companion's `# Title` line (§ 11).
 | `docs` | Writing documentation |
 | `done` | Closing out |
 
+<!-- vocabulary: GATE_KINDS -->
+| Gate kind | The gate approves |
+|---|---|
+| `scope-approval` | What the work covers |
+| `direction-approval` | The direction chosen among alternatives |
+| `design-approval` | A product or interface design: mockups, screens, a design brief |
+| `technical-design` | A technical or architectural design |
+| `specification` | A specification |
+| `plan-approval` | A plan for the work |
+| `code-approval` | Work carried out in the code |
+| `verification-approval` | The outcome of tests, checks or reviews |
+| `findings-approval` | What an investigation or an analysis found |
+| `documentation-approval` | Documentation written for its readers |
+
+**A gate's kind is for routing, labels and an edition's preparation, and nothing else.** A
+reader outside the run, such as a driver that shows a checkpoint or sends it to the person who
+should answer, reads the kind to say what the gate is, and an edition may prepare the kinds it
+lists before they are asked (`references/gates.md` § *An edition's preparation before a gate*).
+It never chooses a gate's family or class: a definition is a file anyone who can commit may write,
+so a gate is classed exactly as it would be with no kind. The gate's
+checkpoint and its request carry the kind as `gate_kind`, absent when none is declared
+(`references/gates.md` § *The `gate-brief` forms*). Before any gate is asked, `locate
+--name=<workflow>` prints a definition's kinds as `gate_kinds`, folded over the overlays and
+profile given, and `locate --state=<state>` prints a run's, from the definition, overlays and
+profile the run recorded.
+
 A hint or a title for a node the graph does not carry warns rather than errors, and so does a
 label, a header or a part ask for a node that is not a gate, or a label for an option its gate
-does not offer. `display:` is outside the recorded identity, so retitling a node or relabelling an option
-never invalidates a frozen run. Overlays and profiles may carry their own `display:` block; the
-later one wins, key by key, and option labels option by option.
+does not offer. A gate kind is the exception: one outside the table, one for a node the graph
+does not carry and one for a node that is not a gate are each an error, since a reader places a
+checkpoint by it; a gate an overlay or a profile disabled is passed over. `display:` is outside
+the recorded identity, so retitling a node, relabelling an option or changing a gate's kind
+never invalidates a frozen run, and a run reads the block from the files it recorded each time
+it shows a node. Overlays and profiles may carry their own `display:` block; the later one
+wins, key by key, and option labels option by option.
 
 ### 3.2 `html_companions`
 
-Which markdown artifacts owe an HTML companion — a page written beside the `.md` for a reader
-to open in a browser:
+Which markdown artifacts the engine draws a page for — an HTML page beside the `.md`, drawn
+from it, for a reader to open in a browser:
 
 ```yaml
 html_companions:
@@ -128,8 +159,8 @@ html_companions:
 ```
 
 Keys are node ids; values list the node's artifact keys, the names under `outputs.artifacts`.
-The owed page is the declared path with `.html` in place of `.md`. Who writes it follows from
-how the node runs and is never declared.
+The page is the declared path with `.html` in place of `.md`. The engine draws it from the
+markdown at every state write; no step and no agent writes it.
 
 **Merge.** The base, then each overlay's block, then the selected profile's, then the
 project's own, `workflows.<name>.html_companions` in `.maister/config.yml`, which the freeze
@@ -142,10 +173,9 @@ list, an item that is not a one-line name, or a name listed twice is an error. A
 resolved graph does not carry, a key the node does not declare, and a declared path that does
 not end in `.md` each warn (§ 14), and owe nothing.
 
-**At run time**, with HTML output on, a node's run context lists the pages it owes; completing
-the node without one prints `companion-missing:`, a page left older than its markdown is
-named `companion-stale:` by the next write that completes a node, and closing the run prints
-`missing-companion:` for each still absent. A definition without the block owes nothing.
+**At run time**, with HTML output on, a node's run context lists the pages the engine draws for
+it; a write completing the node whose draw could not leave one on disk prints
+`companion-missing:`, and closing the run prints `missing-companion:` for each still absent. A definition without the block owes nothing.
 The block is outside the recorded identity: declaring a companion moves no frozen run. It is
 not the prose companion of § 11, which is the definition's own `.md` file.
 
@@ -171,7 +201,7 @@ Keys are node ids; each entry holds any of these keys:
 | `absent` | Artifact key → a one-line reason the node may leave that artifact unwritten |
 | `budget` | A whole number from 1 to 10: the recovery attempts the node may make, printed as a rule and not enforced. A node with no recovery budget has no `budget` key |
 | `recommends` | `with:` key → (value → continue option id): which option the gate the node feeds should recommend for each value. Values are read as text, so quote `"yes"`, `"no"`, `"true"`, `"false"` |
-| `delegates` | The agents a `direct:` node always dispatches, each named as `agent:` names one or as a built-in agent type (`Explore`, `general-purpose`, `Plan`), each once: a list, which holds on both hosts, or a map of host (`claude`, `copilot`) to that host's own list, for a step whose delegate depends on the host. The engine uses the set for the run's host, as its freeze recorded it; a host the map leaves out declares nothing there — the node runs inline like one with no delegates, and nothing is held. The brief names the set on its `runs:` line and prints each agent beside the model and effort its call carries, and the writer refuses the node's completion until its summary lists every one under `delegated` (`state-delegates-unrecorded`). An agent the node dispatches only sometimes is not one |
+| `delegates` | The agents a `direct:` node always dispatches, each named as `agent:` names one or as a built-in agent type (`Explore`, `general-purpose`, `Plan`), each once: a list, which holds on every host, or a map of host (`claude`, `copilot`, `codex`, `agy`, `opencode`) to that host's own list, for a step whose delegate depends on the host. The engine uses the set for the run's host, as its freeze recorded it; a host the map leaves out declares nothing there — the node runs inline like one with no delegates, and nothing is held. The brief names the set on its `runs:` line and prints each agent beside the model and effort its call carries, and the writer refuses the node's completion until its summary lists every one under `delegated` (`state-delegates-unrecorded`). An agent the node dispatches only sometimes is not one |
 
 A question the node asks inside itself has no key here: its default is stated once, in the
 *Without question sets* line of the node's section (§ 11), which the brief prints.
@@ -183,7 +213,7 @@ error in a definition. A node an overlay or the profile disables gets no brief d
 
 **Checks.** A block that is not a mapping, a key that is not a node id, an entry that is not a
 mapping, a key outside the table, and a value of the wrong shape or with a line break are errors — for
-`delegates` also an empty list or map, a host key other than `claude` and `copilot`, and an agent
+`delegates` also an empty list or map, a host key other than `claude`, `copilot`, `codex`, `agy` and `opencode`, and an agent
 listed twice in one set —
 each located at its path (`brief.<node>.<key>…`, prefixed `profiles.<name>.` in a profile). A
 node the resolved graph does not carry, an `absent` key the node does not declare, a `recommends`
@@ -215,7 +245,7 @@ state, which is why the set is closed. An `id:` written inside a node is refused
 | `options` | gate | The gate's answers and their effects (§ 6). A task node may not carry it |
 | `on` | both | Which endings of the node's needs let it run (§ 7) |
 | `dir` | task | A member repository this node dispatches into, which makes the definition a chain; may interpolate |
-| `provider` | task | The host a dispatched node's worker runs on, `claude` or `copilot`; only on a node that carries `dir:` |
+| `provider` | task | The host a dispatched node's worker runs on, `claude`, `copilot`, `codex`, `agy` or `opencode`; only on a node that carries `dir:` |
 
 **Order.** Execution follows the ready set, not the file. Among nodes ready at once, the frozen
 order breaks the tie by id, and the order `needs` lists its entries in carries no meaning. A cycle
@@ -678,7 +708,7 @@ result is validated as a whole: an overlay that breaks the graph is an error, ne
 | `tune` | Node id → changes to that node's tunable keys |
 | `add` | Node id → a new node |
 | `profiles` | Profile name → an alternative set of operations, applied only when selected |
-| `display` | Icons, titles, option labels and headers, including for added nodes (§ 3.1) |
+| `display` | Icons, titles, option labels, headers and gate kinds, including for added nodes (§ 3.1) |
 | `html_companions` | Companions owed, including by added nodes; a node's list replaces the base's (§ 3.2) |
 | `brief` | Brief data, including for added nodes; merged key by key, `null` removing (§ 3.3) |
 | `subagents` | The models and effort this workflow's subagents run on, without `tiers` (*Subagent models* below) |
@@ -703,7 +733,7 @@ eject:
 | Tunable | How it merges |
 |---|---|
 | `with` | Key by key, one level deep: a key you name takes your value, `null` deletes the key, a key you leave out keeps its value, and a key whose value is a map is replaced whole |
-| `provider` | Replaces the node's own, `claude` or `copilot` |
+| `provider` | Replaces the node's own, `claude`, `copilot`, `codex`, `agy` or `opencode` |
 
 **`add`** introduces a node under an id the graph does not carry. It must attach through a
 non-empty `needs`. An added node takes every node key, plus one:
@@ -749,13 +779,13 @@ overlay's over the project's, and any entry naming an agent, the shipped table's
 over every `default`. The shipped table puts the clerical agents and `Explore` on `light`, whose
 cell carries `effort: high`, and `task-group-implementer` on the planner's tier (`choose:
 by-plan-tier` over the whole ladder, `unassessed: standard`, `ceiling: {claude: deep, copilot:
-standard}`, no `budget`), except in the built-in fix-loop nodes — development's and
+standard, codex: deep, agy: deep}`, no `budget`), except in the built-in fix-loop nodes — development's and
 performance's `verification`, migration's `issue-resolution` — where it has `model: inherit`;
-the three verification reviewers and `spec-auditor` on `tier: {claude: deep, copilot: standard}`;
+the three verification reviewers and `spec-auditor` on `tier: {claude: deep, copilot: standard, codex: deep, agy: deep}`;
 every other agent inherits. A `ceiling` is a rung or a rung per host, and a host it does not
-name has the top rung. An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
+name has the top rung. A tier cell takes `codex` beside `claude` and `copilot`: a model id (`light` is `gpt-6-luna`, `standard` `gpt-6.2-sol`, `deep` `gpt-6.2-astra`) or `inherit`, and a project block that names no `codex` keeps the shipped values. A tier cell takes `agy` too, a tier word the Antigravity CLI names its models by (`light` is `flash_lite`, `standard` `flash`, `deep` `pro`) or `inherit`, never a Claude Code alias; a project block that names no `agy` keeps those. A tier cell takes `opencode` too: `provider/model` with an optional `#variant`, the only effort opencode takes, or `inherit`, never a Claude Code alias or a bare model id; the shipped table names no `opencode` cell, so an agent on opencode runs on the session's model until a project sets one. An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
 whose per-host `tier` does not name the host is passed over there, as a pinned `model` is on
-Copilot, and the next level answers. `inherit` in a `claude` or `copilot` cell or an entry's `model` is the
+Copilot, on Codex, on the Antigravity CLI and on opencode, and the next level answers. `inherit` in a `claude`, `copilot`, `codex`, `agy` or `opencode` cell or an entry's `model` is the
 session's model: it prints as `omit`, and is never refused as an alias nor counted as premium. A rung's effort applies to whatever runs on it unless the
 entry sets its own, and a project's cell is laid over the shipped one, so it keeps `high` unless
 it sets an effort; `effort: inherit` sends none. `dispatch-model` prints what an agent resolves to (its row: `references/verbs.md` § *The verbs some steps call* § `dispatch-model`). A block with an
@@ -877,7 +907,7 @@ Warnings never block, and each one is worth reading:
 | `brief-delegates-not-direct:<path>:<node>` | `delegates` on a node that is not a `direct:` step: an `agent:` or `skill:` step already names what runs it, so nothing is printed or held for it |
 | `brief-retired-key:<path>:<node>` | A `summary_keys` entry: the phase-summary mirror it named is retired and nothing reads it; remove the key |
 | `orphan-prose-section:<companion>:<name>` | A `` ## `name` `` heading outside a fence that no node of the definition or overlay beside it finds its section by (§ 11) — a renamed node or a mistyped `direct:` target; rename the heading to the name, or delete the section. A node an overlay or profile disables still counts |
-| `subagents-error:<file>:<path>` | A `subagents` block the engine cannot apply — a `claude` cell or a pinned `model` that is not `haiku`, `sonnet`, `opus`, `fable` or `inherit`, a Claude Code alias in a `copilot` cell, an unknown tier or preset, an effort outside `low` … `max` and `inherit`, `allowed` outside the ladder, a `tier` or a `ceiling` that is neither a rung nor a rung per host, `tiers` in an overlay or profile, or a value of the wrong shape; the whole block is refused and the shipped defaults apply. A finding whose `<file>` reads `MAISTER_SUBAGENTS` is about the ladder handed to the session — one of the same faults, a `preset`, or, with no `<path>`, a value that is not JSON or a path that cannot be read; the handed-in ladder is refused whole and the project's settings apply |
+| `subagents-error:<file>:<path>` | A `subagents` block the engine cannot apply — a `claude` cell or a pinned `model` that is not `haiku`, `sonnet`, `opus`, `fable` or `inherit`, a Claude Code alias in a `copilot`, a `codex`, an `agy` or an `opencode` cell, an `opencode` cell that is not `provider/model` or `inherit`, an unknown tier or preset, an effort outside `low` … `max` and `inherit`, `allowed` outside the ladder, a `tier` or a `ceiling` that is neither a rung nor a rung per host, `tiers` in an overlay or profile, or a value of the wrong shape; the whole block is refused and the shipped defaults apply. A finding whose `<file>` reads `MAISTER_SUBAGENTS` is about the ladder handed to the session — one of the same faults, a `preset`, or, with no `<path>`, a value that is not JSON or a path that cannot be read; the handed-in ladder is refused whole and the project's settings apply |
 | `subagents-unknown-agent:<file>:<path>` | An agent no tier provides; the built-in `Explore`, `general-purpose` and `Plan` are known in any case |
 | `subagents-premium-model:<file>:<path>` | A `copilot` cell naming a model Copilot bills above one request, without `premium: true` beside it |
 | `subagents-unknown-key:<file>:<path>` | A key the `subagents` block does not take at that level; it is ignored. A handed-in ladder takes `tiers` and `agents` only |

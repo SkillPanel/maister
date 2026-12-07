@@ -42,12 +42,17 @@ const recorded = run => readState(run).orchestrator.options?.workflow_config;
 const configWarnings = stderr => stderr.split('\n').filter(line => line.startsWith('warning: workflows-config:')).map(line => line.slice('warning: '.length));
 const missing = stdout => stdout.split('\n').filter(line => line.startsWith('companion-missing: '));
 
-/** Complete spec and plan with every markdown file on disk and no page beside it. */
+/**
+ * Complete spec and plan with every markdown file on disk and the plan step's
+ * pages kept from being drawn, their temp files left beside them, so the write
+ * names each page the step owes.
+ */
 function completePlan(run) {
   put(run.dir, 'implementation/spec.md');
-  put(run.dir, 'implementation/spec.html');
   put(run.dir, 'implementation/implementation-plan.md');
   put(run.dir, 'implementation/notes.md');
+  put(run.dir, 'implementation/implementation-plan.html.tmp');
+  put(run.dir, 'implementation/notes.html.tmp');
   walkTo(run, ['plan']);
   return verb(['write-state', `--state=${run.state}`], { nodes: { plan: { status: 'completed' } } });
 }

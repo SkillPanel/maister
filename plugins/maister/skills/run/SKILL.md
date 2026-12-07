@@ -203,6 +203,8 @@ report says so.
 | `opens a reference with ${ and never closes it` | add the closing `}` |
 | `an artifact path is written literally` | write the path literally; pass the varying part through `with:` |
 | `an artifact path stays inside the run's task directory` | write a path relative to the run's task directory: no leading `/` or `\`, no drive letter, no `..` segment |
+| `is not a gate kind`, `a gate kind is one of` | write one of the kinds the message lists, or delete the line: a gate none fits declares no kind |
+| `gate_kinds names "X", which no node declares`, `which is not a gate` | key the line by the id of a gate of this workflow, or delete it |
 | `a gate offers at least one continue` | make at least one option `continue`, and give a gate with a single continue at least one `stop`; revise options are extra |
 | `each must set the gate values that tell it from the others`, `every continue of a gate sets the same values`, `the two answers would be one route` | give every continue of the gate `sets:` naming the same keys, each continue its own combination of true and false — or keep a single continue |
 | `a revise option names the node it sends the run back to`, `reruns names` | write the option as `{effect: revise, reruns: <node>}`, naming a task node the gate waits on — not a gate, not a `workflow:` node, and not one whose stretch to the gate holds a `workflow:` node |

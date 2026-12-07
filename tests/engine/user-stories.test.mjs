@@ -123,6 +123,6 @@ test('a story is one question of the request, and its answer one decision under 
   assert.equal(folded.ok, true, JSON.stringify(folded.errors));
   assert.deepEqual(folded.decisions, [{
     decision: 'Accept with 2 corrections', by: 'operator', question_id: STORY.id, question: STORY.question,
-    answer: 'Accept with 2 corrections', recommended: 'Accept the story', as_recommended: false, answered_by: 'dana', via: 'cockpit',
+    answer: 'Accept with 2 corrections', chosen: ['accept-with-corrections'], recommended: 'Accept the story', as_recommended: false, answered_by: 'dana', via: 'cockpit',
   }]);
 });

@@ -456,3 +456,12 @@ test('the runner\'s waves section stays within a batch on the variant', () => {
   assert.equal(printed.ok, true, JSON.stringify(printed.errors));
   assert.ok(printed.text.length <= 20000, `${printed.text.length} characters`);
 });
+
+test('runner-step dispatches on a nested Codex record, and keeps the waves inline once it narrowed', t => {
+  const run = implementing(t, { host: 'codex' });
+  assert.deepEqual(readState(run).orchestrator.options.delegation, { mode: 'nested', depth: 2, source: 'codex default' });
+  assert.deepEqual(stepOf(run), { next: 'dispatch', resume: 'fresh' });
+  const reason = 'The runner had no agent tool in this session';
+  write(run, { orchestrator: { options: { delegation: { mode: 'inline', reason } } } });
+  assert.deepEqual(stepOf(run), { next: 'inline', reason });
+});

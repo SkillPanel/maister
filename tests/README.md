@@ -72,7 +72,10 @@ control characters through `write-state`, and reads them back with the engine's 
   `picker.rich.open.json` for the area left open), the labels-only picker (`picker.plain.json`), the
   full write-up (`write-up.md`) and the question set a cockpit is sent (`set.json`), each with the
   scratch path masked. `SNAPSHOT_AREAS=1 node --test tests/engine/area-brief.test.mjs` rewrites the
-  goldens after a reviewed change to what an area question says.
+  goldens after a reviewed change to what an area question says. `quick-design/` is a quick-design
+  task folder after its output step: `decision.md` whole and the `decision-areas.json` quick
+  design writes from it, with only the keys it can fill. `quick-design-areas.test.mjs` loads it,
+  walks the two times the file is written, and runs a sketch turn that is sent its areas.
 
 - `guide-template-lint.mjs` — not a test: the step-template lint `make validate` runs over the
   guide beside each built-in definition (or each `--definition=<yml>` given). It checks structure

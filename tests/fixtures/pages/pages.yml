@@ -1,0 +1,34 @@
+# A small definition whose steps declare document pages: the brief step owes
+# a page for its brief and none for its notes, the report step owes one for
+# its report, and the closing step declares nothing.
+name: pages
+version: 1
+
+display:
+  titles:
+    brief: "Product brief"
+    report: "Verification"
+
+html_companions:
+  brief: [brief]
+  report: [report]
+
+nodes:
+  brief:
+    uses: direct:brief
+    needs: []
+    outputs:
+      artifacts:
+        brief: analysis/product-brief.md
+        notes: analysis/notes.md
+
+  report:
+    uses: direct:report
+    needs: [brief]
+    outputs:
+      artifacts:
+        report: verification/implementation-verification.md
+
+  wrap-up:
+    uses: direct:wrap-up
+    needs: [report]

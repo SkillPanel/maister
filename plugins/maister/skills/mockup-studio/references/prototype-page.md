@@ -2,7 +2,7 @@
 
 A prototype turn (`fidelity: prototype`) writes one working page, `versions/vNNN/prototype.html`,
 that a person can click through, and the version's still screens are exported from it. The page is
-the design; the stills are what every reader of a mockups folder already understands — a gallery,
+the design; the stills are what every reader of a mockups folder already understands — the shell,
 flat pages, INDEX rows — so a prototype version reads like any other.
 
 ---
@@ -10,7 +10,7 @@ flat pages, INDEX rows — so a prototype version reads like any other.
 ## What the page is
 
 - **One self-contained file.** Inline CSS and scripts, no external stylesheet, font, script or
-  image URL, and no network access of any kind: it opens the same from disk, from the viewer, and in
+  image URL, and no network access of any kind: it opens the same from disk, from the local server, and in
   a year.
 - **Plain JS state over realistic data.** One state object holds what the screen shows — a list of
   real-looking records, the current view, what is selected, what a form holds — and the copy comes
@@ -30,7 +30,7 @@ The page carries two separate scripts with separate jobs.
 
 - `scenes`, a non-empty list of `{id, title, state, annotations?, behaviour?}`. `id` is the screen's
   slug, distinct within the page; `title` its screen title; `state` the state that scene shows;
-  `annotations` as on any screen; `behaviour` short lines saying what a control does ("Save
+  `annotations` are kept in `.mockups.json` as sent and drawn nowhere, and a scene has no notes line; `behaviour` short lines saying what a control does ("Save
   disables while the request runs").
 - `render(state)`, a **pure** function that returns the markup for a state as a string — built from
   its argument alone. It touches no `document`, `window`, timer, storage or network, and it is
@@ -62,7 +62,7 @@ A conceptual outline:
 `frames.mjs export --version-dir=<version folder>` reads the page, takes the scenes script and the
 page's `<style>` elements in document order as the CSS every screen shares, runs the script with no
 DOM and a two-second limit, calls `render(scene.state)` for each scene, and writes `.frames.json`:
-one screen per scene. The page's runtime script never runs there. `finish` then reads those screens
+one screen per scene, each rendered as a bare page that holds its motion still at `#still`. The page's runtime script never runs there. `finish` then reads those screens
 as the version's own, carried over and changed by slug like any other.
 
 The manifest records `fidelity: prototype`, `prototype: prototype.html`, and on each screen

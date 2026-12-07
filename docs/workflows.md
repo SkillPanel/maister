@@ -42,6 +42,15 @@ in it. See [Upgrading from 2.x](upgrading-from-2x.md).
 In the lists below, *(when …)* marks a step that runs only in that case. A skipped step keeps its
 place on the dashboard.
 
+**The pages of a run.** With HTML pages on, Maister draws a page beside each main document of a
+run, for reading in a browser: the specification, the plan, the design decisions and the reports.
+Maister draws them itself from the Markdown, after every change to the run, so a page is complete
+the moment it is drawn, needs no script to read, and always matches its document. No step writes
+one. With scripts on, one bar leads between a run's pages: the run's title, a link back to the dashboard and a
+"Pages" menu listing every page the run has. Explainer pages, each one page that answers one
+question from several documents, are the only pages a model writes, and Maister fills the bar and
+the styles into them. The pages the run has are listed under "Documents" on the dashboard.
+
 ---
 
 ## Development
@@ -124,9 +133,10 @@ instructions such as `Implement only phase 1`.
 ### What it leaves behind
 
 The specification, the plan, the work log and the verification report, plus the reports of the
-optional steps that ran (layout: [Configuration](configuration.md)). With HTML pages on, two
-explainer pages too, each one page that answers one question from several documents, every figure
-one a source states and every section linked to its evidence:
+optional steps that ran (layout: [Configuration](configuration.md)). With HTML pages on, each
+document has its page beside it, and two explainer pages too, each one page that answers one
+question from several documents, every figure one a source states and every section linked to its
+evidence:
 
 - `implementation/spec-explainer.html`, written once the audit is done, before the specification
   checkpoint: what the change will do, what the audited spec commits to, what the audit fixed, and
@@ -141,7 +151,8 @@ commit, review the diff, open a pull request, deploy.
 **Publishing.** With `--publish`, the plan checkpoint's continue also approves publishing. When the
 run finishes it commits what it changed on its own branch (never the default branch: it creates a
 branch for the task first), pushes it and opens one pull request, or updates the one already open
-from that branch. Nothing is ever merged.
+from that branch. Nothing is ever merged. When the run builds one part of a larger delivery,
+`--part=NAME` names it, and the plan checkpoint asks about that part's plan and branch.
 
 **Standard candidates.** While implementing, each task group notes what the next change should know
 that no standard holds yet: a convention, a pitfall met, an important fact about the code. At
@@ -195,7 +206,7 @@ All always asked: **Bottleneck analysis**, **Specification** (after its audit) a
 **Verification** (continue or stop).
 
 It leaves the bottleneck analysis, the specification, the plan, the work log, the verification
-report and `standard-candidates.json`. With HTML pages on, finalization also writes
+report and `standard-candidates.json`. With HTML pages on, finalization also leaves
 `verification/performance-explainer.html`: one page on what was slow, what changed and how much
 faster it is, every figure one the analysis or the verification measured or states.
 
@@ -326,7 +337,8 @@ All three are always asked.
   feature specification**, for several interacting screens or rules. It also offers **Correct the
   scope**, **Revise the problem**, and **Use quick-design instead**, which ends the run and names
   the `/maister:quick-design` command to run next.
-- **Design direction** — continue, revise the direction, or stop.
+- **Design direction** — continue, revise the direction, or stop. Its review list names each
+  chosen sketch as *area: alternative*, followed by its phone version when it has one.
 - **Brief and screens** — approve the brief, change the screens and the brief, change the brief
   only, or stop.
 
@@ -339,7 +351,8 @@ screens. The mockups follow `mockup_format` in `.maister/config.yml`: HTML by de
 anything left out with the reason), also written as `outputs/delivery-scope.yml`. Approving the brief
 approves the scope. With HTML pages on, `outputs/product-explainer.html` beside it is the page for
 stakeholders: what is being built, what was decided and why, on one page linked to its evidence. The final screens replace the sketches in `analysis/mockups/`, and every version
-stays under `analysis/mockups/versions/`. Pass the task directory to development:
+stays under `analysis/mockups/versions/`, with its pictures in `captures/` when a browser tool took
+them; `analysis/mockups/index.html` is the shell to browse them in. Pass the task directory to development:
 
 ```
 /maister:development .maister/tasks/product-design/2026-03-10-api-dashboard
@@ -357,7 +370,7 @@ outside a development or product-design run, or to iterate on a set you already 
 /maister:mockup-studio --turn "Draw the settings page"
 ```
 
-Versions, the gallery, the grounding pack and the HTML and ASCII formats, and the written scope the studio can write for one turn, are covered in
+Versions, the shell, the grounding pack and the HTML and ASCII formats, and the written scope the studio can write for one turn, are covered in
 [Mockups](mockups.md).
 
 ---

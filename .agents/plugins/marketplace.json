@@ -1,0 +1,21 @@
+{
+  "name": "maister-plugins-beta",
+  "interface": {
+    "displayName": "Maister (beta)"
+  },
+  "plugins": [
+    {
+      "name": "maister",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/SkillPanel/maister.git",
+        "path": "codex",
+        "ref": "dist/beta"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Development"
+    }
+  ]
+}

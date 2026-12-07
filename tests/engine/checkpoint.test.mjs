@@ -196,9 +196,10 @@ function atSpecGate(t, extra = {}) {
 test('checkpoint: its fields, in the contract\'s order', t => {
   const checkpoint = checkpointOf(atSpecGate(t), 'specification-approval');
   assert.deepEqual(Object.keys(checkpoint), [
-    'version', 'kind', 'node', 'header', 'ask', 'headline', 'progress', 'next', 'subject', 'review', 'closed',
+    'version', 'kind', 'node', 'gate_kind', 'header', 'ask', 'headline', 'progress', 'next', 'subject', 'review', 'closed',
     'fixes', 'decisions', 'risks', 'recommended', 'evidence', 'options', 'grants', 'approves', 'run', 'truncated',
   ]);
+  assert.equal(checkpoint.gate_kind, 'specification', 'the kind the definition declares for the gate');
   assert.deepEqual(checkpoint.evidence, [
     '.maister/tasks/development/2026-01-05-sample/analysis/requirements.md',
     '.maister/tasks/development/2026-01-05-sample/implementation/spec.md',
@@ -913,7 +914,8 @@ test('request: the whole gate request, its summary the one-line form, its artifa
   const result = gateBrief(run, 'specification-approval', '--request');
   assert.equal(result.code, 0, result.stderr);
   const request = JSON.parse(result.stdout);
-  assert.deepEqual(Object.keys(request), ['node', 'kind', 'question', 'context', 'options', 'multi_select', 'evidence']);
+  assert.deepEqual(Object.keys(request), ['node', 'kind', 'gate_kind', 'question', 'context', 'options', 'multi_select', 'evidence']);
+  assert.equal(request.gate_kind, request.context.checkpoint.gate_kind, 'the request repeats the checkpoint\'s gate kind');
   assert.deepEqual(request.evidence, request.context.checkpoint.evidence, 'the request repeats the checkpoint\'s evidence');
   for (const key of ['version', 'asked_at', 'answer']) assert.equal(Object.hasOwn(request, key), false, `${key} is the writer's`);
   assert.equal(request.kind, 'gate');

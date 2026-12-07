@@ -36,11 +36,11 @@ any other key that is missing. Five keys are read:
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `html_output` | `true` or `false` | `true` | With `false`, runs write no dashboard (`dashboard.html`, `dashboard-data.js`), open nothing in a browser and write no HTML companion pages and no explainer page. The Markdown documents and the run's state file are written either way. |
-| `mockup_format` | `html` or `ascii` | `html` | How UI mockups are drawn when a run makes them: HTML pages with a gallery, or ASCII in the terminal, which needs no browser. A written scope is chosen per turn, never here. Details: [Mockups](mockups.md). |
+| `html_output` | `true` or `false` | `true` | With `false`, runs write no dashboard (`dashboard.html`, `dashboard.js`, `dashboard-data.js`), open nothing in a browser, and Maister draws no page for a document and no step writes an explainer page. The Markdown documents and the run's state file are written either way. |
+| `mockup_format` | `html` or `ascii` | `html` | How UI mockups are drawn when a run makes them: HTML pages you browse in the mockup shell, or ASCII in the terminal, which needs no browser. A written scope is chosen per turn, never here. Details: [Mockups](mockups.md). |
 | `subagents` | map | Maister's own table | Which model and effort each subagent runs on, per host. See [Subagent models](#subagent-models). |
 | `project` | map | none | What the project is, so the reviewers check what applies to it. See [The project profile](#the-project-profile). |
-| `workflows` | map | none | Per workflow, which of its steps write an HTML page and which of its approvals are taken without asking. See [Turning off a workflow's pages and approvals](#turning-off-a-workflows-pages-and-approvals). |
+| `workflows` | map | none | Per workflow, which of its documents Maister draws a page for and which of its approvals are taken without asking. See [Turning off a workflow's pages and approvals](#turning-off-a-workflows-pages-and-approvals). |
 
 A run reads the file when it starts and keeps what it read. An edit applies to the next run, never
 to one already under way, including one you resume.
@@ -75,7 +75,7 @@ are added.
 ├── research/
 ├── product-design/
 ├── mockup-studio/   # Standalone mockup runs
-├── design/          # /maister:quick-design: decision.md, and mockups/ when made; no state or dashboard
+├── design/          # /maister:quick-design: decision.md, and decision-areas.json and mockups/ when sketches are made; no state or dashboard
 └── <name>/          # A workflow your project defines, started with /maister:run <name>
 ```
 
@@ -85,10 +85,12 @@ Every run folder holds:
 |---|---|
 | `orchestrator-state.yml` | The run's state. Resuming reads it. Never edit it by hand. |
 | `dashboard.html` | The run's dashboard. Open it in a browser. |
+| `dashboard.js` | The dashboard's script, beside the page. Copied in when the run starts and again when an unfinished run resumes. |
 | `dashboard-data.js` | The data the dashboard draws, rewritten after every change. |
 | `display/` | Files the terminal draws from; ignored by git. |
 
-The dashboard files are left out when `html_output` is `false`.
+The dashboard files are left out when `html_output` is `false`. Open `dashboard.html` from the run
+folder: the script and the data are read from beside it.
 
 What sits beside them depends on the workflow. Some files appear only when the step that writes
 them runs.
@@ -102,14 +104,18 @@ them runs.
 | product-design | `context/research-context/` when you name a research task. `analysis/`: `scope.md`, `explore/`, problem statement, personas, alternatives, design decisions, the feature specification when you ask for one, `work-context/` when you pass a context pack, and `mockups/` with every version under `mockups/versions/`. `outputs/`: `product-brief.md`, `delivery-scope.yml` and `product-explainer.html` (with `html_output` on). |
 | mockup-studio | The run's state and `turn-result.json`; the mockups under `analysis/mockups/versions/vNNN/`, or under the folder you name. See [Mockups](mockups.md). |
 
-With `html_output` on, the main documents also get an `.html` page beside the `.md`, for reading:
-the specification, the plan and the verification report in development, performance and
-migration, and the browser check reports in development; the research report, the research explainer, the solution
+With `html_output` on, Maister draws an `.html` page beside the main documents' `.md`, for reading,
+after every change to the run: the specification, the plan and the verification report in development, performance and
+migration, and the browser check reports in development; the research report, the solution
 exploration, the design and the decision log in research; the alternatives, the design decisions,
 the specification and the brief in product design. Some steps also write an explainer, one page
 that answers one question from several documents: the research explainer, the specification and
 change explainers in development, the performance explainer, and the product explainer in product
-design. The `workflows` key can turn any of these off for one workflow; see the next section.
+design. A drawn page reads in full with no script. With scripts on, one bar leads between a run's
+pages: the run's title, a link to the dashboard and a "Pages" menu; the dashboard itself needs
+scripts. A model writes only the explainers, and Maister
+fills the bar and the styles into them. The `workflows` key can turn the drawn pages and the
+explainers off for one workflow; see the next section.
 
 ## Turning off a workflow's pages and approvals
 
@@ -126,10 +132,10 @@ workflows:
     auto_continue: [planning-approval] # take the gate's continue option without asking
 ```
 
-- **`html_companions`** says which documents of a step get an HTML page. It works like the
-  `html_companions` block of a workflow definition: a step's list of document names replaces the
-  workflow's own, and an empty list means no page. Its document stays a Markdown file, and no
-  page is written for it, which saves the run the work of writing one. The step and document
+- **`html_companions`** says which documents of a step Maister draws an HTML page for. It works
+  like the `html_companions` block of a workflow definition: a step's list of document names
+  replaces the workflow's own, and an empty list means no page. Its document stays a Markdown
+  file, and Maister draws no page for it. The step and document
   names of each built-in workflow are in the [Built-in workflow reference](workflow-reference.md).
 - **`explainers`** turns an explainer page off for one step: the step's name, then `false`. The
   run skips that page and lists it as not produced, with the reason, and the other explainers stay
@@ -166,8 +172,8 @@ The project's config never stands in for you on any of those. Two more things st
 **What you see.** In the session, one line instead of the question, for example "Implementation
 plan approved by the project's config". On the dashboard, the same line on that gate's phase, with
 a *Project config* tag on the decision. A key document whose page is turned off, or an explainer
-turned off, is dropped from the cards at the top of the dashboard, since it isn't meant for review
-there; a document is still listed under its phase.
+turned off, has no page to open: the dashboard lists the document under its phase, and under
+"Documents" as a file with no page.
 
 **Under every driver.** A run driven from another tool takes a listed gate the same way, and
 records it the same way, as a decision by the project's config.
@@ -182,21 +188,24 @@ is ignored, and the run still starts. `/maister:run <workflow> --check` and
 ## Subagent models
 
 Most of a run's work is done by subagents. The `subagents` key says which model and effort each
-one runs on, on Claude Code and on GitHub Copilot CLI.
+one runs on, on Claude Code, on GitHub Copilot CLI, on Codex, on the Antigravity CLI and on opencode. opencode takes a model per call and no effort field, so there the model cell can carry a variant.
 
 ### The defaults
 
-| Agents | Claude Code | Copilot CLI |
-|---|---|---|
-| The clerical agents (project analysis, task classification, the test-suite runner, the HTML companion writer, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` |
-| The docs operator and the standards scanner | your session's model | `standard` |
-| The three reviewers and the specification audit | `deep` | `standard` |
-| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` |
-| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model |
-| Every other agent | your session's model | your session's model |
+| Agents | Claude Code | Copilot CLI | Codex | Antigravity CLI | opencode |
+|---|---|---|---|---|---|
+| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` | `light` | `light` | `inherit` |
+| The docs operator and the standards scanner | your session's model | `standard` | your session's model | your session's model | `inherit` |
+| The three reviewers and the specification audit | `deep` | `standard` | `deep` | `deep` | `inherit` |
+| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` | the same, up to `deep` | the same, up to `deep` | the same, on your session's model |
+| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model | your session's model | your session's model |
+| Every other agent | your session's model | your session's model | your session's model | your session's model |
 
 Copilot bills its deep model at 15 times the standard rate, which is why the reviewers and
-implementers stop at `standard` there.
+implementers stop at `standard` there. On Codex the tiers are `gpt-6-luna` (`light`),
+`gpt-6.2-sol` (`standard`) and `gpt-6.2-astra` (`deep`). On the Antigravity CLI they are the tier
+words `flash_lite` (`light`), `flash` (`standard`) and `pro` (`deep`), and no agent call carries an
+effort. No tier names an opencode model: every opencode cell is `inherit` until you set one.
 
 `/maister:init` writes these defaults into `.maister/config.yml` as a `subagents` block you can
 edit. It adds the block to a file that has none and leaves an existing block alone. In a codebase
@@ -233,13 +242,18 @@ This is a shortened copy of what init writes; init's file lists every agent it a
 
 - **`tiers`** — the ladder: `light`, `standard` and `deep`, each with a model per host. A `claude`
   cell is `haiku`, `sonnet`, `opus` or `fable`. A `copilot` cell is a model id as Copilot's
-  `/model` lists it; mark one billed above one request with `premium: true`. `inherit`, in a cell
+  `/model` lists it; mark one billed above one request with `premium: true`. A `codex` cell is a
+  model id as Codex's `/model` lists it, such as `gpt-6.2-sol`; a Claude Code alias there is
+  refused. A rung the block gives no `codex` cell keeps Maister's own Codex model, and on Codex
+  the effort travels on each agent call as `reasoning_effort`. An `agy` cell is a tier word,
+  `flash_lite`, `flash` or `pro`, or `inherit`; the Antigravity CLI takes no effort, so a rung
+  there carries none, and a Claude Code alias there is refused. An `opencode` cell is `inherit` (the default) or `provider/model` with an optional `#variant`, such as `openrouter/qwen3-coder#high`; the variant is the only effort opencode takes, and a Claude Code alias or a bare model id there is refused. `inherit`, in a cell
   or as an entry's `model`, means your session's model: the agent call carries no model, and the
   agent runs on the session's. On Copilot, a call to one of Copilot's built-in agents, such as
   `explore`, carries the session's own model id instead, because a built-in agent called without
   a model runs on a default of its own. Only the project's `config.yml` can remap the ladder.
 - **`agents`** — an entry per agent: a `tier`, a `preset`, or a `model` with an `effort`. A tier
-  can differ by host: `{ claude: deep, copilot: standard }`. When a per-host tier leaves a host out,
+  can differ by host: `{ claude: deep, copilot: standard, codex: deep }`. When a per-host tier leaves a host out,
   the entry is passed over there and the next entry or default answers.
 - **`workflows`** — entries for one workflow, `workflows.<name>.agents`, or for one step of it,
   `workflows.<name>.nodes.<step>.agents`. The step names are listed in
@@ -281,7 +295,7 @@ without that field and the run notes it once.
 
 Whatever starts a session — a script, a CI job, a launcher — can say what the tiers mean for the
 sessions it starts, whichever project they open. It sets the environment variable
-`MAISTER_SUBAGENTS` before it starts Claude Code or Copilot CLI:
+`MAISTER_SUBAGENTS` before it starts Claude Code, Copilot CLI, Codex, the Antigravity CLI or opencode:
 
 ```sh
 export MAISTER_SUBAGENTS='{
@@ -328,6 +342,13 @@ call per pass instead of several per step. You are asked exactly the same questi
 - **Claude Code**: used unless `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is set to 1.
 - **GitHub Copilot CLI**: never. Copilot runs each level of subagents under a session of its own,
   so no Maister agent there starts subagents, and both loops run in your session.
+- **Codex**: always. Codex lets a subagent start subagents of its own one level down, which is
+  what the runners need.
+- **Antigravity CLI**: always. The CLI lets a subagent start subagents of its own, nested two
+  levels below your session, which is what the runners need.
+- **opencode**: never. The runners run in your session, and each agent is dispatched by path
+  through opencode's subagent tool; every reply arrives as a later message, so a wave of agents
+  wakes the session once per reply.
 
 Where the runners cannot be used, or a runner finds it cannot start subagents, the loop runs in
 your session as before. While verification runs, the status shows `nested` or `inline` to say
@@ -419,8 +440,8 @@ report what it inferred.
 
 ## Browser tools
 
-Three steps use a browser: development's browser checks, the user guide's screenshots, and looking
-at the HTML mockup gallery. Maister ships no browser tool. A step uses whichever one your session
+Four steps use a browser: development's browser checks, the user guide's screenshots, the mockup
+turn's look at its HTML pages, and the pictures it takes of a mockup version. Maister ships no browser tool. A step uses whichever one your session
 has, in this order:
 
 1. `playwright-cli`
@@ -443,8 +464,8 @@ On GitHub Copilot CLI, use `playwright-cli`: it runs through the shell, which ev
 
 A browser step needs to load a page, click and type, read the page, run a script in it and take
 screenshots. One tool serves a whole step, and the step's report names which. Screenshots go into
-the run's `verification/screenshots/` and `documentation/screenshots/`. A browser step leaves
-nothing else in the project.
+the run's `verification/screenshots/` and `documentation/screenshots/`, and a mockup version's
+pictures into its `captures/` folder. A browser step leaves nothing else in the project.
 
 **With no browser tool**, the run says so where it would offer a browser step, names the tools that
 would add one, and recommends the way on without a browser:
@@ -453,6 +474,6 @@ would add one, and recommends the way on without a browser:
 |---|---|
 | Browser checks | Recommends continuing without them. Chosen anyway, the step reports that it could not run, as a follow-up rather than a defect of the change. |
 | User guide | Recommends leaving it off. On, the guide is written without screenshots and says so. |
-| Mockup gallery | HTML mockups still render: the gallery opens in your default browser when you are at the terminal, and its path is named either way. ASCII mockups are the alternative. |
+| Mockup look and pictures | HTML mockups still render: the look is skipped, no pictures are taken and the version is published and says so; the gallery opens in your default browser when you are at the terminal, and its path is named either way. ASCII mockups are the alternative. |
 
 A missing browser tool never fails a run.

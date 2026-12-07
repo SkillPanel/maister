@@ -19,10 +19,10 @@ const WORDS = {
   approve: 'needs your approval',
 };
 
-// A Windows checkout may give the page CRLF line ends; the slicing below looks for LF.
-const html = fs.readFileSync(path.join(ENGINE_DIR, '../../skills/orchestrator-framework/assets/dashboard.html'), 'utf8').replace(/\r\n/g, '\n');
+// A Windows checkout may give the script CRLF line ends; the slicing below looks for LF.
+const html = fs.readFileSync(path.join(ENGINE_DIR, '../../skills/orchestrator-framework/assets/dashboard.js'), 'utf8').replace(/\r\n/g, '\n');
 
-/** The page's class table and its chip helper, lifted from the page's script and run in a bare context. */
+/** The page's class table and its chip helper, lifted from the page's script, dashboard.js, and run in a bare context. */
 function page() {
   const escFrom = html.indexOf('function esc(');
   const words = html.indexOf('const CLASS_WORDS');

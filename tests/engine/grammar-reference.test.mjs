@@ -29,7 +29,7 @@ const ARRAYS = {
     'OPTION_GRANTS', 'ADDED_NODE_KEYS', 'OUTPUT_KINDS', 'SCHEMES', 'TUNABLE', 'ON_VALUES', 'INPUT_TYPES', 'INPUT_KEYS',
     'RESERVED_PATHS', 'RESOLUTION_ORDER', 'BRIEF_KEYS',
   ],
-  display: ['ICON_HINTS'],
+  display: ['ICON_HINTS', 'GATE_KINDS'],
 };
 
 // Object constants whose keys are the vocabulary: keys the grammar retired.

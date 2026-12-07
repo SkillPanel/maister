@@ -230,6 +230,19 @@ display:
     docs-approval:            "User docs"
   part_asks:
     planning-approval-publish: "${inputs.part}'s plan is ready. Build it and push ${inputs.part}'s branch?"
+  # What kind of checkpoint each gate is, for a reader that routes and labels
+  # checkpoints; it classes no gate.
+  gate_kinds:
+    gap-approval:              scope-approval
+    tdd-red-approval:          verification-approval
+    mockup-approval:           design-approval
+    specification-approval:    specification
+    planning-approval:         plan-approval
+    planning-approval-publish: plan-approval
+    implementation-approval:   code-approval
+    verification-approval:     verification-approval
+    e2e-approval:              verification-approval
+    docs-approval:             documentation-approval
 
 # The markdown artifacts that owe an HTML companion beside them, per node.
 # Read beside the graph, not part of it: the block moves no graph hash.

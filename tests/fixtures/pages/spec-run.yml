@@ -1,0 +1,24 @@
+# A definition whose specification step owes the specification's page, with the audit step after it.
+name: spec-run
+version: 1
+
+display:
+  titles:
+    specification: "Specification"
+    spec-audit: "Specification audit"
+
+html_companions:
+  specification: [spec]
+
+nodes:
+  specification:
+    uses: direct:specification
+    needs: []
+    outputs:
+      artifacts:
+        spec: implementation/spec.md
+
+  spec-audit:
+    uses: direct:spec-audit
+    needs: [specification]
+    outputs: {}

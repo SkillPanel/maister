@@ -14,11 +14,12 @@
  * `start` reuses a live server for the same root, or starts one in the
  * background and returns once it listens. Before binding, a `.companion.pid`
  * in the root is read: when it names a live process whose `/status` reports
- * this same root, that server's port is printed and nothing starts. Any other
- * pid file — a dead process, another root's server, an unreadable file — is
- * replaced. A new server binds `127.0.0.1` only, on the first free port of
- * 3847–3850, writes `<root>/.companion.pid` (`{pid, port, root}`) atomically,
- * and exits by itself after 15 minutes without a request.
+ * this same root, that server's port is printed with `reused: true` and
+ * nothing starts. Any other pid file — a dead process, another root's server,
+ * an unreadable file — is replaced. A new server binds `127.0.0.1` only, on
+ * the first free port of 3847–3850, writes `<root>/.companion.pid` (`{pid, port, root}`) atomically,
+ * and exits by itself after 15 minutes without a request (any request counts,
+ * the interval request included).
  *
  * `stop` reads the pid file, ends the process only when its `/status` reports
  * this root, waits for it to exit and removes the file. A pid file naming
@@ -29,17 +30,28 @@
  * caller.
  *
  * Routes, GET and HEAD only: `/status` → `{status: "ok", root, port, pid}`;
- * `/` → a redirect to `versions/<latest>/index.html`, `latest` read from
+ * `/` → the root's own `index.html` (the folder's shell) when the root holds
+ * one, else a redirect to `versions/<latest>/index.html`, `latest` read from
  * `versions/index.json` (`ascii-mockups.md` for an ascii version, `scope.md` for
  * a scope version with no `index.html`; the format is the index entry's, else
- * the version's `manifest.json`, and unreadable counts as html); any other path → the file at that path under the
- * root. A path that leaves the root, holds a dot segment or names a dot-file
- * gets 404, and so does a directory. Any other method gets 405. A request
+ * the version's `manifest.json`, and unreadable counts as html), else 404;
+ * `/live/<version>` and `/live` alone → the interval answer `{folder, latest,
+ * version, captures}`: `folder` a token that stands for the root, never its
+ * path; `latest` the index's when it is a version id, else null (also
+ * when the index cannot be read); `version` the one named, null for `/live`
+ * alone; `captures` the sorted names of the regular files named
+ * `<slug>-<width>.png` in that version's `captures` folder, empty without one.
+ * `<version>` must be a version id naming a directory under `versions/` that
+ * stays inside the root once links are followed, with no further path part,
+ * else 404; names only, never contents, and a link leading outside the root
+ * is not listed. Any other path → the file at that path under the root. A
+ * path that leaves the root, holds a dot segment or names a dot-file gets
+ * 404, and so does a directory. Any other method gets 405. A request
  * whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` gets 403, which
  * keeps a page on another site from reading the folder through the browser.
  *
  * Output: one JSON line on stdout.
- *   start → {ok: true, port, url, root}
+ *   start → {ok: true, port, url, root, reused}
  *   stop  → {ok: true, root, stopped: true, pid, port} or {ok: true, root, stopped: false}
  *
  * Exit codes: 0 success, the JSON result on stdout; 1 refusal, `{ok: false,
@@ -51,6 +63,7 @@
  * written; the server that could not record itself has already exited).
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -58,7 +71,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { commit, Refusal } from '../../../lib/canonical.mjs';
-import { FORMATS } from '../scripts/lib/shapes.mjs';
+import { FORMATS, SLUG_PATTERN, VERSION_PATTERN } from '../scripts/lib/shapes.mjs';
 
 const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
 
@@ -71,6 +84,10 @@ const IDLE_ENV = 'MAISTER_COMPANION_IDLE_MS';
 const READY_MS = 10_000;
 const STATUS_MS = 1500;
 const STOP_MS = 5000;
+
+const VERSION = new RegExp(VERSION_PATTERN);
+/** A picture's file name, `<slug>-<width>.png`, as the capture plan names it. */
+const PICTURE = new RegExp(`^${SLUG_PATTERN.slice(1, -1)}-\\d+\\.png$`);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -181,7 +198,7 @@ function urlOf(port) {
 async function start(rawRoot) {
   const root = canonicalRoot(rawRoot);
   const live = await liveServer(root);
-  if (live) return { ok: true, port: live.port, url: urlOf(live.port), root };
+  if (live) return { ok: true, port: live.port, url: urlOf(live.port), root, reused: true };
 
   const script = fileURLToPath(import.meta.url);
   const child = spawn(process.execPath, [script, 'serve', `--root=${root}`], {
@@ -200,7 +217,7 @@ async function start(rawRoot) {
   if (outcome.ok) {
     child.disconnect();
     child.unref();
-    return { ok: true, port: outcome.port, url: urlOf(outcome.port), root };
+    return { ok: true, port: outcome.port, url: urlOf(outcome.port), root, reused: false };
   }
   if (outcome.timeout) {
     try {
@@ -283,7 +300,7 @@ function formatOf(root, index, version) {
 function latestGallery(root) {
   try {
     const index = JSON.parse(fs.readFileSync(path.join(root, 'versions', 'index.json'), 'utf8'));
-    if (typeof index?.latest === 'string' && /^v\d{3,}$/.test(index.latest)) {
+    if (typeof index?.latest === 'string' && VERSION.test(index.latest)) {
       const base = `/versions/${index.latest}`;
       const format = formatOf(root, index, index.latest);
       if (format === 'ascii') return `${base}/ascii-mockups.md`;
@@ -296,13 +313,74 @@ function latestGallery(root) {
   return null;
 }
 
+/** The index's `latest` when it is a version id, else null, also when the index cannot be read. */
+function latestVersion(root) {
+  try {
+    const index = JSON.parse(fs.readFileSync(path.join(root, 'versions', 'index.json'), 'utf8'));
+    return typeof index?.latest === 'string' && VERSION.test(index.latest) ? index.latest : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a real path sits strictly under the root. */
+function inside(root, real) {
+  return real.startsWith(root + path.sep);
+}
+
+/**
+ * A token that stands for the folder served, so a page can tell one folder's
+ * answers from another's without being handed a path: the start of the
+ * SHA-256 of the root.
+ */
+function folderToken(root) {
+  return crypto.createHash('sha256').update(root).digest('hex').slice(0, 16);
+}
+
+/**
+ * The interval answer for `live` alone (`version` null) or `live/<version>`,
+ * or null when the version is no directory under `versions/` inside the root.
+ * Only names are read; a picture whose link leads outside the root is left out.
+ * `folder` is the folder's token, the same in every answer for one root.
+ */
+function liveAnswer(root, version) {
+  const latest = latestVersion(root);
+  const folder = folderToken(root);
+  if (version === null) return { folder, latest, version: null, captures: [] };
+  if (!VERSION.test(version)) return null;
+  let dir;
+  try {
+    dir = fs.realpathSync(path.join(root, 'versions', version));
+    if (!inside(root, dir) || !fs.statSync(dir).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const captures = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(dir, 'captures'));
+  } catch {
+    // no captures folder: no pictures yet
+  }
+  for (const name of names) {
+    if (!PICTURE.test(name)) continue;
+    try {
+      const real = fs.realpathSync(path.join(dir, 'captures', name));
+      if (inside(root, real) && fs.statSync(real).isFile()) captures.push(name);
+    } catch {
+      // a broken link or a file gone since the listing
+    }
+  }
+  return { folder, latest, version, captures: captures.sort() };
+}
+
 /** The file a request names, proved to sit under the root after links are followed. */
 function fileUnder(root, segments) {
   if (segments.length === 0) return null;
   const candidate = path.join(root, ...segments);
   try {
     const real = fs.realpathSync(candidate);
-    if (!real.startsWith(root + path.sep)) return null;
+    if (!inside(root, real)) return null;
     if (path.relative(root, real).split(path.sep).some(part => part.startsWith('.'))) return null;
     const stat = fs.statSync(real);
     return stat.isFile() ? { file: real, size: stat.size } : null;
@@ -361,13 +439,20 @@ function serve(rawRoot) {
       send(req, res, 200, JSON.stringify({ status: 'ok', root, port, pid: process.pid }), { 'Content-Type': 'application/json; charset=utf-8' });
       return;
     }
-    if (joined === '') {
+    if (segments[0] === 'live') {
+      const answer = segments.length <= 2 ? liveAnswer(root, segments[1] ?? null) : null;
+      if (answer) send(req, res, 200, JSON.stringify(answer), { 'Content-Type': 'application/json; charset=utf-8' });
+      else send(req, res, 404, 'not found\n', { 'Content-Type': 'text/plain; charset=utf-8' });
+      return;
+    }
+    const shell = joined === '' ? fileUnder(root, ['index.html']) : null;
+    if (joined === '' && !shell) {
       const target = latestGallery(root);
       if (target) send(req, res, 302, '', { Location: target });
       else send(req, res, 404, 'no published version yet: versions/index.json names no latest\n', { 'Content-Type': 'text/plain; charset=utf-8' });
       return;
     }
-    const found = fileUnder(root, segments);
+    const found = shell ?? fileUnder(root, segments);
     if (!found) {
       send(req, res, 404, 'not found\n', { 'Content-Type': 'text/plain; charset=utf-8' });
       return;

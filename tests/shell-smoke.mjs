@@ -114,6 +114,12 @@ fs.writeFileSync(gitConfig, '');
 // operator git identity, a fixed login name, and no dashboard opened in a browser.
 const env = { ...process.env, CLAUDE_CONFIG_DIR: configDir, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: '1', USER: 'tester', USERNAME: 'tester', MAISTER_NO_OPEN: '1' };
 delete env.CLAUDE_PROJECT_DIR;
+// Nor the session ids, which would change what a run records and where its
+// pointer goes.
+delete env.MAISTER_SESSION_ID;
+delete env.CODEX_SESSION_ID;
+delete env.OPENCODE_SESSION_ID;
+delete env.MAISTER_OPENCODE_PID;
 
 const engine = path.join(pluginRoot, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs');
 

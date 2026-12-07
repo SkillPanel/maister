@@ -22,8 +22,11 @@
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `grammar.guard_operators`: the operators a `when` guard joins its
  *   references with (`lib/graph.mjs`); `grammar.display_keys`, what a
- *   definition's `display:` block may carry, and `grammar.part_reference`, the
- *   one reference a part ask takes (`lib/display.mjs`);
+ *   definition's `display:` block may carry, `grammar.gate_kinds`, the kinds
+ *   of checkpoint a gate may be declared as, and `grammar.part_reference`, the
+ *   one reference a part ask takes (`lib/display.mjs`); `grammar.gate_kinds_read`,
+ *   the verb and flag a reader takes a definition's and a run's resolved gate
+ *   kinds from (`lib/interface-shapes.mjs`);
  * - `engine.verbs`: the verb table in `workflow.mjs`, each verb's flags as it
  *   declares them, and its refusals found by following the verb's handler
  *   through every function it can reach (`refusalsByVerb`);
@@ -36,6 +39,20 @@
  * - `subagents.handed_in`: the variable a session's starter hands a ladder in
  *   by, what the ladder holds and the record the freeze keeps of it
  *   (`lib/interface-shapes.mjs`);
+ * - `host`: the hosts the engine knows, the variable a launcher hands the
+ *   asking session's id in and the variable each host names its own session
+ *   in (`lib/interface-shapes.mjs`, from `lib/host.mjs`), and under
+ *   `questions.codex` the question call a Codex build prints — the tool, its
+ *   limits, a question's keys, the label map's file, the `question:` line and
+ *   the lines above a typed question (`lib/interface-shapes.mjs`, from
+ *   `lib/ask-record.mjs`); under `questions.agy` the same for an Antigravity
+ *   CLI build, whose tool takes no limits; and under `questions.opencode` the
+ *   same for an opencode build, with the label map's shape, an array in call
+ *   order;
+ * - `mockup_studio`: the mockup studio's workflow, its layout, the shape of
+ *   every file a turn writes, the capture constants with the reasons a screen
+ *   is not pictured, and the script with the verbs a reader of a mockups
+ *   folder calls (`skills/mockup-studio/scripts/lib/shapes.mjs`);
  * - `candidate_store`: the standard candidate store's folder, a candidate
  *   file's keys and the closing record each state leaves, the queue's document
  *   with and without its closed list, every verb of the store's script with its
@@ -171,6 +188,8 @@ export async function describe(root) {
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,
       display_keys: graph.DISPLAY_KEYS,
+      gate_kinds: display.GATE_KINDS,
+      gate_kinds_read: shapes.GATE_KINDS_READ,
       part_reference: display.PART_REFERENCE,
     },
     engine: {
@@ -180,7 +199,7 @@ export async function describe(root) {
     skills: names(path.join(root, 'skills'), entry => entry.isDirectory() && fs.existsSync(path.join(root, 'skills', entry.name, 'SKILL.md'))),
     commands: names(path.join(root, 'commands'), entry => entry.isFile() && entry.name.endsWith('.md'), name => name.slice(0, -3)),
     hooks: hooksOf(root),
-    mcp: mcpOf(root),
+    mcp: mcpOf(root, graph.pluginManifest),
     mockup_studio: {
       workflow: studio.WORKFLOW_NAME,
       node: studio.TURN_NODE,
@@ -200,6 +219,9 @@ export async function describe(root) {
       degraded_reasons: studio.DEGRADED_REASONS,
       formats: studio.FORMATS,
       fidelities: studio.FIDELITIES,
+      capture: { ...studio.CAPTURE, not_pictured_reasons: studio.NOT_PICTURED_REASONS },
+      script: studio.TURN_SCRIPT,
+      verbs: scriptVerbs(studio.SCRIPT_VERBS),
     },
     candidate_store: candidateStore(standards),
     update_branch: {
@@ -220,12 +242,58 @@ export async function describe(root) {
         record: declared(shapes.HANDED_IN_RECORD),
       },
     },
+    host: {
+      hosts: shapes.HOSTS,
+      session: {
+        variable: shapes.MAISTER_SESSION_ID,
+        own: shapes.OWN_SESSION_VARIABLES,
+      },
+      questions: {
+        codex: {
+          ...shapes.CODEX_ASK,
+          keys: declared(shapes.CODEX_QUESTION),
+          label_map: shapes.ASK_LABELS,
+          line: shapes.QUESTION_LINE.codex,
+          typed: shapes.TYPED_LINE,
+        },
+        agy: {
+          ...shapes.AGY_ASK,
+          keys: declared(shapes.AGY_QUESTION),
+          label_map: shapes.ASK_LABELS,
+          line: shapes.QUESTION_LINE.agy,
+          typed: shapes.TYPED_LINE,
+        },
+        opencode: {
+          ...shapes.OPENCODE_ASK,
+          keys: declared(shapes.OPENCODE_QUESTION),
+          label_map: shapes.ASK_LABELS,
+          label_shape: declaration(shapes.OPENCODE_LABELS),
+          line: shapes.QUESTION_LINE.opencode,
+          typed: shapes.TYPED_LINE,
+        },
+      },
+    },
     workflows: builtins,
     workflow_declarations: {
       keys: declared(shapes.WORKFLOW_DECLARATIONS),
       builtins: Object.fromEntries(builtins.map(name => [name, declarationsOf(path.join(workflows, `${name}.yml`), shapes.WORKFLOW_DECLARATIONS, readDefinition)])),
     },
   });
+}
+
+/**
+ * The mockup studio's script verbs: flags and switches as bare names, the
+ * refusals it owns (code to message), the existing codes it also answers with,
+ * and each printed result (`plan`, `check`, `result`) as a declaration.
+ */
+function scriptVerbs(verbs) {
+  return Object.fromEntries(Object.entries(verbs).map(([verb, { flags, switches, refusals, other_refusals: others, ...printed }]) => [verb, {
+    flags,
+    switches,
+    refusals: { ...refusals },
+    other_refusals: others,
+    ...Object.fromEntries(Object.entries(printed).map(([call, shape]) => [call, declared(shape)])),
+  }]));
 }
 
 /**
@@ -305,9 +373,17 @@ function names(dir, keep, name = each => each) {
   return fs.readdirSync(dir, { withFileTypes: true }).filter(keep).map(entry => name(entry.name)).sort();
 }
 
-/** The events `hooks/hooks.json` registers, each with its matchers (`*` for none), and the hooks modules it names. */
+/**
+ * The events `hooks/hooks.json` registers, each with its matchers (`*` for
+ * none), and the hooks modules it names. A tree with no `hooks/hooks.json`
+ * may carry a root `hooks.json` of named hooks instead (the Antigravity
+ * CLI's): each top-level key a hook's name, mapping events to their entries,
+ * which are flattened here into one registration per event.
+ */
 function hooksOf(root) {
-  const config = readJson(path.join(root, 'hooks/hooks.json')) ?? {};
+  const config = fs.existsSync(path.join(root, 'hooks/hooks.json'))
+    ? readJson(path.join(root, 'hooks/hooks.json')) ?? {}
+    : namedHooks(readJson(path.join(root, 'hooks.json')));
   const events = {};
   for (const [event, entries] of Object.entries(config.hooks ?? {})) {
     events[event] = [...new Set((entries ?? []).map(entry => entry.matcher ?? '*'))].sort();
@@ -316,9 +392,24 @@ function hooksOf(root) {
   return { events, modules };
 }
 
-/** The MCP servers the tree ships, and the MCP tool names its shipped files name. */
-function mcpOf(root) {
-  const manifest = readJson(path.join(root, '.claude-plugin/plugin.json')) ?? {};
+/** A root `hooks.json` of named hooks, as the shape `hooksOf` reads: its events' entries gathered across the names. */
+function namedHooks(config) {
+  const hooks = {};
+  for (const events of Object.values(isMap(config) ? config : {})) {
+    for (const [event, entries] of Object.entries(isMap(events) ? events : {})) {
+      hooks[event] = [...(hooks[event] ?? []), ...(Array.isArray(entries) ? entries : [])];
+    }
+  }
+  return { hooks };
+}
+
+/**
+ * The MCP servers the tree ships, and the MCP tool names its shipped files name.
+ * The manifest is the one the engine reads (`pluginManifest`): Codex's tree
+ * carries `.codex-plugin/plugin.json`, the others `.claude-plugin/plugin.json`.
+ */
+function mcpOf(root, pluginManifest) {
+  const manifest = pluginManifest(root) ?? {};
   const bundled = readJson(path.join(root, '.mcp.json')) ?? {};
   const servers = [...new Set([
     ...Object.keys(isMap(manifest.mcpServers) ? manifest.mcpServers : {}),

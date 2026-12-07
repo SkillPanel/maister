@@ -19,7 +19,10 @@
  * The install line it gives is the one for the host this copy ships in, told
  * apart by `SHIPPED_HOST`, which the build records in `lib/host.mjs`: the plugin
  * carries the same name on every host, and the Copilot CLI copy installs from
- * Copilot's shell commands rather than Claude Code's slash commands.
+ * Copilot's shell commands rather than Claude Code's slash commands. No 2.x
+ * build exists for Codex, so a Codex copy gives no install line: it names the
+ * two hosts a 2.x task can still be resumed under. Nor does one exist for the
+ * Antigravity CLI, whose copy says the same with that host's name.
  *
  * A run waiting on a gate is also told what is on disk for that gate, because a
  * session given no stamped line reports where the run stands and may have nothing
@@ -28,18 +31,26 @@
  * prose re-derives it. A record left part-way through is named and never repaired.
  * With no state named, `findWaiting` finds the runs waiting under the project root.
  *
- * It reads the state file and writes nothing in the directory: not the state,
- * not the dashboard, not anything else. Its one write is outside the run and only
- * for a run it accepts: the session's pointer (`display-files.mjs`), so a screen
- * beside a session that resumes a run draws it from here on. A pointer that
- * cannot be written is a warning. Finding runs writes nothing at all, that
- * pointer included. Zero dependencies, `node:` builtins only, Node >= 20.
+ * It never writes the state file. In a run it accepts that has not ended, with
+ * HTML output on, it draws the run's pages again (`redraw`): the dashboard's
+ * two files copied over the ones there when their bytes differ, every declared
+ * page drawn, and the dashboard's data projected again when either wrote a
+ * file or the data lists no pages; each only when its text changed, so a
+ * second resume writes nothing. A run that has ended (completed, failed or
+ * stopped) has nothing in it written, so a finished run nobody resumes stays
+ * byte for byte. Its one other write is outside the run and only for a run it
+ * accepts: the session's pointer (`display-files.mjs`), so a screen beside a
+ * session that resumes a run draws it from here on. A pointer that cannot be
+ * written, and a page or file the redraw could not write, is a warning.
+ * Finding runs writes nothing at all, that pointer included. Zero
+ * dependencies, `node:` builtins only, Node >= 20.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { TIMESTAMP, dashboardUrl, legacyMirrorWarning, projectRootOf } from './state.mjs';
+import { TIMESTAMP, dashboardUrl, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
+import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { isSetAside, runFolders } from '../../../../lib/run-dirs.mjs';
@@ -56,7 +67,7 @@ const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
 
 /** The statuses a node, or the run, has ended in. */
 const ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
-const RUN_ENDED = new Set(['completed', 'failed', 'stopped']);
+export const RUN_ENDED = new Set(['completed', 'failed', 'stopped']);
 
 /** The two sections a driven resume prints in one call. */
 export const DRIVEN_SECTION_CALL = 'reference --at="references/gates.md § Driver-suspended mode — the write order" '
@@ -98,7 +109,10 @@ function stepOf({ doc, dir, state, gate, revision }) {
   };
 }
 
-/** The 2.x line's install commands, per host. */
+/** The hosts with no 2.x build, each by the name a message gives it. */
+const NO_2X = { codex: 'Codex', agy: 'the Antigravity CLI', opencode: 'opencode' };
+
+/** The 2.x line's install commands, per host; Codex, the Antigravity CLI and opencode have none, since no 2.x build exists for them. */
 const INSTALL_2X = {
   claude: '`/plugin marketplace add SkillPanel/maister#release/2.x`, then `/plugin install maister@maister-plugins-2x` '
     + '(uninstall any other maister channel first, for example `/plugin uninstall maister@maister-plugins`). ',
@@ -124,32 +138,50 @@ export const NODE_UNAVAILABLE = 'RUN-FAILED: node-unavailable';
  *
  * `version` is `process.versions.node` unless given, which is how a test fakes
  * an older one; no flag takes it. A version that cannot be read is let through:
- * the check only refuses a release it knows is too old.
+ * the check only refuses a release it knows is too old. `host` is the host
+ * this copy ships for unless a caller names another; on Codex, the
+ * Antigravity CLI and opencode, which have no 2.x line to stay on, the
+ * message names no install line.
  */
-export function nodeUnavailable(version = process.versions.node) {
+export function nodeUnavailable(version = process.versions.node, host = SHIPPED_HOST) {
   const major = Number.parseInt(String(version).replace(/^v/, ''), 10);
   if (!Number.isFinite(major) || major >= NODE_MAJOR) return null;
+  const opening = `This workflow needs Node.js ${NODE_MAJOR} or newer, and this is Node.js ${String(version).replace(/^v/, '')}. `;
+  if (Object.hasOwn(NO_2X, host)) {
+    return {
+      marker: NODE_UNAVAILABLE,
+      message: `${opening}Nothing was written. There is no 2.x build of maister for ${NO_2X[host]} to stay on, so the fix is to `
+        + `install Node.js ${NODE_MAJOR} or newer and run the command again.`,
+    };
+  }
   return {
     marker: NODE_UNAVAILABLE,
     message: [
-      `This workflow needs Node.js ${NODE_MAJOR} or newer, and this is Node.js ${String(version).replace(/^v/, '')}. `,
+      opening,
       `Nothing was written. Install Node.js ${NODE_MAJOR} or newer and run the command again; an install that cannot run it `,
       'stays on the 2.x line: ',
-      (INSTALL_2X[SHIPPED_HOST] ?? INSTALL_2X.claude).trimEnd(),
+      (INSTALL_2X[host] ?? INSTALL_2X.claude).trimEnd(),
     ].join(''),
   };
 }
 
 /**
  * What an operator reads when a 2.x directory is offered for resume, with the
- * install line for the host this copy ships for.
+ * install line for `host`, the host this copy ships for unless a caller names
+ * another. On Codex, the Antigravity CLI and opencode, which have no 2.x
+ * build, it names the two hosts the task can still be resumed under, each
+ * with its own 2.x line.
  */
-export function writtenBy2x() {
+export function writtenBy2x(host = SHIPPED_HOST) {
+  const resume = Object.hasOwn(NO_2X, host)
+    ? `There is no 2.x build of maister for ${NO_2X[host]}, so it cannot be finished here. To finish it, resume it on the 2.x line `
+      + `under Claude Code or under Copilot CLI. Under Claude Code: ${INSTALL_2X.claude}Under Copilot CLI: ${INSTALL_2X.copilot}`
+    : `To finish it, install the 2.x line and resume it there: ${INSTALL_2X[host] ?? INSTALL_2X.claude}`;
   return [
     'This task was started on the maister 2.x plugin — its `orchestrator-state.yml` has no `workflow:` block — ',
     'and maister 3.0 does not resume it. Nothing in the directory was changed, and its artifacts are still ',
-    'readable in place. To finish it, install the 2.x line and resume it there: ',
-    INSTALL_2X[SHIPPED_HOST] ?? INSTALL_2X.claude,
+    'readable in place. ',
+    resume,
     'To start the work over on 3.0, run the command again without a task path; a development, research or product design run ',
     'started with `--context=<this task directory>` reads this task\'s files as background.',
   ].join('');
@@ -216,11 +248,13 @@ export function resumeCheck({ state }) {
     ...forgetConventionsShown({ root })
       .map(({ file, code, message }) => `${file} was not removed (${code}: ${message}); the resume check is unaffected`),
   ];
+  const redrawn = RUN_ENDED.has(task.status) ? null : redraw({ state, doc, dir, warnings });
   const dashboard = dashboardUrl(doc, dir);
   const next = [
     ...(revision && revision.applied === false
       ? [`run gate-revise --node=${revision.gate} --option=${revision.option} with the note before anything else`] : []),
     ...(dashboard === null || dashboard === undefined ? [] : [`show Dashboard: ${dashboard} once; run no opener`]),
+    ...(redrawn === null ? [] : [`show ${redrawn} once`]),
     gate ? 'a gate is pending: take the first line through references/gates.md § Driver-suspended mode — resume'
       : 'resume the ready set from the frozen graph; a node update goes under the patch\'s top-level nodes, never under workflow',
   ].join('; ');
@@ -237,6 +271,7 @@ export function resumeCheck({ state }) {
     task_path: dir,
     root,
     dashboard,
+    ...(redrawn === null ? {} : { redrawn }),
     // Additive, and only while a gate's revise is open: a resume that finds it
     // not yet applied runs `gate-revise` before it walks the ready set.
     ...(revision ? { revision: { gate: revision.gate, option: revision.option, reruns: revision.reruns, revision: revision.revision, applied: revision.applied } } : {}),
@@ -245,6 +280,65 @@ export function resumeCheck({ state }) {
     next,
     ...(warnings.length ? { warnings } : {}),
   };
+}
+
+/**
+ * A resumed run's pages drawn again, for a run that has not ended: the
+ * dashboard's two files copied over the ones there when their bytes differ
+ * (`refreshViewer`), every declared page drawn (`drawRunPages`), and the data
+ * projected again (`projectRun`, which never writes the state file) when
+ * either wrote a file or the data on disk lists no pages. Nothing runs with
+ * HTML output off. Returns the one line a resume shows, or null when nothing
+ * was written. Everything is caught: a failure is a warning, and the check's
+ * answer stands.
+ */
+function redraw({ state, doc, dir, warnings }) {
+  try {
+    if (!htmlOutput(doc)) return null;
+    const viewer = refreshViewer(dir);
+    for (const { file, code, message } of viewer.warnings) warnings.push(`${file} was not copied (${code}: ${message}); the resume check is unaffected`);
+    const drawn = drawRunPages({ doc, runDir: dir });
+    let documents = 0;
+    let explainers = 0;
+    for (const page of drawn.pages) {
+      if (page.status === 'drawn' && page.kind === 'explainer') explainers += 1;
+      else if (page.status === 'drawn') documents += 1;
+      else if (page.status === 'undrawn') warnings.push(`${page.page} was not drawn (${page.reason}); the resume check is unaffected`);
+    }
+    if (viewer.written.length || documents || explainers || !dataListsPages(dir)) {
+      for (const { code, message } of projectRun({ state })) warnings.push(`dashboard-data.js was not written (${code}: ${message}); the resume check is unaffected`);
+    }
+    return redrawnLine({ documents, explainers, dashboard: viewer.written.length > 0 });
+  } catch (err) {
+    warnings.push(`the run's pages were not drawn again (${err && err.message ? err.message : String(err)}); the resume check is unaffected`);
+    return null;
+  }
+}
+
+/**
+ * The line a resume shows once when it wrote a page or the dashboard's files;
+ * null when it wrote none. Document pages and explainers are counted apart, so
+ * the line says what it counted, and a count of none is left out.
+ */
+export function redrawnLine({ documents = 0, explainers = 0, dashboard = false }) {
+  const parts = [
+    documents ? (documents === 1 ? '1 document page' : `${documents} document pages`) : null,
+    explainers ? (explainers === 1 ? '1 explainer' : `${explainers} explainers`) : null,
+    dashboard ? 'the dashboard' : null,
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return `Pages drawn again: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
+}
+
+/** Whether the dashboard's data on disk lists the run's pages; false when it cannot be read. */
+function dataListsPages(dir) {
+  try {
+    const text = fs.readFileSync(path.join(dir, 'dashboard-data.js'), 'utf8');
+    const data = JSON.parse(text.slice(text.indexOf('=') + 1).trim().replace(/;\s*$/, ''));
+    return isPlainObject(data) && Array.isArray(data.pages);
+  } catch {
+    return false;
+  }
 }
 
 /**

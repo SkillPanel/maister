@@ -251,7 +251,7 @@ test('resume-check gate: another node\'s answer file is no answer to this gate',
   assert.equal(check(run).gate.answer_state, 'none');
 });
 
-test('resume-check gate: the check writes nothing in the run, a session\'s pointer staying outside it', t => {
+test('resume-check gate: the check writes nothing in a run whose pages are current, a session\'s pointer staying outside it', t => {
   const run = suspended(scratch(t));
   answerFile(run, 'dana', answered('dana'));
   const before = snapshot(run.dir);
@@ -457,7 +457,7 @@ test('resume-check gate: a pending gate closes `next` with the driver-suspended 
   const { next } = check(run);
   assert.match(next, /^show Dashboard: file:\/\/\S+ once; run no opener; a gate is pending: take the first line through references\/gates\.md § Driver-suspended mode — resume$/);
   fs.rmSync(path.join(run.dir, 'dashboard.html'), { force: true });
-  assert.equal(check(run).next, 'a gate is pending: take the first line through references/gates.md § Driver-suspended mode — resume');
+  assert.match(check(run).next, /^show Dashboard: file:\/\/\S+ once; run no opener; show Pages drawn again: the dashboard once; a gate is pending: take the first line through references\/gates\.md § Driver-suspended mode — resume$/, 'a page gone missing is copied again and said once');
 });
 
 test('resume-check gate: the listing form carries no `next`, on the report or on a run it lists', t => {

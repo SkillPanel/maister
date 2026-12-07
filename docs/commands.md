@@ -15,7 +15,9 @@ description: the task is taken from your conversation so far.
 
 **Resuming.** Pass the task folder alone, for example
 `/maister:development .maister/tasks/development/2026-02-17-user-profile`. The run continues from
-where it stopped. A task folder started on the 2.x plugin is not resumed; the message says where to
+where it stopped. When the run has not ended and HTML pages are on, the resume also draws its
+dashboard and its pages again, so a run started on an earlier version of the plugin shows the
+current ones, and says so in one line; a run that has ended is left as it is. A task folder started on the 2.x plugin is not resumed; the message says where to
 finish it, and [Upgrading from 2.x](upgrading-from-2x.md) explains why.
 
 <a id="flags-that-are-not-taken"></a>
@@ -116,8 +118,8 @@ subcommands. How definitions and overlays work is in [Extending Maister](extendi
 |------------|--------------|
 | `new <name>` | Asks what the workflow is for, its inputs, steps, checkpoints and artifacts, then writes `<name>.yml` and its `<name>.md` companion and checks both |
 | `overlay <builtin>` | Shows what the built-in lets an overlay change, then writes `<builtin>.overlay.yml` (plus `.overlay.md` when you add steps of your own). When a change needs an eject rather than an overlay, it tells you |
-| `check [<name> \| --all]` | The `/maister:run <name> --check` report, plus checks the validator does not make: the skills and agents a step calls, the prose sections, the HTML pages a step owes and whether the workflow says it changes code. `--all` checks every workflow and overlay in the project, which is worth running after a plugin update |
-| `nodes <builtin>` | The built-in's steps in order, with what each needs, its guard, its values and artifacts, which steps can be disabled cleanly and which make good `before:` anchors |
+| `check [<name> \| --all]` | The `/maister:run <name> --check` report, plus checks the validator does not make: the skills and agents a step calls, the prose sections, the HTML pages Maister draws for a step and whether the workflow says it changes code. `--all` checks every workflow and overlay in the project, which is worth running after a plugin update |
+| `nodes <builtin>` | The built-in's steps in order, with what each needs, its guard, its values and artifacts, each checkpoint's kind, which steps can be disabled cleanly and which make good `before:` anchors |
 | `preview <name>` | Draws the resolved graph as ASCII: the overlays and profile applied, every guard in words, and steps that nothing waits for |
 
 `--overlay=PATH` and `--profile=NAME` work with `check` and `preview` as they do with `/maister:run`.
@@ -219,7 +221,7 @@ Research output can feed into development:
 `/maister:development --research=.maister/tasks/research/...`, or
 `--architecture=.maister/tasks/research/...` when the research wrote a high-level design.
 
-With HTML pages on, the run also writes `outputs/research-explainer.html`, a one-page explainer of the findings, where every figure is one a source states.
+With HTML pages on, the run also leaves `outputs/research-explainer.html`, a one-page explainer of the findings, where every figure is one a source states, and Maister draws a page beside the report and each other document.
 
 See [Notes for every workflow command](#notes-for-every-workflow-command).
 
@@ -258,25 +260,30 @@ See [Notes for every workflow command](#notes-for-every-workflow-command).
 ### `/maister:mockup-studio ["<note>"] [flags]`
 
 Draws one new version of a set of UI mockups per call and never asks a question. What a turn is,
-the version folder, the gallery and the grounding pack are explained in [Mockups](mockups.md).
+the version folder, the shell and the grounding pack are explained in [Mockups](mockups.md).
 
 | Flag | Description |
 |------|-------------|
 | `--turn "<note>"` | Draw one version from the note. A bare `/maister:mockup-studio "<note>"` is read the same way |
 | `--ground` | Rebuild the grounding pack from scratch, and touch no task folder |
+| `--capture` | Take the pictures of one published HTML version, by default the latest, and read them as a last look; it changes no page. Takes `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>`, `--screens=<slug>,<slug>` and `--retake` (take the named screens' pictures again whether or not their files are there). A call carries one of `--turn`, `--ground`, `--capture`, `--shell` and `--view` |
+| `--shell` | Write the shell, `index.html` with `viewer-data.js`, for a folder a turn has published into, which gives a folder of older versions its shell; it writes no other file. Takes `--task=<dir>` and `--subdir=<rel>` |
+| `--view` | Start the local server for the folder, or reuse the one running for it, and say its address; the address opens the shell when the folder has one. It ends by itself when idle. Takes `--task=<dir>` and `--subdir=<rel>` |
+| `--view --stop` | End the local server for the folder |
 | `--task=<dir>` | Draw the next version in `<dir>/<subdir>/`. On a mockup studio folder (under `.maister/tasks/mockup-studio/`) the turn is a new recorded run; on another workflow's task folder it is drawn there with no run record |
 | `--subdir=<rel>` | The folder under the task folder that holds the versions (default `analysis/mockups`) |
 | `--against=<vNNN>` | Build on that version instead of the latest |
 | `--scope=<slugs>` | Comma-separated screens to change or add; the rest carry over |
-| `--fidelity=<sketch\|prototype>` | `sketch` (default) draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only) |
+| `--context=<dir>` | A folder of source material inside the project, relative to the project root, such as PDFs, images, a spec or notes. The turn reads it for what the screens show and say and changes nothing in it. A folder that is not there is skipped, and the version's notes say so |
+| `--fidelity=<sketch\|prototype>` | `sketch` draws static pages; `prototype` also writes a working `prototype.html` whose scenes become the version's screens (HTML only). Without it, a first turn is a sketch and a later turn keeps the fidelity of the version it builds on |
 | `--format=<html\|ascii\|scope>` | Overrides `mockup_format` in `.maister/config.yml` for one turn; without either, `html`. `scope` writes a written scope instead of screens, and is never the project default |
 
-Any other flag is named as not taken and the turn runs without it. A call with no note and no
-`--ground` draws nothing and shows the command to use. Run from inside a task folder that already
-holds versions, `--turn` works as if `--task` named that folder.
+Any other flag is named as not taken and the call runs without it. A call with no note and no `--ground`, `--capture`, `--shell` or `--view` draws nothing and shows the command to use. Run from inside a task folder that already
+holds versions, `--turn`, `--capture`, `--shell` and `--view` work as if `--task` named that folder.
+Each call does one of these; a call that carries two of them says so and runs nothing.
 
 The same turn runs as a workflow with `/maister:run mockup-studio`, taking the inputs `note`,
-`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief` and `grounding`.
+`task_path`, `output_subdir`, `against`, `scope`, `fidelity`, `format`, `brief`, `grounding`, `areas` (a decision areas file, to list the screens under its areas and options) and `context` (a folder of source material, read and never changed).
 
 **Task folder**: `.maister/tasks/mockup-studio/`
 
@@ -361,7 +368,7 @@ document.
 
 | Argument or flag | Description |
 |------------------|-------------|
-| No argument | Proposes conventions from your conversation. In a fresh session with nothing to scan, offers the standard candidates the most recent workflow run left in its task folder |
+| No argument | Proposes conventions from your conversation. In a fresh session with nothing to scan, offers the open standard candidates of the most recent workflow run that still has some, from `.maister/standard-candidates/` |
 | `"description"` | The standard or the fact to record, for example `"prefer named exports over default exports"` |
 | `"split <path>"` | Proposes splitting a standards file that has grown past its size guidance |
 | `--from=PATH` | Import standards from another project's `.maister/docs/standards/`: shows what is new or changed and lets you choose |
@@ -408,7 +415,8 @@ with the mockup studio; the same question set lets you ask for mockups or skip t
 
 Writes `decision.md` under `.maister/tasks/design/YYYY-MM-DD-name/`: about a page with the context,
 the options considered, the decision and its reason, consequences, unknowns to check and proposed
-pieces of work, with the mockups beside it when they were made.
+pieces of work, with the mockups beside it when they were made, and `decision-areas.json`, the
+areas and options as data, which groups the sketches in their gallery.
 
 **When to use**: a bounded design question with at most three decision areas. When it needs
 research or has more, it recommends `/maister:product-design` or `/maister:research` instead and

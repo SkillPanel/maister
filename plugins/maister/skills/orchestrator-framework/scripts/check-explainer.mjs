@@ -547,7 +547,7 @@ function markdownHeadings(markdown) {
 }
 
 /** A heading's GitHub-style slug, before any repeat suffix. */
-function slug(heading) {
+export function slug(heading) {
   return heading
     .replace(/[`*]/g, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -558,7 +558,7 @@ function slug(heading) {
 }
 
 /** The anchors of a markdown file: each heading's slug, a repeat suffixed `-1`, `-2` and so on. */
-function markdownAnchors(markdown) {
+export function markdownAnchors(markdown) {
   const anchors = new Set();
   const repeats = new Map();
   for (const heading of markdownHeadings(markdown)) {

@@ -164,7 +164,8 @@ test('run-context, gate-brief and the dashboard read a run whose task text carri
 });
 
 test('dashboard: the heading and the description are HTML-escaped, and the description keeps its line breaks', () => {
-  const html = fs.readFileSync(path.join(ENGINE_DIR, '../orchestrator-framework/assets/dashboard.html'), 'utf8').replace(/\r\n/g, '\n');
+  const html = fs.readFileSync(path.join(ENGINE_DIR, '../orchestrator-framework/assets/dashboard.js'), 'utf8').replace(/\r\n/g, '\n');
+  const css = fs.readFileSync(path.join(ENGINE_DIR, '../orchestrator-framework/assets/family.css'), 'utf8').replace(/\r\n/g, '\n');
   const from = html.indexOf('function esc(');
   assert.ok(from >= 0, 'the page defines esc');
   const context = vm.createContext({});
@@ -172,7 +173,7 @@ test('dashboard: the heading and the description are HTML-escaped, and the descr
   assert.equal(context.esc('<b>&"x"</b> {"total": n}'), '&lt;b&gt;&amp;&quot;x&quot;&lt;/b&gt; {&quot;total&quot;: n}');
   assert.match(html, /esc\(t\.title/);
   assert.match(html, /esc\(t\.description\)/);
-  assert.match(html, /\.desc \{[^}]*white-space: pre-line/);
+  assert.match(css, /\.db-desc \{[^}]*white-space:pre-line/);
 });
 
 test('resume-check: a run written with such a task text resumes with its title exactly', t => {

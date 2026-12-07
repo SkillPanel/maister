@@ -36,6 +36,11 @@ inputs:
   format: {type: string, required: false}
   brief: {type: string, required: false}
   grounding: {type: path, required: false, default: .maister/docs/design-context}
+  # A decision areas file; a relative path is read from the project root. The
+  # turn groups the screens it draws under the file's areas and options.
+  areas: {type: path, required: false}
+  # A folder of source material the turn reads and never changes.
+  context: {type: path, required: false}
 
 outputs:
   artifacts:
@@ -70,6 +75,8 @@ nodes:
       format: "${inputs.format}"
       brief: "${inputs.brief}"
       grounding: "${inputs.grounding}"
+      areas: "${inputs.areas}"
+      context: "${inputs.context}"
     outputs:
       artifacts:
         turn_result: turn-result.json

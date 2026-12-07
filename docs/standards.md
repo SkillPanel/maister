@@ -192,17 +192,20 @@ out and counted in one line; the old files stay as a record, each marked as move
 
 **What a closed candidate records.** A candidate you added records the file and the rule it went
 into and who added it; one you dismissed records your reason and your name; a merged one records
-the candidate it joined. So the list of closed candidates says what became of each lesson, not
-only that it is closed. A candidate added before this was recorded keeps the day alone.
+the candidate it joined. So a closed candidate's file in `.maister/standard-candidates/` says what
+became of the lesson, not only that it is closed. A candidate added before the file and the rule
+were recorded keeps the day alone.
 
 **Decisions and edits made elsewhere.** A tool that already holds a person's decisions (which
 candidates to add, which to dismiss and why) or their exact edits to rule text can hand them over
 as files, with nothing asked again. Decisions are checked against the candidate list first: one
-that names a candidate the list does not hold, or one already added or merged, is set aside with
-the reason, and the rest stand. An edit names the rule it changes and the text its author read.
+that names a candidate the list does not hold, one already added or merged, or a dismissal of one
+already dismissed, is set aside with the reason, and the rest stand. An edit names the rule it changes and the text its author read.
 It is written word for word, and refused when the rule no longer reads as that text, so an edit
 made from an old copy never overwrites a newer rule. One refused edit does not hold back the
-others, and an edit can add a rule or retire one as well as reword it.
+others, and an edit can add a rule or retire one as well as reword it. No Maister command writes
+these files; their shape is in the plugin's interface file (see
+[Extending Maister](extending.md#the-interface-file)).
 
 **The same lesson from two branches.** Runs on separate branches can each note the same lesson
 before either is merged, so it is filed twice, each seen in one run. The next run's finalization

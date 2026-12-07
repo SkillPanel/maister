@@ -3,7 +3,7 @@
  * exactly one new version under `<task_path>/<output_subdir>/`.
  *
  *   node <path to this file> begin  --task-path=<dir> [--subdir=<rel>] [--against=<vNNN>]
- *                                   [--pack=<dir>] [--existing=<name>,<name>]
+ *                                   [--pack=<dir>] [--existing=<name>,<name>] [--record=<abs path>]
  *   node <path to this file> finish --task-path=<dir> [--subdir=<rel>] --version=<vNNN>
  *                                   [--preview] [--index=<rel to task path>] [--record=<abs path>]
  *                                   [--pack=<dir>]
@@ -17,17 +17,31 @@
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
  * to the index's `latest` (null on a first turn). It prints
- * `{ok, version, version_dir, against, against_scope, first, screens: [{slug, title, existing?, base?, phone?}],
- * references, unreferenced, shell_browser}`,
- * the screens being `against`'s (none for a written version). `against_scope`
+ * `{ok, version, version_dir, against, against_scope, against_fidelity, first, screens: [{slug, title, existing?, base?, phone?, notes?}],
+ * reuse, references, unreferenced, shell_browser}`,
+ * the screens being `against`'s (none for a written version) and `reuse` the
+ * reuse hints the new version carries when its turn sends none. `against_scope`
  * is the absolute path of `against`'s `scope.md` when `against` is a written
  * version (format scope), and null otherwise, whatever the new turn's format:
  * a written round starts from it, a screens round reads it as what the
- * screens must show. `shell_browser` is the shell browser tool the
+ * screens must show. `against_fidelity` is the fidelity `against`'s manifest
+ * records, null on a first turn: a turn given no fidelity carries on at it,
+ * so a note on a prototype draws the next prototype and never a sketch in
+ * its place. `shell_browser` is the shell browser tool the
  * look pass can use, found by the two probes `browser-tools.md` names
  * (`lib/browser-probe.mjs`): `"playwright-cli"`, `"npx playwright cli"` or null.
  * It is handed to the turn as a fact, so the look pass never judges from a tool
  * list alone; a probe that fails reads as null and never refuses.
+ *
+ * `begin` refuses a turn that no run records on a folder that keeps a record.
+ * A `mockup-studio` run's record folder, `.maister/tasks/mockup-studio/<name>`
+ * holding a run's state, has a record and a dashboard of its turns, so a turn
+ * on it belongs to a run: the run's step passes `--record`, the absolute path
+ * of the `turn-result.json` in its own run folder, the value `finish` takes.
+ * On such a folder a call with no `--record`, or with one whose folder holds
+ * no run's state, is refused `turn-unrecorded` before anything is allocated,
+ * and the message says how the turn is started. On any other folder the flag
+ * changes nothing and is never needed.
  *
  * `begin` also hands the turn the references it starts from. With `--pack`,
  * the grounding pack, and `--existing`, the comma-separated names of the
@@ -59,10 +73,17 @@
  * only and keeps the input files. Otherwise, holding the lock
  * `versions/.lock`, it writes in this order: the pages, gallery, manifest and
  * `.mockups.json`; the index entry (with its `format`) and `latest`; the flat
- * latest view; the INDEX rows (with `--index`); the run record (with
- * `--record`); then it deletes the input files. It prints the turn result plus
+ * latest view; the viewer's data and then its shell in the folder's root
+ * (`LAYOUT.viewer`, whatever the format; a preview writes neither); the INDEX
+ * rows (with `--index`); the run record (with `--record`); then it deletes the
+ * input files. A published html version's gallery hands over to the shell at
+ * that version; a preview's does not. It prints the turn result plus
  * `values`, the run record ready to record: lists comma-joined, `notes_count`
- * a decimal string. Entries already in the index are never rewritten.
+ * a decimal string. Publishing an html version, it also prints
+ * `pictures: {due}`, the pictures the manifest declares: printed only, never
+ * part of the result, the values or the run record, it says the turn is not
+ * over at `finish` and still owes its pictures step (`capture`, below). Entries
+ * already in the index are never rewritten.
  *
  * A sent screen may name the existing screen it changes (`existing`) and the
  * reference it was built from (`base`); both go to the manifest and are
@@ -88,6 +109,16 @@
  * itself, or a slug the resolved version does not hold, is refused
  * `phone-unknown`; a carried screen whose phone screen this turn dropped
  * loses the key, so a manifest never names a screen its version lacks.
+ *
+ * The manifest also says what a viewer reads first. Every screen of an html
+ * version names its bare page (`page`) and its picture (`captures`, at the
+ * phone width for a screen another names as `phone`, else the desktop width);
+ * a screen's `notes`, folded to one line, is carried with an unchanged
+ * screen. A version's `reuse` is the list `.turn.json` sends, else the one of
+ * the version built on; its `areas` are the ones `.turn.json` sends, never
+ * carried, and `finish` refuses `turn-file-malformed` an area that names a
+ * screen the version does not hold, a phone version or a screen twice, or an
+ * id that is not a slug or is repeated.
  *
  * For a written version `finish` reads `scope.md`, ignores `screens`, `drop`
  * and `scope` in `.turn.json`, and checks the scope's marks against
@@ -162,8 +193,51 @@
  * content (`source-changed`): that pack is stale for the screen, and is
  * rebuilt, not added to.
  *
+ *   node <path to this file> capture --task-path=<dir> [--subdir=<rel>] [--version=<vNNN>]
+ *                                    [--screens=<slug>,<slug>] --plan [--retake] | --check [--no-browser-tool]
+ *
+ * `capture` pictures one published html version (`--version`, default the
+ * index's `latest`), each screen in `--screens` or every screen, at the width
+ * its manifest's `captures` declares; it starts no browser and no server, and
+ * the turn's browser tool takes each picture between the two calls
+ * (`lib/captures.mjs`). `--plan` makes the version's `captures/` folder,
+ * copies the picture of a screen with `changed` false whose file is not there
+ * from the version built on, and prints `{ok, call, version, parent,
+ * captures_dir, copied: [{slug, width, file}], take: [{slug, width,
+ * window_height, address, served, file}], present}`; with `--retake` (and
+ * `--screens`) it copies nothing and lists every picture of the named screens.
+ * `--check` holds each picture to its declared width, `CAPTURE.max_height`
+ * and `CAPTURE.max_bytes`, and to showing something (one flat colour is
+ * `blank`), removes a file that fails, and prints `{ok, call,
+ * version, taken, copied, not_pictured: [{slug, width, file, reason}],
+ * removed: [{slug, width, file, reason}], close,
+ * summary}`, the reason one of `NOT_PICTURED_REASONS`, `removed` each file the
+ * check removed for failing, `close` the pictures
+ * lines of the turn's closing words and `summary` the one line a step's
+ * summary carries, both sentences built from `PICTURE_LINES`; with `--no-browser-tool` a picture that
+ * is not there is `no-browser-tool` rather than `missing`. That switch is the
+ * session's word, and the check holds it to the probe `begin` reports as
+ * `shell_browser`: when a shell browser tool is on the machine the check
+ * refuses, `capture-browser-tool-found`, before it reads or removes a file,
+ * so a version never records that reason beside a tool that was there. Neither of the two
+ * or both, `--retake` without `--plan` and `--screens`, and `--no-browser-tool`
+ * without `--check` are usage errors. Both calls exit 0 whenever they do not
+ * refuse, take no lock and write nothing but PNG files under `captures/`. The
+ * flags, switches, refusal texts and printed keys are `SCRIPT_VERBS.capture`
+ * in `lib/shapes.mjs`.
+ *
+ *   node <path to this file> shell --task-path=<dir> [--subdir=<rel>]
+ *
+ * `shell` gives a mockups folder the viewer a publish writes, for a folder
+ * whose versions were drawn before it existed: holding `versions/.lock`, it
+ * writes the data file and then the shell (`lib/viewer-data.mjs`) and nothing
+ * else, and prints `{ok, root, shell, data, latest, versions}`, `versions` the
+ * number of versions the data lists. A folder with no `versions/index.json` is
+ * refused `shell-folder-unknown`. The flags, the refusal text and the printed
+ * keys are `SCRIPT_VERBS.shell`.
+ *
  * Every file is written whole, through a temp and a rename
- * (`lib/canonical.mjs`). The scripts return codes only and never command
+ * (`lib/canonical.mjs`), but for a picture `capture` copies byte for byte. The scripts return codes only and never command
  * text; the notes a person reads are written by the skill.
  *
  * Exit codes: 0 success, the JSON result on stdout; 1 refusal,
@@ -172,7 +246,8 @@
  * version folder; one during publishing says what landed.
  *
  * Refusals owned:
- *   begin   against-unknown, version-exists, index-malformed, folder-unwritable
+ *   begin   turn-unrecorded, against-unknown, version-exists, index-malformed,
+ *           folder-unwritable
  *   finish  version-unknown, version-published, turn-file-missing,
  *           turn-file-malformed, slug-invalid, screens-empty, phone-unknown,
  *           scope-empty, scope-marks-invalid, index-locked, index-malformed,
@@ -183,6 +258,10 @@
  *   ground-add     reference-file-missing, reference-file-malformed, pack-unsealed,
  *                  source-missing, source-changed, grounding-malformed, folder-unwritable
  *   ground-status  grounding-malformed, base-unknown
+ *   capture        capture-version-unknown, capture-not-html, capture-undeclared,
+ *                  capture-screen-unknown, capture-browser-tool-found, index-malformed,
+ *                  folder-unwritable
+ *   shell          shell-folder-unknown, index-locked, index-malformed, folder-unwritable
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
 
@@ -193,6 +272,7 @@ import { fileURLToPath } from 'node:url';
 import { Refusal, claimLock, commit, stamp } from '../../../lib/canonical.mjs';
 import { anchoredFile, consume, readFileText } from '../../../lib/input-file.mjs';
 import { openFile, optedOut } from '../../../lib/open-file.mjs';
+import { runPlace } from '../../../lib/run-dirs.mjs';
 import { isTerminalDriver } from '../../workflow-engine/scripts/lib/driver.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
@@ -201,9 +281,12 @@ import {
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
+import { checkCaptures, planCaptures } from './lib/captures.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
+import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
-  FRAMES_FILE, GROUNDING_SCHEMA_VERSION, PHONE_WIDTH, REFERENCE_FILE, SOURCES_FILE, TURN_FILE, departures,
+  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, WORKFLOW_NAME,
+  departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
@@ -214,14 +297,17 @@ import { checkScope, parseScope } from './lib/written-scope.mjs';
 const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
 const DEFAULT_SUBDIR = 'analysis/mockups';
 const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'template.html');
+const SHELL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'shell.html');
 
 const VERBS = {
-  begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing'], switches: [] },
+  begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing', 'record'], switches: [] },
   finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack'], switches: ['preview'] },
   'ground-clear': { values: ['pack'], switches: [] },
   'ground-seal': { values: ['pack', 'root'], switches: [] },
   'ground-add': { values: ['pack', 'root'], switches: [] },
   'ground-status': { values: ['pack', 'root', 'state', 'existing'], switches: [] },
+  capture: { values: SCRIPT_VERBS.capture.flags, switches: SCRIPT_VERBS.capture.switches },
+  shell: { values: SCRIPT_VERBS.shell.flags, switches: SCRIPT_VERBS.shell.switches },
 };
 const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-add', 'ground-status'];
 
@@ -300,8 +386,36 @@ function unlinkIfPresent(file) {
 
 // ---------------------------------------------------------------- begin
 
+/** Whether a folder holds a run's state. */
+const holdsRun = dir => fs.statSync(path.join(dir, 'orchestrator-state.yml'), { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** Whether `taskPath` is a `mockup-studio` run's record folder: `.maister/tasks/mockup-studio/<name>`, holding a run's state. */
+function recordFolder(taskPath) {
+  const resolved = path.resolve(taskPath);
+  const parts = resolved.split(path.sep);
+  return runPlace(resolved).shape === 'task' && parts[parts.lastIndexOf('.maister') + 2] === WORKFLOW_NAME && holdsRun(resolved);
+}
+
+/**
+ * A turn on a record folder is some run's: its step names that run's
+ * `turn-result.json` in `--record`. Without one the folder's record and
+ * dashboard would be left describing the earlier versions, so the turn is
+ * refused before a version is allocated.
+ */
+function refuseUnrecorded(flags) {
+  if (flags.record !== undefined && !path.isAbsolute(flags.record)) {
+    throw new UsageError(`--record must be an absolute path, and was ${flags.record}`);
+  }
+  if (!recordFolder(flags['task-path'])) return;
+  if (flags.record !== undefined && holdsRun(path.dirname(flags.record))) return;
+  const folder = projectRelative(flags['task-path']);
+  throw new Refusal('turn-unrecorded',
+    `${folder} is a mockup-studio record folder, and this call names no run that records the turn (--record), so the folder's record and dashboard would go on describing the earlier versions. Nothing was written. A turn typed for this folder is a run of its own: start it through the workflow engine, as /maister:mockup-studio --turn "<note>" --task=${folder} does, with task_path set to this folder; that run's step calls begin with --record.`);
+}
+
 async function begin(flags) {
   const subdir = relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir');
+  refuseUnrecorded(flags);
   const where = layout(flags['task-path'], subdir);
   const index = readIndex(where.index);
 
@@ -311,8 +425,8 @@ async function begin(flags) {
   }
   const against = flags.against ?? index.latest;
   const manifest = against === null ? null : readManifest(where.dir(against));
-  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base, phone }) => ({
-    slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}), ...(phone ? { phone } : {}),
+  const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base, phone, notes }) => ({
+    slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}), ...(phone ? { phone } : {}), ...(notes ? { notes } : {}),
   }));
   const names = flags.existing === undefined ? [] : namesOf(flags.existing);
   const started = startingReferences(flags.pack, names, screens);
@@ -335,8 +449,9 @@ async function begin(flags) {
     throw new Refusal('folder-unwritable', `${versionDir} could not be created: ${err.message}. Nothing was written; make the folder writable and begin again.`);
   }
   return {
-    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, first: index.versions.length === 0, screens,
-    references: started.references, unreferenced: started.unreferenced, shell_browser: await shellBrowser(),
+    ok: true, version, version_dir: versionDir, against, against_scope: againstScope, against_fidelity: manifest?.fidelity ?? null,
+    first: index.versions.length === 0, screens,
+    reuse: carriedReuse(manifest), references: started.references, unreferenced: started.unreferenced, shell_browser: await shellBrowser(),
   };
 }
 
@@ -464,6 +579,8 @@ function plan(flags, where, subdir, index, version) {
       `${version} would hold no screens once ${against ?? 'nothing'} is carried over, drop is applied and the sent screens are added. Nothing was written and the input file is kept; send at least one screen, or drop fewer, and run finish again.`);
   }
   phoneScreens(version, sent, slugs, resolved);
+  const grouped = areasOf(turnFile, turnInput.file, version, resolved);
+  const phones = new Set(resolved.map(screen => screen.phone).filter(Boolean));
 
   // A screen that changes an existing screen and names no reference was not
   // drawn from the current screen. The version says so whatever the turn
@@ -496,10 +613,14 @@ function plan(flags, where, subdir, index, version) {
       ...(screen.existing ? { existing: screen.existing } : {}),
       ...(screen.base ? { base: screen.base } : {}),
       ...(screen.phone ? { phone: screen.phone } : {}),
+      ...(format === 'html' ? pictured(screen.slug, phones) : {}),
+      ...(!screen.live && foldNotes(screen.notes) ? { notes: foldNotes(screen.notes) } : {}),
     })),
     grounding_digest: turnFile.grounding.digest,
     grounding_stale: turnFile.grounding.stale,
     ...(degraded.length ? { degraded } : {}),
+    ...grouped,
+    ...reuseOf(turnFile, previous.manifest),
   };
 
   const { result, values } = outcome(flags, subdir, { ...turnFile, degraded }, {
@@ -515,6 +636,79 @@ function plan(flags, where, subdir, index, version) {
 }
 
 const REFERENCE_MISSING = 'reference-missing';
+
+/**
+ * A screen of an html version's bare page and its one picture: at the phone
+ * width when another screen of the version names it as `phone`, else at the
+ * desktop width. Whether the picture exists is never said here.
+ */
+function pictured(slug, phones) {
+  const width = phones.has(slug) ? CAPTURE.phone_width : CAPTURE.desktop_width;
+  return { page: `${slug}.html`, captures: [{ width, file: `captures/${slug}-${width}.png` }] };
+}
+
+/** A notes line folded to one: runs of whitespace, line breaks included, to one space, the ends trimmed; '' when nothing is left. */
+const foldNotes = value => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+
+/** The reuse hints a version built on `manifest` carries when its turn sends none. */
+const carriedReuse = manifest => (Array.isArray(manifest?.reuse) ? manifest.reuse.filter(each => typeof each === 'string') : []);
+
+/**
+ * The version's reuse hints, as manifest keys: the list the turn file sends,
+ * else the one of the version built on, whatever its format. An empty list
+ * writes no key.
+ */
+function reuseOf(turnFile, parentManifest) {
+  const list = Object.hasOwn(turnFile, 'reuse') ? turnFile.reuse : carriedReuse(parentManifest);
+  return list.length ? { reuse: list } : {};
+}
+
+/**
+ * The decision areas the turn sent, as manifest keys, held to the version:
+ * each area and option id a slug, an area id once and an option id once in its
+ * area, and each screen one the resolved version holds, not a phone version
+ * (a slug another screen names as `phone`), and named once across the list.
+ * Any other is refused `turn-file-malformed`. An option with no screen, and an
+ * area left with no option, are left out; a list that ends empty, or none
+ * sent, writes no key. Areas are never carried from the version built on.
+ */
+function areasOf(turnFile, file, version, resolved) {
+  if (turnFile.areas === undefined) return {};
+  const held = resolved.map(screen => screen.slug);
+  const phoneOf = new Map(resolved.filter(screen => screen.phone).map(screen => [screen.phone, screen.slug]));
+  const notSlug = (where, id) => new MalformedInput(`${file} gives ${where} the id ${JSON.stringify(id)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
+  const areaIds = new Set();
+  const listed = new Map();
+  const kept = [];
+  turnFile.areas.forEach((area, a) => {
+    const at = `areas[${a}]`;
+    if (!isSlug(area.id)) throw notSlug(at, area.id);
+    if (areaIds.has(area.id)) throw new MalformedInput(`${file} names the area id "${area.id}" twice (again at ${at})`);
+    areaIds.add(area.id);
+    const optionIds = new Set();
+    const options = [];
+    area.options.forEach((option, o) => {
+      const where = `${at}.options[${o}]`;
+      if (!isSlug(option.id)) throw notSlug(where, option.id);
+      if (optionIds.has(option.id)) throw new MalformedInput(`${file} names the option id "${option.id}" twice in the area "${area.id}" (again at ${where})`);
+      optionIds.add(option.id);
+      option.screens.forEach((slug, s) => {
+        const under = `${where}.screens[${s}]`;
+        if (!held.includes(slug)) {
+          throw new MalformedInput(`${file} lists the screen ${JSON.stringify(slug)} at ${under}, which ${version} does not hold (it holds ${held.join(', ') || 'no screen'})`);
+        }
+        if (phoneOf.has(slug)) {
+          throw new MalformedInput(`${file} lists the screen "${slug}" at ${under}, which is the phone version of "${phoneOf.get(slug)}": an option lists its desktop screens, and a phone version goes with its screen`);
+        }
+        if (listed.has(slug)) throw new MalformedInput(`${file} lists the screen "${slug}" twice, at ${listed.get(slug)} and at ${under}`);
+        listed.set(slug, under);
+      });
+      if (option.screens.length) options.push({ id: option.id, title: option.title, screens: [...option.screens] });
+    });
+    if (options.length) kept.push({ id: area.id, title: area.title, options });
+  });
+  return kept.length ? { areas: kept } : {};
+}
 
 /**
  * The pack `--pack` names, as `{dir, document}`: `document` its grounding
@@ -661,7 +855,8 @@ function planScope(flags, where, subdir, version, turnInput, against) {
     ? `${file} is not UTF-8 text`
     : `${file} could not be read (${reason})`));
 
-  const parentFormat = against === null ? null : readManifest(where.dir(against)).format;
+  const parentManifest = against === null ? null : readManifest(where.dir(against));
+  const parentFormat = parentManifest?.format ?? null;
   const earlier = parentFormat === 'scope' ? readScope(where.dir(against)) : null;
   // A written parent drawn by hand (no Node) has no rendered page; link its scope.md then.
   const parentPage = parentFormat === 'scope' && fs.existsSync(path.join(where.dir(against), 'index.html'));
@@ -682,6 +877,8 @@ function planScope(flags, where, subdir, version, turnInput, against) {
     grounding_digest: null,
     grounding_stale: false,
     ...(degraded.length ? { degraded } : {}),
+    ...areasOf(turnFile, turnInput.file, version, []),
+    ...reuseOf(turnFile, parentManifest),
   };
   const { result, values } = outcome(flags, subdir, turnFile, {
     version,
@@ -743,15 +940,15 @@ function writeVersion(work, { preview }) {
   }
   if (manifest.format === 'html') {
     const template = fs.readFileSync(TEMPLATE, 'utf8');
-    const nav = resolved.map(({ slug, title, phone }) => ({ slug, title, phone }));
-    for (const screen of resolved) pages.set(screen.slug, renderPage(template, screen, nav));
+    const listed = resolved.map(({ slug, title, phone }) => ({ slug, title, phone }));
+    for (const screen of resolved) pages.set(screen.slug, renderPage(template, screen, listed));
     for (const name of fs.readdirSync(versionDir)) {
       const match = /^([a-z0-9-]+)\.html$/.exec(name);
       if (match && !['index', 'prototype'].includes(match[1]) && !pages.has(match[1])) unlinkIfPresent(path.join(versionDir, name));
     }
     for (const [slug, text] of pages) put(path.join(versionDir, `${slug}.html`), text);
     put(path.join(versionDir, 'index.html'), renderGallery({
-      version: manifest.version, note: manifest.note, parent: manifest.parent, screens: resolved, bases: work.kept,
+      version: manifest.version, note: manifest.note, screens: resolved, bases: work.kept, handOver: !preview,
     }));
   }
   keepBases(versionDir, work.kept);
@@ -802,27 +999,54 @@ function previousSlugs(where, latest) {
   }
 }
 
-function publish(flags, where, subdir, work) {
-  const { versionDir } = work;
-  const { version } = work.manifest;
-  let release;
+/**
+ * Take the folder's lock, `versions/.lock`; returns its release. `held` and
+ * `unwritable` finish the two refusals' messages for the caller: what was not
+ * written and what to run again.
+ */
+function lockFolder(where, { held, unwritable }) {
   try {
-    release = claimLock(where.lock, { code: 'index-locked', unwritable: 'folder-unwritable' });
+    return claimLock(where.lock, { code: 'index-locked', unwritable: 'folder-unwritable' });
   } catch (err) {
     if (err instanceof Refusal && err.code === 'index-locked') {
-      throw new Refusal('index-locked',
-        `${where.lock} is held, so another turn is publishing into this folder. Nothing was written and the input file is kept; run finish again in a moment (a lock older than a minute is a crashed turn's leftover and is reclaimed).`);
+      throw new Refusal('index-locked', `${where.lock} is held, so another turn is publishing into this folder. ${held}`);
     }
     // The lock primitive maps its directory creation but lets the lock file's
     // own open fail raw (a read-only versions folder gives EACCES), so every
     // other fault taking the lock is a write fault here, never exit 2.
     const reason = err instanceof Refusal ? err.message.replace(/^[a-z-]+: /, '') : err.message;
     if ((err instanceof Refusal && err.code === 'folder-unwritable') || (!(err instanceof Refusal) && typeof err.code === 'string')) {
-      throw new Refusal('folder-unwritable',
-        `${where.lock} could not be taken: ${reason}. Nothing was published and the input file is kept; make the folder writable and run finish again.`);
+      throw new Refusal('folder-unwritable', `${where.lock} could not be taken: ${reason}. ${unwritable}`);
     }
     throw err;
   }
+}
+
+/** The run's folder: beside `--record` when it is given, else the task folder. */
+function runFolderOf(flags) {
+  return flags.record === undefined ? flags['task-path'] : path.dirname(flags.record);
+}
+
+/**
+ * The viewer's data and then its shell, in the folder's root (`LAYOUT.viewer`); the caller holds the lock.
+ * `dataLanded` is called between the two, so a caller can say the data was written when the shell's write fails.
+ */
+function writeViewer(flags, where, dataLanded = () => {}) {
+  const data = viewerData(where, runFolderOf(flags));
+  const files = { data: path.join(where.root, LAYOUT.viewer.data), shell: path.join(where.root, LAYOUT.viewer.shell) };
+  put(files.data, viewerDataScript(data));
+  dataLanded();
+  put(files.shell, fs.readFileSync(SHELL, 'utf8'));
+  return { ...files, data_value: data };
+}
+
+function publish(flags, where, subdir, work) {
+  const { versionDir } = work;
+  const { version } = work.manifest;
+  const release = lockFolder(where, {
+    held: 'Nothing was written and the input file is kept; run finish again in a moment (a lock older than a minute is a crashed turn\'s leftover and is reclaimed).',
+    unwritable: 'Nothing was published and the input file is kept; make the folder writable and run finish again.',
+  });
 
   const landed = [];
   let indexLanded = false;
@@ -856,6 +1080,10 @@ function publish(flags, where, subdir, work) {
       unlinkIfPresent(path.join(where.root, 'scope.md'));
     }
     landed.push('the flat latest view');
+
+    writeViewer(flags, where, () => landed.push('the viewer data'));
+    landed.pop();
+    landed.push('the shell and its data');
 
     if (flags.index !== undefined) {
       const file = path.resolve(flags['task-path'], relativeInside(flags.index, 'index'));
@@ -931,7 +1159,18 @@ function finish(flags) {
     return { ok: true, preview: true, ...work.result, values: work.values, ...warned(work) };
   }
   publish(flags, where, subdir, work);
-  return { ok: true, ...work.result, values: work.values, ...warned(work) };
+  return { ok: true, ...work.result, values: work.values, ...warned(work), ...picturesDue(work) };
+}
+
+/**
+ * The pictures a published html version declares, as `{pictures: {due}}`,
+ * printed beside the result and never part of it, of the values or of the run
+ * record: while `finish` prints it the turn still owes its pictures step
+ * (`capture`). An ascii or a written version declares none and prints no key.
+ */
+function picturesDue(work) {
+  const due = work.manifest.screens.reduce((count, screen) => count + (Array.isArray(screen.captures) ? screen.captures.length : 0), 0);
+  return due > 0 ? { pictures: { due } } : {};
 }
 
 /** The warnings `finish` prints beside its result; the key is absent when there are none. */
@@ -945,7 +1184,7 @@ const warned = work => (work.warnings?.length ? { warnings: work.warnings } : {}
  * cannot be read throws, and a turn that cannot tell opens nothing.
  */
 function personAtTerminal(flags) {
-  const runDir = flags.record === undefined ? flags['task-path'] : path.dirname(flags.record);
+  const runDir = runFolderOf(flags);
   return isTerminalDriver(parseState(fs.readFileSync(path.join(runDir, 'orchestrator-state.yml'), 'utf8')));
 }
 
@@ -1325,6 +1564,49 @@ function existingScreens(document, moved, reasons, names) {
   return { matched, unmatched, stale: sources.length > 0 || (names.length > 0 && reasons.includes('schema-older')), sources };
 }
 
+// ---------------------------------------------------------------- capture
+
+/**
+ * The pictures of one published html version, with exactly one of `--plan`
+ * and `--check` (`lib/captures.mjs`). The switches that belong to one call
+ * only are usage errors with the other.
+ */
+async function capture(flags) {
+  if (Boolean(flags.plan) === Boolean(flags.check)) throw new UsageError('capture takes exactly one of --plan and --check');
+  if (flags.retake && (!flags.plan || flags.screens === undefined)) throw new UsageError('--retake goes with --plan and --screens only');
+  if (flags['no-browser-tool'] && !flags.check) throw new UsageError('--no-browser-tool goes with --check only');
+  const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
+  const options = { version: flags.version, screens: flags.screens };
+  if (flags.plan) return planCaptures(where, { ...options, retake: Boolean(flags.retake) });
+  // The session's word that it has no browser tool is held to the probe `begin` reports; without the switch nothing is probed.
+  const noBrowserTool = Boolean(flags['no-browser-tool']);
+  return checkCaptures(where, { ...options, noBrowserTool, shellBrowser: noBrowserTool ? await shellBrowser() : null });
+}
+
+// ---------------------------------------------------------------- shell
+
+/**
+ * The viewer for a mockups folder some turn has published into: its data and
+ * then its shell, under the folder's lock, and nothing else. A missing index
+ * would read as an empty list, so it is checked first.
+ */
+function shell(flags) {
+  const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
+  if (!fs.statSync(where.index, { throwIfNoEntry: false })?.isFile()) {
+    throw new Refusal('shell-folder-unknown', SCRIPT_VERBS.shell.refusals['shell-folder-unknown'].replace('<folder>', where.root));
+  }
+  const release = lockFolder(where, {
+    held: 'Nothing was written; run shell again in a moment (a lock older than a minute is a crashed turn\'s leftover and is reclaimed).',
+    unwritable: 'Nothing was written; make the folder writable and run shell again.',
+  });
+  try {
+    const written = writeViewer(flags, where);
+    return { ok: true, root: where.root, shell: written.shell, data: written.data, latest: written.data_value.latest, versions: written.data_value.versions.length };
+  } finally {
+    release();
+  }
+}
+
 // ---------------------------------------------------------------- main
 
 async function main() {
@@ -1333,11 +1615,11 @@ async function main() {
     parsed = parseArgs(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
+    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture|shell --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
     return EXIT.INTERNAL;
   }
   try {
-    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus };
+    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, capture, shell };
     const result = await handlers[parsed.verb](parsed.flags);
     process.stdout.write(json(result));
     if (parsed.verb === 'finish') openGallery(parsed.flags, result);

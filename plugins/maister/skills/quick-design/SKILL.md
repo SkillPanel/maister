@@ -75,17 +75,40 @@ one sketch turn in this session — never through the workflow, and with no run 
 screen per option, so the options can be compared side by side in one gallery — not a design pass.
 Pass `task_path` the task directory (step 6), `output_subdir: mockups`, `fidelity: sketch`,
 `emit_index_rows: false`, `format` from `.maister/config.yml`'s `mockup_format` (default `html`; `mockup_format` takes `html` or `ascii`, any other value is `html`, and quick design passes the replaced value to the turn's `notes`),
-`scope` the options' slugs, and as `brief` the options and what each one changes on screen. When an
+`scope` the options' slugs, `areas` the decision areas file below as an absolute path, and as
+`brief` the options and what each one changes on screen. When an
 option changes a screen the product already has, pass `existing` too, as the mockup-studio skill's
 *Turn inputs* says: that screen's name with the options that change it, so each is drawn from the
 current screen. No
-`record`: quick-design keeps no run record. Each option is one screen, its slug the option's slug
-(its name in kebab case) and its title the option's name, with the area added when two areas share
+`record`: quick-design keeps no run record. Each option is one screen, its slug
+`<area id>-<option id>`, the two ids as the decision areas file gives them, so the gallery lists it
+under its area and option, and its title the option's name, with the area added when two areas share
 an option name. The turn grounds itself as the mockup-studio skill's step 2 says: when the
 project has no grounding pack yet, the turn builds one and uses it, however small the sketch and
 however little UI the project has; `grounding-unavailable` is only for a build that was tried and
 failed. When the turn built a pack, the close repeats its note to commit it. The turn returns the
-version, its screens and its `gallery`. Show the sketches with the options.
+version, its screens and its `gallery`, and for an HTML version the pictures line its
+`capture --check` printed: the turn has not ended before that check, the sketches are shown only
+after it, and the line goes into the close as printed, with no other reason for a missing picture.
+Show the sketches with the options.
+
+**The decision areas file.** The gallery groups the sketches by decision area from a file, so two
+files are written in the task directory before the turn. First `decision.md` as far as it can be
+written: its **Context** and **Options considered** (step 6). Then `decision-areas.json`, in the
+shape `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference
+--at="skills/workflow-engine/references/decision-areas.md § The shape"` prints, holding the areas
+and options of `decision.md` in its order:
+
+- **`source`** is `decision.md` and the SHA-256 of its bytes as written, computed with Node and
+  never by reading and re-encoding the file:
+  `node -e "process.stdout.write(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(process.argv[1])).digest('hex'))" <path of decision.md>`.
+- **The ids** are names in kebab case: an area's at most 19 characters, an option's unique in its
+  area. `question` is what the area decides and `why` what turns on it, from the frame; an option's
+  `description` is what changes and its rough cost, and `key_pro` and `key_con` its main pro and con.
+- **`recommendation`** is step 4's, and `null` while step 4 has not made it.
+- **Left out:** `depends_on`, `visual`, `screen` and `addressee`. The areas are independent, and
+  an existing screen goes to the turn as `existing`. Nothing in the file says which option was
+  chosen: `decision.md` does.
 
 ### 4. Recommendation
 
@@ -118,7 +141,7 @@ question for the mockups.
   description, since the form shows labels only; the form shows each property on a tab of its own.
 -->
 
-**"Show me mockups first"** makes the sketches as in step 3, shows them, and asks the area
+**"Show me mockups first"** makes the sketches as in step 3, its two files first, shows them, and asks the area
 questions once more with the answers just given marked recommended. **"Skip the mockups"** keeps
 the decision and leaves the sketches out of it; the files stay in the task directory.
 
@@ -136,6 +159,12 @@ the question in kebab case and the date today's. About a page, in ADR style:
 - **Unknown, to check**: each gap the design could not settle, with how to settle it.
 - **Proposed issues or slices**: a short list of the pieces of work the decision implies, each a
   line that could become an issue.
+
+**When the sketches began `decision.md`**, this step writes it whole, with the same areas and
+options, and then writes `decision-areas.json` again, whole, from the finished document: each
+area's `recommendation` filled and `source` stamped again, since the stamp of the earlier bytes no
+longer matches. "Skip the mockups" changes none of this: the file stays with the sketches. A
+decision made without sketches has no areas file.
 
 The mockups sit beside it under `mockups/` when they were made and kept. `decision.md` links the
 gallery the turn returned for HTML, or `mockups/ascii-mockups.md` for ASCII — never a version

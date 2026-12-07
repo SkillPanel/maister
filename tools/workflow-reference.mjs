@@ -16,8 +16,9 @@
  *   definition file itself, read with the engine's definition reader.
  *
  * `--check` writes nothing and exits 1 when the file on disk is not what this
- * would write. Development tooling: it ships with nothing and changes nothing
- * but its one output file. Zero dependencies, Node >= 20.
+ * would write, its line endings aside: a checkout may hold the page with CRLF.
+ * Development tooling: it ships with nothing and changes nothing but its one
+ * output file. Zero dependencies, Node >= 20.
  */
 
 import fs from 'node:fs';
@@ -49,7 +50,8 @@ async function main(argv) {
   const page = [header(names), ...sections].join('\n');
 
   if (flags.check) {
-    const current = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
+    // A checkout may hold the page with CRLF (core.autocrlf on Windows): its line endings are not its content.
+    const current = fs.existsSync(out) ? fs.readFileSync(out, 'utf8').replace(/\r\n/g, '\n') : null;
     if (current !== page) {
       process.stderr.write(`${rel(out)} is stale — run make reference\n`);
       process.exit(1);
@@ -94,7 +96,7 @@ function header(names) {
     '',
     'For people who write an overlay of a built-in workflow, or a workflow of their own that starts one. It lists, for each built-in, the inputs it takes, every step and checkpoint in the order a run meets them, what each checkpoint can answer and what each step declares it produces.',
     '',
-    'The ids in these tables are what an overlay names: `needs` and `before` of a step you add, `disable` and `tune` of a step that is there. A **checkpoint** is a gate the run stops at for your answer. **Runs when** is the step\'s guard: a step whose guard is false is skipped, and a skipped step still lets the steps after it run. A guard reads an input (`${inputs.<name>}`) or a value an earlier step or checkpoint recorded (`${<id>.values.<name>}`). [Extending Maister](extending.md) explains overlays and the grammar; `/maister:workflow-author nodes <workflow>` lists what an overlay can attach to in your own project.',
+    'The ids in these tables are what an overlay names: `needs` and `before` of a step you add, `disable` and `tune` of a step that is there. A **checkpoint** is a gate the run stops at for your answer; its **kind** says what it approves, for a tool that labels or routes checkpoints, and decides nothing about how it is asked. **Runs when** is the step\'s guard: a step whose guard is false is skipped, and a skipped step still lets the steps after it run. A guard reads an input (`${inputs.<name>}`) or a value an earlier step or checkpoint recorded (`${<id>.values.<name>}`). [Extending Maister](extending.md) explains overlays and the grammar; `/maister:workflow-author nodes <workflow>` lists what an overlay can attach to in your own project.',
     '',
     names.map((n) => `- [\`${n}\`](#${n})`).join('\n'),
     '',
@@ -140,7 +142,9 @@ function section(name, doc, graph) {
     for (const gate of gates) {
       const partAsk = doc.display?.part_asks?.[gate.id];
       const asPart = typeof partAsk === 'string' ? `; of a run given a ${code('part')}: "${clean(partAsk)}"` : '';
-      lines.push(`**${code(gate.id)}** asks: ${gate.ask ? `"${clean(gate.ask)}"` : '(no question text)'}${asPart}`, '');
+      const kind = doc.display?.gate_kinds?.[gate.id];
+      const ofKind = typeof kind === 'string' ? ` (kind ${code(kind)})` : '';
+      lines.push(`**${code(gate.id)}**${ofKind} asks: ${gate.ask ? `"${clean(gate.ask)}"` : '(no question text)'}${asPart}`, '');
       for (const [option, spec] of Object.entries(gate.options ?? {})) {
         lines.push(`- ${code(option)}: ${effect(spec)}`);
       }

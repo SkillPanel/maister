@@ -25,6 +25,13 @@
  * an earlier one with no commit to point at. `status` runs with
  * `GIT_OPTIONAL_LOCKS=0`, so it does not refresh the user's index either.
  *
+ * Where the object store refuses that write — a sandbox that keeps `.git`
+ * read-only — the snapshot is written once more into an object folder the
+ * caller names (`snapshot`'s `fallback`), with the repository's own objects as
+ * its alternate. Every read of a snapshot tree then names that folder
+ * (`objects`), and the folder lasts, because a later cycle diffs against an
+ * earlier one.
+ *
  * Every call has a deadline. A fresh temporary index has no stat cache, so the
  * snapshot hashes every tracked file of the project: it gets a generous budget
  * (`SNAPSHOT_TIMEOUT_MS`, overridable through `MAISTER_SNAPSHOT_TIMEOUT_MS`)
@@ -43,6 +50,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
+import { ignoreAll } from './display-files.mjs';
 
 /** The budget of one ordinary git read. */
 const READ_TIMEOUT_MS = 30_000;
@@ -68,9 +77,12 @@ const OWN_DIR = '.maister';
  */
 function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = {}) {
   const childEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env };
-  // An index inherited from a caller's environment would be read, or written,
-  // in place of the one each call means; only the snapshot names one.
-  if (!Object.hasOwn(env, 'GIT_INDEX_FILE')) delete childEnv.GIT_INDEX_FILE;
+  // An index or an object store inherited from a caller's environment would be
+  // read, or written, in place of the one each call means; only the snapshot
+  // names an index, and only a call on a snapshot's object folder names a store.
+  for (const name of ['GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']) {
+    if (!Object.hasOwn(env, name)) delete childEnv[name];
+  }
   const result = spawnSync('git', ['-c', 'core.quotepath=false', ...args], {
     cwd,
     env: childEnv,
@@ -148,9 +160,23 @@ export function isAncestor(repo, a, b) {
   return found;
 }
 
-/** Whether a tree (or any object) is still in the object store. */
-export function hasObject(repo, id) {
-  return typeof id === 'string' && /^[0-9a-f]{7,64}$/.test(id) && git(repo.top, ['cat-file', '-e', `${id}^{tree}`]).ok;
+/**
+ * The environment of a call that reads, or writes, a snapshot's object folder:
+ * the folder as the object directory and the repository's own store as its
+ * alternate. Empty when `objects` is null, so the call uses the repository's
+ * store alone.
+ */
+function storeEnv(repo, objects) {
+  if (objects === null || objects === undefined) return {};
+  const store = git(repo.top, ['rev-parse', '--git-path', 'objects']);
+  const env = { GIT_OBJECT_DIRECTORY: objects };
+  if (store.ok) env.GIT_ALTERNATE_OBJECT_DIRECTORIES = path.resolve(repo.top, store.stdout.trim());
+  return env;
+}
+
+/** Whether a tree (or any object) is still in the object store, or in a snapshot's object folder `objects`. */
+export function hasObject(repo, id, objects = null) {
+  return typeof id === 'string' && /^[0-9a-f]{7,64}$/.test(id) && git(repo.top, ['cat-file', '-e', `${id}^{tree}`], { env: storeEnv(repo, objects) }).ok;
 }
 
 /**
@@ -212,46 +238,103 @@ function statusPaths(text) {
  * The working tree as a tree id, through a temporary index seeded from
  * `base`. `{ok: true, tree}`, or `{ok: false, error}` for a step that failed
  * or a budget that ran out; the temporary index is removed either way.
+ *
+ * `fallback` names the object folder to write into when the repository refuses
+ * the objects: once, only when `add` or `write-tree` failed without running
+ * out of time, and within the same budget. The folder is made with a
+ * `.gitignore` of `*` and an `info/alternates` naming the repository's store,
+ * and removed again when it was new and the second capture fails too. A
+ * capture written there comes back with `objects` (the folder) and a
+ * `warning`; a failed one with the first error, or the second when that one
+ * ran out of time.
  */
-export function snapshot(repo, base, { timeout = SNAPSHOT_TIMEOUT_MS } = {}) {
+export function snapshot(repo, base, { timeout = SNAPSHOT_TIMEOUT_MS, fallback = null } = {}) {
   const deadline = Date.now() + timeout;
   const left = () => Math.max(1, deadline - Date.now());
+  const first = capture(repo, base, {}, left);
+  if (first.ok || fallback === null || first.timedOut || !WRITING_STEPS.has(first.step)) return first;
+  const fresh = !fs.existsSync(fallback);
+  try {
+    prepareFolder(repo, fallback);
+  } catch {
+    return first;
+  }
+  const second = capture(repo, base, storeEnv(repo, fallback), left);
+  if (!second.ok) {
+    if (fresh) fs.rmSync(fallback, { recursive: true, force: true });
+    return second.timedOut ? second : first;
+  }
+  return {
+    ...second,
+    objects: fallback,
+    warning: `the repository refused the snapshot's objects (${first.error}), so they were written to ${fallback}, with the repository's own objects as its alternate`,
+  };
+}
+
+/** The steps of a capture that write objects, whose failure the fallback answers. */
+const WRITING_STEPS = new Set(['add', 'write-tree']);
+
+/**
+ * One capture of the working tree through a temporary index, under `store`
+ * (`storeEnv`): `{ok: true, tree}`, or the failed call's result with `step`,
+ * the git command that failed.
+ */
+function capture(repo, base, store, left) {
   let dir = null;
+  const failed = (step, result) => ({ ...result, step });
   try {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-snapshot-'));
-    const env = { GIT_INDEX_FILE: path.join(dir, 'index') };
+    const env = { ...store, GIT_INDEX_FILE: path.join(dir, 'index') };
     const seeded = git(repo.top, ['read-tree', base], { env, timeout: left() });
-    if (!seeded.ok) return seeded;
+    if (!seeded.ok) return failed('read-tree', seeded);
     const updated = git(repo.top, ['add', '-u', ...scope(repo)], { env, timeout: left() });
-    if (!updated.ok) return updated;
+    if (!updated.ok) return failed('add', updated);
     // Untracked against the base, as `add -A` would see them: the same scope,
     // the standard ignore rules, each path added literally by name.
     const others = git(repo.top, ['ls-files', '--others', '--exclude-standard', '-z', ...scope(repo)], { env, timeout: left() });
-    if (!others.ok) return others;
+    if (!others.ok) return failed('ls-files', others);
     if (others.stdout.split('\0').some(Boolean)) {
       const added = git(repo.top, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], { env: { ...env, GIT_LITERAL_PATHSPECS: '1' }, timeout: left(), input: others.stdout });
-      if (!added.ok) return added;
+      if (!added.ok) return failed('add', added);
     }
     const written = git(repo.top, ['write-tree'], { env, timeout: left() });
-    if (!written.ok) return written;
+    if (!written.ok) return failed('write-tree', written);
     return { ok: true, tree: written.stdout.trim() };
   } catch (err) {
-    return { ok: false, timedOut: false, error: `the temporary index could not be prepared: ${err.message}` };
+    return { ok: false, timedOut: false, step: null, error: `the temporary index could not be prepared: ${err.message}` };
   } finally {
     if (dir !== null) fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
 /**
+ * A snapshot's object folder made ready: ignored by git as a whole, and naming
+ * the repository's store as its alternate in `info/alternates`, so a reader
+ * that sets only `GIT_OBJECT_DIRECTORY` to it still reads every object. Kept
+ * as it is when it already holds both.
+ */
+function prepareFolder(repo, folder) {
+  ignoreAll(folder);
+  const alternates = path.join(folder, 'info', 'alternates');
+  if (fs.existsSync(alternates)) return;
+  const store = git(repo.top, ['rev-parse', '--git-path', 'objects']);
+  if (!store.ok) throw new Error(store.error);
+  fs.mkdirSync(path.dirname(alternates), { recursive: true });
+  fs.writeFileSync(alternates, `${path.resolve(repo.top, store.stdout.trim())}\n`);
+}
+
+/**
  * The files that differ between two trees, one entry per path in path order:
  * `{path, status, added, removed}` — `status` git's letter (A, M, D, T), the
  * counts null and `binary: true` for a binary file. Renames are not detected,
- * so a moved file reads as one deleted and one added.
+ * so a moved file reads as one deleted and one added. Read through `objects`
+ * when either tree is a snapshot written to that folder.
  */
-export function changedBetween(repo, from, to) {
-  const names = git(repo.top, ['diff-tree', '-r', '--no-renames', '--name-status', '-z', from, to, ...scope(repo)]);
+export function changedBetween(repo, from, to, objects = null) {
+  const env = storeEnv(repo, objects);
+  const names = git(repo.top, ['diff-tree', '-r', '--no-renames', '--name-status', '-z', from, to, ...scope(repo)], { env });
   if (!names.ok) return names;
-  const counts = git(repo.top, ['diff-tree', '-r', '--no-renames', '--numstat', '-z', from, to, ...scope(repo)]);
+  const counts = git(repo.top, ['diff-tree', '-r', '--no-renames', '--numstat', '-z', from, to, ...scope(repo)], { env });
   if (!counts.ok) return counts;
   const byPath = new Map();
   const tokens = names.stdout.split('\0');
@@ -269,16 +352,16 @@ export function changedBetween(repo, from, to) {
   return { ok: true, changed: [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) };
 }
 
-/** `N files changed, I insertions(+), D deletions(-)` between two trees. */
-export function shortstat(repo, from, to) {
-  const found = git(repo.top, ['diff-tree', '-r', '--no-renames', '--shortstat', from, to, ...scope(repo)]);
+/** `N files changed, I insertions(+), D deletions(-)` between two trees, read through `objects` when one is a snapshot's there. */
+export function shortstat(repo, from, to, objects = null) {
+  const found = git(repo.top, ['diff-tree', '-r', '--no-renames', '--shortstat', from, to, ...scope(repo)], { env: storeEnv(repo, objects) });
   if (!found.ok) return found;
   return { ok: true, text: found.stdout.trim() || '0 files changed' };
 }
 
-/** The patch between two trees, as `git diff` prints it. */
-export function patch(repo, from, to) {
-  const found = git(repo.top, ['diff-tree', '-r', '-p', '--no-renames', '--no-color', from, to, ...scope(repo)]);
+/** The patch between two trees, as `git diff` prints it, read through `objects` when one is a snapshot's there. */
+export function patch(repo, from, to, objects = null) {
+  const found = git(repo.top, ['diff-tree', '-r', '-p', '--no-renames', '--no-color', from, to, ...scope(repo)], { env: storeEnv(repo, objects) });
   if (!found.ok) return found;
   return { ok: true, text: found.stdout };
 }

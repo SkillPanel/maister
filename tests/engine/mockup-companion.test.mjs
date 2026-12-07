@@ -126,12 +126,12 @@ function request(port, { method = 'GET', target = '/', host = `127.0.0.1:${port}
   });
 }
 
-test('start prints {ok, port, url, root}, binds 127.0.0.1 only, and /status names the root', { skip: busy(1) }, async t => {
+test('start prints {ok, port, url, root, reused}, binds 127.0.0.1 only, and /status names the root', { skip: busy(1) }, async t => {
   const { root } = folder(t);
   const out = start(root);
   assert.equal(out.code, 0, out.stderr);
   const real = fs.realpathSync(root);
-  assert.deepEqual(Object.keys(out.json).sort(), ['ok', 'port', 'root', 'url']);
+  assert.deepEqual(Object.keys(out.json).sort(), ['ok', 'port', 'reused', 'root', 'url']);
   assert.equal(out.json.ok, true);
   assert.equal(out.json.root, real);
   assert.ok(PORTS.includes(out.json.port));
@@ -251,7 +251,7 @@ test('a live same-root server is reused, a stale pid file is replaced, a differe
   const firstPid = readPid(root).pid;
   const reused = start(root);
   assert.equal(reused.code, 0, reused.stderr);
-  assert.deepEqual(reused.json, first.json);
+  assert.deepEqual(reused.json, { ...first.json, reused: true });
   assert.equal(readPid(root).pid, firstPid);
 
   // A different subdir of the same task, holding a copy of that pid file: the
@@ -266,6 +266,13 @@ test('a live same-root server is reused, a stale pid file is replaced, a differe
   assert.notEqual(readPid(other).pid, firstPid);
   assert.ok(alive(firstPid), 'starting another root must not end the first server');
   assert.equal(readPid(root).pid, firstPid);
+
+  // Each folder's interval answer names its own folder, so a page can tell the two servers apart.
+  const here = JSON.parse((await request(first.json.port, { target: '/live' })).body).folder;
+  const there = JSON.parse((await request(second.json.port, { target: '/live' })).body).folder;
+  assert.match(here, /^[0-9a-f]{16}$/);
+  assert.match(there, /^[0-9a-f]{16}$/);
+  assert.notEqual(here, there);
 
   // Stale: a pid file naming a process that has exited is replaced.
   stop(other);
@@ -359,4 +366,128 @@ test('/ redirects to scope.md for a written latest with no index.html', { skip: 
   assert.equal(location, '/versions/v001/scope.md');
   assert.equal(page.status, 200);
   assert.match(page.headers['content-type'], /^text\/markdown/);
+});
+
+/** A link, or false where the platform will not make one (the link checks then rest on the other cases). */
+function link(target, at, type) {
+  try {
+    fs.symlinkSync(target, at, type);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test('the own address serves the folder\'s index.html when it holds one', { skip: busy(1) }, async t => {
+  const { root } = folder(t);
+  fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html><title>shell</title>');
+  const { json } = start(root);
+  const page = await request(json.port, { target: '/' });
+  assert.equal(page.status, 200);
+  assert.match(page.headers['content-type'], /^text\/html/);
+  assert.match(page.body, /<title>shell<\/title>/);
+  const head = await request(json.port, { method: 'HEAD', target: '/' });
+  assert.equal(head.status, 200);
+  assert.equal(head.body, '');
+  assert.equal((await request(json.port, { target: '/', host: 'evil.example' })).status, 403);
+});
+
+test('live/<version> and live answer the folder token, latest, version and the sorted picture names only', { skip: busy(1) }, async t => {
+  const { base, root } = folder(t);
+  const captures = path.join(root, 'versions', 'v001', 'captures');
+  fs.mkdirSync(path.join(captures, 'dir-1280.png'), { recursive: true });
+  for (const name of ['settings-390.png', 'home-1280.png', 'inbox-zero-1280.png', 'notes.txt', 'Home-1280.png', 'home.png', 'home-wide.png', 'home-1280.png.tmp']) {
+    fs.writeFileSync(path.join(captures, name), 'png');
+  }
+  fs.writeFileSync(path.join(base, 'outside-1280.png'), 'outside the root');
+  link(path.join(base, 'outside-1280.png'), path.join(captures, 'outside-1280.png'), 'file');
+  fs.mkdirSync(path.join(root, 'versions', 'v002'));
+  const before = fs.readdirSync(root, { recursive: true }).sort();
+  const { json } = start(root);
+
+  const one = await request(json.port, { target: '/live/v001' });
+  assert.equal(one.status, 200);
+  assert.match(one.headers['content-type'], /^application\/json/);
+  assert.equal(one.headers['cache-control'], 'no-store');
+  const answer = JSON.parse(one.body);
+  assert.deepEqual(Object.keys(answer).sort(), ['captures', 'folder', 'latest', 'version']);
+  // The folder is named by a token, never by its path.
+  const token = answer.folder;
+  assert.match(token, /^[0-9a-f]{16}$/);
+  assert.ok(!one.body.includes(base) && !one.body.includes(path.basename(root)), 'the answer holds no path');
+  assert.deepEqual(answer, { folder: token, latest: 'v001', version: 'v001', captures: ['home-1280.png', 'inbox-zero-1280.png', 'settings-390.png'] });
+
+  assert.deepEqual(JSON.parse((await request(json.port, { target: '/live/v002' })).body), { folder: token, latest: 'v001', version: 'v002', captures: [] });
+  assert.deepEqual(JSON.parse((await request(json.port, { target: '/live' })).body), { folder: token, latest: 'v001', version: null, captures: [] });
+  const head = await request(json.port, { method: 'HEAD', target: '/live/v001' });
+  assert.equal(head.status, 200);
+  assert.equal(head.body, '');
+
+  // An index that cannot be read, or whose latest is no version id, answers latest null.
+  fs.writeFileSync(path.join(root, 'versions', 'index.json'), '{not json');
+  assert.equal(JSON.parse((await request(json.port, { target: '/live/v001' })).body).latest, null);
+  fs.writeFileSync(path.join(root, 'versions', 'index.json'), JSON.stringify({ latest: '../v001', versions: [] }));
+  const unread = JSON.parse((await request(json.port, { target: '/live' })).body);
+  assert.equal(unread.latest, null);
+  assert.equal(unread.folder, token, 'the token stays the same for one folder');
+  fs.writeFileSync(path.join(root, 'versions', 'index.json'), '{not json');
+  assert.deepEqual(fs.readdirSync(root, { recursive: true }).sort().filter(name => name !== PID_FILE), before.filter(name => name !== PID_FILE));
+});
+
+test('live refuses what is not a version directory inside the root, a further part, another method and a wrong Host', { skip: busy(1) }, async t => {
+  const { base, root } = folder(t);
+  fs.mkdirSync(path.join(root, 'versions', 'v001', 'captures'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'versions', 'v001', 'captures', 'home-1280.png'), 'png');
+  fs.writeFileSync(path.join(root, 'versions', 'v004'), 'a file, not a directory');
+  fs.mkdirSync(path.join(base, 'elsewhere', 'captures'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'elsewhere', 'captures', 'secret-1280.png'), 'outside the root');
+  const linked = link(path.join(base, 'elsewhere'), path.join(root, 'versions', 'v005'), 'dir');
+  const { json } = start(root);
+  const targets = [
+    '/live/v1', '/live/V001', '/live/v001x', '/live/index.json', '/live/v003', '/live/v004',
+    '/live/v001/captures', '/live/v001/', '/live/v001/home-1280.png', '/live/..', '/live/%2e%2e', '/live/v001%2fcaptures', '/live/.v001',
+  ];
+  if (linked) targets.push('/live/v005');
+  for (const target of targets) {
+    const res = await request(json.port, { target });
+    assert.equal(res.status, target === '/live/v001/' ? 200 : 404, target);
+    assert.doesNotMatch(res.body, /secret|outside the root/, target);
+  }
+  for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await request(json.port, { method, target: '/live/v001' })).status, 405, method);
+  assert.equal((await request(json.port, { target: '/live/v001', host: 'evil.example' })).status, 403);
+  assert.equal((await request(json.port, { target: '/live', host: `localhost:${json.port + 1}` })).status, 403);
+});
+
+test('start prints reused: false for a server it started and true for one already running for the root', { skip: busy(1) }, async t => {
+  const { root } = folder(t);
+  const first = start(root);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(first.json.reused, false);
+  const again = start(root);
+  assert.equal(again.json.reused, true);
+  assert.equal(again.json.port, first.json.port);
+});
+
+test('an interval request counts as activity for the idle timer', { skip: busy(1) }, async t => {
+  const { root } = folder(t);
+  const { json } = start(root, { MAISTER_COMPANION_IDLE_MS: '700' });
+  const { pid } = readPid(root);
+  const end = Date.now() + 2000;
+  while (Date.now() < end) {
+    assert.equal((await request(json.port, { target: '/live/v001' })).status, 200);
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  assert.ok(alive(pid), 'the server exited while the interval request kept asking');
+  assert.ok(await until(() => !alive(pid)), 'the idle server did not exit once the asking stopped');
+});
+
+test('the shell\'s data file is served as a script at the own address', { skip: busy(1) }, async t => {
+  const { root } = folder(t);
+  fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html><title>shell</title>');
+  fs.writeFileSync(path.join(root, 'viewer-data.js'), 'window.MAISTER_MOCKUPS = {"latest":null,"versions":[]};\n');
+  const { json } = start(root);
+  const data = await request(json.port, { target: '/viewer-data.js' });
+  assert.equal(data.status, 200);
+  assert.match(data.headers['content-type'], /^text\/javascript/);
+  assert.match(data.body, /^window\.MAISTER_MOCKUPS = /);
 });

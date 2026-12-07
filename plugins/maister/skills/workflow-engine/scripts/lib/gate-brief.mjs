@@ -50,7 +50,10 @@
  * `gate-brief-questions-invalid` (the set itself, corrected in the patch file,
  * or a set lacking an id the classing write left to ask) and
  * `gate-brief-nothing-to-ask` (the classing write settled every question, so
- * the node carries on and asks nothing). When the node's summary records the
+ * the node carries on and asks nothing); on a Codex build, asked in session,
+ * a fifth, `gate-brief-page-oversized` (a page holds more questions than one
+ * call of Codex's tool takes, a multi-select's options counted after its
+ * split, so the node pages the set). When the node's summary records the
  * classing write's `asking`, the request carries those questions only. The
  * run's closing checkpoint `held-approval` has one of its own,
  * `gate-brief-nothing-held` (no choice waits for approval, so the run closes
@@ -74,7 +77,9 @@
  * descriptions and puts the whole brief in the recommended option's preview;
  * `plain` puts the whole brief in the question and lists labels only, and
  * returns `form`, the same question and options as the asking tool's own
- * arguments, so the session passes them rather than building a form. Both mark
+ * arguments, so the session passes them rather than building a form — on a
+ * Codex build the call of `request_user_input`, its label map beside it as
+ * `labels`, since that tool returns labels and the engine records ids. Both mark
  * the recommended label, keep every option's id, and add "More details" — the
  * request for the full brief, never an answer — while the tool has a slot free.
  * `--oneline` is the driven form a gate request carries, and it is the shape a
@@ -127,15 +132,18 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
-import { displayOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, definitionPathOf, htmlOutput, isStalePage, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
-import { STORIES_HEADING, approvesHeld, formOf, grantsText, lowered, moreDetails, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, grantsText, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
+import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
-import { ROUNDS_MAX, addressed, checkSet, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { CODEX_ASK } from './interface-shapes.mjs';
+import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
@@ -233,10 +241,11 @@ const CEILING_REACHED = ' (no revises are left at this checkpoint)';
 
 /**
  * The most suggestions a revise option carries: a picker offers at most four
- * options, and the operator's own words are the fallback beside them. There is
- * no fewest: a stretch with nothing open offers none, and the note is typed.
+ * options, and the operator's own words are the fallback beside them — three
+ * on a Codex build, whose question tool lists three of a question's own. There
+ * is no fewest: a stretch with nothing open offers none, and the note is typed.
  */
-const SUGGESTIONS_MAX = 4;
+const SUGGESTIONS_MAX = SHIPPED_HOST === 'codex' ? CODEX_ASK.options : 4;
 
 /** How long a suggested note may run: a risk and the change it needs, whole. */
 const NOTE_MAX = 400;
@@ -489,9 +498,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   let reading = null;
   const policyOf = () => (reading ??= policyReading(doc, policyWorkflowOf(doc, runDir), node, options));
   const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
-  // A page the checkpoint names that is older than its markdown, on every
-  // form: the labels-only call a session passes on carries no Review line, so
-  // the warning is what tells it to regenerate the page before asking.
+  // A page the checkpoint names that is older than its markdown and does not
+  // show it as it stands, on every form: the labels-only call a session passes
+  // on carries no Review line, so the warning is what tells it to regenerate
+  // the page before asking.
   for (const { file, html } of reviewFiles(doc, runDir, ids, byId).filter(each => each.stale)) {
     const shown = path.relative(projectRootOf(runDir), html).split(path.sep).join('/');
     warnings.push({ code: 'companion-stale', message: `companion-stale: ${shown} is older than ${path.basename(file)}; regenerate the page before asking` });
@@ -684,7 +694,32 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
     run: { dir: runDir, dashboard: hasViewer(doc, runDir) ? path.join(runDir, 'dashboard.html') : null },
   });
   // In session the set is the question tool's call and nothing else: no
-  // panel, since no request waits on a driver while the session asks it.
+  // panel, since no request waits on a driver while the session asks it. On
+  // Codex the call carries labels only, so its label map goes beside it, and
+  // a page longer than the tool takes is the node's to split.
+  if (form === 'ask' && SHIPPED_HOST === 'codex') {
+    const count = codexQuestionCount(checkpoint.questions);
+    if (count > CODEX_ASK.questions || (checkpoint.questions.length > 1 && checkpoint.questions.some(question => question.multi_select))) {
+      return refuse('gate-brief-page-oversized',
+        `this page is ${count} questions to Codex's question tool, which takes at most three questions to a call — a multi-select counted as one question per option, since each becomes a yes-or-no question — and a multi-select alone on its page. `
+        + 'Nothing was written and the patch file is kept. Page the set: write at most three questions to the patch file and ask them with --ask, then the next page the same way, '
+        + 'a multi-select alone on its page with at most three of its options and its id unchanged, until every question is asked', warnings);
+    }
+    const { call, labels } = codexSetForm(checkpoint);
+    return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
+  // On the Antigravity CLI the call carries labels only too, with no limit on
+  // its questions: the label map goes beside it, and the set is never paged.
+  if (form === 'ask' && SHIPPED_HOST === 'agy') {
+    const { call, labels } = agySetForm(checkpoint);
+    return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
+  // On opencode the call carries labels only too, so its label map goes
+  // beside it; the tool limits no count, so the page is never refused.
+  if (form === 'ask' && SHIPPED_HOST === 'opencode') {
+    const { call, labels } = opencodeSetForm(checkpoint);
+    return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
   if (form === 'ask') return { ok: true, ask: setForm(checkpoint), panel: null, errors: [], warnings };
   // The panel a pending set shows: display only, as a gate's is, so one that
   // cannot be built costs the brief nothing. The asking node is running, so it
@@ -912,10 +947,25 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
 
 /**
  * The picker as returned: its profile, then — on the plain profile — the form
- * the asking tool takes as it stands, then its fields under their header.
+ * the asking tool takes as it stands, then its fields under their header. On
+ * a Codex build the plain profile's form is the call Codex's question tool
+ * takes, with its label map beside it, and on an Antigravity CLI build the
+ * call of its own question tool, likewise.
  */
 function pickerWith(picker, shaped, header) {
   const fields = { ...shaped, header };
+  if (picker === 'plain' && SHIPPED_HOST === 'codex') {
+    const { call, labels } = codexGateForm(fields);
+    return { picker, form: call, labels, ...fields };
+  }
+  if (picker === 'plain' && SHIPPED_HOST === 'agy') {
+    const { call, labels } = agyGateForm(fields);
+    return { picker, form: call, labels, ...fields };
+  }
+  if (picker === 'plain' && SHIPPED_HOST === 'opencode') {
+    const { call, labels } = opencodeGateForm(fields);
+    return { picker, form: call, labels, ...fields };
+  }
   return picker === 'plain' ? { picker, form: formOf(fields), ...fields } : { picker, ...fields };
 }
 
@@ -953,6 +1003,18 @@ function richHeldPicker(checkpoint, options) {
   return shaped;
 }
 
+/**
+ * The pages the engine draws for this run, as absolute paths: every page its
+ * definition and the project's configuration declare, a sub-run's included,
+ * while its HTML output is on. Empty when that cannot be read.
+ */
+function drawnPages(doc, runDir) {
+  if (!htmlOutput(doc)) return new Set();
+  const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  const owed = owedPages({ companions: companionsOfRun(doc, runDir), nodes, ids: Object.keys(nodes), runDir, absences: sanctionedAbsences(doc) });
+  return new Set(owed.map(page => page.html));
+}
+
 /** The mark a `Review:` line puts on a page older than its markdown. */
 const STALE = '— stale, older than its markdown: regenerate it';
 
@@ -961,8 +1023,9 @@ const REVIEW_MAX = 3;
 
 /**
  * The `Review:` line: the files the gate's closing nodes wrote, each with its
- * HTML companion when that is on disk, marked stale when it is older than its
- * markdown — or null when there are none. The
+ * HTML page when that is on disk, marked stale when it is older than its
+ * markdown and, for a page the engine draws, no longer reads as the draw gives
+ * it — or null when there are none. The
  * dashboard is not named: the line reaches the question, where a full path is
  * hard to read, and the dashboard is already open in the browser. A file is
  * named only when it exists, by its path from the
@@ -1025,6 +1088,13 @@ function reviewFiles(doc, runDir, ids, byId) {
   const sources = artifactSources(doc);
   const files = [];
   const labelOf = label => (typeof label === 'string' && label !== '' ? label : null);
+  // The pages the engine draws at every state write. One is written only when
+  // its text changed, so being older than its markdown is no fault by itself:
+  // it is stale only when it no longer reads as the draw gives it, which is
+  // what a draw that failed leaves behind. A sub-run's page is the sub-run's to
+  // draw and is never marked here. Any other page is stale by its age alone.
+  const drawn = drawnPages(doc, runDir);
+  const stale = (file, page) => isStalePage(file, page) && (!drawn.has(page) || pageCurrent({ doc, runDir, file }) === false);
   // A file's entry: the page it was registered with, else the one beside it.
   const entryOf = (id, file, html, label, role) => {
     const sibling = typeof html === 'string' && html !== '' ? path.resolve(runDir, html) : file.replace(/\.md$/, '.html');
@@ -1035,7 +1105,7 @@ function reviewFiles(doc, runDir, ids, byId) {
       html: page,
       label: labelOf(label),
       role: typeof role === 'string' ? role : null,
-      ...(page !== null && isStalePage(file, page) ? { stale: true } : {}),
+      ...(page !== null && stale(file, page) ? { stale: true } : {}),
     };
   };
   const add = (id, relative, html, label = null, role = null) => {
@@ -2144,10 +2214,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   }
 
   const gates = order.filter(gateId);
+  // What kind of checkpoint the definition declares this gate to be: a label a reader routes by, read by nothing that classes the gate.
+  const gateKind = gateKindOf(display, node);
   return {
     version: CHECKPOINT_VERSION,
     kind: CHECKPOINT_KIND.gate,
     node,
+    ...(gateKind === null ? {} : { gate_kind: gateKind }),
     header: headerOf(display, node, closing.id),
     // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
     ask: partAskOf(display, node, inputsOf(doc).part)

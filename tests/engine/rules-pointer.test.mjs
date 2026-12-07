@@ -23,7 +23,7 @@ const AREAS = pointer('in-node-questions.md', 'Decision areas from the brainstor
 const FINDINGS = pointer('in-node-questions.md', 'Findings that need a decision');
 const WRITE_REFUSED = pointer('writing-state.md', 'When a write is refused');
 const COMPLETE_REFUSED = pointer('writing-state.md', 'When `run-complete` refuses');
-const COMPANION = pointer('writing-state.md', 'A missing or stale companion');
+const COMPANION = pointer('writing-state.md', 'A missing page');
 const NODE_BRIEF = `${path.join(ENGINE_DIR, 'references/node-conventions.md')} § Node conventions`;
 
 const BUDGET = 1600;
@@ -379,14 +379,16 @@ test('write-state: the companion lines close on one pointer to their recovery, o
   });
   fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
   fs.writeFileSync(path.join(run.dir, 'analysis/report.md'), '# Page\n');
+  // The page's temp file is left beside it, so the write's draw cannot write it.
+  fs.writeFileSync(path.join(run.dir, 'analysis/report.html.tmp'), '');
   const result = verb(['write-state', `--state=${run.state}`], { nodes: { draft: { status: 'completed' } } });
   assert.equal(result.code, 0, result.stderr);
   const paragraph = result.stdout.split('\n\n').find(block => block.startsWith('companion-missing: '));
   assert.deepEqual(paragraph.split('\n'), ['companion-missing: draft analysis/report.html', `rules: ${COMPANION}`]);
   assert.equal(result.stdout.split('\n').filter(line => line.startsWith('rules: ')).length, 1);
-  assert.equal(result.stderr, '');
+  assert.match(result.stderr, /^warning: analysis\/report\.html was not written \(page-undrawn: /);
 
-  fs.writeFileSync(path.join(run.dir, 'analysis/report.html'), '<p>Page</p>\n');
+  fs.rmSync(path.join(run.dir, 'analysis/report.html.tmp'));
   const quiet = verb(['write-state', `--state=${run.state}`], { nodes: { review: { status: 'running' } } });
   assert.equal(quiet.code, 0, quiet.stderr);
   assert.ok(!quiet.stdout.includes('rules: '), quiet.stdout);
