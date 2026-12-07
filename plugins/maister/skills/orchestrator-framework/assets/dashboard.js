@@ -463,8 +463,8 @@ var MAISTER_FAMILY = (function () {
 /*
  * The workflow dashboard's own code. It reads the run's data from dashboard-data.js beside the page
  * by adding a script element every five seconds and, when the data changed, draws the page from it
- * alone and the family's bar with it. It makes no network call and stores nothing; open rows and
- * the open description are kept only while the page is open. This file is maintained in the plugin's
+ * alone and the family's bar with it. It makes no network call and stores nothing; open rows, open
+ * folds and the open description are kept only while the page is open. This file is maintained in the plugin's
  * orchestrator-framework assets and copied into each run; do not edit a run's copy.
  */
 
@@ -475,6 +475,7 @@ let lastData = null;
 const openPhases = new Set();     // rows a reader opened
 const closedPhases = new Set();   // rows a reader closed that open by default
 let descOpen = false;
+let docsOpen = false;             // the documents card, once a reader opened it
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -734,7 +735,7 @@ function leadBand(d, now) {
           (stopAnswer(at) ? '<p class="t-body">Answered: <b>' + esc(stopAnswer(at)) + '</b></p>' : "");
       }
     }
-    return band("stopped", "crit", "Stopped", count, body + resultsRow(d, "Written", false));
+    return band("stopped", "crit", "Stopped", count, body + resultsRow(d, "Written"));
   }
   if (t.status === "completed") {
     const ended = phases.map(p => stampOf(p.completed)).filter(at => at !== null);
@@ -747,7 +748,7 @@ function leadBand(d, now) {
     return band("done", "ok", "Done", meta.join(" · "),
       (outcome ? '<div class="t-sect db-outcome">' + esc(outcome.headline) + '</div>' : "") +
       verificationLine(d.verification) +
-      resultsRow(d, "Written", true));
+      mainResult(d));
   }
   const waiting = d.waiting && typeof d.waiting === "object" ? d.waiting : null;
   if (waiting) {
@@ -767,12 +768,12 @@ function leadBand(d, now) {
       phaseStrip(phases) +
       (t.current_activity ? '<p class="t-body">Now: ' + esc(t.current_activity) + '</p>' : "") +
       waveParts(d, running) +
-      resultsRow(d, "Written so far", false));
+      resultsRow(d, "Written so far"));
   }
   if (phases.some(p => p.status !== "pending")) {
     const next = phases.find(p => !isEnded(p));
     return band("between", "", "Running", count, (next ? '<div class="t-title">' + esc(next.name || next.id) + '</div>' : "") + phaseStrip(phases) +
-      resultsRow(d, "Written so far", false));
+      resultsRow(d, "Written so far"));
   }
   return band("starting", "", "Starting", esc(t.type || "workflow"), phases.length ? '<div class="t-title">First phase: ' + esc(phases[0].name || phases[0].id) + '</div>' : "");
 }
@@ -902,7 +903,7 @@ function phasesCard(d, now) {
 
 /* ===== the documents ===== */
 
-/* The written documents, in run order, as {href, name, end, main, changing}: each written page the data lists but the dashboard, and each registered file with a page of its own the data does not list. `main` marks the run's main result, which the data names and the page never guesses. */
+/* The written documents, in run order, as {href, name, end, kind, phase, main, changing}: each written page the data lists but the dashboard, and each registered file with a page of its own the data does not list. `main` marks the run's main result, which the data names and the page never guesses. */
 function writtenDocs(d) {
   const phases = phasesOf(d);
   const order = id => { const at = phases.findIndex(ph => ph.id === id); return at < 0 ? phases.length : at; };
@@ -910,14 +911,14 @@ function writtenDocs(d) {
   for (const p of pagesOf(d)) {
     if (p.kind === "dashboard" || !p.written) continue;
     const end = p.kind === "explainer" ? "Explainer" : p.kind === "mockups" ? "Mockups" : phaseName(d, p.phase);
-    out.push({ href: p.href, name: p.name, end, main: p.main === true, changing: !!p.changing, at: order(p.phase) });
+    out.push({ href: p.href, name: p.name, end, kind: p.kind, phase: p.phase ? phaseName(d, p.phase) : "", main: p.main === true, changing: !!p.changing, at: order(p.phase) });
   }
   const seen = new Set();
   for (const ph of phases) {
     for (const a of list(ph.artifacts)) {
       if (!a || !a.path || !a.html || seen.has(a.path) || coveredBy(d, ph, a)) continue;
       seen.add(a.path);
-      out.push({ href: a.html, name: a.label || fileName(a.path), end: ph.name || ph.id, main: false, changing: false, at: order(ph.id) });
+      out.push({ href: a.html, name: a.label || fileName(a.path), end: ph.name || ph.id, kind: "document", phase: ph.name || ph.id, main: false, changing: false, at: order(ph.id) });
     }
   }
   return out.map((x, i) => ({ x, i })).sort((a, b) => (a.x.at - b.x.at) || (a.i - b.i)).map(item => item.x);
@@ -952,12 +953,14 @@ function writtenRow(x, marked) {
     '<span class="end">' + esc(x.end) + (x.changing ? " · changes as the work goes" : "") + '</span></a>';
 }
 
-/* The "Documents" card's rows: the written documents, then the quiet ones. */
+/* The "Documents" card's rows: the written documents, the main result first on a finished run and the rest in run order, then the quiet ones. */
 function documentRows(d) {
-  return writtenDocs(d).map(x => writtenRow(x, showsMain(d))).concat(quietRows(d).map(r => r.html));
+  const docs = writtenDocs(d);
+  const first = showsMain(d) ? docs.filter(x => x.main).concat(docs.filter(x => !x.main)) : docs;
+  return first.map(x => writtenRow(x, showsMain(d))).concat(quietRows(d).map(r => r.html));
 }
 
-/* The fold's line: how many documents are not written, not produced or without a page. */
+/* How many documents are not written, not produced or without a page. */
 function quietLabel(d, rows) {
   const count = kind => rows.filter(r => r.kind === kind).length;
   const parts = [];
@@ -967,29 +970,52 @@ function quietLabel(d, rows) {
   return parts.join(" · ");
 }
 
-/* The written documents first, each a whole row to click; the rest folded into one quiet line, so they never push a written one down. */
+/* The documents, folded below the phases behind one line of counts: the band already leads to the written ones, so the card is the full list for whoever opens it. It stays open across reads once a reader opened it. */
 function documentsCard(d) {
   const docs = writtenDocs(d);
   const quiet = quietRows(d);
   if (!docs.length && !quiet.length) return "";
-  return '<div class="card db-docs" id="documents"><div class="fs-hd"><span class="over">Documents</span><span class="t-meta fs-r">' + esc(docs.length + " written") + '</span></div>' +
-    (docs.length ? docs.map(x => writtenRow(x, showsMain(d))).join("") : '<div class="db-line t-body dim">No document is written yet.</div>') +
-    (quiet.length ? fold(esc(quietLabel(d, quiet)), "", quiet.map(r => r.html).join(""), "db-quiet") : "") + '</div>';
+  const counts = [docs.length + " written"].concat(quiet.length ? [quietLabel(d, quiet)] : []).join(" · ");
+  return '<details class="card db-docs db-docfold" id="documents"' + (docsOpen ? " open" : "") + '>' +
+    '<summary class="fs-hd"><span class="caret" aria-hidden="true">▸</span><span class="over">Documents</span><span class="t-meta fs-r">' + esc(counts) + '</span></summary>' +
+    (docs.length ? "" : '<div class="db-line t-body dim">No document is written yet.</div>') +
+    documentRows(d).join("") + '</details>';
 }
 
-/* A band's row of documents to open: the main result as the primary button when `withMain` and the data names one written, then the others newest first, at most four, the rest counted with a link to the documents card. */
-function resultsRow(d, label, withMain) {
+/* A running or stopped run's row of documents to open, newest first, at most four, the rest counted with a link that opens the documents card. */
+function resultsRow(d, label) {
   const docs = writtenDocs(d).reverse();
-  const main = withMain && showsMain(d) ? docs.find(x => x.main) || null : null;
+  if (!docs.length) return "";
+  const shown = docs.slice(0, 4);
+  const more = docs.length - shown.length;
+  return '<div class="db-results"><span class="over">' + esc(label) + '</span>' +
+    shown.map(x => aLink(x.href, esc(x.name) + ' <span class="fs-nt">↗</span>', "ctl")).join("") +
+    (more > 0 ? '<a class="t-meta db-more" href="#documents">' + esc(more + " more below") + '</a>' : "") + '</div>';
+}
+
+/* What a main result is, in one line: its kind and the phase that wrote it. */
+const KIND_WORDS = { document: "Document", explainer: "Explainer · the whole run told on one page", mockups: "Mockups" };
+function kindLine(x) {
+  return (KIND_WORDS[x.kind] || KIND_WORDS.document) + (x.phase ? " · from " + x.phase : "");
+}
+
+/* A quiet row of documents: a label, then plain links, newest first. */
+function quietLinks(docs, label) {
+  if (!docs.length) return "";
+  return '<div class="db-links"><span class="over">' + esc(label) + '</span>' +
+    docs.map(x => aLink(x.href, esc(x.name) + ' <span class="fs-nt">↗</span>') + (x.changing ? ' <span class="t-meta">changes as the work goes</span>' : "")).join('<span class="db-qsep" aria-hidden="true">·</span>') + '</div>';
+}
+
+/* A finished run's documents in its band: the main result's name as the one primary button with what it is beside it, then the other written documents as a quiet row. A workflow that names no main result gets the quiet row alone. */
+function mainResult(d) {
+  const docs = writtenDocs(d).reverse();
+  const main = showsMain(d) ? docs.find(x => x.main) || null : null;
   const rest = docs.filter(x => x !== main);
-  if (!main && !rest.length) return "";
-  const shown = rest.slice(0, 4);
-  const more = rest.length - shown.length;
-  const button = (x, cls) => aLink(x.href, esc(x.name) + ' <span class="fs-nt">↗</span>', cls);
-  return '<div class="db-results">' +
-    (main ? '<span class="over">Main result</span>' + button(main, "ctl primary") : "") +
-    (shown.length ? '<span class="over' + (main ? " db-also" : "") + '">' + esc(main ? "Also written" : label) + '</span>' + shown.map(x => button(x, "ctl")).join("") : "") +
-    (more > 0 ? '<a class="t-meta" href="#documents">' + esc(more + " more below") + '</a>' : "") + '</div>';
+  if (!main) return quietLinks(rest, "Written");
+  return '<div class="db-main"><span class="over">Main result</span>' +
+      aLink(main.href, esc(main.name) + ' <span class="fs-nt">↗</span>', "ctl primary") +
+      '<span class="t-meta db-main-kind">' + esc(kindLine(main)) + '</span></div>' +
+    quietLinks(rest, "Also written");
 }
 
 /* ===== the right column ===== */
@@ -1121,7 +1147,7 @@ function pageHtml(d, now) {
     aboutStrip(d, now) +
     leadBand(d, now) +
     '<div class="cols2 db-cols">' +
-      '<div class="stack">' + documentsCard(d) + phasesCard(d, now) + '</div>' +
+      '<div class="stack">' + phasesCard(d, now) + documentsCard(d) + '</div>' +
       '<div class="stack">' + verificationCard(d.verification) + decisionsCard(d) + risksCard(d) + characteristicsCard(d.characteristics) + '</div>' +
     '</div>' +
     allFiles(d) +
@@ -1158,6 +1184,12 @@ function draw(d) {
   }));
   const desc = app.querySelector(".db-descfold");
   if (desc) desc.addEventListener("toggle", () => { descOpen = desc.open; });
+  const docs = app.querySelector(".db-docfold");
+  if (docs) {
+    docs.addEventListener("toggle", () => { docsOpen = docs.open; });
+    // a band's "more below" leads into the card, so it opens it on the way
+    app.querySelectorAll("a.db-more").forEach(link => link.addEventListener("click", () => { docs.open = true; docsOpen = true; }));
+  }
 }
 
 /* The elapsed times and the "updated" line kept current between reads. */

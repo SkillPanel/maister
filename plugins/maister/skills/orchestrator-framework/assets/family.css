@@ -232,14 +232,26 @@
 .fam .db-kv { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
 .fam .db-results { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
 .fam .db-results .ctl { height:auto; min-height:30px; padding-top:4px; padding-bottom:4px; font-size:13px; line-height:18px; white-space:normal; }
-.fam .db-results .db-also { margin-left:8px; }
+.fam .db-main { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.fam .fs-lead > .db-main { margin-top:12px; }
+.fam .db-main .ctl.primary { height:auto; min-height:34px; padding:6px 14px; border-radius:8px; font-size:14px; line-height:20px; white-space:normal; }
+.fam .db-main-kind { font-size:12.5px; }
+.fam .db-links { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
+.fam .db-links .over { margin-right:4px; }
+.fam .db-links a { color:var(--accent); font-size:13px; }
+.fam .db-qsep { color:var(--faint); }
 .fam a.ctl { cursor:pointer; }
 .fam a.ctl:hover { border-color:var(--accent); }
 .fam a.ctl.primary:hover { box-shadow:var(--shadow); }
 .fam a.db-drow { color:var(--text); margin:0 -6px; padding-left:6px; padding-right:6px; border-radius:7px; }
 .fam a.db-drow:hover { background:var(--surface-hover); }
 .fam a.db-drow .db-dn { color:var(--accent); font-weight:600; }
-.fam .db-docs .db-quiet { margin-top:6px; }
+.fam .db-docfold > summary { list-style:none; cursor:pointer; }
+.fam .db-docfold > summary::-webkit-details-marker { display:none; }
+.fam .db-docfold[open] > summary { margin-bottom:6px; }
+.fam .db-docfold[open] > summary .caret { display:inline-block; transform:rotate(90deg); }
+.fam .db-docfold > .db-drow { border-top:1px solid var(--border); }
+.fam .db-docfold > summary + .db-drow { border-top:0; }
 .fam .db-foot { padding:8px 16px; border-top:1px solid var(--border); text-align:center; }
 /* The dashboard page: its heading for a reader of the page's outline, the description as a fold,
    the phase rows as one target each, the folds of the right column, who settled a decision and the
@@ -420,7 +432,8 @@ body.fam { margin:0; min-height:100vh; }
   .fam .db-prow { flex-wrap:wrap; row-gap:4px; }
   .fam .db-pw { flex:1 1 calc(100% - 60px); }
   .fam .db-tags { order:3; flex:1 1 100%; padding-left:18px; }
-  .fam .db-results .ctl, .fam a.db-drow { min-height:44px; }
+  .fam .db-results .ctl, .fam a.db-drow, .fam .db-main .ctl.primary { min-height:44px; }
+  .fam .db-links { line-height:24px; }
 }
 
 /* Printed: the light tokens, no bar and no contents, every fold open, no link address, and a table
