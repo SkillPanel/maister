@@ -474,6 +474,7 @@ let lastReadTs = 0;        // when the data file was last read
 let lastData = null;
 const openPhases = new Set();     // rows a reader opened
 const closedPhases = new Set();   // rows a reader closed that open by default
+const openSkips = new Set();      // folds of skipped phases a reader opened, by their first phase
 let descOpen = false;
 let docsOpen = false;             // the documents card, once a reader opened it
 
@@ -898,7 +899,42 @@ function phasesCard(d, now) {
   if (!phases.length) return '<div class="card db-phases"><div class="fs-hd"><span class="over">Phases</span></div><div class="db-line t-body dim">No phases reported yet.</div></div>';
   return '<div class="card db-phases"><div class="fs-hd"><span class="over">Phases</span><span class="t-meta fs-r">' + doneCount(phases) + ' of ' + phases.length + '</span>' +
     '<span class="db-tools"><button type="button" class="ctl plain" data-act="expand">Expand all</button><button type="button" class="ctl plain" data-act="collapse">Collapse all</button></span></div>' +
-    '<div class="db-rows">' + phases.map(ph => phaseRow(d, ph, now)).join("") + '</div></div>';
+    '<div class="db-rows">' + phaseRows(d, phases, now) + '</div></div>';
+}
+
+/* The phase rows. On a finished run each stretch of two or more skipped phases is one quiet row where the stretch stood; a run still going, a stopped phase and a lone skip keep their own rows. */
+function phaseRows(d, phases, now) {
+  if ((d.task || {}).status !== "completed") return phases.map(ph => phaseRow(d, ph, now)).join("");
+  const skipped = ph => ph.status === "skipped" && ph.stopped !== true;
+  let html = "";
+  for (let i = 0; i < phases.length;) {
+    let end = i;
+    while (end < phases.length && skipped(phases[end])) end++;
+    if (end - i >= 2) { html += skipFold(d, phases.slice(i, end), now); i = end; }
+    else { html += phaseRow(d, phases[i], now); i++; }
+  }
+  return html;
+}
+
+/* A stretch of skipped phases as one row, "N phases skipped" over their names, that opens to their own rows. */
+function skipFold(d, stretch, now) {
+  const id = String(stretch[0].id || stretch[0].name);
+  const open = openSkips.has(id);
+  return '<details class="db-skips" data-skip="' + esc(id) + '"' + (open ? " open" : "") + '>' +
+    '<summary class="db-prow dim"><span class="dot skip"></span><span class="db-pw"><b>' + esc(plural(stretch.length, "phase") + " skipped") + '</b>' +
+      '<span class="t-meta">' + esc(stretch.map(ph => ph.name || ph.id).join(" · ")) + '</span></span>' +
+      '<span class="db-tags" aria-hidden="true">' + (open ? "hide" : "show") + '</span><span class="fs-chev' + (open ? " up" : "") + '"></span></summary>' +
+    '<div class="db-skiprows">' + stretch.map(ph => phaseRow(d, ph, now)).join("") + '</div></details>';
+}
+
+/* A fold of skipped phases opened or closed: kept for the next read, its chevron and word turned with it. */
+function toggleSkips(fold) {
+  const id = fold.getAttribute("data-skip");
+  if (fold.open) openSkips.add(id); else openSkips.delete(id);
+  const chev = fold.querySelector(".fs-chev");
+  if (chev) chev.classList.toggle("up", fold.open);
+  const word = fold.querySelector(".db-tags");
+  if (word) word.textContent = fold.open ? "hide" : "show";
 }
 
 /* ===== the documents ===== */
@@ -1180,8 +1216,10 @@ function draw(d) {
   });
   app.querySelectorAll("[data-act]").forEach(button => button.addEventListener("click", () => {
     const open = button.getAttribute("data-act") === "expand";
+    app.querySelectorAll("details.db-skips").forEach(fold => { fold.open = open; });
     app.querySelectorAll('.db-prow[role="button"]').forEach(row => toggleRow(row, open));
   }));
+  app.querySelectorAll("details.db-skips").forEach(fold => fold.addEventListener("toggle", () => toggleSkips(fold)));
   const desc = app.querySelector(".db-descfold");
   if (desc) desc.addEventListener("toggle", () => { descOpen = desc.open; });
   const docs = app.querySelector(".db-docfold");

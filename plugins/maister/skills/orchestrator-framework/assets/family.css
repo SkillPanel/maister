@@ -214,6 +214,11 @@
 .fam .db-prow:hover { background:var(--surface-2); }
 .fam .db-prow.open { background:var(--surface-2); border-bottom-left-radius:0; border-bottom-right-radius:0; }
 .fam .db-prow:focus-visible { outline-offset:-2px; border-radius:7px; }
+.fam .db-skips > summary { list-style:none; cursor:pointer; }
+.fam .db-skips > summary::-webkit-details-marker { display:none; }
+.fam .db-prow + .db-skips > summary, .fam .db-body + .db-skips > summary, .fam .db-skips + .db-skips > summary, .fam .db-skips + .db-prow { border-top:1px solid var(--border); border-top-left-radius:0; border-top-right-radius:0; }
+.fam .db-skips[open] > summary { background:var(--surface-2); border-bottom-left-radius:0; border-bottom-right-radius:0; }
+.fam .db-skiprows { margin:0 0 4px 12px; padding-left:14px; border-left:2px solid var(--border); }
 .fam .db-pw { flex:1 1 auto; min-width:0; }
 .fam .db-pw b { display:block; font-weight:600; }
 .fam .db-pw .t-meta { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

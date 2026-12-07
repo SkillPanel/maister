@@ -261,6 +261,41 @@ test('the documents: a card below the phases, folded behind its counts, that ope
   assert.ok(empty.includes('<span class="t-meta fs-r">0 written · 4 not written yet · 1 not produced · 1 without a page</span></summary><div class="db-line t-body dim">No document is written yet.</div><div class="db-drow dim">'), empty);
 });
 
+test('a finished run folds each stretch of two or more skipped phases into one quiet row that opens to their rows; a lone skip, a stopped phase and a run still going keep their rows', () => {
+  const data = going();
+  data.task.status = 'completed';
+  data.phases = [
+    phase('analysis', 'Explore and propose the scope', 'completed', { started: at(60), completed: at(50) }),
+    phase('tdd-red', 'Failing test', 'skipped', { skip_reason: 'no defect to reproduce' }),
+    phase('ui-mockups', 'UI mockups', 'skipped'),
+    phase('planning', 'Implementation plan', 'completed', { started: at(40), completed: at(30) }),
+    phase('docs', 'User documentation', 'skipped'),
+  ];
+  const rows = page().phasesCard(data, NOW);
+  assert.equal(rows.split('<details class="db-skips"').length - 1, 1, 'one fold');
+  assert.ok(rows.includes('<details class="db-skips" data-skip="tdd-red"><summary class="db-prow dim"><span class="dot skip"></span><span class="db-pw"><b>2 phases skipped</b><span class="t-meta">Failing test · UI mockups</span></span><span class="db-tags" aria-hidden="true">show</span><span class="fs-chev"></span></summary><div class="db-skiprows">'), rows);
+  const fold = rows.slice(rows.indexOf('<details class="db-skips"'), rows.indexOf('</details>'));
+  assert.ok(fold.includes('<b>Failing test</b><span class="t-meta">Skipped: no defect to reproduce</span>') && fold.includes('<b>UI mockups</b>'), 'it opens to today\'s rows');
+  assert.ok(rows.indexOf('Explore and propose the scope') < rows.indexOf('2 phases skipped') && rows.indexOf('2 phases skipped') < rows.indexOf('<b>Implementation plan</b>'), 'where the stretch stood');
+  assert.ok(rows.includes('<div class="db-prow dim"><span class="dot skip"></span><span class="db-pw"><b>User documentation</b><span class="t-meta">Skipped</span>'), 'a lone skip keeps its row');
+  // Opened once, it is drawn open on every read after; "Expand all" and "Collapse all" open and close it.
+  const context = page();
+  vm.runInContext('openSkips.add("tdd-red")', context);
+  assert.ok(context.phasesCard(data, NOW).includes('<details class="db-skips" data-skip="tdd-red" open>') && context.phasesCard(data, NOW).includes('aria-hidden="true">hide</span><span class="fs-chev up">'));
+  assert.ok(script.includes('app.querySelectorAll("details.db-skips").forEach(fold => { fold.open = open; });'), 'the two buttons reach the folds');
+  assert.ok(script.includes('app.querySelectorAll("details.db-skips").forEach(fold => fold.addEventListener("toggle", () => toggleSkips(fold)));'), 'a reader\'s toggle is kept');
+  // A run still going folds nothing.
+  data.task.status = 'in_progress';
+  assert.doesNotMatch(page().phasesCard(data, NOW), /db-skips/);
+  // Phases recorded stopped are not folded, on any run.
+  data.task.status = 'completed';
+  Object.assign(data.phases[1], { stopped: true });
+  Object.assign(data.phases[2], { stopped: true });
+  assert.doesNotMatch(page().phasesCard(data, NOW), /db-skips/);
+  data.task.status = 'stopped';
+  assert.doesNotMatch(page().phasesCard(data, NOW), /db-skips/);
+});
+
 test('an open phase\'s documents: a page not written yet is its name, dim, and never a link; a written page is a link; a file no page names keeps its own link', () => {
   const context = page();
   const data = going();
