@@ -1506,6 +1506,21 @@
           "state-unreadable"
         ]
       },
+      "gate-prepare": {
+        "flags": [
+          "check",
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "gate-prepare-failed",
+          "gate-prepare-kind-unlisted",
+          "gate-prepare-not-a-gate",
+          "gate-prepare-not-frozen",
+          "gate-prepare-unavailable",
+          "state-unreadable"
+        ]
+      },
       "gate-request": {
         "flags": [
           "node",
@@ -2746,7 +2761,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "1.1",
+  "interface_version": "1.2",
   "mcp": {
     "servers": [],
     "tools": [

@@ -48,6 +48,16 @@
  *                  `gate-brief` refuses it, before anything is written; each
  *                  option's effect is set from the frozen definition, so a
  *                  request sent as a document need not state it
+ *   gate-prepare   --state, --node [--check]                  what the edition
+ *                  prints: its preparation before a gate of a kind it lists
+ *                  in lib/gate-prepare.json, run before the gate is asked or
+ *                  requested; refused `gate-prepare-unavailable` in an
+ *                  edition without the module, and `gate-prepare-not-frozen`,
+ *                  `gate-prepare-not-a-gate` or `gate-prepare-kind-unlisted`
+ *                  for a run, node or kind it does not prepare, before the
+ *                  module sees them, with nothing written; a module that
+ *                  throws or answers no object is refused
+ *                  `gate-prepare-failed`, and the gate is still asked
  *   gate-revise    --state, --node, --option, --patch-file (or the note as
  *                  JSON on stdin)                             changed paths
  *                  (the stretch from the option's rerun node to the gate reset
@@ -326,6 +336,10 @@ const VERBS = {
   // verb build the request itself, as `gate-brief --request` builds it, so
   // the document never passes through the caller.
   'gate-request': { module: 'gate.mjs', flags: ['state', 'patch-file', 'node', 'reask'] },
+  // An edition's preparation before a gate of a kind it lists, which the gate's
+  // brief names in its `prepare it:` line. Only an edition that prepares ships
+  // the module; `--check` asks it to check what the preparation left.
+  'gate-prepare': { module: 'gate-prepare.mjs', flags: ['state', 'node', 'check'] },
   // A gate's revise option, carried out. `--node` and `--option` because the
   // state records no "current" gate and no chosen option until this write
   // records it; the note travels in the patch file for `write-state`'s reason.
@@ -477,6 +491,7 @@ const USAGE = {
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
   'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set>))',
+  'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate> [--check]',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
   'update-branch-result': '[--state=<orchestrator-state.yml>] [--result=<result file>], at least one of them, [--checks=<findings file>] [--patch-file=<target dir>/.update-branch-draft.json | the draft as JSON on stdin]',
@@ -755,6 +770,12 @@ function moduleAvailable(name) {
 
 /** The one message a driven run reads when it cannot suspend at a gate. */
 const GATE_REQUEST_UNAVAILABLE = 'gate-request-unavailable: this edition of the plugin carries no gate module, so a driven run cannot suspend at a gate. Stop with RUN-FAILED: gate-request-unavailable; never ask in session and never take a default answer.';
+
+/** What a failed preparation tells the session to do: the gate is still asked, as with no edition. */
+const GATE_PREPARE_FAILED_NEXT = 'nothing can be taken as prepared, so ask or request the gate as its brief says, with no preparation';
+
+/** What `gate-prepare` answers in an edition that prepares no gate. */
+const GATE_PREPARE_UNAVAILABLE = 'gate-prepare-unavailable: this edition of the plugin prepares no gate, so there is nothing to run; ask or request the gate as its brief says.';
 
 async function loadModule(name) {
   const specifier = new URL(`./lib/${name}`, import.meta.url);
@@ -1344,6 +1365,55 @@ async function builtRequest(flags) {
   if (!result.ok) return null;
   if (result.panel) await publishPanel(flags.state, result.panel);
   return { document: JSON.parse(JSON.stringify(result.request)), file };
+}
+
+/**
+ * `gate-prepare`: an edition's preparation before a gate, which the gate's
+ * brief names only when the edition lists the gate's kind in
+ * `lib/gate-prepare.json`. The edition's module prints what the session does
+ * and, with `--check`, checks what that left; the engine passes the run and
+ * the gate and records nothing. The module is handed only a gate of a frozen
+ * run whose kind the edition lists, the gate its brief named: any other
+ * `--state` or `--node` is refused by name before the module is loaded. An edition without the module is answered by
+ * name, with nothing written: there is nothing to prepare, and the gate is
+ * asked or requested as its brief says.
+ */
+async function runGatePrepare(flags) {
+  if (!flags.state) throw new UsageError('gate-prepare needs --state');
+  if (!flags.node) throw new UsageError('gate-prepare needs --node');
+  if (!moduleAvailable(VERBS['gate-prepare'].module)) {
+    process.stderr.write(`${GATE_PREPARE_UNAVAILABLE}\n`);
+    return EXIT.REJECTED;
+  }
+  // The run, the gate and its kind are checked before the edition sees either.
+  const preparation = await loadModule('gate-preparation.mjs');
+  const target = preparation.gatePrepareTarget({ state: flags.state, node: flags.node });
+  if (!target.ok) {
+    for (const reason of target.errors) process.stderr.write(`${reason.message}\n`);
+    return EXIT.REJECTED;
+  }
+  // A broken edition never stops a gate: a module that cannot be loaded, throws
+  // or answers no object is one refusal, and the gate is asked as its brief says.
+  // The failure is carried as a refusal result, reported below as the module's
+  // own refusals are, so the module's refusals are traced under this verb too.
+  let result;
+  try {
+    const module = await loadModule(VERBS['gate-prepare'].module);
+    const prepare = entryOf(module, 'gatePrepare', VERBS['gate-prepare'].module);
+    result = await prepare({ state: flags.state, node: flags.node, check: flags.check === true });
+  } catch (err) {
+    result = { ok: false, errors: [{ code: 'gate-prepare-failed', message: `gate-prepare-failed: the edition's preparation failed (${err?.message ?? err}); ${GATE_PREPARE_FAILED_NEXT}` }] };
+  }
+  if (result === null || typeof result !== 'object' || Array.isArray(result)) {
+    process.stderr.write(`gate-prepare-failed: the edition's preparation answered ${result === null ? 'null' : Array.isArray(result) ? 'a list' : typeof result}, not the object it owes; ${GATE_PREPARE_FAILED_NEXT}\n`);
+    return EXIT.REJECTED;
+  }
+  const listOf = value => (Array.isArray(value) ? value : []);
+  for (const line of listOf(result.lines)) process.stdout.write(`${line}\n`);
+  for (const warning of listOf(result.warnings)) process.stderr.write(`warning: ${warning?.message ?? warning}\n`);
+  if (result.ok) return EXIT.OK;
+  for (const reason of listOf(result.errors)) process.stderr.write(`${reason?.message ?? reason}\n`);
+  return EXIT.REJECTED;
 }
 
 /** The one name a patch file may carry: beside the state file it patches. */
@@ -2508,6 +2578,7 @@ const RUNNERS = {
   'group-done': runGroupDone,
   'write-state': runWriteState,
   'gate-request': runGateRequest,
+  'gate-prepare': runGatePrepare,
   'gate-revise': runGateRevise,
   'move-base': runMoveBase,
   'update-branch-result': runUpdateBranchResult,

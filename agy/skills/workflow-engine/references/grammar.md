@@ -125,10 +125,12 @@ companion's `# Title` line (§ 11).
 | `findings-approval` | What an investigation or an analysis found |
 | `documentation-approval` | Documentation written for its readers |
 
-**A gate's kind is for routing and labels, and nothing else.** A reader outside the run, such as
-a driver that shows a checkpoint or sends it to the person who should answer, reads the kind
-to say what the gate is. It never chooses a gate's family or class: a definition is a file anyone
-who can commit may write, so a gate is classed exactly as it would be with no kind. The gate's
+**A gate's kind is for routing, labels and an edition's preparation, and nothing else.** A
+reader outside the run, such as a driver that shows a checkpoint or sends it to the person who
+should answer, reads the kind to say what the gate is, and an edition may prepare the kinds it
+lists before they are asked (`references/gates.md` § *An edition's preparation before a gate*).
+It never chooses a gate's family or class: a definition is a file anyone who can commit may write,
+so a gate is classed exactly as it would be with no kind. The gate's
 checkpoint and its request carry the kind as `gate_kind`, absent when none is declared
 (`references/gates.md` § *The `gate-brief` forms*). Before any gate is asked, `locate
 --name=<workflow>` prints a definition's kinds as `gate_kinds`, folded over the overlays and

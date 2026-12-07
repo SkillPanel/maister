@@ -176,7 +176,8 @@ import { fileURLToPath } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
-import { titleOf } from './display.mjs';
+import { gateKindOf, titleOf } from './display.mjs';
+import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
@@ -402,12 +403,20 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
       if (auto.say) lines.push(auto.say);
+      // An edition that prepares this kind of gate has its step run first, on every driver,
+      // while the gate waits to be asked: one answered or already requested is not prepared again.
+      const prepare = context.status.get(node) === 'pending'
+        ? prepareLine({ state, node, kind: gateKindOf(current.display, node), warnings })
+        : null;
       // A due gate asked in session prints its question last, built here; any
       // other gate, or one whose question could not be built, keeps its call.
-      const question = FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
+      // A gate prepared first keeps its call too: its question is built by that
+      // call, after the preparation, so what the edition prepared reaches it.
+      const question = prepare === null && FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
         ? foldedQuestion({ state, node, doc, runDir, host, warnings })
         : null;
       const ask = foldedAsk({ host, state, node, askIt, question: question?.text ?? null, answers: question?.answers });
+      if (prepare !== null) lines.push(prepare);
       // An exception still asks the gate: the call comes first, the exception after it.
       lines.push(...ask.lines);
       if (/^\*\*Exception\.\*\*/m.test(printed ?? '')) lines.push('', printed);
@@ -631,6 +640,25 @@ function askItLine(state, node, doc) {
   const target = gateTarget(state, node);
   if (!isTerminalDriver(doc)) return `ask it: gate-request ${target}`;
   return `ask it: gate-brief ${target} ${ASK_FORM[shippedHost()] ?? ASK_FORM.claude}`;
+}
+
+/**
+ * The `prepare it:` line of a gate whose declared kind the edition prepares,
+ * or null: with no `gate-prepare.json`, with no kind declared for the gate, or
+ * with a kind the file does not list. A file that cannot be read as a list of
+ * kinds is one warning and no line, so a broken edition file never stops a
+ * gate from being asked.
+ */
+function prepareLine({ state, node, kind, warnings }) {
+  if (kind === null) return null;
+  // Read here, rather than asked of the edition's module, because a brief is built synchronously.
+  const listed = preparedKinds();
+  if (listed.unreadable) {
+    warnings.push(`node-brief-gate-prepare-unreadable: ${listed.unreadable}; no preparation is run before this gate`);
+    return null;
+  }
+  if (listed.kinds === null || !listed.kinds.includes(kind)) return null;
+  return `prepare it: gate-prepare ${gateTarget(state, node)}, before the call below: do what it prints, then ask or request the gate`;
 }
 
 /** The flags that print each host's question as its tool's arguments. */
