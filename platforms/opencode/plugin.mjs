@@ -20,8 +20,9 @@
  *     (its `updatedInput` becomes the call) and to the record after; either
  *     failing lets the call stand as it is (fail open).
  *   - The reminder runs once per server start; its text is added to the system
- *     prompt of every main session's model call. When it cannot run, one line
- *     is logged and nothing is added.
+ *     prompt of every main session's model call, once, in the shape the prompt
+ *     already has (a system part `{type: 'text', text}` in a list of parts).
+ *     When it cannot run, one line is logged and nothing is added.
  *   - Every shell opencode creates carries MAISTER_OPENCODE_PID, this server's
  *     process id, which the engine reads to tell agents of an earlier server
  *     from its own.
@@ -166,6 +167,22 @@ function denial(output) {
   return decision?.permissionDecision === 'deny' ? String(decision.permissionDecisionReason || 'Destructive command blocked') : null;
 }
 
+/**
+ * The system prompt with `text` added once, in the shape it already has: a
+ * system part in a list of parts, a string in a list of strings, the joined
+ * string when it is a string, and a list of one part when it is empty or
+ * missing. A list is changed in place. The part carries only `type` and
+ * `text`, as opencode builds one: a neighbour's `cache` or `metadata` belongs
+ * to that entry, not to the reminder.
+ */
+function withReminder(system, text) {
+  if (typeof system === 'string') return system.includes(text) ? system : system ? `${system}\n\n${text}` : text;
+  if (!Array.isArray(system)) return [{ type: 'text', text }];
+  if (system.some(entry => entry === text || entry?.text === text)) return system;
+  system.push(system.length > 0 && system.every(entry => typeof entry === 'string') ? text : { type: 'text', text });
+  return system;
+}
+
 const plugin = {
   id: 'maister',
   async setup(ctx) {
@@ -282,8 +299,7 @@ const plugin = {
       if (place.subagent) return;
       const text = await reminderText();
       if (text === null) return;
-      if (Array.isArray(event.system)) event.system.push(text);
-      else event.system = typeof event.system === 'string' && event.system ? `${event.system}\n\n${text}` : [text];
+      event.system = withReminder(event.system, text);
     });
 
     await ctx.shell.hook('create.before', event => {
