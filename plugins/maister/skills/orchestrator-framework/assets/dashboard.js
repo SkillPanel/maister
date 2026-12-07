@@ -609,7 +609,11 @@ function aLink(href, text, cls) {
   return '<a href="' + esc(href) + '" target="_blank" rel="noopener"' + (cls ? ' class="' + cls + '"' : '') + '>' + text + '</a>';
 }
 function pageLink(href, name) { return aLink(href, esc(name) + ' <span class="fs-nt">↗</span>'); }
-function notWritten(page) { return esc(page.name) + ' — not written yet'; }
+/* Whether the run has ended: a document it left unwritten stays so. */
+function runEnded(d) { const s = (d && d.task || {}).status; return s === "completed" || s === "stopped" || s === "failed"; }
+/* Whether the page names the main result: only once the run is done, so a document written early is never called the result of work still going. */
+function showsMain(d) { return (d && d.task || {}).status === "completed"; }
+function notWritten(page, ended) { return esc(page.name) + (ended ? ' — not written' : ' — not written yet'); }
 
 function findArtifact(phases, suffix) {
   for (const ph of phases) {
@@ -730,7 +734,7 @@ function leadBand(d, now) {
           (stopAnswer(at) ? '<p class="t-body">Answered: <b>' + esc(stopAnswer(at)) + '</b></p>' : "");
       }
     }
-    return band("stopped", "crit", "Stopped", count, body);
+    return band("stopped", "crit", "Stopped", count, body + resultsRow(d, "Written", false));
   }
   if (t.status === "completed") {
     const ended = phases.map(p => stampOf(p.completed)).filter(at => at !== null);
@@ -740,11 +744,10 @@ function leadBand(d, now) {
     if (last !== null) meta.push("finished " + esc(fmtWhen(new Date(last).toISOString())));
     if (last !== null && begun.length) meta.push("took " + esc(fmtSpan(last - Math.min.apply(null, begun))));
     const outcome = phases.filter(p => p.status === "completed" && p.headline).pop();
-    const links = ["product-brief.html", "implementation-verification.html"].map(suffix => pageAt(d, suffix)).filter(Boolean);
     return band("done", "ok", "Done", meta.join(" · "),
       (outcome ? '<div class="t-sect db-outcome">' + esc(outcome.headline) + '</div>' : "") +
       verificationLine(d.verification) +
-      (links.length ? '<div class="db-links t-read">' + links.map(p => pageLink(p.href, p.name)).join(" ") + '</div>' : ""));
+      resultsRow(d, "Written", true));
   }
   const waiting = d.waiting && typeof d.waiting === "object" ? d.waiting : null;
   if (waiting) {
@@ -763,11 +766,13 @@ function leadBand(d, now) {
         (running.started ? '<span class="pill acc fs-r"><span class="dot run"></span>running for ' + elapsed(running.started, now) + '</span>' : "") + '</div>' +
       phaseStrip(phases) +
       (t.current_activity ? '<p class="t-body">Now: ' + esc(t.current_activity) + '</p>' : "") +
-      waveParts(d, running));
+      waveParts(d, running) +
+      resultsRow(d, "Written so far", false));
   }
   if (phases.some(p => p.status !== "pending")) {
     const next = phases.find(p => !isEnded(p));
-    return band("between", "", "Running", count, (next ? '<div class="t-title">' + esc(next.name || next.id) + '</div>' : "") + phaseStrip(phases));
+    return band("between", "", "Running", count, (next ? '<div class="t-title">' + esc(next.name || next.id) + '</div>' : "") + phaseStrip(phases) +
+      resultsRow(d, "Written so far", false));
   }
   return band("starting", "", "Starting", esc(t.type || "workflow"), phases.length ? '<div class="t-title">First phase: ' + esc(phases[0].name || phases[0].id) + '</div>' : "");
 }
@@ -812,7 +817,7 @@ function isOpen(ph) {
 function artifactRow(d, a) {
   const page = pagesOf(d).find(p => p.href === a.html || p.href.split("#")[0] === a.path);
   if (page && page.written) return '<div class="db-line t-body">' + pageLink(page.href, page.name) + (page.changing ? ' <span class="pill acc">changes as the work goes</span>' : "") + '</div>';
-  if (page) return '<div class="db-line t-body dim">' + notWritten(page) + '</div>';
+  if (page) return '<div class="db-line t-body dim">' + notWritten(page, runEnded(d)) + '</div>';
   if (a.html) return '<div class="db-line t-body">' + pageLink(a.html, a.label || fileName(a.path)) + '</div>';
   return '<div class="db-line t-body"><span class="fs-plain">' + esc(a.path) + '</span> <span class="t-meta">no page</span></div>';
 }
@@ -897,35 +902,94 @@ function phasesCard(d, now) {
 
 /* ===== the documents ===== */
 
-/* The "Documents" card's rows: each page the data lists, each sanctioned absence, each registered file with no page. */
-function documentRows(d) {
+/* The written documents, in run order, as {href, name, end, main, changing}: each written page the data lists but the dashboard, and each registered file with a page of its own the data does not list. `main` marks the run's main result, which the data names and the page never guesses. */
+function writtenDocs(d) {
   const phases = phasesOf(d);
-  const rows = [];
+  const order = id => { const at = phases.findIndex(ph => ph.id === id); return at < 0 ? phases.length : at; };
+  const out = [];
   for (const p of pagesOf(d)) {
-    if (p.kind === "dashboard") continue;
+    if (p.kind === "dashboard" || !p.written) continue;
     const end = p.kind === "explainer" ? "Explainer" : p.kind === "mockups" ? "Mockups" : phaseName(d, p.phase);
-    if (p.written) rows.push('<div class="db-drow">' + pageLink(p.href, p.name) + '<span class="end">' + esc(end) + (p.changing ? " · changes as the work goes" : "") + '</span></div>');
-    else rows.push('<div class="db-drow dim">' + notWritten(p) + '</div>');
-  }
-  for (const ph of phases) {
-    for (const x of list(ph.absent)) rows.push('<div class="db-drow dim">' + esc(fileName(x.path || x.artifact)) + ' — not produced: ' + esc(x.reason) + '</div>');
+    out.push({ href: p.href, name: p.name, end, main: p.main === true, changing: !!p.changing, at: order(p.phase) });
   }
   const seen = new Set();
   for (const ph of phases) {
     for (const a of list(ph.artifacts)) {
-      if (!a || !a.path || seen.has(a.path) || coveredBy(d, ph, a)) continue;
+      if (!a || !a.path || !a.html || seen.has(a.path) || coveredBy(d, ph, a)) continue;
       seen.add(a.path);
-      if (a.html) rows.push('<div class="db-drow">' + pageLink(a.html, a.label || fileName(a.path)) + '<span class="end">' + esc(ph.name || ph.id) + '</span></div>');
-      else rows.push('<div class="db-drow"><span class="fs-plain">' + esc(a.path) + '</span><span class="end">no page</span></div>');
+      out.push({ href: a.html, name: a.label || fileName(a.path), end: ph.name || ph.id, main: false, changing: false, at: order(ph.id) });
+    }
+  }
+  return out.map((x, i) => ({ x, i })).sort((a, b) => (a.x.at - b.x.at) || (a.i - b.i)).map(item => item.x);
+}
+
+/* The quiet rows, as {html, kind}: each page the data lists that is not written, each sanctioned absence, each registered file with no page. */
+function quietRows(d) {
+  const ended = runEnded(d);
+  const phases = phasesOf(d);
+  const rows = [];
+  for (const p of pagesOf(d)) {
+    if (p.kind !== "dashboard" && !p.written) rows.push({ kind: "unwritten", html: '<div class="db-drow dim">' + notWritten(p, ended) + '</div>' });
+  }
+  for (const ph of phases) {
+    for (const x of list(ph.absent)) rows.push({ kind: "absent", html: '<div class="db-drow dim">' + esc(fileName(x.path || x.artifact)) + ' — not produced: ' + esc(x.reason) + '</div>' });
+  }
+  const seen = new Set();
+  for (const ph of phases) {
+    for (const a of list(ph.artifacts)) {
+      if (!a || !a.path || a.html || seen.has(a.path) || coveredBy(d, ph, a)) continue;
+      seen.add(a.path);
+      rows.push({ kind: "plain", html: '<div class="db-drow"><span class="fs-plain">' + esc(a.path) + '</span><span class="end">no page</span></div>' });
     }
   }
   return rows;
 }
 
+/* A written document as a row that is one target: its name, the main result's mark on a finished run, its phase. */
+function writtenRow(x, marked) {
+  return '<a class="db-drow" href="' + esc(x.href) + '" target="_blank" rel="noopener"><span class="db-dn">' + esc(x.name) + ' <span class="fs-nt">↗</span></span>' +
+    (x.main && marked ? '<span class="pill acc">main result</span>' : "") +
+    '<span class="end">' + esc(x.end) + (x.changing ? " · changes as the work goes" : "") + '</span></a>';
+}
+
+/* The "Documents" card's rows: the written documents, then the quiet ones. */
+function documentRows(d) {
+  return writtenDocs(d).map(x => writtenRow(x, showsMain(d))).concat(quietRows(d).map(r => r.html));
+}
+
+/* The fold's line: how many documents are not written, not produced or without a page. */
+function quietLabel(d, rows) {
+  const count = kind => rows.filter(r => r.kind === kind).length;
+  const parts = [];
+  if (count("unwritten")) parts.push(count("unwritten") + (runEnded(d) ? " not written" : " not written yet"));
+  if (count("absent")) parts.push(count("absent") + " not produced");
+  if (count("plain")) parts.push(count("plain") + " without a page");
+  return parts.join(" · ");
+}
+
+/* The written documents first, each a whole row to click; the rest folded into one quiet line, so they never push a written one down. */
 function documentsCard(d) {
-  const rows = documentRows(d);
-  if (!rows.length) return "";
-  return '<div class="card db-docs"><div class="fs-hd"><span class="over">Documents</span><span class="t-meta fs-r">a name opens its page in a new tab</span></div>' + rows.join("") + '</div>';
+  const docs = writtenDocs(d);
+  const quiet = quietRows(d);
+  if (!docs.length && !quiet.length) return "";
+  return '<div class="card db-docs" id="documents"><div class="fs-hd"><span class="over">Documents</span><span class="t-meta fs-r">' + esc(docs.length + " written") + '</span></div>' +
+    (docs.length ? docs.map(x => writtenRow(x, showsMain(d))).join("") : '<div class="db-line t-body dim">No document is written yet.</div>') +
+    (quiet.length ? fold(esc(quietLabel(d, quiet)), "", quiet.map(r => r.html).join(""), "db-quiet") : "") + '</div>';
+}
+
+/* A band's row of documents to open: the main result as the primary button when `withMain` and the data names one written, then the others newest first, at most four, the rest counted with a link to the documents card. */
+function resultsRow(d, label, withMain) {
+  const docs = writtenDocs(d).reverse();
+  const main = withMain && showsMain(d) ? docs.find(x => x.main) || null : null;
+  const rest = docs.filter(x => x !== main);
+  if (!main && !rest.length) return "";
+  const shown = rest.slice(0, 4);
+  const more = rest.length - shown.length;
+  const button = (x, cls) => aLink(x.href, esc(x.name) + ' <span class="fs-nt">↗</span>', cls);
+  return '<div class="db-results">' +
+    (main ? '<span class="over">Main result</span>' + button(main, "ctl primary") : "") +
+    (shown.length ? '<span class="over' + (main ? " db-also" : "") + '">' + esc(main ? "Also written" : label) + '</span>' + shown.map(x => button(x, "ctl")).join("") : "") +
+    (more > 0 ? '<a class="t-meta" href="#documents">' + esc(more + " more below") + '</a>' : "") + '</div>';
 }
 
 /* ===== the right column ===== */
@@ -1057,7 +1121,7 @@ function pageHtml(d, now) {
     aboutStrip(d, now) +
     leadBand(d, now) +
     '<div class="cols2 db-cols">' +
-      '<div class="stack">' + phasesCard(d, now) + documentsCard(d) + '</div>' +
+      '<div class="stack">' + documentsCard(d) + phasesCard(d, now) + '</div>' +
       '<div class="stack">' + verificationCard(d.verification) + decisionsCard(d) + risksCard(d) + characteristicsCard(d.characteristics) + '</div>' +
     '</div>' +
     allFiles(d) +

@@ -125,7 +125,7 @@ test('the "Needs you" band, and the checkpoint\'s own row; with no waiting key t
   assert.match(band(context, data), /data-band="running"[\s\S]*Approve the design direction/);
 });
 
-test('the "Done" band: the phases, when it finished and how long it took, the outcome, the verification line and the two pages', () => {
+test('the "Done" band: the phases, when it finished and how long it took, the outcome, the verification line, the main result and the other documents', () => {
   const data = going();
   data.task.status = 'completed';
   for (const each of data.phases) if (each.status !== 'skipped') Object.assign(each, { status: 'completed', started: each.started ?? at(30), completed: each.completed ?? at(20) });
@@ -133,14 +133,50 @@ test('the "Done" band: the phases, when it finished and how long it took, the ou
   data.verification = { status: 'passed', suite_run: 'passed', issues: [{ severity: 'info', description: 'A note' }], fixes: [], reverify_count: 0 };
   data.pages.push({ kind: 'document', name: 'Product brief', href: 'analysis/product-brief.html', phase: 'analysis', written: true, changing: false });
   data.pages[2].written = true;
+  data.pages[2].main = true;
   const lead = band(page(), data);
   assert.match(lead, /class="band ok fs-lead db-band db-lead" data-band="done"/);
   assert.match(text(lead), /^Done5 of 5 phases · finished \d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2} · took 3 h(?!\d| \d)/);
   assert.ok(lead.includes('<div class="t-sect db-outcome">The viewer is built manifest first.</div>'));
   assert.ok(text(lead).includes('Verificationpassed'));
   assert.ok(text(lead).includes('Test suite: ran and passed · 1 info · nothing to fix'), text(lead));
-  assert.ok(lead.includes('href="analysis/product-brief.html"') && lead.includes('href="verification/implementation-verification.html"'));
+  // The main result the data marks is the one primary button; the other written documents follow, newest first.
+  assert.ok(lead.includes('<div class="db-results"><span class="over">Main result</span><a href="verification/implementation-verification.html" target="_blank" rel="noopener" class="ctl primary">Verification report <span class="fs-nt">↗</span></a>'), lead);
+  assert.equal(lead.split('class="ctl primary"').length - 1, 1, 'one primary button');
+  assert.ok(text(lead).includes('Also writtenExplainer ↗Implementation plan ↗Product brief ↗Final screens v003 ↗'), text(lead));
+  assert.doesNotMatch(lead, /more below/, 'four others fit the band');
   assert.doesNotMatch(text(page().pageHtml(data, NOW)), /remaining|left to run|estimated|expected to finish/i, 'no time is predicted');
+});
+
+test('a finished run of a workflow that names no main result: no primary button, the written documents newest first, the fifth counted', () => {
+  const data = going();
+  data.task.status = 'completed';
+  for (const each of data.phases) if (each.status !== 'skipped') Object.assign(each, { status: 'completed', started: each.started ?? at(30), completed: each.completed ?? at(20) });
+  data.pages.push({ kind: 'document', name: 'Product brief', href: 'analysis/product-brief.html', phase: 'analysis', written: true, changing: false });
+  data.pages[2].written = true;
+  const lead = band(page(), data);
+  assert.doesNotMatch(lead, /ctl primary|Main result/);
+  assert.ok(text(lead).includes('WrittenVerification report ↗Explainer ↗Implementation plan ↗Product brief ↗1 more below'), text(lead));
+  assert.ok(lead.includes('<a class="t-meta" href="#documents">1 more below</a>'), 'the rest are in the documents card');
+  const all = page().pageHtml(data, NOW);
+  assert.doesNotMatch(all, /main result/i, 'no document is marked anywhere');
+});
+
+test('the "Running" band lists the documents written so far, newest first, and none as the main result', () => {
+  const data = going();
+  data.pages[1].main = true;
+  const lead = band(page(), data);
+  assert.ok(text(lead).includes('Written so farExplainer ↗Implementation plan ↗Final screens v003 ↗'), text(lead));
+  assert.doesNotMatch(lead, /ctl primary|Main result/, 'a run still going has no primary button');
+  const stopped = going();
+  stopped.task.status = 'stopped';
+  stopped.pages[1].main = true;
+  const end = band(page(), stopped);
+  assert.ok(text(end).includes('WrittenExplainer ↗Implementation plan ↗Final screens v003 ↗'), text(end));
+  assert.doesNotMatch(end, /ctl primary|Main result/, 'a stopped run lists what it wrote, none as its result');
+  const quiet = going();
+  quiet.pages = quiet.pages.map(each => ({ ...each, written: each.kind === 'dashboard' }));
+  assert.doesNotMatch(band(page(), quiet), /db-results/, 'nothing written, no row');
 });
 
 test('the "Stopped" band names a failed phase with its headline, else the checkpoint where the run was stopped with its answer', () => {
@@ -171,19 +207,35 @@ test('the "Stopped" band names a failed phase with its headline, else the checkp
   assert.ok(context.phaseRow(stopped, stopped.phases[4], NOW).includes('<span class="t-meta">Stopped</span>'), 'a phase recorded stopped reads Stopped in place of Skipped');
 });
 
-test('the documents: a written page as a link with its phase, an explainer, mockups, not written yet, not produced, and a file with no page', () => {
+test('the documents: written ones first as whole-row links with their phase, the main one marked once the run is done; not written, not produced and no page fold into one line; the card above the phases', () => {
   const data = going();
   data.phases[0].absent = [{ artifact: 'gaps', path: 'analysis/gap-analysis.md', reason: 'nothing to compare' }];
+  data.pages[1].main = true;
   const rows = page().documentRows(data).join('\n');
-  assert.ok(rows.includes('<div class="db-drow"><a href="implementation/implementation-plan.html" target="_blank" rel="noopener">Implementation plan <span class="fs-nt">↗</span></a><span class="end">Implementation plan · changes as the work goes</span></div>'));
-  assert.ok(rows.includes('Explainer <span class="fs-nt">↗</span></a><span class="end">Explainer</span>'));
-  assert.ok(rows.includes('Final screens v003 <span class="fs-nt">↗</span></a><span class="end">Mockups</span>'));
+  assert.ok(rows.includes('<a class="db-drow" href="implementation/implementation-plan.html" target="_blank" rel="noopener"><span class="db-dn">Implementation plan <span class="fs-nt">↗</span></span><span class="end">Implementation plan · changes as the work goes</span></a>'), rows);
+  assert.doesNotMatch(rows, /main result/, 'a run still going calls no document its result');
+  assert.ok(rows.includes('Explainer <span class="fs-nt">↗</span></span><span class="end">Explainer</span></a>'));
+  assert.ok(rows.includes('Final screens v003 <span class="fs-nt">↗</span></span><span class="end">Mockups</span></a>'));
   assert.ok(rows.includes('<div class="db-drow dim">Verification report — not written yet</div>'));
   assert.ok(rows.includes('<div class="db-drow dim">gap-analysis.md — not produced: nothing to compare</div>'));
   assert.ok(rows.includes('<div class="db-drow"><span class="fs-plain">analysis/notes.md</span><span class="end">no page</span></div>'));
   assert.equal(rows.split('implementation/implementation-plan.html').length - 1, 1, 'a registered document with a page is listed once');
-  const card = page().pageHtml(data, NOW);
-  assert.ok(card.includes('<span class="over">Documents</span><span class="t-meta fs-r">a name opens its page in a new tab</span>'));
+  assert.ok(rows.indexOf('Final screens v003') < rows.indexOf('Implementation plan') && rows.indexOf('Implementation plan') < rows.indexOf('Verification report'), 'written ones in run order, before the quiet ones');
+  const all = page().pageHtml(data, NOW);
+  assert.ok(all.includes('<div class="card db-docs" id="documents"><div class="fs-hd"><span class="over">Documents</span><span class="t-meta fs-r">3 written</span></div>'));
+  assert.ok(all.includes('<span class="doc-w">1 not written yet · 1 not produced · 1 without a page</span>'), 'the quiet ones as one fold');
+  assert.ok(all.indexOf('class="card db-docs"') < all.indexOf('class="card db-phases"'), 'the documents come before the phases');
+  // A run that has ended: a document it did not write is not written, not "yet".
+  data.task.status = 'completed';
+  assert.ok(page().documentRows(data).includes('<div class="db-drow dim">Verification report — not written</div>'));
+  assert.ok(page().documentRows(data).join('\n').includes('Implementation plan <span class="fs-nt">↗</span></span><span class="pill acc">main result</span>'), 'the finished run marks it');
+  assert.ok(page().pageHtml(data, NOW).includes('<span class="doc-w">1 not written · 1 not produced · 1 without a page</span>'));
+  // Nothing written yet: one line says so, and the fold follows.
+  data.task.status = 'in_progress';
+  data.pages = data.pages.map(each => ({ ...each, written: each.kind === 'dashboard' }));
+  data.phases[2].artifacts = [];
+  const empty = page().documentsCard(data);
+  assert.ok(empty.includes('<span class="t-meta fs-r">0 written</span></div><div class="db-line t-body dim">No document is written yet.</div><details class="db-fold db-quiet">'), empty);
 });
 
 test('an open phase\'s documents: a page not written yet is its name, dim, and never a link; a written page is a link; a file no page names keeps its own link', () => {
