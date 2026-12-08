@@ -175,15 +175,17 @@ turn fixes it.
   a pixel ratio of 1, at most 6,000 pixels tall and at most 2 MB. A picture that is not a PNG, has
   another width, is too tall, is too large or is one flat colour is removed, and the closing
   message says which file was removed and why.
-- **Not pictured.** A screen can end with no picture, for one of seven reasons: `missing` (no file was
+- **Not pictured.** A screen can end with no picture, for one of eight reasons: `missing` (no file was
   written), `not-png`, `wrong-width`, `too-tall`, `too-large`, `blank` (the picture is one colour
-  from corner to corner, as when the page never loaded) or `no-browser-tool` (the session had
-  none). The closing message names each such screen and its reason.
+  from corner to corner, as when the page never loaded) `no-browser-tool` (the session had
+  none) or `browser-refused` (the session refused the browser call). The closing message names each such screen and its reason.
 - **With no browser tool**, the version is still published, the message says "No browser tool in
   this session" and how many screens were not pictured, and the version is not marked as degraded.
   A turn cannot give that reason on a machine where a browser tool it runs from the shell is
   installed: the check refuses it, and a picture that was not taken is then reported as `missing`.
   Which browser tools Maister can use is in [Configuration](configuration.md).
+- **One real call first.** Before a turn decides there is no browser, it tries one real call; only a
+  call the session refused is `browser-refused`, and a call that ran and failed is not.
 - **Taking them again.** `/maister:mockup-studio --capture` runs the same step for a published HTML
   version, by default the latest; `--screens=<slug>,<slug>` limits it to those screens and
   `--retake` takes the named ones again even where a file is already there.

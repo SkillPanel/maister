@@ -2770,7 +2770,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.28",
+  "interface_version": "2.29",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2791,9 +2791,20 @@
         "too-tall",
         "too-large",
         "blank",
-        "no-browser-tool"
+        "no-browser-tool",
+        "browser-refused"
       ],
       "phone_width": 390,
+      "picture_lines": {
+        "browser_refused": "The browser tool was refused in this session: the pictures of <n> screens were not taken.",
+        "browser_refused_one": "The browser tool was refused in this session: the picture of 1 screen was not taken.",
+        "counted": "Pictures of <version>: <taken> taken, <copied> copied.",
+        "counted_not_pictured": "Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).",
+        "no_browser_tool": "No browser tool in this session: the pictures of <n> screens were not taken.",
+        "no_browser_tool_one": "No browser tool in this session: the picture of 1 screen was not taken.",
+        "not_pictured": "Not pictured: <screens>.",
+        "removed": "The check removed <files>: a picture that fails it is not kept."
+      },
       "pixel_ratio": 1,
       "still_fragment": "still"
     },
@@ -3479,7 +3490,8 @@
                     "too-tall",
                     "too-large",
                     "blank",
-                    "no-browser-tool"
+                    "no-browser-tool",
+                    "browser-refused"
                   ]
                 },
                 "slug": {
@@ -3517,7 +3529,8 @@
                     "too-tall",
                     "too-large",
                     "blank",
-                    "no-browser-tool"
+                    "no-browser-tool",
+                    "browser-refused"
                   ]
                 },
                 "slug": {
@@ -3651,7 +3664,8 @@
           "plan",
           "check",
           "retake",
-          "no-browser-tool"
+          "no-browser-tool",
+          "browser-refused"
         ]
       },
       "shell": {

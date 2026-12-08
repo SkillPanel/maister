@@ -75,26 +75,28 @@ export const CAPTURE = {
 
 /**
  * Why a screen's picture is not there after the check, in the order the check
- * tests a file: no file (`missing`, or `no-browser-tool` when the session said
- * it had none and no shell browser tool is on the machine), not a PNG, not the declared width, taller than `max_height`, larger
+ * tests a file: no file (`browser-refused` when the session said its real
+ * browser call was refused, else `no-browser-tool` when it said it had none and
+ * no shell browser tool is on the machine, else `missing`), not a PNG, not the declared width, taller than `max_height`, larger
  * than `max_bytes`, one colour from corner to corner (`blank`: a picture of a
  * page that never loaded, not of a screen). A file that fails one of the last
- * five is removed. `blank` is said only of a PNG the check can read the pixels
+ * five is removed. `browser-refused` is the session's word and nothing else: the
+ * probe neither runs for it nor overrules it. `blank` is said only of a PNG the check can read the pixels
  * of, eight bits a sample and not interlaced; any other is counted as it was.
  */
-export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool'];
+export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool', 'browser-refused'];
 
 /**
  * The sentences `capture --check` prints, so that a close and a step's summary
  * carry the check's own words and no reason of their own; `<name>` is a
  * placeholder the check fills. `counted` opens both printed keys. In `close`,
  * `not_pictured` follows when a screen has a reason other than
- * `no-browser-tool`, `<screens>` each `<slug> (<reason>)`, comma-joined; then
+ * `no-browser-tool` or `browser-refused`, `<screens>` each `<slug> (<reason>)`, comma-joined; then
  * `removed` when the check removed a file, `<files>` each
  * `versions/<version>/<file> (<reason>)`, comma-joined, the path from the
  * mockups folder; and
  * then `no_browser_tool`, or `no_browser_tool_one` for one screen, when any has
- * that reason. `summary` is `counted` when every screen is pictured, else
+ * that reason, and after them `browser_refused`, or `browser_refused_one`, in the same way. `summary` is `counted` when every screen is pictured, else
  * `counted_not_pictured`, which names no screen: `<n>` the screens not
  * pictured and `<reasons>` each `<count> <reason>`, comma-joined, in the order
  * of `NOT_PICTURED_REASONS`.
@@ -105,6 +107,8 @@ export const PICTURE_LINES = {
   removed: 'The check removed <files>: a picture that fails it is not kept.',
   no_browser_tool: 'No browser tool in this session: the pictures of <n> screens were not taken.',
   no_browser_tool_one: 'No browser tool in this session: the picture of 1 screen was not taken.',
+  browser_refused: 'The browser tool was refused in this session: the pictures of <n> screens were not taken.',
+  browser_refused_one: 'The browser tool was refused in this session: the picture of 1 screen was not taken.',
   counted_not_pictured: 'Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).',
 };
 
@@ -501,6 +505,8 @@ const PICTURE = { slug: text, width: count, file: text };
  * `playwright-cli` or `npx playwright cli`. `--no-browser-tool` is the
  * session's word that it has no browser tool, and the check refuses it when
  * that probe, the one `begin` reports as `shell_browser`, finds one.
+ * `--browser-refused` is the session's word that its real browser call was
+ * refused; the probe neither runs nor overrules it.
  *
  * `shell` writes the viewer's data and then its shell into the root of a
  * mockups folder some turn has published into (`LAYOUT.viewer`), under the
@@ -510,7 +516,7 @@ const PICTURE = { slug: text, width: count, file: text };
 export const SCRIPT_VERBS = {
   capture: {
     flags: ['task-path', 'subdir', 'version', 'screens'],
-    switches: ['plan', 'check', 'retake', 'no-browser-tool'],
+    switches: ['plan', 'check', 'retake', 'no-browser-tool', 'browser-refused'],
     refusals: {
       'capture-version-unknown': '<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one.',
       'capture-not-html': '<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.',

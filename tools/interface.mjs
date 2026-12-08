@@ -219,7 +219,7 @@ export async function describe(root) {
       degraded_reasons: studio.DEGRADED_REASONS,
       formats: studio.FORMATS,
       fidelities: studio.FIDELITIES,
-      capture: { ...studio.CAPTURE, not_pictured_reasons: studio.NOT_PICTURED_REASONS },
+      capture: { ...studio.CAPTURE, not_pictured_reasons: studio.NOT_PICTURED_REASONS, picture_lines: studio.PICTURE_LINES },
       script: studio.TURN_SCRIPT,
       verbs: scriptVerbs(studio.SCRIPT_VERBS),
     },

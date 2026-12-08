@@ -89,16 +89,17 @@ versions the data lists. Its own refusal is `shell-folder-unknown`; it also answ
 A turn's pictures step (`turn.mjs capture`, planned and checked, run after publishing) takes the
 screens' pictures into `versions/vNNN/captures/`: a desktop drawing at 1280 wide and a phone
 drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB. A screen the
-step could not picture is reported with one of seven reasons: `missing`, `not-png`, `wrong-width`,
-`too-tall`, `too-large`, `blank` or `no-browser-tool`. `blank` is a picture that is one colour
+step could not picture is reported with one of eight reasons: `missing`, `not-png`, `wrong-width`,
+`too-tall`, `too-large`, `blank`, `no-browser-tool` or `browser-refused`. `blank` is a picture that is one colour
 from corner to corner, which a page that never loaded gives: it is removed like any other that
 fails, each file the check removed is listed in its `removed` with the reason and named in its
 `close`, and `blank` is said only of a PNG whose pixels the check can read (eight bits a sample, not
-interlaced), never of a browser's error page, which has marks. The last is the session's word, passed to the check
+interlaced), never of a browser's error page, which has marks. `no-browser-tool` is the session's word, passed to the check
 as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
 a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and
 removes nothing, and the same check without the switch gives a picture still not there as
-`missing`. The pictures are not part of the result `finish` prints, and
+`missing`. `browser-refused` is the session's word that its real browser call was refused, passed as
+`--browser-refused`; the probe neither runs nor overrules it. The pictures are not part of the result `finish` prints, and
 the manifest declares them without saying whether a file is there. What says them is printed:
 `finish`, publishing an html version, prints `pictures: {due}` beside its result, the pictures the
 version declares, so the publish itself says the turn still owes this step; and the check prints

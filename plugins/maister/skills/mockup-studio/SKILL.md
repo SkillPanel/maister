@@ -258,7 +258,11 @@ does next. A caller's step closes after it, never between the two.
 5. **Look and fix** — one pass, HTML only (never for a written turn), and only when the session has a browser tool. A
    `shell_browser` that `begin` printed is one, used through the shell, whatever the session's
    tool list shows; when it is null, the session's own browser tools decide. Without Node, run the
-   two probes of `browser-tools.md` by hand first:
+   two probes of `browser-tools.md` by hand first. **Make one real call before deciding there is
+   no browser:** a tool that is listed, or a `shell_browser`, is tried with one real call (an
+   `open` of the first page), and only a call the session refused outright counts as no browser
+   tool; a call that ran and failed is not a refusal (`references/visual-companion.md`, *The
+   studio's browser calls*):
    - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`.
      A `warnings` entry it prints is settled now. `base-missing`: each screen it names gets its
      `base`, or the turn records `reference-missing` and names the screen in the notes.
@@ -286,7 +290,8 @@ does next. A caller's step closes after it, never between the two.
      inner copy;
    - keep the browser tool's own output, and any screenshot taken to look at, in the scratch
      directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` names for the tool in use, never the system temp
-     directory.
+     directory; a `shell_browser` takes its folder from `references/visual-companion.md`
+     (*The studio's browser calls*) instead.
 
    The notes record what was opened, as counts and slugs, and what was fixed: how many of the
    changed pages and which, and the base copies by their slugs, "base copies opened: none" when
@@ -333,7 +338,7 @@ does next. A caller's step closes after it, never between the two.
    `turn.mjs capture --plan --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`. It
    copies the picture of each unchanged screen from the version built on and lists in `take` each
    picture still to be taken, with its `width`, `window_height`, `address`, `served` and `file`.
-   - With a browser tool, take each listed picture: open the line's `address` alone in a window
+   - With a browser tool, take each listed picture (the one real call of step 5 comes first): open the line's `address` alone in a window
      `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to
      the line's `file`. Each line is taken at its own size: a phone screen's line is 390 wide, so
      one window size never serves a whole plan. A `shell_browser` that `begin` printed is a
@@ -344,6 +349,9 @@ does next. A caller's step closes after it, never between the two.
    - Then run `turn.mjs capture --check` with the same flags, with `--no-browser-tool` only when
      `begin` printed a null `shell_browser` and the session has no browser tool of its own: with a
      shell browser tool on the machine the check refuses the switch, `capture-browser-tool-found`.
+     When the one real call was refused by the session, run it with `--browser-refused` instead
+     (never with both): the check gives each picture not there as `browser-refused` and its close
+     says the browser tool was refused in this session, with no probe overruling it.
      Its `not_pictured` lines give each screen left without a picture and the
      reason, and its `removed` lines each file the check itself removed for failing: a picture
      gone after the check is in that list, and nothing else took it. A picture that is `missing` while a browser tool is there was not taken: take it and

@@ -443,6 +443,19 @@ test('the contract holds the readers table and the guides name the pictures line
   }
 });
 
+test('the studio names its browser calls in one section and its steps 5 and 7 carry the one-real-call rule', () => {
+  const companion = flat('skills/mockup-studio/references/visual-companion.md');
+  const section = companion.slice(companion.indexOf("## The studio's browser calls"));
+  assert.ok(companion.includes("## The studio's browser calls"), 'the section is there');
+  assert.match(section, /--config/);
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const five = skill.slice(skill.indexOf('5. **'), skill.indexOf('6. **'));
+  const seven = skill.slice(skill.indexOf('7. **The pictures and the last look**'), skill.indexOf('8. **Stop the viewer**'));
+  assert.match(five, /one real call/i, 'step 5 holds the one-real-call rule');
+  assert.match(seven, /one real call/i, 'step 7 holds the one-real-call rule');
+  assert.match(seven, /--browser-refused/, 'step 7 names the switch');
+});
+
 // A turn ends at its pictures check wherever it runs: the skill says so where
 // the turn starts, at the publish, at the check and where the turn returns, and
 // every step that draws carries one sentence in the part it reads before it

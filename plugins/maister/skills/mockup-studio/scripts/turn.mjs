@@ -194,7 +194,7 @@
  * rebuilt, not added to.
  *
  *   node <path to this file> capture --task-path=<dir> [--subdir=<rel>] [--version=<vNNN>]
- *                                    [--screens=<slug>,<slug>] --plan [--retake] | --check [--no-browser-tool]
+ *                                    [--screens=<slug>,<slug>] --plan [--retake] | --check [--no-browser-tool | --browser-refused]
  *
  * `capture` pictures one published html version (`--version`, default the
  * index's `latest`), each screen in `--screens` or every screen, at the width
@@ -215,7 +215,9 @@
  * check removed for failing, `close` the pictures
  * lines of the turn's closing words and `summary` the one line a step's
  * summary carries, both sentences built from `PICTURE_LINES`; with `--no-browser-tool` a picture that
- * is not there is `no-browser-tool` rather than `missing`. That switch is the
+ * is not there is `no-browser-tool` rather than `missing`; with `--browser-refused`, the session's word that its
+ * real browser call was refused, it is `browser-refused`, the probe neither runs nor overrules it, and
+ * the switch is a usage error with `--no-browser-tool` or without `--check`. `--no-browser-tool` is the
  * session's word, and the check holds it to the probe `begin` reports as
  * `shell_browser`: when a shell browser tool is on the machine the check
  * refuses, `capture-browser-tool-found`, before it reads or removes a file,
@@ -1575,12 +1577,14 @@ async function capture(flags) {
   if (Boolean(flags.plan) === Boolean(flags.check)) throw new UsageError('capture takes exactly one of --plan and --check');
   if (flags.retake && (!flags.plan || flags.screens === undefined)) throw new UsageError('--retake goes with --plan and --screens only');
   if (flags['no-browser-tool'] && !flags.check) throw new UsageError('--no-browser-tool goes with --check only');
+  if (flags['browser-refused'] && !flags.check) throw new UsageError('--browser-refused goes with --check only');
+  if (flags['browser-refused'] && flags['no-browser-tool']) throw new UsageError('--browser-refused and --no-browser-tool say different things; give one');
   const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
   const options = { version: flags.version, screens: flags.screens };
   if (flags.plan) return planCaptures(where, { ...options, retake: Boolean(flags.retake) });
   // The session's word that it has no browser tool is held to the probe `begin` reports; without the switch nothing is probed.
   const noBrowserTool = Boolean(flags['no-browser-tool']);
-  return checkCaptures(where, { ...options, noBrowserTool, shellBrowser: noBrowserTool ? await shellBrowser() : null });
+  return checkCaptures(where, { ...options, noBrowserTool, browserRefused: Boolean(flags['browser-refused']), shellBrowser: noBrowserTool ? await shellBrowser() : null });
 }
 
 // ---------------------------------------------------------------- shell
