@@ -283,8 +283,9 @@ twice.
    complete.
 2. **The test suite.** The suite runs as the project's rules set it: the full suite unless they
    name a narrower local scope, which the suite runner follows and you never widen; a scoped run
-   is reported as the full suite not run locally by the project's rule, with what ran in its
-   place, never as tests passed. Run it through
+   is reported as the full suite not run locally by the project's rule, named with its file and
+   owed to the project's CI on the pushed head, with what ran in its place, never as tests passed,
+   and it is no full run a later verification may skip on. Run it through
    `maister:test-suite-runner`, recorded first as `--record=suite:implementation/test-suite-results.md`
    and adopted the same way, with the task path and `implementation/test-suite-results.md` as
    its results file, and the `model` and `effort` that `node <plugin_root>/skills/workflow-engine/scripts/workflow.mjs
@@ -300,7 +301,8 @@ twice.
    on, e.g. `light 4, standard 2, deep 1, escalations 1`, or `host default for all N groups`.
    Then a **Known open problems** list, under that heading: what the groups reported or you saw
    but nobody fixed — a test that fails or flakes only sometimes, a crash worked around, a check
-   not run, the full suite not run locally by the project's rule, an environment not verified —
+   not run, the full suite not run locally by the project's rule (its file) and owed to the
+   project's CI, an environment not verified —
    one line each with where, or `none`. Verification's
    reviewers read it.
 5. **End with `done`.** The last `group-done` already published every group; nothing is

@@ -133,7 +133,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, grantsText, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
@@ -441,6 +441,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const preferred = preferredContinue(doc, options, closing);
   const advised = revisions.spent ? null : advisedRevise(doc, options, closing);
   const withheld = withheldContinue(doc, recorded, byId, closing);
+  const owed = owedSuite(doc, recorded, byId, closing);
   const recommended = settling?.option ?? recommend(options, closing.risks, preferred, advised, withheld);
   // What a gate the project's config would continue reads before it is
   // continued (node-brief): the option recommended and its effect, whether a
@@ -479,6 +480,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
   // Several continues each name where they lead; one keeps the single line.
   const several = walks.size > 1;
+  // A suite the project's rule kept out of local runs: every form says once that it is owed to CI.
+  const owedLine = owed === null ? [] : [owedSentence(owed)];
 
   // The driven form: one flow-safe line, the shape every driver and cockpit
   // has always read, kept as the fallback beside the checkpoint.
@@ -488,7 +491,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         : [nextLine(walked, titles)];
     const offered = revisions.spent ? [] : revisions.options.map(each => `revise: ${each.id} reruns=${each.reruns} revision=${revisions.revision}/${REVISION_CEILING}`);
     const granting = Object.entries(grantsOf(options)).map(([id, names]) => `${id} ${grantsText(names)}`);
-    const tail = [...next, ...offered, ...granting, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)];
+    const tail = [...next, ...owedLine, ...offered, ...granting, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)];
     return fit(closing, DRIVEN, tail, pointerOf(doc, runDir), held);
   };
 
@@ -508,7 +511,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
   let built = null;
   const checkpointOf = () => (built ??= buildCheckpoint({
-    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld, unreported,
+    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld, owed, unreported,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
   }));
@@ -533,7 +536,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     const spent = revisions.spent && revisions.options.length ? CEILING_REACHED : '';
     next[next.length - 1] = `${next.at(-1)}${spent}`;
     const review = reviewLine(doc, runDir, ids, byId);
-    const text = fit(closing, READABLE, [...next, ...(review ? [review] : [])], placeOf(doc, runDir), held);
+    const text = fit(closing, READABLE, [...next, ...owedLine, ...(review ? [review] : [])], placeOf(doc, runDir), held);
     return { ok: true, text, panel, errors: [], warnings };
   }
 
@@ -1991,7 +1994,7 @@ const KEEPS_MAX = 3;
  * counted rather than listed. A fix is kept apart from the decisions: the run
  * changed it without asking, and settled nothing by it.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, unreported = false, graph = null, defaults = {}, parent = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, owed = null, unreported = false, graph = null, defaults = {}, parent = null }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -2154,6 +2157,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       if (why) consequence = `${consequence} ${sentenceOf(why)}`;
       // A way on over unchecked work says why it is not the one marked.
       if (withheld !== null && recommended === null) consequence = `${consequence} Not recommended: ${sentenceOf(withheld.reason)}`;
+      // A suite the project's rule kept out of local runs is owed to its CI, and every way on says so.
+      if (owed !== null) consequence = `${consequence} ${owedSentence(owed)}`;
       // A continue approves every choice held for approval, and says so.
       if (held.length) consequence = `${consequence} ${sentenceOf(approvesHeld(held))}`;
       return [{ ...base, consequence, ...(why ? { reason: why } : {}), ...(sets ? { sets, next: own } : {}) }];
@@ -3451,8 +3456,10 @@ const VERIFIER_USES = 'skill:implementation-verifier';
  *   `verification_context` names — and the block does not record, for that
  *   node's current attempt, a `suite_run` saying the full test suite ran
  *   (`passed` or `failed`) or that the implementation phase's run stands
- *   (`skipped`). `not_run`, and a block without the key — a run recorded
- *   before it existed — are never read as a suite that ran.
+ *   (`skipped`), or that a rule the project wrote down scoped it
+ *   (`scoped_by_rule`, with the rule's file in `suite_rule`; without the
+ *   file it reads as `not_run`). `not_run`, and a block without the key — a
+ *   run recorded before it existed — are never read as a suite that ran.
  * - **The node withholds it.** A closing node's summary names `recommends:
  *   {option: null, reason}`: work it could not confirm, such as a done-when
  *   line of the task, is the person's to judge. Read in `advisedRevise`'s
@@ -3470,7 +3477,8 @@ function withheldContinue(doc, recorded, byId, closing) {
     if (!verifies) continue;
     const own = context !== null && context.node === id
       && (context.attempt === undefined || Number(context.attempt) === attemptOf(recorded?.[id]));
-    const run = own && SUITE_RUNS.includes(context.suite_run) ? context.suite_run : null;
+    let run = own && SUITE_RUNS.includes(context.suite_run) ? context.suite_run : null;
+    if (run === 'scoped_by_rule' && !isSuiteRule(context.suite_rule)) run = 'not_run';
     if (run === 'not_run') return { reason: 'the full test suite did not run in verification; run it, or choose knowing nothing ran it' };
     if (run === null) return { reason: 'whether the full test suite ran in verification is not recorded; check it before going on' };
   }
@@ -3482,6 +3490,30 @@ function withheldContinue(doc, recorded, byId, closing) {
     return { reason: scalarText(named.reason) };
   }
   return null;
+}
+
+/**
+ * The file of the rule that kept the full test suite out of verification's
+ * local run, or null: the stretch's verification node recorded, for its
+ * current attempt, `suite_run: scoped_by_rule` with the rule in
+ * `suite_rule`. The full suite is then owed to the project's CI, which this
+ * run neither pushes to nor reads, so the brief says it is owed, never that
+ * it passed.
+ */
+function owedSuite(doc, recorded, byId, closing) {
+  const context = isPlainObject(doc.verification_context) ? doc.verification_context : null;
+  if (context === null || context.suite_run !== 'scoped_by_rule' || !isSuiteRule(context.suite_rule)) return null;
+  const skipped = new Set(closing.entries.filter(entry => entry.skipped).map(entry => entry.id));
+  const ids = [closing.id, ...closing.entries.map(entry => entry.id)];
+  const id = context.node;
+  if (!ids.includes(id) || skipped.has(id)) return null;
+  const own = context.attempt === undefined || Number(context.attempt) === attemptOf(recorded?.[id]);
+  return own ? scalarText(context.suite_rule.file) : null;
+}
+
+/** The one sentence a way on carries when the full suite is owed to the project's CI. */
+function owedSentence(file) {
+  return `The full test suite was not run locally, by the project's rule in ${file}; it is owed to the project's CI on the pushed head.`;
 }
 
 /**

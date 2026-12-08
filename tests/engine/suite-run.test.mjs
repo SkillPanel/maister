@@ -253,3 +253,100 @@ for (const [name, definition] of [['performance', PERFORMANCE], ['migration', MI
     assertNoneRecommended(atGate(t, { definition, context: ran('not_run') }), /did not run/);
   });
 }
+
+// A run the project's own written rule scoped: `scoped_by_rule`, with the
+// rule's file and text in `suite_rule`. Its failures count as any run's, and
+// the gate after verification recommends as usual while every way on says the
+// full suite is owed to the project's CI.
+
+const RULE = { file: '.maister/docs/standards/testing/scope.md', rule: 'Run the full suite in CI only; locally run the added and touched test classes.' };
+const OWED = `The full test suite was not run locally, by the project's rule in ${RULE.file}; it is owed to the project's CI on the pushed head.`;
+const scopedTests = (extra = {}) => ({ status: 'scoped_by_rule', passed: 12, failed: 0, errors: 0, skipped: 0, command: 'npm test -- parser', scope: RULE, ...extra });
+
+test('suite-run: a run scoped by a rule the project wrote down records scoped_by_rule and the rule', t => {
+  const { run, report } = mergeWith(t, scopedTests());
+  assert.equal(report.suite_run, 'scoped_by_rule');
+  assert.deepEqual(report.suite_rule, RULE);
+  const context = readState(run).verification_context;
+  assert.equal(context.suite_run, 'scoped_by_rule');
+  assert.deepEqual({ ...context.suite_rule }, RULE);
+});
+
+for (const [said, scope] of [['no scope', undefined], ['a scope with no rule', { file: RULE.file, rule: ' ' }], ['a scope with no file', { rule: RULE.rule }]]) {
+  test(`suite-run: a scoped run with ${said} is still not_run`, t => {
+    const { run, report } = mergeWith(t, scopedTests({ scope }));
+    assert.equal(report.suite_run, 'not_run');
+    assert.equal(report.suite_rule, null);
+    assert.equal(readState(run).verification_context.suite_rule ?? null, null);
+  });
+}
+
+test('suite-run: a narrower run reported not_run, the rule beside it or not, stays not_run', t => {
+  const { report } = mergeWith(t, scopedTests({ status: 'not_run' }));
+  assert.equal(report.suite_run, 'not_run');
+  assert.equal(report.suite_rule, null);
+});
+
+test('suite-run: a scoped run\'s failing tests count as any run\'s failures', t => {
+  const { run, report } = mergeWith(t, scopedTests({ passed: 10, failed: 2 }), scopedTests({ passed: 10, failed: 2 }));
+  assert.equal(report.suite_run, 'scoped_by_rule');
+  assert.equal(report.failures.introduced.tests, 2);
+  const merged = JSON.parse(fs.readFileSync(path.join(run.dir, 'verification', 'findings.json'), 'utf8'));
+  assert.equal(merged.failures.introduced.tests, 2);
+});
+
+test('suite-run: the writer takes scoped_by_rule with its rule, and refuses a rule out of shape', t => {
+  const run = scratch(t);
+  freeze(run);
+  write(run, { verification_context: { suite_run: 'scoped_by_rule', suite_rule: RULE } });
+  assert.equal(readState(run).verification_context.suite_run, 'scoped_by_rule');
+  for (const bad of [{ file: RULE.file }, { file: '', rule: RULE.rule }, 'scope.md', { ...RULE, passed: true }]) {
+    const refused = verb(['write-state', `--state=${run.state}`], JSON.stringify({ verification_context: { suite_rule: bad } }));
+    assert.equal(refused.code, 1, JSON.stringify(bad));
+    assert.match(refused.stderr, /state-patch-invalid/);
+    assert.match(refused.stderr, /suite_rule/);
+  }
+  write(run, { verification_context: { suite_rule: null } });
+  assert.equal(readState(run).verification_context.suite_rule ?? null, null);
+});
+
+test('suite-run: the gate recommends its continue on a scoped run, and every continue says the full suite is owed to CI', t => {
+  const run = atGate(t, { context: { ...ran('scoped_by_rule'), suite_rule: RULE } });
+  const { options } = picker(run);
+  assert.equal(options.filter(option => option.recommended).length, 1);
+  assert.equal(options[0].effect ?? 'continue', 'continue');
+  const shown = checkpoint(run);
+  assert.equal(typeof shown.recommended.option, 'string');
+  const continues = shown.options.filter(each => each.effect === 'continue');
+  assert.ok(continues.length > 0);
+  for (const option of continues) {
+    assert.ok(option.consequence.includes(OWED), option.consequence);
+    assert.doesNotMatch(option.consequence, /Not recommended|passed/);
+  }
+  for (const option of shown.options.filter(each => each.effect !== 'continue')) assert.ok(!option.consequence.includes(OWED));
+});
+
+test('suite-run: the brief with the owed sentence keeps inside the picker\'s budget', t => {
+  const run = atGate(t, { context: { ...ran('scoped_by_rule'), suite_rule: RULE } });
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=verification-approval']);
+  assert.equal(result.code, 0, result.stderr);
+  const brief = result.stdout.split('\n\nrules: ')[0];
+  assert.ok(brief.includes(OWED), brief);
+  assert.ok(brief.length <= 1600, `brief is ${brief.length} characters`);
+});
+
+test('suite-run: scoped_by_rule with no rule recorded is read as not run, and not_run still withholds', t => {
+  assertNoneRecommended(atGate(t, { context: ran('scoped_by_rule') }), /did not run/);
+  const notRun = atGate(t, { context: { ...ran('not_run'), suite_rule: RULE } });
+  assertNoneRecommended(notRun, /did not run/);
+  assert.ok(!JSON.stringify(checkpoint(notRun)).includes('owed to the project'));
+});
+
+test('suite-run: the dashboard projects the scoped run\'s rule file, null for any other run', t => {
+  const run = scratch(t);
+  freeze(run);
+  write(run, { verification_context: { suite_run: 'scoped_by_rule', suite_rule: RULE } });
+  assert.deepEqual([readDashboard(run).verification.suite_run, readDashboard(run).verification.suite_rule], ['scoped_by_rule', RULE.file]);
+  write(run, { verification_context: { suite_run: 'not_run' } });
+  assert.equal(readDashboard(run).verification.suite_rule, null);
+});

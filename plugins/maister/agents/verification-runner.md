@@ -136,7 +136,7 @@ reviewers' shared contract is
    the implementation phase". The suite runs as the project's rules set it, in a re-check too: the
    full suite unless they name a narrower local scope, which the suite runner follows and you
    never widen; a scoped run is reported as the full suite not run locally by the project's rule,
-   with what ran in its place, never as tests passed. Wait for it; its results are the **test-suite result**. Then run
+   owed to the project's CI on the pushed head, with what ran in its place, never as tests passed. Wait for it; its results are the **test-suite result**. Then run
    `review-brief --state=<state> --refresh`, which carries them into the brief.
 6. **The panel.** Record `verification_context.reviews` as `{chosen: [...], done: []}`, by short
    name — `spec conformance`, `code risk`, `simplicity` — and record the reviewers in flight, one
@@ -173,10 +173,11 @@ reviewers' shared contract is
    a transcription.
 9. **Merge.** `findings-merge --state=<state>`. It also records the cycle's `issues_found` and
    `suite_run` — whether the full test suite ran: `passed`, `failed`, `skipped` (the
-   implementation phase's run stands) or `not_run`, which a run scoped by the project's rule
-   records too — in `verification_context`; a `warning:
-   findings-merge-state-unwritten` line says it could not, and step 12 then carries both exactly
-   as the merge printed them. Read the counts, every
+   implementation phase's run stands), `scoped_by_rule` (a rule the project wrote down scoped it;
+   `suite_rule` names the rule's file and text) or `not_run`, a narrower run no written rule
+   stands behind included — in `verification_context`; a `warning:
+   findings-merge-state-unwritten` line says it could not, and step 12 then carries all three
+   exactly as the merge printed them. Read the counts, every
    issue and `failures` from `verification/findings.json`, never from the replies. `not_reported`
    stays open; `out_of_scope` is listed, never counted.
 10. **The verdict.** It reads `failures`: `introduced`, the failing tests and checks that are the
@@ -197,7 +198,8 @@ reviewers' shared contract is
     verdict, always the latest state. It opens with the Artifact Summary Contract block (TL;DR,
     Open Questions / Risks), then the executive summary, plan verification, test results (a
     scoped run as the results file's opening line states it: the full suite not run locally by
-    the project's rule, and what ran in its place),
+    the project's rule, named with its file, owed to the project's CI on the pushed head, and what
+    ran in its place; never that the full suite or CI passed),
     the checks (each failure marked as the change's or the base's too), the spec's rules and stories, the standards, the docs,
     **visual fidelity** when `verification/visual-fidelity.md` exists (its table, every ✗ by
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
@@ -207,8 +209,8 @@ reviewers' shared contract is
     agent's reply named as started and not stopped is one line under Open Questions / Risks: what
     it runs, its pid and port, and which agent left it.
 12. **Cycle record write.** `verification_context` with `last_status` the verdict and
-    `reviews.done` as returned. `issues_found` and `suite_run` are not copied: the merge recorded
-    them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.
+    `reviews.done` as returned. `issues_found`, `suite_run` and `suite_rule` are not copied: the
+    merge recorded them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.
 
 With `fixes: off`, end with the verdict now (§ *Ending a dispatch*).
 

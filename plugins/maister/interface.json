@@ -2771,7 +2771,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.32",
+  "interface_version": "2.33",
   "mcp": {
     "servers": [],
     "tools": [
@@ -4125,6 +4125,27 @@
       "verification_context",
       "external_research"
     ],
+    "verification_suite": {
+      "rule": {
+        "keys": {
+          "file": {
+            "required": true,
+            "type": "string"
+          },
+          "rule": {
+            "required": true,
+            "type": "string"
+          }
+        }
+      },
+      "runs": [
+        "passed",
+        "failed",
+        "skipped",
+        "scoped_by_rule",
+        "not_run"
+      ]
+    },
     "workflow_keys": [
       "source",
       "overlays",

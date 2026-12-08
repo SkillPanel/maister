@@ -114,6 +114,9 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
+    `scoped_by_rule`, a rule the project wrote down, recommends as usual, and each continue's
+    consequence says in one sentence that the full suite was not run locally by that rule, names
+    its file, and owes the full suite to the project's CI on the pushed head.
   - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
     that gate decides more than the node settled. A gate that only confirms answers a person
     already gave reads as the policy's own family for it, and the key is left out; one whose

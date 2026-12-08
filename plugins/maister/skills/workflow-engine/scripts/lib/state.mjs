@@ -108,7 +108,7 @@ import { frozenSubagents } from './subagents.mjs';
 import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { STANDARD_NOTES, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
 import { pathFromRoot } from '../../../../lib/standards-shapes.mjs';
@@ -3400,20 +3400,36 @@ function withAttempt(doc, value, notes) {
   return { ...value, attempt };
 }
 
-/** `verification_context.suite_run`'s values; absent or null reads as not recorded. */
-export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'not_run'];
+/** `verification_context.suite_run`'s values, declared in `interface-shapes.mjs`; absent or null reads as not recorded. */
+export { SUITE_RUNS };
 
 /**
  * `verification_context.suite_run`, whether the cycle's full test suite ran:
  * a reader takes `passed` alone as a suite that ran and passed, so a value it
  * does not know would be read as an unknown run at best and a pass at worst —
- * refused, naming the values. Null clears it to not recorded.
+ * refused, naming the values. Null clears it to not recorded. Beside it
+ * `suite_rule`, the project's rule a `scoped_by_rule` run followed: null, or
+ * its `file` and `rule`, each a non-empty string, since the gate names the
+ * file.
  */
 function assertSuiteRun(value) {
-  if (!Object.hasOwn(value, 'suite_run') || value.suite_run === null || SUITE_RUNS.includes(value.suite_run)) return;
+  if (Object.hasOwn(value, 'suite_run') && value.suite_run !== null && !SUITE_RUNS.includes(value.suite_run)) {
+    throw new Refusal('state-patch-invalid',
+      `verification_context.suite_run is ${JSON.stringify(value.suite_run)}, which is not one of ${SUITE_RUNS.join(', ')} or null. `
+      + 'Nothing was written. Correct that value and send the write again');
+  }
+  if (!Object.hasOwn(value, 'suite_rule') || value.suite_rule === null || isSuiteRule(value.suite_rule)) return;
   throw new Refusal('state-patch-invalid',
-    `verification_context.suite_run is ${JSON.stringify(value.suite_run)}, which is not one of ${SUITE_RUNS.join(', ')} or null. `
+    `verification_context.suite_rule is ${oneLine(JSON.stringify(value.suite_rule))}, which is not null or {${keysOf(SUITE_RULE).join(', ')}}, each a non-empty string. `
     + 'Nothing was written. Correct that value and send the write again');
+}
+
+/** Whether `value` is a `suite_rule`: exactly its declared keys, each a non-empty string. */
+export function isSuiteRule(value) {
+  if (!isPlainObject(value)) return false;
+  const keys = keysOf(SUITE_RULE);
+  return Object.keys(value).every(key => keys.includes(key))
+    && keys.every(key => typeof value[key] === 'string' && value[key].trim() !== '');
 }
 
 // ---------------------------------------------------------------------------
