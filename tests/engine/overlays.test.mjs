@@ -62,7 +62,7 @@ test('resolve refuses the re-add too, so no detached gate is ever hashed', t => 
 });
 
 test('a node one overlay disabled cannot be added back by the next, and the refusal names the disabling file', t => {
-  const disabling = overlayFile(t, ['extends: builtin:development', 'disable: [user-docs]'], 'trim.overlay.yml');
+  const disabling = overlayFile(t, ['extends: builtin:development', 'disable: [user-docs, docs-approval]'], 'trim.overlay.yml');
   const adding = overlayFile(t, [
     'extends: builtin:development',
     'add:',
@@ -79,7 +79,7 @@ test('a node one overlay disabled cannot be added back by the next, and the refu
 test('a profile cannot add back a node its own overlay body disabled', t => {
   const overlay = overlayFile(t, [
     'extends: builtin:development',
-    'disable: [user-docs]',
+    'disable: [user-docs, docs-approval]',
     'profiles:',
     '  docs:',
     '    add:',

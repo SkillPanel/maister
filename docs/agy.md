@@ -160,8 +160,9 @@ add them to your permission settings so they run without asking.
 ### The destructive-command guard
 
 The plugin ships a hook that denies a subagent's `git stash` (apart from `git stash list` and
-`git stash show`), `git reset --hard`, `git checkout .`, `git clean`, `git push --force` and
-`rm -rf`, so an implementer working in parallel with others cannot throw away work. A denied call
+`git stash show`), `git reset --hard`, a `git checkout` or `git restore` of files, a forced
+checkout or switch, `git clean`, `git push --force` and `rm -rf` (switching to or creating a
+branch goes through), so an implementer working in parallel with others cannot throw away work. A denied call
 shows the reason, `Destructive command blocked for subagent '<conversation>'`, and the agent
 continues without that command.
 

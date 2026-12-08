@@ -125,7 +125,7 @@ In a development run, these checkpoints are always asked:
 | Gap analysis | What has to change, and the decisions it needed | Continue, revise the gap analysis, stop |
 | Specification | `implementation/spec.md`, after its audit fixed what it could and asked you the rest | Continue to the implementation plan, revise the specification, stop |
 | Implementation plan | `implementation/implementation-plan.md` | Continue to the implementation, revise the plan, stop |
-| Implementation | The code the task groups wrote | Continue, stop |
+| Implementation | The code the task groups wrote | Continue, revise the implementation, stop |
 | Verification | The verification report | Continue to the browser checks, or without them; fix the findings first; stop |
 
 Steps that ran only for this task, such as the failing test of a bug fix or the UI mockups, add a
@@ -171,7 +171,8 @@ output, everything between it and the checkpoint runs again, and the checkpoint 
 
 Which checkpoints offer revise, per workflow, is in [Workflows](workflows.md). In development,
 verification's revise is *Fix the findings first*: the run makes the fixes your note names, then
-verifies the whole change again.
+verifies the whole change again. The implementation's revise makes the change your note names as
+one more task group, and the task groups already done do not run again.
 
 ## Verification and the automatic fixes
 

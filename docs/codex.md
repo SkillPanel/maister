@@ -223,8 +223,9 @@ task folder when `.git` is read-only.
 
 ### The destructive-command guard
 
-The plugin ships a hook that denies a subagent's `git stash`, `git reset --hard`,
-`git checkout .`, `git clean`, `git push --force` and `rm -rf`, so an implementer working in
+The plugin ships a hook that denies a subagent's `git stash`, `git reset --hard`, a
+`git checkout` or `git restore` of files, a forced checkout or switch, `git clean`,
+`git push --force` and `rm -rf` (switching to or creating a branch goes through), so an implementer working in
 parallel with others cannot throw away work. It judges subagents only, and only commands that lose
 data. It is not a guard on the main session, whose commands are left to your approval settings, and
 not on outward actions — a commit, a push, a pull request — which your settings and you decide. A

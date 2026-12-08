@@ -198,8 +198,8 @@ one runs on, on Claude Code, on GitHub Copilot CLI, on Codex, on the Antigravity
 | The docs operator and the standards scanner | your session's model | `standard` | your session's model | your session's model | `inherit` |
 | The three reviewers and the specification audit | `deep` | `standard` | `deep` | `deep` | `inherit` |
 | Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` | the same, up to `deep` | the same, up to `deep` | the same, on your session's model |
-| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model | your session's model | your session's model |
-| Every other agent | your session's model | your session's model | your session's model | your session's model |
+| The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model | your session's model | your session's model | `inherit` |
+| Every other agent | your session's model | your session's model | your session's model | your session's model | `inherit` |
 
 Copilot bills its deep model at 15 times the standard rate, which is why the reviewers and
 implementers stop at `standard` there. On Codex the tiers are `gpt-6-luna` (`light`),
@@ -218,23 +218,23 @@ starts are outside it.
 ```yaml
 subagents:
   tiers:
-    light:    { claude: haiku,  copilot: claude-haiku-5.5, effort: high }
-    standard: { claude: sonnet, copilot: claude-sonnet-5.5 }
-    deep:     { claude: opus,   copilot: claude-opus-5.5, premium: true }
+    light:    { claude: haiku,  copilot: claude-haiku-5.5,  codex: gpt-6-luna,    agy: flash_lite, opencode: inherit, effort: high }
+    standard: { claude: sonnet, copilot: claude-sonnet-5.5, codex: gpt-6.2-sol,   agy: flash,      opencode: inherit }
+    deep:     { claude: opus,   copilot: claude-opus-5.5,   codex: gpt-6.2-astra, agy: pro,        opencode: inherit, premium: true }
   agents:
     Explore: { tier: light }
-    spec-conformance-review: { tier: { claude: deep, copilot: standard } }
+    spec-conformance-review: { tier: { claude: deep, copilot: standard, codex: deep, agy: deep } }
     task-group-implementer:
       choose: by-plan-tier
       allowed: [light, standard, deep]
       unassessed: standard
-      ceiling: { claude: deep, copilot: standard }
+      ceiling: { claude: deep, copilot: standard, codex: deep, agy: deep }
       # budget: { deep: 3 }
   workflows:
     research:
       agents: { information-gatherer: { tier: standard } }
   # presets:
-  #   scout: { claude: haiku, copilot: gpt-6-luna, effort: low }
+  #   scout: { claude: haiku, copilot: gpt-6-luna, codex: gpt-6-luna, agy: flash_lite, opencode: inherit, effort: low }
   # default: { tier: standard }
 ```
 

@@ -309,7 +309,7 @@ What Maister does not do:
 
 - **Commit, push or open a pull request**, unless you start the run with `--publish`. It never merges.
 - **Roll back on its own.** When a step fails, the run stops and asks you.
-- **Let a subagent destroy work.** A hook blocks `git reset --hard`, `git checkout .`, `git clean`, `git stash`, force pushes and `rm -rf` from subagents.
+- **Let a subagent destroy work.** A hook blocks `git reset --hard`, `git checkout` or `git restore` of files, `git clean`, `git stash`, force pushes and `rm -rf` from subagents; switching or creating a branch goes through.
 - **Phone home.** Maister is prompts, a Node.js engine and files under `.maister/` in your repository. It has no account, no service and no telemetry, and its hooks send nothing anywhere.
 
 Every setting in `.maister/config.yml`, the task directory layout and the subagent models are described in [Configuration](docs/configuration.md).

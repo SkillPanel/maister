@@ -148,7 +148,9 @@ is not a row. One row per rule; the Rule cell is empty when the file was followe
 plan marks done, in the plan's order, `{group, wave, standards_applied}`. `group-done` reads each
 accepted group's report, and its state write records the item; a group that returns again
 replaces its item, and one whose checkboxes were cleared leaves the list at the next
-`wave-start` or `group-done`. A planning step sends how many task groups its plan holds as
+`wave-start` or `group-done`. The same write lists each done group's report that is on disk in
+the step's `artifacts`, once, and drops a listed one whose file is gone, so a closing write
+names only the files the step itself wrote. A planning step sends how many task groups its plan holds as
 `task_group_count`. A state written before that name existed may hold the number under the
 planning step's `task_groups`: a number there is that older count and never this record, so a
 reader takes a list as the record and a number as the count.

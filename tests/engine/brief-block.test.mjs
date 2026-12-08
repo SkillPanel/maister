@@ -231,10 +231,11 @@ const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 // explainer page, development's and performance's when the specification
 // audit moved ahead of the one specification approval, development's,
 // performance's and migration's when each declared what a run hands back, and
-// development's when its verification gate gained the way back into the fixes;
-// the brief block itself moves none of them.
+// development's when its verification gate gained the way back into the fixes,
+// and again when its failing-test, implementation, browser-check and
+// documentation gates gained theirs; the brief block itself moves none of them.
 const BASELINE_HASHES = {
-  development: 'sha256:75d23dbd6f811df3cb0c8441b4bb97b8969ca1ba34b362be46a782c4c6caf868',
+  development: 'sha256:b44f3f395f4466cfb76f6c457879065951dc4ad70a3512cbadac4b5b5e27966b',
   research: 'sha256:6d352a1b4abd26a4b844c31bfdfb744c9f3bc7ecdd3510d545e7a34480fa9bc6',
   performance: 'sha256:eaf4ba3248b39c1908d866dfe705642464e6e4397e106ab9502beb9f44056bea',
   migration: 'sha256:089952cd4362d4beedfcc8ba01d4766ec9316b79f3545aed9ce11af4b4b2b9d1',

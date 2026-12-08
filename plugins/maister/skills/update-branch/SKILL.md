@@ -156,7 +156,7 @@ Never with `--to`: the verb picks the target. With HEAD the merge, that is the m
 
 - Moved: the changed paths, a blank line, then `moved: <old full sha> → <new full sha> (<rule>)`, the rule being `merged tip: HEAD is a merge` or `merge commit: the base is on the branch side`. Report the run and the old → new base.
 - Already there: exactly `unchanged: <base full sha> (<rule>)`, nothing written. Report it as already moved.
-- Refused: exit 1, the code first on stderr, ending "Nothing was written." and the next step. The codes are `move-base-state-unreadable`, `move-base-no-repository`, `move-base-merge-in-progress`, `move-base-no-base`, `move-base-bad-ref`, `move-base-not-ancestor` and `move-base-not-in-head`.
+- Refused: exit 1, the code first on stderr, ending "Nothing was written." and the next step. The codes are `move-base-state-unreadable`, `move-base-git-unavailable`, `move-base-no-repository`, `move-base-merge-in-progress`, `move-base-no-base`, `move-base-bad-ref`, `move-base-not-ancestor` and `move-base-not-in-head`.
 
 On a refusal the merge commit stays. Quote the refusal and warn that the run's next review will count the merged-in work. Do not invent a `--to` to get past it: a forced move could hide the run's own commits. Say plainly that the review keeps measuring from the old base, so merged-in files may count as the branch's own.
 

@@ -1,0 +1,17 @@
+# An implementation step and the gate after it, whose revise runs the
+# implementation again: the shape of a built-in's implementation approval.
+name: build-and-approve
+version: 1
+description: "Runs an implementation plan and asks to approve what it built."
+nodes:
+  implementation:
+    uses: skill:implementation-plan-executor
+    needs: []
+  implementation-approval:
+    type: gate
+    needs: [implementation]
+    ask: "Implementation complete. Continue?"
+    options:
+      continue-past-implementation: continue
+      revise-implementation: {effect: revise, reruns: implementation}
+      stop-here: stop

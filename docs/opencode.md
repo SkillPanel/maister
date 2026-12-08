@@ -151,8 +151,9 @@ name or number, or your own words, as your next message, and the workflow carrie
 ## The destructive-command guard
 
 The plugin ships a hook that blocks a subagent's `git stash` (apart from `git stash list` and
-`git stash show`), `git reset --hard`, `git checkout .`, `git clean`, `git push --force` and
-`rm -rf`, so an implementer working in parallel with others cannot throw away work. It judges
+`git stash show`), `git reset --hard`, a `git checkout` or `git restore` of files, a forced
+checkout or switch, `git clean`, `git push --force` and `rm -rf` (switching to or creating a
+branch goes through), so an implementer working in parallel with others cannot throw away work. It judges
 subagents only, and only commands that lose data. It is not a guard on the main session, whose
 commands are left to your permission settings, and not on outward actions — a commit, a push, a
 pull request — which your settings and you decide. A blocked command comes back to the agent with

@@ -231,8 +231,9 @@ PreToolUse hook, on the Antigravity CLI as a denied `run_command` call, and on o
 blocked shell call with the same message.
 
 **Cause.** A hook stops subagents from running commands that throw work away: `git stash` (apart
-from `git stash list` and `git stash show`), `git reset --hard`, `git checkout .`, `git clean`,
-`git push --force` and `rm -rf`. Implementers run side by side, and one of these commands could
+from `git stash list` and `git stash show`), `git reset --hard`, a `git checkout` or `git restore`
+of files, a forced checkout or switch, `git clean`, `git push --force` and `rm -rf`. Switching to
+or creating a branch, and `git restore --staged`, go through: they lose nothing. Implementers run side by side, and one of these commands could
 destroy another's work. The test-suite runner is the one exception, so it can run the project's
 own check commands as written. On Codex there is no exception: Codex does not tell the hook which
 agent made a call, so the test-suite runner is blocked too, and a check command holding one of

@@ -598,8 +598,11 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.27, one minor step over the published 2.26, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb and the main result display key', () => {
-  assert.equal(INTERFACE.interface_version, '2.27');
+test('the file is at interface version 2.28, one minor step over the published 2.27, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
+  assert.equal(INTERFACE.interface_version, '2.28');
+  for (const [verb, code] of [['review-brief', 'review-brief-git-unavailable'], ['move-base', 'move-base-git-unavailable'], ['update-branch-result', 'update-branch-result-git-unavailable']]) {
+    assert.ok(INTERFACE.engine.verbs[verb].refusals.includes(code), `${verb} refuses a git that could not be started as ${code}`);
+  }
   assert.ok(INTERFACE.grammar.display_keys.includes('main_result'), 'a definition may name its main result');
   const check = INTERFACE.mockup_studio.verbs.capture.check;
   assert.deepEqual(check.removed, check.not_pictured, 'the pictures check lists each file it removed, in the shape of a screen not pictured');

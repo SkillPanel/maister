@@ -112,6 +112,19 @@ test('guard: no name is whitelisted on opencode, so a subagent named test-suite-
   }
 });
 
+test('guard: a subagent\'s checkout of files and restore of the working tree are denied; a branch switch goes through', () => {
+  const trial = 'git checkout README.md src/index.mjs src/stats.mjs test/stats.test.mjs';
+  assert.equal(guard(trial, { agent_id: 'ses_child_9z8y7x' }).json?.hookSpecificOutput?.permissionDecisionReason,
+    `Destructive command blocked for subagent 'ses_child_9z8y7x': ${trial} (it discards uncommitted changes to files; switch branches with git switch)`);
+  for (const command of ['git checkout -- src/a.mjs', 'git restore README.md', 'git switch -f main']) {
+    assert.equal(guard(command, { agent_id: 'ses_child_9z8y7x' }).json?.hookSpecificOutput?.permissionDecision, 'deny', command);
+  }
+  for (const command of ['git checkout main', 'git checkout -b feat', 'git switch main', 'git restore --staged a.txt']) {
+    assert.equal(guard(command, { agent_id: 'ses_child_9z8y7x' }).stdout, '', command);
+  }
+  assert.equal(guard('git restore README.md').stdout, '', 'the main session is never judged');
+});
+
 test('guard: the main session, a payload with no agent_id, is never judged', () => {
   for (const extra of [{}, { agent_id: '' }, { agent_type: 'maister:task-group-implementer' }]) {
     const main = guard('git clean -fd', extra);

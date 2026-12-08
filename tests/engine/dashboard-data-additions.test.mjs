@@ -69,6 +69,16 @@ test('pages: a mockup step with no shell on disk links its registered gallery pa
   assert.equal(pages.find(page => page.name === 'Implementation plan').written, false, 'declared, its document not written yet');
 });
 
+test('pages: a skipped step owes no page, so its pages are left out unless one is on disk', t => {
+  const run = menuRun(t, { shell: false });
+  fs.rmSync(path.join(run.dir, 'implementation'), { recursive: true });
+  write(run, { nodes: { approval: { status: 'completed' }, planning: { status: 'skipped' } } });
+  assert.equal(readDashboard(run).pages.some(page => page.name === 'Implementation plan'), false, 'skipped, the plan\'s page is not listed as not written');
+  put(run, 'implementation/implementation-plan.html', '<!DOCTYPE html>\n');
+  write(run, {});
+  assert.equal(readDashboard(run).pages.find(page => page.name === 'Implementation plan')?.written, true, 'a page on disk is still listed');
+});
+
 test('stopped: a phase recorded stopped carries stopped: true and keeps the status skipped; no other phase carries the key', t => {
   const run = scratch(t);
   freeze(run);

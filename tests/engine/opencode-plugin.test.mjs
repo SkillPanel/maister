@@ -188,6 +188,12 @@ test("a subagent's destructive shell call is blocked with the guard's reason, an
     { message: `Destructive command blocked for subagent '${SUB}': git clean -fd` },
   );
   await rec.tool['execute.before'](toolEvent('shell', SUB, { command: 'git status' }));
+  // A restore of the working tree discards files' uncommitted changes; a branch switch does not.
+  await assert.rejects(
+    async () => rec.tool['execute.before'](toolEvent('shell', SUB, { command: 'git restore src/a.mjs' })),
+    { message: `Destructive command blocked for subagent '${SUB}': git restore src/a.mjs (it discards uncommitted changes to files; switch branches with git switch)` },
+  );
+  await rec.tool['execute.before'](toolEvent('shell', SUB, { command: 'git checkout -b feat' }));
 
   const stub = stubTree(t);
   const stubbed = fakeCtx({ directory });

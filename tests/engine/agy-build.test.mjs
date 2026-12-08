@@ -17,6 +17,7 @@ import { ROOT, agyRoot, agyEngine, bashPath, codexRoot, run, variantRoot } from 
 const BUILD_TIMEOUT_MS = 300_000;
 const GRANTED = ['read_file', 'write_file', 'edit_file', 'run_command', 'search_web'];
 const RUNNERS = ['implementation-runner', 'verification-runner'];
+const WAITING = { 'test-suite-runner': ['manage_task', 'schedule'] };
 const SEND_MESSAGE = 'On this host your reply is not passed back: send your final message\'s text to the agent that started you with `send_message`, then end.';
 const HOOKS = {
   'maister-session-start': { event: 'SessionStart', matcher: null, script: 'skill-invocation-reminder', timeout: 10 },
@@ -122,7 +123,7 @@ test('the agy tree has a root plugin.json of the six keys the CLI reads, no Clau
 // 2. the agents' frontmatter
 // ---------------------------------------------------------------------------
 
-test('every agent has one tools line of granted names after its name, invoke_subagent only on the two runners, no model line, the send_message line after its frontmatter and the source\'s three sentences unchanged', () => {
+test('every agent has one tools line of granted names after its name, invoke_subagent only on the two runners, manage_task and schedule only on the test suite runner, no model line, the send_message line after its frontmatter and the source\'s three sentences unchanged', () => {
   const agy = agyRoot();
   const agents = fs.readdirSync(path.join(agy, 'agents')).filter(name => name.endsWith('.md'));
   assert.ok(agents.length > 20, 'the agents ship');
@@ -136,7 +137,7 @@ test('every agent has one tools line of granted names after its name, invoke_sub
     assert.equal(tools.length, 1, `${name} has one tools line`);
     assert.match(lines[lines.findIndex(line => /^name:/.test(line)) + 1], /^tools: /, `${name}'s tools line follows its name`);
     const agent = name.replace(/\.md$/, '');
-    const expected = RUNNERS.includes(agent) ? [...GRANTED, 'invoke_subagent'] : GRANTED;
+    const expected = [...GRANTED, ...(RUNNERS.includes(agent) ? ['invoke_subagent'] : []), ...(WAITING[agent] ?? [])];
     assert.equal(tools[0], `tools: [${expected.join(', ')}]`, name);
     assert.equal(text.slice(front[0].length).split('\n').filter(Boolean)[0], SEND_MESSAGE, `${name} opens its body with the send_message line`);
     // The containment, scratch-file and search-scope sentences as the source carries them.

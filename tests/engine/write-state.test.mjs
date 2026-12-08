@@ -1014,6 +1014,34 @@ function credited(item) {
   return item?.by === 'operator' && item.via === 'terminal' && !item.actor ? { ...item, actor: { kind: 'person', id: item.answered_by } } : item;
 }
 
+test('write-state: a step that runs again keeps its earlier documents still on disk; artifacts merge by path, and null clears them', t => {
+  const run = scratch(t);
+  freeze(run);
+  const report = id => `implementation/group-reports/group-${id}.md`;
+  for (const id of ['1', '2', 'r1']) {
+    fs.mkdirSync(path.join(run.dir, 'implementation', 'group-reports'), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, report(id)), `# Group ${id}\n`);
+  }
+  const listed = () => readState(run).node_summaries.analysis.artifacts.map(item => (typeof item === 'string' ? item : item.path));
+  write(run, { node_summaries: { analysis: { summary: 'Two groups.', artifacts: [
+    { path: report('1'), label: null, html: null, role: 'evidence' },
+    { path: report('2'), label: null, html: null, role: 'evidence' },
+  ] } } });
+  // The re-run after a revise lists only the report it wrote, and one it sends again.
+  write(run, { node_summaries: { analysis: { summary: 'The revise group.', artifacts: [
+    { path: report('r1'), label: null, html: null, role: 'evidence' },
+    { path: report('2'), label: 'Group 2 again', html: null, role: 'evidence' },
+  ] } } });
+  assert.deepEqual(listed(), [report('1'), report('2'), report('r1')], 'held entries keep their place, new ones follow');
+  assert.equal(readState(run).node_summaries.analysis.artifacts[1].label, 'Group 2 again', 'an entry sent again takes its new form');
+  // A held entry whose file is gone leaves the list.
+  fs.rmSync(path.join(run.dir, report('1')));
+  write(run, { node_summaries: { analysis: { artifacts: [{ path: report('r1'), label: null, html: null, role: 'evidence' }] } } });
+  assert.deepEqual(listed(), [report('2'), report('r1')]);
+  write(run, { node_summaries: { analysis: { artifacts: null } } });
+  assert.equal(readState(run).node_summaries.analysis.artifacts ?? null, null, 'null clears the list');
+});
+
 test('write-state: a later write retagging one risk keeps the summary, the artifacts and every answer', t => {
   const run = scratch(t);
   freeze(run);

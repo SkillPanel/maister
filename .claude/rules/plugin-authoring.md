@@ -68,7 +68,7 @@ Skill tool for skills, Task tool for agents — never a skill via Task (`subagen
 `platforms/agy/build.sh` transforms source into `dist/agy/` (or the folder `--out` names), and `tests/agy-variant-lint.mjs` holds what that tree must hold. Its rules that source must keep:
 
 - **Host passages.** A passage for one host sits between `<!-- claude-code` … `-->` or `<!-- copilot` … `-->`, or `<!-- codex` … `-->`, `<!-- agy` … `-->` and `<!-- opencode` … `-->`, one marker to a line and never nested. **Every group that holds a `claude-code` or `copilot` passage carries an `agy` passage too, beside its `codex` one**, so the Antigravity CLI build, which keeps only its own passages, never loses a sentence the other hosts keep. `make validate`'s agy lint checks the twin.
-- **Source agents declare no `tools:`.** The build writes the six granted names on each agent, `invoke_subagent` added on the two runners, and refuses a source agent that declares its own `tools:` line.
+- **Source agents declare no `tools:`.** The build writes the six granted names on each agent, `invoke_subagent` added on the two runners and `manage_task` and `schedule` on the test suite runner (it waits on a background task by ending its turn, and a timer and the task's status are how it tells a hung suite), and refuses a source agent that declares its own `tools:` line.
 - **Tool names in hook code.** A hook picks its tool by the host's matcher, not by comparing names. The exception is the Antigravity CLI: its hook branches also compare the call's `toolCall.name` with their tool (`ask_question` for the two question hooks, `run_command` for the guard) and let any other call through, because that CLI's tool names are fixed.
 
 ## Review checklist

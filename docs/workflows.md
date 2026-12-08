@@ -102,13 +102,15 @@ Always asked:
   open and the stories nobody confirmed.
 - **Implementation plan** — continue to the implementation, revise the plan, or stop. With
   `--publish`, continuing also approves publishing (below).
-- **Implementation** — continue or stop.
+- **Implementation** — continue, revise the implementation (the change you name lands as one more
+  task group; the finished groups do not run again), or stop.
 - **Verification** — *Continue to the browser checks* or *Continue without browser checks*;
   *Fix the findings first*, which sends the run back to fix what you name and verify the change
   again; or stop. `--e2e` / `--no-e2e` set which continue is recommended.
 
-Asked when their step ran: **Failing test** (continue or stop), **UI mockups** (continue, revise
-the mockups, or stop), **Browser checks** (continue or stop), **User documentation** (continue or stop).
+Asked when their step ran: **Failing test** (continue, revise the failing test, or stop), **UI
+mockups** (continue, revise the mockups, or stop), **Browser checks** (continue, revise the browser
+checks, or stop), **User documentation** (continue, revise the documentation, or stop).
 
 ### Building on earlier work
 

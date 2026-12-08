@@ -70,10 +70,28 @@ export const DIRTY_MAX = 1000;
 /** The project's own directory, never part of what a run changed. */
 const OWN_DIR = '.maister';
 
+/** The spawn errors that mean git never started: not found, not allowed to run, or refused by a sandbox. */
+const START_FAILURES = new Set(['ENOENT', 'EACCES', 'EPERM']);
+
+/**
+ * Why git never started, as a sentence naming the cause, or null when `error`
+ * is no start failure. A sandbox that refuses a child process answers EPERM,
+ * a `git` the system may not run EACCES, and a missing one ENOENT; none of
+ * them says anything about whether the project is a repository.
+ */
+export function startFailure(error) {
+  if (!error || !START_FAILURES.has(error.code)) return null;
+  const raw = typeof error.message === 'string' && error.message !== '' ? ` (${error.message})` : ` (${error.code})`;
+  return error.code === 'ENOENT'
+    ? `git could not be started: it is not installed or not on the PATH${raw}`
+    : `git could not be started: the system refused to run it, as a sandbox around the session may${raw}`;
+}
+
 /**
  * Run one git command. `{ok, stdout}` on exit 0, else `{ok: false, error,
  * timedOut, status}` with git's last stderr line or the reason it never ran;
- * `status` is git's exit code, null when it never ran or was killed.
+ * `status` is git's exit code, null when it never ran or was killed. A git
+ * that could not be started at all also carries `started: false`.
  */
 function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = {}) {
   const childEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env };
@@ -95,6 +113,8 @@ function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = 
     windowsHide: true,
   });
   if (result.error) {
+    const failed = startFailure(result.error);
+    if (failed !== null) return { ok: false, timedOut: false, status: null, started: false, error: failed };
     const timedOut = result.error.code === 'ETIMEDOUT';
     return { ok: false, timedOut, status: null, error: timedOut ? `git ${args[0]} did not finish within ${timeout} ms` : `git ${args[0]} could not run: ${result.error.message}` };
   }
@@ -106,29 +126,38 @@ function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = 
 }
 
 /**
- * The repository holding the project root: its top, and the project root's
- * place inside it as a `/`-ended prefix (`''` when they are one). Null when
- * the project is not in a git repository, or git is not installed.
+ * The repository holding the project root: `{ok: true, repo}`, the repo being
+ * its top and the project root's place inside it as a `/`-ended prefix (`''`
+ * when they are one). `{ok: false, cause: 'git-unavailable', error}` when git
+ * could not be started, so whether the project is a repository is unknown;
+ * `{ok: false, cause: 'not-a-repository'}` when git ran and found none.
  */
-export function repoOf(projectRoot) {
+export function findRepo(projectRoot) {
+  const none = { ok: false, cause: 'not-a-repository' };
   let root;
   try {
     root = fs.realpathSync.native(projectRoot);
   } catch {
-    return null;
+    return none;
   }
   const found = git(root, ['rev-parse', '--show-toplevel']);
-  if (!found.ok) return null;
+  if (!found.ok) return found.started === false ? { ok: false, cause: 'git-unavailable', error: found.error } : none;
   let top = found.stdout.trim();
   try {
     top = fs.realpathSync.native(top);
   } catch {
-    return null;
+    return none;
   }
   const relative = path.relative(top, root);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) return null;
+  if (relative.startsWith('..') || path.isAbsolute(relative)) return none;
   const prefix = relative === '' ? '' : `${relative.split(path.sep).join('/')}/`;
-  return { top, prefix };
+  return { ok: true, repo: { top, prefix } };
+}
+
+/** The repository holding the project root, as `findRepo` finds it, or null when there is none to read. */
+export function repoOf(projectRoot) {
+  const found = findRepo(projectRoot);
+  return found.ok ? found.repo : null;
 }
 
 /** The project's own directory, as a repository-relative path. */
@@ -183,13 +212,18 @@ export function hasObject(repo, id, objects = null) {
  * What a freeze records: HEAD, and the paths already dirty then — modified,
  * staged or untracked, the project's own directory left out. Null when the
  * project is not in a repository (nothing to record and nothing to say);
- * `{warning}` when it is but HEAD has no commit; `{sha, dirty, warning?}`
+ * `{warning}` when git could not be started, so no base is recorded and the
+ * reason is said, or when the project is in one but HEAD has no commit; `{sha, dirty, warning?}`
  * otherwise, the warning naming a status that could not be read or a dirty
  * list cut at `DIRTY_MAX`.
  */
 export function baseAtFreeze(projectRoot) {
-  const repo = repoOf(projectRoot);
-  if (repo === null) return null;
+  const found = findRepo(projectRoot);
+  if (!found.ok && found.cause === 'git-unavailable') {
+    return { warning: `base-commit-unrecorded: ${found.error}, so the run records no base; review-brief will need --base once git runs` };
+  }
+  if (!found.ok) return null;
+  const { repo } = found;
   const sha = commitOf(repo, 'HEAD');
   if (sha === null) {
     return { warning: 'base-commit-unrecorded: the repository has no commit yet, so the run records no base; review-brief will need --base' };

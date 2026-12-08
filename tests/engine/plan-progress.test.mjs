@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { deriveProgress } from '../../plugins/maister/skills/workflow-engine/scripts/lib/dashboard.mjs';
-import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // `wave-start` and `group-done`: the implementation phase's bookkeeping, one
 // call per moment. Each test runs the verbs as subprocesses against a scratch
@@ -456,6 +456,8 @@ test('group-done: the step that runs the plan is found under any name, and a run
   const done = groupDone(named, '1', 'Done.');
   assert.equal(done.code, 0, done.stderr);
   assert.deepEqual(taskGroups(named, 'build'), [{ group: 1, wave: 1, standards_applied: [{ file: API, rule: 'Paginate list endpoints' }] }]);
+  assert.deepEqual(readState(named).node_summaries.build.artifacts, [{ path: 'implementation/group-reports/group-1.md', label: 'Group 1 report', html: null }],
+    'a project\'s own step that runs the plan lists the report too');
 
   const none = withStandards(t, { standalone: true });
   freeze(none, { definition: path.join(FIXTURES, 'definitions/optional-step.yml') });
@@ -487,4 +489,140 @@ test('group-done: a table past the cap is cut there, and the item says how many 
   const { stderr } = groupDone(run, '1', 'Done.');
   assert.match(stderr, /^warning: standards-truncated: Group 1: the Standards Applied table holds 70 rows; the first 64 are read and the other 6 dropped$/m);
   assert.deepEqual(taskGroups(run), [{ group: 1, wave: 1, standards_applied: [{ file: API, rule: null }, { file: NAMING, rule: null }], standards_kept: 2 }]);
+});
+
+// ---------------------------------------------------------------------------
+// the groups' reports among the step's documents
+// ---------------------------------------------------------------------------
+
+const artifacts = (run, node = 'implementation') => readState(run).node_summaries?.[node]?.artifacts;
+const paths = (run, node) => (artifacts(run, node) ?? []).map(item => (typeof item === 'string' ? item : item.path));
+const reportOf = id => ({ path: `implementation/group-reports/group-${id}.md`, label: `Group ${id.toUpperCase()} report`, html: null });
+
+/** A planned run whose first step runs the plan, and the gate after it can send it back. */
+function building(t) {
+  const run = withStandards(t, { standalone: true });
+  freeze(run, { definition: path.join(FIXTURES, 'definitions/implementation-revise.yml') });
+  return run;
+}
+
+test('group-done: each done group\'s report is listed among the step\'s documents, once, and the closing write keeps them', t => {
+  const run = building(t);
+  waveStart(run, 1, '1,3');
+  report(run, '1', 'None');
+  groupDone(run, '1', 'Done.');
+  assert.deepEqual(artifacts(run), [reportOf('1')]);
+
+  report(run, '3', 'None');
+  groupDone(run, '3', 'Done.');
+  assert.deepEqual(artifacts(run), [reportOf('1'), reportOf('3')], 'in the plan\'s order');
+
+  // A group that returns with no report has nothing to list.
+  waveStart(run, 2, '2');
+  groupDone(run, '2', 'Done.');
+  assert.deepEqual(artifacts(run), [reportOf('1'), reportOf('3')]);
+
+  // A repeated call writes the same record.
+  const state = read(run.state).replace(/^ {2}updated: .*$/m, '');
+  groupDone(run, '2', 'Done.');
+  assert.equal(read(run.state).replace(/^ {2}updated: .*$/m, ''), state);
+
+  // The session's closing write lists what it wrote; the reports stay, and one
+  // it names again takes its form in place rather than a second entry.
+  fs.writeFileSync(path.join(run.dir, 'implementation/test-suite-results.md'), '# Suite\n');
+  const closing = write(run, {
+    nodes: { implementation: { status: 'completed' } },
+    node_summaries: {
+      implementation: {
+        headline: 'Three groups landed.',
+        summary: 'Groups 1 to 3.',
+        artifacts: [
+          { path: 'implementation/work-log.md', role: 'log' },
+          { path: 'implementation/test-suite-results.md', role: 'evidence' },
+          { path: 'implementation/group-reports/group-1.md', label: 'Parser report', role: 'evidence' },
+        ],
+      },
+    },
+  });
+  assert.equal(closing.code, 0, closing.stderr);
+  assert.deepEqual(paths(run), [
+    'implementation/group-reports/group-1.md',
+    'implementation/group-reports/group-3.md',
+    'implementation/work-log.md',
+    'implementation/test-suite-results.md',
+  ]);
+  assert.equal(artifacts(run)[0].label, 'Parser report');
+  const listed = readDashboard(run).phases.find(phase => phase.id === 'implementation').artifacts.map(item => item.path);
+  assert.ok(listed.includes('implementation/group-reports/group-3.md'), 'the dashboard lists them');
+});
+
+test('group-done: after a revise adds a group, the earlier groups\' reports and the added one are all listed, each once', t => {
+  const run = building(t);
+  waveStart(run, 1, '1,3');
+  report(run, '1', 'None');
+  report(run, '3', 'None');
+  groupDone(run, '1,3', '## Group 1\nDone.\n\n## Group 3\nDone.\n');
+  waveStart(run, 2, '2');
+  report(run, '2', 'None');
+  groupDone(run, '2', 'Done.');
+  const close = () => write(run, {
+    nodes: { implementation: { status: 'completed' } },
+    node_summaries: { implementation: { headline: 'Groups landed.', summary: 'Done.', artifacts: [{ path: 'implementation/work-log.md', role: 'log' }] } },
+  });
+  assert.equal(close().code, 0);
+
+  const revised = verb(['gate-revise', `--state=${run.state}`, '--node=implementation-approval', '--option=revise-implementation'], { note: 'Add a revision group' });
+  assert.equal(revised.code, 0, revised.stderr);
+  assert.equal(readState(run).workflow.nodes.implementation.status, 'pending');
+
+  fs.appendFileSync(run.plan, '\n### Task Group R1: Revision\n\n- [ ] R1.1 Apply the note\n');
+  waveStart(run, 3, 'R1');
+  report(run, 'r1', 'None');
+  groupDone(run, 'R1', 'Done.');
+  const again = close();
+  assert.equal(again.code, 0, again.stderr);
+  assert.deepEqual(paths(run), [
+    'implementation/group-reports/group-1.md',
+    'implementation/group-reports/group-3.md',
+    'implementation/group-reports/group-2.md',
+    'implementation/work-log.md',
+    'implementation/group-reports/group-r1.md',
+  ]);
+  assert.deepEqual(artifacts(run).find(item => item.path.endsWith('group-r1.md')), reportOf('r1'));
+});
+
+test('group-done: a resumed run lists every done group\'s report it is missing, and drops one whose file is gone', t => {
+  const run = withStandards(t);
+  waveStart(run, 1, '1,3');
+  report(run, '1', 'None');
+  report(run, '3', 'None');
+  groupDone(run, '1,3', '## Group 1\nDone.\n\n## Group 3\nDone.\n');
+  // A summary that lists none of them, as a run recorded before the engine listed them holds.
+  write(run, { node_summaries: { implementation: { artifacts: null } } });
+  assert.equal(artifacts(run) ?? null, null);
+
+  waveStart(run, 2, '2');
+  assert.deepEqual(artifacts(run), [reportOf('1'), reportOf('3')], 'the next wave start lists them');
+
+  fs.rmSync(path.join(run.dir, 'implementation/group-reports/group-3.md'));
+  report(run, '2', 'None');
+  groupDone(run, '2', 'Done.');
+  assert.deepEqual(artifacts(run), [reportOf('1'), reportOf('2')], 'a report whose file is gone leaves the list');
+
+  // Gone with nothing to add: the same call drops it too.
+  fs.rmSync(path.join(run.dir, 'implementation/group-reports/group-1.md'));
+  groupDone(run, '2', 'Done.');
+  assert.deepEqual(artifacts(run), [reportOf('2')]);
+});
+
+test('group-done: every built-in workflow that runs a plan lists the reports on its own step', t => {
+  for (const [name, node] of [['development', 'implementation'], ['performance', 'implementation'], ['migration', 'execution']]) {
+    const run = withStandards(t, { standalone: true });
+    freeze(run, { definition: path.join(ENGINE_DIR, 'workflows', `${name}.yml`), inputs: { task_description: 'Add a helper' } });
+    waveStart(run, 1, '1');
+    report(run, '1', 'None');
+    const done = groupDone(run, '1', 'Done.');
+    assert.equal(done.code, 0, `${name}: ${done.stderr}`);
+    assert.deepEqual(artifacts(run, node), [reportOf('1')], name);
+  }
 });
