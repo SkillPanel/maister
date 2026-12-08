@@ -579,7 +579,7 @@ the planner writes them. The criteria speak of this group's own edits ("this
 group changes only `<files>`"), never of the working tree against the last
 commit: the earlier groups' work sits in that tree uncommitted, and an
 implementer holding the tree to such a line would throw that work away. Never untick a finished group: the waves continue from
-the plan's checkboxes, so only the new group runs, then the full suite and the
+the plan's checkboxes, so only the new group runs, then the suite run and the
 closing entry. Say in the summary what the change touched.
 
 **Budget.** Fix a syntax error, an import or a failing test, and re-run. When
@@ -650,8 +650,8 @@ the same rule, recorded as `user_docs_enabled`.
 
 **Writes.** As `orchestrator.options` keys, by these exact names:
 
-- `skip_test_suite` — true here, because the full suite already ran during
-  implementation; the fix loop clears it the moment a fix changes code.
+- `skip_test_suite` — true here, because the implementation phase's suite run
+  stands; the fix loop clears it the moment a fix changes code.
 - `user_docs_enabled` — the user-guide answer, mirrored from the declared value.
 
 ## `verification`

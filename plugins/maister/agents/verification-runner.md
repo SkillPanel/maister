@@ -131,7 +131,10 @@ reviewers' shared contract is
    results file. It runs the project's other checks (lint, format, typecheck, build) every time,
    and the full suite unless `orchestrator.options.skip_test_suite` is true (a re-check always
    runs it), and for each failure only, whether the base fails it the same way; skipped, the suite's result is "not run in verification: the full suite passed during
-   the implementation phase". Wait for it; its results are the **test-suite result**. Then run
+   the implementation phase". The suite runs as the project's rules set it, in a re-check too: the
+   full suite unless they name a narrower local scope, which the suite runner follows and you
+   never widen; a scoped run is reported as the full suite not run locally by the project's rule,
+   with what ran in its place, never as tests passed. Wait for it; its results are the **test-suite result**. Then run
    `review-brief --state=<state> --refresh`, which carries them into the brief.
 6. **The panel.** Record `verification_context.reviews` as `{chosen: [...], done: []}`, by short
    name — `spec conformance`, `code risk`, `simplicity` — and record the reviewers in flight, one
@@ -168,7 +171,8 @@ reviewers' shared contract is
    a transcription.
 9. **Merge.** `findings-merge --state=<state>`. It also records the cycle's `issues_found` and
    `suite_run` — whether the full test suite ran: `passed`, `failed`, `skipped` (the
-   implementation phase's run stands) or `not_run` — in `verification_context`; a `warning:
+   implementation phase's run stands) or `not_run`, which a run scoped by the project's rule
+   records too — in `verification_context`; a `warning:
    findings-merge-state-unwritten` line says it could not, and step 12 then carries both exactly
    as the merge printed them. Read the counts, every
    issue and `failures` from `verification/findings.json`, never from the replies. `not_reported`
@@ -177,7 +181,8 @@ reviewers' shared contract is
     change's — the base passes them, nobody could establish the base, or the run set out to fix
     them — and `on_base`, those the base fails the same way.
     - Passed: the whole plan done (the brief's `plan` counts), nothing in `introduced` (the tests
-      passing or skipped after passing in implementation, every check passing), nothing in
+      passing, in the project's scope where its rule sets one, or skipped after passing in
+      implementation, every check passing), nothing in
       `on_base`, and no critical or warning issue.
     - Passed with issues: the plan done or nearly, nothing in `introduced`, and warnings open or
       failures in `on_base`.
@@ -188,7 +193,9 @@ reviewers' shared contract is
     takes it. A check the brief's project profile rules out never fails it.
 11. **The report.** Rewrite `verification/implementation-verification.md` — the canonical
     verdict, always the latest state. It opens with the Artifact Summary Contract block (TL;DR,
-    Open Questions / Risks), then the executive summary, plan verification, test results,
+    Open Questions / Risks), then the executive summary, plan verification, test results (a
+    scoped run as the results file's opening line states it: the full suite not run locally by
+    the project's rule, and what ran in its place),
     the checks (each failure marked as the change's or the base's too), the spec's rules and stories, the standards, the docs,
     **visual fidelity** when `verification/visual-fidelity.md` exists (its table, every ✗ by
     screen; report-only, never part of the verdict), the overall assessment, the issues by their

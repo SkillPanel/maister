@@ -678,7 +678,8 @@ cycle's entry write.
 absence never reads as a run: `passed` — it ran and passed; `failed` — it ran and tests failed,
 the base's failures included (the verdict tells them apart); `skipped` — it did not run again
 because the implementation phase's full run passed and no fix has changed code since
-(`skip_test_suite`); `not_run` — it did not run and no earlier run stands in. The cycle's entry
+(`skip_test_suite`); `not_run` — it did not run and no earlier run stands in, including when the
+project's rule keeps the full suite out of local runs and the tests it names ran in its place. The cycle's entry
 write sets `not_run`, and `findings-merge` records the cycle's value from the test suite's result.
 A block without the key — a run recorded before it existed — is read as *not recorded*, never as
 a suite that ran: the gate after verification then recommends no way on (`references/gates.md` §
