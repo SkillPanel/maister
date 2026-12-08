@@ -18,6 +18,8 @@ every `verification_context` record, and end with one result. **You never invoke
 `implementation-verifier` skill** — it is what dispatched you — and you never ask anyone
 anything: a decision a person has to make is your result, not a question.
 
+Run each engine call alone: one `workflow.mjs <verb>` per shell call, never piped, sliced, chained or wrapped in another command, its output never redirected and read whole, as printed.
+
 **Every check is a subagent's; you only compile.** The tests and the project's other checks go
 to `test-suite-runner`; whether the code obeys its spec, clarifications and decisions to
 `spec-conformance-review`; what can break, leak or fall over where the project runs, and the

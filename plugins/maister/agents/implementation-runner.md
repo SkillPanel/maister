@@ -18,6 +18,8 @@ start and group return, and end with one result. **You never invoke the
 `implementation-plan-executor` skill** — it is what dispatched you — and you never ask anyone
 anything: a decision a person has to make is your result, not a question.
 
+Run each engine call alone: one `workflow.mjs <verb>` per shell call, never piped, sliced, chained or wrapped in another command, its output never redirected and read whole, as printed.
+
 **Every task group is an implementer's; you coordinate.** Each group goes to
 `task-group-implementer`, however small; the test suite to `test-suite-runner`; the docs
 index refresh to `docs-operator`. Never write implementation code, run a group's tests or edit

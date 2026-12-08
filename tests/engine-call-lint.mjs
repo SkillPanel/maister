@@ -10,9 +10,10 @@
  *
  * What it checks:
  *
- * - The copies. In the source tree the workflow engine's skill and both
- *   session-start reminders hold `RULE`; in a build, its engine skill and its
- *   session-start reminder (no build ships the post-compaction reminder). A
+ * - The copies. In the source tree the workflow engine's skill, both
+ *   session-start reminders and the two runner agents hold `RULE`; in a build,
+ *   its engine skill, its session-start reminder and its two runner agents (no
+ *   build ships the post-compaction reminder). A
  *   copy that drifted, or a build rewrite that reached it, fails.
  * - The examples. Every markdown file of the source tree and the build: each
  *   inline code span (read across a paragraph's line breaks) and each line of
@@ -52,9 +53,11 @@ export const RULE = 'Run each engine call alone: one `workflow.mjs <verb>` per s
 const SKILL = 'skills/workflow-engine/SKILL.md';
 const REMINDER = 'hooks/skill-invocation-reminder.mjs';
 const COMPACT_REMINDER = 'hooks/post-compact-reminder.mjs';
-/** The files that carry the rule: every one in the source tree, and the first two in a build. */
-const SOURCE_COPIES = [SKILL, REMINDER, COMPACT_REMINDER];
-const BUILD_COPIES = [SKILL, REMINDER];
+const IMPLEMENTATION_RUNNER = 'agents/implementation-runner.md';
+const VERIFICATION_RUNNER = 'agents/verification-runner.md';
+/** The files that carry the rule: every one in the source tree, and all but the post-compaction reminder in a build. */
+const SOURCE_COPIES = [SKILL, REMINDER, COMPACT_REMINDER, IMPLEMENTATION_RUNNER, VERIFICATION_RUNNER];
+const BUILD_COPIES = [SKILL, REMINDER, IMPLEMENTATION_RUNNER, VERIFICATION_RUNNER];
 
 const COPY_REASON = 'lacks the engine-call rule word for word (`RULE` in tests/engine-call-lint.mjs), so nothing there tells a session to run an engine call alone';
 const SPAN_REASON = 'shows a compound engine call; an engine call is run alone, never piped, sliced, redirected, chained or wrapped';

@@ -16,6 +16,7 @@ const LINT = path.join(ROOT, 'tests/engine-call-lint.mjs');
 const COPY_REASON = 'lacks the engine-call rule word for word (`RULE` in tests/engine-call-lint.mjs), so nothing there tells a session to run an engine call alone';
 const SPAN_REASON = 'shows a compound engine call; an engine call is run alone, never piped, sliced, redirected, chained or wrapped';
 const CALL = 'node <plugin root>/skills/workflow-engine/scripts/workflow.mjs';
+const RUNNERS = ['agents/implementation-runner.md', 'agents/verification-runner.md'];
 
 function lint(...args) {
   return run(LINT, args, undefined, {}, ROOT);
@@ -34,6 +35,10 @@ function plant(t, files = {}) {
     'dist/copilot/skills/workflow-engine/SKILL.md': skill,
     'dist/copilot/hooks/skill-invocation-reminder.mjs': hook,
   };
+  const runner = `# Runner\n\n${RULE}\n`;
+  for (const tree of ['plugins/maister', 'dist/copilot']) {
+    for (const name of RUNNERS) base[`${tree}/${name}`] = runner;
+  }
   for (const [name, text] of Object.entries({ ...base, ...files })) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     fs.writeFileSync(path.join(root, name), text);
@@ -62,6 +67,20 @@ test('engine-call-lint: a copy missing from the source skill, either source remi
     `FAIL: plugins/maister/hooks/skill-invocation-reminder.mjs:1: ${COPY_REASON}`,
     `FAIL: plugins/maister/hooks/post-compact-reminder.mjs:1: ${COPY_REASON}`,
     `FAIL: dist/copilot/hooks/skill-invocation-reminder.mjs:1: ${COPY_REASON}`,
+  ]);
+});
+
+test('engine-call-lint: a runner agent without the rule fails, in the source and in a build', t => {
+  const result = lint(`--root=${plant(t, {
+    'plugins/maister/agents/implementation-runner.md': '# Runner\n',
+    'plugins/maister/agents/verification-runner.md': `# Runner\n\n${RULE.replace(', as printed', '')}\n`,
+    'dist/copilot/agents/verification-runner.md': '# Runner\n',
+  })}`);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.deepEqual(failLines(result), [
+    `FAIL: plugins/maister/agents/implementation-runner.md:1: ${COPY_REASON}`,
+    `FAIL: plugins/maister/agents/verification-runner.md:1: ${COPY_REASON}`,
+    `FAIL: dist/copilot/agents/verification-runner.md:1: ${COPY_REASON}`,
   ]);
 });
 
