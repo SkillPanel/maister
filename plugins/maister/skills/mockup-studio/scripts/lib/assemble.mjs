@@ -540,7 +540,8 @@ function skipOpaque(html, at) {
  * name and then whitespace, `/` or `>`, ending at the first `>` outside a
  * quoted value; names compare without case. A void or self-closed element is
  * itself alone; any other runs to the close that brings the count of its own
- * name back to zero, comments and `<script>` contents skipped. Gives `{html}`,
+ * name back to zero, each nested start tag read to its end so a `<` in a quoted
+ * value opens nothing, comments and `<script>` contents skipped. Gives `{html}`,
  * or `{problem}`: `not-found`, `not-closable` or `two`.
  */
 export function replaceRegion(html, name, replacement) {
@@ -572,16 +573,17 @@ export function replaceRegion(html, name, replacement) {
       }
       const closing = text[open + 1] === '/';
       if (closing) {
-        const named = new RegExp(`^</${tag.name}(?=[\\s/>])`, 'i').exec(text.slice(open, open + tag.name.length + 3));
+        const after = open + 2 + tag.name.length;
+        const named = text.slice(open + 2, after).toLowerCase() === tag.name && /[\s/>]/.test(text[after] ?? '');
         const stop = text.indexOf('>', open);
-        if (named !== null) depth -= 1;
+        if (named) depth -= 1;
         cursor = stop === -1 ? text.length : stop + 1;
         if (depth === 0) end = cursor;
         continue;
       }
       const probe = startTagAt(text, open);
       if (probe !== null && probe.name === tag.name && !probe.selfClosed) depth += 1;
-      cursor = open + 1;
+      cursor = probe === null ? open + 1 : probe.end;
     }
   }
   return { html: text.slice(0, at) + replacement + text.slice(end) };

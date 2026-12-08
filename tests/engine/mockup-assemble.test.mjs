@@ -184,3 +184,14 @@ test('replaceRegion skips comments and script contents, and reports an unclosed 
   assert.deepEqual(replaceRegion('<div data-region="a"><div>x</div>', 'a', ''), { problem: 'not-closable' });
   assert.deepEqual(replaceRegion('<div data-region="a">1</div><p data-region="a">2</p>', 'a', ''), { problem: 'two' });
 });
+
+test('replaceRegion takes a tag name holding pattern characters as plain text', () => {
+  assert.deepEqual(replaceRegion('<x-a( data-region="r"><p>hi</p></x-a(>tail', 'r', ''), { html: 'tail' });
+  assert.deepEqual(replaceRegion('<x[*+ data-region="r"><x[*+>a</x[*+></X[*+>tail', 'r', 'Y'), { html: 'Ytail' });
+  assert.deepEqual(replaceRegion('<x-a( data-region="r"><p>hi</p></x-a>', 'r', ''), { problem: 'not-closable' });
+});
+
+test('replaceRegion reads a nested start tag to its end, so a < in a quoted value opens nothing', () => {
+  assert.deepEqual(replaceRegion('<DIV data-region=r>a<div title="<div>">b</div></DIV>tail', 'r', ''), { html: 'tail' });
+  assert.deepEqual(replaceRegion('<div data-region="r"><span data-x=\'<div a="1">\'>b</span></div><p>after</p>', 'r', 'X'), { html: 'X<p>after</p>' });
+});
