@@ -83,8 +83,8 @@ what it is. The studio departs from `browser-tools.md` here, and only here.
   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=browser --state=<state file>`;
   outside one, leave `--state` out.
 - Write `browser-config.json` in that folder with the file tool, holding `{"outputDir": "<that folder>"}`,
-  and give every `open` the flag `--config=<that file>`, so the tool's own output lands there and
-  not in the project.
+  with the folder's path written in forward slashes, as JSON needs, and give every `open` the flag
+  `--config=<that file>`, so the tool's own output lands there and not in the project.
 - Before deciding there is no browser, make one real call: the first `open`. Only a call the session
   refused outright (its permissions declined it) is a refusal, and the check is then run with
   `--browser-refused`. A call that ran and failed (a page that did not load, a tool that exited
