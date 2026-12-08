@@ -228,10 +228,11 @@ export const LAYOUT = {
       prototype: 'versions/<version>/prototype.html',
       mockups_json: 'versions/<version>/.mockups.json',
       scope: 'versions/<version>/scope.md',
+      style_css: 'versions/<version>/style.css',
       base: 'versions/<version>/base/<reference>.html',
       captures: 'versions/<version>/captures/<slug>-<width>.png',
     },
-    transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
+    transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json', 'versions/<version>/.draw/'],
     legacy: {
       mockups_json: 'Only versions written before finish stopped writing it carry this file; finish writes it for no version now, and carry-over reads it when a version has it.',
     },
@@ -407,11 +408,12 @@ export const GROUNDING_KEYS = {
 // them. They are declared here so the scripts check them against one shape.
 
 /**
- * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
+ * One screen an ascii turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
  * A screen that changes a screen the product has names it in `existing` and
  * the reference it started from in `base`; a new screen carries neither. A
  * screen with a phone version names that screen's slug in `phone`, and a
- * screen's notes line goes in `notes`.
+ * screen's notes line goes in `notes`. No screen carries markup: an ascii
+ * version is its document, and an html sketch's screens are group files.
  */
 const TURN_SCREEN = {
   slug: optionalText,
@@ -420,8 +422,6 @@ const TURN_SCREEN = {
   base: optionalText,
   phone: optionalText,
   notes: optionalText,
-  html: optionalText,
-  css: optionalText,
   annotations: { type: 'array', required: false },
   description: optionalText,
   behaviour: strings(false),
@@ -429,8 +429,36 @@ const TURN_SCREEN = {
 };
 
 /**
- * `versions/<version>/.turn.json`. `screens` is required for sketch and ascii
- * fidelity and absent for prototype, whose scenes come from `.frames.json`.
+ * One screen of a drawing group, in `versions/<version>/.draw/<group>.json`:
+ * the keys of a turn's screen with `slug` required, and `from`, the slug of
+ * the screen whose markup it takes (a phone screen from its desktop screen),
+ * one level only. A screen drawn whole has its markup in
+ * `.draw/<slug>.html`; one taken `from` another has none.
+ */
+const GROUP_SCREEN = {
+  slug: text,
+  title: text,
+  notes: optionalText,
+  behaviour: strings(false),
+  components: { type: 'array', required: false, items: { type: 'object', keys: { id: text, description: text } } },
+  description: optionalText,
+  existing: optionalText,
+  base: optionalText,
+  phone: optionalText,
+  annotations: { type: 'array', required: false },
+  from: optionalText,
+};
+
+/** `versions/<version>/.draw/<group>.json`: the screens of one drawing group, in order. */
+export const GROUP_FILE = {
+  screens: { type: 'array', required: true, items: { type: 'object', keys: GROUP_SCREEN } },
+};
+
+/**
+ * `versions/<version>/.turn.json`. An html sketch lists its drawing groups in
+ * `groups`, in drawing order, and holds no `screens`: each group's screens are
+ * `.draw/<group>.json` (`GROUP_FILE`). An ascii turn lists its `screens`, and a
+ * prototype holds neither, its scenes coming from `.frames.json`.
  * `against` is the version `begin` returned; absent, `finish` builds on the
  * latest. `areas` and `reuse` become the manifest's; the top-level `notes`
  * are the lines a person reads.
@@ -443,6 +471,7 @@ export const TURN_FILE = {
   scope: strings(false),
   grounding: { type: 'object', required: true, keys: { digest: nullableText, stale: flag } },
   screens: { type: 'array', required: false, items: { type: 'object', keys: TURN_SCREEN } },
+  groups: strings(false),
   drop: strings(false),
   degraded: reasons(false),
   notes: strings(false),

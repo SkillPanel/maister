@@ -524,7 +524,7 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
 
   for (const [index, screens] of [
     [0, [{ slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations: [{ selector: 'p', note: 'hi' }] }]],
-    [1, [{ title: 'Settings', html: '<p>settings</p>' }]],
+    [1, [{ slug: 'settings', title: 'Settings', html: '<p>settings</p>' }]],
   ]) {
     const started = turn(['begin', `--task-path=${task}`]);
     writeMockupInput(started.version_dir, { screens });
@@ -607,8 +607,16 @@ test('the file keeps the per-version .mockups.json path and declares it a file o
   assert.match(studio.layout.versions.legacy.mockups_json, /finish writes it for no version now/);
 });
 
-test('the file is at interface version 2.30, two minor steps over the published 2.28, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
-  assert.equal(INTERFACE.interface_version, '2.30');
+test('the file declares an html sketch\'s version stylesheet and its transient drawing folder', async () => {
+  const studio = INTERFACE.mockup_studio;
+  const { LAYOUT } = await import(SHAPES_URL);
+  assert.equal(studio.layout.versions.files.style_css, 'versions/<version>/style.css');
+  assert.ok(studio.layout.versions.transient.includes('versions/<version>/.draw/'), 'the drawing folder is transient');
+  assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
+});
+
+test('the file is at interface version 2.31, three minor steps over the published 2.28, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
+  assert.equal(INTERFACE.interface_version, '2.31');
   for (const [verb, code] of [['review-brief', 'review-brief-git-unavailable'], ['move-base', 'move-base-git-unavailable'], ['update-branch-result', 'update-branch-result-git-unavailable']]) {
     assert.ok(INTERFACE.engine.verbs[verb].refusals.includes(code), `${verb} refuses a git that could not be started as ${code}`);
   }

@@ -11,8 +11,8 @@ One call is one **turn**: it takes a note and a version to build on, writes exac
 and returns. It asks nothing — not which format, not whether the screens are right. Whoever wants
 another round runs another turn; a caller's own gate is where a person approves or revises.
 
-The bookkeeping is code. The model writes one input file per turn, `vNNN/.turn.json` (and, for a
-prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
+The bookkeeping is code. The model writes the turn's input, `vNNN/.turn.json` (and, for an HTML
+sketch, the version stylesheet and a file per screen; for a prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
 gallery, write every manifest and index, refresh the flat view, and write the shell that lists every version with its data. Every shape a script writes is
 in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
@@ -158,7 +158,11 @@ does next. A caller's step closes after it, never between the two.
    sketch in its place), `references`
    (the pack's page for each existing screen the turn changes and for each of `against`'s screens
    built from one, with its `file`), `unreferenced` (the existing screens with no page), and `shell_browser`: the shell browser tool on
-   this machine, found by the probes of `browser-tools.md`, or null. A refusal from `begin` is not degradation:
+   this machine, found by the probes of `browser-tools.md`, or null. It also makes the drawing
+   folder `.draw/` in the version folder, `draw_dir`, and seeds the version stylesheet
+   `stylesheet`, `vNNN/style.css`, from `against`'s when that is an HTML version;
+   `stylesheet_seed` says where the seed came from (`style.css`, `.mockups.json` or `pages`), null
+   when there is no file. A refusal from `begin` is not degradation:
    no version is written, and the turn ends with the refusal's message — in node mode the node
    fails with it. **`turn-unrecorded` is the sign of a turn started the wrong way**: the folder is
    a `mockup-studio` record folder and no run records this turn. Nothing was written, so there is
@@ -183,23 +187,27 @@ does next. A caller's step closes after it, never between the two.
      asks for a phone, mobile or responsive layout (the note, the brief or the context), or when
      the pack records the product as responsive (`references/grounding-pack.md`, *The per-turn
      read*) and the request does not ask for the desktop layout alone. Otherwise none is drawn,
-     and a screen carried over is never given one. The phone screen is drawn at 390 wide, with the
+     and a screen carried over is never given one. The phone screen is laid out at 390 wide, with the
      shell as the product shows it at that width, under its own slug and a title that says what it
      is, and its screen names that slug in `phone` (`references/turn-contract.md` § *The input
-     file*). It shows what its screen shows: the same sections in the same order with the same
+     file*). In an HTML sketch the phone screen is `{slug, title, from: <desktop slug>}` and draws
+     no markup of its own: it takes its screen's, laid out for the width by `@container` rules in
+     `style.css`. It shows what its screen shows: the same sections in the same order with the same
      copy, laid out for the width. **A phone screen of an existing screen starts from the same
      reference** as its screen, and records the same `existing` and `base`. A turn that changes a
      screen with a phone version changes both, unless the change does not show at that width.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
      screens that change or are new. Remove a screen only by listing its slug in `drop`.
-   - A changed screen keeps its slug from `against`; a new one may leave its slug out and gets one
-     from its title. Slugs are lowercase words joined by single hyphens; `index` and `prototype`
-     are reserved.
-   - **sketch:** write `vNNN/.turn.json` with the file tool: the note, format and fidelity,
-     `against` exactly as `begin` printed it, `scope`, the grounding digest and staleness, the
-     screens, `drop`, any degraded codes and the notes, and `areas` when the turn was handed a
-     decision areas file. Its keys are in `references/turn-contract.md` § *The input file*.
+   - A changed screen keeps its slug from `against`. An HTML sketch names every screen's slug; an
+     ASCII screen may leave it out and gets one from its title. Slugs are lowercase words joined by
+     single hyphens; `index` and `prototype` are reserved.
+   - **sketch:** with the file tool, write `style.css` first, then each group's markup and entry
+     files under `.draw/`, then `vNNN/.turn.json` with `groups`, as `references/drawing.md` says.
+     `.turn.json` holds the note, format and fidelity, `against` exactly as `begin` printed it,
+     `scope`, the grounding digest and staleness, `groups`, `drop`, any degraded codes and the
+     notes, and `areas` when the turn was handed a decision areas file, and no screens. The keys of
+     every file are in `references/turn-contract.md` § *The input file*.
      - **`areas`** is the list the file's areas make, in the file's order: each area as its `id`
        and its `area` as `title`, and under it each alternative that has at least one screen in
        this version, as its `id` and `title` with the slugs of the screens that draw it, in order.
@@ -225,8 +233,9 @@ does next. A caller's step closes after it, never between the two.
    - **prototype:** write `vNNN/prototype.html` by `references/prototype-page.md`, then run
      `frames.mjs export --version-dir=<version_dir>`. On success, `.turn.json` carries no screens.
      On a refusal, map it (`render-touches-dom` to the degraded code of that name, every other code
-     to `render-failed`), write sketch screens drawn from the same scenes into `.turn.json`, set
-     `fidelity: sketch`, delete any `.frames.json` left in the folder, and keep `prototype.html`.
+     to `render-failed`), write sketch screens drawn from the same scenes as `style.css` and
+     `.draw/` files, with `groups` in `.turn.json`, set `fidelity: sketch`, delete any
+     `.frames.json` left in the folder, and keep `prototype.html`.
    - **ascii:** dispatch the `maister:ascii-mockup-generator` agent with the Task tool, with the
      model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:ascii-mockup-generator --host=claude`
      prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
@@ -269,7 +278,11 @@ does next. A caller's step closes after it, never between the two.
      `existing-missing`: each screen it names is titled or named as a reference of the pack and
      records no `existing`, so it gets its `existing` and that reference as its `base`, redrawn
      from the reference page when it was not drawn from it; or, when it is a new screen that only
-     shares the name, the notes say so;
+     shares the name, the notes say so. `stylesheet-drift`: a carried screen it names uses a rule
+     `style.css` added, changed or removed against `against`'s stylesheet, so the change is made on
+     purpose, the rule put back, or the screen sent and redrawn. `draw-file-unread`: a file under
+     `.draw/` that no group read, a group left out of `groups` or a screen out of its group file,
+     is listed where it belongs, or the notes say it was dropped;
    - look at the changed `versions/vNNN/<slug>.html` pages, each alone: every one in a turn with
      a few, and in a turn with many at least those the floor below names. Never open the gallery
      page, which during a preview is a plain list with no hand-over. They are opened by path under the per-turn local server (`references/visual-companion.md`) when the tool is
@@ -285,7 +298,8 @@ does next. A caller's step closes after it, never between the two.
      what the change itself removes, is put back before `finish`, in every changed screen built
      from that base. A phone screen is compared on its sections and their order alone, since its
      frame is the narrow one;
-   - fix what looks wrong in `.turn.json`, then preview once more at most. A fix keeps the app's
+   - fix what looks wrong in `style.css` or the group's files under `.draw/`, never in
+     `.turn.json`, then preview once more at most. A fix keeps the app's
      frame (its header, navigation and page width); a frame a screen drew twice loses only its
      inner copy;
    - keep the browser tool's own output, and any screenshot taken to look at, in the scratch
@@ -536,6 +550,7 @@ Print a section of these with `node <plugin root>/skills/workflow-engine/scripts
 
 | File | When to print | The sections | Purpose |
 |---|---|---|---|
+| `drawing.md` | Step 4, an HTML sketch | *What style.css holds*, *The order of writing* | The version stylesheet and the files of an HTML sketch, and the order they are written in |
 | `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
 | `grounding-pack.md` | Step 2 | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
 | `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |

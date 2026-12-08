@@ -67,7 +67,7 @@ function wholeTurn(where, env, { format = 'html', finish = [], taskPath = where.
   const { version_dir: versionDir, version } = JSON.parse(started.stdout);
   const screens = format === 'ascii'
     ? [{ slug: 'board', title: 'Board', description: 'The board' }]
-    : [{ title: 'Board', html: '<main>board</main>' }];
+    : [{ slug: 'board', title: 'Board', html: '<main>board</main>' }];
   if (format === 'ascii') fs.writeFileSync(path.join(versionDir, 'ascii-mockups.md'), '# Board\n');
   writeMockupInput(versionDir, { format, screens });
   const finished = verb('finish', [`--version=${version}`, ...finish]);

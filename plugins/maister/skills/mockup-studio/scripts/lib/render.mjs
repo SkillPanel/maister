@@ -8,7 +8,8 @@
  * title bar, no navigation, no script. The content is `<style>{css}</style>`
  * and `<div id="mockup-content">{html}</div>` inside `<main id="mockup-container">`
  * — the markup the end-to-end verifier takes a screen's html and css from.
- * Annotations stay in `.mockups.json` as sent and are drawn nowhere.
+ * Annotations go into the flat `.mockups.json` with the screens a turn sends
+ * and are drawn nowhere.
  *
  * A link to another screen is a plain link to its sibling `<slug>.html` page,
  * which resolves the same inside its version folder and in its flat copy one

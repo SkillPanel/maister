@@ -2770,7 +2770,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.30",
+  "interface_version": "2.31",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3026,7 +3026,8 @@
           "mockups_json": "versions/<version>/.mockups.json",
           "pages": "versions/<version>/<slug>.html",
           "prototype": "versions/<version>/prototype.html",
-          "scope": "versions/<version>/scope.md"
+          "scope": "versions/<version>/scope.md",
+          "style_css": "versions/<version>/style.css"
         },
         "index": "versions/index.json",
         "legacy": {
@@ -3035,7 +3036,8 @@
         "lock": "versions/.lock",
         "transient": [
           "versions/<version>/.turn.json",
-          "versions/<version>/.frames.json"
+          "versions/<version>/.frames.json",
+          "versions/<version>/.draw/"
         ]
       },
       "viewer": {

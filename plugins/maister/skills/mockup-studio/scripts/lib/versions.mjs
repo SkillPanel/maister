@@ -19,7 +19,7 @@ import path from 'node:path';
 
 import { Refusal } from '../../../../lib/canonical.mjs';
 import { anchoredFile } from '../../../../lib/input-file.mjs';
-import { readPage } from './assemble.mjs';
+import { mergeStyles, readPage } from './assemble.mjs';
 import { VERSION_PATTERN } from './shapes.mjs';
 import { duplicates, itemsOf, parseScope, stripScope } from './written-scope.mjs';
 
@@ -204,6 +204,51 @@ function pagesContent(versionDir, manifest) {
     content.set(screen.slug, { ...page, annotations: [] });
   }
   return content;
+}
+
+/**
+ * The stylesheet a new html version starts from, read off the version it
+ * builds on, as `{bytes, text, source}`, or null when there is none: its
+ * `style.css` (a regular file, not a link) byte for byte; else its
+ * `.mockups.json` screens' styles merged by selector, in list order; else the
+ * styles read back from each page its manifest lists, merged the same way,
+ * a page that cannot be read back skipped. A source that yields no style
+ * gives none. `source` is `style.css`, `.mockups.json` or `pages`. Reading
+ * never refuses: a file that cannot be read is passed over.
+ */
+export function stylesheetSeed(versionDir, manifest) {
+  const own = path.join(versionDir, 'style.css');
+  try {
+    const stat = fs.lstatSync(own);
+    if (stat.isFile() && !stat.isSymbolicLink()) {
+      const bytes = fs.readFileSync(own);
+      return { bytes, text: utf8(bytes) ?? '', source: 'style.css' };
+    }
+  } catch {
+    // no stylesheet of its own: an older version, or one that is not an html sketch
+  }
+  const merged = (texts, source) => {
+    const text = mergeStyles(texts.filter(each => typeof each === 'string'));
+    return text.trim() === '' ? null : { bytes: Buffer.from(text, 'utf8'), text, source };
+  };
+  const file = path.join(versionDir, '.mockups.json');
+  if (fs.existsSync(file)) {
+    try {
+      const mockups = readJsonFile(file);
+      if (Array.isArray(mockups?.mockups)) return merged(mockups.mockups.map(each => each?.css), '.mockups.json');
+    } catch {
+      // unreadable: the pages are the next source
+    }
+  }
+  const screens = Array.isArray(manifest?.screens) ? manifest.screens : [];
+  const styles = screens.map(screen => {
+    try {
+      return readPage(fs.readFileSync(path.join(versionDir, `${screen?.slug}.html`), 'utf8'))?.css;
+    } catch {
+      return undefined;
+    }
+  });
+  return merged(styles, 'pages');
 }
 
 /** Text that must be UTF-8, decoded strictly; null when it is not. */

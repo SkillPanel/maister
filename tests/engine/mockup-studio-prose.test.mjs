@@ -259,14 +259,17 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   const skill = read('skills/mockup-studio/SKILL.md');
   assert.match(skill, /\*\*A phone version is a screen of its own\.\*\* A screen the turn sends gets one when the request asks for a phone, mobile or responsive layout \(the note, the brief or the context\), or when the pack records the product as responsive/);
   assert.match(skill, /and the request does not ask for the desktop layout alone\. Otherwise none is drawn, and a screen carried over is never given one/);
-  assert.match(skill, /The phone screen is drawn at 390 wide, with the shell as the product shows it at that width, under its own slug and a title that says what it is, and its screen names that slug in `phone`/);
+  assert.match(skill, /The phone screen is laid out at 390 wide, with the shell as the product shows it at that width, under its own slug and a title that says what it is, and its screen names that slug in `phone`/);
+  assert.match(skill, /In an HTML sketch the phone screen is `\{slug, title, from: <desktop slug>\}` and draws no markup of its own: it takes its screen's, laid out for the width by `@container` rules in `style\.css`/);
   assert.match(skill, /\*\*A phone screen of an existing screen starts from the same reference\*\* as its screen, and records the same `existing` and `base`/);
   assert.match(skill, /A phone screen is compared on its sections and their order alone/);
   assert.equal(skill.split('phone-unknown').length - 1, 0, 'the refusal is written once, in the contract');
   assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: whether to draw a phone version is read, never asked');
 
   const contract = read('skills/mockup-studio/references/turn-contract.md');
-  assert.match(contract, /A screen is `\{slug\?, title, existing\?, base\?, phone\?, html\?/);
+  assert.match(contract, /An ascii screen is `\{slug\?, title, existing\?, base\?, phone\?, annotations\?/);
+  assert.match(contract, /a group entry is `\{slug, title, existing\?, base\?, phone\?, annotations\?, notes\?, description\?, behaviour\?, components\?, from\?\}`/);
+  assert.match(contract, /the phone screen of a desktop screen, `\{slug, title, from: <desktop slug>\}`, whose desktop screen keeps its `phone`/);
   assert.match(contract, /\*\*A screen with a phone version\*\* names it in `phone`: the slug of another screen of the same version, drawn at 390 wide/);
   assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
   assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
@@ -672,4 +675,29 @@ test('the studio\'s shipped text names no issue, no paid edition or companion pr
     }
   }
   assert.deepEqual(found, []);
+});
+
+// An html sketch is drawn as files: the skill says the order, the drawing
+// reference says what each file holds, and the contract names every file,
+// key and refusal.
+test('an html sketch is drawn as style.css, then each group\'s files under .draw/, then .turn.json with groups', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  const step = skill.slice(skill.indexOf('4. **Draw the screens**'), skill.indexOf('5. **Look and fix**'));
+  assert.match(step, /\*\*sketch:\*\* with the file tool, write `style\.css` first, then each group's markup and entry files under `\.draw\/`, then `vNNN\/\.turn\.json` with `groups`, as `references\/drawing\.md` says/);
+  assert.match(skill, /It also makes the drawing folder `\.draw\/` in the version folder, `draw_dir`, and seeds the version stylesheet `stylesheet`/);
+  assert.match(skill, /fix what looks wrong in `style\.css` or the group's files under `\.draw\/`, never in `\.turn\.json`/);
+  assert.match(skill, /`stylesheet-drift`: a carried screen it names uses a rule `style\.css` added, changed or removed/);
+  assert.match(skill, /\| `drawing\.md` \| Step 4, an HTML sketch \|/);
+
+  const drawing = read('skills/mockup-studio/references/drawing.md');
+  for (const heading of ['## What style.css holds', '## The order of writing']) assert.ok(drawing.includes(heading), heading);
+  assert.match(drawing, /\*\*`style\.css` first\*\*, before any screen/);
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /\| `versions\/vNNN\/style\.css` \| `begin`, the model, `finish` \|/);
+  assert.match(contract, /\| `versions\/vNNN\/\.draw\/` \| `begin`, the model \|/);
+  assert.match(contract, /\| `groups` \| html sketch \|/);
+  for (const code of ['group-missing', 'from-unknown']) assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`finish\` \\|`));
+  assert.match(contract, /`\{code: "draw-file-unread", files: \[".draw\/<name>", …\]\}`/);
 });

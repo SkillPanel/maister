@@ -70,6 +70,9 @@ function tree(dir) {
     .sort();
 }
 
+/** An html sketch's input as the shared helper lays it out, one group holding `slugs`: what a refused finish keeps. */
+const drawn = (...slugs) => ['.draw/main.json', ...slugs.map(slug => `.draw/${slug}.html`), '.turn.json', 'style.css'].sort();
+
 // The same checker the interface test holds the gate request to: a key the
 // declaration does not name, a required key missing, a type or value outside it.
 function departures(value, declaration, where = 'file') {
@@ -220,8 +223,8 @@ test('finish carries screens over, drops by slug, keeps slugs stable and compute
   const first = wholeTurn(where, {
     screens: [
       { slug: 'home', title: 'Home', html: '<p>home</p>' },
-      { title: 'Settings & Profile', html: '<p>settings</p>' },
-      { title: 'Café', html: '<p>café</p>' },
+      { slug: 'settings-profile', title: 'Settings & Profile', html: '<p>settings</p>' },
+      { slug: 'cafe', title: 'Café', html: '<p>café</p>' },
     ],
   });
   assert.deepEqual(first.screens, ['home', 'settings-profile', 'cafe']);
@@ -229,13 +232,13 @@ test('finish carries screens over, drops by slug, keeps slugs stable and compute
 
   const second = wholeTurn(where, {
     screens: [
-      { title: 'Settings & Profile', html: '<p>settings, redrawn</p>' },
-      { title: 'Cafe', html: '<p>another</p>' },
+      { slug: 'settings-profile', title: 'Settings & Profile', html: '<p>settings, redrawn</p>' },
+      { slug: 'cafe-2', title: 'Cafe', html: '<p>another</p>' },
     ],
     drop: ['home'],
   });
 
-  await t.test('a title takes against\'s slug, a fresh clash takes -2, and a dropped slug is gone', () => {
+  await t.test('a sent screen replaces or adds by slug, a carried one is unchanged, and a dropped slug is gone', () => {
     assert.equal(second.against, 'v001');
     assert.deepEqual(second.screens, ['settings-profile', 'cafe', 'cafe-2']);
     assert.deepEqual(second.changed, ['settings-profile', 'cafe-2']);
@@ -267,6 +270,24 @@ test('finish carries screens over, drops by slug, keeps slugs stable and compute
   });
 });
 
+// An ascii turn's screens may name no slug: a title takes against's slug, else a fresh one.
+test('an ascii screen with no slug takes against\'s slug by title, and a fresh clash takes -2', t => {
+  const where = project(t);
+  const ascii = (body, begin = []) => {
+    const started = turn(where, 'begin', begin);
+    fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n');
+    writeMockupInput(started.json.version_dir, { format: 'ascii', ...body });
+    const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
+    assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+    return finished.json;
+  };
+  const first = ascii({ screens: [{ slug: 'home', title: 'Home' }, { title: 'Settings & Profile' }, { title: 'Café' }] });
+  assert.deepEqual(first.screens, ['home', 'settings-profile', 'cafe']);
+  const second = ascii({ screens: [{ title: 'Settings & Profile' }, { title: 'Cafe' }], drop: ['home'] });
+  assert.deepEqual(second.screens, ['settings-profile', 'cafe', 'cafe-2']);
+  assert.deepEqual(second.changed, ['settings-profile', 'cafe-2']);
+});
+
 test('finish writes index.json, the manifest, the flat .mockups.json and turn-result.json in their declared shapes', t => {
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations: [{ selector: 'p', note: 'hi' }] }] });
@@ -275,7 +296,7 @@ test('finish writes index.json, the manifest, the flat .mockups.json and turn-re
   const record = path.join(where.root, '.maister', 'tasks', 'mockup-studio', 'run', 'turn-result.json');
   const result = wholeTurn(where, {
     note: 'add settings',
-    screens: [{ title: 'Settings', html: '<p>settings</p>' }],
+    screens: [{ slug: 'settings', title: 'Settings', html: '<p>settings</p>' }],
     notes: ['one', 'two'],
     degraded: ['incomplete'],
     grounding: { digest: 'abc', stale: true },
@@ -303,10 +324,12 @@ test('finish writes index.json, the manifest, the flat .mockups.json and turn-re
 
   const written = readJson(record);
   assert.deepEqual(departures(written, { type: 'object', keys: TURN_RESULT_KEYS }), []);
-  const { ok, values, pictures, ...rest } = result;
+  const { ok, values, pictures, warnings, ...rest } = result;
   assert.equal(ok, true);
   assert.deepEqual(written, rest);
   assert.deepEqual(pictures, { due: 2 }, 'the pictures the version declares, printed beside the result and kept out of the record');
+  assert.deepEqual(warnings, [{ code: 'stylesheet-drift', screens: ['home'], selectors: [{ screen: 'home', selectors: ['p'] }] }],
+    'printed beside the result and kept out of the record: the carried screen used a rule the new stylesheet no longer holds');
   assert.equal(written.gallery, `${SUBDIR}/versions/v002/index.html`);
   assert.equal(written.output_subdir, SUBDIR);
   assert.equal(written.task_path, path.relative(where.root, where.task).split(path.sep).join('/'));
@@ -325,7 +348,7 @@ test('pages and the gallery escape titles and keep replacement patterns in conte
       slug: 'odd',
       title: '<script>alert(1)</script>',
       html: '<p>costs $& and $1 and $\'</p>',
-      css: '.a::after{content:"$&"}',
+      css: 'p::after{content:"$&"}',
       annotations: [{ selector: 'p', note: '</script><script>alert(2)</script>' }],
     }],
   });
@@ -339,7 +362,7 @@ test('pages and the gallery escape titles and keep replacement patterns in conte
 
   const page = fs.readFileSync(path.join(where.versions, 'v002', 'odd.html'), 'utf8');
   assert.doesNotMatch(page, /<script>alert/);
-  assert.match(page, /<main id="mockup-container"><style>\.a::after\{content:"\$&"\}<\/style>\s*<div id="mockup-content"><p>costs \$& and \$1 and \$'<\/p><\/div>/);
+  assert.match(page, /<main id="mockup-container"><style>p::after\{content:"\$&"\}<\/style>\s*<div id="mockup-content"><p>costs \$& and \$1 and \$'<\/p><\/div>/);
   assert.doesNotMatch(page, /alert\(2\)|<script\b/, 'a page draws no annotation and holds no script');
   assert.match(page, /<title>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/title>/, 'the title is escaped');
   assert.doesNotMatch(page, /href="/, 'a page carries no navigation and no gallery link');
@@ -570,7 +593,8 @@ test('finish refuses a bad slug, a missing input file, a published version and a
     const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
     assert.equal(refused.code, 1);
     assert.deepEqual([refused.json.ok, refused.json.code], [false, 'slug-invalid']);
-    assert.deepEqual(tree(started.json.version_dir), ['.turn.json']);
+    assert.match(refused.json.message, /^group "main" names the screen slug "Not A Slug", which is not a slug/);
+    assert.deepEqual(tree(started.json.version_dir), drawn('Not A Slug'));
   });
 
   await t.test('turn-file-missing', () => {
@@ -685,7 +709,7 @@ test('a carried page that cannot be read back is refused index-malformed, naming
         assert.deepEqual([refused.json.ok, refused.json.code], [false, 'index-malformed']);
         assert.ok(refused.json.message.includes(page), refused.json.message);
         assert.match(refused.json.message, /restore it from version control, or build on another version/);
-        assert.deepEqual(tree(started.json.version_dir), ['.turn.json']);
+        assert.deepEqual(tree(started.json.version_dir), drawn('c'));
         assert.equal(fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8'), indexBefore);
       }
     });
@@ -718,7 +742,7 @@ test('an older version\'s .mockups.json that is not whole is still refused index
       assert.equal(refused.code, 1, refused.stdout + refused.stderr);
       assert.deepEqual([refused.json.ok, refused.json.code], [false, 'index-malformed']);
       assert.match(refused.json.message, /\.mockups\.json/);
-      assert.deepEqual(tree(started.json.version_dir), ['.turn.json']);
+      assert.deepEqual(tree(started.json.version_dir), drawn('c'));
       assert.equal(fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8'), indexBefore);
     });
 
@@ -768,7 +792,7 @@ test('finish refuses index-locked under a held lock and keeps everything, and re
   assert.equal(refused.code, 1);
   assert.deepEqual([refused.json.ok, refused.json.code], [false, 'index-locked']);
   assert.equal(fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8'), beforeIndex);
-  assert.deepEqual(tree(started.json.version_dir), ['.turn.json']);
+  assert.deepEqual(tree(started.json.version_dir), drawn('b'));
   assert.ok(fs.existsSync(lock), 'a lock the turn did not take is left alone');
 
   const old = new Date(Date.now() - 5 * 60_000);
@@ -802,7 +826,7 @@ test('a version in another format holds only the screens sent, and a hand-set bo
   fs.writeFileSync(indexFile, JSON.stringify({ ...readJson(indexFile), bookmarked: 'v001' }, null, 2));
 
   const started = turn(where, 'begin');
-  writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'c', title: 'C', html: '' }] });
+  writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'c', title: 'C' }] });
   fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# C\n\n```\n+--+\n```\n');
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
@@ -932,7 +956,7 @@ test('a publish that fails at the shell\'s write names the viewer data among wha
   const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(refused.code, 1, refused.stdout + refused.stderr);
   assert.equal(refused.json.code, 'folder-unwritable');
-  assert.match(refused.json.message, /Already landed: the version's files in [^;]+; the index entry, with v002 as latest; the flat latest view; the viewer data\. v002 is published/);
+  assert.match(refused.json.message, /Already landed: the version's files in [^;]+; the index entry, with v002 as latest; the version stylesheet style\.css; the flat latest view; the viewer data\. v002 is published/);
   assert.doesNotMatch(refused.json.message, /the shell and its data/);
   // What the message says is what is on disk: the data names the new version, the shell is the one from before.
   assert.match(fs.readFileSync(path.join(where.out, 'viewer-data.js'), 'utf8'), /"latest": ?"v002"/);
@@ -1093,7 +1117,7 @@ test('a written round from an html or an ascii version publishes unmarked and li
       const where = project(t);
       const started = turn(where, 'begin');
       if (format === 'ascii') fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n');
-      writeMockupInput(started.json.version_dir, { format, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }] });
+      writeMockupInput(started.json.version_dir, { format, screens: [{ slug: 'home', title: 'Home', ...(format === 'html' ? { html: '<p>home</p>' } : {}) }] });
       assert.equal(turn(where, 'finish', ['--version=v001']).code, 0);
 
       const written = scopeTurn(where, FIRST_SCOPE);
@@ -1170,7 +1194,7 @@ test('finish refuses a dishonest or empty written scope and a missing scope.md, 
   await t.test('a mark against an html version', () => {
     const refused = scopeTurn(html, '## Do\n- [added] One\n', {}, { expect: 1 });
     assert.equal(refused.finished.code, 'scope-marks-invalid');
-    assert.deepEqual(tree(refused.dir), ['.turn.json', 'scope.md']);
+    assert.deepEqual(tree(refused.dir), ['.turn.json', 'scope.md', 'style.css'], 'the stylesheet begin seeded from the html version is kept with the inputs');
   });
 });
 
@@ -1700,13 +1724,12 @@ test('finish refuses a phone screen the version does not hold, a screen naming i
   wholeTurn(where, { screens: [settings] });
   for (const [name, screens, drop, code, wanted] of [
     ['a slug the version does not hold', [inbox()], [], 'phone-unknown',
-      /^screens\[0\] \("inbox"\) names the phone screen "inbox-phone", which v\d+ does not hold \(it holds settings, inbox\)\. Nothing was written and the input file is kept; send that screen in the same turn, name a screen the version holds, or leave phone out, and run finish again\.$/],
+      /^the screen "inbox" of group "main" names the phone screen "inbox-phone", which v\d+ does not hold \(it holds settings, inbox\)\. Nothing was written and the input file is kept; send that screen in the same turn, name a screen the version holds, or leave phone out, and run finish again\.$/],
     ['a screen the same turn drops', [inbox({ phone: 'settings' })], ['settings'], 'phone-unknown', /names the phone screen "settings", which v\d+ does not hold \(it holds inbox\)/],
     ['itself', [settings, inbox({ phone: 'inbox' })], [], 'phone-unknown',
-      /^screens\[1\] \("inbox"\) names itself as its phone screen\. Nothing was written and the input file is kept; name the sibling screen drawn at 390 wide, or leave phone out, and run finish again\.$/],
-    ['itself, by a slug made from its title', [{ title: 'Inbox', html: '<p>inbox</p>', phone: 'inbox' }], [], 'phone-unknown', /names itself as its phone screen/],
-    ['no slug', [inbox({ phone: 'Inbox Phone' }), inboxPhone()], [], 'slug-invalid', /screens\[0\]\.phone is "Inbox Phone", which is not a slug/],
-    ['a reserved name', [inbox({ phone: 'index' })], [], 'slug-invalid', /screens\[0\]\.phone is "index"/],
+      /^the screen "inbox" of group "main" names itself as its phone screen\. Nothing was written and the input file is kept; name the sibling screen drawn at 390 wide, or leave phone out, and run finish again\.$/],
+    ['no slug', [inbox({ phone: 'Inbox Phone' }), inboxPhone()], [], 'slug-invalid', /^the phone of the screen "inbox" of group "main" is "Inbox Phone", which is not a slug/],
+    ['a reserved name', [inbox({ phone: 'index' })], [], 'slug-invalid', /^the phone of the screen "inbox" of group "main" is "index"/],
   ]) {
     await t.test(name, () => {
       const started = turn(where, 'begin');
@@ -1716,7 +1739,7 @@ test('finish refuses a phone screen the version does not hold, a screen naming i
         assert.equal(refused.code, 1, refused.stdout + refused.stderr);
         assert.deepEqual([refused.json.ok, refused.json.code], [false, code]);
         assert.match(refused.json.message, wanted);
-        assert.deepEqual(tree(started.json.version_dir), ['.turn.json'], 'nothing was written and the input file is kept');
+        assert.deepEqual(tree(started.json.version_dir), drawn(...screens.map(screen => screen.slug)), 'nothing was written and the input files are kept');
       }
     });
   }
@@ -1795,4 +1818,321 @@ test('a phone screen of an existing screen names the same reference, and the ver
   assert.equal(gallery.split('href="base/new-outcome.html"').length - 1, 1, 'the current screen is linked once');
   assert.match(gallery, /<p>Current screens: <a href="base\/new-outcome\.html">New outcome<\/a><\/p>/);
   assert.doesNotMatch(gallery, /Not from the current screen/, 'both screens were drawn from it');
+});
+
+// ---------------------------------------------------------------------------
+// an html sketch drawn as files: style.css, .draw/<slug>.html and .draw/<group>.json
+// ---------------------------------------------------------------------------
+
+/**
+ * Write an html sketch's input by hand, for the cases the shared helper never writes: `groups` maps each
+ * group id to its entries, `markup` each slug to its `.draw/<slug>.html`, `additions` a group id to its
+ * `.draw/<group>.css`, and `style` is `style.css` (null removes the one begin seeded). `turnBody` goes over the turn's keys.
+ */
+function writeDrawing(versionDir, { groups = {}, markup = {}, additions = {}, style = '', turnBody = {} } = {}) {
+  const draw = path.join(versionDir, '.draw');
+  fs.mkdirSync(draw, { recursive: true });
+  for (const [group, screens] of Object.entries(groups)) fs.writeFileSync(path.join(draw, `${group}.json`), JSON.stringify({ screens }));
+  for (const [slug, html] of Object.entries(markup)) fs.writeFileSync(path.join(draw, `${slug}.html`), html);
+  for (const [group, css] of Object.entries(additions)) fs.writeFileSync(path.join(draw, `${group}.css`), css);
+  if (style === null) fs.rmSync(path.join(versionDir, 'style.css'), { force: true });
+  else fs.writeFileSync(path.join(versionDir, 'style.css'), style);
+  fs.writeFileSync(path.join(versionDir, '.turn.json'), JSON.stringify({
+    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, groups: Object.keys(groups), ...turnBody,
+  }));
+}
+
+/** The `<style>` text of a published page. */
+const pageStyles = file => {
+  const page = fs.readFileSync(file, 'utf8');
+  return page.slice(page.indexOf('<main id="mockup-container"><style>') + '<main id="mockup-container"><style>'.length, page.indexOf('</style>\n<div id="mockup-content">'));
+};
+
+test('begin makes the drawing folder and seeds style.css from the version built on: its style.css, its .mockups.json, its pages, or none', t => {
+  const where = project(t);
+  const first = turn(where, 'begin');
+  assert.equal(first.code, 0, first.stdout + first.stderr);
+  const dir = first.json.version_dir;
+  assert.deepEqual([first.json.stylesheet, first.json.draw_dir, first.json.stylesheet_seed], [path.join(dir, 'style.css'), path.join(dir, '.draw'), null]);
+  assert.ok(fs.statSync(path.join(dir, '.draw')).isDirectory());
+  assert.equal(fs.existsSync(path.join(dir, 'style.css')), false, 'no source, no file');
+  writeMockupInput(dir, { screens: [{ slug: 'a', title: 'A', html: '<p class="x">a</p>', css: '.x { color: red; }' }, { slug: 'b', title: 'B', html: '<p class="y">b</p>', css: '.y { color: blue; }' }] });
+  assert.equal(turn(where, 'finish', ['--version=v001']).code, 0);
+  const v001 = path.join(where.versions, 'v001');
+
+  // Its own stylesheet, byte for byte.
+  fs.writeFileSync(path.join(v001, 'style.css'), Buffer.from('/* kept as written */\n.x { color: red; }\n.y { color: blue; }\n.z{}\n'));
+  const own = turn(where, 'begin');
+  assert.equal(own.json.stylesheet_seed, 'style.css');
+  assert.deepEqual(fs.readFileSync(own.json.stylesheet), fs.readFileSync(path.join(v001, 'style.css')));
+
+  // A version written before style.css: its .mockups.json, merged by selector in list order.
+  fs.rmSync(path.join(v001, 'style.css'));
+  fs.writeFileSync(path.join(v001, '.mockups.json'), JSON.stringify({ latestId: 'a', mockups: [
+    { id: 'a', title: 'A', html: '<p class="x">a</p>', css: '.x { color: red; }\n.shared { m: 0 }', annotations: [] },
+    { id: 'b', title: 'B', html: '<p class="y">b</p>', css: '.shared { m: 0; p: 0 }\n.y { color: blue; }', annotations: [] },
+  ] }));
+  const older = turn(where, 'begin');
+  assert.equal(older.json.stylesheet_seed, '.mockups.json');
+  assert.equal(fs.readFileSync(older.json.stylesheet, 'utf8'), '.x { color: red; }\n.shared { m: 0; p: 0 }\n.y { color: blue; }');
+
+  // Neither: the styles read back from its pages, a page that cannot be read skipped.
+  fs.rmSync(path.join(v001, '.mockups.json'));
+  fs.writeFileSync(path.join(v001, 'b.html'), 'edited by hand');
+  const pages = turn(where, 'begin');
+  assert.equal(pages.json.stylesheet_seed, 'pages');
+  assert.equal(fs.readFileSync(pages.json.stylesheet, 'utf8'), '.x { color: red; }');
+
+  // An ascii version seeds nothing.
+  const ascii = project(t);
+  const started = turn(ascii, 'begin');
+  fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n');
+  writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
+  assert.equal(turn(ascii, 'finish', ['--version=v001']).code, 0);
+  const next = turn(ascii, 'begin');
+  assert.equal(next.json.stylesheet_seed, null);
+  assert.equal(fs.existsSync(next.json.stylesheet), false);
+});
+
+test('a two-group html sketch publishes pages with the rules each can use, and style.css joined with the groups\' additions', t => {
+  const where = project(t);
+  const started = turn(where, 'begin');
+  const dir = started.json.version_dir;
+  writeDrawing(dir, {
+    groups: {
+      inbox: [{ slug: 'inbox', title: 'Inbox', notes: 'The list', annotations: [{ selector: '.row', note: 'one row' }] }],
+      settings: [{ slug: 'settings', title: 'Settings' }],
+    },
+    markup: { inbox: '<ul class="list"><li class="row">a</li></ul>', settings: '<form class="form">s</form>' },
+    additions: { settings: '.form { gap: 1rem; }' },
+    style: ':root { --brand: red; }\n.list { margin: 0; }\n.row { padding: 0; }\n.form { display: grid; }',
+  });
+  const preview = turn(where, 'finish', ['--version=v001', '--preview']);
+  assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'style.css'), 'utf8'), ':root { --brand: red; }\n.list { margin: 0; }\n.row { padding: 0; }\n.form { display: grid; }', 'a preview leaves style.css as it was');
+  assert.ok(fs.existsSync(path.join(dir, '.draw', 'inbox.html')) && fs.existsSync(path.join(dir, '.turn.json')), 'a preview keeps the input');
+
+  const finished = turn(where, 'finish', ['--version=v001']);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual(finished.json.screens, ['inbox', 'settings']);
+  assert.equal(pageStyles(path.join(dir, 'inbox.html')), ':root { --brand: red; }\n.list { margin: 0; }\n.row { padding: 0; }');
+  assert.equal(pageStyles(path.join(dir, 'settings.html')), ':root { --brand: red; }\n.form { display: grid; }\n.form { gap: 1rem; }');
+  assert.match(fs.readFileSync(path.join(dir, 'inbox.html'), 'utf8'), /<\/style>\n<div id="mockup-content"><ul class="list"><li class="row">a<\/li><\/ul><\/div><\/main>/);
+  assert.equal(fs.readFileSync(path.join(dir, 'style.css'), 'utf8'), ':root { --brand: red; }\n.list { margin: 0; }\n.row { padding: 0; }\n.form { display: grid; }\n.form { gap: 1rem; }');
+  assert.deepEqual(tree(dir).filter(file => file.startsWith('.')), [], 'no .draw/, no .turn.json and no .mockups.json is left');
+  assert.equal(fs.existsSync(path.join(dir, '.draw')), false);
+  const flat = readJson(path.join(where.out, '.mockups.json')).mockups;
+  assert.deepEqual(flat.map(each => [each.id, each.css, each.annotations.length]), [
+    ['inbox', ':root { --brand: red; }\n.list { margin: 0; }\n.row { padding: 0; }', 1],
+    ['settings', ':root { --brand: red; }\n.form { display: grid; }\n.form { gap: 1rem; }', 0],
+  ]);
+  assert.equal(readJson(path.join(dir, 'manifest.json')).screens[0].notes, 'The list');
+});
+
+test('a phone screen taken from its desktop screen gets the phone page and inherits existing and base', t => {
+  const where = project(t);
+  const started = turn(where, 'begin');
+  writeDrawing(started.json.version_dir, {
+    groups: { inbox: [
+      { slug: 'inbox', title: 'Inbox', existing: 'Inbox', base: 'inbox', phone: 'inbox-phone' },
+      { slug: 'inbox-phone', title: 'Inbox on a phone', from: 'inbox' },
+    ] },
+    markup: { inbox: '<nav class="bar">menu</nav>' },
+    style: '.bar { display: flex; }\n@container (max-width: 500px) { .bar { display: block; } }\nbody.phone { background: #fff; }',
+  });
+  const finished = turn(where, 'finish', ['--version=v001']);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  const dir = started.json.version_dir;
+  const phone = fs.readFileSync(path.join(dir, 'inbox-phone.html'), 'utf8');
+  assert.match(phone, /<body class="phone">/);
+  assert.match(phone, /<div id="mockup-content"><nav class="bar">menu<\/nav><\/div>/, 'the desktop screen\'s markup');
+  assert.equal(pageStyles(path.join(dir, 'inbox-phone.html')), '.bar { display: flex; }\n@container (max-width: 500px) { .bar { display: block; } }\nbody.phone { background: #fff; }');
+  assert.equal(pageStyles(path.join(dir, 'inbox.html')), '.bar { display: flex; }\n@container (max-width: 500px) { .bar { display: block; } }', 'the phone rule only on the phone page');
+  assert.deepEqual(readJson(path.join(dir, 'manifest.json')).screens.map(({ slug, existing, base, phone: named }) => ({ slug, existing, base, phone: named })), [
+    { slug: 'inbox', existing: 'Inbox', base: 'inbox', phone: 'inbox-phone' },
+    { slug: 'inbox-phone', existing: 'Inbox', base: 'inbox', phone: undefined },
+  ]);
+});
+
+test('finish refuses a missing group, a missing markup file or stylesheet and an unknown from, keeping every input', async t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
+  const cases = [
+    ['a listed group with no file', { groups: { one: [{ slug: 'b', title: 'B' }] }, markup: { b: '<p>b</p>' }, turnBody: { groups: ['one', 'two', 'three'] } },
+      'group-missing', /lists the groups "two", "three", and .* holds no two\.json, three\.json\. Nothing was written and the input files are kept;/],
+    ['a screen with no markup and no from', { groups: { one: [{ slug: 'b', title: 'B' }, { slug: 'c', title: 'C' }, { slug: 'd', title: 'D' }] }, markup: { c: '<p>c</p>' } },
+      'turn-file-missing', /^the screen "b" of group "one", the screen "d" of group "one" have no markup file \(\.draw\/b\.html, \.draw\/d\.html in /],
+    ['no style.css', { groups: { one: [{ slug: 'b', title: 'B' }] }, markup: { b: '<p>b</p>' }, style: null },
+      'turn-file-missing', /style\.css does not exist, and an html sketch's screens are styled by it/],
+    ['a from the version does not hold', { groups: { one: [{ slug: 'b', title: 'B', from: 'nowhere' }] } },
+      'from-unknown', /^the screen "b" of group "one" takes its markup from "nowhere", which v\d+ does not hold \(it holds a, b\)\./],
+    ['a from naming the screen itself', { groups: { one: [{ slug: 'b', title: 'B', from: 'b' }] } },
+      'from-unknown', /takes its markup from "b", which is the screen itself\./],
+    ['a from naming a derived screen', { groups: { one: [{ slug: 'b', title: 'B', from: 'a' }, { slug: 'c', title: 'C', from: 'b' }] } },
+      'from-unknown', /^the screen "c" of group "one" takes its markup from "b", which is itself taken from "a": a screen is taken from one drawn whole, one level only\./],
+  ];
+  for (const [name, drawing, code, wanted] of cases) {
+    await t.test(name, () => {
+      const started = turn(where, 'begin');
+      writeDrawing(started.json.version_dir, drawing);
+      const before = tree(started.json.version_dir);
+      for (const flags of [['--preview'], []]) {
+        const refused = turn(where, 'finish', [`--version=${started.json.version}`, ...flags]);
+        assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+        assert.deepEqual([refused.json.ok, refused.json.code], [false, code]);
+        assert.match(refused.json.message, wanted);
+        assert.deepEqual(tree(started.json.version_dir), before, 'nothing was written and the input files are kept');
+      }
+    });
+  }
+
+  await t.test('a group listed while .draw/ is gone', () => {
+    const started = turn(where, 'begin');
+    fs.rmdirSync(started.json.draw_dir);
+    writeMockupInput(started.json.version_dir, { format: 'html', groups: ['one'] });
+    const raw = path.join(started.json.version_dir, '.turn.json');
+    fs.writeFileSync(raw, JSON.stringify({ ...readJson(raw), groups: ['one'] }));
+    fs.writeFileSync(path.join(started.json.version_dir, 'style.css'), '');
+    const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
+    assert.equal(refused.json.code, 'group-missing', refused.stdout);
+  });
+});
+
+test('finish refuses an html sketch whose input is malformed, naming the file and the reason, and keeps every input', async t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
+  const one = (markup, extra = {}) => ({ groups: { one: [{ slug: 'b', title: 'B' }] }, markup: { b: markup }, ...extra });
+  const cases = [
+    ['a whole document', one('<!doctype html><html><body>b</body></html>'), /\.draw\/b\.html, the markup of the screen "b" of group "one", cannot go into a page: it is a whole document/],
+    ['a style element', one('<p>b</p><style>p{}</style>'), /cannot go into a page: it holds a <style> element/],
+    ['a reserved id', one('<div id=\'mockup-container\'>b</div>'), /uses the id "mockup-container"/],
+    ['inline screens', one('<p>b</p>', { turnBody: { screens: [{ slug: 'b', title: 'B' }] } }), /holds a screens list, and an html sketch's screens go in group files under \.draw\//],
+    ['no groups key', one('<p>b</p>', { turnBody: { groups: undefined } }), /has no groups list, which an html sketch needs/],
+    ['a derived screen with markup', { groups: { one: [{ slug: 'b', title: 'B', from: 'a' }] }, markup: { b: '<p>b</p>' } }, /takes its markup from "a", and \.draw\/b\.html is there too/],
+    ['a group id that is not a slug', { groups: { 'Not Slug': [{ slug: 'b', title: 'B' }] }, markup: { b: '<p>b</p>' } }, /gives groups\[0\] the id "Not Slug", which is not a slug/],
+    ['a group listed twice', one('<p>b</p>', { turnBody: { groups: ['one', 'one'] } }), /lists the group "one" twice/],
+    ['a group file not in its shape', { groups: { one: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] }, markup: { b: '<p>b</p>' } }, /the group file .*one\.json does not have the declared shape: \.draw\/one\.json\.screens\[0\]\.html is not a key this file takes/],
+    ['a slug in two groups', { groups: { one: [{ slug: 'b', title: 'B' }], two: [{ slug: 'b', title: 'B again' }] }, markup: { b: '<p>b</p>' } }, /the screen "b" is in group "one" and in group "two"; a screen is drawn by one group/],
+  ];
+  for (const [name, drawing, wanted] of cases) {
+    await t.test(name, () => {
+      const started = turn(where, 'begin');
+      writeDrawing(started.json.version_dir, drawing);
+      const before = tree(started.json.version_dir);
+      const refused = turn(where, 'finish', [`--version=${started.json.version}`, '--preview']);
+      assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+      assert.deepEqual([refused.json.ok, refused.json.code], [false, 'turn-file-malformed']);
+      assert.match(refused.json.message, wanted);
+      assert.deepEqual(tree(started.json.version_dir), before);
+    });
+  }
+
+  const special = {
+    'a link in .draw/': dir => fs.symlinkSync(path.join(dir, '.draw', 'b.html'), path.join(dir, '.draw', 'c.html')),
+    'an unread folder in .draw/': dir => fs.mkdirSync(path.join(dir, '.draw', 'stray')),
+    'markup that is not UTF-8': dir => fs.writeFileSync(path.join(dir, '.draw', 'b.html'), Buffer.from([0x3c, 0x70, 0x3e, 0xff, 0xfe])),
+    'a stylesheet that is not UTF-8': dir => fs.writeFileSync(path.join(dir, 'style.css'), Buffer.from([0x2e, 0x61, 0xc3, 0x28])),
+  };
+  const wanted = {
+    'a link in .draw/': /holds \.draw\/c\.html, which is not a regular file/,
+    'an unread folder in .draw/': /holds \.draw\/stray, which is not a regular file/,
+    'markup that is not UTF-8': /\.draw\/b\.html is not UTF-8 text/,
+    'a stylesheet that is not UTF-8': /the version stylesheet .*style\.css is not UTF-8 text/,
+  };
+  for (const [name, damage] of Object.entries(special)) {
+    if (process.platform === 'win32' && name.includes('link')) continue;
+    await t.test(name, () => {
+      const started = turn(where, 'begin');
+      writeDrawing(started.json.version_dir, one('<p>b</p>'));
+      damage(started.json.version_dir);
+      const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
+      assert.deepEqual([refused.code, refused.json?.code], [1, 'turn-file-malformed'], refused.stdout + refused.stderr);
+      assert.match(refused.json.message, wanted[name]);
+      assert.match(refused.json.message, /Nothing was written and the input files are kept/);
+      assert.ok(fs.existsSync(path.join(started.json.version_dir, '.turn.json')));
+    });
+  }
+
+  await t.test('groups on an ascii turn', () => {
+    const started = turn(where, 'begin');
+    fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n');
+    writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'b', title: 'B' }], groups: ['one'] });
+    const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
+    assert.equal(refused.json.code, 'turn-file-malformed');
+    assert.match(refused.json.message, /lists groups, which only an html sketch takes, and this turn is ascii at sketch fidelity/);
+  });
+});
+
+test('finish warns of a carried screen a stylesheet change reaches, and of drawing files it did not read', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [
+    { slug: 'list', title: 'List', html: '<ul class="list">l</ul>', css: '.list { margin: 0; }' },
+    { slug: 'form', title: 'Form', html: '<form class="form">f</form>', css: '.form { display: grid; }' },
+  ] });
+  const started = turn(where, 'begin');
+  const dir = started.json.version_dir;
+  assert.equal(fs.readFileSync(started.json.stylesheet, 'utf8'), '.list { margin: 0; }\n.form { display: grid; }', 'seeded from the version built on');
+  writeDrawing(dir, {
+    groups: { more: [{ slug: 'more', title: 'More' }] },
+    markup: { more: '<p class="more">m</p>', stray: '<p>forgotten</p>' },
+    additions: { forgotten: '.x {}' },
+    style: '.list { margin: 1rem; }\n.form { display: grid; }\n.more { color: red; }',
+  });
+  const preview = turn(where, 'finish', [`--version=${started.json.version}`, '--preview']);
+  assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+  const warnings = [
+    { code: 'stylesheet-drift', screens: ['list'], selectors: [{ screen: 'list', selectors: ['.list'] }] },
+    { code: 'draw-file-unread', files: ['.draw/forgotten.css', '.draw/stray.html'] },
+  ];
+  assert.deepEqual(preview.json.warnings, warnings, 'only the carried screen that uses the changed rule is named');
+  const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual(finished.json.warnings, warnings);
+  assert.equal(fs.existsSync(path.join(dir, '.draw')), false, 'the unread files go with .draw/');
+  assert.equal(pageStyles(path.join(dir, 'list.html')), '.list { margin: 0; }', 'a carried page keeps its own styles');
+});
+
+test('a stylesheet change that reaches a sent screen marks it changed', t => {
+  const where = project(t);
+  const screens = css => [{ slug: 'a', title: 'A', html: '<p class="a">a</p>', css }];
+  wholeTurn(where, { screens: screens('.a { color: red; }') });
+  assert.deepEqual(wholeTurn(where, { screens: screens('.a { color: red; }') }).changed, [], 'the same markup and the same rules');
+  assert.deepEqual(wholeTurn(where, { screens: screens('.a { color: red; }\n.unused { x: 1; }') }).changed, [], 'a rule the screen cannot use changes nothing');
+  assert.deepEqual(wholeTurn(where, { screens: screens('.a { color: blue; }') }).changed, ['a']);
+});
+
+test('publishing an ascii, written or prototype version removes the style.css begin seeded, and .draw/', async t => {
+  const seeded = () => {
+    const where = project(t);
+    wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p class="a">a</p>', css: '.a { x: 1; }' }] });
+    const started = turn(where, 'begin');
+    assert.equal(started.json.stylesheet_seed, 'style.css');
+    return { where, started: started.json };
+  };
+  await t.test('ascii', () => {
+    const { where, started } = seeded();
+    fs.writeFileSync(path.join(started.version_dir, 'ascii-mockups.md'), '# Mockups\n');
+    writeMockupInput(started.version_dir, { format: 'ascii', screens: [{ slug: 'a', title: 'A' }] });
+    assert.equal(turn(where, 'finish', [`--version=${started.version}`]).code, 0);
+    assert.deepEqual(tree(started.version_dir), ['ascii-mockups.md', 'manifest.json']);
+    assert.equal(fs.existsSync(started.draw_dir), false);
+  });
+  await t.test('written', () => {
+    const { where, started } = seeded();
+    fs.writeFileSync(path.join(started.version_dir, 'scope.md'), '# Scope\n## In scope\n- One\n');
+    writeMockupInput(started.version_dir, { format: 'scope' });
+    assert.equal(turn(where, 'finish', [`--version=${started.version}`]).code, 0);
+    assert.deepEqual(tree(started.version_dir), ['index.html', 'manifest.json', 'scope.md']);
+    assert.equal(fs.existsSync(started.draw_dir), false);
+  });
+  await t.test('prototype', () => {
+    const { where, started } = seeded();
+    fs.copyFileSync(path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html'), path.join(started.version_dir, 'prototype.html'));
+    assert.equal(run(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/frames.mjs'), ['export', `--version-dir=${started.version_dir}`]).code, 0);
+    writeMockupInput(started.version_dir, { fidelity: 'prototype' });
+    const finished = turn(where, 'finish', [`--version=${started.version}`]);
+    assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+    assert.equal(fs.existsSync(path.join(started.version_dir, 'style.css')), false);
+    assert.equal(fs.existsSync(started.draw_dir), false);
+  });
 });

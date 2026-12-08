@@ -53,6 +53,7 @@ versions/
     manifest.json       # the note, the version it built on, its screens, notes lines, reuse hints and areas
     index.html          # the version's gallery page, which hands over to the shell
     <screen>.html       # one page per screen
+    style.css           # an HTML sketch's stylesheet, shared by its screens
     captures/           # one picture per screen, <screen>-<width>.png
     base/               # the current screen a changed screen was drawn from, as it was then
     prototype.html      # prototype fidelity only
@@ -67,6 +68,12 @@ An ASCII version holds `ascii-mockups.md` instead of the pages, and the latest v
 `ascii-mockups.md` beside `versions/`. A written scope holds `scope.md` and its rendered
 `index.html`, with no pages, and the latest view is `scope.md` beside `versions/`. A version is never changed after it is written. The pages
 beside `versions/` are always the latest version's.
+
+**How an HTML version is drawn.** A turn writes one stylesheet for the version, `style.css`, started
+from the version it builds on, and then a file per screen: the screen's markup alone, in a drawing
+folder of the version that is gone once the version is published. Publishing puts each page back
+together and gives it only the rules from the stylesheet that page can use, so a page is still one
+self-contained file. The turn's own session draws the screens, one group after another.
 
 ## What a page and a manifest hold
 
