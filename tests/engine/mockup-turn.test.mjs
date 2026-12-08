@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ROOT, run } from '../helpers.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 import {
   MANIFEST_KEYS,
   MOCKUPS_JSON_KEYS,
@@ -43,17 +44,11 @@ function turn(where, verbName, args = []) {
   return { ...result, json };
 }
 
-const turnFile = (body = {}) => ({ note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body });
-
-function writeTurn(versionDir, body) {
-  fs.writeFileSync(path.join(versionDir, '.turn.json'), JSON.stringify(turnFile(body), null, 2));
-}
-
 /** One whole turn: begin, write the input file, finish. Returns the finish result. */
 function wholeTurn(where, body, { begin = [], finish = [] } = {}) {
   const started = turn(where, 'begin', begin);
   assert.equal(started.code, 0, started.stdout + started.stderr);
-  writeTurn(started.json.version_dir, body);
+  writeMockupInput(started.json.version_dir, body);
   const finished = turn(where, 'finish', [`--version=${started.json.version}`, ...finish]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   return finished.json;
@@ -174,7 +169,7 @@ test('begin allocates one version above the highest, defaults against to latest 
       { ok: true, version: 'v001', against: null, first: true, screens: [] });
     assert.equal(started.json.version_dir, path.join(where.versions, 'v001'));
     assert.ok(fs.statSync(started.json.version_dir).isDirectory());
-    writeTurn(started.json.version_dir, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }] });
+    writeMockupInput(started.json.version_dir, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }] });
     const finished = turn(where, 'finish', ['--version=v001']);
     assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   });
@@ -502,7 +497,7 @@ test('INDEX rows are rewritten in place for owned slugs, and the ASCII format po
     const args = { begin: [`--subdir=${subdir}`], finish: [`--subdir=${subdir}`, `--index=${indexRel}`] };
     const started = turn(where, 'begin', args.begin);
     fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n\n```\n[ ]\n```\n');
-    writeTurn(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home', description: 'the home screen' }] });
+    writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home', description: 'the home screen' }] });
     const finished = turn(where, 'finish', [`--version=${started.json.version}`, ...args.finish]);
     assert.equal(finished.code, 0, finished.stdout + finished.stderr);
     assert.equal(finished.json.gallery, null);
@@ -527,7 +522,7 @@ test('finish prints the pictures a published html version still owes, a phone sc
   const ascii = project(t);
   const started = turn(ascii, 'begin');
   fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n');
-  writeTurn(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
+  writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
   const finished = turn(ascii, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   assert.equal(Object.hasOwn(finished.json, 'pictures'), false, 'an ascii version declares no picture');
@@ -537,7 +532,7 @@ test('--preview writes only inside the version, --record writes the result, and 
   const where = project(t, 'maister mockup turn ');
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
 
   const outside = () => tree(where.root).filter(rel => !rel.includes('/versions/v002/'));
   const before = outside();
@@ -569,7 +564,7 @@ test('finish refuses a bad slug, a missing input file, a published version and a
 
   await t.test('slug-invalid keeps the input file and writes nothing', () => {
     const started = turn(where, 'begin');
-    writeTurn(started.json.version_dir, { screens: [{ slug: 'Not A Slug', title: 'X', html: '' }] });
+    writeMockupInput(started.json.version_dir, { screens: [{ slug: 'Not A Slug', title: 'X', html: '' }] });
     const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
     assert.equal(refused.code, 1);
     assert.deepEqual([refused.json.ok, refused.json.code], [false, 'slug-invalid']);
@@ -591,13 +586,13 @@ test('finish refuses a bad slug, a missing input file, a published version and a
 
   await t.test('screens-empty is the resolved set, not an empty list in the input file', () => {
     const emptied = turn(where, 'begin', ['--against=v001']);
-    writeTurn(emptied.json.version_dir, { screens: [], drop: ['a'] });
+    writeMockupInput(emptied.json.version_dir, { screens: [], drop: ['a'] });
     const refused = turn(where, 'finish', [`--version=${emptied.json.version}`]);
     assert.equal(refused.code, 1);
     assert.equal(refused.json.code, 'screens-empty');
 
     const carried = turn(where, 'begin', ['--against=v001']);
-    writeTurn(carried.json.version_dir, { screens: [] });
+    writeMockupInput(carried.json.version_dir, { screens: [] });
     const finished = turn(where, 'finish', [`--version=${carried.json.version}`]);
     assert.equal(finished.code, 0, finished.stdout + finished.stderr);
     assert.deepEqual(finished.json.screens, ['a']);
@@ -626,7 +621,7 @@ test('an html version built on must keep its .mockups.json; only an ascii versio
       damage(path.join(where.versions, 'v001', '.mockups.json'));
       const indexBefore = fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8');
       const started = turn(where, 'begin');
-      writeTurn(started.json.version_dir, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
+      writeMockupInput(started.json.version_dir, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
       const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
       assert.equal(refused.code, 1, refused.stdout + refused.stderr);
       assert.deepEqual([refused.json.ok, refused.json.code], [false, 'index-malformed']);
@@ -641,7 +636,7 @@ test('an html version built on must keep its .mockups.json; only an ascii versio
       damage(path.join(where.versions, 'v001', '.mockups.json'));
       const started = turn(where, 'begin');
       fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## C {#c}\n');
-      writeTurn(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'c', title: 'C' }] });
+      writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'c', title: 'C' }] });
       const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
       assert.equal(finished.code, 0, finished.stdout + finished.stderr);
       assert.deepEqual(finished.json.screens, ['c']);
@@ -653,13 +648,13 @@ test('an html version built on must keep its .mockups.json; only an ascii versio
     const where = project(t);
     const started = turn(where, 'begin');
     fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n');
-    writeTurn(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
+    writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
     assert.equal(turn(where, 'finish', [`--version=${started.json.version}`]).code, 0);
     fs.rmSync(path.join(where.versions, 'v001', '.mockups.json'));
 
     const next = turn(where, 'begin');
     fs.writeFileSync(path.join(next.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n\n## List {#list}\n');
-    writeTurn(next.json.version_dir, { format: 'ascii', screens: [{ slug: 'list', title: 'List' }] });
+    writeMockupInput(next.json.version_dir, { format: 'ascii', screens: [{ slug: 'list', title: 'List' }] });
     const finished = turn(where, 'finish', [`--version=${next.json.version}`]);
     assert.equal(finished.code, 0, finished.stdout + finished.stderr);
     assert.deepEqual(finished.json.screens, ['home', 'list']);
@@ -673,7 +668,7 @@ test('finish refuses index-locked under a held lock and keeps everything, and re
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
   const lock = path.join(where.versions, '.lock');
   fs.writeFileSync(lock, '');
   const beforeIndex = fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8');
@@ -716,7 +711,7 @@ test('a version in another format holds only the screens sent, and a hand-set bo
   fs.writeFileSync(indexFile, JSON.stringify({ ...readJson(indexFile), bookmarked: 'v001' }, null, 2));
 
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'c', title: 'C', html: '' }] });
+  writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'c', title: 'C', html: '' }] });
   fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# C\n\n```\n+--+\n```\n');
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
@@ -734,7 +729,7 @@ test('a prototype-fidelity finish reads .frames.json, links each screen to its s
   fs.copyFileSync(path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html'), path.join(dir, 'prototype.html'));
   const frames = run(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/frames.mjs'), ['export', `--version-dir=${dir}`]);
   assert.equal(frames.code, 0, frames.stdout + frames.stderr);
-  writeTurn(dir, { fidelity: 'prototype' });
+  writeMockupInput(dir, { fidelity: 'prototype' });
 
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
@@ -756,13 +751,13 @@ test('begin prints the fidelity of the version a turn builds on: none on a first
   fs.copyFileSync(path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html'), path.join(dir, 'prototype.html'));
   const frames = run(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/frames.mjs'), ['export', `--version-dir=${dir}`]);
   assert.equal(frames.code, 0, frames.stdout + frames.stderr);
-  writeTurn(dir, { fidelity: 'prototype' });
+  writeMockupInput(dir, { fidelity: 'prototype' });
   assert.equal(turn(where, 'finish', ['--version=v001']).code, 0);
 
   // a follow-up turn started with no fidelity is told what it builds on
   const second = turn(where, 'begin');
   assert.deepEqual([second.json.against, second.json.against_fidelity], ['v001', 'prototype']);
-  writeTurn(second.json.version_dir, { fidelity: 'sketch', screens: [{ slug: 'order-summary', title: 'Order summary', html: '<p>static</p>' }] });
+  writeMockupInput(second.json.version_dir, { fidelity: 'sketch', screens: [{ slug: 'order-summary', title: 'Order summary', html: '<p>static</p>' }] });
   const sketched = turn(where, 'finish', ['--version=v002']);
   assert.equal(sketched.code, 0, sketched.stdout + sketched.stderr);
 
@@ -776,14 +771,14 @@ test('begin prints the fidelity of the version a turn builds on: none on a first
 test('a prototype in the ascii format and a prototype with no frames file are refused before anything is written', t => {
   const where = project(t);
   const asciiProto = turn(where, 'begin');
-  writeTurn(asciiProto.json.version_dir, { fidelity: 'prototype', format: 'ascii' });
+  writeMockupInput(asciiProto.json.version_dir, { fidelity: 'prototype', format: 'ascii' });
   const refused = turn(where, 'finish', [`--version=${asciiProto.json.version}`]);
   assert.equal(refused.code, 1);
   assert.equal(refused.json.ok, false);
   assert.deepEqual(tree(asciiProto.json.version_dir), ['.turn.json']);
 
   const noFrames = turn(where, 'begin');
-  writeTurn(noFrames.json.version_dir, { fidelity: 'prototype' });
+  writeMockupInput(noFrames.json.version_dir, { fidelity: 'prototype' });
   const missing = turn(where, 'finish', [`--version=${noFrames.json.version}`]);
   assert.equal(missing.code, 1);
   assert.equal(missing.json.code, 'turn-file-missing');
@@ -796,7 +791,7 @@ test('an unwritable versions folder is folded into folder-unwritable by finish, 
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
   fs.chmodSync(where.versions, 0o555);
   // A safety net for a failed assertion below; the scratch teardown may already have removed the folder.
   t.after(() => fs.existsSync(where.versions) && fs.chmodSync(where.versions, 0o755));
@@ -816,7 +811,7 @@ test('a publish that fails at the index write says nothing was published, and fi
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
   const index = path.join(where.versions, 'index.json');
   holdTemp(index);
   const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
@@ -839,7 +834,7 @@ test('a publish that fails at the shell\'s write names the viewer data among wha
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
   const shell = path.join(where.out, 'index.html');
   const before = fs.readFileSync(shell, 'utf8');
   holdTemp(shell);
@@ -855,7 +850,7 @@ test('a publish that fails at the shell\'s write names the viewer data among wha
   // A later write that fails lists the two as one, as before.
   fs.rmSync(path.join(where.out, '.index.html.tmp'));
   const next = turn(where, 'begin');
-  writeTurn(next.json.version_dir, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
+  writeMockupInput(next.json.version_dir, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
   const record = path.join(where.task, 'record.json');
   holdTemp(record);
   const late = turn(where, 'finish', [`--version=${next.json.version}`, `--record=${record}`]);
@@ -868,7 +863,7 @@ test('a --preview whose write fails is folder-unwritable, with nothing published
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
   holdTemp(path.join(started.json.version_dir, 'manifest.json'));
   const refused = turn(where, 'finish', [`--version=${started.json.version}`, '--preview']);
   assert.equal(refused.code, 1, refused.stdout + refused.stderr);
@@ -882,7 +877,7 @@ test('a publish that fails after the index write says the version is published',
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
   holdTemp(path.join(where.out, 'b.html'));
   const refused = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(refused.code, 1, refused.stdout + refused.stderr);
@@ -901,7 +896,7 @@ function scopeTurn(where, text, body = {}, { begin = [], finish = [], expect = 0
   const started = turn(where, 'begin', begin);
   assert.equal(started.code, 0, started.stdout + started.stderr);
   if (text !== null) fs.writeFileSync(path.join(started.json.version_dir, 'scope.md'), text);
-  writeTurn(started.json.version_dir, { format: 'scope', ...body });
+  writeMockupInput(started.json.version_dir, { format: 'scope', ...body });
   const finished = turn(where, 'finish', [`--version=${started.json.version}`, ...finish]);
   assert.equal(finished.code, expect, finished.stdout + finished.stderr);
   return { started: started.json, finished: finished.json, dir: started.json.version_dir };
@@ -1007,7 +1002,7 @@ test('a written round from an html or an ascii version publishes unmarked and li
       const where = project(t);
       const started = turn(where, 'begin');
       if (format === 'ascii') fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n');
-      writeTurn(started.json.version_dir, { format, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }] });
+      writeMockupInput(started.json.version_dir, { format, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }] });
       assert.equal(turn(where, 'finish', ['--version=v001']).code, 0);
 
       const written = scopeTurn(where, FIRST_SCOPE);
@@ -1093,7 +1088,7 @@ test('an html round after a written version carries nothing over and clears the 
   scopeTurn(where, FIRST_SCOPE);
   const started = turn(where, 'begin');
   assert.equal(started.json.against_scope, path.join(where.versions, 'v001', 'scope.md'), 'a screens round gets the scope as context too');
-  writeTurn(started.json.version_dir, { screens: [{ slug: 'inbox', title: 'Inbox', html: '<p>inbox</p>' }] });
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'inbox', title: 'Inbox', html: '<p>inbox</p>' }] });
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   assert.deepEqual(finished.json.screens, ['inbox']);
@@ -1103,7 +1098,7 @@ test('an html round after a written version carries nothing over and clears the 
 
   const ascii = turn(where, 'begin');
   fs.writeFileSync(path.join(ascii.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Inbox {#inbox}\n');
-  writeTurn(ascii.json.version_dir, { format: 'ascii', screens: [{ slug: 'inbox', title: 'Inbox' }] });
+  writeMockupInput(ascii.json.version_dir, { format: 'ascii', screens: [{ slug: 'inbox', title: 'Inbox' }] });
   assert.equal(turn(where, 'finish', [`--version=${ascii.json.version}`]).code, 0);
   assert.deepEqual(readJson(path.join(where.versions, 'index.json')).versions.map(each => each.format), ['scope', 'html', 'ascii']);
 });
@@ -1134,7 +1129,7 @@ test('a written --preview writes index.html and the manifest only, publishes not
   const where = project(t);
   const started = turn(where, 'begin');
   fs.writeFileSync(path.join(started.json.version_dir, 'scope.md'), FIRST_SCOPE);
-  writeTurn(started.json.version_dir, { format: 'scope' });
+  writeMockupInput(started.json.version_dir, { format: 'scope' });
   const before = tree(where.root).filter(rel => !rel.includes('/versions/v001/'));
   const preview = turn(where, 'finish', ['--version=v001', '--preview']);
   assert.equal(preview.code, 0, preview.stdout + preview.stderr);
@@ -1158,7 +1153,7 @@ test('a linked or non-UTF-8 scope.md is refused turn-file-malformed, with nothin
       const where = project(t2);
       const started = turn(where, 'begin');
       place({ root: where.root, dir: started.json.version_dir });
-      writeTurn(started.json.version_dir, { format: 'scope' });
+      writeMockupInput(started.json.version_dir, { format: 'scope' });
       const refused = turn(where, 'finish', ['--version=v001']);
       assert.equal(refused.code, 1, refused.stdout + refused.stderr);
       assert.deepEqual([refused.json.ok, refused.json.code], [false, 'turn-file-malformed']);
@@ -1283,7 +1278,7 @@ test('begin lists the pack references the turn\'s existing screens match, the na
     ]);
     assert.deepEqual(started.json.unreferenced, ['Billing']);
     assert.ok(fs.statSync(started.json.references[0].file).isFile());
-    writeTurn(started.json.version_dir, { screens: [
+    writeMockupInput(started.json.version_dir, { screens: [
       { slug: 'goal-inline', title: 'Goal inline', existing: 'The outcome page', base: 'outcome-page', html: '<p>goal</p>' },
       { slug: 'who', title: 'Who this is for', html: '<p>who</p>' },
     ] });
@@ -1320,7 +1315,7 @@ test('finish warns on a screen that changes an existing screen and names no base
   const record = path.join(where.root, '.maister', 'tasks', 'mockup-studio', 'run', 'turn-result.json');
   fs.mkdirSync(path.dirname(record), { recursive: true });
   const started = turn(where, 'begin');
-  writeTurn(started.json.version_dir, { screens: [
+  writeMockupInput(started.json.version_dir, { screens: [
     { slug: 'goal', title: 'Goal on the form', existing: 'New outcome', html: '<p>goal</p>' },
     { slug: 'who', title: 'Who this is for', html: '<p>who</p>' },
   ] });
@@ -1401,7 +1396,7 @@ test('finish --pack warns of a sent screen named as a reference of the pack that
 
   await t.test('a title that folds to a reference\'s title and a slug that is a reference\'s are both named, on a preview and on publishing', () => {
     const started = turn(where, 'begin', withPack);
-    writeTurn(started.json.version_dir, { screens: sent });
+    writeMockupInput(started.json.version_dir, { screens: sent });
     const preview = turn(where, 'finish', ['--version=v001', '--preview', ...withPack]);
     assert.equal(preview.code, 0, preview.stdout + preview.stderr);
     assert.deepEqual(preview.json.warnings, [warning]);
@@ -1451,10 +1446,10 @@ test('finish --pack keeps a copy of the reference each screen was built from, ca
 
   await t.test('a preview keeps the copy, and exactly the copies its screens name', () => {
     const started = turn(where, 'begin', [`--pack=${pack}`, '--existing=New outcome']);
-    writeTurn(started.json.version_dir, { screens: [goal('outcome-page')] });
+    writeMockupInput(started.json.version_dir, { screens: [goal('outcome-page')] });
     assert.equal(turn(where, 'finish', ['--version=v001', '--preview', `--pack=${pack}`]).code, 0);
     assert.deepEqual(fs.readdirSync(path.join(where.versions, 'v001', 'base')), ['outcome-page.html']);
-    writeTurn(started.json.version_dir, { screens: [goal('new-outcome')] });
+    writeMockupInput(started.json.version_dir, { screens: [goal('new-outcome')] });
     const preview = turn(where, 'finish', ['--version=v001', '--preview', `--pack=${pack}`]);
     assert.equal(preview.code, 0, preview.stdout + preview.stderr);
     assert.equal(Object.hasOwn(preview.json, 'warnings'), false);
@@ -1492,7 +1487,7 @@ test('finish --pack keeps a copy of the reference each screen was built from, ca
       ['New Outcome', [], /which is not a reference's slug/],
     ]) {
       const started = turn(where, 'begin');
-      writeTurn(started.json.version_dir, { screens: [goal(base)] });
+      writeMockupInput(started.json.version_dir, { screens: [goal(base)] });
       const refused = turn(where, 'finish', [`--version=${started.json.version}`, ...flags]);
       assert.equal(refused.code, 1, base);
       assert.equal(refused.json.code, 'turn-file-malformed', base);
@@ -1530,7 +1525,7 @@ test('a screen the pack has no reference for is added and then drawn from; left 
     const started = turn(where, 'begin', [`--pack=${pack}`, '--existing=Billing']);
     assert.deepEqual(started.json.references, [{ slug: 'billing', title: 'Billing', file: path.join(pack, 'reference', 'billing.html'), for: ['Billing'] }]);
     assert.deepEqual(started.json.unreferenced, []);
-    writeTurn(started.json.version_dir, { screens: [{ ...billing, base: 'billing' }], grounding: { digest: added.json.digest, stale: false } });
+    writeMockupInput(started.json.version_dir, { screens: [{ ...billing, base: 'billing' }], grounding: { digest: added.json.digest, stale: false } });
     const finished = turn(where, 'finish', ['--version=v001', `--pack=${pack}`]);
     assert.equal(finished.code, 0, finished.stdout + finished.stderr);
     assert.deepEqual([Object.hasOwn(finished.json, 'warnings'), Object.hasOwn(finished.json, 'degraded')], [false, false]);
@@ -1543,7 +1538,7 @@ test('a screen the pack has no reference for is added and then drawn from; left 
     const pack = packWith(where, OUTCOMES);
     const started = turn(where, 'begin', [`--pack=${pack}`, '--existing=Billing']);
     assert.deepEqual([started.json.references, started.json.unreferenced], [[], ['Billing']]);
-    writeTurn(started.json.version_dir, { screens: [billing], degraded: ['reference-missing'], notes: ['Billing was drawn without its current screen'] });
+    writeMockupInput(started.json.version_dir, { screens: [billing], degraded: ['reference-missing'], notes: ['Billing was drawn without its current screen'] });
     const finished = turn(where, 'finish', ['--version=v001', `--pack=${pack}`]);
     assert.equal(finished.code, 0, finished.stdout + finished.stderr);
     assert.deepEqual(finished.json.degraded, ['reference-missing']);
@@ -1581,7 +1576,7 @@ test('a screen names its phone version in the manifest, begin prints it, and a l
     { slug: 'inbox-phone', title: 'Inbox on a phone' },
     { slug: 'settings', title: 'Settings' },
   ]);
-  writeTurn(next.json.version_dir, { screens: [{ ...settings, html: '<main>settings, redrawn</main>' }] });
+  writeMockupInput(next.json.version_dir, { screens: [{ ...settings, html: '<main>settings, redrawn</main>' }] });
   const second = turn(where, 'finish', [`--version=${next.json.version}`]);
   assert.equal(second.code, 0, second.stdout + second.stderr);
   assert.deepEqual(second.json.changed, ['settings']);
@@ -1624,7 +1619,7 @@ test('finish refuses a phone screen the version does not hold, a screen naming i
   ]) {
     await t.test(name, () => {
       const started = turn(where, 'begin');
-      writeTurn(started.json.version_dir, { screens, drop });
+      writeMockupInput(started.json.version_dir, { screens, drop });
       for (const flags of [['--preview'], []]) {
         const refused = turn(where, 'finish', [`--version=${started.json.version}`, ...flags]);
         assert.equal(refused.code, 1, refused.stdout + refused.stderr);
@@ -1676,19 +1671,19 @@ test('an ascii version records the phone key by the same rule, and a written ver
   fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n<a id="inbox"></a>\n\n<a id="inbox-phone"></a>\n');
   const { html: _wide, ...wide } = inbox();
   const { html: _narrow, ...narrow } = inboxPhone();
-  writeTurn(started.json.version_dir, { format: 'ascii', screens: [wide, narrow] });
+  writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [wide, narrow] });
   const finished = turn(where, 'finish', ['--version=v001']);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   assert.deepEqual(readJson(path.join(where.versions, 'v001', 'manifest.json')).screens.map(screen => screen.phone ?? null), ['inbox-phone', null]);
 
   const bad = turn(where, 'begin');
   fs.writeFileSync(path.join(bad.json.version_dir, 'ascii-mockups.md'), '# Mockups\n');
-  writeTurn(bad.json.version_dir, { format: 'ascii', screens: [{ slug: 'solo', title: 'Solo', phone: 'nowhere' }], drop: ['inbox', 'inbox-phone'] });
+  writeMockupInput(bad.json.version_dir, { format: 'ascii', screens: [{ slug: 'solo', title: 'Solo', phone: 'nowhere' }], drop: ['inbox', 'inbox-phone'] });
   assert.equal(turn(where, 'finish', [`--version=${bad.json.version}`]).json.code, 'phone-unknown');
 
   const written = turn(where, 'begin');
   fs.writeFileSync(path.join(written.json.version_dir, 'scope.md'), '# Scope\n## In scope\n- The inbox on a phone\n');
-  writeTurn(written.json.version_dir, { format: 'scope', screens: [{ slug: 'solo', title: 'Solo', phone: 'nowhere' }] });
+  writeMockupInput(written.json.version_dir, { format: 'scope', screens: [{ slug: 'solo', title: 'Solo', phone: 'nowhere' }] });
   const scope = turn(where, 'finish', [`--version=${written.json.version}`]);
   assert.equal(scope.code, 0, scope.stdout + scope.stderr);
   assert.deepEqual(scope.json.screens, []);

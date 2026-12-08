@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { ROOT, run } from '../helpers.mjs';
 import { VIEWER_DATA, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 import { element, fakeDocument, fakeWindow, familyScript, markup } from '../fixtures/pages/fake-dom.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The mockup viewer's bar: the run's title as a link to the dashboard, the name
 // "Mockups" and the pages menu, drawn by the family's script before the viewer's
@@ -165,10 +166,7 @@ function turn(where, verb, args = []) {
 function publish(where, extra = []) {
   const started = turn(where, 'begin');
   assert.equal(started.code, 0, started.stdout + started.stderr);
-  fs.writeFileSync(path.join(started.json.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
-    screens: [{ slug: 'inbox', title: 'inbox', html: '<main>inbox</main>' }],
-  }));
+  writeMockupInput(started.json.version_dir, { screens: [{ slug: 'inbox', title: 'inbox', html: '<main>inbox</main>' }] });
   const finished = turn(where, 'finish', [`--version=${started.json.version}`, ...extra]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
 }

@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { FIXTURES, ROOT, freeze, run, scratch, variantRoot, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The interface file each plugin tree carries is generated from its code
 // (tools/interface.mjs) and is what a consumer diffs between two pins. These
@@ -526,9 +527,7 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
     [1, [{ title: 'Settings', html: '<p>settings</p>' }]],
   ]) {
     const started = turn(['begin', `--task-path=${task}`]);
-    fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-      note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens,
-    }));
+    writeMockupInput(started.version_dir, { screens });
     turn(['finish', `--task-path=${task}`, `--version=${started.version}`, ...(index === 1 ? [`--record=${record}`] : [])]);
   }
 
@@ -541,9 +540,7 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
   ]) {
     const started = turn(['begin', `--task-path=${task}`]);
     fs.writeFileSync(path.join(started.version_dir, 'scope.md'), text);
-    fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-      note: 'a written scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false },
-    }));
+    writeMockupInput(started.version_dir, { note: 'a written scope', format: 'scope' });
     turn(['finish', `--task-path=${task}`, `--version=${started.version}`, ...(index === 1 ? [`--record=${scopeRecord}`] : [])]);
   }
 
@@ -769,10 +766,9 @@ test('the capture verb is published from the declarations the script runs: real 
   });
 
   const started = JSON.parse(call(['begin']).stdout);
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+  writeMockupInput(started.version_dir, {
     screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', phone: 'home-phone' }, { slug: 'home-phone', title: 'Home', html: '<p>home</p>' }],
-  }));
+  });
   assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
   const unknown = call(['capture', '--check', '--screens=away']);
   assert.deepEqual(JSON.parse(unknown.stdout).message, fill('capture-screen-unknown', { unknown: 'away', version: 'v001', slugs: 'home, home-phone' }));
@@ -817,9 +813,7 @@ test('the shell verb and the viewer\'s two paths are published as additions: a r
   });
 
   const started = JSON.parse(call(['begin']).stdout);
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }],
-  }));
+  writeMockupInput(started.version_dir, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }] });
   assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
   const shell = call(['shell']);
   assert.equal(shell.code, 0, shell.stdout + shell.stderr);
@@ -1084,15 +1078,14 @@ test('a manifest a real turn writes with notes, reuse, areas, a phone version an
     return JSON.parse(result.stdout);
   };
   const started = turn(['begin', `--task-path=${task}`]);
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+  writeMockupInput(started.version_dir, {
     reuse: ['The row is the shared table row.'],
     areas: [{ id: 'layout', title: 'Layout', options: [{ id: 'list', title: 'One list', screens: ['inbox'] }] }],
     screens: [
       { slug: 'inbox', title: 'Inbox', html: '<p>inbox</p>', notes: 'Bulk actions above the list.', phone: 'inbox-phone' },
       { slug: 'inbox-phone', title: 'Inbox on a phone', html: '<p>inbox</p>' },
     ],
-  }));
+  });
   turn(['finish', `--task-path=${task}`, `--version=${started.version}`]);
   const manifest = JSON.parse(fs.readFileSync(path.join(started.version_dir, 'manifest.json'), 'utf8'));
   for (const key of ['areas', 'reuse']) assert.ok(Object.hasOwn(manifest, key), `the manifest carries ${key}`);

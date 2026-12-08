@@ -8,6 +8,7 @@ import path from 'node:path';
 import { FIXTURES, ROOT, run, verb } from '../helpers.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { MANIFEST_KEYS, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // A quick design's sketches are grouped by decision area. Quick design has no
 // brainstormer, so it writes the decision areas file itself, beside
@@ -115,10 +116,10 @@ test('a sketch turn handed the file lists each option\'s screen under its area a
     { slug: 'overdue-marker-red-badge-todo-detail', title: 'Red badge on the todo detail' },
   ].map(each => ({ ...each, html: `<main>${each.title}</main>` }));
   const begun = turn('begin');
-  fs.writeFileSync(path.join(begun.version_dir, '.turn.json'), JSON.stringify({
-    note: 'One sketch per option.', format: 'html', fidelity: 'sketch', against: begun.against, grounding: { digest: null, stale: false },
+  writeMockupInput(begun.version_dir, {
+    note: 'One sketch per option.', against: begun.against,
     scope: screens.map(each => each.slug), areas: areasFor(areas, screens.map(each => each.slug)), screens,
-  }));
+  });
   const finished = turn('finish', [`--version=${begun.version}`]);
   assert.equal(finished.gallery, 'mockups/versions/v001/index.html');
 

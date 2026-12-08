@@ -9,6 +9,7 @@ import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/
 import { parseDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { panelOf as panelOfCheckpoint } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The product-design workflow on the engine. A synthetic run — an invented
 // enhancement with a UI, whose specification is skipped and whose sketches and
@@ -898,8 +899,7 @@ function mockupTurn(run, screens) {
     return JSON.parse(result.stdout);
   };
   const begun = call('begin');
-  const input = { note: 'Sketches of the options.', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens };
-  fs.writeFileSync(path.join(begun.version_dir, '.turn.json'), JSON.stringify(input));
+  writeMockupInput(begun.version_dir, { note: 'Sketches of the options.', screens });
   return call('finish', [`--version=${begun.version}`]);
 }
 

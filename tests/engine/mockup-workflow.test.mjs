@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, ROOT, freeze, maskRoot, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The mockup-studio built-in: one node, no gate. Every case goes through engine
 // verbs (validate, freeze, node-brief, a completing write, run-complete); no
@@ -106,9 +107,7 @@ function mockupTurn(root, target, record, screens, against = null) {
     return JSON.parse(result.stdout);
   };
   const started = call('begin', [`--record=${record}`, ...(against ? [`--against=${against}`] : [])]);
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens,
-  }));
+  writeMockupInput(started.version_dir, { screens });
   return call('finish', [`--version=${started.version}`, `--record=${record}`]);
 }
 
@@ -205,9 +204,7 @@ test('a written turn\'s values record format scope, and run-complete accepts the
   };
   const started = call('begin', [`--record=${path.join(run.dir, 'turn-result.json')}`]);
   fs.writeFileSync(path.join(started.version_dir, 'scope.md'), '# Inbox\n## In scope\n- Reply to a ticket\n');
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'Write the scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false },
-  }));
+  writeMockupInput(started.version_dir, { note: 'Write the scope', format: 'scope' });
   const finished = call('finish', [`--version=${started.version}`, `--record=${path.join(run.dir, 'turn-result.json')}`]);
   assert.equal(finished.values.format, 'scope');
   assert.equal(finished.values.screens, '');

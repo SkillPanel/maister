@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { ROOT, run } from '../helpers.mjs';
 import { MANIFEST_KEYS, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The keys a version's manifest gains for a viewer that reads the manifest
 // first: `areas` and `reuse` on a version, `page`, `notes` and `captures` on a
@@ -33,15 +34,13 @@ function turn(where, verbName, args = []) {
   return { ...result, json };
 }
 
-const turnFile = body => ({ note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body });
-
 /** Begin, write the input file (and the ASCII document for that format), finish; the finish run and the begin result. */
 function attempt(where, body) {
   const started = turn(where, 'begin');
   assert.equal(started.code, 0, started.stdout + started.stderr);
   const dir = started.json.version_dir;
   if (body.format === 'ascii') fs.writeFileSync(path.join(dir, 'ascii-mockups.md'), '# Mockups\n');
-  fs.writeFileSync(path.join(dir, '.turn.json'), JSON.stringify(turnFile(body)));
+  writeMockupInput(dir, body);
   return { started: started.json, finished: turn(where, 'finish', [`--version=${started.json.version}`]) };
 }
 

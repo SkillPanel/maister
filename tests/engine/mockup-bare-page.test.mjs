@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { ROOT, run } from '../helpers.mjs';
 import { CAPTURE } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The bare page a turn writes for each screen: the screen alone, no script, both
 // anchors, and one empty element a reader targets (`#still`) to see the page after
@@ -36,13 +37,11 @@ function turn(where, verb, args = []) {
   return { ...result, json };
 }
 
-const turnFile = body => ({ note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body });
-
 function wholeTurn(where, body, prepare) {
   const started = turn(where, 'begin');
   assert.equal(started.code, 0, started.stdout + started.stderr);
   if (prepare) prepare(started.json.version_dir);
-  fs.writeFileSync(path.join(started.json.version_dir, '.turn.json'), JSON.stringify(turnFile(body)));
+  writeMockupInput(started.json.version_dir, body);
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   return { dir: started.json.version_dir, version: started.json.version };

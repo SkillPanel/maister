@@ -7,6 +7,7 @@ import vm from 'node:vm';
 
 import { ROOT, run, snapshot } from '../helpers.mjs';
 import { SCRIPT_VERBS, VIEWER_DATA, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The shell's data file and the `shell` verb. Every publish writes
 // `viewer-data.js` and then the shell, `index.html`, into the mockups folder's
@@ -47,9 +48,7 @@ function draft(where, body) {
     fs.writeFileSync(path.join(dir, 'ascii-mockups.md'), `# Mockups\n${(body.screens ?? []).map(each => `\n<a id="${each.slug}"></a>\n`).join('')}`);
   }
   if (body.format === 'scope') fs.writeFileSync(path.join(dir, 'scope.md'), '# Scope\n## In scope\n- The inbox\n');
-  fs.writeFileSync(path.join(dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body,
-  }));
+  writeMockupInput(dir, body);
   return started.json.version;
 }
 

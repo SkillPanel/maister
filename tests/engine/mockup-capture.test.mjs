@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 
 import { ROOT, run, snapshot } from '../helpers.mjs';
 import { flatColour, pngSize } from '../../plugins/maister/skills/mockup-studio/scripts/lib/png.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The pictures of a published mockup version: `turn.mjs capture --plan` copies
 // what an unchanged screen can take from the version built on and lists what a
@@ -43,9 +44,7 @@ function publish(where, body) {
   assert.equal(started.code, 0, started.stdout + started.stderr);
   const dir = started.json.version_dir;
   if (body.format === 'ascii') fs.writeFileSync(path.join(dir, 'ascii-mockups.md'), '# Mockups\n');
-  fs.writeFileSync(path.join(dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body,
-  }));
+  writeMockupInput(dir, body);
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   return started.json.version;
@@ -479,7 +478,7 @@ test('each refusal says what is wrong in its declared words, exits 1 and writes 
   const written = project(t);
   const started = turn(written, 'begin');
   fs.writeFileSync(path.join(started.json.version_dir, 'scope.md'), '# Inbox\n## In scope\n- Reply from the inbox\n');
-  fs.writeFileSync(path.join(started.json.version_dir, '.turn.json'), JSON.stringify({ note: 'a scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false } }));
+  writeMockupInput(started.json.version_dir, { note: 'a scope', format: 'scope' });
   assert.equal(turn(written, 'finish', [`--version=${started.json.version}`]).code, 0);
   const scope = turn(written, 'capture', ['--plan']);
   assert.deepEqual(scope.json, { ok: false, code: 'capture-not-html', message: 'v001 is a written scope, so it has no pages to picture. Nothing was written; name an html version with --version.' });
