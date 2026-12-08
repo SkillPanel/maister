@@ -489,6 +489,6 @@ test('the mockup drawing agent ships as written, and the studio dispatches it th
   assert.match(drawer, /^---\nname: mockup-screen-drawer\ndescription: [^\n]+\ncolor: cyan\n---\n/);
   const skill = squash(read(tree, 'skills/mockup-studio/SKILL.md'));
   assert.ok(skill.includes('dispatch one `maister:mockup-screen-drawer` agent per group through the `subagent` tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=opencode`'));
-  assert.ok(skill.includes('A dispatch returns at once and its result arrives as a later message: end the turn and wait for every group\'s result message before `finish`.'));
+  assert.ok(skill.includes('A dispatch returns at once and its result arrives as a later message: wait for every group\'s result message, and then run `finish`. The turn goes on until `finish`.'));
   assert.doesNotMatch(skill, /run_in_background|foreground mode|wait for each agent the turn started/);
 });

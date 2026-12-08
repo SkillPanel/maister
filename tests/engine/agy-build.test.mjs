@@ -570,6 +570,6 @@ test('the mockup drawing agent ships with the granted tools, and the studio disp
   assert.match(frontOf(drawer)[1], /^name: mockup-screen-drawer\ntools: \[read_file, write_file, edit_file, run_command, search_web\]$/m);
   const turn = squash(read(agy, 'skills/mockup-studio/references/the-turn.md'));
   assert.ok(turn.includes('dispatch one `maister:mockup-screen-drawer` agent per group through `invoke_subagent`, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=agy`'));
-  assert.ok(turn.includes('A dispatch returns at once and its result arrives as a later message: end the turn and wait for every group\'s result message before `finish`.'));
+  assert.ok(turn.includes('A dispatch returns at once and its result arrives as a later message: wait for every group\'s result message, and then run `finish`. The turn goes on until `finish`.'));
   assert.doesNotMatch(turn, /run_in_background|foreground mode|wait for each agent the turn started/);
 });
