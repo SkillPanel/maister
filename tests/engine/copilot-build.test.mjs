@@ -341,3 +341,16 @@ test('the Copilot build holds no codex or opencode passage: neither its marker n
   assert.ok(!read(variantRoot(), 'skills/workflow-engine/references/gates.md').includes('request_user_input'));
   assert.ok(!read(variantRoot(), 'skills/init/SKILL.md').includes('opencode\'s `question` tool is always on'));
 });
+
+test('the mockup drawing agent ships with the same allowlist as every agent, and the studio dispatches it in the foreground with Copilot\'s models', () => {
+  const variant = variantRoot();
+  const tools = file => read(variant, file).split('\n').find(line => line.startsWith('tools: '));
+  const drawer = read(variant, 'agents/mockup-screen-drawer.md');
+  assert.match(drawer, /^---\nname: mockup-screen-drawer\ntools: /);
+  assert.equal(tools('agents/mockup-screen-drawer.md'), tools('agents/ascii-mockup-generator.md'), 'the allowlist every agent gets, the agent tool not among it');
+  assert.doesNotMatch(drawer, /^model:/m);
+  const skill = read(variant, 'skills/mockup-studio/SKILL.md').replace(/\s+/g, ' ');
+  assert.ok(skill.includes('dispatch one `maister:mockup-screen-drawer` agent per group with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=copilot`'));
+  assert.ok(skill.includes('Each drawer call runs in the agent tool\'s foreground mode, never its background one, and every group\'s result is awaited before `finish`.'));
+  assert.doesNotMatch(skill, /run_in_background|A dispatch returns at once/);
+});

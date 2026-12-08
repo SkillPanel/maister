@@ -13,6 +13,7 @@
     "implementation-planner",
     "implementation-runner",
     "information-gatherer",
+    "mockup-screen-drawer",
     "project-analyzer",
     "question-reader",
     "research-planner",
@@ -2770,7 +2771,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.31",
+  "interface_version": "2.32",
   "mcp": {
     "servers": [],
     "tools": [

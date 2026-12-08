@@ -86,7 +86,8 @@
  * own. The stylesheet is `style.css` then each group's css in group order, and
  * each sent screen's page inlines only the rules it can use (`lib/assemble.mjs`).
  * `finish` warns `stylesheet-drift` of a carried screen a stylesheet change
- * reaches and `draw-file-unread` of a file under `.draw/` it did not read.
+ * reaches, `style-override` of a group's rule that redefines a key `style.css`
+ * defines, and `draw-file-unread` of a file under `.draw/` it did not read.
  *
  * `finish` resolves the version's screens — `against`'s, when it has the same
  * format, minus `drop`, with each sent screen replacing the one of the same
@@ -311,7 +312,7 @@ import {
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { checkCaptures, planCaptures } from './lib/captures.mjs';
-import { filterStyles, joinStyles, markupNames, markupProblem, styleDrift, usesKey } from './lib/assemble.mjs';
+import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, styleDrift, usesKey } from './lib/assemble.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
@@ -945,9 +946,10 @@ function drawingText(expected, noun) {
  * screen's `<slug>.html`, then the version stylesheet `style.css`. Every file
  * is at a fixed name made from a group id or a slug, each checked as a slug
  * before a path is built, never a link, and decoded strictly as UTF-8. Gives
- * `{dir, entries, stylesheet, read, unread}`: the group entries in group
- * order, each with its `group` and the markup of one drawn whole; the
- * stylesheet joined with the groups' additions in group order; the files read,
+ * `{dir, entries, style, additions, stylesheet, read, unread}`: the group
+ * entries in group order, each with its `group` and the markup of one drawn
+ * whole; `style.css` as written; each group's additions as `{group, css}`; the
+ * stylesheet joined with the additions in group order; the files read,
  * which a publish consumes; and the names in `.draw/` left unread.
  */
 function readDrawing(versionDir, groups, turnPath) {
@@ -1025,7 +1027,7 @@ function readDrawing(versionDir, groups, turnPath) {
       owner.set(entry.slug, group);
       entries.push({ ...entry, group });
     }
-    if (names.includes(`${group}.css`)) additions.push(readOne(`${group}.css`));
+    if (names.includes(`${group}.css`)) additions.push({ group, css: readOne(`${group}.css`) });
   }
 
   const unmarked = [];
@@ -1062,7 +1064,9 @@ function readDrawing(versionDir, groups, turnPath) {
   return {
     dir,
     entries,
-    stylesheet: joinStyles([style, ...additions]),
+    style,
+    additions,
+    stylesheet: joinStyles([style, ...additions.map(each => each.css)]),
     read,
     unread: names.filter(name => !read.includes(path.join(dir, name))),
   };
@@ -1070,9 +1074,11 @@ function readDrawing(versionDir, groups, turnPath) {
 
 /**
  * The warnings an html sketch's drawing gives, printed only: `draw-file-unread`
- * for each file under `.draw/` that was not read, and `stylesheet-drift` for
+ * for each file under `.draw/` that was not read, `stylesheet-drift` for
  * each carried screen that uses a rule the new stylesheet added, changed or
- * removed against `against`'s, when `against` is an html version.
+ * removed against `against`'s, when `against` is an html version, and
+ * `style-override` for each key of a group's additions that `style.css`
+ * defines.
  */
 function drawingWarnings(drawing, where, against, parentManifest, resolved, phones) {
   const warnings = [];
@@ -1086,6 +1092,8 @@ function drawingWarnings(drawing, where, against, parentManifest, resolved, phon
     });
     if (reached.length) warnings.push({ code: 'stylesheet-drift', screens: reached.map(each => each.screen), selectors: reached });
   }
+  const overrides = drawing.additions.flatMap(({ group, css }) => overrideKeys(drawing.style, css).map(selector => ({ group, selector })));
+  if (overrides.length) warnings.push({ code: 'style-override', overrides });
   if (drawing.unread.length) warnings.push({ code: 'draw-file-unread', files: drawing.unread.map(name => `${DRAW_DIR}/${name}`) });
   return warnings;
 }

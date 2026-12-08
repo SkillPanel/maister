@@ -701,3 +701,65 @@ test('an html sketch is drawn as style.css, then each group\'s files under .draw
   for (const code of ['group-missing', 'from-unknown']) assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`finish\` \\|`));
   assert.match(contract, /`\{code: "draw-file-unread", files: \[".draw\/<name>", …\]\}`/);
 });
+
+// Groups are drawn in parallel by the drawing agent: the agent carries the
+// three sentences and no grant of its own, the skill dispatches it in the
+// foreground with dispatch-model's values, and each host keeps its own form of
+// that call in one host-marked passage group.
+test('the drawing agent carries the three sentences after its title, declares only name, description and color, and runs no shell', () => {
+  const text = fs.readFileSync(path.join(PLUGIN, 'agents/mockup-screen-drawer.md'), 'utf8');
+  const [, frontmatter, body] = text.split(/^---$/m);
+  assert.deepEqual(frontmatter.trim().split('\n').map(line => line.split(':')[0]), ['name', 'description', 'color']);
+  assert.match(frontmatter, /^name: mockup-screen-drawer$/m);
+  assert.match(frontmatter, /^description: .*mockup-studio turn.*never chosen for a task on its own/m);
+  const lines = body.trim().split('\n').filter(line => line !== '');
+  assert.match(lines[0], /^# /, 'the title comes first');
+  assert.deepEqual(lines.slice(1, 4), ['CONTAINMENT', 'SCRATCH', 'SEARCH'].map(makeSentence), 'the three sentences follow the title, byte-identical');
+  for (const word of ['subagent_type', 'spawn_agent', 'run_in_background', '<!-- claude-code', '<!-- copilot', '<!-- codex', '<!-- agy', '<!-- opencode']) {
+    assert.ok(!text.includes(word), `the agent holds no ${word}`);
+  }
+  const flat = text.replace(/\s+/g, ' ');
+  for (const key of ['group', 'drawn', 'derived', 'css', 'status', 'problems']) assert.match(flat, new RegExp(`\`${key}\``), `the result names ${key}`);
+  assert.match(flat, /`\.draw\/<group>\.json` last/);
+  assert.match(flat, /and run no shell command/);
+  assert.match(flat, /You never write `\.turn\.json`, `style\.css` or another group's files/);
+});
+
+test('step 4 fans the groups out to drawing agents in the foreground, one host-marked passage per host, and the references and docs follow', () => {
+  const raw = fs.readFileSync(SKILL, 'utf8');
+  const rawStep = raw.slice(raw.indexOf('4. **Draw the screens**'), raw.indexOf('5. **Look and fix**'));
+  const step = rawStep.replace(/\s+/g, ' ');
+  assert.match(step, /node <plugin root>\/skills\/workflow-engine\/scripts\/workflow\.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=claude/);
+  assert.match(step, /at most six/);
+  assert.match(step, /fewer than four/);
+  assert.match(step, /No drawer is ever resumed/);
+  assert.match(step, /the files already there are kept; draw the rest/);
+
+  const open = ['<!-- claude-code -->', '<!-- /claude-code -->', '<!-- copilot', '<!-- codex', '<!-- agy', '<!-- opencode'];
+  const at = open.map(marker => rawStep.indexOf(marker));
+  assert.ok(at.every(index => index > 0), 'every marker is in step 4');
+  assert.deepEqual([...at].sort((a, b) => a - b), at, 'the claude-code passage, then the copilot, codex, agy and opencode twins');
+  assert.ok(at[0] > rawStep.indexOf('--agent=maister:mockup-screen-drawer'), 'right after the dispatch line');
+  const claude = rawStep.slice(at[0], at[1]);
+  assert.match(claude, /`run_in_background: false`/);
+  assert.equal(raw.split('run_in_background').length - 1, claude.split('run_in_background').length - 1, 'the background field is named only in the claude-code passage');
+  for (const marker of open.slice(2)) {
+    const from = rawStep.indexOf(marker);
+    assert.match(rawStep.slice(from), new RegExp(`^${marker}\\n(?:(?!<!--)[^])*?\\n[ \\t]*-->\\n`), `${marker} is closed by --> on a line of its own, before the next marker`);
+  }
+
+  const skill = raw.replace(/\s+/g, ' ');
+  const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Publish.**'));
+  assert.match(look, /`style-override`/);
+  assert.match(look, /at least one page of each group/);
+
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\s+/g, ' ');
+  const drawing = read('skills/mockup-studio/references/drawing.md');
+  assert.match(drawing, /mockup-screen-drawer/);
+  assert.match(drawing, /\*\*At most six groups\.\*\*/);
+  assert.match(drawing, /the files already there are kept; draw the rest/);
+  assert.match(read('skills/mockup-studio/references/turn-contract.md'), /`\{code: "style-override", overrides: \[\{group: <id>, selector: <key>\}, …\]\}`/);
+  const docs = fs.readFileSync(path.join(ROOT, 'docs/mockups.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(docs, /mockup-screen-drawer/);
+  assert.doesNotMatch(docs, /The turn's own session draws the screens, one group after another/);
+});

@@ -482,3 +482,13 @@ test('what the opencode build adds ships no attribution, no issue number and no 
   }
   assert.doesNotMatch(texts['docs/opencode.md'], /node [^\n]*workflow\.mjs/, 'the doc never tells a person to run the engine script');
 });
+
+test('the mockup drawing agent ships as written, and the studio dispatches it through the subagent tool and waits for every group\'s message', () => {
+  const tree = opencodeRoot();
+  const drawer = read(tree, 'agents/mockup-screen-drawer.md');
+  assert.match(drawer, /^---\nname: mockup-screen-drawer\ndescription: [^\n]+\ncolor: cyan\n---\n/);
+  const skill = squash(read(tree, 'skills/mockup-studio/SKILL.md'));
+  assert.ok(skill.includes('dispatch one `maister:mockup-screen-drawer` agent per group through the `subagent` tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=opencode`'));
+  assert.ok(skill.includes('A dispatch returns at once and its result arrives as a later message: end the turn and wait for every group\'s result message before `finish`.'));
+  assert.doesNotMatch(skill, /run_in_background|foreground mode|wait for each agent the turn started/);
+});

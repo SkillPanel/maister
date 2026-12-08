@@ -51,9 +51,8 @@ from everything this one drew.
 1. **`style.css` first**, before any screen: complete the seed, or write it whole, with everything
    the screens of this turn will use. A screen drawn before its styles exist is drawn against
    guesses.
-2. **The groups.** Split the screens the turn sends into groups: the screens of one decision area,
-   or a page with its states and its phone version. A small turn is one group. Each group id is a
-   slug, and every screen is in exactly one group.
+2. **The groups.** Split the screens the turn sends into groups, as *The group plan* below says.
+   Each group id is a slug, and every screen is in exactly one group.
 3. **Each group's files**, under `.draw/`: each screen drawn whole as `.draw/<slug>.html`, holding
    its markup alone — the shell around the content, no `<html>`, `<head>`, `<body>` or `<style>`,
    and none of the template's ids — then the group's optional `.draw/<group>.css`, then
@@ -64,6 +63,54 @@ from everything this one drew.
 
 A file is written whole with the file tool, once. A fix after the preview goes into `style.css` or
 into the group's own files, never into `.turn.json`.
+
+---
+
+## The group plan
+
+A group is what one drawer can draw well on its own: the screens of one decision area for sketches
+of options, or one page with its states and its phone version for final screens. Groups are planned
+after `style.css` is written, since every drawer reads it and none writes it.
+
+- **At most six groups.** When the turn's screens make more, the smallest neighbouring groups are
+  merged, in the order they are drawn, until six are left, so each group is large enough to be
+  worth an agent of its own.
+- **In the main session below four sent screens, or with one group.** A dispatch costs a fresh
+  agent reading the pack and the stylesheet, which a few screens do not repay. The main session
+  writes the same files, in the same order.
+- **One `mockup-screen-drawer` per group otherwise**, dispatched as the skill's step 4 says for
+  the host: several in one message, with the model and effort `dispatch-model` prints. Each
+  prompt gives, every path absolute: the version folder and the group id; the group's screens with
+  their slugs, titles, notes lines, `existing` and `base` with each reference page's path, phone
+  versions and any `from`; `style.css`; from the pack `tokens.md`, `shell.html`, the feature's
+  strings files and the group's own reference pages; the note and the group's part of the brief or
+  of the decision areas file; the `against` page of each screen the group changes; the frontend
+  standards paths; the plugin root; and a `scratch:` line.
+- **The turn writes `.turn.json` after the groups have returned**, with `groups` in the planned
+  order, and only then previews: a drawer never writes it, and `finish` reads only the groups it
+  lists.
+
+Each drawer writes only its group's files and returns `group`, `drawn`, `derived`, `css`,
+`status` and `problems`. Its `.draw/<group>.css` names classes of the group's own: a rule for a
+selector `style.css` defines reaches every group's screens, and `finish` warns of it as
+`style-override`.
+
+---
+
+## Redraw and fallback
+
+The turn waits for every group it dispatched. No drawer is ever resumed: its context is spent, and
+a fresh one starts from the files.
+
+1. **A group that comes back `failed`, or leaves a screen without its markup file or entry**, is
+   dispatched once more as a fresh drawer, with the same prompt and the line "the files already
+   there are kept; draw the rest". Its markup files are kept, so only what is missing is drawn.
+2. **What is still missing after that** is drawn by the main session, into the same group's files.
+3. **A screen that still cannot be drawn** is left out of its group file, and the turn records the
+   degraded code `incomplete` with the screen named in the notes.
+
+Where no agent can be dispatched at all, the main session draws every group itself, one after
+another, writing the same files in the same order. The published version is the same either way.
 
 ---
 

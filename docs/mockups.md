@@ -73,7 +73,10 @@ beside `versions/` are always the latest version's.
 from the version it builds on, and then a file per screen: the screen's markup alone, in a drawing
 folder of the version that is gone once the version is published. Publishing puts each page back
 together and gives it only the rules from the stylesheet that page can use, so a page is still one
-self-contained file. The turn's own session draws the screens, one group after another.
+self-contained file. The screens are drawn in groups, such as one decision area or one page with its
+states: with four or more screens in two or more groups, a drawing agent (`mockup-screen-drawer`)
+draws each group, up to six at once, and the turn waits for all of them before it publishes. A
+smaller turn, or a session that cannot start agents, draws the groups itself, one after another.
 
 ## What a page and a manifest hold
 

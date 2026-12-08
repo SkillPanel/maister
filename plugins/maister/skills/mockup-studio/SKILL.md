@@ -223,6 +223,40 @@ does next. A caller's step closes after it, never between the two.
        a file its run recorded as absent. **A file that is there but cannot be read** writes no
        `areas`, and the turn's notes say "The decision areas file `<path>` could not be read: the
        screens are listed ungrouped." Neither is degradation and neither adds a degraded code.
+   - **The groups are drawn in parallel**, once `style.css` is written, as `references/drawing.md`
+     § *The group plan* says: at most six groups, the smallest neighbouring ones merged. A turn of
+     fewer than four sent screens, or of one group, is drawn in the main session. Otherwise
+     dispatch one `maister:mockup-screen-drawer` agent per group with the Task tool, with the
+     model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=claude`
+     prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
+     --node=<the node under way>`), several calls in one message.
+     <!-- claude-code -->
+     Each drawer call runs in the foreground, never in the background, and so it
+     carries `run_in_background: false`. A host that runs it in the background anyway is waited
+     for by its completion notice, and `finish` never runs while one is out. The field is set
+     explicitly: left unset, the host may start the call in the background, return at once and
+     let the turn end while groups still draw.
+     <!-- /claude-code -->
+     <!-- copilot
+     Each drawer call runs in the agent tool's foreground mode, never its background one, and
+     every group's result is awaited before `finish`.
+     -->
+     <!-- codex
+     Every group's result is awaited before `finish`: wait for each agent the turn started.
+     -->
+     <!-- agy
+     A dispatch returns at once and its result arrives as a later message: end the turn and wait
+     for every group's result message before `finish`.
+     -->
+     <!-- opencode
+     A dispatch returns at once and its result arrives as a later message: end the turn and wait
+     for every group's result message before `finish`.
+     -->
+     No drawer is ever resumed, and the turn waits until every dispatched group has returned. A
+     group that failed, or left a screen without its markup, gets one fresh dispatch whose prompt
+     says "the files already there are kept; draw the rest", and then the main session draws what
+     is still missing; a screen that still cannot be drawn records `incomplete`. Where no agent can
+     be dispatched, the main session writes the same files, one group after another.
    - **scope:** write `vNNN/scope.md` by the grammar in `references/turn-contract.md` (*The written
      scope*): the first round has no marks, and a round on a written version starts from the
      earlier scope, `against_scope`, with its marks removed, and marks each difference. Then write
@@ -280,7 +314,10 @@ does next. A caller's step closes after it, never between the two.
      from the reference page when it was not drawn from it; or, when it is a new screen that only
      shares the name, the notes say so. `stylesheet-drift`: a carried screen it names uses a rule
      `style.css` added, changed or removed against `against`'s stylesheet, so the change is made on
-     purpose, the rule put back, or the screen sent and redrawn. `draw-file-unread`: a file under
+     purpose, the rule put back, or the screen sent and redrawn. `style-override`: a group's
+     `<group>.css` redefines a selector `style.css` defines, which changes every other group's
+     screens too, so the rule moves into `style.css` on purpose or goes under a class of the
+     group's own. `draw-file-unread`: a file under
      `.draw/` that no group read, a group left out of `groups` or a screen out of its group file,
      is listed where it belongs, or the notes say it was dropped;
    - look at the changed `versions/vNNN/<slug>.html` pages, each alone: every one in a turn with
@@ -289,7 +326,9 @@ does next. A caller's step closes after it, never between the two.
      `shell_browser`, which refuses `file://`, so start the viewer before its first call; another
      tool opens them by `file://` when it allows it, and otherwise under the viewer too. Never the
      viewer's own address, which serves the shell with the previous latest while this version is
-     only a preview;
+     only a preview. When drawing agents drew the groups, set at least one page of each group side
+     by side: each group was drawn apart from the others, and only together do they show whether
+     they still read as one product;
    - for a changed screen with a `base`, look at `versions/vNNN/base/<base>.html`, the copy of
      its reference the preview keeps, beside the screen's own page: take a screenshot of each and
      compare the frame, the sections and their order. **The floor, whatever the turn's size, is

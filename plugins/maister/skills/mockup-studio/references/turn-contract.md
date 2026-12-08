@@ -212,8 +212,11 @@ written to a file: `{code: "stylesheet-drift", screens: [<slug>, …], selectors
 selectors: [<key>, …]}, …]}` names each carried screen that uses a rule the new stylesheet added,
 changed or removed against `against`'s (its `style.css`, else its screens' styles merged by
 selector), when `against` is an html version, a rule's key being its selector list after the
-preludes of the `@media`, `@container` or `@supports` around it; `{code: "draw-file-unread", files:
-[".draw/<name>", …]}` names each file under `.draw/` that nothing read.
+preludes of the `@media`, `@container` or `@supports` around it;
+`{code: "style-override", overrides: [{group: <id>, selector: <key>}, …]}` names each key of a
+group's `.draw/<group>.css` that `style.css` defines too, with the group, in group order, since that
+rule reaches every group's screens; `{code: "draw-file-unread", files: [".draw/<name>", …]}` names
+each file under `.draw/` that nothing read.
 
 ---
 

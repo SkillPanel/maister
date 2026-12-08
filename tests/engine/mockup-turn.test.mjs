@@ -2101,6 +2101,36 @@ test('a stylesheet change that reaches a sent screen marks it changed', t => {
   assert.deepEqual(wholeTurn(where, { screens: screens('.a { color: blue; }') }).changed, ['a']);
 });
 
+test('finish warns style-override of a group stylesheet rule that redefines a key style.css defines, naming the group and the selector', t => {
+  const where = project(t);
+  const started = turn(where, 'begin');
+  const dir = started.json.version_dir;
+  writeDrawing(dir, {
+    groups: {
+      inbox: [{ slug: 'inbox', title: 'Inbox' }],
+      settings: [{ slug: 'settings', title: 'Settings' }],
+    },
+    markup: { inbox: '<ul class="list"><li class="row">a</li></ul>', settings: '<form class="form"><i class="toggle">t</i></form>' },
+    additions: {
+      inbox: '.row { color: blue; }\n.badge { color: red; }\n@media (max-width: 600px) { .list { margin: 0; } }',
+      settings: '.toggle { display: block; }',
+    },
+    style: '.list { margin: 1rem; }\n.row { padding: 0; }\n.form { display: grid; }\n@media (max-width: 600px) { .list { margin: 2px; } }',
+  });
+  const warnings = [{ code: 'style-override', overrides: [
+    { group: 'inbox', selector: '.row' },
+    { group: 'inbox', selector: '@media (max-width: 600px) .list' },
+  ] }];
+  const preview = turn(where, 'finish', ['--version=v001', '--preview']);
+  assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+  assert.deepEqual(preview.json.warnings, warnings, 'a new class of a group\'s own is no override');
+  const finished = turn(where, 'finish', ['--version=v001']);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual(finished.json.warnings, warnings, 'printed on publishing too');
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'), /style-override/, 'never recorded');
+  assert.doesNotMatch(fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8'), /style-override/);
+});
+
 test('publishing an ascii, written or prototype version removes the style.css begin seeded, and .draw/', async t => {
   const seeded = () => {
     const where = project(t);

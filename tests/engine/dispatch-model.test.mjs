@@ -926,3 +926,14 @@ test('the dispatch-model usage line names the five hosts', () => {
   assert.equal(usage.stdout, '');
   assert.match(usage.stderr, /--host=<claude, copilot, codex, agy or opencode>/);
 });
+
+test('the mockup drawing agent has no entry of its own: it prints omit on every host (opencode sets no effort), from its definition file', t => {
+  const run = scratch(t);
+  for (const host of HOSTS) {
+    const result = dispatch(run, ['--agent=maister:mockup-screen-drawer'], { state: false, host });
+    assert.equal(result.code, 0, result.stderr);
+    const effort = host === 'opencode' ? '' : ', effort omit';
+    assert.equal(result.stdout.split('\n')[0], `maister:mockup-screen-drawer: model omit${effort} — source: shipped default`, host);
+    assert.doesNotMatch(result.stdout + result.stderr, /dispatch-model-agent-undefined|has no definition file/, `${host} finds the agent's definition`);
+  }
+});
