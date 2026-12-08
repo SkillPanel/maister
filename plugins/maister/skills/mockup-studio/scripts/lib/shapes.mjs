@@ -447,6 +447,7 @@ const GROUP_SCREEN = {
   phone: optionalText,
   annotations: { type: 'array', required: false },
   from: optionalText,
+  replace: { type: 'array', required: false, items: { type: 'object', keys: { region: text, html: text } } },
 };
 
 /** `versions/<version>/.draw/<group>.json`: the screens of one drawing group, in order. */

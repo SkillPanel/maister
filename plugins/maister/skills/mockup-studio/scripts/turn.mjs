@@ -279,7 +279,7 @@
  *   begin   turn-unrecorded, against-unknown, version-exists, index-malformed,
  *           folder-unwritable
  *   finish  version-unknown, version-published, turn-file-missing,
- *           turn-file-malformed, group-missing, from-unknown, slug-invalid,
+ *           turn-file-malformed, group-missing, from-unknown, region-unknown, slug-invalid,
  *           screens-empty, phone-unknown, scope-empty, scope-marks-invalid,
  *           index-locked, index-malformed, folder-unwritable
  *   ground-clear   not-a-pack, folder-unwritable
@@ -312,7 +312,7 @@ import {
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { checkCaptures, planCaptures } from './lib/captures.mjs';
-import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, styleDrift, usesKey } from './lib/assemble.mjs';
+import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, replaceRegion, styleDrift, usesKey } from './lib/assemble.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
@@ -630,9 +630,11 @@ function plan(flags, where, subdir, index, version) {
 
   // 1. The resolved set: each sent screen replacing the carried one of its slug, or added.
   const fromOf = new Map();
+  const replaceOf = new Map();
   const sentScreens = sent.map((screen, at) => {
-    const { group, from, ...own } = screen;
+    const { group, from, replace, ...own } = screen;
     if (from !== undefined) fromOf.set(slugs[at], from);
+    if (replace !== undefined) replaceOf.set(slugs[at], replace);
     const next = { ...own, slug: slugs[at], carried: false };
     const existing = resolved.findIndex(each => each.slug === next.slug);
     if (existing === -1) resolved.push(next);
@@ -651,7 +653,7 @@ function plan(flags, where, subdir, index, version) {
   // 3-4. An html sketch's derived screens take their markup, and each sent
   // screen's styles are the rules of the version stylesheet it can use.
   if (drawing) {
-    resolveFrom(version, sentScreens, labels, fromOf, resolved);
+    resolveFrom(version, sentScreens, labels, fromOf, replaceOf, resolved);
     for (const screen of sentScreens) {
       screen.css = filterStyles(drawing.stylesheet, markupNames(screen.html, { phone: phones.has(screen.slug) }));
     }
@@ -899,8 +901,11 @@ function baseCopies(pack, where, against, turnFile, sent, resolved, labels) {
  * level only: a screen of the resolved version other than itself, and not a
  * sent screen taken from another. It takes that screen's `existing` and `base`
  * too, unless it gives its own. Any other `from` is refused `from-unknown`.
+ * Its `replace` list then applies in order to that markup, each region element
+ * replaced or, for empty html, removed; a region the markup does not carry
+ * once, or cannot close, is refused `region-unknown`.
  */
-function resolveFrom(version, sentScreens, labels, fromOf, resolved) {
+function resolveFrom(version, sentScreens, labels, fromOf, replaceOf, resolved) {
   const bySlug = new Map(resolved.map(screen => [screen.slug, screen]));
   const kept = 'Nothing was written and the input files are kept;';
   sentScreens.forEach((screen, at) => {
@@ -921,6 +926,19 @@ function resolveFrom(version, sentScreens, labels, fromOf, resolved) {
         `${named}, which is itself taken from "${fromOf.get(target.slug)}": a screen is taken from one drawn whole, one level only. ${kept} name "${fromOf.get(target.slug)}" instead, or draw "${from}" whole, and run finish again.`);
     }
     screen.html = target.html ?? '';
+    for (const { region, html } of replaceOf.get(screen.slug) ?? []) {
+      const done = replaceRegion(screen.html, region, html);
+      if (done.problem !== undefined) {
+        const why = {
+          'not-found': `which ${JSON.stringify(from)} does not carry (no element has data-region="${region}")`,
+          two: `which more than one element of ${JSON.stringify(from)} carries`,
+          'not-closable': `whose element in ${JSON.stringify(from)} never closes`,
+        }[done.problem];
+        throw new Refusal('region-unknown',
+          `${labels[at]} takes its markup from ${JSON.stringify(from)} and replaces the region ${JSON.stringify(region)}, ${why}. ${kept} mark exactly one closed element of ${JSON.stringify(from)} with data-region="${region}", or draw "${screen.slug}" whole, and run finish again.`);
+      }
+      screen.html = done.html;
+    }
     if (screen.existing === undefined && target.existing) screen.existing = target.existing;
     if (screen.base === undefined && target.base) screen.base = target.base;
   });
@@ -1037,7 +1055,16 @@ function readDrawing(versionDir, groups, turnPath) {
       if (names.includes(name)) {
         throw new MalformedDrawing(`the screen "${entry.slug}" of group "${entry.group}" takes its markup from ${JSON.stringify(entry.from)}, and .draw/${name} is there too; a screen taken from another has no markup file: delete the file, or leave from out`);
       }
+      for (const { region, html } of entry.replace ?? []) {
+        const problem = isSlug(region) ? markupProblem(html) : `${JSON.stringify(region)} is not a slug (lowercase letters and digits joined by single hyphens)`;
+        if (problem !== null) {
+          throw new MalformedDrawing(`the replacement for the region ${JSON.stringify(region)} of the screen "${entry.slug}" of group "${entry.group}" cannot go into a page: ${problem}`);
+        }
+      }
       continue;
+    }
+    if (entry.replace !== undefined) {
+      throw new MalformedDrawing(`the screen "${entry.slug}" of group "${entry.group}" gives replace and no from; replace applies to the markup of the screen from names`);
     }
     if (!names.includes(name)) {
       unmarked.push(entry);

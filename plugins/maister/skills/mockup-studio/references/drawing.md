@@ -58,7 +58,9 @@ from everything this one drew.
    and none of the template's ids — then the group's optional `.draw/<group>.css`, then
    `.draw/<group>.json` last, listing the group's screens in order with their keys. A phone screen
    is the entry `{slug, title, from: <desktop slug>}` and has no markup file: it takes its desktop
-   screen's markup, and the `@container` rules lay it out.
+   screen's markup, and the `@container` rules lay it out. A state or an option of a screen
+   drawn in the same turn or carried from `against` is the entry `{slug, title, from: <slug>,
+   replace: [{region, html}, …]}` and has no markup file either: see *Derived screens*.
 4. **`.turn.json` last**, with `groups` listing the group ids in drawing order, and no `screens`.
 
 A file is written whole with the file tool, once. A fix after the preview goes into `style.css` or
@@ -96,6 +98,19 @@ selector `style.css` defines reaches every group's screens, and `finish` warns o
 `style-override`.
 
 ---
+
+## Derived screens
+
+A state or an option that differs from another screen in one place (an empty list, an error
+banner, a second layout of one block) is derived rather than drawn whole. The screen it is taken
+from marks each part its siblings change with `data-region="<name>"`, a slug, on the element
+itself. The derived entry names that screen in `from` and lists `replace: [{region, html}, …]`:
+`finish` replaces the whole element that carries the attribute with `html`, in list order, and
+removes it when `html` is empty. The base is a screen drawn whole in this turn or a screen carried
+from `against`; a carried one needs the attribute already in its page. Mark exactly one closed
+element per region, and keep the attribute in the replacement markup when a later entry or turn
+may replace it again. Replacement markup is held to the same checks as a screen's markup, and a
+region the base does not carry once and close is refused as `region-unknown`.
 
 ## Redraw and fallback
 

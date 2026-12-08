@@ -196,6 +196,10 @@ does next. A caller's step closes after it, never between the two.
      copy, laid out for the width. **A phone screen of an existing screen starts from the same
      reference** as its screen, and records the same `existing` and `base`. A turn that changes a
      screen with a phone version changes both, unless the change does not show at that width.
+   - **A state or an option that differs from another screen in one part is derived.** In an HTML
+     sketch its entry takes the other screen with `from` and lists `replace` regions, and the
+     screen drawn whole marks each region with `data-region`: `references/drawing.md`, *Derived
+     screens*.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
      screens that change or are new. Remove a screen only by listing its slug in `drop`.

@@ -268,7 +268,7 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
 
   const contract = read('skills/mockup-studio/references/turn-contract.md');
   assert.match(contract, /An ascii screen is `\{slug\?, title, existing\?, base\?, phone\?, annotations\?/);
-  assert.match(contract, /a group entry is `\{slug, title, existing\?, base\?, phone\?, annotations\?, notes\?, description\?, behaviour\?, components\?, from\?\}`/);
+  assert.match(contract, /a group entry is `\{slug, title, existing\?, base\?, phone\?, annotations\?, notes\?, description\?, behaviour\?, components\?, from\?, replace\?\}`/);
   assert.match(contract, /the phone screen of a desktop screen, `\{slug, title, from: <desktop slug>\}`, whose desktop screen keeps its `phone`/);
   assert.match(contract, /\*\*A screen with a phone version\*\* names it in `phone`: the slug of another screen of the same version, drawn at 390 wide/);
   assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);

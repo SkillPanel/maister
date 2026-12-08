@@ -35,7 +35,7 @@ The turn's prompt gives you, every path absolute:
 - **The group's screens**, in order: each one's slug, title and notes line; `existing` and `base`
   with the absolute path of its reference page when it changes a screen the product has; whether it
   has a phone version, and that phone screen's slug and title; and for a screen taken from another,
-  the `from` screen it is taken from.
+  the `from` screen it is taken from, and for a derived state or option, the regions it replaces.
 - **`style.css`**, the version stylesheet: read it, never write it.
 - **From the grounding pack**: `tokens.md`, `shell.html`, the strings files of your feature, and the
   reference pages of your own screens only.
@@ -64,7 +64,8 @@ Only your group's files, each with the file tool, whole, in one write:
 3. **Then `.draw/<group>.json` last**: `{"screens": [entry, …]}`, one entry per screen of the group
    in the order you were given, with its `slug` and `title` and the keys that apply — `notes`,
    `existing` and `base`, `phone` on a screen that has a phone version, `from` on a screen taken
-   from another. A screen taken from another has an entry and no markup file.
+   from another, `replace` on a derived state or option. A screen taken from another has an entry
+   and no markup file.
 
 **On a redraw**, the files already there are kept: read them, draw only the screens with no
 markup file yet, then write the group's css when it is missing and the group file last. Never
@@ -110,8 +111,12 @@ no shell command: everything you need is read and written with the file tools.
 - **The note asks for something the reference page does not have.** Draw the reference page with
   that one change. The change is what the turn asked for; everything else on the page stays as the
   product has it.
-- **Two screens of your group would share most of their markup.** Each is still a file of its own,
-  drawn whole. Only a phone version is taken from another screen with `from`.
+- **A state or option differs from another screen in a part.** Take it from that screen with
+  `from` and `replace: [{region, html}, …]`, as the plugin's drawing reference describes.
+- **Mark every region your siblings replace.** On the screen you draw whole, put
+  `data-region="<name>"` (a slug) on the one element each derived screen replaces, and keep the
+  attribute on the element in your replacement markup. Two screens with no such difference are
+  each drawn whole.
 - **Your prompt and a file disagree**, such as a reference page that pictures another screen than
   its name says, or a slug already in another group's file. Draw what your prompt names, and say
   in `problems` what disagreed, in one line.

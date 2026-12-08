@@ -77,6 +77,8 @@ self-contained file. The screens are drawn in groups, such as one decision area 
 states: with four or more screens in two or more groups, a drawing agent (`mockup-screen-drawer`)
 draws each group, up to six at once, and the turn waits for all of them before it publishes. A
 smaller turn, or a session that cannot start agents, draws the groups itself, one after another.
+A state or an option that differs from another screen in one part, such as an empty list or a second
+layout of one block, is taken from that screen with only that part replaced, so it is still a full page.
 
 ## What a page and a manifest hold
 

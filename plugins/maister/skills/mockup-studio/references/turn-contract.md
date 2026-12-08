@@ -150,14 +150,21 @@ slug for the same title, else a fresh one made from its title, with `-2`, `-3` �
 
 **An html sketch's screens** are its group files: `.draw/<group>.json` is `{screens: [entry, …]}`,
 and a group entry is `{slug, title, existing?, base?, phone?, annotations?, notes?, description?,
-behaviour?, components?, from?}`, the keys as above with `slug` required. The sent screens are the
+behaviour?, components?, from?, replace?}`, the keys as above with `slug` required. The sent screens are the
 entries in group order, and a slug in two groups is refused. An entry drawn whole has its markup in
 `.draw/<slug>.html`: the screen's content alone, never a whole document (no `<!doctype`, `<html`,
 `<head` or `<body` tag), no `<style>` element and none of the ids `still`, `mockup-container` and
 `mockup-content`. An entry with `from` has no markup file: it takes the markup of the screen `from`
 names, and that screen's `existing` and `base` unless it gives its own (the phone screen of a
-desktop screen, `{slug, title, from: <desktop slug>}`, whose desktop screen keeps its `phone`). Its
-styles are the version stylesheet: `style.css`, then each group's `.draw/<group>.css` in group
+desktop screen, `{slug, title, from: <desktop slug>}`, whose desktop screen keeps its `phone`). A
+state or an option of a screen is also an entry with `from`, plus `replace`: a list of
+`{region, html}` applied in order to the markup of the screen `from` names, a screen drawn whole in
+this turn or carried from `against`. A `region` is a slug, and the element that carries
+`data-region="<region>"` as an attribute of its start tag is replaced whole by `html`, or removed
+when `html` is empty; a void element or a self-closed tag is the element alone, and any other runs
+to the close of its own tag name, skipping comments and `<script>` contents. The screen is then a
+full page, as one drawn whole. Each `html` is held to the checks above, and `replace` without
+`from` is refused. Its styles are the version stylesheet: `style.css`, then each group's `.draw/<group>.css` in group
 order.
 
 **The drawing folder** is read by the input-file rule: `.draw/` is a folder, not a link; every file
@@ -197,7 +204,7 @@ is ignored with them, and a prototype's scenes name none.
 **How the screens resolve.** `against`'s screens, when it has the same format, minus `drop`, with
 each sent screen replacing the one of the same slug or adding a new one; across formats, exactly the
 screens sent. In an html sketch a `from` then names a screen of the resolved version other than the
-entry itself and not one taken from another, one level only (`from-unknown` otherwise), and each sent
+entry itself and not one taken from another, one level only (`from-unknown` otherwise), with its `replace` list applied to that markup (`region-unknown` when a region is missing, shared by two elements or never closed), and each sent
 screen's styles are the rules of the version stylesheet its page can use: a rule is dropped only when
 every selector of its list names a class or id the page does not hold (the template's own ids, and
 `phone` on a phone screen's page, always count as held), and every other item is kept. A screen is
@@ -376,7 +383,8 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `turn-file-missing` | `finish` | `.turn.json` is not in the version folder — or, for prototype fidelity, `.frames.json`, for ascii, `ascii-mockups.md`, for a written turn, `scope.md`, and for an html sketch `style.css`, or the `.draw/<slug>.html` of an entry with no `from` (every such screen named, by group and slug). Nothing was written; write the missing file (run the export, or dispatch the ASCII agent) and finish again |
 | `group-missing` | `finish` | `groups` lists a group with no `.draw/<group>.json` (each named), or `.draw/` is gone. Nothing was written and the input files are kept; write the group's file, or take the group out of `groups`, and finish again |
 | `from-unknown` | `finish` | A group entry's `from` names a screen the version does not hold (the message lists those it holds), the entry itself, or a screen taken from another. Nothing was written and the input files are kept; name a screen drawn whole, or draw the entry whole and leave `from` out, and finish again |
-| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). For an html sketch also: `screens` in `.turn.json`, no `groups` key, `groups` on any other turn, a group id that is no slug or is listed twice, a group file not in its shape, a slug in two groups, an entry with `from` and a markup file, markup that fails a check above (named with its file and the reason), anything in `.draw/` that is not a regular file, or a drawing file or `style.css` that is not UTF-8. Nothing was written and the files are kept; correct them as the message says and finish again |
+| `region-unknown` | `finish` | A `replace` entry's `region` is carried by no element of the `from` screen's markup, by two, or by one that never closes (the message names the screen and the region). Nothing was written and the input files are kept; mark exactly one closed element of the `from` screen with `data-region`, or draw the entry whole, and finish again |
+| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). For an html sketch also: `screens` in `.turn.json`, no `groups` key, `groups` on any other turn, a group id that is no slug or is listed twice, a group file not in its shape, a slug in two groups, an entry with `from` and a markup file, a `replace` without `from` or with a region that is no slug, markup (replacement html included) that fails a check above (named with its file and the reason), anything in `.draw/` that is not a regular file, or a drawing file or `style.css` that is not UTF-8. Nothing was written and the files are kept; correct them as the message says and finish again |
 | `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again. A group entry's slug, which is required, is corrected in its `.draw/<group>.json` |
 | `screens-empty` | `finish` | Carry-over, `drop` and the sent screens leave nothing. Nothing was written; send at least one screen, or drop fewer, and finish again |
 | `phone-unknown` | `finish` | A sent screen's `phone` names the screen itself, or a slug the version does not hold once carry-over, `drop` and the sent screens are resolved. Nothing was written and the input is kept; send the phone screen in the same turn, name a screen the version holds, or leave `phone` out, and finish again |

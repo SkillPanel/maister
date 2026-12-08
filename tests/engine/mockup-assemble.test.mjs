@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ROOT } from '../helpers.mjs';
 import {
-  filterStyles, joinStyles, markupNames, markupProblem, mergeStyles, overrideKeys, readPage, styleDrift, usesKey,
+  filterStyles, joinStyles, markupNames, markupProblem, mergeStyles, overrideKeys, readPage, replaceRegion, styleDrift, usesKey,
 } from '../../plugins/maister/skills/mockup-studio/scripts/lib/assemble.mjs';
 import { renderPage } from '../../plugins/maister/skills/mockup-studio/scripts/lib/render.mjs';
 
@@ -155,4 +155,32 @@ test('the markup checks refuse a whole document, a style element and the templat
   assert.match(markupProblem('<div id="mockup-content">x</div>'), /"mockup-content"/);
   assert.match(markupProblem('<div id=still></div>'), /"still"/);
   assert.equal(markupProblem('<header class="bar"><h1>x</h1></header><bodyguard>y</bodyguard><div data-id="still"></div>'), null);
+});
+
+// ---------------------------------------------------------------------------
+// replaceRegion: the element carrying data-region, found by a forward scan.
+// ---------------------------------------------------------------------------
+
+test('replaceRegion replaces the whole element, counting same-name nesting and never mistaking <divider> for <div', () => {
+  const page = '<main><div data-region="list"><div class="row">a</div><divider>x</divider><div>b</div></div><p>after</p></main>';
+  assert.deepEqual(replaceRegion(page, 'list', '<p>new</p>'), { html: '<main><p>new</p><p>after</p></main>' });
+  assert.deepEqual(replaceRegion('<DIV data-region=\'a\'><div></DIV></div>tail', 'a', 'X'), { html: 'Xtail' });
+});
+
+test('replaceRegion takes a void element or a self-closed tag alone, and removes the element for empty html', () => {
+  assert.deepEqual(replaceRegion('<p>a</p><img data-region="pic" src="x.png"><p>b</p>', 'pic', '<img src="y.png">'), { html: '<p>a</p><img src="y.png"><p>b</p>' });
+  assert.deepEqual(replaceRegion('<p>a</p><span data-region="gap" /><p>b</p>', 'gap', ''), { html: '<p>a</p><p>b</p>' });
+  assert.deepEqual(replaceRegion('<p>a</p><ul data-region="nav"><li>x</li></ul><p>b</p>', 'nav', ''), { html: '<p>a</p><p>b</p>' });
+});
+
+test('replaceRegion matches data-region only as an attribute of a start tag, never in text or another value', () => {
+  assert.deepEqual(replaceRegion('<p>data-region="a"</p><p title=\'data-region="a"\'>x</p>', 'a', 'X'), { problem: 'not-found' });
+  assert.deepEqual(replaceRegion('<p data-region="a2">x</p>', 'a', 'X'), { problem: 'not-found' });
+  assert.deepEqual(replaceRegion('<p title="a > b" data-region="a">x</p>', 'a', 'X'), { html: 'X' });
+});
+
+test('replaceRegion skips comments and script contents, and reports an unclosed element and two carriers', () => {
+  assert.deepEqual(replaceRegion('<div data-region="a"><!-- </div> --><script>"</div>"</script>x</div>y', 'a', ''), { html: 'y' });
+  assert.deepEqual(replaceRegion('<div data-region="a"><div>x</div>', 'a', ''), { problem: 'not-closable' });
+  assert.deepEqual(replaceRegion('<div data-region="a">1</div><p data-region="a">2</p>', 'a', ''), { problem: 'two' });
 });

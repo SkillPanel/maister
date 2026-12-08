@@ -484,3 +484,105 @@ export function markupProblem(html) {
   }
   return null;
 }
+
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const TAG_NAME = /[A-Za-z][^\s/>]*/y;
+
+/** The start tag at `at` (which holds `<`): `{name, end, selfClosed, text}`, or null when none opens there or it never ends. */
+function startTagAt(html, at) {
+  TAG_NAME.lastIndex = at + 1;
+  const found = TAG_NAME.exec(html);
+  if (found === null) return null;
+  let quote = null;
+  for (let at2 = TAG_NAME.lastIndex; at2 < html.length; at2++) {
+    const char = html[at2];
+    if (quote !== null) {
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '>') {
+      const text = html.slice(at, at2 + 1);
+      return { name: found[0].toLowerCase(), end: at2 + 1, selfClosed: html[at2 - 1] === '/', text };
+    }
+  }
+  return null;
+}
+
+/** Whether a start tag's text carries `data-region` with the value `name`, as an attribute and not inside another value. */
+function carriesRegion(tag, name) {
+  const body = tag.text.slice(1 + tag.name.length, -1);
+  const attribute = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (const match of body.matchAll(attribute)) {
+    if (match[1].toLowerCase() === 'data-region' && (match[2] ?? match[3] ?? match[4]) === name) return true;
+  }
+  return false;
+}
+
+/** The index just past a comment or a script element opening at `at`, or `at` when neither does. */
+function skipOpaque(html, at) {
+  if (html.startsWith('<!--', at)) {
+    const close = html.indexOf('-->', at + 4);
+    return close === -1 ? html.length : close + 3;
+  }
+  const tag = /^<script(?=[\s/>])/i.test(html.slice(at, at + 8)) ? startTagAt(html, at) : null;
+  if (tag === null || tag.selfClosed) return at;
+  const close = /<\/script(?=[\s/>])/gi;
+  close.lastIndex = tag.end;
+  const found = close.exec(html);
+  if (found === null) return html.length;
+  const end = html.indexOf('>', found.index);
+  return end === -1 ? html.length : end + 1;
+}
+
+/**
+ * Replaces the one element of `html` that carries `data-region="<name>"` with
+ * `replacement`, removing it when that is empty. A start tag is `<`, a tag
+ * name and then whitespace, `/` or `>`, ending at the first `>` outside a
+ * quoted value; names compare without case. A void or self-closed element is
+ * itself alone; any other runs to the close that brings the count of its own
+ * name back to zero, comments and `<script>` contents skipped. Gives `{html}`,
+ * or `{problem}`: `not-found`, `not-closable` or `two`.
+ */
+export function replaceRegion(html, name, replacement) {
+  const text = String(html ?? '');
+  const carriers = [];
+  for (let at = text.indexOf('<'); at !== -1; at = text.indexOf('<', at + 1)) {
+    const skipped = skipOpaque(text, at);
+    if (skipped !== at) {
+      at = skipped - 1;
+      continue;
+    }
+    const tag = startTagAt(text, at);
+    if (tag !== null && carriesRegion(tag, name)) carriers.push({ at, tag });
+  }
+  if (carriers.length === 0) return { problem: 'not-found' };
+  if (carriers.length > 1) return { problem: 'two' };
+  const { at, tag } = carriers[0];
+  let end = tag.end;
+  if (!tag.selfClosed && !VOID_TAGS.has(tag.name)) {
+    let depth = 1;
+    let cursor = tag.end;
+    while (depth > 0) {
+      const open = text.indexOf('<', cursor);
+      if (open === -1) return { problem: 'not-closable' };
+      const skipped = skipOpaque(text, open);
+      if (skipped !== open) {
+        cursor = skipped;
+        continue;
+      }
+      const closing = text[open + 1] === '/';
+      if (closing) {
+        const named = new RegExp(`^</${tag.name}(?=[\\s/>])`, 'i').exec(text.slice(open, open + tag.name.length + 3));
+        const stop = text.indexOf('>', open);
+        if (named !== null) depth -= 1;
+        cursor = stop === -1 ? text.length : stop + 1;
+        if (depth === 0) end = cursor;
+        continue;
+      }
+      const probe = startTagAt(text, open);
+      if (probe !== null && probe.name === tag.name && !probe.selfClosed) depth += 1;
+      cursor = open + 1;
+    }
+  }
+  return { html: text.slice(0, at) + replacement + text.slice(end) };
+}

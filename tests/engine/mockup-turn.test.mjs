@@ -1954,6 +1954,62 @@ test('a phone screen taken from its desktop screen gets the phone page and inher
   ]);
 });
 
+test('a derived state is published as a full page, from a sent screen or a carried one, and is refused when its region is unknown', async t => {
+  const where = project(t);
+  const started = turn(where, 'begin');
+  writeDrawing(started.json.version_dir, {
+    groups: {
+      inbox: [
+        { slug: 'inbox', title: 'Inbox' },
+        { slug: 'inbox-empty', title: 'Inbox, empty', from: 'inbox', replace: [{ region: 'rows', html: '<p class="empty">Nothing here</p>' }] },
+        { slug: 'inbox-plain', title: 'Inbox, no banner', from: 'inbox', replace: [{ region: 'banner', html: '' }] },
+      ],
+    },
+    markup: { inbox: '<div class="banner" data-region="banner">hi</div><ul data-region="rows"><li>a</li></ul>' },
+    style: '.banner { color: red; }\n.empty { color: grey; }',
+  });
+  const finished = turn(where, 'finish', ['--version=v001']);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  const dir = started.json.version_dir;
+  assert.match(fs.readFileSync(path.join(dir, 'inbox-empty.html'), 'utf8'), /<div id="mockup-content"><div class="banner" data-region="banner">hi<\/div><p class="empty">Nothing here<\/p><\/div>/);
+  assert.match(fs.readFileSync(path.join(dir, 'inbox-plain.html'), 'utf8'), /<div id="mockup-content"><ul data-region="rows"><li>a<\/li><\/ul><\/div>/);
+  assert.equal(readJson(path.join(dir, 'manifest.json')).screens.find(each => each.slug === 'inbox-empty').replace, undefined, 'the manifest keeps no replace list');
+
+  await t.test('a base taken from a carried screen of against', () => {
+    const next = turn(where, 'begin');
+    writeDrawing(next.json.version_dir, {
+      groups: { more: [{ slug: 'inbox-two', title: 'Inbox, two', from: 'inbox', replace: [{ region: 'rows', html: '<ul><li>a</li><li>b</li></ul>' }] }] },
+      style: '.banner { color: red; }\n.empty { color: grey; }',
+    });
+    const done = turn(where, 'finish', [`--version=${next.json.version}`]);
+    assert.equal(done.code, 0, done.stdout + done.stderr);
+    assert.match(fs.readFileSync(path.join(next.json.version_dir, 'inbox-two.html'), 'utf8'), /data-region="banner">hi<\/div><ul><li>a<\/li><li>b<\/li><\/ul><\/div>/);
+  });
+
+  const refusals = [
+    ['an unknown region', [{ region: 'missing', html: '<p>x</p>' }], 'region-unknown', /the screen "d" of group "one" takes its markup from "a" and replaces the region "missing", which "a" does not carry/],
+    ['two carriers', [{ region: 'twice', html: '<p>x</p>' }], 'region-unknown', /the screen "d" of group "one" .* "twice", which more than one element of "a" carries\. Nothing was written and the input files are kept;/],
+    ['an unclosable element', [{ region: 'open', html: '<p>x</p>' }], 'region-unknown', /"open", whose element in "a" never closes\. Nothing was written and the input files are kept;/],
+    ['replacement markup that is a whole document', [{ region: 'rows', html: '<html><body>x</body></html>' }], 'turn-file-malformed', /region "rows" of the screen "d" of group "one" cannot go into a page: it is a whole document/],
+  ];
+  for (const [name, replace, code, wanted] of refusals) {
+    await t.test(name, () => {
+      const base = turn(where, 'begin');
+      writeDrawing(base.json.version_dir, {
+        groups: { one: [{ slug: 'a', title: 'A' }, { slug: 'd', title: 'D', from: 'a', replace }] },
+        markup: { a: '<ul data-region="rows"></ul><i data-region="twice"></i><b data-region="twice"></b><section data-region="open"><section></section>' },
+        style: '',
+      });
+      const before = tree(base.json.version_dir);
+      const refused = turn(where, 'finish', [`--version=${base.json.version}`]);
+      assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+      assert.deepEqual([refused.json.ok, refused.json.code], [false, code]);
+      assert.match(refused.json.message, wanted);
+      assert.deepEqual(tree(base.json.version_dir), before, 'nothing was written and the input files are kept');
+    });
+  }
+});
+
 test('finish refuses a missing group, a missing markup file or stylesheet and an unknown from, keeping every input', async t => {
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
