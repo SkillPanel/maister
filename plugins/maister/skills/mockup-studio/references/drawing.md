@@ -34,7 +34,8 @@ It holds, in this order:
 - **the phone layout**, as `@container` rules: the page's container is a size container, so a rule
   such as `@container (max-width: 500px)` holds wherever a screen is drawn at a phone's width — its
   phone page, a frame in the shell, its 390-wide picture — and a phone screen needs no styles of its
-  own.
+  own. The size container also holds every `position: fixed` element to the screen's box, not the
+  window, so a bar meant to stay at the bottom of the window is drawn with `position: sticky`.
 
 A rule of the seed that no screen uses any more may stay: each page inlines only what it can use.
 A rule changed in a way a carried screen notices is warned of at the preview, as
