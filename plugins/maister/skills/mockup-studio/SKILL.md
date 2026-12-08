@@ -307,9 +307,9 @@ does next. A caller's step closes after it, never between the two.
    tool list shows; when it is null, the session's own browser tools decide. Without Node, run the
    two probes of `browser-tools.md` by hand first. **Make one real call before deciding there is
    no browser:** a tool that is listed, or a `shell_browser`, is tried with one real call (an
-   `open` of the first page), and only a call the session refused outright counts as no browser
-   tool; a call that ran and failed is not a refusal (`references/visual-companion.md`, *The
-   studio's browser calls*):
+   `open` of the first page). A call the session refused outright is recorded as a refusal, not
+   as no browser tool: the look is skipped, and the notes say so below. A call that ran and failed
+   is not a refusal (`references/visual-companion.md`, *The studio's browser calls*):
    - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`.
      A `warnings` entry it prints is settled now. `base-missing`: each screen it names gets its
      `base`, or the turn records `reference-missing` and names the screen in the notes.
@@ -354,7 +354,10 @@ does next. A caller's step closes after it, never between the two.
    changed pages and which, and the base copies by their slugs, "base copies opened: none" when
    none was ("Looked at 3 of 22 changed pages (list-star, list-pin, summary-count); base copies
    opened: todos"). With no browser the line is "no browser tool: pages not looked
-   at" — only when `shell_browser` is null and the session has no browser tool of its own.
+   at" — only when `shell_browser` is null and the session has no browser tool of its own. When
+   the one real call was refused, the line says the pages were not looked at because the browser
+   call was refused, and names the refused command ("browser call refused: pages not looked at
+   (`<command>`)").
 
    **A screen built from a reference is compared with it whether or not a browser looked.** With
    no browser tool, and for an ASCII turn, read each such screen beside its reference page, the
@@ -434,12 +437,16 @@ node's values or `turn-result.json`:
    removed `<path>` (`<reason>`): a picture that fails it is not kept."
 2. With no browser tool: "No browser tool in this session: the pictures of `<n>` screens were not
    taken." For one screen: "No browser tool in this session: the picture of 1 screen was not
+   taken." Or, when the one real call was refused and the check ran with `--browser-refused`:
+   "The browser tool was refused in this session: the pictures of `<n>` screens were not taken."
+   For one screen: "The browser tool was refused in this session: the picture of 1 screen was not
    taken." The version is published either way and is not marked as degraded.
 
    **Lines 1 and 2 are the `close` the check printed, copied word for word.** The close gives no
-   other count and no other reason for a missing picture. What the session tried and saw, such
-   as a browser tool that timed out, may follow as a sentence of its own, never in place of the
-   check's reason.
+   other count and no other reason for a missing picture. On a refused call, the session's own
+   sentence naming the refused command always follows the check's line. What else the session
+   tried and saw, such as a browser tool that timed out, may follow as a sentence of its own,
+   never in place of the check's reason.
 3. "Last look at the pictures: `<n>` read, nothing to fix." or "Last look at the pictures:
    `<slug>`: `<what is wrong>`. A published version is never changed, so the next turn fixes it."
    followed by the next-turn command the close already ends with.
