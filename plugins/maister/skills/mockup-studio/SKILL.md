@@ -249,12 +249,12 @@ does next. A caller's step closes after it, never between the two.
      Every group's result is awaited before `finish`: wait for each agent the turn started.
      -->
      <!-- agy
-     A dispatch returns at once and its result arrives as a later message: end the turn and wait
-     for every group's result message before `finish`.
+     A dispatch returns at once and its result arrives as a later message: wait for every group's
+     result message, and then run `finish`. The turn goes on until `finish`.
      -->
      <!-- opencode
-     A dispatch returns at once and its result arrives as a later message: end the turn and wait
-     for every group's result message before `finish`.
+     A dispatch returns at once and its result arrives as a later message: wait for every group's
+     result message, and then run `finish`. The turn goes on until `finish`.
      -->
      No drawer is ever resumed, and the turn waits until every dispatched group has returned. A
      group that failed, or left a screen without its markup, gets one fresh dispatch whose prompt
