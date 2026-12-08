@@ -60,7 +60,7 @@ versions/
   v002/
     ...
 <screen>.html           # the latest version's pages
-.mockups.json           # the latest version's screens
+.mockups.json           # the latest version's screens, written here and not into its version folder
 ```
 
 An ASCII version holds `ascii-mockups.md` instead of the pages, and the latest view is
@@ -73,7 +73,8 @@ beside `versions/` are always the latest version's.
 **A page is the screen alone.** A screen's page, `<screen>.html`, holds the screen and nothing
 around it: no title bar, no tabs, no annotation toggle and no script, so it draws the same wherever
 it is opened. A link from one screen to another is a plain link to that screen's page. Annotations
-a turn sends are still kept in `.mockups.json` as sent; no page draws them.
+travel only with the screens a turn sends: the latest view's `.mockups.json` keeps them as sent, a
+screen carried into the next version unchanged has none, and no page draws them.
 
 **Notes lines and reuse hints.** A screen says what it shows in one line, its notes line, and the
 turn gives the version's component-reuse hints as a list, one line each. Both live in the version's

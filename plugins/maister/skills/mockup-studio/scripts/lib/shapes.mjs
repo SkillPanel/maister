@@ -232,6 +232,9 @@ export const LAYOUT = {
       captures: 'versions/<version>/captures/<slug>-<width>.png',
     },
     transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
+    legacy: {
+      mockups_json: 'Only versions written before finish stopped writing it carry this file; finish writes it for no version now, and carry-over reads it when a version has it.',
+    },
   },
   flat: {
     pages: '<slug>.html',
@@ -355,7 +358,11 @@ const MOCKUP = {
   annotations: { type: 'array', required: true },
 };
 
-/** `.mockups.json`, per version and flat. `latestId` is the first changed slug, else the first screen. */
+/**
+ * `.mockups.json`: the flat one, and the one a version written before finish
+ * stopped writing it carries. `latestId` is the first changed slug, else the
+ * first screen.
+ */
 export const MOCKUPS_JSON_KEYS = {
   latestId: text,
   mockups: { type: 'array', required: true, items: { type: 'object', keys: MOCKUP } },

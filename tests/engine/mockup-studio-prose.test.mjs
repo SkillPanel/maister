@@ -139,7 +139,7 @@ test('the turn contract refuses a written scope by its own rows and keeps the gr
   assert.match(text, /^\| `scope-marks-invalid` \| `finish` \|/m);
   assert.match(text, /^\| `scope-empty` \| `finish` \|/m);
   const row = text.split('\n').find(line => line.startsWith('| `index-malformed`'));
-  assert.ok(row.trimEnd().endsWith('Only an html version needs `.mockups.json` |'), 'the index-malformed row ends on the html rule');
+  assert.ok(row.trimEnd().endsWith('A carried html page must keep the frame `finish` drew it in |'), 'the index-malformed row ends on the page form');
   assert.match(text, /^## The written scope/m, 'the grammar section lives here');
   const skill = fs.readFileSync(SKILL, 'utf8');
   assert.ok(!skill.includes('Stripping rule'), 'SKILL.md does not restate the grammar');

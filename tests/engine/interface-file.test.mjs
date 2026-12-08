@@ -530,6 +530,9 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
     writeMockupInput(started.version_dir, { screens });
     turn(['finish', `--task-path=${task}`, `--version=${started.version}`, ...(index === 1 ? [`--record=${record}`] : [])]);
   }
+  // The flat file of the html latest, read before the written turns below remove it; a version keeps none.
+  const flatMockups = JSON.parse(fs.readFileSync(path.join(out, '.mockups.json'), 'utf8'));
+  assert.equal(fs.existsSync(path.join(out, 'versions', 'v002', '.mockups.json')), false, 'finish writes no .mockups.json into a version');
 
   // a written turn, and a marked written turn on top of it
   const scopeRecord = path.join(root, '.maister', 'tasks', 'mockup-studio', 'scope-run', 'turn-result.json');
@@ -554,7 +557,7 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
   const checks = [
     ['versions/index.json', read(path.join(out, 'versions', 'index.json')), studio.versions_index],
     ['manifest.json', read(path.join(out, 'versions', 'v002', 'manifest.json')), studio.manifest],
-    ['.mockups.json', read(path.join(out, 'versions', 'v002', '.mockups.json')), studio.mockups_json],
+    ['.mockups.json', flatMockups, studio.mockups_json],
     ['turn-result.json', read(record), studio.returns],
     ['written manifest.json', written, studio.manifest],
     ['written turn-result.json', read(scopeRecord), studio.returns],
@@ -595,8 +598,17 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.29, one minor step over the published 2.28, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
-  assert.equal(INTERFACE.interface_version, '2.29');
+test('the file keeps the per-version .mockups.json path and declares it a file only older versions carry', async () => {
+  const studio = INTERFACE.mockup_studio;
+  const { LAYOUT } = await import(SHAPES_URL);
+  assert.equal(studio.layout.versions.files.mockups_json, 'versions/<version>/.mockups.json', 'the path is unchanged');
+  assert.equal(typeof studio.layout.versions.legacy.mockups_json, 'string');
+  assert.deepEqual(studio.layout.versions.legacy, LAYOUT.versions.legacy, 'published from the layout the scripts use');
+  assert.match(studio.layout.versions.legacy.mockups_json, /finish writes it for no version now/);
+});
+
+test('the file is at interface version 2.30, two minor steps over the published 2.28, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
+  assert.equal(INTERFACE.interface_version, '2.30');
   for (const [verb, code] of [['review-brief', 'review-brief-git-unavailable'], ['move-base', 'move-base-git-unavailable'], ['update-branch-result', 'update-branch-result-git-unavailable']]) {
     assert.ok(INTERFACE.engine.verbs[verb].refusals.includes(code), `${verb} refuses a git that could not be started as ${code}`);
   }

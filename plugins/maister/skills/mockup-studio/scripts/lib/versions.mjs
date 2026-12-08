@@ -8,8 +8,8 @@
  * leaves a gap rather than a folder the next turn would write into.
  *
  * Refusals owned: `index-malformed` (the index, a published version's
- * manifest, a published html version's `.mockups.json`, or a published written
- * version's `scope.md`, cannot be read as its shape).
+ * manifest, a published html version's `.mockups.json` or one of its pages, or
+ * a published written version's `scope.md`, cannot be read as its shape).
  *
  * Zero dependencies, `node:` builtins only, Node >= 20.
  */
@@ -19,6 +19,7 @@ import path from 'node:path';
 
 import { Refusal } from '../../../../lib/canonical.mjs';
 import { anchoredFile } from '../../../../lib/input-file.mjs';
+import { readPage } from './assemble.mjs';
 import { VERSION_PATTERN } from './shapes.mjs';
 import { duplicates, itemsOf, parseScope, stripScope } from './written-scope.mjs';
 
@@ -115,38 +116,27 @@ export function readManifest(versionDir) {
 }
 
 /**
- * A published version's screens with their content, for carry-over: its
- * `.mockups.json` joined with the manifest's behaviour lines, the existing
- * screen and reference each screen names, its phone screen and its notes
- * line. `page` and `captures` are not carried: they are worked out afresh
- * where the manifest is written. `format` is the
- * turn's own: content is carried only between html versions, so only an html
- * turn on an html version needs that file. There a `.mockups.json` that is
- * missing, unreadable or lacks one of its screens is refused `index-malformed`,
- * so no screen is ever carried forward blank. Anywhere else (an ascii version,
- * which may lack the file on the hand-written ASCII path, a written version,
- * which never has it, or a turn switching format) an unusable file gives the
- * manifest's screens with empty content.
+ * A published version's screens with their content, for carry-over: their
+ * markup, styles and annotations joined with the manifest's behaviour lines,
+ * the existing screen and reference each screen names, its phone screen and
+ * its notes line. `page` and `captures` are not carried: they are worked out
+ * afresh where the manifest is written. `format` is the turn's own: content is
+ * carried only between html versions, so only an html turn on an html version
+ * needs it. There a version written before `finish` stopped writing its
+ * `.mockups.json` is read from that file, and one that is unreadable or lacks
+ * one of its screens is refused `index-malformed`; a version without the file
+ * is read from its pages, each through the frame `renderPage` drew it in,
+ * giving its markup and styles and no annotations, and a page that is
+ * missing, unreadable or not in that frame is refused `index-malformed`. So no
+ * screen is ever carried forward blank. Anywhere else (an ascii version, a
+ * written version, which never has the file, or a turn switching format) the
+ * manifest's screens are given with what an older version's file holds, and
+ * with empty content when there is none or it cannot be used.
  */
 export function readScreens(versionDir, format) {
   const manifest = readManifest(versionDir);
   const carried = manifest.format === 'html' && format === 'html';
-  const file = path.join(versionDir, '.mockups.json');
-  const unusable = why => new Refusal('index-malformed',
-    `${file} ${why}, and it holds the screen sources of a published html version this turn builds on. Nothing was written and the input file is kept; restore that file from version control, or build on another version (set against in .turn.json), and run finish again.`);
-  let mockups = null;
-  try {
-    mockups = readJsonFile(file);
-  } catch (err) {
-    if (carried) throw unusable(`could not be read (${err.message})`);
-    mockups = null;
-  }
-  if (carried && !Array.isArray(mockups?.mockups)) throw unusable('has no mockups list');
-  const content = new Map((Array.isArray(mockups?.mockups) ? mockups.mockups : []).map(each => [each?.id, each]));
-  if (carried) {
-    const lacking = manifest.screens.find(screen => !content.has(screen.slug));
-    if (lacking) throw unusable(`has no entry for the screen "${lacking.slug}" its manifest lists`);
-  }
+  const content = carried ? carriedContent(versionDir, manifest) : olderContent(versionDir);
   const screens = manifest.screens.map(screen => {
     const found = content.get(screen.slug) ?? {};
     const out = {
@@ -164,6 +154,56 @@ export function readScreens(versionDir, format) {
     return out;
   });
   return { manifest, screens };
+}
+
+/** The screens' `{html, css, annotations}` by slug, from the version's `.mockups.json` when it has one, else from its pages. */
+function carriedContent(versionDir, manifest) {
+  const file = path.join(versionDir, '.mockups.json');
+  if (!fs.existsSync(file)) return pagesContent(versionDir, manifest);
+  const unusable = why => new Refusal('index-malformed',
+    `${file} ${why}, and it holds the screen sources of a published html version this turn builds on. Nothing was written and the input file is kept; restore that file from version control, or build on another version (set against in .turn.json), and run finish again.`);
+  let mockups;
+  try {
+    mockups = readJsonFile(file);
+  } catch (err) {
+    throw unusable(`could not be read (${err.message})`);
+  }
+  if (!Array.isArray(mockups?.mockups)) throw unusable('has no mockups list');
+  const content = new Map(mockups.mockups.map(each => [each?.id, each]));
+  const lacking = manifest.screens.find(screen => !content.has(screen.slug));
+  if (lacking) throw unusable(`has no entry for the screen "${lacking.slug}" its manifest lists`);
+  return content;
+}
+
+/** What an older version's `.mockups.json` holds by slug, where nothing is carried from it; empty when it is missing or unusable. */
+function olderContent(versionDir) {
+  let mockups = null;
+  try {
+    mockups = readJsonFile(path.join(versionDir, '.mockups.json'));
+  } catch {
+    return new Map();
+  }
+  return new Map((Array.isArray(mockups?.mockups) ? mockups.mockups : []).map(each => [each?.id, each]));
+}
+
+/** Each manifest screen's markup and styles read back from its page, with no annotations. */
+function pagesContent(versionDir, manifest) {
+  const unreadable = (file, why) => new Refusal('index-malformed',
+    `${file} ${why}, and it is a page of a published html version this turn builds on, which carries the screen from it. Nothing was written and the input file is kept; restore it from version control, or build on another version (set against in .turn.json), and run finish again.`);
+  const content = new Map();
+  for (const screen of manifest.screens) {
+    const file = path.join(versionDir, `${screen.slug}.html`);
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (err) {
+      throw unreadable(file, err.code === 'ENOENT' ? 'does not exist' : `could not be read (${err.message})`);
+    }
+    const page = readPage(text);
+    if (page === null) throw unreadable(file, 'is not in the frame finish draws a page in');
+    content.set(screen.slug, { ...page, annotations: [] });
+  }
+  return content;
 }
 
 /** Text that must be UTF-8, decoded strictly; null when it is not. */

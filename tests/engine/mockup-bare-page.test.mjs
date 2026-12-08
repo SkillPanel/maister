@@ -109,11 +109,12 @@ test('the flat copy is the same text as the version\'s page', t => {
   for (const slug of ['a', 'b']) assert.equal(read(where.out, `${slug}.html`), read(dir, `${slug}.html`));
 });
 
-test('annotations are kept in .mockups.json as sent and drawn on no page', t => {
+test('annotations are kept in the flat .mockups.json as sent and drawn on no page', t => {
   const where = project(t);
   const annotations = [{ selector: 'p', note: 'a <b>note</b>' }];
   const { dir } = wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>', annotations }] });
-  assert.deepEqual(JSON.parse(read(dir, '.mockups.json')).mockups[0].annotations, annotations);
+  assert.deepEqual(JSON.parse(read(where.out, '.mockups.json')).mockups[0].annotations, annotations);
+  assert.equal(fs.existsSync(path.join(dir, '.mockups.json')), false, 'the version keeps no copy of its own');
   const page = read(dir, 'a.html');
   assert.doesNotMatch(page, /a <b>note|a &lt;b&gt;note|annotation/);
   assert.doesNotMatch(read(dir, 'index.html'), /a &lt;b&gt;note/);

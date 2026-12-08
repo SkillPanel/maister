@@ -12,13 +12,15 @@ import {
   TURN_RESULT_KEYS,
   VERSIONS_INDEX_KEYS,
 } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { mockupsJson } from '../../plugins/maister/skills/mockup-studio/scripts/lib/render.mjs';
 
 // The mockup studio's folder verbs, run as a child process the way the skill
 // runs them: `turn.mjs begin` allocates a version folder, the turn writes its
 // `.turn.json` input file there, and `turn.mjs finish` renders and publishes.
 // Each test works in its own scratch project under the OS temp directory; the
-// only import from inside the skill is the shapes module, which the written
-// files are held to.
+// imports from inside the skill are the shapes module, which the written files
+// are held to, and the writer of the flat `.mockups.json`, which the published
+// file is compared with.
 
 const TURN = path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/turn.mjs');
 const SUBDIR = 'analysis/mockups';
@@ -265,7 +267,7 @@ test('finish carries screens over, drops by slug, keeps slugs stable and compute
   });
 });
 
-test('finish writes index.json, the manifest, .mockups.json and turn-result.json in their declared shapes', t => {
+test('finish writes index.json, the manifest, the flat .mockups.json and turn-result.json in their declared shapes', t => {
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations: [{ selector: 'p', note: 'hi' }] }] });
   const index = path.join(where.versions, 'index.json');
@@ -293,11 +295,11 @@ test('finish writes index.json, the manifest, .mockups.json and turn-result.json
   assert.deepEqual(departures(firstManifest, { type: 'object', keys: MANIFEST_KEYS }), []);
   assert.equal(Object.hasOwn(firstManifest, 'degraded'), false, 'no degraded key when there are none');
 
-  const mockups = readJson(path.join(where.versions, 'v002', '.mockups.json'));
+  const mockups = readJson(path.join(where.out, '.mockups.json'));
   assert.deepEqual(departures(mockups, { type: 'object', keys: MOCKUPS_JSON_KEYS }), []);
   assert.equal(mockups.latestId, 'settings', 'latestId is the first changed slug');
   assert.deepEqual(mockups.mockups.map(each => each.id), ['home', 'settings']);
-  assert.deepEqual(readJson(path.join(where.out, '.mockups.json')), mockups, 'the flat manifest is the version\'s');
+  assert.equal(fs.existsSync(path.join(where.versions, 'v002', '.mockups.json')), false, 'the version keeps no copy of its own');
 
   const written = readJson(record);
   assert.deepEqual(departures(written, { type: 'object', keys: TURN_RESULT_KEYS }), []);
@@ -343,7 +345,7 @@ test('pages and the gallery escape titles and keep replacement patterns in conte
   assert.doesNotMatch(page, /href="/, 'a page carries no navigation and no gallery link');
   assert.doesNotMatch(page, /\{\{[A-Z]+\}\}/, 'no placeholder is left');
 
-  const mockups = readJson(path.join(where.versions, 'v002', '.mockups.json'));
+  const mockups = readJson(path.join(where.out, '.mockups.json'));
   assert.equal(mockups.mockups.find(each => each.id === 'odd').html, '<p>costs $& and $1 and $\'</p>');
   assert.deepEqual(mockups.mockups.find(each => each.id === 'odd').annotations, [{ selector: 'p', note: '</script><script>alert(2)</script>' }], 'annotations are kept as sent');
 });
@@ -504,7 +506,7 @@ test('INDEX rows are rewritten in place for owned slugs, and the ASCII format po
     assert.equal(finished.json.format, 'ascii');
     assert.deepEqual(finished.json.changed, ['home']);
     const out = path.join(where.task, subdir);
-    assert.deepEqual(tree(path.join(out, 'versions', 'v001')), ['.mockups.json', 'ascii-mockups.md', 'manifest.json']);
+    assert.deepEqual(tree(path.join(out, 'versions', 'v001')), ['ascii-mockups.md', 'manifest.json']);
     assert.equal(fs.readFileSync(path.join(out, 'ascii-mockups.md'), 'utf8'), fs.readFileSync(path.join(out, 'versions', 'v001', 'ascii-mockups.md'), 'utf8'));
     assert.match(fs.readFileSync(path.join(where.task, indexRel), 'utf8'),
       new RegExp(`^\\| screen:home \\| screen \\| ${subdir}/ascii-mockups\\.md#home \\| the home screen \\|$`, 'm'));
@@ -605,9 +607,100 @@ test('finish refuses a bad slug, a missing input file, a published version and a
   });
 });
 
-test('an html version built on must keep its .mockups.json; only an ascii version may lack one', async t => {
+test('finish writes no .mockups.json into a version of any format; the flat one is the resolved screens, from memory', t => {
+  const where = project(t);
+  const annotations = [{ selector: 'p', note: 'hi' }];
+  wholeTurn(where, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations }] });
+  assert.deepEqual(tree(path.join(where.versions, 'v001')).filter(file => file.startsWith('.')), [], 'no dot-file is left in the version');
+  assert.deepEqual(readJson(path.join(where.out, '.mockups.json')), mockupsJson([
+    { slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations, changed: true },
+  ]), 'the sent screen as sent, its annotations with it');
+
+  wholeTurn(where, { screens: [{ slug: 'settings', title: 'Settings', html: '<p>settings</p>' }] });
+  assert.equal(fs.existsSync(path.join(where.versions, 'v002', '.mockups.json')), false);
+  assert.deepEqual(readJson(path.join(where.out, '.mockups.json')), mockupsJson([
+    { slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations: [], changed: false },
+    { slug: 'settings', title: 'Settings', html: '<p>settings</p>', css: '', annotations: [], changed: true },
+  ]), 'a carried screen as carry-over gave it: annotations travel only with the screens a turn sends');
+
+  const started = turn(where, 'begin');
+  fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n');
+  writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home', annotations }] });
+  const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual(tree(started.json.version_dir), ['ascii-mockups.md', 'manifest.json']);
+  assert.deepEqual(readJson(path.join(where.out, '.mockups.json')), mockupsJson([
+    { slug: 'home', title: 'Home', annotations, changed: true },
+  ]));
+});
+
+test('carry-over reads a version\'s pages back when it has no .mockups.json: markup and styles as drawn, no annotations', t => {
+  const where = project(t);
+  const css = '.card{color:red}\n@media (max-width: 600px){.card{color:blue}}';
+  const html = '<header class="bar"><h1>A</h1></header>\n<main class="page"><div class="card">a $& </div></main>';
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html, css, annotations: [{ selector: '.card', note: 'gone' }] }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  const result = wholeTurn(where, { screens: [{ slug: 'b', title: 'B', html: '<p>b, redrawn</p>' }] });
+  assert.deepEqual(result.changed, ['b'], 'the carried screen is unchanged');
+  assert.equal(fs.readFileSync(path.join(where.versions, 'v002', 'a.html'), 'utf8'), fs.readFileSync(path.join(where.versions, 'v001', 'a.html'), 'utf8'), 'the carried page is the same text');
+  const carried = readJson(path.join(where.out, '.mockups.json')).mockups.find(each => each.id === 'a');
+  assert.deepEqual(carried, { id: 'a', title: 'A', html, css, annotations: [] });
+});
+
+test('carry-over reads an older version\'s .mockups.json when it has one, annotations and all', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>', css: 'p{}' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  // A version written before finish stopped writing the file: its sources sit beside its pages.
+  const annotations = [{ selector: 'p', note: 'kept' }];
+  fs.writeFileSync(path.join(where.versions, 'v001', '.mockups.json'), JSON.stringify({
+    latestId: 'a',
+    mockups: [
+      { id: 'a', title: 'A', html: '<p>a, from the file</p>', css: 'p{color:red}', annotations },
+      { id: 'b', title: 'B', html: '<p>b</p>', css: '', annotations: [] },
+    ],
+  }));
+  wholeTurn(where, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
+  const carried = readJson(path.join(where.out, '.mockups.json')).mockups.find(each => each.id === 'a');
+  assert.deepEqual(carried, { id: 'a', title: 'A', html: '<p>a, from the file</p>', css: 'p{color:red}', annotations });
+  assert.match(fs.readFileSync(path.join(where.versions, 'v002', 'a.html'), 'utf8'), /<style>p\{color:red\}<\/style>\n<div id="mockup-content"><p>a, from the file<\/p><\/div>/);
+  assert.equal(fs.existsSync(path.join(where.versions, 'v002', '.mockups.json')), false, 'the new version writes none');
+});
+
+test('a carried page that cannot be read back is refused index-malformed, naming it; the input kept and nothing published', async t => {
   const damages = {
     'missing': file => fs.rmSync(file),
+    'not in the frame': file => fs.writeFileSync(file, '<!doctype html><title>B</title><p>b, edited by hand</p>'),
+  };
+  for (const [what, damage] of Object.entries(damages)) {
+    await t.test(what, () => {
+      const where = project(t);
+      wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
+      const page = path.join(where.versions, 'v001', 'b.html');
+      damage(page);
+      const indexBefore = fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8');
+      const started = turn(where, 'begin');
+      writeMockupInput(started.json.version_dir, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
+      for (const preview of [['--preview'], []]) {
+        const refused = turn(where, 'finish', [`--version=${started.json.version}`, ...preview]);
+        assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+        assert.deepEqual([refused.json.ok, refused.json.code], [false, 'index-malformed']);
+        assert.ok(refused.json.message.includes(page), refused.json.message);
+        assert.match(refused.json.message, /restore it from version control, or build on another version/);
+        assert.deepEqual(tree(started.json.version_dir), ['.turn.json']);
+        assert.equal(fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8'), indexBefore);
+      }
+    });
+  }
+});
+
+test('an older version\'s .mockups.json that is not whole is still refused index-malformed; an ascii turn carries nothing from it', async t => {
+  /** A published html version holding the file an older finish wrote, then damaged. */
+  const older = (where, damage) => {
+    wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
+    const file = path.join(where.versions, 'v001', '.mockups.json');
+    fs.copyFileSync(path.join(where.out, '.mockups.json'), file);
+    damage(file);
+  };
+  const damages = {
     'not JSON': file => fs.writeFileSync(file, '{not json'),
     'lacking a screen': file => {
       const mockups = readJson(file);
@@ -617,8 +710,7 @@ test('an html version built on must keep its .mockups.json; only an ascii versio
   for (const [what, damage] of Object.entries(damages)) {
     await t.test(`a .mockups.json ${what} is refused index-malformed, the input kept and nothing published`, () => {
       const where = project(t);
-      wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
-      damage(path.join(where.versions, 'v001', '.mockups.json'));
+      older(where, damage);
       const indexBefore = fs.readFileSync(path.join(where.versions, 'index.json'), 'utf8');
       const started = turn(where, 'begin');
       writeMockupInput(started.json.version_dir, { screens: [{ slug: 'c', title: 'C', html: '<p>c</p>' }] });
@@ -632,8 +724,7 @@ test('an html version built on must keep its .mockups.json; only an ascii versio
 
     await t.test(`a .mockups.json ${what} does not refuse an ascii turn, which carries nothing from it`, () => {
       const where = project(t);
-      wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
-      damage(path.join(where.versions, 'v001', '.mockups.json'));
+      older(where, damage);
       const started = turn(where, 'begin');
       fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## C {#c}\n');
       writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'c', title: 'C' }] });
@@ -644,13 +735,13 @@ test('an html version built on must keep its .mockups.json; only an ascii versio
     });
   }
 
-  await t.test('an ascii version with no .mockups.json still carries its screens over', () => {
+  await t.test('an ascii version, which has no .mockups.json, carries its screens over from its manifest', () => {
     const where = project(t);
     const started = turn(where, 'begin');
     fs.writeFileSync(path.join(started.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n');
     writeMockupInput(started.json.version_dir, { format: 'ascii', screens: [{ slug: 'home', title: 'Home' }] });
     assert.equal(turn(where, 'finish', [`--version=${started.json.version}`]).code, 0);
-    fs.rmSync(path.join(where.versions, 'v001', '.mockups.json'));
+    assert.equal(fs.existsSync(path.join(where.versions, 'v001', '.mockups.json')), false);
 
     const next = turn(where, 'begin');
     fs.writeFileSync(path.join(next.json.version_dir, 'ascii-mockups.md'), '# Mockups\n\n## Home {#home}\n\n## List {#list}\n');
@@ -1568,7 +1659,7 @@ test('a screen names its phone version in the manifest, begin prints it, and a l
     { slug: 'settings', title: 'Settings', changed: true, ...pictured('settings') },
   ]);
   assert.equal(Object.hasOwn(manifest.screens[2], 'phone'), false, 'a screen with no phone design carries no key');
-  assert.deepEqual(readJson(path.join(where.versions, 'v001', '.mockups.json')).mockups.map(each => Object.keys(each).sort().join()), Array(3).fill('annotations,css,html,id,title'));
+  assert.deepEqual(readJson(path.join(where.out, '.mockups.json')).mockups.map(each => Object.keys(each).sort().join()), Array(3).fill('annotations,css,html,id,title'));
 
   const next = turn(where, 'begin');
   assert.deepEqual(next.json.screens, [

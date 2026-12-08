@@ -25,11 +25,11 @@ Under `<task_path>/<output_subdir>/`:
 | `versions/vNNN/scope.md` | the model | the written scope (written); kept, it is the version |
 | `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
 | `versions/vNNN/prototype.html` | the model | the working page (prototype fidelity, kept after a refusal too) |
-| `versions/vNNN/.mockups.json` | `finish` | the version's screen sources, in the flat manifest's shape (html; never for a written version) |
+| `versions/vNNN/.mockups.json` | an older `finish` | the version's screen sources, in the flat manifest's shape: only a version written before `finish` stopped writing it carries one; `finish` writes it for no version now, and carry-over reads it when a version has it |
 | `versions/vNNN/base/<reference>.html` | `finish` | the grounding pack's reference page a screen was built from, copied as it was when the screen was drawn |
 | `versions/vNNN/.turn.json` | the model | the turn's input; deleted when `finish` publishes |
 | `versions/vNNN/.frames.json` | `frames.mjs` | the exported scenes; deleted when `finish` publishes |
-| `<slug>.html`, `.mockups.json` | `finish` | the flat latest view (html) |
+| `<slug>.html`, `.mockups.json` | `finish` | the flat latest view (html; ascii has `.mockups.json` too), `.mockups.json` written from the version's screens |
 | `ascii-mockups.md` | `finish` | the flat latest view (ascii) |
 | `scope.md` | `finish` | the flat latest view (written) |
 
@@ -39,8 +39,9 @@ in `index.json`, is never changed. Dot-files are the scripts' own; readers that 
 them.
 
 **The flat view** is rewritten only by a publishing `finish`, from the version it publishes: each
-page and `.mockups.json` (or `ascii-mockups.md`) is copied beside `versions/`, and a flat page whose
-slug was in the previous latest version but is not in this one is removed. A written version
+page (or `ascii-mockups.md`) is copied beside `versions/`, `.mockups.json` is written there from the
+version's screens as `finish` resolved them, and a flat page whose slug was in the previous latest
+version but is not in this one is removed. A written version
 publishes `scope.md` alone: the previous latest's pages, the flat `.mockups.json` and the flat
 `ascii-mockups.md` are removed, and `scope.md` is copied beside `versions/`. A screens version
 (html or ascii) removes a flat `scope.md` and otherwise works as above. No other file in the
@@ -296,11 +297,15 @@ hand only and kept as found. By hand: read the file (or start from `{latest: nul
 append the entry — with its `format`: `ascii` for the ASCII fallback, `scope` for a written version —
 set `latest`, and write it whole.
 
-**`.mockups.json`**, per version and flat — `{latestId, mockups}`, each mockup
-`{id, title, html, css, annotations}` with `id` the slug; `latestId` is the first changed slug, else
-the first screen. It is the carry-over source for the next turn between html versions. The no-Node
-path writes none, and neither does a written turn: an ASCII version carries its screens in
-`ascii-mockups.md` and its manifest, and a written one is its `scope.md`.
+**`.mockups.json`**, flat — `{latestId, mockups}`, each mockup `{id, title, html, css, annotations}`
+with `id` the slug; `latestId` is the first changed slug, else the first screen. `finish` writes it
+beside `versions/` from the published version's screens, and into no version folder. A screen's
+`annotations` are the ones its turn sent; a carried screen keeps its own only when the version built
+on has its own `.mockups.json`, and otherwise has none. Carry-over between html versions reads
+the version built on: its own `.mockups.json` when it has one, else each screen's page, the styles
+and markup inside `#mockup-container`. The no-Node path writes none, and neither does a written
+turn: an ASCII version carries its screens in `ascii-mockups.md` and its manifest, and a written one
+is its `scope.md`.
 
 **`turn-result.json`** (`finish --record`, the workflow's node only) — `{version, against, screens,
 changed, notes, degraded?, format, fidelity, task_path, output_subdir, gallery}`: `screens` and
@@ -327,7 +332,7 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `turn-unrecorded` | `begin` | The task path is a `mockup-studio` record folder (under `.maister/tasks/mockup-studio/`, holding a run's state) and the call names no run that records the turn: no `--record`, or one whose folder holds no run's state. Nothing was written, and no version was allocated. A typed turn goes to the workflow engine, which starts a run with that folder as its `task_path`; a run's own step passes `--record`, the `turn-result.json` in its run folder. Any other folder needs no `--record` |
 | `against-unknown` | `begin` | The `against` given is not in `versions/index.json`, and nothing was written. Begin again with a version the message lists, or with no `against` to build on the latest |
 | `version-exists` | `begin` | Another turn took that number first; nothing was written. Run `begin` again, which allocates the next free number |
-| `index-malformed` | `begin`, `finish` | `versions/index.json` cannot be read as the version list — or, at `finish`, the manifest of the version built on, that html version's `.mockups.json` (missing, unreadable, or lacking a screen), or the earlier `scope.md` of a written version (missing, unreadable, or holding a duplicate heading or item text or an empty item, each named), cannot be read; nothing was written. Repair the file the message names, or restore it from version control, then run the same command again; at `finish` you may instead build on another version. Never delete the index: it is the only list of what was published. Only an html version needs `.mockups.json` |
+| `index-malformed` | `begin`, `finish` | `versions/index.json` cannot be read as the version list — or, at `finish`, the manifest of the version built on, that html version's `.mockups.json` when it has one (unreadable, or lacking a screen) or else a page of one of its screens (missing, unreadable, or not in the frame `finish` drew it in, each named), or the earlier `scope.md` of a written version (missing, unreadable, or holding a duplicate heading or item text or an empty item, each named), cannot be read; nothing was written. Repair the file the message names, or restore it from version control, then run the same command again; at `finish` you may instead build on another version. Never delete the index: it is the only list of what was published. A carried html page must keep the frame `finish` drew it in |
 | `folder-unwritable` | `begin` | The `versions/` or version folder could not be created; nothing was written. Make the target folder writable and begin again |
 | `version-unknown` | `finish` | No such version folder: `begin` was not run, or a different id was passed. Run `begin` and finish the id it prints |
 | `version-published` | `finish` | That version is already in the index, so it was published before. Nothing was written; begin a new version for further changes |

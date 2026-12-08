@@ -71,9 +71,12 @@
  * slug or adding a new one — and computes which changed. With `--preview` it
  * renders the pages, the gallery and the manifest into the version folder
  * only and keeps the input files. Otherwise, holding the lock
- * `versions/.lock`, it writes in this order: the pages, gallery, manifest and
- * `.mockups.json`; the index entry (with its `format`) and `latest`; the flat
- * latest view; the viewer's data and then its shell in the folder's root
+ * `versions/.lock`, it writes in this order: the pages, gallery and manifest;
+ * the index entry (with its `format`) and `latest`; the flat latest view, its
+ * `.mockups.json` written from the resolved screens in memory (a version keeps
+ * no copy: carry-over reads a version written before that from its
+ * `.mockups.json`, and any other from its pages, `lib/versions.mjs`); the
+ * viewer's data and then its shell in the folder's root
  * (`LAYOUT.viewer`, whatever the format; a preview writes neither); the INDEX
  * rows (with `--index`); the run record (with `--record`); then it deletes the
  * input files. A published html version's gallery hands over to the shell at
@@ -920,7 +923,9 @@ function projectRelative(taskPath) {
 /**
  * The version folder's own files. Pages of slugs no longer in the version (a
  * preview before a fix renamed one) are removed, so the folder holds exactly
- * the version. Returns the page texts by slug, for the flat view.
+ * the version. No `.mockups.json` is written into it, for any format: the flat
+ * one is written from the resolved screens when the version publishes.
+ * Returns the page texts by slug, for the flat view.
  */
 function writeVersion(work, { preview }) {
   const { versionDir, resolved, manifest } = work;
@@ -955,7 +960,6 @@ function writeVersion(work, { preview }) {
   }
   keepBases(versionDir, work.kept);
   put(path.join(versionDir, 'manifest.json'), json(manifest));
-  if (!preview) put(path.join(versionDir, '.mockups.json'), json(mockupsJson(resolved)));
   return pages;
 }
 
@@ -1075,7 +1079,7 @@ function publish(flags, where, subdir, work) {
       put(path.join(where.root, 'scope.md'), fs.readFileSync(path.join(versionDir, 'scope.md'), 'utf8'));
     } else {
       for (const [slug, text] of pages) put(path.join(where.root, `${slug}.html`), text);
-      put(path.join(where.root, '.mockups.json'), fs.readFileSync(path.join(versionDir, '.mockups.json'), 'utf8'));
+      put(path.join(where.root, '.mockups.json'), json(mockupsJson(work.resolved)));
       if (work.manifest.format === 'ascii') {
         put(path.join(where.root, 'ascii-mockups.md'), fs.readFileSync(path.join(versionDir, 'ascii-mockups.md'), 'utf8'));
       }

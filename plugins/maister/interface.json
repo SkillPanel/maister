@@ -2770,7 +2770,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.29",
+  "interface_version": "2.30",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3029,6 +3029,9 @@
           "scope": "versions/<version>/scope.md"
         },
         "index": "versions/index.json",
+        "legacy": {
+          "mockups_json": "Only versions written before finish stopped writing it carry this file; finish writes it for no version now, and carry-over reads it when a version has it."
+        },
         "lock": "versions/.lock",
         "transient": [
           "versions/<version>/.turn.json",
