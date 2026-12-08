@@ -283,8 +283,9 @@ analysis/design-context/mockups/versions/v001/index.html"). The gate question is
 fixed by the graph hash and cannot carry the path, so the brief does. The
 `summary` names the screens and components designed and what each settles. A
 brief that has to trim keeps the headline whole and the summary's opening
-sentences. In `risks`, each `degraded` reason the turn returned and each screen
-it could not bind to the project's design resources as `open`, its `change`
+sentences. In `risks`, each `degraded` reason the turn returned, each screen
+it could not bind to the project's design resources and each "Assumed on" line
+of the turn's notes (a field drawn that the design does not name) as `open`, its `change`
 what a revise would draw instead: the revise of `mockup-approval` is the way to
 change the screens. Record the format and fidelity actually written and the
 turn's notes. The entry carries the components designed, the screen and

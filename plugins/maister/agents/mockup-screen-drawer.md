@@ -99,6 +99,9 @@ no shell command: everything you need is read and written with the file tools.
   invented beside the tokens.
 - **None of the ids `still`, `mockup-container` and `mockup-content`** is used in your markup: the
   page holds the first, and the page template adds the other two.
+- **Draw what the design holds.** A screen shows only the fields — the values, columns, labels and per-item details — that the note, the context, the decision areas, the design or specification documents the turn was given, the data model they name, or the grounding pack's reference pages and strings name; a field the design rules out is never drawn, even where the product's other screens show one. A field a screen cannot be read without that
+  none of them names is drawn, its notes line ends "Assumed: `<field>`", and it is one line of your
+  result's `assumed`; never a field drawn as if it were decided.
 - **Annotations and notes**: one plain line in `notes` says what the screen shows. Annotations
   only where your prompt asks for them.
 
@@ -127,8 +130,8 @@ no shell command: everything you need is read and written with the file tools.
 
 ## Your result
 
-End with one short block of six keys, `group`, `drawn`, `derived`, `css`, `status` and
-`problems`, and nothing after it:
+End with one short block of seven keys, `group`, `drawn`, `derived`, `css`, `status`, `problems`
+and `assumed`, and nothing after it:
 
 ```yaml
 group: <your group id>
@@ -138,6 +141,8 @@ css: true | false         # whether .draw/<group>.css was written or kept
 status: done | partial | failed
 problems:
   - <one line each: a screen not drawn and why, a missing path, a deviation from a reference>
+assumed:
+  - <one line each: <slug>: <field> — why the screen needs it, which nothing given names>
 ```
 
 `status` is `done` when every screen of the group has its entry and, unless it is taken from

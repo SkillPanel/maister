@@ -46,6 +46,7 @@ The turn reads the project's grounding pack and standards before dispatching you
 - **The app shell** (the pack's `shell.html`, or its description): draw every screen inside the real shell — its navigation labels, header and frame.
 - **Strings**: use the product's real copy, not placeholder text.
 - **Standards** (resolved file paths): READ every standard file you are given (frontend, design, accessibility). Honor their rules in the mockups.
+- **Fields**: A screen shows only the fields — the values, columns, labels and per-item details — that the note, the context, the decision areas, the design or specification documents the turn was given, the data model they name, or the grounding pack's reference pages and strings name; a field the design rules out is never drawn, even where the product's other screens show one. A field a screen cannot be read without that none of them names is drawn and returned in `assumed` (below), never drawn as if it were decided.
 
 If no grounding is passed (the turn had no pack), read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. Take the frontend standards from it and read the files it points to, then analyze the codebase for patterns. Annotate any deliberate deviation from a token or standard with a rationale.
 
@@ -301,10 +302,11 @@ End with the screens of the document, in document order, for the turn's input fi
 {"screens": [
   {"slug": "users-page", "title": "Users page", "description": "Users page with the toolbar export action", "changed": true},
   {"slug": "export-dialog", "title": "Export dialog", "description": "Format and range picker", "changed": false}
-]}
+],
+ "assumed": []}
 ```
 
-`changed` is true for a screen that is new or that you changed from the Against document, false for one carried word for word; without an Against document every screen is changed. A screen that changes an existing screen also carries `existing`, that screen's name as References gave it, and `base`, the name of its reference page's file without `.html`; with "none" for a reference page it carries `existing` alone. A screen with a phone version carries `phone`, the slug of that screen, which is listed as a screen of its own with the same `existing` and `base`. `description` is one line, the way an index row would describe the screen. A screen of the Against document you left out is simply absent: the turn lists it as dropped.
+`changed` is true for a screen that is new or that you changed from the Against document, false for one carried word for word; without an Against document every screen is changed. A screen that changes an existing screen also carries `existing`, that screen's name as References gave it, and `base`, the name of its reference page's file without `.html`; with "none" for a reference page it carries `existing` alone. A screen with a phone version carries `phone`, the slug of that screen, which is listed as a screen of its own with the same `existing` and `base`. `description` is one line, the way an index row would describe the screen. A screen of the Against document you left out is simply absent: the turn lists it as dropped. Beside `screens`, return `assumed`: one line per field drawn that nothing given names, `"<slug>: <field> — why the screen needs it"`, or an empty list.
 
 ## Important Guidelines
 

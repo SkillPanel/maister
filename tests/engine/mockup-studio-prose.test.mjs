@@ -719,7 +719,7 @@ test('the drawing agent carries the three sentences after its title, declares on
     assert.ok(!text.includes(word), `the agent holds no ${word}`);
   }
   const flat = text.replace(/\s+/g, ' ');
-  for (const key of ['group', 'drawn', 'derived', 'css', 'status', 'problems']) assert.match(flat, new RegExp(`\`${key}\``), `the result names ${key}`);
+  for (const key of ['group', 'drawn', 'derived', 'css', 'status', 'problems', 'assumed']) assert.match(flat, new RegExp(`\`${key}\``), `the result names ${key}`);
   assert.match(flat, /`\.draw\/<group>\.json` last/);
   assert.match(flat, /and run no shell command/);
   assert.match(flat, /You never write `\.turn\.json`, `style\.css` or another group's files/);

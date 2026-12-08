@@ -574,7 +574,9 @@ final screen: the sketches and midway options (`<area id>-<option id>`), chosen 
 not, and `who-this-is-for`. The flat view is then the final screens alone. Pass as
 `existing` each screen the product has that a final screen changes, by the name its
 area's `screen` gives in `analysis/decision-areas.json`, with that final screen's
-slug, so it is drawn from the current screen as the sketch was. That list is a
+slug, so it is drawn from the current screen as the sketch was. The note also
+says to draw only the fields the decisions, the specification and the data model
+name, and to list any other field a screen needs as an assumption. That list is a
 minimum too: a final screen that changes a screen no area names, one a chosen option
 also reaches, is passed by the name the product shows for it.
 
@@ -584,7 +586,9 @@ manifest.
 **Summary.** The `headline` names the version, the screens and the gallery file
 ("v003 — the share dialog and the guest calendar; open
 analysis/mockups/versions/v003/index.html"), since the gate question cannot carry the
-path. Each `degraded` reason the turn returned is an `open` risk. The node entry adds
+path. Each `degraded` reason the turn returned is an `open` risk, and so is each
+"Assumed on" line of the turn's notes: a field drawn that the design does not
+name, its `change` to confirm the field or drop it. The node entry adds
 `mockup_references`, the flat pages of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
 `capture --check` has printed for that version: `summary` carries the check's
