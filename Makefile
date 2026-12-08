@@ -160,6 +160,11 @@ validate:
 	@node tests/person-text-lint.mjs --variant="$(CODEX_VARIANT)"
 	@node tests/person-text-lint.mjs --variant="$(AGY_VARIANT)"
 	@node tests/person-text-lint.mjs --variant="$(OPENCODE_VARIANT)"
+	@echo "Checking every engine call is shown alone and the engine-call rule is in every copy..."
+	@node tests/engine-call-lint.mjs --variant="$(VARIANT)"
+	@node tests/engine-call-lint.mjs --variant="$(CODEX_VARIANT)"
+	@node tests/engine-call-lint.mjs --variant="$(AGY_VARIANT)"
+	@node tests/engine-call-lint.mjs --variant="$(OPENCODE_VARIANT)"
 	@echo "Checking no prose lists the old four standards folders without the groups added beside them..."
 	@node tests/group-list-lint.mjs
 	@echo "Checking commands are flat (no subdirectories)..."
