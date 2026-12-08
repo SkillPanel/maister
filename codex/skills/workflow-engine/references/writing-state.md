@@ -64,7 +64,10 @@ able to write:
   `prior-context` each announce one holding a decision or a risk with one
   `warning: legacy-mirror-ignored:` line. `node_summaries` merges entry by entry, and
   **each node summary merges field by field**: a field you send replaces that field whole, and
-  a field you leave out keeps its value. So a later node retagging one earlier risk `resolved`
+  a field you leave out keeps its value. `artifacts` alone merges by path: an entry you send
+  again is replaced in place, a held entry whose file is gone from the task folder is dropped,
+  the others stay and yours follow — so a step that runs again lists only what it wrote this
+  time, and its earlier documents stay listed. So a later node retagging one earlier risk `resolved`
   sends only that node's `risks`, and its summary, artifacts and answers stay. Send a field as
   `null` to clear it. **The user's answers are history**: a write of a node's `decisions` keeps every
   earlier `by: operator` item it leaves out, unless it carries the same `question_id`, question
@@ -198,7 +201,9 @@ way from the freeze on.
 the paths already modified, staged or untracked then, the project's `.maister/` left out.
 `review-brief` measures every verification cycle from it. A project outside git records none and
 says nothing; a repository with no commit yet records none and prints
-`warning: base-commit-unrecorded`, and a status it cannot read keeps the base with no dirty paths
+`warning: base-commit-unrecorded`, and so does a freeze that could not start git, the warning
+naming why (git missing, or refused by the system or a sandbox) rather than taking the project for
+one outside git; and a status it cannot read keeps the base with no dirty paths
 and prints `warning: base-dirty-unread`. A value a patch sends is ignored with a `note:` line, a
 sub-run's freeze records its own, and no `write-state` changes it. The one exception is `move-base`, which moves the base to the merged tip after a merge and keeps each replaced base: `{sha, dirty, previous: [{sha, dirty, at, reason}, …]}`, oldest first, `dirty` being the paths still dirty that were already dirty before. A run that never moves keeps the two-key `{sha, dirty}`.
 

@@ -22,7 +22,8 @@
  *
  * The refusals, each writing nothing: `update-branch-result-invalid` (the
  * draft breaks its shape or the rules between its fields),
- * `update-branch-result-state-unreadable`, `update-branch-result-no-repository`,
+ * `update-branch-result-state-unreadable`, `update-branch-result-git-unavailable`
+ * (git could not be started), `update-branch-result-no-repository`,
  * `update-branch-result-bad-commit` (`merged_tip` names no commit),
  * `update-branch-result-not-merged` (a merged outcome while HEAD is not the
  * merge of the merged tip, or a merge is still in progress; an up-to-date one
@@ -38,7 +39,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf } from './state.mjs';
-import { commitOf, isAncestor, repoOf } from './git-tree.mjs';
+import { commitOf, findRepo, isAncestor } from './git-tree.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import {
   UPDATE_BRANCH_BASE_STATUSES,
@@ -117,12 +118,18 @@ export function updateBranchResult({ state = null, result = null, checks = null,
     root = projectRootOf(path.dirname(path.resolve(state)));
   }
 
-  const repo = repoOf(root);
-  if (repo === null) {
+  const found = findRepo(root);
+  if (!found.ok && found.cause === 'git-unavailable') {
+    return refuse('update-branch-result-git-unavailable',
+      `${found.error}, so the repository of the project at ${root} cannot be read. Nothing was written. `
+      + 'Run the verb again where the engine can start git');
+  }
+  if (!found.ok) {
     return refuse('update-branch-result-no-repository',
-      `the project at ${root} is not inside a git repository, or git is not installed. Nothing was written. `
+      `the project at ${root} is not inside a git repository. Nothing was written. `
       + 'Run the verb from the project root');
   }
+  const { repo } = found;
 
   const facts = gitFacts(repo, draft);
   if (!facts.ok) return facts;

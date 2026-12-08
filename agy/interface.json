@@ -1733,6 +1733,7 @@
           "gate-temp-exists",
           "gate-unwritable",
           "move-base-bad-ref",
+          "move-base-git-unavailable",
           "move-base-merge-in-progress",
           "move-base-no-base",
           "move-base-no-repository",
@@ -1911,6 +1912,7 @@
         ],
         "refusals": [
           "review-brief-bad-base",
+          "review-brief-git-unavailable",
           "review-brief-no-base",
           "review-brief-no-brief",
           "review-brief-no-previous",
@@ -2098,6 +2100,7 @@
           "update-branch-result-bad-commit",
           "update-branch-result-base-not-moved",
           "update-branch-result-checks-unreadable",
+          "update-branch-result-git-unavailable",
           "update-branch-result-invalid",
           "update-branch-result-no-repository",
           "update-branch-result-not-merged",
@@ -2762,7 +2765,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "1.2",
+  "interface_version": "1.3",
   "mcp": {
     "servers": [],
     "tools": [

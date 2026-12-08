@@ -1,6 +1,6 @@
 ---
 name: test-suite-runner
-tools: [read_file, write_file, edit_file, run_command, search_web]
+tools: [read_file, write_file, edit_file, run_command, search_web, manage_task, schedule]
 description: Runs the project's full test suite and its other check commands as spelled, reports pass and fail counts, flags regressions in unrelated areas, and categorises failures without fixing them.
 color: red
 ---
@@ -106,7 +106,7 @@ If no test command can be identified, report failure with guidance.
 4. **Leave nothing running.** A test or check command is a process you started: when you end it on a timeout, or it leaves a dev server, a watcher or a container behind, stop that before you return, on a failure path too, as `<plugin root>/skills/orchestrator-framework/references/started-processes.md` says, and name in your results file and your reply anything you could not stop. Never stop a process you did not start.
 
 **Waiting for the suite.** While the suite or a check runs you have nothing else to do, so wait inside the call that runs it. A command started in the background, a monitor, a pause or a look at the log each returns at once, and every call after it is a turn spent asking whether the run is done: a run that waits that way takes several times the turns of one that does not.
-On the Antigravity CLI `run_command` takes the wait as `WaitMsBeforeAsync`, at most 10000. A suite still running then is not cut off: it goes on in the background. Never start it again. Wait for it with one `run_command` at a time whose command returns when the suite's process has exited or just before that wait runs out (a loop that checks the process and sleeps a second or two between checks).
+On the Antigravity CLI `run_command` takes the wait as `WaitMsBeforeAsync`, in milliseconds, from 500 to 10000: set 10000. A suite still running then is not cut off: it goes on as a background task, and the result names its task id and the log file its output goes to. Never start it again. No call on this host waits on a task, and a process check fails in its sandbox, so do not loop on one: ending your turn is the wait. Before you end it, set a `schedule` timer of 600 seconds, one shot, that any message cancels (`TimerCondition: "any"`). When the suite finishes you are woken with a message that carries its exit code and its whole output: read the results from that. When the timer wakes you instead, call `manage_task` with action `status` and the task id: a "Last progress" of 600 seconds or more is the hung suite below, so stop it with `manage_task`, action `kill` and the task id, and report partial results from its log file; otherwise set the timer again and end your turn.
 A suite whose output has not grown for ten minutes of waiting, across as many waits as that takes, is hung: stop it, and report partial results and the timeout.
 
 ---

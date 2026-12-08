@@ -235,9 +235,11 @@ revert is logged after the decision, is left as it is. Otherwise:
 - **Apply the suggested fix / Retry the group / Write the tests first** — the group runs again
   in the next wave, the failure or the missing tests in its prompt.
 - **Accept without tests** — mark `- [~] N.1 SKIPPED: <reason>`, then `group-done` the group.
-- **Undo this group's changes** — revert what the group changed (its files, by its report),
-  write the revert entry (§ *Work-log entries*) and clear its checkboxes back to `- [ ]`. The
-  entry is the only record of the revert the dashboard reads; the next `wave-start` draws it.
+- **Undo this group's changes** — undo the group's own edits, by its report, with edits rather
+  than a `git checkout` or `git restore` of its files: a file an earlier group also changed would
+  lose that group's work, and the guard refuses those commands to a subagent. Write the revert
+  entry (§ *Work-log entries*) and clear its checkboxes back to `- [ ]`. The entry is the only
+  record of the revert the dashboard reads; the next `wave-start` draws it.
 - **Run them anyway / one rung lower** — dispatch the waiting wave as chosen.
 - **Stop** — carry out the other answers of the set, then end with `done`, its `stopped` the
   reason in one line. Nothing more runs.
@@ -298,6 +300,8 @@ the design context when there is one (the root, the brief excerpt, the mockup pa
 rule: each referenced mockup is read before implementing, its layout, copy, field order and
 states bind, and each `acceptance` criterion is self-checked), the sibling wave (the other groups
 running beside it and their files — "do not edit paths outside your declared Files to Modify"),
+the line that the working tree holds earlier groups' uncommitted work, which the group leaves as
+it is,
 its `report_path` (`implementation/group-reports/group-<N>.md`),
 and the requirements: tests first (N.1), then the steps, then this group's tests; log every
 standard applied by source; report each failure with its root cause; **never mark checkboxes**.

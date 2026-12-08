@@ -25,8 +25,9 @@
  * commit: the base is on the branch side`, `HEAD: not a merge` or `--to`.
  *
  * The refusals, in the order they are checked, each leaving the file exactly
- * as it was: `move-base-state-unreadable`, `move-base-no-repository` (no
- * repository, no git, or a status that cannot be read),
+ * as it was: `move-base-state-unreadable`, `move-base-git-unavailable` (git
+ * could not be started), `move-base-no-repository` (no repository, or a
+ * status that cannot be read),
  * `move-base-merge-in-progress`, `move-base-no-base` (none recorded, or the
  * recorded commit is gone), `move-base-bad-ref`, `move-base-not-ancestor` (the
  * base does not lead to the target) and `move-base-not-in-head` (HEAD does not
@@ -46,7 +47,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf, writeState } from './state.mjs';
-import { commitOf, dirtyPaths, isAncestor, repoOf } from './git-tree.mjs';
+import { commitOf, dirtyPaths, findRepo, isAncestor } from './git-tree.mjs';
 
 /** The rule that chose the target, as the result names it. */
 export const BASE_RULES = {
@@ -78,12 +79,18 @@ export function moveBase({ state, to = null, reason = null }) {
   }
 
   const root = projectRootOf(path.dirname(path.resolve(state)));
-  const repo = repoOf(root);
-  if (repo === null) {
+  const found = findRepo(root);
+  if (!found.ok && found.cause === 'git-unavailable') {
+    return refuse('move-base-git-unavailable',
+      `${found.error}, so the repository of the project at ${root} cannot be read. Nothing was written. `
+      + 'Call move-base again where the engine can start git');
+  }
+  if (!found.ok) {
     return refuse('move-base-no-repository',
-      `the project at ${root} is not inside a git repository, or git is not installed. Nothing was written. `
+      `the project at ${root} is not inside a git repository. Nothing was written. `
       + 'A run outside git has no base to move');
   }
+  const { repo } = found;
 
   const merging = commitOf(repo, 'MERGE_HEAD');
   if (merging !== null) {

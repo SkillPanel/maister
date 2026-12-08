@@ -31,12 +31,14 @@
 # makes each gate's stop option actually end the run: nothing after it is ever
 # ready.
 #
-# The one way back is a revise option. The gates that close a document with no
-# review loop of its own — the gap analysis, the mockups, the specification (at
-# its approval, after its audit, so a revise runs the audit again) and the plan —
-# can send the run back to re-run that node with the operator's note.
-# Verification keeps its in-node fix loop, and its gate can send the run back
-# into it: the note names what to fix, and the change is verified again.
+# The one way back is a revise option, and every gate has one. A gate sends the
+# run back to re-run the node it closes with the operator's note: the gap
+# analysis, the failing test, the mockups, the specification (at its approval,
+# after its audit, so a revise runs the audit again), the plan, the
+# implementation (one more task group for the asked change; finished groups do
+# not run again), the browser checks and the user guide. Verification keeps its
+# in-node fix loop, and its gate can send the run back into it: the note names
+# what to fix, and the change is verified again.
 #
 # The plan has two gates, and exactly one of them is asked: the `publish`
 # input picks which. `planning-approval` is the plain approval;
@@ -190,6 +192,7 @@ display:
       stop-development: "Stop here"
     tdd-red-approval:
       continue-past-tdd-red: "Continue"
+      revise-failing-test: "Revise the failing test"
       stop-development: "Stop here"
     mockup-approval:
       continue-to-specification: "Continue to the specification"
@@ -209,6 +212,7 @@ display:
       stop-development: "Stop here"
     implementation-approval:
       continue-past-implementation: "Continue"
+      revise-implementation: "Revise the implementation"
       stop-development: "Stop here"
     verification-approval:
       continue-to-browser-checks: "Continue to the browser checks"
@@ -217,9 +221,11 @@ display:
       stop-development: "Stop here"
     e2e-approval:
       continue-past-e2e: "Continue"
+      revise-browser-checks: "Revise the browser checks"
       stop-development: "Stop here"
     docs-approval:
       continue-to-finalization: "Continue to the final summary"
+      revise-documentation: "Revise the documentation"
       stop-development: "Stop here"
   headers:
     gap-approval:             "Gap analysis"
@@ -383,6 +389,7 @@ nodes:
     ask: "The failing test is written. Continue?"
     options:
       continue-past-tdd-red: continue
+      revise-failing-test: {effect: revise, reruns: tdd-red}
       stop-development: stop
 
   ui-mockups:
@@ -505,6 +512,7 @@ nodes:
     ask: "Implementation complete. Continue?"
     options:
       continue-past-implementation: continue
+      revise-implementation: {effect: revise, reruns: implementation}
       stop-development: stop
 
   tdd-green:
@@ -580,6 +588,7 @@ nodes:
     ask: "E2E verification complete. Continue?"
     options:
       continue-past-e2e: continue
+      revise-browser-checks: {effect: revise, reruns: e2e-verification}
       stop-development: stop
 
   user-docs:
@@ -600,6 +609,7 @@ nodes:
     ask: "Documentation complete. Continue to finalization?"
     options:
       continue-to-finalization: continue
+      revise-documentation: {effect: revise, reruns: user-docs}
       stop-development: stop
 
   # Nothing invokes this workflow as a sub-run: every reference to it in the

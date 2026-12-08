@@ -92,7 +92,7 @@ import path from 'node:path';
 
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf, writeState } from './state.mjs';
-import { parseHunks, patch, repoOf } from './git-tree.mjs';
+import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
 
 /** The one severity scale, most severe first. */
@@ -362,10 +362,10 @@ function fixReader(run, dir, warnings) {
     const fix = brief?.fix;
     let found = null;
     if (isPlainObject(fix)) {
-      if (repo === undefined) repo = repoOf(run.projectRoot);
-      const diff = repo === null || typeof fix.from !== 'string' || typeof fix.to !== 'string'
-        ? { ok: false, error: repo === null ? 'the project is not in a git repository' : 'the brief names no snapshots' }
-        : patch(repo, fix.from, fix.to, objectsOf(brief));
+      if (repo === undefined) repo = findRepo(run.projectRoot);
+      const diff = !repo.ok || typeof fix.from !== 'string' || typeof fix.to !== 'string'
+        ? { ok: false, error: !repo.ok ? (repo.cause === 'git-unavailable' ? repo.error : 'the project is not in a git repository') : 'the brief names no snapshots' }
+        : patch(repo.repo, fix.from, fix.to, objectsOf(brief));
       if (!diff.ok && !warned) {
         warnings.push(`findings-merge-fix-hunks: ${diff.error}; the fix of cycle ${cycle} is matched by its files alone`);
         warned = true;

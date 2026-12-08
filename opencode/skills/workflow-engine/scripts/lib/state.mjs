@@ -109,7 +109,7 @@ import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
 import { STANDARD_NOTES, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
-import { groupKey, groupValue } from './group-id.mjs';
+import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
 import { pathFromRoot } from '../../../../lib/standards-shapes.mjs';
 import { GATE_FAMILY, HELD_APPROVAL, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, gateTriage, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
@@ -575,10 +575,11 @@ const WORKFLOW_CONTEXT = {
  * the record the document holds (`applyMoveBase`).
  *
  * `taskGroups`, given only by `wave-start` and `group-done` and never read from
- * a patch, is `{kept, returned}`: the plan's groups that are done, in the
- * plan's order, and the items of the groups that have just returned. The
- * writer keeps `task_groups` on the summary of the step that runs the plan
- * from them (`taskGroupsOf`).
+ * a patch, is `{kept, returned, reports}`: the plan's groups that are done, in
+ * the plan's order, the items of the groups that have just returned, and the
+ * absolute folder the groups' reports are in. The writer keeps `task_groups`
+ * on the summary of the step that runs the plan from them, and lists the done
+ * groups' reports in that step's `artifacts` (`taskGroupsOf`).
  */
 export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST }) {
   const warnings = [];
@@ -3488,6 +3489,13 @@ function stepStandards(node, from, runDir, writeWarnings) {
  * list the step holds otherwise. So a group that returns again replaces its
  * item, and one the plan no longer marks done leaves the list.
  *
+ * The same patch lists the done groups' reports in the step's `artifacts`
+ * (`groupReports`). The step declares only its work log, so the reports were
+ * listed only when the session happened to name them in its summary; this is
+ * the write that records a group done, on every host and in every run that
+ * uses the executor, so the documents list follows the record rather than
+ * the session.
+ *
  * The step is found as the dashboard's progress finds it (`progressOf`). A run
  * with no such step records nothing, and says so when a group returned.
  */
@@ -3507,8 +3515,40 @@ function taskGroupsOf(doc, taskGroups, runDir, writeWarnings) {
     .map(group => groupKey(String(group)))
     .map(key => returned.get(key) ?? before.get(key))
     .filter(item => item !== undefined);
-  if (JSON.stringify(next) === JSON.stringify(held)) return null;
-  return { [node]: { task_groups: next } };
+  const patch = {};
+  if (JSON.stringify(next) !== JSON.stringify(held)) patch.task_groups = next;
+  const reports = groupReports(typed, summary, next, taskGroups.reports, runDir);
+  if (reports !== null) patch.artifacts = reports;
+  return Object.keys(patch).length ? { [node]: patch } : null;
+}
+
+/**
+ * The `artifacts` a group return sends for the step that runs the plan, or
+ * null when it needs to send none: the report of each done group in `groups`
+ * that is on disk in `folder` and that the step's summary does not list yet,
+ * as `{path, label, html: null}` in the plan's order.
+ *
+ * Only what is missing is sent, and the summary's list merges by path, so an
+ * entry the session wrote for a report keeps its own form and no report is
+ * listed twice. A listed report whose file is gone makes the write send its
+ * list even when nothing is missing, so the merge drops that entry. A report
+ * a group never wrote is not listed: the folder holds no file for it.
+ */
+function groupReports(typed, summary, groups, folder, runDir) {
+  if (typeof folder !== 'string' || folder === '') return null;
+  const where = whereOf({ state: typed, runDir, root: projectRootOf(runDir) });
+  const listed = isPlainObject(summary) && Array.isArray(summary.artifacts) ? placedArtifacts(summary.artifacts, where) : [];
+  const named = new Set(listed.map(item => (typeof item === 'string' ? item : isPlainObject(item) ? item.path : undefined)));
+  const spelled = file => path.relative(runDir, file).split(path.sep).join('/');
+  const missing = [];
+  for (const item of groups) {
+    const file = path.join(folder, `group-${groupSlug(String(item.group))}.md`);
+    if (!isFile(file) || named.has(spelled(file))) continue;
+    missing.push({ path: spelled(file), label: `Group ${item.group} report`, html: null });
+  }
+  const within = `${spelled(folder)}/`;
+  const gone = [...named].some(at => typeof at === 'string' && at.startsWith(within) && !isFile(path.join(runDir, at)));
+  return missing.length || gone ? missing : null;
 }
 
 /** A held `task_groups` item in the types it was written in, whatever the reader handed back. */
@@ -4414,7 +4454,10 @@ function applyContext(doc, contextKey, context, changed) {
  * (`assertAbsent`).
  *
  * A `node_summaries` entry merges field by field: a field the write sends
- * replaces that field whole, and a field it leaves out keeps its value. The
+ * replaces that field whole, and a field it leaves out keeps its value.
+ * `artifacts` is the exception, merged by path (`mergedArtifacts`): a step
+ * that runs again after a revise lists only the files it wrote this time,
+ * and its earlier documents still sit in the task folder. The
  * entry used to be written whole, so a later node retagging one earlier risk
  * `resolved` — sending only `risks` — erased the summary, the artifacts and
  * every answer the user had given in that node. `status` is the exception: it
@@ -4576,6 +4619,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     const prior = heldOf(key);
     if (prior) {
       const { status: _status, ...kept } = prior;
+      if (Array.isArray(entry.artifacts) && Array.isArray(kept.artifacts) && runDir !== null) {
+        entry.artifacts = mergedArtifacts(kept.artifacts, entry.artifacts, runDir);
+      }
       entry = { ...kept, ...entry };
     }
     if (dropAsking) for (const own of WRITER_SUMMARY_KEYS) delete entry[own];
@@ -6035,6 +6081,42 @@ function runOf(doc, runDir) {
     html,
     companions: html ? companionsOfRun(state, runDir) : null,
   };
+}
+
+/**
+ * A summary's `artifacts` after a write that sends a list over one it already
+ * holds, merged by path: each held entry keeps its place, an entry the write
+ * sends again takes its new form there, a held entry whose file or folder is
+ * gone from the task folder is dropped, and the write's new entries follow.
+ *
+ * A step that runs again lists only what that run wrote — the revise group's
+ * report, not the reports of the groups before it — and the list used to be
+ * replaced whole, so the step's earlier documents left the dashboard though
+ * they were still on disk. A write that means to empty the list sends
+ * `artifacts: null`, which clears it as it clears any field.
+ */
+function mergedArtifacts(held, sent, runDir) {
+  const pathOf = item => (typeof item === 'string' ? item : isPlainObject(item) ? item.path : undefined);
+  const resent = new Map(sent.map(item => [pathOf(item), item]));
+  const onDisk = at => typeof at === 'string' && at !== '' && !path.isAbsolute(at)
+    && (isFile(path.resolve(runDir, at)) || isDirectory(path.resolve(runDir, at)));
+  const merged = [];
+  const seen = new Set();
+  for (const item of held) {
+    const at = pathOf(item);
+    if (seen.has(at)) continue;
+    if (resent.has(at)) merged.push(resent.get(at));
+    else if (onDisk(at)) merged.push(item);
+    else continue;
+    seen.add(at);
+  }
+  for (const item of sent) {
+    const at = pathOf(item);
+    if (seen.has(at)) continue;
+    merged.push(item);
+    seen.add(at);
+  }
+  return merged;
 }
 
 /**

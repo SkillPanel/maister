@@ -81,7 +81,8 @@
  * diff part, never stalls and never refuses.
  *
  * The refusals, each with nothing written: `review-brief-state-unreadable`,
- * `review-brief-task-unreadable`, `review-brief-not-a-repository`,
+ * `review-brief-task-unreadable`, `review-brief-git-unavailable` (git could not
+ * be started), `review-brief-not-a-repository`,
  * `review-brief-no-base`, `review-brief-bad-base`, `review-brief-no-previous`
  * (a re-check with no brief for the cycle before) and `review-brief-no-brief`
  * (`--refresh` with no brief for the cycle).
@@ -97,7 +98,7 @@ import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf, runPlace } from './state.mjs';
 import { readPlan } from './plan-sync.mjs';
 import { projectProfile } from './project-profile.mjs';
-import { changedBetween, commitOf, generatedPaths, hasObject, ownDirOf, repoOf, shortstat, snapshot, untrackedPaths } from './git-tree.mjs';
+import { changedBetween, commitOf, findRepo, generatedPaths, hasObject, ownDirOf, shortstat, snapshot, untrackedPaths } from './git-tree.mjs';
 
 /** The run's verification folder, where every file this verb writes lives. */
 export const VERIFICATION = 'verification';
@@ -168,11 +169,16 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     return { ok: true, file, cycle: number, errors: [], warnings };
   }
 
-  const repo = repoOf(projectRoot);
-  if (repo === null) {
-    return refuse('review-brief-not-a-repository',
-      `${projectRoot} is not inside a git repository (or git is not installed), so there is no change to measure. Nothing was written. Run verification from the project's checkout`);
+  const found = findRepo(projectRoot);
+  if (!found.ok && found.cause === 'git-unavailable') {
+    return refuse('review-brief-git-unavailable',
+      `${found.error}, so whether ${projectRoot} is a git repository is unknown and no change can be measured. Nothing was written. Run verification where the engine can start git; without git the reviewers find their scope as they did without a brief`);
   }
+  if (!found.ok) {
+    return refuse('review-brief-not-a-repository',
+      `${projectRoot} is not inside a git repository, so there is no change to measure. Nothing was written. Run verification from the project's checkout`);
+  }
+  const { repo } = found;
   const recorded = isPlainObject(doc?.task?.base_commit) ? doc.task.base_commit : null;
   let baseSha;
   let dirty = new Set();

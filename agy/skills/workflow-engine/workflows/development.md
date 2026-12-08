@@ -255,6 +255,10 @@ the rewrite that would settle it; a stretch skipped because no failing run could
 be produced as a `tradeoff`, saying the fix will land without a failing test to
 prove it.
 
+**Re-run.** Change the test as the note asks, run it again and confirm it still
+fails, for the reason the defect describes: the self-check above holds for the
+changed test too. Rewrite `implementation/tdd-red-gate.md` in place.
+
 **Budget.** Rewrite the test on the second attempt; when the second also cannot
 produce a failing run, skip the TDD stretch and document why in the gate
 artifact rather than proceeding on a test that proves nothing.
@@ -565,6 +569,19 @@ completed, the files changed, the incremental test results and the executor's
 model tally ("light 2, standard 2, escalations 1"). In `decisions`,
 each choice the executor made where the plan left room, `by: run`.
 
+**Re-run.** The note asks for a change to the code the groups wrote. Make it
+as one more task group: before invoking the skill, append to
+`implementation/implementation-plan.md` a group `### Task Group R<n>: <the
+change>`, `n` counting this step's re-runs, its steps the change and the tests
+that prove it, and its `**Dependencies:**`, `**Files to Modify:**`,
+`**Tier:**`, `**Serves:**` and `**Acceptance Criteria:**` lines in the form
+the planner writes them. The criteria speak of this group's own edits ("this
+group changes only `<files>`"), never of the working tree against the last
+commit: the earlier groups' work sits in that tree uncommitted, and an
+implementer holding the tree to such a line would throw that work away. Never untick a finished group: the waves continue from
+the plan's checkboxes, so only the new group runs, then the full suite and the
+closing entry. Say in the summary what the change touched.
+
 **Budget.** Fix a syntax error, an import or a failing test, and re-run. When
 the fifth attempt has not cleared it, stop and ask the operator rather than
 continuing on a red suite.
@@ -779,6 +796,10 @@ and the node completes with that warning as one `followup` risk, the headline
 saying the browser checks did not run and why — never a defect of the change.
 Its `absent` then names `e2e` and `screenshots`, neither of which was written.
 
+**Re-run.** Hand the delegate the note word for word as its `note`: it runs
+the scenarios the note names or adds first, then the whole set again, and
+writes its reports again in place. Say in the summary what the note changed.
+
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.
 
@@ -806,8 +827,9 @@ change, a section aimed at maintainers — apply them all without asking and
 record each in this node's summary's `fixes_applied`. Ask only when a suggestion
 adds or rewrites content: one single-select before closing, its question naming
 each such change in a line, with **"Apply them, then continue (Recommended)"**
-first, then **"Keep the guide as written"**. The `docs-approval` gate can only
-continue or stop, so this is where such a fix is taken.
+first, then **"Keep the guide as written"**. The `docs-approval` gate's revise
+writes the guide again from a note, so a fix the generator itself names is taken
+here.
 
 **With question sets** (`docs-fixes`): in this node's first request, with the
 guide as written already on disk.
@@ -821,6 +843,11 @@ guide covers filtering by tag and exporting to CSV, with six screenshots"). In
 captured fresh; the guide's file is in `artifacts`, never in the sentence. In `fixes_applied`, each fix applied without
 asking, `{finding, change}`. In `risks`, each flow the generator could not
 document as `open`, its `change` what a second pass would add.
+
+**Re-run.** Hand the generator the note word for word as its `note`: it
+revises the guide in place as the note asks, keeps what the note does not
+reopen, and reuses the screenshots that still show what the guide says. Say in
+the summary what changed.
 
 **Budget.** None: a guide the generator could not complete is reported rather
 than retried.

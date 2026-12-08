@@ -113,7 +113,7 @@ files say where the waves stand.
 | `implementation/work-log.md` | Always: the opening entry, each wave start and group return, reverts, the closing entry |
 | `implementation/test-suite-results.md` | The full suite, at the end |
 | `implementation/runner-result.json`, `decision-wave-<K>.json`, `decisions-<N>.json` | When the runner runs the waves: its last result, each decision's questions, and each decision's answers |
-| `implementation/in-flight.json`, `implementation/group-reports/group-<N>.md` | In a run: the implementers sent and not yet reported, and each group's report |
+| `implementation/in-flight.json`, `implementation/group-reports/group-<N>.md` | In a run: the implementers sent and not yet reported, and each group's report, which the engine lists in the step's `artifacts` as the group returns |
 
 ## Structured output
 

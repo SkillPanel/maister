@@ -37,7 +37,8 @@
  * loop has every implementer write it — for the table of the standards it
  * applied (`standards-applied.mjs`), and that same state write carries them:
  * the writer keeps `task_groups` on the summary of the step that runs the
- * plan, one item per group the plan marks done. `waveStart` sends the done
+ * plan, one item per group the plan marks done, and lists each of those
+ * groups' reports on disk in the same step's `artifacts`. `waveStart` sends the done
  * groups alone, so a group whose checkboxes were cleared leaves the list. A
  * row or a report that cannot be used is a warning, never a refusal: the
  * implementer has gone, and the group is still accepted.
@@ -421,15 +422,15 @@ function syncSummary(sync) {
  * warning, when the writer refused or its projection did not publish.
  *
  * `taskGroups` is what the same write records of the plan's groups
- * (`writeState`'s option of that name); a run with no step to record them on
- * is a warning.
+ * (`writeState`'s option of that name), sent with the folder their reports
+ * are in; a run with no step to record them on is a warning.
  */
 function reproject(plan, warnings, after, taskGroups) {
   const state = stateOf(plan);
   if (!fs.existsSync(state)) return 'no-run';
   let result;
   try {
-    result = writeState({ state, patch: {}, taskGroups });
+    result = writeState({ state, patch: {}, taskGroups: { ...taskGroups, reports: path.join(path.dirname(plan), REPORTS) } });
   } catch (err) {
     result = { ok: false, errors: [{ code: 'state-unwritable', message: err.message }] };
   }
