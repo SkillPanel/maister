@@ -505,7 +505,7 @@ function laterLine(checkpoint) {
  * never given up, and no item gives way to them: the limits grow by their
  * room.
  */
-function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUDGET, cap = Infinity, markdown = false, ways = waysOf(checkpoint), approving = false, closing = '' }) {
+function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUDGET, cap = Infinity, markdown = false, ways = waysOf(checkpoint), approving = false, closing = '', owed: owing = true }) {
   const items = decided(checkpoint);
   const held = heldOf(checkpoint);
   const fixes = checkpoint.fixes ?? [];
@@ -519,8 +519,9 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
   const handled = laterLine(checkpoint);
   const found = foundOf(checkpoint);
   const stories = storiesOf(checkpoint);
-  // The full suite owed to the project's CI: a line of its own under *Next*, never cut.
-  const owed = typeof checkpoint.owed_suite === 'string' ? checkpoint.owed_suite : '';
+  // The full suite owed to the project's CI: a line of its own under *Next*, never cut;
+  // left out where the question beside the glance already opens with it.
+  const owed = owing && typeof checkpoint.owed_suite === 'string' ? checkpoint.owed_suite : '';
   const view = { held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
@@ -1036,15 +1037,17 @@ function answerFields(option, profile) {
 
 /**
  * The picker for a tool that shows option previews. The question is the
- * one-line ask; every option carries a preview, because once one does the tool
- * shows no option's description. So the recommended option's preview ends with
+ * one-line ask, opened by the full suite owed to the project's CI when the
+ * gate owes one: a host that refuses previews keeps the question, so that
+ * sentence never rides on a preview. Every option carries a preview, because
+ * once one does the tool shows no option's description. So the recommended option's preview ends with
  * the reason its description carries (`whyLine`); a recommended stop opens
  * with its own instead.
  */
 export function richPicker(checkpoint) {
   const options = ordered(checkpoint).map(option => {
     let lines;
-    if (option.effect === 'continue') lines = glance(checkpoint, { companion: 'beside', cap: PREVIEW_BUDGET, markdown: true, ways: option.next !== undefined ? [option] : [], approving: true, closing: whyLine(option) });
+    if (option.effect === 'continue') lines = glance(checkpoint, { companion: 'beside', cap: PREVIEW_BUDGET, markdown: true, ways: option.next !== undefined ? [option] : [], approving: true, closing: whyLine(option), owed: false });
     else if (option.effect === 'revise') lines = reviseLines(option, whyLine(option));
     else lines = stopLines(checkpoint, option);
     return {
@@ -1056,7 +1059,8 @@ export function richPicker(checkpoint) {
       preview: clip(lines.join('\n'), PREVIEW_BUDGET),
     };
   });
-  return withDetails('rich', checkpoint.ask, options, { preview: detailsPreview(moreDetails(checkpoint)) });
+  const question = [checkpoint.owed_suite ?? '', checkpoint.ask].filter(Boolean).join(' ');
+  return withDetails('rich', question, options, { preview: detailsPreview(moreDetails(checkpoint)) });
 }
 
 /**
