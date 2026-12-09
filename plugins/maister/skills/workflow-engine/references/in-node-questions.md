@@ -722,12 +722,15 @@ requirements or an earlier answer already implies — or *needs decision*, and n
 5a. **A change to the whole set** (§ *A change to the whole set*) costs one amend pass and one
    auditor call, and no re-audit. Copy the specification and the requirements as they stand to
    a folder `workflow.mjs scratch-dir --for=spec-before-change` makes. Call the specification
-   creator in its amend mode once with the person's note, as their own change. Then call the spec
-   auditor once in its **Re-check mode**, with the model and effort `dispatch-model` prints for
-   it, handing it the findings still open (`open_findings`), the note (`change_note`), the
+   creator in its amend mode once, with the chosen changes of the findings decided in that round
+   and the person's note, as their own change; this one pass replaces step 5's amend pass for that
+   round. Then call the spec auditor once in its **Re-check mode**, with the model and effort
+   `dispatch-model` prints for it, handing it the findings still open (`open_findings`: the
+   findings decided in that round as well as the unanswered ones), the note (`change_note`), the
    copies (`spec_before`, `requirements_before`), the documents now and the report's path; it
-   writes no file. Write `verification/spec-audit-findings.json` from what it returns: each
-   still-open finding copied whole from the previous file, and each new finding (with no
+   writes no file, and returns each open finding `resolved` or `still_open`. Write
+   `verification/spec-audit-findings.json` from what it returns: each
+   `still_open` finding copied whole from the previous file, and each new finding (with no
    `caused_by_change` key, its `id` the re-check's `name`). Run `finding-brief` on it for a
    follow-up set, or record "Nothing left to decide" as that section says when the file holds
    no finding. Record the call in `recheck_count`, beside `reaudit_count`. The audit report is
@@ -890,16 +893,19 @@ A request a driver may answer with one change to the whole set is read as *A cha
 
 A driver may answer a request not by answering its questions but with one change to the whole
 set: a note saying what is to be different. The engine records it as one `by: operator`
-decision on the node's summary marked `rework: true`, with the note, and leaves the set's
-questions unanswered. It is the latest change record of the node. A change is an answer, never
+decision on the node's summary marked `rework: true`, with the note. The answers picked beside
+the note are recorded as usual; only the questions left unpicked stay unanswered. Every earlier
+change record stays listed beside it as history. A change is an answer, never
 a steer: the gate after the step is still asked, and nothing here walks past it. A request
 offers a change only where its set is marked (``(rework, `<id>`)`` on the question-set line, beside
 ``clarification`` where both apply), and a person in a terminal never gets one: their own words
 on a question and the checkpoint's revise stay what they were.
 
-When the node resumes and finds a change record, it:
+When the node resumes and finds a change record of the round just answered — its attempt the
+current one, its round equal to the rounds answered in this attempt — it:
 
-1. Reads the latest change record from its summary.
+1. Reads that change record from its summary. A change record of an earlier round is history,
+   applied when that round was; it is never applied again.
 2. Applies the note to its own artifacts as the *named by a revise* row of the node conventions
    says, keeping every answer the note does not touch. The node's **Re-run.** part says how its
    artifacts are revised from a note.

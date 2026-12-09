@@ -126,8 +126,8 @@ audit. The caller says so and hands you: `open_findings` (the findings still ope
 (the documents now). Do only this:
 
 1. For each open finding, read the documents now against the copies before and say whether the
-   change settled it: `recheck` entry `{id, status, reason}` with `status` `resolved`, `open` or
-   `changed`, and a reason in one sentence.
+   change settled it: `recheck` entry `{id, status, reason}` with `status` `resolved` or
+   `still_open`, and a reason in one sentence.
 2. Read what the change itself altered, by comparing the documents with the copies, and report a
    problem it introduced — a contradiction, a requirement left uncovered, a thing no longer
    implementable — as a finding, graded as in step 4.5, with `caused_by_change: true`. Look

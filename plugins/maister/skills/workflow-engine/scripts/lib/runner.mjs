@@ -763,11 +763,17 @@ function attemptAnswers(doc, node, attempt) {
 }
 
 /**
- * The note of the attempt's latest change record — a change a person asked for
- * the whole finding set — or null when the node holds none.
+ * The note of the change record of the round just answered — a change a person
+ * asked for the whole finding set — or null when that round holds none. A
+ * record of an earlier round of the attempt was handed over with that round's
+ * decisions and applied already, so it is never sent again.
  */
 function changeOf(doc, node, attempt) {
-  const record = attemptAnswers(doc, node, attempt).filter(isChangeRecord).at(-1) ?? null;
+  const summary = isPlainObject(doc.node_summaries?.[node]) ? doc.node_summaries[node] : {};
+  const current = roundsAsked(summary.decisions, attempt);
+  const roundOf = item => (Number.isInteger(Number(item.round)) && Number(item.round) > 0 ? Number(item.round) : 1);
+  const record = attemptAnswers(doc, node, attempt)
+    .filter(item => isChangeRecord(item) && roundOf(item) === current).at(-1) ?? null;
   return record === null ? null : labelOf(record);
 }
 
