@@ -494,7 +494,8 @@ function laterLine(checkpoint) {
  * *Review* ahead of everything else, down to one and a count. *Done*, *Found*
  * and *Next* are never cut for `budget`; only when what is left still runs
  * past `cap` — the most a preview may hold — is *Found* cut at a sentence end,
- * then *Done*, each closed by a pointer to More details. *Next* is never cut.
+ * then *Done*, each closed by a pointer to More details. *Next* is never cut,
+ * nor the line under it saying the full suite is owed to the project's CI.
  * The stories to confirm, listed after the held choices, are what going on
  * confirms, so they outlast all of that: only stories that still run past `cap`
  * give way from the end, down to one and a count.
@@ -518,12 +519,15 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
   const handled = laterLine(checkpoint);
   const found = foundOf(checkpoint);
   const stories = storiesOf(checkpoint);
+  // The full suite owed to the project's CI: a line of its own under *Next*, never cut.
+  const owed = typeof checkpoint.owed_suite === 'string' ? checkpoint.owed_suite : '';
   const view = { held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
     if (found) out.push(`Found: ${sentencesWithin(found, view.found)}`);
     out.push(...nexts);
+    if (owed) out.push(owed);
     if (review) out.push(`Review: ${review}`);
     if (held.length) {
       const rest = held.length - view.held;
@@ -572,11 +576,11 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
   };
   let out = draw();
   const size = () => out.join('\n').length;
-  // The count of what a later step handles and a preview's closing line are
-  // added to what the glance holds, never traded for an item of it: the limits
-  // grow by the room the two take, a line each and the blank line that may set
-  // it apart, short of what a preview may hold.
-  const added = [handled, closing].filter(Boolean);
+  // The owed-suite line, the count of what a later step handles and a
+  // preview's closing line are added to what the glance holds, never traded
+  // for an item of it: the limits grow by the room they take, a line each and
+  // the blank line that may set it apart, short of what a preview may hold.
+  const added = [owed, handled, closing].filter(Boolean);
   const apart = markdown ? 2 : 1;
   const most = lines + added.length * apart;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + apart, 0), Math.max(budget, cap));
@@ -825,6 +829,7 @@ export function moreDetails(checkpoint) {
   if (unmarked !== null && typeof unmarked === 'object' && unmarked.option === null && typeof unmarked.reason === 'string' && unmarked.reason.trim() !== '') {
     nexts.push(`No option is recommended: ${sentenceOf(unmarked.reason)}`);
   }
+  if (typeof checkpoint.owed_suite === 'string') nexts.push(checkpoint.owed_suite);
   blocks.push(nexts.join('\n'));
   return blocks.join('\n\n');
 }
@@ -1577,7 +1582,8 @@ export function requestOf(checkpoint, summary, reask = null) {
     node: checkpoint.node,
     kind: checkpoint.kind,
     ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
-    question: flowLine(reask === null ? checkpoint.ask : `${reaskLine(reask)} ${checkpoint.ask}`),
+    // The full suite owed to the project's CI opens the question, which no cut reaches.
+    question: flowLine([reask === null ? '' : reaskLine(reask), checkpoint.owed_suite ?? '', checkpoint.ask].filter(Boolean).join(' ')),
     context: {
       summary,
       artifacts: (checkpoint.review ?? []).map(each => each.path),

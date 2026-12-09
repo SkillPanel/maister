@@ -1090,6 +1090,10 @@
           "required": true,
           "type": "array"
         },
+        "owed_suite": {
+          "required": false,
+          "type": "string"
+        },
         "progress": {
           "required": true,
           "type": "object"
@@ -2771,7 +2775,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.33",
+  "interface_version": "2.34",
   "mcp": {
     "servers": [],
     "tools": [

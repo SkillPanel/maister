@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, delegating, freeze, readDashboard, readState, scratch, verb, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, agyEngine, codexEngine, delegating, freeze, opencodeEngine, readDashboard, readState, run as runScript, scratch, variantRoot, verb, write as writeState } from '../helpers.mjs';
 
 // `verification_context.suite_run` records whether a verification cycle's full
 // test suite ran: `findings-merge` derives it from the cycle's test result,
@@ -310,20 +310,55 @@ test('suite-run: the writer takes scoped_by_rule with its rule, and refuses a ru
   assert.equal(readState(run).verification_context.suite_rule ?? null, null);
 });
 
-test('suite-run: the gate recommends its continue on a scoped run, and every continue says the full suite is owed to CI', t => {
+test('suite-run: the gate recommends its continue on a scoped run, and the checkpoint says once that the full suite is owed to CI', t => {
   const run = atGate(t, { context: { ...ran('scoped_by_rule'), suite_rule: RULE } });
   const { options } = picker(run);
   assert.equal(options.filter(option => option.recommended).length, 1);
   assert.equal(options[0].effect ?? 'continue', 'continue');
   const shown = checkpoint(run);
   assert.equal(typeof shown.recommended.option, 'string');
-  const continues = shown.options.filter(each => each.effect === 'continue');
-  assert.ok(continues.length > 0);
-  for (const option of continues) {
-    assert.ok(option.consequence.includes(OWED), option.consequence);
+  assert.equal(shown.owed_suite, OWED);
+  // The sentence stands on its own line, never on an option a picker may cut.
+  for (const option of shown.options) {
+    assert.ok(!option.consequence.includes(OWED), option.consequence);
     assert.doesNotMatch(option.consequence, /Not recommended|passed/);
   }
-  for (const option of shown.options.filter(each => each.effect !== 'continue')) assert.ok(!option.consequence.includes(OWED));
+});
+
+// A recommendation reason long enough that every picker cuts the recommended
+// option's line: the owed sentence still reaches the person whole, on a line
+// of its own, in every form the engine prints the gate.
+const LONG_REASON = `Browser checks were declined when the run started, ${'and this logic-only change has no user interface to drive, '.repeat(6)}so nothing a browser shows depends on it`;
+
+/** `text` holds OWED as a line of its own, whole. */
+const ownLine = text => text.split('\n').some(line => line.trim() === OWED);
+
+test('suite-run: with a long recommendation reason, the owed sentence is a line of its own in every form of the gate', t => {
+  const run = atGate(t, { context: { ...ran('scoped_by_rule'), suite_rule: RULE }, summary: { recommends: { option: 'continue-past-verification', reason: LONG_REASON } } });
+  const gate = ['gate-brief', `--state=${run.state}`, '--node=verification-approval'];
+  // The plain picker's question, and each continue's rich preview.
+  const plain = JSON.parse(verb([...gate, '--json', '--picker=plain']).stdout);
+  assert.ok(ownLine(plain.question), plain.question);
+  const rich = JSON.parse(verb([...gate, '--json', '--picker=rich']).stdout);
+  for (const option of rich.options.filter(each => each.preview && /^Continue/.test(each.label))) assert.ok(ownLine(option.preview), option.preview);
+  // The readable and the driven text forms.
+  for (const flags of [[], ['--oneline']]) {
+    const result = verb([...gate, ...flags]);
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(result.stdout.includes(OWED), `${flags.join(' ') || 'text'}: ${result.stdout}`);
+  }
+  // The driver's request: its question opens with the sentence, its summary carries it.
+  const request = JSON.parse(verb([...gate, '--request']).stdout);
+  assert.ok(request.question.startsWith(OWED), request.question);
+  assert.ok(request.context.summary.includes(OWED));
+  // The call each host's session passes on, from its own build's engine.
+  for (const [host, engine] of [['copilot', () => `${variantRoot()}/skills/workflow-engine/scripts/workflow.mjs`], ['codex', codexEngine], ['agy', agyEngine], ['opencode', opencodeEngine]]) {
+    const result = runScript(engine(), [...gate, '--ask']);
+    assert.equal(result.code, 0, `${host}: ${result.stderr}`);
+    // The question travels JSON-encoded: the sentence sits between two encoded line breaks.
+    const quoted = JSON.stringify(OWED).slice(1, -1);
+    assert.ok(result.stdout.includes(`\\n${quoted}\\n`), `${host}: ${result.stdout}`);
+  }
 });
 
 test('suite-run: the brief with the owed sentence keeps inside the picker\'s budget', t => {

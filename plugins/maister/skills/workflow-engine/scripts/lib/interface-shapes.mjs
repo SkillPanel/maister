@@ -245,6 +245,7 @@ export const CHECKPOINT_KEYS = {
     decisions: { type: 'object', required: true },
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     recommended: { type: 'object', required: true },
+    owed_suite: { type: 'string', required: false },
     evidence: paths(false),
     options: { type: 'array', required: true },
     grants: { type: 'object', required: true },

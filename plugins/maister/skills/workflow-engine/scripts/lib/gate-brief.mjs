@@ -2157,8 +2157,6 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       if (why) consequence = `${consequence} ${sentenceOf(why)}`;
       // A way on over unchecked work says why it is not the one marked.
       if (withheld !== null && recommended === null) consequence = `${consequence} Not recommended: ${sentenceOf(withheld.reason)}`;
-      // A suite the project's rule kept out of local runs is owed to its CI, and every way on says so.
-      if (owed !== null) consequence = `${consequence} ${owedSentence(owed)}`;
       // A continue approves every choice held for approval, and says so.
       if (held.length) consequence = `${consequence} ${sentenceOf(approvesHeld(held))}`;
       return [{ ...base, consequence, ...(why ? { reason: why } : {}), ...(sets ? { sets, next: own } : {}) }];
@@ -2241,6 +2239,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     decisions,
     risks,
     recommended: { option: recommended, reason },
+    // A suite the project's rule kept out of local runs is owed to its CI: one
+    // sentence of its own, which every form draws on a line no cut reaches.
+    ...(owed === null ? {} : { owed_suite: owedSentence(owed) }),
     ...evidenceKey(evidenceFiles(doc, runDir, ids)),
     options: listed,
     grants: grantsOf(options),
