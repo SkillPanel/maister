@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, codexEngine, codexRoot, freeze, freezePatch, maskRoot, reach, readState, scratch, scratchPlugin, sharedPlugin, run, sibling, variantRoot, verb, walkTo, write } from '../helpers.mjs';
 import { conventionsShown, forgetConventionsShown, markConventionsShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
+import { BANNER_RELAY } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
 // The brief a step reads before it runs: the facts the engine derives for it —
 // how it runs, its guard, its attempt, its inputs filled in, the files it
@@ -959,7 +960,13 @@ test('node-brief: a start the writer refuses prints the refusal and its rules li
 });
 
 test('node-brief: a run\'s first brief repeats the start banner as a say: step, once, and no other brief does', t => {
-  const SAY = 'say: the run\'s start — show these lines, each copied as printed, at the top of your next message, unless your last message showed them; this node\'s work goes on in the same turn, the lines never a reply of their own:';
+  const SAY = 'say: the run\'s start — write these lines, each copied as printed, as text before your next tool call in this same turn, unless your last reply showed them; never a reply of their own:';
+  // Both lines name the one action every host takes: text ahead of the next call, in the same turn.
+  for (const line of [SAY, BANNER_RELAY]) {
+    assert.match(line, /as text before your next tool call/, line);
+    assert.match(line, /this same turn/, line);
+    assert.match(line, /never a reply of (its|their) own/, line);
+  }
   const sample = sampleRun(t);
   const banner = JSON.parse(fs.readFileSync(path.join(sample.dir, 'display', 'banner.json'), 'utf8')).lines;
   assert.equal(banner[0], 'Maister run started: Node brief');

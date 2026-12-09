@@ -139,7 +139,7 @@ test('banner: the freeze prints the task, its directory, the dashboard and the f
   const [banner, paths] = result.stdout.split('\n\n');
   assert.match(paths, /^orchestrator\.completed_phases$/m, 'the changed paths follow the banner, unchanged');
   assert.equal(banner, [
-    'Show the person the lines below at the top of your next message, before any other call and never only in your thinking, each line copied as printed, then go on with the run in the same turn: the lines are never a reply of their own.',
+    'Show the person the lines below as text before your next tool call, in this same turn, each line copied as printed and never only in your thinking: the reply that makes that call opens with them, never a reply of its own.',
     'Maister run started: Development',
     'Task: Fix the parser',
     'Checkpoints: up to 10 where you decide',

@@ -280,7 +280,7 @@ test('freeze: the proven freeze lands under the custom task type, every node pen
 
   const banner = result.stdout.split('\n\n')[0];
   assert.equal(banner, [
-    'Show the person the lines below at the top of your next message, before any other call and never only in your thinking, each line copied as printed, then go on with the run in the same turn: the lines are never a reply of their own.',
+    'Show the person the lines below as text before your next tool call, in this same turn, each line copied as printed and never only in your thinking: the reply that makes that call opens with them, never a reply of its own.',
     'Maister run started: Release audit',
     'Task: Audit v2.4.0',
     'Checkpoints: one where you decide',
