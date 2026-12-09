@@ -13,7 +13,7 @@ import {
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { areaBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/area-brief.mjs';
 import { QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
-import { PREVIEW_BUDGET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { QUESTION_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { HEADER_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { TECHNICAL_NOTE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 
@@ -246,16 +246,14 @@ test('area-brief: the rich picker offers the recommended first, then rank order,
   assert.equal(recommended.label, 'Same database (Recommended)');
   assert.equal(recommended.description, 'Reuses the `calendars` schema with no new service');
   assert.equal(recommended.recommended, true);
-  assert.match(recommended.preview, /\*\*Why recommended\*\*: Reuses the `calendars` schema with no new service$/);
-  assert.match(recommended.preview, /\*\*Pros\*\*\n- No new service\n- One backup/);
   assert.equal(second.label, 'Hosted calendar API');
   assert.equal(second.description, 'Pro: Sharing built in · Con: A vendor holds the data');
   assert.equal(second.recommended, false);
   const more = picker.options.at(-1);
-  assert.deepEqual(Object.keys(more), ['id', 'label', 'description', 'recommended', 'details', 'preview']);
+  assert.deepEqual(Object.keys(more), ['id', 'label', 'description', 'recommended', 'details']);
   assert.equal(more.description, 'Shows every alternative in full, then asks this again. Nothing is recorded.');
-  assert.equal(more.preview, picker.more_details, 'a write-up within the budget is previewed whole');
-  for (const option of picker.options) assert.ok(option.preview.length <= PREVIEW_BUDGET, option.id);
+  assert.ok(picker.options.every(option => !('preview' in option)), 'no option carries a preview');
+  assert.ok(picker.question.length <= QUESTION_MAX);
   assert.equal(picker.question, [
     'Storage: Where do shared calendars live?',
     'Why it matters: It fixes what a later migration costs.',
@@ -324,21 +322,34 @@ test('area-brief: the rich and driven headers clip a long area name to the heade
   assert.match(rich.more_details, /^\*\*Storage of shared calendars\*\*\n/);
 });
 
-test('area-brief: an alternative\'s preview is clipped to the budget while the write-up and the driven entry keep it whole', () => {
+test('area-brief: a long alternative stays whole in the write-up and the driven entry, and the rich question keeps its limit', () => {
   const all = areas();
   const long = structuredClone(all[0]);
   const description = 'A long account of the shared table and its joins. '.repeat(60).trim();
   long.alternatives.find(alternative => alternative.id === 'same-db').description = description;
   const picker = areaPicker(long, all, 'rich');
-  const recommended = picker.options[0];
-  assert.equal(recommended.id, 'same-db');
-  assert.ok(recommended.preview.length <= PREVIEW_BUDGET, `${recommended.preview.length} over the budget`);
-  assert.match(recommended.preview, /^\*\*Same database\*\*\n\nA long account/);
-  assert.match(recommended.preview, /…$/, 'the clip is marked');
-  assert.doesNotMatch(recommended.preview, /\*\*Why recommended\*\*/, 'what falls past the budget is cut, not moved');
-  for (const option of picker.options) assert.ok(option.preview.length <= PREVIEW_BUDGET, option.id);
+  assert.equal(picker.options[0].id, 'same-db');
+  assert.ok(picker.question.length <= QUESTION_MAX, `${picker.question.length} over the limit`);
+  assert.ok(!picker.question.includes(description) && picker.options.every(option => !(option.description ?? '').includes(description)), 'a description is the write-up\'s, never the question\'s');
   assert.ok(picker.more_details.includes(description), 'the write-up is never clipped');
   assert.ok(areaEntry(long, all).details.includes(description), 'the driven details are never clipped');
+});
+
+test('area-brief: a rich question past its limit names each alternative by its title, then holds Why to its sentences', () => {
+  const all = areas();
+  const long = structuredClone(all[0]);
+  for (const alternative of long.alternatives) {
+    alternative.key_pro = `${alternative.key_pro}, ${'and it keeps every shared calendar in one place for the whole team '.repeat(8).trim()}`;
+  }
+  const shortened = areaPicker(long, all, 'rich');
+  assert.ok(shortened.question.length <= QUESTION_MAX, `${shortened.question.length}`);
+  for (const alternative of long.alternatives) assert.ok(shortened.question.split('\n').includes(alternative.title), alternative.title);
+  assert.match(shortened.question.split('\n').at(-1), /^Also offered, not listed: /, 'the closing line is kept');
+  long.why = 'Every later migration pays for this choice. '.repeat(60).trim();
+  const why = areaPicker(long, all, 'rich');
+  assert.ok(why.question.length <= QUESTION_MAX, `${why.question.length}`);
+  assert.match(why.question, /^Why it matters: Every later migration pays for this choice\. .*\(The rest is under More details\.\)$/m);
+  assert.match(why.question, /^Storage: Where do shared calendars live\?$/m, 'the area and its question are never cut');
 });
 
 // ---------------------------------------------------------------------------
@@ -400,17 +411,14 @@ test('area-brief: the write-up is never clipped and is the same text in the pick
     details,
   });
 
-  // A write-up longer than the preview budget is still returned whole; only
-  // the More details preview is cut, closed with the line that says how to see the rest.
+  // A long write-up is returned whole: More details prints it, never cut.
   const long = structuredClone(screen);
   long.alternatives[0].description = 'A long description of the toggle. '.repeat(120).trim();
   const whole = areaDetails(long, all);
-  assert.ok(whole.length > PREVIEW_BUDGET);
+  assert.ok(whole.length > QUESTION_MAX);
   const rich = areaPicker(long, all, 'rich');
   assert.equal(rich.more_details, whole);
-  const preview = rich.options.at(-1).preview;
-  assert.ok(preview.length <= PREVIEW_BUDGET);
-  assert.match(preview, /…\n\nChoose this to see the rest\.$/);
+  assert.ok(!('preview' in rich.options.at(-1)));
 });
 
 // ---------------------------------------------------------------------------
@@ -435,7 +443,7 @@ test('area-brief: every fixed label the module adds is listed in the shape refer
     for (const profile of ['rich', 'plain']) {
       const picker = areaPicker(area, all, profile);
       assert.ok(area.area.startsWith(picker.header.replace(/…$/, '')), `${area.id} ${profile}: the header is the area name, clipped`);
-      const shown = [picker.question, picker.more_details, ...picker.options.flatMap(option => [option.label, option.description ?? '', option.preview ?? ''])];
+      const shown = [picker.question, picker.more_details, ...picker.options.flatMap(option => [option.label, option.description ?? ''])];
       for (const text of shown) {
         let rest = text;
         for (const piece of pieces) rest = rest.split(piece).join('');
@@ -997,7 +1005,7 @@ test('area-brief --patch-file never writes through a link planted at its temp pa
 // ---------------------------------------------------------------------------
 // the sketches opt-in: a node whose `with:` names a mockup folder offers
 // "Investigate first" as a choice and carries each visual area's sketches as
-// data, in the previews and in the write-up. The rules pinned here: no path
+// data, in the option descriptions and in the write-up. The rules pinned here: no path
 // joins a question, its why or a label; and in the `rich` profile the choice
 // is always the last option, in the slot More details has without the opt-in,
 // with the write-up asked for by typing. The shipped research definition names
@@ -1016,7 +1024,7 @@ const notListed = (...names) => `Also offered, not listed: ${names.join(', ')}; 
 /** The `rich` profile's last line under the opt-in, where no option asks for the write-up. */
 const DETAILS_TYPED = 'Type "details" for the full context.';
 /** The choice as the `rich` profile lists it, last. */
-const INVESTIGATE_RICH = { ...INVESTIGATE_OPTION, recommended: false, preview: INVESTIGATE_DOES };
+const INVESTIGATE_RICH = { ...INVESTIGATE_OPTION, recommended: false };
 /** The question the `rich` profile asks `area` with under the opt-in: the one it asks without it, then the typed line. */
 const askedRich = (area, all) => `${areaPicker(area, all, 'rich').question}\n${DETAILS_TYPED}`;
 
@@ -1083,7 +1091,7 @@ function pickerOf(run, area, profile = 'rich') {
   return { picker: JSON.parse(result.stdout), stderr: result.stderr };
 }
 
-test('sketches: a visual area carries each alternative\'s page and the gallery as data, in the previews and in the write-up, never in the question', t => {
+test('sketches: a visual area carries each alternative\'s page and the gallery as data and in the write-up, never in the question or an option', t => {
   const run = sketchRun(t);
   drawPages(run, ...STORAGE_PAGES);
   drawGallery(run);
@@ -1102,7 +1110,7 @@ test('sketches: a visual area carries each alternative\'s page and the gallery a
 
   // Rich: the question as it was, closing on the typed line below the
   // alternative that did not fit, which is all that line names; the three
-  // alternatives as they were, each preview closing on its own sketch, and the
+  // alternatives as they were, no description naming its sketch, and the
   // choice in the slot More details had.
   const plainForm = areaPicker(all[0], all, 'plain');
   const richForm = areaPicker(all[0], all, 'rich');
@@ -1120,11 +1128,7 @@ test('sketches: a visual area carries each alternative\'s page and the gallery a
   assert.deepEqual(rich.options.at(-1), INVESTIGATE_RICH);
   assert.ok(rich.options.every(option => option.details === undefined), 'no option is the write-up request');
   for (const [i, option] of rich.options.slice(0, -1).entries()) {
-    const { preview, ...rest } = option;
-    const { preview: bare, ...before } = richForm.options[i];
-    assert.deepEqual(rest, before, `${option.id}: the label and description as they were`);
-    assert.equal(preview, `${bare}\n\nSketch: ${page(option.id)}`, option.id);
-    assert.ok(preview.length <= PREVIEW_BUDGET, option.id);
+    assert.deepEqual(option, richForm.options[i], `${option.id}: the label and description as they were, no sketch path among them`);
   }
 
   // Plain: the choice has its own line before the recommendation, which stays last.
@@ -1173,16 +1177,13 @@ test('sketches: the rich picker of an area that offers Investigate first prints 
   assert.equal(golden.more_details.startsWith(without.more_details), true, 'the write-up is the same text, closed by the sketches');
 });
 
-test('sketches: a long preview is clipped to leave its sketch line whole', () => {
+test('sketches: no option names a sketch; the write-up and the data carry it', () => {
   const all = areas();
-  const long = structuredClone(all);
-  long[0].alternatives[1].description = 'A long description. '.repeat(200);
   const sketch = { option: 'same-db', title: 'Same database', path: `${MOCKUPS}/storage-same-db.html` };
-  const { options } = areaPicker(long[0], long, 'rich', { pages: [sketch], gallery: null });
-  const drawn = options.find(option => option.id === 'same-db');
-  assert.ok(drawn.preview.endsWith(`\n\nSketch: ${sketch.path}`));
-  assert.ok(drawn.preview.length <= PREVIEW_BUDGET);
-  assert.ok(options.filter(option => option.id !== 'same-db').every(option => !option.preview.includes('Sketch:')), 'an option with no sketch names none');
+  const picker = areaPicker(all[0], all, 'rich', { pages: [sketch], gallery: null });
+  assert.ok(picker.options.every(option => !JSON.stringify(option).includes(sketch.path)), 'no option names the sketch');
+  assert.deepEqual(picker.sketches, [{ option: 'same-db', path: sketch.path }]);
+  assert.ok(picker.more_details.includes(sketch.path), 'the write-up closes with it');
 });
 
 test('sketches: two visual areas offering one alternative id each name their own page', t => {
@@ -1212,7 +1213,7 @@ test('sketches: an area not marked visual gains Investigate first only, as the l
   assert.equal(picker.more_details, areaDetails(all[1], all), 'the write-up names no sketch');
   assert.equal(Object.hasOwn(picker, 'sketches'), false);
   assert.equal(Object.hasOwn(picker, 'gallery'), false);
-  assert.ok(picker.options.every(option => !(option.preview ?? '').includes('Sketch:')));
+  assert.ok(picker.options.every(option => !(option.description ?? '').includes('Sketch:')));
 
   // Three alternatives and the choice fill the four slots, and no line names what is listed.
   const { picker: full } = pickerOf(run, 'sharing-screen');
@@ -1290,7 +1291,7 @@ test('sketches: a value that is no literal task-relative path warns invalid, wit
     assert.equal(picker.question, askedRich(all[0], all), sketches);
     assert.equal(picker.options.at(-1).id, 'investigate-first', sketches);
     assert.equal(picker.more_details, areaDetails(all[0], all), sketches);
-    assert.ok(picker.options.every(option => !(option.preview ?? '').includes('Sketch:')), sketches);
+    assert.ok(picker.options.every(option => !(option.description ?? '').includes('Sketch:')), sketches);
     const plain = pickerOf(run, 'storage', 'plain').picker;
     assert.ok(plain.options.some(option => option.id === 'investigate-first'), sketches);
     assert.equal(brief(run, ['--area=storage']).stderr, `warning: ${warning}\n`, sketches);
@@ -1323,7 +1324,7 @@ test('sketches: an ASCII folder names each alternative by the flat document and 
   assert.equal(Object.hasOwn(picker, 'gallery'), false);
   assert.ok(picker.more_details.endsWith(
     `\n\nSketches: Same database — ${flat}#storage-same-db · Own service — ${flat}#storage-own-service`), picker.more_details);
-  assert.ok(picker.options.find(option => option.id === 'same-db').preview.endsWith(`\n\nSketch: ${flat}#storage-same-db`));
+  assert.ok(!JSON.stringify(picker.options).includes(flat), 'no option names the ASCII document');
 
   const none = sketchRun(t);
   fs.mkdirSync(path.join(none.dir, MOCKUPS), { recursive: true });
@@ -1491,7 +1492,7 @@ test('sketches: the opt-in renders add only the fixed labels and the paths read 
   for (const area of all) {
     for (const profile of ['rich', 'plain']) {
       const { picker } = pickerOf(run, area.id, profile);
-      const shown = [picker.question, picker.more_details, ...picker.options.flatMap(option => [option.label, option.description ?? '', option.preview ?? ''])];
+      const shown = [picker.question, picker.more_details, ...picker.options.flatMap(option => [option.label, option.description ?? ''])];
       for (const text of shown) assert.match(bare(text), /^[\s*\-.,…]*$/, `${area.id} ${profile}: ${JSON.stringify(bare(text))} is the module's own wording`);
     }
   }
@@ -1631,7 +1632,7 @@ test('sketches: a run whose convergence names none keeps every form byte-identic
     assert.equal(Object.hasOwn(form, 'sketches'), false);
     assert.equal(Object.hasOwn(form, 'gallery'), false);
   }
-  assert.ok(picker.options.every(option => !(option.preview ?? '').includes('Sketch:')));
+  assert.ok(picker.options.every(option => !(option.description ?? '').includes('Sketch:')));
 });
 
 // ---------------------------------------------------------------------------

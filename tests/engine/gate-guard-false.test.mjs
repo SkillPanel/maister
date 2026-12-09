@@ -182,7 +182,7 @@ test('control: node-brief of a due gate the skip-guard rule asks prints its ques
   assert.equal(result.code, 0, result.stderr);
   assert.equal(askLine(result.stdout), undefined);
   const lines = result.stdout.split('\n');
-  const at = lines.indexOf("question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt");
+  const at = lines.indexOf("question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt");
   assert.ok(at >= 0, result.stdout);
   // What each answer means — the write that records it — then the two calls.
   const answers = lines.slice(at + 1, lines.indexOf('', at)).filter(line => line.startsWith('answer '));

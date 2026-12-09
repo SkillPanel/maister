@@ -492,5 +492,6 @@ test('H6: a run frozen under the source tree and resumed under the Codex tree pr
   assert.equal(source.code, 0, source.stderr);
   assert.ok(!source.stdout.includes(QUESTION_LINE.codex));
   assert.ok(!lf(source.stdout).includes('"id": "decision"'), 'Claude Code\'s call carries no question id');
-  assert.ok(lf(source.stdout).includes('"preview": '), 'Claude Code\'s call carries previews');
+  assert.ok(lf(source.stdout).includes('"description": '), 'Claude Code\'s call carries descriptions');
+  assert.ok(!lf(source.stdout).includes('"preview": '), 'and no previews');
 });

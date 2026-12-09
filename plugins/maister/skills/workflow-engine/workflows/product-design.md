@@ -685,8 +685,8 @@ adopted once `direction-approval` continued.
 **Writes.** `outputs/delivery-scope.yml` carries its fixed shape and no artifact summary
 block.
 
-**Summary.** The `headline` names what was designed. `summary` is the gate's preview, a
-line per layer: it gives the delivery scope in a sentence, what it lists and what it was
+**Summary.** The `headline` names what was designed. `summary` is what the gate shows at a
+glance, a line per layer: it gives the delivery scope in a sentence, what it lists and what it was
 written from, never its file — *"The delivery scope lists the two repositories this change
 touches, `api` before `web`, written from what the design agreed; `mobile` is left out"* —
 and the check's result, how many agreed points the scope carries and each one still

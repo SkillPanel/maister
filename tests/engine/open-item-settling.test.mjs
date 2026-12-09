@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 import { RISK_TAGS, riskOf, riskTagText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
-import { moreDetails } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { QUESTION_MAX, moreDetails } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
 // An open item says who settles it. One a later step of the run settles is
 // tagged `later` and names that step; the writer holds the name to the run's
@@ -111,31 +111,30 @@ test('glance: what a later step handles is one counted line after the open risks
     { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish', change: 'label each one' },
     { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' },
   ]);
-  const preview = pickerOf(one, 'review-approval', 'rich').options[0].preview.split('\n');
-  // Read as markdown, so the line after a bullet stands apart from it.
-  assert.deepEqual(preview.slice(preview.indexOf('Open risks:')), ['Open risks:', '- The tone is uneven.', '', '1 handled by a later step, under More details.']);
-  assert.ok(!preview.join('\n').includes('figures are unlabelled'), 'the item itself stays in the full brief');
-  const question = pickerOf(one, 'review-approval', 'plain').question.split('\n');
-  assert.deepEqual(question.slice(question.indexOf('Open risks:'), -1), ['Open risks:', '- The tone is uneven.', '1 handled by a later step, under More details.']);
+  for (const profile of ['rich', 'plain']) {
+    const question = pickerOf(one, 'review-approval', profile).question.split('\n');
+    assert.deepEqual(question.slice(question.indexOf('Open risks:'), -1), ['Open risks:', '- The tone is uneven.', '1 handled by a later step, under More details.'], profile);
+    assert.ok(!question.join('\n').includes('figures are unlabelled'), `${profile}: the item itself stays in the full brief`);
+  }
 
   const two = atReviewApproval(t, [
     { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish' },
     { risk: 'The summary may run long.', tag: 'later', step: 'side-note' },
   ]);
-  const alone = pickerOf(two, 'review-approval', 'rich').options[0].preview.split('\n');
+  const alone = pickerOf(two, 'review-approval', 'rich').question.split('\n');
   assert.ok(alone.includes('2 handled by a later step, under More details.'), alone.join('\n'));
   assert.ok(!alone.some(line => line.startsWith('Open risks')), 'with nothing open, the count stands alone');
 
   const none = atReviewApproval(t, [{ risk: 'The tone is uneven.', tag: 'open' }]);
   for (const profile of ['rich', 'plain']) {
     const picker = pickerOf(none, 'review-approval', profile);
-    assert.doesNotMatch(`${picker.question}\n${picker.options[0].preview ?? ''}`, /handled by a later step/);
+    assert.doesNotMatch(picker.question, /handled by a later step/);
   }
 });
 
-test('glance: the count of what a later step handles takes no open risk\'s place when the glance is full', t => {
-  // Done, Next, the stories and one open risk fill the glance to a line short of its limit.
-  const stories = Array.from({ length: 9 }, (_, index) => `Story ${index + 1}: a reader finds chapter ${index + 1} from the contents page`);
+test('glance: the count of what a later step handles fits the rich question\'s limit, and the open risk stays shown or counted', t => {
+  // Done, Next, the stories and one open risk fill the question close to its limit.
+  const stories = Array.from({ length: 11 }, (_, index) => `Story ${index + 1}: a reader finds chapter ${index + 1} from the contents page, and the page says which part of the book it opens`);
   const draft = risks => {
     const run = scratch(t);
     freeze(run, { definition: REVISE });
@@ -144,17 +143,18 @@ test('glance: the count of what a later step handles takes no open risk\'s place
       node_summaries: { draft: { summary: 'Drafted the document.', stories, risks } },
     });
     write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
-    return pickerOf(run, 'review-approval', 'rich').options[0].preview.split('\n');
+    return pickerOf(run, 'review-approval', 'rich').question;
   };
   const open = { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' };
   const full = draft([open]);
-  assert.equal(full.length, 15, full.join('\n'));
-  assert.ok(full.includes('- The tone is uneven.'));
+  assert.ok(full.length <= QUESTION_MAX, `${full.length} characters`);
+  assert.ok(full.split('\n').includes('- The tone is uneven.'), full);
 
   const counted = draft([open, { risk: 'The figures are unlabelled.', tag: 'later', step: 'publish' }]);
-  assert.deepEqual(counted.slice(-4), ['Open risks:', '- The tone is uneven.', '', '1 handled by a later step, under More details.'],
-    'the line is added to what the glance held, never traded for an item of it');
-  assert.deepEqual(counted.slice(0, -2), full);
+  assert.ok(counted.length <= QUESTION_MAX, `${counted.length} characters`);
+  const lines = counted.split('\n');
+  assert.ok(lines.includes('1 handled by a later step, under More details.'), counted);
+  assert.ok(lines.includes('- The tone is uneven.') || lines.includes('Open risks: 1, under More details.'), `the open risk is never lost\n${counted}`);
 });
 
 test('checkpoint: a later item whose step has finished or was skipped by the gate reads open', t => {

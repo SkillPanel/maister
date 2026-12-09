@@ -662,7 +662,7 @@ test('problem-approval: five options with their labels and header, each continue
 
   // Five are one more than the rich picker lists: the stop moves to the question.
   assert.deepEqual(rich.options.map(option => option.id).sort(), ['brief-with-screens', 'brief-with-spec', 'correct-scope', 'revise-problem']);
-  assert.ok(rich.question.startsWith('The scope proposal, the problem and the personas are ready. Which outcome should this run produce?'), rich.question);
+  assert.ok(rich.question.split('\n').at(-1).startsWith('The scope proposal, the problem and the personas are ready. Which outcome should this run produce?'), rich.question);
   assert.ok(rich.question.endsWith('Also offered, not listed: Use quick-design instead (use-quick-design); name one to choose it.'), rich.question);
 });
 

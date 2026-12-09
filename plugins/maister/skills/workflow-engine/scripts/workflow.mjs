@@ -122,7 +122,7 @@
  *                  under --note, a question set's under --patch-file (the
  *                  file then deleted) — or the full brief under --details;
  *                  under the rich profile, the call of a question tool that
- *                  shows a preview beside each option, below the `question:`
+ *                  shows a description under each option, below the `question:`
  *                  line and one line for what each answer means — reads
  *                  the run, and writes only its display/next.json, the panel
  *                  an editor extension draws above the question. --node
@@ -388,7 +388,7 @@ const VERBS = {
   // than rendered. One form flag at most: `--checkpoint` is the structured
   // checkpoint itself, which an editor panel or a cockpit reads; `--json` the
   // in-session picker projected from it, and `--picker` says which tool asks:
-  // `rich` for one that shows option previews, `plain` for one that takes
+  // `rich` for one that shows option descriptions, `plain` for one that takes
   // labels only — the build rewrites the one into the other per tool;
   // `--request` the driven gate request, whole, so a driver composes nothing;
   // `--oneline` the one-line fallback that request's summary carries.
@@ -608,7 +608,7 @@ const REPEATABLE = new Set(['overlay', 'area', 'from', 'at']);
 
 /**
  * The picker profiles `gate-brief --json` renders: `rich` for a tool that shows
- * option descriptions and previews, `plain` for one that takes labels only.
+ * option descriptions and no previews, `plain` for one that takes labels only.
  */
 const PICKERS = ['rich', 'plain'];
 
@@ -1652,7 +1652,7 @@ async function runGateBrief(flags) {
   if (flags.picker !== undefined && form !== 'json' && (form !== 'ask' || flags['patch-file'] !== undefined)) {
     throw new UsageError('gate-brief takes --picker only with --json or --ask, never beside --patch-file: it shapes the in-session picker');
   }
-  // `--json` renders the preview-showing profile unless told otherwise; a
+  // `--json` renders the profile with descriptions unless told otherwise; a
   // gate's `--ask` the labels-only call, as it always has.
   const picker = flags.picker ?? (form === 'ask' && flags['patch-file'] === undefined ? 'plain' : 'rich');
   if (!PICKERS.includes(picker)) {
@@ -1767,7 +1767,7 @@ function printAsk(flags, result, noteForm) {
 
 /**
  * `gate-brief --ask` under the `rich` profile: the call of a question tool
- * that shows a preview beside each option. Above the call, the `question:`
+ * that shows a description under each option. Above the call, the `question:`
  * line and what each answer means (`answerLines`); the call is those
  * arguments and nothing else. Under `--note`, a chosen revise's note question
  * (`noteCallOf`): the call with the note each option sends, or — with fewer

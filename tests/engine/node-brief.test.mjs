@@ -1193,7 +1193,7 @@ const FOLD_TREES = [['source', 'claude', () => path.join(ROOT, 'plugins', 'maist
 const engineOf = tree => path.join(tree, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs');
 // Each host's line; Copilot's names the schema keys a session must keep.
 const QUESTION_LINES = {
-  claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
+  claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt",
   copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
 };
 const UNBUILT = 'warning: node-brief-question-unbuilt: gate-brief-value-missing: the question could not be built; ask it with the ask it line';
@@ -1258,8 +1258,8 @@ for (const [name, host, treeOf] of FOLD_TREES) {
       assert.deepEqual(Object.keys(call), ['questions'], 'the block is the question tool\'s arguments and nothing else');
       const [question] = call.questions;
       assert.deepEqual(Object.keys(question), ['question', 'header', 'multiSelect', 'options']);
-      for (const option of question.options) assert.deepEqual(Object.keys(option), ['label', 'description', 'preview']);
-      assert.equal(question.options.at(-1).label, 'More details', 'More details keeps its slot and its preview');
+      for (const option of question.options) assert.deepEqual(Object.keys(option), ['label', 'description']);
+      assert.equal(question.options.at(-1).label, 'More details', 'More details keeps its slot and its description');
       assert.equal(asked.answers.length, question.options.length, 'one answer line an option');
     }
     assert.equal(block, asked.block.replaceAll(fresh.state, due.state), 'the block is what gate-brief prints');
@@ -1367,7 +1367,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
   test(`node-brief (${name}): one constant switches each host back — the exported foldedAsk gives the ask it line word for word where the host's entry is false`, async t => {
     const lib = await import(pathToFileURL(path.join(treeOf(), 'skills', 'workflow-engine', 'scripts', 'lib', 'node-brief.mjs')).href);
     assert.deepEqual(lib.FOLDED_QUESTION, { claude: true, copilot: true, codex: true, agy: true, opencode: true });
-    assert.deepEqual({ claude: lib.QUESTION_LINE.claude, copilot: lib.QUESTION_LINE.copilot }, QUESTION_LINES, 'Claude Code\'s line names the previews, and Copilot\'s type and required');
+    assert.deepEqual({ claude: lib.QUESTION_LINE.claude, copilot: lib.QUESTION_LINE.copilot }, QUESTION_LINES, 'Claude Code\'s line names the labels and descriptions, and Copilot\'s type and required');
     const early = skipGuardRun(t, false);
     // Today's line, as a gate that is not yet due prints it.
     const askIt = nodeBrief(early.state, 'findings-approval', engineOf(treeOf())).stdout.split('\n').find(line => line.startsWith('ask it: '));

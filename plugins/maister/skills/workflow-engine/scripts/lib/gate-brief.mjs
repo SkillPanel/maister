@@ -73,9 +73,10 @@
  * so the model maps fields rather than composing a question, and an answer
  * echoes one line rather than the whole brief.
  * The picker takes one of two profiles, one per kind of asking tool, and the
- * build picks the profile per tool. `rich` keeps the compact question and the
- * descriptions and puts the whole brief in the recommended option's preview;
- * `plain` puts the whole brief in the question and lists labels only, and
+ * build picks the profile per tool. `rich`, for a tool that lists four options
+ * each with a description and shows no preview, puts the glance and the ask in
+ * the question within `QUESTION_MAX` and what each option does in its
+ * description; `plain` puts the whole brief in the question and lists labels only, and
  * returns `form`, the same question and options as the asking tool's own
  * arguments, so the session passes them rather than building a form — on a
  * Codex build the call of `request_user_input`, its label map beside it as
@@ -933,10 +934,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     let listed = revises.slice(-room);
     if (chosen && !listed.includes(chosen)) listed = [chosen, ...listed.slice(1)];
     const rest = revises.filter(option => !listed.includes(option));
-    shaped = richPicker({ ...checkpoint, options: checkpoint.options.filter(option => option.effect !== 'revise' || listed.includes(option)) });
-    if (rest.length) {
-      shaped.question = `${shaped.question} Also offered, not listed: ${rest.map(option => `${option.label} (${option.id})`).join(', ')}; name one to choose it.`;
-    }
+    shaped = richPicker({ ...checkpoint, options: checkpoint.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
   }
   return {
     ok: true,
@@ -1001,9 +999,12 @@ function richHeldPicker(checkpoint, options) {
   let listed = room ? held.slice(-room) : [];
   if (chosen && !listed.includes(chosen)) listed = [chosen, ...listed.slice(1)];
   const rest = [...held.filter(option => !listed.includes(option)), ...spare];
-  const shaped = richPicker({ ...checkpoint, options: checkpoint.options.filter(option => (own(option.id) && !spare.includes(option)) || listed.includes(option)) });
-  shaped.question = `${shaped.question} Also offered, not listed: ${rest.map(option => `${option.label} (${option.id})`).join(', ')}; name one to choose it.`;
-  return shaped;
+  return richPicker({ ...checkpoint, options: checkpoint.options.filter(option => (own(option.id) && !spare.includes(option)) || listed.includes(option)) }, { also: alsoOffered(rest) });
+}
+
+/** The sentence after the ask naming the options the four slots had no room for, '' when none. */
+function alsoOffered(rest) {
+  return rest.length ? `Also offered, not listed: ${rest.map(option => `${option.label} (${option.id})`).join(', ')}; name one to choose it.` : '';
 }
 
 /**
@@ -1868,7 +1869,7 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * to a few words had to be spelled out again in its description — the
  * description what the label leaves out, never the same words twice, and the
  * note the whole of it — what the re-run is told, and what
- * the revise preview lists. A suggestion drawn from a risk leads with the risk,
+ * the revise's note question lists. A suggestion drawn from a risk leads with the risk,
  * then the change: risks are not in the glance, so a change alone did not say
  * what it was for. None is recommended — a suggestion is offered, and the
  * user's own words are as good an answer — and the key stays, false, for the

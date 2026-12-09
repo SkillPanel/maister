@@ -339,16 +339,16 @@ test('suite-run: with a long recommendation reason, the owed sentence is a line 
   // The plain picker's question, on a line of its own.
   const plain = JSON.parse(verb([...gate, '--json', '--picker=plain']).stdout);
   assert.ok(ownLine(plain.question), plain.question);
-  // The rich picker's question opens with it, so a host that refuses previews
-  // and asks with labels and descriptions alone still shows it; no preview repeats it.
+  // The rich picker's question, on a line of its own too: the question is what
+  // the person reads, and no option's description repeats it.
   const rich = JSON.parse(verb([...gate, '--json', '--picker=rich']).stdout);
-  assert.ok(rich.question.startsWith(`${OWED} `), rich.question);
-  for (const option of rich.options.filter(each => each.preview)) assert.ok(!option.preview.includes(OWED), option.preview);
+  assert.ok(ownLine(rich.question), rich.question);
+  for (const option of rich.options) assert.ok(!(option.description ?? '').includes(OWED), option.description);
   // The Claude Code call, from the source engine: the question tool's own question text.
   const call = verb([...gate, '--ask', '--picker=rich']);
   assert.equal(call.code, 0, call.stderr);
   const asked = JSON.parse(call.stdout.slice(call.stdout.indexOf('\n{') + 1));
-  assert.ok(asked.questions[0].question.startsWith(`${OWED} `), asked.questions[0].question);
+  assert.ok(ownLine(asked.questions[0].question), asked.questions[0].question);
   // The readable and the driven text forms.
   for (const flags of [[], ['--oneline']]) {
     const result = verb([...gate, ...flags]);
@@ -369,11 +369,11 @@ test('suite-run: with a long recommendation reason, the owed sentence is a line 
   }
 });
 
-test('suite-run: a gate that owes no suite asks the bare question in the rich picker', t => {
+test('suite-run: a gate that owes no suite asks with no owed line in the rich picker', t => {
   const run = atGate(t, { context: ran('passed') });
   const rich = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=verification-approval', '--json', '--picker=rich']).stdout);
   assert.ok(!rich.question.includes('owed to the project'), rich.question);
-  assert.ok(rich.question.startsWith(checkpoint(run).ask), rich.question);
+  assert.ok(rich.question.split('\n').at(-1).startsWith(checkpoint(run).ask), rich.question);
 });
 
 test('suite-run: the brief with the owed sentence keeps inside the picker\'s budget', t => {

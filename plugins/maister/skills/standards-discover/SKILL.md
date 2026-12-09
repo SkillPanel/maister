@@ -136,7 +136,7 @@ Print one line of counts from the list, then ask: "14 raw findings, 3 merged int
 
 - **Medium confidence (60-79%)**: pages of up to four findings, one question per finding: what the standard says, its evidence in a line (where it was seen, how often) and its sources. Options "Accept (Recommended)" when the evidence is consistent, "Accept with a change" (the change is the follow-up answer), "Skip", and "Skip the rest" — this finding and every one not yet asked, so a long list never has to be walked to its end.
 <!-- rich-picker -->
-  Each Accept option's preview shows the standard as it would be written, with its preferred and avoided examples.
+  No option carries a preview: the question holds the standard as it would be written, its preferred and avoided example a line each, and the Accept description says it writes that rule.
 <!-- /rich-picker -->
 <!-- plain-picker
   A page is one form of up to four properties, each `"type": "string"` — the question tool refuses a property without its type — and a choice of its options: `oneOf` entries of `const` (the option's id) and `title` (its label, "(Recommended)" on the recommended one), never a bare `enum` of ids; the standard's rule, its evidence and its examples go in each property's description, since the form shows labels only.

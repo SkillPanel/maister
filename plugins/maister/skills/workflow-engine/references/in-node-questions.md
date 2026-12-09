@@ -71,7 +71,7 @@ header, its `why`, and every option's label and description leave three things o
   taken belongs to the step's instructions, never to the label.
 - **No file path, link or command**, unless the file is itself what is decided: an issue's file
   and line, a file to resolve, a document to add to. Where to look travels as data or as material:
-  `evidence`, `cites`, a decision area's `sketches`, a preview, More details.
+  `evidence`, `cites`, a decision area's `sketches`, More details.
 - **No workflow word**, by engine § *Speaking to the user*: a phase by its title, never an id, a
   code or a state key.
 
@@ -92,14 +92,13 @@ three words is still asked as written; `gate-brief` adds an `option-openings-sha
 naming them, for the next set to be worded better.
 <!-- rich-picker -->
 
-**Where the tool shows previews, the full detail goes in them.** An option's `preview` is
-markdown that Claude Code renders beside the options while that option is focused, in a
-single-select question; a multi-select has none. Once any option has a preview, Claude Code
-shows no option's description, so give every option one — at the least its description — More
-details included. A draft, a section or a brief to approve goes whole in the approve option's
-preview. **A preview longer than 2,000 characters is not shown at all**, so a long draft goes in
-as its points and More details carries the rest. A preview is not echoed after the answer, so
-nothing later may rely on it.
+**Claude Code shows no option previews.** A person decides from the question and the options'
+descriptions alone, so never give an option a `preview`. The question carries what is weighed
+— a draft, a section or a brief to approve as its points, a line each — and each description
+says what choosing that option leads to. The terminal draws about the first 2,000 characters
+of a question and cuts the rest, so keep a question under 1,800: what does not fit is left to
+More details, which writes it out whole. Text written before the call is not always drawn
+before the question, so nothing the person needs to decide may rest on it.
 <!-- /rich-picker -->
 
 **More details — one request, one rule.** Offer **More details** as the last option of every
@@ -109,7 +108,7 @@ decisions, assumptions to confirm. Its description: "Write out the full context,
 again. Nothing is recorded." When the options already fill the tool's slots, end the question
 with `Type "details" for the full context.` instead; a typed "details" is the same request,
 however it arrives: the tool's free-text answer, or a message in place of an answer. A decision
-area that offers "Investigate first" is asked that way where the tool shows previews, whatever
+area that offers "Investigate first" is asked that way where the tool lists four options, whatever
 its count of alternatives: a choice needs a slot, and the write-up can be asked for by typing
 (*Decision areas from the brainstorm*).
 Asking for it, either way, is **not an answer**: nothing is recorded, no state is written, and
@@ -214,17 +213,10 @@ person's own story goes through Other. Each story is one decision, asked under i
 node's declared story id, then the topic as a short slug — and never folded into an accept-all.
 A question stays on its own only when its answer changes no story: which existing component to
 reuse, whether visual assets exist.
-<!-- rich-picker -->
-The accept option's preview lays the story out a part to a line, each default marked as the
-run's; the corrections option's preview is the story as corrected, and the alternative's the
-alternative story whole.
-<!-- /rich-picker -->
-<!-- plain-picker
 A story's question lists its parts, a line each, then each correction the corrections option
 applies, a line each. Those lines and that option's label name the same corrections in the same
 words: the label sums up exactly what the lines list, so neither names a correction the other
 lacks, and the alternative story's label names that story, never a correction.
--->
 
 **Independent items go in pages; decision areas go one at a time.**
 A picker call holds up to four questions, one tab each. Items that stand on their own — the fix
@@ -483,7 +475,7 @@ in the next turn.
 -->
 <!-- rich-picker -->
 The `rich` profile offers the recommended alternative and its strongest rivals, each with its
-preview, and names the rest in the question for the user to type.
+description, and names the rest in the question for the user to type.
 <!-- /rich-picker -->
 <!-- copilot
 The plain profile offers every alternative as a label; the question carries each alternative's
@@ -518,7 +510,7 @@ lists under *Sketches and Investigate first*. The sketches are data and material
 text: `sketches` (each `{option, path, section?}`) and `gallery` on the picker's output and on each
 entry of the set, and the write-up closes with them. Without the key nothing changes.
 <!-- rich-picker -->
-An option that has a sketch ends its preview with it. "Investigate first" is the last option of
+The sketches close the write-up and no option names one. "Investigate first" is the last option of
 every such area, after up to three alternatives, in the slot More details has elsewhere: the
 question ends `Type "details" for the full context.` instead, below the line naming any
 alternative that did not fit, and `details` is `typed`.

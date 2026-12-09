@@ -52,7 +52,7 @@ const LINE = "Implementation plan approved by the project's config";
 // A due gate's question is folded into its brief: this line, a line for what
 // each answer means, then `ask again:` and `details:`, and the question
 // printed last below them.
-const QUESTION = "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt";
+const QUESTION = "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt";
 /** The question line, the answer lines and `ask again:`, one after the other. */
 const ASKED = new RegExp(`^${QUESTION.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n(answer "[^\\n]*\\n)+ask again: gate-brief `, 'm');
 

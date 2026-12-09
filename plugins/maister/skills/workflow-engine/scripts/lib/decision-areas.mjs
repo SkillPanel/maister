@@ -10,7 +10,7 @@
  * data (`decision-areas.json`), and every question is rendered from that data
  * here, the same way for every surface. Every content string a user sees comes
  * verbatim from the file; this module only selects, orders by the recorded
- * rank, clips previews to the preview budget and the header to its length,
+ * rank, fits the question to the picker's limit and the header to its length,
  * drops backticks for a labels-only picker, and adds the fixed labels below.
  *
  * The shape (version 1; the whole of it is `references/decision-areas.md`):
@@ -49,8 +49,8 @@
  * sketch found, in picker order, `gallery` the gallery's path or null. Nothing
  * here reads a page; with nothing passed, each renderer returns what it always
  * did. With it, each form offers "Investigate first" as a choice of its own and
- * carries the sketches as data (`sketches`, `gallery`), an option's preview and
- * the write-up's closing block. In the `rich` profile that choice takes the
+ * carries the sketches as data (`sketches`, `gallery`) and in the write-up's
+ * closing block. In the `rich` profile that choice takes the
  * slot More details has without it, and the write-up is asked for by typing
  * "details". No path ever joins the question, its why or a label, and no
  * instruction for answering but the two lines a terminal picker may close on:
@@ -68,7 +68,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { DETAILS_CUT, MORE_DETAILS_ID, PREVIEW_BUDGET, RECOMMENDED_MARK, clip, detailsPreview, markedLabel, unmarked, unrecommended } from './checkpoint.mjs';
+import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, markedLabel, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
 import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
 import { QUESTION_ID, TECHNICAL_NOTE, clipHeader } from './question-set.mjs';
 
@@ -133,12 +133,8 @@ const NOT_LISTED = 'Also offered, not listed:';
 const NOT_LISTED_END = '; name one to choose it.';
 /** The `rich` profile's last line when no option asks for the write-up: the engine's sentence for a question whose slots are taken. */
 const CONTEXT_TYPED = 'Type "details" for the full context.';
-const PREVIEW_PROS = '**Pros**';
-const PREVIEW_CONS = '**Cons**';
-const WHY_RECOMMENDED = '**Why recommended**:';
 const PROS_LABEL = 'Pros:';
 const CONS_LABEL = 'Cons:';
-const SKETCH_LABEL = 'Sketch:';
 const SKETCHES_LABEL = 'Sketches:';
 const GALLERY_LABEL = 'Gallery:';
 const INVESTIGATE_FIRST_LABEL = 'Investigate first';
@@ -154,9 +150,9 @@ export const CHECK_TITLE = 'What to check';
  */
 export const FIXED_LABELS = [
   WHY_LABEL, DEPENDS_LABEL, PRO_LABEL, CON_LABEL, RECOMMENDED_LABEL, RECOMMENDED_MARK.trim(),
-  MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, CONTEXT_TYPED, PREVIEW_PROS, PREVIEW_CONS,
-  WHY_RECOMMENDED, PROS_LABEL, CONS_LABEL, DETAILS_CUT, AREA_SEPARATOR, DASH, DOT,
-  SKETCH_LABEL, SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
+  MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, CONTEXT_TYPED,
+  PROS_LABEL, CONS_LABEL, AREA_SEPARATOR, DASH, DOT,
+  SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
   TECHNICAL_NOTE,
 ];
 
@@ -555,39 +551,41 @@ function sketchKeys(added) {
   };
 }
 
-/** The question every form opens with: the ask, why it matters, what it depends on, each alternative. */
-function questionLines(area, areas) {
-  const lines = [`${area.area}${AREA_SEPARATOR}${area.question}`, `${WHY_LABEL} ${area.why}`];
+/**
+ * The question every form opens with: the ask, why it matters, what it
+ * depends on, each alternative. `short` names each alternative by its title
+ * alone and holds *Why* to `why` characters, in whole sentences — the
+ * `rich` profile's fit, where each option's description carries its pro and con.
+ */
+function questionLines(area, areas, { short = false, why = Infinity } = {}) {
+  const lines = [`${area.area}${AREA_SEPARATOR}${area.question}`, `${WHY_LABEL} ${area.why.length > why ? sentencesWithin(area.why, why) : area.why}`];
   // Asked in session one person answers every area, so a technical one says what it is.
   if (area.addressee === 'technical') lines.push(TECHNICAL_NOTE);
   const depends = dependsLine(area, areas);
   if (depends) lines.push(depends);
-  for (const alternative of area.alternatives) lines.push(`${alternative.title}${DASH}${proCon(alternative)}`);
+  for (const alternative of area.alternatives) lines.push(short ? alternative.title : `${alternative.title}${DASH}${proCon(alternative)}`);
   return lines;
 }
 
 /**
- * An alternative's `rich` preview: title, description, pros, cons and, when
- * recommended, why. With a `sketch`, its last line names it, and the text
- * above is clipped to leave it room.
+ * The `rich` profile's question, `tail` its closing lines, within
+ * `QUESTION_MAX`: whole when it fits; else each alternative by its title
+ * alone, its pro and con left to its description; else *Why* to the
+ * sentences that fit. The area, its question and `tail` are never cut.
  */
-function preview(alternative, reason, sketch = null) {
-  const blocks = [
-    `**${alternative.title}**`,
-    alternative.description,
-    [PREVIEW_PROS, ...alternative.pros.map(item => `- ${item}`)].join('\n'),
-    [PREVIEW_CONS, ...alternative.cons.map(item => `- ${item}`)].join('\n'),
-  ];
-  if (reason !== null) blocks.push(`${WHY_RECOMMENDED} ${reason}`);
-  const body = blocks.join('\n\n');
-  if (!sketch) return clip(body, PREVIEW_BUDGET);
-  const line = `${SKETCH_LABEL} ${shownSketch(sketch)}`;
-  return `${clip(body, PREVIEW_BUDGET - line.length - 2)}\n\n${line}`;
+function fittedAreaQuestion(area, areas, tail) {
+  const join = lines => [...lines, ...tail].join('\n');
+  const whole = join(questionLines(area, areas));
+  if (whole.length <= QUESTION_MAX) return whole;
+  const short = join(questionLines(area, areas, { short: true }));
+  if (short.length <= QUESTION_MAX) return short;
+  const room = Math.max(0, area.why.length - (short.length - QUESTION_MAX));
+  return join(questionLines(area, areas, { short: true, why: room }));
 }
 
 /**
  * The picker an area is asked with in the terminal, for the `rich` profile (a
- * picker showing previews) or the plain one (labels only). Same field shape as
+ * picker with descriptions and no previews) or the plain one (labels only). Same field shape as
  * `gate-brief --json`: `{ok, picker, question, header, options, details,
  * more_details, question_id, errors, warnings}`. `more_details` is the
  * write-up, unclipped and with its markdown, in both profiles. With `added`,
@@ -597,8 +595,9 @@ function preview(alternative, reason, sketch = null) {
  * without the opt-in. There the write-up is asked for by typing: the question
  * closes on `Type "details" for the full context.` and `details` is `typed`,
  * where it is `option` in every other form. The sketches come as `sketches`
- * and `gallery`, and in the `rich` profile as the last line of an option's
- * preview.
+ * and `gallery`, and close the write-up; no option names one, in either
+ * profile. The `rich` question is held to `QUESTION_MAX`
+ * (`fittedAreaQuestion`).
  */
 export function areaPicker(area, areas, profile = 'rich', added = null) {
   const recommended = recommendedOf(area);
@@ -624,14 +623,14 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
   } else {
     const shown = all.slice(0, RICH_CAP);
     const left = all.slice(RICH_CAP).map(alternative => alternative.title);
-    if (left.length) lines.push(`${NOT_LISTED} ${left.join(', ')}${NOT_LISTED_END}`);
+    const tail = [];
+    if (left.length) tail.push(`${NOT_LISTED} ${left.join(', ')}${NOT_LISTED_END}`);
     // The tool lists four options, and the alternatives take three. The
     // fourth is More details, or "Investigate first" when the area offers it:
     // a choice needs a slot, and the write-up can be asked for by typing.
-    if (added) lines.push(CONTEXT_TYPED);
-    question = lines.join('\n');
+    if (added) tail.push(CONTEXT_TYPED);
+    question = fittedAreaQuestion(area, areas, tail);
     header = clipHeader(area.area);
-    const sketchOf = alternative => (added?.pages ?? []).find(page => page.option === alternative.id) ?? null;
     options = shown.map(alternative => {
       const reason = isRecommended(alternative) ? area.recommendation.reason : null;
       return {
@@ -639,7 +638,6 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
         label: markedLabel(alternative.title, reason !== null),
         description: reason ?? proCon(alternative),
         recommended: reason !== null,
-        preview: preview(alternative, reason, sketchOf(alternative)),
       };
     });
     options.push(added
@@ -648,7 +646,6 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
         label: INVESTIGATE_FIRST_LABEL,
         description: INVESTIGATE_DESCRIPTION,
         recommended: false,
-        preview: INVESTIGATE_DESCRIPTION,
       }
       : {
         id: MORE_DETAILS_ID,
@@ -656,7 +653,6 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
         description: MORE_DETAILS_DESCRIPTION,
         recommended: false,
         details: true,
-        preview: detailsPreview(more_details),
       });
   }
   return {

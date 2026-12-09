@@ -2657,7 +2657,7 @@
             "label": "Revise the documentation"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2667,7 +2667,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve documentation?"
+        "question": "Done: Done.\nNext: Finalization\nApprove documentation?"
       },
       "e2e-approval": {
         "header": "Browser",
@@ -2683,7 +2683,7 @@
             "label": "Revise the browser checks"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2693,7 +2693,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve browser checks?"
+        "question": "Done: Done.\nNext: Finalization (skipping User documentation)\nApprove browser checks?"
       },
       "gap-approval": {
         "header": "Gap analysis",
@@ -2709,7 +2709,7 @@
             "label": "Revise the gap analysis"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 9 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2719,7 +2719,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve gap analysis?"
+        "question": "Done: Done.\nNext: Specification (skipping Failing test and UI mockups)\nApprove gap analysis?"
       },
       "implementation-approval": {
         "header": "Implemented",
@@ -2735,7 +2735,7 @@
             "label": "Revise the implementation"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: choosing the checks and 4 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2745,7 +2745,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve implementation?"
+        "question": "Done: Done.\nNext: Choosing the checks (skipping Passing test)\nApprove implementation?"
       },
       "mockup-approval": {
         "header": "UI mockups",
@@ -2761,7 +2761,7 @@
             "label": "Revise the mockups"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 9 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2771,7 +2771,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve UI mockups?"
+        "question": "Done: Done.\nNext: Specification\nApprove UI mockups?"
       },
       "planning-approval": {
         "header": "Plan",
@@ -2787,7 +2787,7 @@
             "label": "Revise the plan"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: implementation and 6 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2797,7 +2797,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve implementation plan?"
+        "question": "Done: Done.\nNext: Implementation\nApprove implementation plan?"
       },
       "planning-approval-publish": {
         "header": "Plan",
@@ -2813,7 +2813,7 @@
             "label": "Revise the plan"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: implementation and 6 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2823,7 +2823,7 @@
             "label": "More details"
           }
         ],
-        "question": "Plan ready. Build it and push the branch?"
+        "question": "Done: Done.\nNext: Implementation\nPlan ready. Build it and push the branch?"
       },
       "specification-approval": {
         "header": "Spec",
@@ -2839,7 +2839,7 @@
             "label": "Revise the specification"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: implementation planning and 7 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2849,7 +2849,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve specification?"
+        "question": "Done: Done.\nNext: Implementation planning\nApprove specification?"
       },
       "tdd-red-approval": {
         "header": "Failing test",
@@ -2865,7 +2865,7 @@
             "label": "Revise the failing test"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 9 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2875,7 +2875,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve the failing test?"
+        "question": "Done: Done.\nNext: Specification (skipping UI mockups)\nApprove the failing test?"
       },
       "verification-approval": {
         "header": "Verification",
@@ -2896,12 +2896,12 @@
             "label": "Fix the findings first"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: browser checks and 2 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           }
         ],
-        "question": "Approve verification? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext (continue to the browser checks): Browser checks\nNext (continue without browser checks): Finalization (skipping Browser checks and User documentation)\nApprove verification? Type \"details\" for the full brief."
       }
     },
     "reached": [
@@ -4287,7 +4287,7 @@
             "label": "Continue to verification (Recommended)"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: verification and 3 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4297,7 +4297,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve migration execution?"
+        "question": "Done: Done.\nNext: Verification\nApprove migration execution?"
       },
       "gap-approval": {
         "header": "Gap analysis",
@@ -4313,7 +4313,7 @@
             "label": "Revise the gap analysis"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 6 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4323,7 +4323,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve gap analysis?"
+        "question": "Done: Done.\nNext: Specification\nApprove gap analysis?"
       },
       "planning-approval": {
         "header": "Plan",
@@ -4339,7 +4339,7 @@
             "label": "Revise the plan"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: migration execution and 4 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4349,7 +4349,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve migration plan?"
+        "question": "Done: Done.\nNext: Migration execution\nApprove migration plan?"
       },
       "resolution-approval": {
         "header": "Fixes",
@@ -4360,7 +4360,7 @@
             "label": "Continue to finalization (Recommended)"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4370,7 +4370,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve issue resolution?"
+        "question": "Done: Done.\nNext: Finalization (skipping Documentation)\nApprove issue resolution?"
       },
       "specification-approval": {
         "header": "Spec",
@@ -4386,7 +4386,7 @@
             "label": "Revise the specification"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: migration planning and 5 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4396,7 +4396,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve specification?"
+        "question": "Done: Done.\nNext: Migration planning\nApprove specification?"
       },
       "verification-approval": {
         "header": "Verification",
@@ -4407,7 +4407,7 @@
             "label": "Continue to finalization (Recommended)"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4417,7 +4417,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve verification?"
+        "question": "Done: Done.\nNext: Finalization (skipping Issue resolution and Documentation)\nApprove verification?"
       }
     },
     "reached": [
@@ -5630,7 +5630,7 @@
             "label": "Revise the bottleneck analysis"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 6 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5640,7 +5640,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve bottleneck analysis?"
+        "question": "Done: Done.\nNext: Specification\nApprove bottleneck analysis?"
       },
       "implementation-approval": {
         "header": "Implemented",
@@ -5651,7 +5651,7 @@
             "label": "Continue to choosing the checks (Recommended)"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: choosing the checks and 2 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5661,7 +5661,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve implementation?"
+        "question": "Done: Done.\nNext: Choosing the checks\nApprove implementation?"
       },
       "planning-approval": {
         "header": "Plan",
@@ -5677,7 +5677,7 @@
             "label": "Revise the plan"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: implementation and 3 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5687,7 +5687,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve implementation plan?"
+        "question": "Done: Done.\nNext: Implementation\nApprove implementation plan?"
       },
       "specification-approval": {
         "header": "Spec",
@@ -5703,7 +5703,7 @@
             "label": "Revise the specification"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: implementation planning and 4 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5713,7 +5713,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve specification?"
+        "question": "Done: Done.\nNext: Implementation planning\nApprove specification?"
       },
       "verification-approval": {
         "header": "Verification",
@@ -5724,7 +5724,7 @@
             "label": "Continue to finalization (Recommended)"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5734,7 +5734,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve verification?"
+        "question": "Done: Done.\nNext: Finalization\nApprove verification?"
       }
     },
     "reached": [
@@ -6792,12 +6792,12 @@
             "label": "Change the screens and brief"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: .maister/tasks/product-design/2026-10-09-product-design-terminal/outputs/delivery-scope.yml and the dashboard. Not run: completion.",
             "id": "stop-design",
             "label": "Stop here"
           }
         ],
-        "question": "Approve the brief and the screens? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext: Completion\nReview: outputs/delivery-scope.yml\nApprove the brief and the screens? Type \"details\" for the full brief."
       },
       "direction-approval": {
         "header": "Direction",
@@ -6813,7 +6813,7 @@
             "label": "Revise the direction"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: product brief and delivery scope and 1 later phase.",
             "id": "stop-design",
             "label": "Stop here"
           },
@@ -6823,7 +6823,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve the design direction?"
+        "question": "Done: Done.\nNext: Product brief and delivery scope (skipping Feature specification and Final screens)\nApprove the design direction?"
       },
       "problem-approval": {
         "header": "Scope",
@@ -6849,7 +6849,7 @@
             "label": "Revise the problem"
           }
         ],
-        "question": "The scope proposal, the problem and the personas are ready. Which outcome should this run produce? Type \"details\" for the full brief. Also offered, not listed: Use quick-design instead (use-quick-design); name one to choose it."
+        "question": "Done: Done.\nNext (a brief with a feature specification): Brainstorm alternatives\nNext (a design brief): Brainstorm alternatives\nThe scope proposal, the problem and the personas are ready. Which outcome should this run produce? Type \"details\" for the full brief. Also offered, not listed: Use quick-design instead (use-quick-design); name one to choose it."
       }
     },
     "reached": [
@@ -8109,12 +8109,12 @@
             "label": "Ask the decision areas again"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: high-level design and 1 later phase.",
             "id": "stop-research",
             "label": "Stop here"
           }
         ],
-        "question": "Approve brainstorming? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext (continue to the design): High-level design\nNext (continue to final summary): Final summary (skipping High-level design)\nApprove brainstorming? Type \"details\" for the full brief."
       },
       "design-approval": {
         "header": "Design",
@@ -8130,7 +8130,7 @@
             "label": "Revise the design"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: final summary.",
             "id": "stop-research",
             "label": "Stop here"
           },
@@ -8140,7 +8140,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve design?"
+        "question": "Done: Done.\nNext: Final summary\nApprove design?"
       },
       "findings-approval": {
         "header": "Research",
@@ -8156,7 +8156,7 @@
             "label": "Revise the research"
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: solution brainstorming and 3 later phases.",
             "id": "stop-research",
             "label": "Stop here"
           },
@@ -8166,7 +8166,7 @@
             "label": "More details"
           }
         ],
-        "question": "Approve the research findings?"
+        "question": "Done: Done.\nNext: Solution brainstorming\nApprove the research findings?"
       },
       "foundation-approval": {
         "header": "Research",
@@ -8192,7 +8192,7 @@
             "label": "Revise the research"
           }
         ],
-        "question": "Approve the research foundation? Type \"details\" for the full brief. Also offered, not listed: Stop here (stop-research); name one to choose it."
+        "question": "Done: Done.\nNext (continue to brainstorming): Solution brainstorming\nNext (continue to the design, skip brainstorming): High-level design (skipping Solution brainstorming and Solution convergence)\nNext (continue to final summary): Final summary (skipping Solution brainstorming, Solution convergence and High-level design)\nApprove the research foundation? Type \"details\" for the full brief. Also offered, not listed: Stop here (stop-research); name one to choose it."
       }
     },
     "reached": [

@@ -712,7 +712,7 @@ function rowsAround(node, links, inline = false) {
 }
 
 /**
- * The panel's two lines above a gate's question — the option preview under it
+ * The panel's two lines above a gate's question — the question under it
  * already says what was done, what comes next and what was decided:
  * `Checkpoint 2 of 10 · Specification · 1 decided · 1 open risk`, with
  * `· 3 fixed` after the decisions when the run applied fixes, then the

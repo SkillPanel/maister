@@ -887,7 +887,7 @@ test('held: a forced gate whose work was skipped is briefed "Skipped." with the 
   assert.deepEqual(checkpoint.held.map(each => each.step), ['Drafting']);
   assert.match(gateBriefOf(run, 'notes-approval', '--oneline').stdout, / · Held: needs your approval: signed-choice → signed-choice A — drafting · /);
   const picked = JSON.parse(gateBriefOf(run, 'notes-approval', '--json', '--picker=rich').stdout);
-  assert.match(picked.options[0].preview, /^- Which signed-choice\?: signed-choice A — drafting$/m);
+  assert.match(picked.question, /^- Which signed-choice\?: signed-choice A — drafting$/m);
   assert.match(picked.more_details, /^- Which signed-choice\?: signed-choice A \(needs your approval\) — drafting$/m);
   const listed = JSON.parse(gateBriefOf(run, 'notes-approval', '--json', '--picker=plain').stdout);
   assert.match(listed.question, /^- Which signed-choice\?: signed-choice A — drafting$/m);
@@ -1608,7 +1608,8 @@ test('held-approval: the fallback\'s closing patch ends RUN-FAILED: run-held-una
   const picker = heldBrief(resumed, '--json', '--picker=rich');
   assert.equal(picker.code, 0, picker.stderr);
   const shaped = JSON.parse(picker.stdout);
-  assert.equal(shaped.question, 'Approve the choices held for you, and finish the run?');
+  assert.equal(shaped.question.split('\n').at(-1), 'Approve the choices held for you, and finish the run?', 'the ask closes the question');
+  assert.match(shaped.question, /^- Which choosing-choice\?: choosing-choice A — choosing$/m, 'the held choice is in the question itself');
   assert.deepEqual(shaped.options.map(each => each.id), ['continue', 'revise-choosing', 'stop', 'more-details']);
 });
 

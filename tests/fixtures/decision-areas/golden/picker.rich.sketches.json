@@ -8,29 +8,25 @@
       "id": "same-db",
       "label": "Same database (Recommended)",
       "description": "Reuses the `calendars` schema with no new service",
-      "recommended": true,
-      "preview": "**Same database**\n\nAdd a `calendar_shares` table beside `calendars`. Shares join the existing schema.\n\n**Pros**\n- No new service\n- One backup\n\n**Cons**\n- Couples the schemas\n\n**Why recommended**: Reuses the `calendars` schema with no new service\n\nSketch: .maister/tasks/research/2026-10-10-research-sketches/analysis/mockups/storage-same-db.html"
+      "recommended": true
     },
     {
       "id": "hosted-api",
       "label": "Hosted calendar API",
       "description": "Pro: Sharing built in · Con: A vendor holds the data",
-      "recommended": false,
-      "preview": "**Hosted calendar API**\n\nKeep shares in a hosted calendar service. Its sharing model becomes ours.\n\n**Pros**\n- Sharing comes built in\n- No storage to run\n\n**Cons**\n- A vendor holds the data\n\nSketch: .maister/tasks/research/2026-10-10-research-sketches/analysis/mockups/storage-hosted-api.html"
+      "recommended": false
     },
     {
       "id": "own-service",
       "label": "Own service",
       "description": "Pro: Scales alone · Con: One more deploy",
-      "recommended": false,
-      "preview": "**Own service**\n\nRun sharing as its own service with its own store.\n\n**Pros**\n- Scales alone\n\n**Cons**\n- One more deploy\n- Cross-service reads\n\nSketch: .maister/tasks/research/2026-10-10-research-sketches/analysis/mockups/storage-own-service.html"
+      "recommended": false
     },
     {
       "id": "investigate-first",
       "label": "Investigate first",
       "description": "Checks what you name, or what is least certain here, in the code and the docs, then asks this again.",
-      "recommended": false,
-      "preview": "Checks what you name, or what is least certain here, in the code and the docs, then asks this again."
+      "recommended": false
     }
   ],
   "details": "typed",

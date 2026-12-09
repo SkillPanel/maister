@@ -155,9 +155,9 @@ three tabs**:
   comes through Other.
 
 <!-- rich-picker -->
-The recommended priorities option's preview lists each bottleneck it covers
-with its file and the change the analysis expects; each generated target's
-preview says what it measures and where.
+The question lists each bottleneck the recommended priorities cover, a line
+each with its file and the change the analysis expects; each generated
+target's description says what it measures and where.
 <!-- /rich-picker -->
 <!-- plain-picker
 The page is one call of three properties, from `gate-brief --ask --patch-file`

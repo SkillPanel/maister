@@ -129,8 +129,9 @@ question for the mockups.
 <!-- rich-picker -->
   The recommended option's label ends with "(Recommended)". Each question's header is the area in
   a word or two, at most 12 characters; the mockup question's is "Mockups". Three areas and the
-  mockup question are four questions, the most one call holds. When the sketches are ASCII, each
-  option's preview shows its sketch. A typed answer (the free-text choice the picker adds) is the
+  mockup question are four questions, the most one call holds. No option carries a preview: a
+  sketch stays in its file, and "Show me mockups first" is the way to see the sketches before
+  answering. A typed answer (the free-text choice the picker adds) is the
   decision for that area.
 <!-- /rich-picker -->
 <!-- plain-picker
