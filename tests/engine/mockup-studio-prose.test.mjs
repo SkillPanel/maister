@@ -773,3 +773,16 @@ test('a change to the shared style alone sends no screen and starts no drawer, a
   assert.ok(drawing.includes('So a turn that changes only the shared style sends no screen and dispatches no drawer.'));
   assert.ok(drawing.includes('A drawer is never told to read or copy an earlier version\'s `.draw/`'));
 });
+
+test('an assumption is listed in the one form, whoever drew the screen, and no prompt settles a field for the drawer', () => {
+  const flat = file => fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+  const skill = flat(SKILL);
+  const drawer = flat(path.join(PLUGIN, 'agents/mockup-screen-drawer.md'));
+  const ascii = flat(AGENT);
+  assert.ok(skill.includes('"Assumed on `<slug>`: `<field>`, which the design does not name" — that form and no other, for a column, an action column or a setting as for a value.'));
+  assert.ok(skill.includes('it never calls a field named, grounded or "not a data field", and never settles a value the design leaves open'));
+  assert.ok(skill.includes('Before `finish`, this session holds each screen\'s fields and columns to the note, the design and the data model, and writes the line for any none of them names that no drawer returned.'));
+  assert.ok(drawer.includes('Whether a field is named is read in those files, never in what your prompt says of it'));
+  assert.ok(ascii.includes('whether a field is named is read in those sources, never in what your prompt says of it'));
+  assert.match(flat(path.join(PLUGIN, 'skills/mockup-studio/references/drawing.md')), /`status`, `problems` and `assumed`, whose lines go into the turn's notes/);
+});

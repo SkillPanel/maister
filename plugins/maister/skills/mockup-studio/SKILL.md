@@ -307,10 +307,15 @@ does next. A caller's step closes after it, never between the two.
    - **A screen draws what the design holds.** A screen shows only the fields — the values, columns, labels and per-item details — that the note, the context, the decision areas, the design or specification documents the turn was given, the data model they name, or the grounding pack's reference pages and strings name; a field the design rules out is never drawn, even where the product's other screens show one. A field a screen cannot be read
      without that none of them names is drawn as an assumption: the screen's notes line ends
      "Assumed: `<field>`", and the turn's `notes` carry one line per field, "Assumed on `<slug>`:
-     `<field>`, which the design does not name". The drawers' and the ASCII generator's `assumed`
-     lines go there, and a screen this session draws follows the same rule. The turn's notes are
-     what the person approving reads: the closing message prints them, and a caller's summary
-     carries them.
+     `<field>`, which the design does not name" — that form and no other, for a column, an action
+     column or a setting as for a value. The drawers' and the ASCII generator's `assumed` lines go
+     there, and a screen this session draws follows the same rule. A drawer's prompt gives the note
+     and the design as written: it never calls a field named, grounded or "not a data field", and
+     never settles a value the design leaves open, which the drawer then draws as an assumption.
+     Before `finish`, this session holds each screen's fields and columns to the note, the design
+     and the data model, and writes the line for any none of them names that no drawer returned.
+     The turn's notes are what the person approving reads: the closing message prints them, and a
+     caller's summary carries them.
    - A screen the note asked for that could not be drawn adds the degraded code `incomplete`, and
      the notes name it.
 5. **Look and fix** — one pass, HTML only (never for a written turn), and only when the session has a browser tool. A

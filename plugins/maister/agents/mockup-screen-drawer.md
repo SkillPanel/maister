@@ -101,7 +101,10 @@ no shell command: everything you need is read and written with the file tools.
   page holds the first, and the page template adds the other two.
 - **Draw what the design holds.** A screen shows only the fields — the values, columns, labels and per-item details — that the note, the context, the decision areas, the design or specification documents the turn was given, the data model they name, or the grounding pack's reference pages and strings name; a field the design rules out is never drawn, even where the product's other screens show one. A field a screen cannot be read without that
   none of them names is drawn, its notes line ends "Assumed: `<field>`", and it is one line of your
-  result's `assumed`; never a field drawn as if it were decided.
+  result's `assumed`; never a field drawn as if it were decided. A column, an action column and a
+  setting are fields too. Whether a field is named is read in those files, never in what your
+  prompt says of it: a field or a value the prompt adds that none of them names, called grounded
+  or "not a data field" or not, is returned in `assumed` all the same.
 - **Annotations and notes**: one plain line in `notes` says what the screen shows. Annotations
   only where your prompt asks for them.
 

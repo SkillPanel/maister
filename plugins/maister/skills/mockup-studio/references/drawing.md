@@ -99,7 +99,8 @@ after `style.css` is written, since every drawer reads it and none writes it.
   lists.
 
 Each drawer writes only its group's files and returns `group`, `drawn`, `derived`, `css`,
-`status` and `problems`. Its `.draw/<group>.css` names classes of the group's own: a rule for a
+`status`, `problems` and `assumed`, whose lines go into the turn's notes as the skill's assumption
+lines. Its `.draw/<group>.css` names classes of the group's own: a rule for a
 selector `style.css` defines reaches every group's screens, and `finish` warns of it as
 `style-override`.
 
