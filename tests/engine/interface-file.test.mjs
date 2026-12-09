@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -615,8 +616,8 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 2.35, seven minor steps over the published 2.28, and lists a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
-  assert.equal(INTERFACE.interface_version, '2.35');
+test('the file is at interface version 2.36, eight minor steps over the published 2.28, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
+  assert.equal(INTERFACE.interface_version, '2.36');
   assert.deepEqual(INTERFACE.mockup_studio.manifest.screens.items.keys.restyled, { type: 'boolean', required: false }, 'a carried screen the version stylesheet restyled says so, and is not changed');
   assert.deepEqual(INTERFACE.checkpoint.keys.gate.owed_suite, { type: 'string', required: false }, 'a gate checkpoint may say the full suite is owed to the project\'s CI');
   assert.deepEqual(INTERFACE.state.verification_suite.runs, ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not_run'], 'a run the project\'s rule scoped is a suite result of its own');
@@ -1115,4 +1116,33 @@ test('a manifest a real turn writes with notes, reuse, areas, a phone version an
   const manifest = JSON.parse(fs.readFileSync(path.join(started.version_dir, 'manifest.json'), 'utf8'));
   for (const key of ['areas', 'reuse']) assert.ok(Object.hasOwn(manifest, key), `the manifest carries ${key}`);
   assert.deepEqual(departures(manifest, { type: 'object', keys: INTERFACE.mockup_studio.manifest }, 'manifest'), []);
+});
+
+test('the file publishes the rework request key, the question answer block and the two refusals, and removes nothing the committed file held', () => {
+  assert.deepEqual(INTERFACE.gate_request.keys.rework, {
+    type: 'object',
+    required: false,
+    keys: { kind: { type: 'string', required: true, values: ['questions', 'decision-areas', 'findings'] } },
+  });
+  assert.deepEqual(INTERFACE.question_answer.keys.option, { type: 'string', required: false });
+  assert.deepEqual(INTERFACE.question_answer.keys.answers, { type: 'object', required: false });
+  assert.deepEqual(INTERFACE.question_answer.keys.rework, { type: 'object', required: false, keys: { note: { type: 'string', required: true } } });
+  const verbs = INTERFACE.engine.verbs;
+  const folding = Object.entries(verbs).filter(([, spec]) => spec.refusals.includes('state-rework-not-offered')).map(([verb]) => verb);
+  assert.ok(folding.includes('write-state'), 'the state writer refuses a change its request did not offer');
+  for (const verb of ['gate-brief', 'gate-request']) assert.ok(verbs[verb].refusals.includes('gate-brief-not-reopened'), `${verb} refuses a gate not reopened`);
+  const committed = JSON.parse(execFileSync('git', ['show', 'HEAD:plugins/maister/interface.json'], { cwd: ROOT, encoding: 'utf8' }));
+  const lost = [];
+  (function walk(before, after, where) {
+    if (Array.isArray(before)) {
+      for (const member of before) if (typeof member !== 'object' && !after.includes(member)) lost.push(`${where}[${member}]`);
+    } else if (before && typeof before === 'object') {
+      for (const key of Object.keys(before)) {
+        if (where === '' && ['interface_version', 'generated'].includes(key)) continue;
+        if (!after || !Object.hasOwn(after, key)) lost.push(`${where}.${key}`);
+        else walk(before[key], after[key], `${where}.${key}`);
+      }
+    } else if (before !== after) lost.push(where);
+  })(committed, INTERFACE, '');
+  assert.deepEqual(lost, [], 'nothing the committed file held is removed or changed');
 });

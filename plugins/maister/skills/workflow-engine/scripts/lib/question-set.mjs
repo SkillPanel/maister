@@ -24,7 +24,7 @@
  */
 
 import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, canonicalKeys } from './interface-shapes.mjs';
+import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, canonicalKeys } from './interface-shapes.mjs';
 import { HEADER_MAX } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
@@ -79,8 +79,13 @@ const READER_VERDICTS = ['agree', 'raise'];
  */
 const OPTION_KEYS = ['id', 'label', 'description', 'recommended', 'person_act'];
 
-/** The keys the set itself may carry, beside its questions. */
-const SET_KEYS = ['ask', 'headline', 'questions'];
+/**
+ * The keys the set itself may carry, beside its questions. `reopened` — the
+ * ids of the set's questions a change reopened — lives only in the patch file:
+ * the gate brief reads it for its re-ask check, and no request or checkpoint
+ * carries it.
+ */
+const SET_KEYS = ['ask', 'headline', 'questions', 'reopened'];
 
 /**
  * The option id an answer in the operator's own words is recorded under: a
@@ -122,6 +127,9 @@ export function checkSet(input) {
   }
   for (const key of ['ask', 'headline']) {
     if (Object.hasOwn(input, key) && !isLine(input[key])) errors.push(`"${key}" must be one line of text`);
+  }
+  if (Object.hasOwn(input, 'reopened') && !(Array.isArray(input.reopened) && input.reopened.every(isText))) {
+    errors.push('"reopened" must be a list of question ids of this set');
   }
   if (!Array.isArray(input.questions) || input.questions.length === 0) {
     errors.push('"questions" must be a non-empty list: a node with nothing to ask writes no set');
@@ -594,9 +602,11 @@ function requestOptions(question) {
  * A question for somebody other than the step's person says so in `addressee`,
  * on the request's entry and the checkpoint's alike, for a driver to route by.
  * Each question the request carries is one flow-safe line (`flowLine`); the
- * checkpoint keeps the node's own text.
+ * checkpoint keeps the node's own text. `rework` (`REQUEST_REWORK`), when the
+ * caller passes one, offers one change to the whole set and follows `round`;
+ * a gate request never carries it.
  */
-export function questionRequest(checkpoint, round = 1) {
+export function questionRequest(checkpoint, round = 1, rework = null) {
   const [first] = checkpoint.questions;
   return {
     node: checkpoint.node,
@@ -618,6 +628,7 @@ export function questionRequest(checkpoint, round = 1) {
       ...(question.addressee ? { addressee: question.addressee } : {}),
     })),
     round,
+    ...(rework ? { rework } : {}),
   };
 }
 
@@ -663,18 +674,51 @@ export function requestQuestions(request) {
 }
 
 /**
- * An answer block — `{option, answers, answered_by, at, via}`, as the answer
- * file holds it — as one operator decision per question: what was chosen in
- * the operator's words, the question it answered, what was recommended and
- * whether it was taken, with the block's provenance (`PROVENANCE_KEYS`) on each, and the question's `addressee` when it had one. The first question falls back to `option` when
- * `answers` does not name it. Returns `{ok: true, decisions}` or
- * `{ok: false, errors}`.
+ * The option a change's answer line carries: beside a `rework` note, an
+ * answer block's `option` is absent or this word, and is never read as the
+ * first question's answer.
  */
-export function foldAnswer(questions, answer) {
+export const REWORK_OPTION = 'rework';
+
+/** The question a change record carries when the set's checkpoint has no `ask`. */
+export const REWORK_QUESTION = 'What should change in this set?';
+
+/** Does an answer block ask for a change to the whole set: does it carry `rework`, null read as absent? */
+export function asksForChange(answer) {
+  return isMap(answer) && answer.rework !== undefined && answer.rework !== null;
+}
+
+/**
+ * An answer block — `{option, answers, rework, answered_by, at, via}`, as the
+ * answer file holds it — as one operator decision per question: what was
+ * chosen in the operator's words, the question it answered, what was
+ * recommended and whether it was taken, with the block's provenance
+ * (`PROVENANCE_KEYS`) on each, and the question's `addressee` when it had one.
+ * The first question falls back to `option` when `answers` does not name it.
+ *
+ * A block carrying `rework: {note}` (`QUESTION_ANSWER_REWORK`) asks for a
+ * change to the whole set: `answers` may then name only some questions, or
+ * none, and the rest stay unanswered; `option` is absent or `REWORK_OPTION`,
+ * never an answer. The change is folded last, as one decision of its own — a
+ * change record: `by: operator`, `rework: true`, `question_id`
+ * `<node>-rework`, the note as its answer, the set's `ask` (or
+ * `REWORK_QUESTION`) as its question, its `round` and `attempt` always
+ * stamped, and the same provenance as the answers beside it. The third
+ * argument names the `node`, the checkpoint's `ask`, the request's `round` and the node's
+ * `attempt`. Returns `{ok: true, decisions}` or `{ok: false, errors}`.
+ */
+export function foldAnswer(questions, answer, { node = null, ask = null, round = 1, attempt = 1 } = {}) {
   if (!isMap(answer)) return { ok: false, errors: ['the answer must be the answer file\'s answer block, an object'] };
   const answers = isMap(answer.answers) ? answer.answers : {};
   if (Object.hasOwn(answer, 'answers') && !isMap(answer.answers)) return { ok: false, errors: ['"answers" must map each question id to its answer'] };
   const errors = [];
+  const change = asksForChange(answer) ? reworkNote(answer.rework) : null;
+  if (asksForChange(answer)) {
+    if (change === null) errors.push(`"rework" must be ${REWORK_SHAPE}, a change to the whole set in the operator's words`);
+    if (answer.option !== undefined && answer.option !== null && answer.option !== REWORK_OPTION) {
+      errors.push(`beside a change, "option" is absent or "${REWORK_OPTION}": an answer picked beside a change goes in "answers"`);
+    }
+  }
   const known = new Set(questions.map(question => question.id));
   for (const id of Object.keys(answers)) {
     if (!known.has(id)) errors.push(`"answers" names "${id}", which is not a question of this request`);
@@ -686,7 +730,10 @@ export function foldAnswer(questions, answer) {
   const decisions = questions.map((question, index) => {
     const where = `question "${question.id}"`;
     let given = Object.hasOwn(answers, question.id) ? answers[question.id] : undefined;
-    if (given === undefined && index === 0 && isText(answer.option)) given = answer.option;
+    // Beside a change a question may stay unanswered, and `option` answers none.
+    if (asksForChange(answer)) {
+      if (given === undefined) return null;
+    } else if (given === undefined && index === 0 && isText(answer.option)) given = answer.option;
     if (given === undefined) {
       errors.push(`${where} has no answer`);
       return null;
@@ -736,5 +783,39 @@ export function foldAnswer(questions, answer) {
     };
   });
   if (errors.length) return { ok: false, errors };
-  return { ok: true, decisions };
+  const picked = decisions.filter(item => item !== null);
+  if (change === null) return { ok: true, decisions: picked };
+  return {
+    ok: true,
+    decisions: [...picked, {
+      decision: `Asked for a change: ${change}`,
+      by: 'operator',
+      rework: true,
+      question_id: `${node}-rework`,
+      question: isText(ask) ? ask : REWORK_QUESTION,
+      answer: change,
+      recommended: null,
+      as_recommended: null,
+      round,
+      attempt,
+      ...who,
+    }],
+  };
+}
+
+/** How the change an answer block carries is spelled, from its declared keys. */
+const REWORK_SHAPE = `{${Object.keys(QUESTION_ANSWER_REWORK).map(key => `"${key}": "<text>"`).join(', ')}}`;
+
+/**
+ * The note of a change as an answer block carries it, trimmed, or null when
+ * the block's `rework` is not exactly the declared shape
+ * (`QUESTION_ANSWER_REWORK`): an object holding every declared key, no other,
+ * each non-empty text.
+ */
+function reworkNote(rework) {
+  if (!isMap(rework)) return null;
+  const declared = Object.keys(QUESTION_ANSWER_REWORK);
+  if (Object.keys(rework).some(key => !declared.includes(key))) return null;
+  if (declared.some(key => !isText(rework[key]))) return null;
+  return rework.note.trim();
 }

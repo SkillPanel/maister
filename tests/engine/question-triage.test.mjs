@@ -16,8 +16,10 @@ import {
   classSet,
   classesQuestions,
   declaredQuestionIds,
+  declaredReworkIds,
   heldApprovalOptions,
   inNodeQuestions,
+  inNodeReworks,
   outstandingHeld,
   raiseTriage,
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-triage.mjs';
@@ -640,6 +642,40 @@ test('declaredQuestionIds reads one node\'s ids from the companion, and none wit
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('questionLines reads the rework word before the id, alone or after clarification, and an unmarked line marks nothing', () => {
+  const text = [
+    '## `asking`',
+    '',
+    '**With question sets** (rework, `scope-decisions`): one set.',
+    '**With question sets** (clarification, rework, `clarifications`): another.',
+    '**With question sets** (`go-on`): a plain one.',
+    '**Without question sets** (`go-on`): go on.',
+    '**With question sets** (`rework-later`): the word inside an id marks nothing.',
+    '',
+    '## `later`',
+    '',
+    '**With question sets** (`later-choices`): asked.',
+    '**Without question sets** (rework, `later-choices`): the word on the other line marks it too.',
+    '',
+  ].join('\n');
+  assert.deepEqual(inNodeReworks(text), [
+    { node: 'asking', id: 'scope-decisions' },
+    { node: 'asking', id: 'clarifications' },
+    { node: 'later', id: 'later-choices' },
+  ]);
+  assert.deepEqual(inNodeQuestions(text).map(each => each.id), ['scope-decisions', 'clarifications', 'go-on', 'rework-later', 'later-choices']);
+});
+
+test('declaredReworkIds reads one node\'s marked ids from the companion, none for an unmarked node or no companion', () => {
+  const definition = path.join(FIXTURES, 'definitions', 'rework.yml');
+  assert.deepEqual(declaredReworkIds(definition, 'scoping'), ['scope-questions']);
+  assert.deepEqual(declaredReworkIds(definition, 'mixed'), ['mixed-choices']);
+  assert.deepEqual(declaredQuestionIds(definition, 'mixed'), ['mixed-choices', 'mixed-go-on']);
+  assert.deepEqual(declaredReworkIds(definition, 'design'), ['design-constraints', 'design-priorities']);
+  assert.deepEqual(declaredReworkIds(definition, 'absent'), []);
+  assert.deepEqual(declaredReworkIds(null, 'scoping'), []);
 });
 
 test('inNodeQuestions reads a CRLF companion as it reads the LF one', () => {

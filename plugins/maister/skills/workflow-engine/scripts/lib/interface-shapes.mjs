@@ -127,6 +127,22 @@ export const GATE_KINDS_READ = {
   run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
 };
 
+/**
+ * What a change offered on a question request reworks, by the declared id its
+ * questions read as: a finding set (`<node>-findings`), the decision areas
+ * (`convergence-decisions`), or any other marked question set.
+ */
+export const REWORK_KINDS = { questions: 'questions', decisionAreas: 'decision-areas', findings: 'findings' };
+
+/**
+ * A question request's offer of one change to the whole set: present only when
+ * every question it asks reads as a declared id its prose marks `rework`, all
+ * of one kind, and the round is not the last.
+ */
+export const REQUEST_REWORK = {
+  kind: { type: 'string', required: true, values: Object.values(REWORK_KINDS) },
+};
+
 /** The driven gate request, as `gate-brief --request` returns it. */
 export const GATE_REQUEST = {
   node: text,
@@ -141,6 +157,24 @@ export const GATE_REQUEST = {
   questions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_QUESTION } },
   triage: { type: 'object', required: false, see: 'gate_triage' },
   round: { type: 'integer', required: false },
+  rework: { type: 'object', required: false, keys: REQUEST_REWORK },
+};
+
+/** A change to a whole question set, as an answer block carries it: the person's note, nothing else. */
+export const QUESTION_ANSWER_REWORK = {
+  note: text,
+};
+
+/**
+ * A question set's answer block, as the answer file holds it under `answer`:
+ * the picked option (beside a change only the literal `rework`), the answers
+ * by question id, and a change to the whole set. Provenance rides beside it
+ * as on every answer and is not part of this shape.
+ */
+export const QUESTION_ANSWER = {
+  option: optionalText,
+  answers: { type: 'object', required: false },
+  rework: { type: 'object', required: false, keys: QUESTION_ANSWER_REWORK },
 };
 
 /**

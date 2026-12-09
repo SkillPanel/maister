@@ -10,7 +10,7 @@
  * it registers. A hand-kept list drifts the first time nobody remembers it, so
  * every section here is read from the code that defines it:
  *
- * - `gate_request` and `checkpoint`: the declared shapes the builders are held
+ * - `gate_request`, `question_answer` and `checkpoint`: the declared shapes the builders are held
  *   to and the aliases a request's keys are read under (`lib/interface-shapes.mjs`),
  *   and the subject kinds (`lib/gate-subject.mjs`);
  * - `state`: the writer's own vocabulary and schema version (`lib/state.mjs`),
@@ -154,6 +154,7 @@ export async function describe(root) {
 
   return sorted({
     gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES } },
+    question_answer: { keys: declared(shapes.QUESTION_ANSWER) },
     checkpoint: {
       version: shapes.CHECKPOINT_VERSION,
       kinds: Object.values(shapes.CHECKPOINT_KIND),

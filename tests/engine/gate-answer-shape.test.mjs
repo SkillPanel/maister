@@ -329,3 +329,53 @@ test('the references name the one place of a checkpoint\'s answer and the new wa
   const row = writing.split('\n').find(line => line.startsWith('| `state-summary-item-invalid` |'));
   assert.match(row, /answer on its node entry/);
 });
+
+// ---------------------------------------------------------------------------
+// a question set's answer block with a change to the whole set
+// ---------------------------------------------------------------------------
+//
+// `rework: {note}` is the one change a set's answer may carry beside its
+// `answers`: exactly a non-empty note, an `option` beside it only the literal
+// `rework`. A request that offered no change (`rework` absent) takes none, and
+// the writer refuses it with nothing written.
+
+const REWORK = path.join(FIXTURES, 'definitions/rework.yml');
+const SET_REQUEST = fs.readFileSync(path.join(FIXTURES, 'gates/question-set.request.yml'), 'utf8');
+const WHO = { answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' };
+
+/** A rework run with `scoping` running and its question-set request on disk, offering a change unless `offered` is false. */
+function scopingAsked(t, { offered = true } = {}) {
+  const run = scratch(t, { name: '2026-01-05-rework' });
+  freeze(run, { definition: REWORK, orchestrator: { driver: { kind: 'cockpit', cwd: '/work', features: ['question-sets'] } } });
+  write(run, { nodes: { scoping: { status: 'running' } } });
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  const text = SET_REQUEST.replace(/^node: analysis$/m, 'node: scoping').replace(/^( {4}node: )analysis$/m, '$1scoping')
+    .replace(/^round: 1$/m, `round: 1${offered ? '\nrework:\n  kind: questions' : ''}`);
+  fs.writeFileSync(path.join(run.dir, 'gates/scoping.request.yml'), text);
+  return run;
+}
+
+const answering = answer => ({ node_summaries: { scoping: { answer: { ...answer, ...WHO } } } });
+
+for (const [what, answer, reason] of [
+  ['a change beside an option other than rework', { option: 'all', rework: { note: 'Narrower.' } }, /beside a change/],
+  ['a change that is not an object', { rework: 'Narrower.' }, /"rework" must be \{"note": "<text>"\}/],
+  ['a change with a key beside its note', { rework: { note: 'Narrower.', scope: 'all' } }, /"rework" must be \{"note": "<text>"\}/],
+  ['a change with an empty note', { rework: { note: '  ' } }, /"rework" must be \{"note": "<text>"\}/],
+  ['a change naming a question the request does not ask', { answers: { 'tag-colour': 'red' }, rework: { note: 'Narrower.' } }, /names "tag-colour"/],
+  ['no change, and a question left unanswered', { answers: { 'tag-filter': 'all' } }, /question "tag-case" has no answer/],
+]) {
+  test(`a question set's answer block refuses ${what}, state-question-answer-invalid, nothing written`, t => {
+    const run = scopingAsked(t);
+    const result = refused(run, answering(answer));
+    assert.match(result.stderr, /^state-question-answer-invalid: the answer recorded for scoping cannot be folded: /);
+    assert.match(result.stderr, reason);
+  });
+}
+
+test('a change answered to a request that offered none is refused state-rework-not-offered, the state file byte-identical', t => {
+  const run = scopingAsked(t, { offered: false });
+  const result = refused(run, answering({ answers: { 'tag-filter': 'all' }, rework: { note: 'Narrower.' } }));
+  assert.equal(result.stderr.split('\n')[0], 'state-rework-not-offered: the answer recorded for scoping asks for a change, and its request offered none: '
+    + 'the set is not marked for a change, or it was its last round. Nothing was written');
+});

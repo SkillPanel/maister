@@ -5,6 +5,8 @@ import path from 'node:path';
 
 import { FIXTURES, freeze, readState, scratch, verb, write } from '../helpers.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
+import { isChangeRecord, isEarlierAnswer } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { roundsAsked } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 
 // A driven resume writes a gate's summary with editor tools, so what it holds is
 // what the session spelled. The re-validation write that closes the gate's index
@@ -308,4 +310,136 @@ test('a decision item typed with a plain value holding ": " is quoted too', t =>
   write(run, {});
   assert.match(fs.readFileSync(run.state, 'utf8'), /decision: "Scope: kept as agreed"$/m);
   assert.deepEqual(decisionsOf(run)[0], { decision: 'Scope: kept as agreed', by: 'run' });
+});
+
+// ---------------------------------------------------------------------------
+// a change to the whole set
+// ---------------------------------------------------------------------------
+//
+// A question set whose request offers a change (`rework: {kind}`) takes one
+// change note beside any answers picked. The writer folds the picked answers as
+// it always did, then one change record last: an operator decision marked
+// `rework: true`, its id `<node>-rework`, the note as its answer, stamped with
+// its round and attempt and the block's provenance. A change is told apart by
+// the marker alone, and no later change in the same attempt replaces it.
+
+const REWORK = path.join(FIXTURES, 'definitions/rework.yml');
+const SET_REQUEST = fs.readFileSync(path.join(FIXTURES, 'gates/question-set.request.yml'), 'utf8');
+const COCKPIT_SETS = { kind: 'cockpit', cwd: '/work', features: ['question-sets'] };
+const WHO = { answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' };
+const ASK = 'Scope analysis: 3 questions to answer';
+
+/** A rework run under a driver that carries question sets, its `scoping` node running. */
+function scoping(t) {
+  const run = scratch(t, { name: '2026-01-05-rework' });
+  freeze(run, { definition: REWORK, orchestrator: { driver: COCKPIT_SETS } });
+  write(run, { nodes: { scoping: { status: 'running' } } });
+  return run;
+}
+
+/** The committed question-set request, as `scoping`'s, in `round`, offering a change unless `offered` is false. */
+function setRequest(run, { round = 1, offered = true, edit = text => text } = {}) {
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  let text = SET_REQUEST.replace(/^node: analysis$/m, 'node: scoping').replace(/^( {4}node: )analysis$/m, '$1scoping')
+    .replace(/^round: 1$/m, `round: ${round}${offered ? '\nrework:\n  kind: questions' : ''}`);
+  text = edit(text);
+  fs.writeFileSync(path.join(run.dir, 'gates/scoping.request.yml'), text);
+}
+
+const decisionsAt = run => readState(run).node_summaries.scoping.decisions;
+const changeRecord = (note, extra = {}) => ({
+  decision: `Asked for a change: ${note}`,
+  by: 'operator',
+  rework: true,
+  question_id: 'scoping-rework',
+  question: ASK,
+  answer: note,
+  recommended: null,
+  as_recommended: null,
+  round: 1,
+  attempt: 1,
+  ...WHO,
+  ...extra,
+});
+
+test('a change beside picked answers folds the answers first and one change record last', t => {
+  const run = scoping(t);
+  setRequest(run);
+  write(run, { node_summaries: { scoping: { answer: {
+    answers: { 'tag-filter': 'all', 'tag-case': 'folded' },
+    rework: { note: 'Drop the CSV export from this change.' },
+    ...WHO,
+  } } } });
+  const decisions = decisionsAt(run);
+  assert.deepEqual(decisions.map(item => item.question_id), ['tag-filter', 'tag-case', 'scoping-rework']);
+  assert.deepEqual(decisions[2], changeRecord('Drop the CSV export from this change.'));
+  for (const item of decisions.slice(0, 2)) assert.equal(Object.hasOwn(item, 'rework'), false, item.question_id);
+});
+
+test('a change alone leaves every question unanswered; option rework is never read as the first question\'s answer', t => {
+  for (const option of [undefined, 'rework']) {
+    const run = scoping(t);
+    setRequest(run, { edit: text => text.replace(/^ {4}ask: .*\n/m, '') });
+    write(run, { node_summaries: { scoping: { answer: {
+      ...(option ? { option } : {}),
+      rework: { note: 'Ask about archiving instead.' },
+      ...WHO,
+    } } } });
+    assert.deepEqual(decisionsAt(run), [changeRecord('Ask about archiving instead.', { question: 'What should change in this set?' })], String(option));
+  }
+});
+
+test('a follow-up round stamps its round on the change record as on the answers beside it', t => {
+  const run = scoping(t);
+  setRequest(run, { round: 2 });
+  write(run, { node_summaries: { scoping: { answer: { answers: { 'tag-case': 'exact' }, rework: { note: 'Narrower.' }, ...WHO } } } });
+  const decisions = decisionsAt(run);
+  assert.deepEqual(decisions.map(item => [item.question_id, item.round]), [['tag-case', 2], ['scoping-rework', 2]]);
+  assert.equal(decisions[1].attempt, 1);
+});
+
+test('a second change in one attempt keeps the first; a node write re-sending only the second keeps both', t => {
+  const run = scoping(t);
+  setRequest(run);
+  write(run, { node_summaries: { scoping: { answer: { rework: { note: 'First change.' }, ...WHO } } } });
+  setRequest(run, { round: 2 });
+  write(run, { node_summaries: { scoping: { answer: { rework: { note: 'Second change.' }, ...WHO } } } });
+  const both = decisionsAt(run);
+  assert.deepEqual(both, [changeRecord('First change.'), changeRecord('Second change.', { round: 2 })]);
+  for (const item of both) assert.equal(isChangeRecord(item), true);
+  assert.equal(roundsAsked(both, 1), 2, 'each change counts as the round it answered');
+
+  write(run, { node_summaries: { scoping: { decisions: [both[1]] } } });
+  assert.deepEqual(decisionsAt(run), both, 'a write re-sending one change never drops the other');
+});
+
+test('a later attempt keeps an earlier change record with its own attempt', t => {
+  const run = scoping(t);
+  setRequest(run);
+  write(run, { node_summaries: { scoping: { answer: { rework: { note: 'First attempt change.' }, ...WHO } } } });
+  const text = fs.readFileSync(run.state, 'utf8').replace(/^( {4}scoping: \{.*?status: running)/m, '$1, attempt: 2');
+  fs.writeFileSync(run.state, text);
+  setRequest(run);
+  write(run, { node_summaries: { scoping: { answer: { rework: { note: 'Second attempt change.' }, ...WHO } } } });
+  assert.deepEqual(decisionsAt(run), [changeRecord('First attempt change.'), changeRecord('Second attempt change.', { attempt: 2 })]);
+});
+
+test('an answer to a set question whose id is <node>-rework is an ordinary answer, and a later change neither replaces it nor stands as its answer', t => {
+  const run = scoping(t);
+  setRequest(run, { edit: text => text.replaceAll('id: tag-case', 'id: scoping-rework') });
+  write(run, { node_summaries: { scoping: { answer: {
+    answers: { 'tag-filter': 'all', 'scoping-rework': 'exact', 'csv-extras': ['timestamp'] },
+    ...WHO,
+  } } } });
+  setRequest(run, { round: 2, edit: text => text.replaceAll('id: tag-case', 'id: scoping-rework') });
+  write(run, { node_summaries: { scoping: { answer: { rework: { note: 'Keep it small.' }, ...WHO } } } });
+  const decisions = decisionsAt(run);
+  assert.equal(decisions.length, 4, JSON.stringify(decisions));
+  const asked = decisions.find(item => item.question_id === 'scoping-rework' && item.answer === 'Exact match');
+  assert.ok(asked, JSON.stringify(decisions));
+  assert.equal(Object.hasOwn(asked, 'rework'), false);
+  assert.equal(isChangeRecord(asked), false, 'the id alone never makes a change record');
+  assert.equal(isEarlierAnswer(asked, decisions), false, 'the change record does not stand as that question\'s later answer');
+  assert.equal(decisions.filter(isChangeRecord).length, 1);
+  assert.equal(isChangeRecord({ by: 'run', rework: true, question_id: 'x', decision: 'x' }), false, 'only an operator decision is a change');
 });
