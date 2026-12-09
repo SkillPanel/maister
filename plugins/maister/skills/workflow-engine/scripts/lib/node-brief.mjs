@@ -442,7 +442,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
 const STARTED = 'started: recorded running by this brief — the start needs no write of its own';
 
 /** The line over the start banner a run's first brief repeats. */
-const BANNER_SAY = 'say: the run\'s start, a visible message of its own before this node\'s work, unless your last message showed these lines — each copied as printed:';
+const BANNER_SAY = 'say: the run\'s start — show these lines, each copied as printed, at the top of your next message, unless your last message showed them; this node\'s work goes on in the same turn, the lines never a reply of their own:';
 
 /**
  * Is this the first brief of a top-level run — its first node, with no node

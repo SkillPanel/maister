@@ -12,7 +12,7 @@ import { ENGINE_DIR, freezePatch, readState, run, scratch, variantRoot, verb } f
 // run folder at the wrong depth, before anything is written.
 
 const RESEARCH = path.join(ENGINE_DIR, 'workflows/research.yml');
-const RELAY = 'Show the person the lines below now, as a visible message of your own — the next thing you write, before any other call, never only in your thinking — each line copied as printed';
+const RELAY = 'Show the person the lines below at the top of your next message, before any other call and never only in your thinking, each line copied as printed, then go on with the run in the same turn: the lines are never a reply of their own';
 
 /** A scratch run with `config` written as the project's `.maister/config.yml`. */
 function configured(t, config, options = {}) {

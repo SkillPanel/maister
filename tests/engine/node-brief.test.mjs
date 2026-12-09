@@ -959,7 +959,7 @@ test('node-brief: a start the writer refuses prints the refusal and its rules li
 });
 
 test('node-brief: a run\'s first brief repeats the start banner as a say: step, once, and no other brief does', t => {
-  const SAY = 'say: the run\'s start, a visible message of its own before this node\'s work, unless your last message showed these lines — each copied as printed:';
+  const SAY = 'say: the run\'s start — show these lines, each copied as printed, at the top of your next message, unless your last message showed them; this node\'s work goes on in the same turn, the lines never a reply of their own:';
   const sample = sampleRun(t);
   const banner = JSON.parse(fs.readFileSync(path.join(sample.dir, 'display', 'banner.json'), 'utf8')).lines;
   assert.equal(banner[0], 'Maister run started: Node brief');

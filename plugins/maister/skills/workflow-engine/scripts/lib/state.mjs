@@ -745,7 +745,7 @@ export function startBanner(state) {
 }
 
 /** The banner's first line, read by the orchestrating model rather than shown: it asks for a message the person sees. */
-export const BANNER_RELAY = 'Show the person the lines below now, as a visible message of your own — the next thing you write, before any other call, never only in your thinking — each line copied as printed';
+export const BANNER_RELAY = 'Show the person the lines below at the top of your next message, before any other call and never only in your thinking, each line copied as printed, then go on with the run in the same turn: the lines are never a reply of their own';
 /**
  * The relay line's tail, by what the write-state verb's opener did after the
  * freeze: it is told only once the opener has run, so it never says the
