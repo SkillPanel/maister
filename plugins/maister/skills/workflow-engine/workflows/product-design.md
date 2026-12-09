@@ -280,7 +280,9 @@ the revised markdown. Then check the pair as above.
 
 ## `sketches`
 
-**Does.** One turn of the studio into `analysis/mockups/`, asking nothing. The
+**Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
+more dispatches one `maister:mockup-screen-drawer` agent per group through the Task tool, as the
+skill's step 4 says; this session never draws those groups itself. One turn of the studio into `analysis/mockups/`, asking nothing. The
 format comes from `options.mockup_format`, with the studio's own ASCII fallback.
 Pass it:
 
@@ -556,7 +558,9 @@ whose `change` brings it back into scope, beside the open answers, each
 
 ## `screens`
 
-**Does.** One turn of the studio on `analysis/mockups/`, built on the folder's latest
+**Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
+more dispatches one `maister:mockup-screen-drawer` agent per group through the Task tool, as the
+skill's step 4 says; this session never draws those groups itself. One turn of the studio on `analysis/mockups/`, built on the folder's latest
 version: read `latest` from `analysis/mockups/versions/index.json` and pass it as
 `against`, since the convergence may have added turns; with no index yet, this turn
 is the first. The format comes from `options.mockup_format`.

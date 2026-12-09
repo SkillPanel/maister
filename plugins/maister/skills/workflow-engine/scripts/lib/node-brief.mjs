@@ -278,6 +278,15 @@ const SCHEMES = {
   workflow: { how: 'child run', row: '`workflow:` step' },
 };
 
+/**
+ * How a `skill:` step runs on this build, as its convention row says it: the
+ * Skill tool on Claude Code, Copilot's skill tool, and on Codex and the
+ * Antigravity CLI, which have no skill tool, its SKILL.md read and followed.
+ */
+function skillHow() {
+  return { copilot: 'skill tool', codex: 'its SKILL.md read and followed', agy: 'its SKILL.md read and followed' }[shippedHost()] ?? SCHEMES.skill.how;
+}
+
 /** Statuses under which a node's declared values read as false or null. */
 const NO_VALUES = new Set(['skipped', 'stopped', 'failed']);
 
@@ -816,7 +825,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const known = SCHEMES[scheme] ?? null;
   const dispatched = typeof resolved?.dir === 'string' && resolved.dir !== '';
   const skillId = scheme === 'skill' && uses && onOpencode() ? uses.slice(uses.indexOf(':') + 1) : null;
-  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : known?.how ?? 'unknown';
+  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : scheme === 'skill' ? skillHow() : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
   const codex = onCodex();

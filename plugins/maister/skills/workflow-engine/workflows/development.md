@@ -265,7 +265,9 @@ artifact rather than proceeding on a test that proves nothing.
 
 ## `ui-mockups`
 
-**Does.** Invoke the studio with this node's `with:` values for one turn: it
+**Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
+more dispatches one `maister:mockup-screen-drawer` agent per group through the Task tool, as the
+skill's step 4 says; this session never draws those groups itself. Invoke the studio with this node's `with:` values for one turn: it
 draws one new version of the screens under `analysis/design-context/mockups/`
 and asks nothing. Pass `format` from `options.mockup_format` (default `html`),
 and as `existing` the screens the gap analysis says the change alters, each by
