@@ -46,6 +46,7 @@ import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, hostLabel } from './items.mjs';
+import { fittedHeader } from './display.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -1314,10 +1315,10 @@ export const CODEX_DETAILS = {
   context: 'For the full context, choose None of the above and write "details" in its note.',
 };
 
-/** `text` within a Codex header's characters, cut with an ellipsis. */
+/** `text` within a Codex header's characters, of whole words (`fittedHeader`). */
 export function codexHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= CODEX_ASK.header ? chars.join('') : `${chars.slice(0, CODEX_ASK.header - 1).join('').trimEnd()}…`;
+  return chars.length <= CODEX_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -1515,10 +1516,10 @@ export function agyNoteCallOf(option, revise) {
 // opencode's question tool
 // ---------------------------------------------------------------------------
 
-/** `text` within an opencode header's characters, cut with an ellipsis. */
+/** `text` within an opencode header's characters, of whole words (`fittedHeader`). */
 export function opencodeHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= OPENCODE_ASK.header ? chars.join('') : `${chars.slice(0, OPENCODE_ASK.header - 1).join('').trimEnd()}…`;
+  return chars.length <= OPENCODE_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
 }
 
 /**

@@ -54,7 +54,7 @@
     },
     {
       "id": "convergence-decisions-sharing-screen",
-      "header": "Sharing scr…",
+      "header": "Sharing",
       "question": "Sharing screen: Where does an owner share a calendar from?",
       "why": "It sets how many steps sharing takes. Depends on: Storage, Access model.",
       "options": [

@@ -313,7 +313,7 @@ test('area-brief: the rich and driven headers clip a long area name to the heade
   assert.equal(areaEntry(all[1], all).header, 'Access model');
   const long = { ...all[0], area: 'Storage of shared calendars' };
   const rich = areaPicker(long, all, 'rich');
-  assert.equal(rich.header, 'Storage of…');
+  assert.equal(rich.header, 'Storage');
   assert.ok([...rich.header].length <= HEADER_MAX);
   assert.equal(areaEntry(long, all).header, rich.header, 'the driven entry clips the same way');
   assert.equal(areaPicker(long, all, 'plain').header, 'Storage of shared calendars');
@@ -400,7 +400,7 @@ test('area-brief: the write-up is never clipped and is the same text in the pick
   assert.equal(entry.details, details);
   assert.deepEqual(entry, {
     id: 'convergence-decisions-sharing-screen',
-    header: 'Sharing scr…',
+    header: 'Sharing',
     question: 'Sharing screen: Where does an owner share a calendar from?',
     why: 'It sets how many steps sharing takes. Depends on: Storage, Access model.',
     options: [

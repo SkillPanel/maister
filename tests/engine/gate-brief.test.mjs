@@ -164,8 +164,9 @@ test('gate-brief --json: the question closes on the ask; the options are labelle
   assert.equal(askOf(result), 'Approve the scope?');
   assert.doesNotMatch(result.question, /Dashboard|file:\/\//, 'no dashboard path');
   // The sample titles its closing node "Scope analysis", which does not fit a
-  // chip; the gate's own title "Approve the scope" is cut to fit.
-  assert.equal(result.header, 'Approve the…');
+  // chip; the gate's own title "Approve the scope" gives its leading whole
+  // words, the small word they end on dropped.
+  assert.equal(result.header, 'Approve');
   assert.deepEqual(result.options, [
     // A bare "Continue" is completed with where the run goes, as the ask is.
     { id: 'continue', label: 'Continue to implementation (Recommended)', description: 'Runs implementation next.', recommended: true },
