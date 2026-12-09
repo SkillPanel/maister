@@ -267,8 +267,8 @@ such as `sonnet` there is refused. The effort travels on each agent call as `rea
 - **The picker is optional.** It is under development in Codex, off until a config turns it on,
   and every question falls back to a typed answer without it. See
   [Answering questions](#answering-questions).
-- **Smaller questions.** At most three questions and three options per call, with no previews and
-  no multi-select.
+- **Smaller questions.** At most three questions and three options per call, with no
+  multi-select.
 - **`codex exec` cannot ask questions.** A workflow stops at its first question there. Run
   workflows in the interactive terminal.
 - **No reminder after compaction.** On Claude Code, a reminder after a compacted context points

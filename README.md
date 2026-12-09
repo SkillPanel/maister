@@ -320,7 +320,7 @@ Every setting in `.maister/config.yml`, the task directory layout and the subage
 |---|---|---|---|---|---|
 | Plugin | `maister` | `maister` | `maister` | `maister` | `maister` |
 | Commands | `/maister:<name>` | `/maister:<name>` | `$maister:<name>` | `/maister:<name>` | `/maister:<name>` |
-| Checkpoints | Options, with the detail beside the one you are on | The same detail, in the question | The same detail, in the question; a picker once a config line turns it on, typed answers otherwise | The same detail, in the question; the CLI's own picker, with no previews | opencode's question form, with a typed answer always offered |
+| Checkpoints | The detail in the question, and under each option what choosing it does | The same detail, in the question | The same detail, in the question; a picker once a config line turns it on, typed answers otherwise | The same detail, in the question; the CLI's own picker | opencode's question form, with a typed answer always offered |
 | Run status in the terminal | A band above the prompt and a panel at each checkpoint | Not drawn | Not drawn | Not drawn | Not drawn |
 | Implementation and verification | Each loop runs in a subagent of its own | The loops run in your session | Each loop runs in a subagent of its own | Each loop runs in a subagent of its own, nested two levels | The loops run in your session |
 | Browser steps | `playwright-cli`, a Playwright MCP server, Claude in Chrome or the desktop app's browser | `playwright-cli` | A browser tool the session has | No browser inside subagents; a browser step warns and is offered without one | A browser tool the session has |
