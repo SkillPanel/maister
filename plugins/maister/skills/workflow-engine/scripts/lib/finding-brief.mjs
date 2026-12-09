@@ -69,6 +69,10 @@
  *
  * A dropped cite is a warning beside the set, never a fallback.
  *
+ * After a change was answered in the node's last round the set also carries
+ * `reopened`, the ids of the findings of the file already answered in this
+ * attempt; it lives in the patch file alone, `gate-brief` never carries it on.
+ *
  * Reads only: no state write and no `display/next.json` — the patch file is its
  * one write. Returns `{ok, …, errors, warnings}` and leaves printing to
  * `workflow.mjs`. `node:` builtins and engine libs only, Node >= 20.
@@ -79,9 +83,10 @@ import path from 'node:path';
 
 import { Refusal, openTemp } from '../../../../lib/canonical.mjs';
 import { parse, isPlainObject } from './state-read.mjs';
-import { definitionPathOf, projectRootOf } from './state.mjs';
+import { attemptOf, definitionPathOf, projectRootOf } from './state.mjs';
 import { declaredQuestionIds } from './question-triage.mjs';
-import { QUESTION_ID, QUESTION_ID_MAX, clipHeader } from './question-set.mjs';
+import { QUESTION_ID, QUESTION_ID_MAX, clipHeader, roundsAsked } from './question-set.mjs';
+import { answeredIds, changedLastRound } from './gate-brief.mjs';
 import { oneLine } from './items.mjs';
 import { checkCites, citesKey, evidenceKey, isCite, repositoryOf } from './evidence.mjs';
 
@@ -188,9 +193,25 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
     const sectioned = [...new Set(cites.filter(cite => cite.section !== undefined).map(cite => cite.path))];
     return { ...question, ...evidenceKey(sectioned), ...citesKey(cites) };
   });
-  if (patchFile === null) return { ok: true, set: { questions }, errors: [], warnings };
-  const published = publish({ questions }, patchFile, runDir);
+  const set = { questions, ...reopenedKey(doc, node, entry, questions) };
+  if (patchFile === null) return { ok: true, set, errors: [], warnings };
+  const published = publish(set, patchFile, runDir);
   return published.fallback ? published : { ...published, warnings };
+}
+
+/**
+ * The `reopened` key of a set after a change: when a change was answered in
+ * the node's last round, the ids of the findings' questions already answered
+ * in this attempt, so the follow-up asks them again; nothing before a change.
+ * Read from the findings file's own questions, never from a flag.
+ */
+function reopenedKey(doc, node, entry, questions) {
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const decisions = isPlainObject(summaries[node]) ? summaries[node].decisions : undefined;
+  const attempt = attemptOf(entry);
+  if (!changedLastRound(decisions, attempt, roundsAsked(decisions, attempt))) return {};
+  const answered = answeredIds(decisions, attempt);
+  return { reopened: questions.map(question => question.id).filter(id => answered.has(id)) };
 }
 
 /**

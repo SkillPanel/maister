@@ -70,3 +70,16 @@ test('actor kinds: a coordinator answering on a person\'s behalf is recorded as 
   assert.deepEqual(stored.actor, actor);
   assert.equal(stored.on_behalf_of, 'dana');
 });
+
+test('a change record in a dispatched run is kept by the writer as the operator\'s, beside the answer it follows', t => {
+  const run = scratch(t);
+  freeze(run, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work', dispatch_id: 'd-0001', features: SETS } } });
+  const answer = { decision: 'Yes', by: 'operator', question_id: 'a', question: 'Proceed?', answer: 'Yes', on_behalf_of: 'dana' };
+  const change = { decision: 'Look again', by: 'operator', rework: true, question_id: 'analysis-rework', question: 'What should change in this set?', answer: 'Look again', on_behalf_of: 'dana' };
+  const result = write(run, { node_summaries: { analysis: { decisions: [answer, change] } } });
+  assert.equal(result.code, 0, result.stderr);
+  const stored = readState(run).node_summaries.analysis.decisions;
+  assert.equal(stored.length, 2);
+  assert.equal(stored[1].rework, true);
+  assert.deepEqual([stored[1].by, stored[1].via], ['operator', 'dispatch']);
+});

@@ -806,3 +806,29 @@ test('runner-step dispatches on a nested Codex record, and keeps the loop inline
   write(run, { orchestrator: { options: { delegation: { mode: 'inline', reason } } } });
   assert.deepEqual(stepOf(run), { next: 'inline', reason });
 });
+
+test('a change for the whole findings set is recorded as `change` and counts as an answer that came back', t => {
+  const run = verifying(t);
+  cycleEntry(run, 1);
+  placeFindings(run);
+  assert.equal(record(run, needs(1)).code, 0);
+  const change = { decision: 'Fix both, and keep the public route', by: 'operator', rework: true, question_id: `${NODE}-rework`, question: 'What should change in this set?', answer: 'Fix both, and keep the public route' };
+  write(run, { node_summaries: { [NODE]: { decisions: [change] } } });
+  const answered = step(run, ['--answered']);
+  assert.equal(answered.code, 0, answered.stderr);
+  assert.deepEqual(JSON.parse(answered.stdout), { next: 'dispatch', resume: { cycle: 1, decisions_file: 'verification/decisions-1.json' } });
+  const decisions = JSON.parse(fs.readFileSync(path.join(run.verification, 'decisions-1.json'), 'utf8'));
+  assert.equal(decisions.change, 'Fix both, and keep the public route');
+  assert.deepEqual(decisions.answers.map(item => item.answer), [null, null]);
+});
+
+test('a decisions file carries no `change` key when the round holds no change record', t => {
+  const run = verifying(t);
+  cycleEntry(run, 1);
+  placeFindings(run);
+  assert.equal(record(run, needs(1)).code, 0);
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('empty-upload', 'option-1')] } } });
+  stepOf(run, ['--answered']);
+  const decisions = JSON.parse(fs.readFileSync(path.join(run.verification, 'decisions-1.json'), 'utf8'));
+  assert.equal(Object.hasOwn(decisions, 'change'), false);
+});

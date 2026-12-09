@@ -84,6 +84,12 @@ node while that node runs and the convergence node otherwise. A fallback warning
 brainstormer once more, to rebuild the file from the markdown as it now stands; a second leaves
 the warning in the node's summary, and convergence composes from the markdown.
 
+A change note on a whole set of areas is read as a correction: when it changes an alternative or
+adds an area, the brainstormer is re-delegated with the note and `area-brief --check` follows, as
+above; a pure pick is recorded as the person's choice. Then `area-brief --area` names the areas
+still open, reopened or added, and the set it writes lists as `reopened` the named areas already
+answered in this attempt; an area left unnamed is not asked again.
+
 ## Who reads it
 
 The `area-brief` verb, from the convergence node that asks the areas. It finds the file through

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freeze, readState, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
@@ -106,3 +107,39 @@ for (const workflow of ['development', 'performance']) {
     assert.equal(summary.risks[0].tag, 'resolved');
   });
 }
+
+// The auditor's re-check mode and the fix pass's change step are prose the
+// agents and the reference carry; these hold the words they depend on.
+const PLUGIN = path.join(ENGINE_DIR, '..', '..');
+const proseOf = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8');
+
+test('the spec auditor carries a re-check mode that writes no file', () => {
+  const text = proseOf('agents/spec-auditor.md');
+  assert.match(text, /\*\*Re-check mode\*\*/);
+  for (const key of ['open_findings', 'change_note', 'spec_before', 'requirements_before', 'spec_path', 'requirements_path', 'report_path', 'recheck', 'caused_by_change']) {
+    assert.ok(text.includes(key), key);
+  }
+});
+
+test('the specification creator applies a person\'s own change as asked unless it contradicts a recorded answer', () => {
+  const text = proseOf('agents/specification-creator.md');
+  assert.match(text, /person's own change/);
+  assert.match(text, /contradicts a recorded\s+answer/);
+});
+
+test('the fix pass reference names the before copy, one auditor call and recheck_count', () => {
+  const text = proseOf('skills/workflow-engine/references/in-node-questions.md');
+  assert.ok(text.includes('scratch-dir --for=spec-before-change'));
+  assert.ok(text.includes('recheck_count'));
+  assert.match(text, /one\s+auditor call/);
+});
+
+test('the audit summary keeps recheck_count beside reaudit_count when a later write sends only its risks', t => {
+  const run = atSpecApproval(t, 'development');
+  write(run, { node_summaries: { 'spec-audit': { recheck_count: 1 } } });
+  write(run, { node_summaries: { 'spec-audit': { risks: [{ risk: 'Export size is unbounded', tag: 'resolved' }] } } });
+  const summary = readState(run).node_summaries['spec-audit'];
+  assert.equal(summary.recheck_count, 1);
+  assert.equal(summary.reaudit_count, 0);
+  assert.deepEqual(summary.fixes_applied, FIXES);
+});

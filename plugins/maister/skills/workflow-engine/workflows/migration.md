@@ -52,7 +52,7 @@ the rollback expectations and downtime tolerance, the data specifics, the
 dual-run requirements and the code or configuration to preserve are confirmed
 there, after the gap analysis has proposed them. Before treating an answer as settled, apply the fact-or-choice test (engine `references/in-node-questions.md`, *A fact is what no answer would change*).
 
-**With question sets** (clarification, `clarifications`): asked through the cockpit, in this
+**With question sets** (clarification, rework, `clarifications`): asked through a driver, in this
 node's first request.
 
 **Without question sets** (`clarifications`): none is asked, and
@@ -150,8 +150,8 @@ sent. `analysis/requirements.md`, and the
 specification after it, mark each assumption confirmed by the person or a
 stated assumption rather than settled fact.
 
-**With question sets** (`specification-requirements`): the open assumptions,
-asked through the cockpit, in this node's first request; "Go through them one by one" would need a
+**With question sets** (rework, `specification-requirements`): the open assumptions,
+asked through a driver, in this node's first request; "Go through them one by one" would need a
 round per assumption, so it is not offered.
 
 **Without question sets** (`specification-requirements`): the
@@ -347,20 +347,21 @@ after it, with its path, `analysis/rollback-plan.md`.
 
 A data integrity issue is neither fixable nor a finding question: it halts the
 loop before anything else is asked, and is never fixed without the user or by
-default. Under a terminal driver, ask one question naming the table, the check
+default. A change a driver gives for the whole set that asks to fix such an issue is not
+applied: the issue stays `hold: data-integrity`, and this node says so in its summary. Under a terminal driver, ask one question naming the table, the check
 that failed and by how much, offering **"Stop and roll back (Recommended)"** —
 the run stops at the next checkpoint and the plan's rollback steps undo the
 migration — then **"Continue anyway: I accept the data risk"**. "Stop and roll
 back" writes a `stop` risk as "Stop here" does;
 the run never rolls anything back on its own. "Continue anyway" records the
 issue as a `tradeoff` risk, and the loop goes on. With question sets, the same
-question goes through the cockpit, as a follow-up round when an earlier request
+question goes through a driver, as a follow-up round when an earlier request
 of this attempt already went out. Once the attempt's follow-up rounds are spent,
 and under any other driver, there is nobody to ask:
 **record this node `failed`**, and the run ends `RUN-FAILED` with the state
 intact — never an automated repair applied to the user's data.
 
-**With question sets** (`issue-resolution-findings`): asked through the cockpit
+**With question sets** (rework, `issue-resolution-findings`): asked through a driver
 as this node's first request in its attempt, with the verification report and
 every fix so far written first; a later question of the attempt goes as a
 follow-up round, and once the rounds are spent the default below is taken.
@@ -369,7 +370,7 @@ follow-up round, and once the rounds are spent the default below is taken.
 issue the policy does not class stays open as an `open` risk; a classed one
 takes the outcome the classing write gives it.
 
-**With question sets** (`verification-fix-loop`): asked through the cockpit when
+**With question sets** (`verification-fix-loop`): asked through a driver when
 it recommends "One more round" (or only info is left), with the verification
 report and every fix so far written first — after the finding questions, as a
 follow-up round; once the attempt's rounds are spent, nothing is asked and the

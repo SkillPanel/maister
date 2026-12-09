@@ -131,7 +131,7 @@ is asked only when it is a choice by the fact-or-choice test (engine
 what the explore or a context pack answers is recorded with its source, never
 asked.
 
-**With question sets** (clarification, `scope-questions`): every gap question in this node's
+**With question sets** (clarification, rework, `scope-questions`): every gap question in this node's
 first request. A follow-up round only for a question an answer raised, at most
 two rounds.
 
@@ -397,11 +397,12 @@ re-run says, with the correction as the note, as engine
 `references/decision-areas.md` § *A correction* says; then run
 `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<task path>/orchestrator-state.yml --node=convergence --check`,
 re-delegating once on a fallback, and ask again the areas the correction changed,
-keeping the other answers.
+keeping the other answers. A change note a driver sends for the whole set is read
+as such a correction.
 
 **Asks.**
 
-**With question sets** (`convergence-decisions`): every decision area in this
+**With question sets** (rework, `convergence-decisions`): every decision area in this
 node's first request, one question per area, its `why` naming any other area its
 choice depends on. Before it suspends, `analysis/alternatives.md` and the
 drafted decision sheet in `analysis/design-decisions.md` are on disk. After the

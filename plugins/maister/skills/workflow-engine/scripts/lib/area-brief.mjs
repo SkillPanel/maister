@@ -19,7 +19,10 @@
  *     write-up   --area=<id>        the area's full write-up as markdown, the
  *                text the picker's More details shows
  *     set        --patch-file=<run>/.state-patch.json, --area repeated or not:
- *                every area as a driven question set, written to the patch file
+ *                every area as a driven question set, written to the patch file.
+ *                After a change was answered in the node's last round the file
+ *                also carries `reopened`: the named areas already answered in
+ *                this attempt, none without `--area` (no new flag)
  *     check      --check alone: whether the file is usable — valid and stamped
  *                from the markdown as it stands — reported as
  *                `{ok, file, source, areas}` with the area ids in order, or
@@ -97,14 +100,15 @@ import path from 'node:path';
 
 import { Refusal, openTemp } from '../../../../lib/canonical.mjs';
 import { parse, isPlainObject } from './state-read.mjs';
-import { reread } from './gate-brief.mjs';
+import { answeredIds, changedLastRound, reread } from './gate-brief.mjs';
+import { roundsAsked } from './question-set.mjs';
 import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, opencodeQuestion, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
   CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, sketchFolder,
 } from './decision-areas.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
-import { policyWorkflowOf, projectRootOf } from './state.mjs';
+import { attemptOf, policyWorkflowOf, projectRootOf } from './state.mjs';
 
 /** The question id both convergence nodes declare; each area's own id is it plus `-<area id>`. */
 const DECLARED_ID = QUESTION_PREFIX.replace(/-$/, '');
@@ -261,7 +265,7 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
     ? (ids.length ? all.filter(area => ids.includes(area.id)) : all)
     : all.filter(area => area.id === ids[0]);
   const { found, warnings } = sketched(located.sketches, asked, runDir);
-  if (form === 'set') return driven({ doc, workflow, node, all, asked, found, sketchWarnings: warnings, runDir, patchFile, sources: located.sources });
+  if (form === 'set') return driven({ doc, workflow, node, entry, named: ids.length > 0, all, asked, found, sketchWarnings: warnings, runDir, patchFile, sources: located.sources });
   const [area] = asked;
   const added = found.get(area.id) ?? null;
   if (form === 'picker' && picker === 'plain' && (SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'agy')) {
@@ -351,7 +355,7 @@ function sketched(sketches, asked, runDir) {
  * it created and is a fallback, `decision-areas-unwritable`, never a throw:
  * the node composes the areas as it does when the file cannot be used.
  */
-function driven({ doc, workflow, node, all, asked, found, sketchWarnings, runDir, patchFile, sources = [] }) {
+function driven({ doc, workflow, node, entry, named, all, asked, found, sketchWarnings, runDir, patchFile, sources = [] }) {
   // An area with a recommendation names the brainstorm it was argued in as its
   // evidence; the request checks each path against the disk.
   const questions = asked.map(area => {
@@ -359,6 +363,7 @@ function driven({ doc, workflow, node, all, asked, found, sketchWarnings, runDir
     return entry.options.some(option => option.recommended) && sources.length ? { ...entry, evidence: sources } : entry;
   });
   const warnings = [...sketchWarnings, ...classify(doc, runDir, node, questions)];
+  const reopened = reopenedOf({ doc, node, entry, named, questions });
   const file = patchFile ?? path.join(runDir, '.state-patch.json');
   const tmp = `${file}.tmp`;
   let fd = null;
@@ -366,7 +371,7 @@ function driven({ doc, workflow, node, all, asked, found, sketchWarnings, runDir
   try {
     fd = openTemp({ tmp, codes: TEMP_CODES });
     opened = true;
-    fs.writeFileSync(fd, `${JSON.stringify({ questions }, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(fd, `${JSON.stringify({ questions, ...(reopened ? { reopened } : {}) }, null, 2)}\n`, 'utf8');
     fs.fsyncSync(fd);
     fs.closeSync(fd);
     fd = null;
@@ -385,6 +390,25 @@ function driven({ doc, workflow, node, all, asked, found, sketchWarnings, runDir
     return fallback(`${WARNING.unwritable}:${where}:${code}`);
   }
   return { ok: true, file, errors: [], warnings };
+}
+
+/**
+ * The `reopened` list a set after a change carries, or null when no change
+ * was answered in the node's last round: the ids of the questions of this set
+ * already answered in this attempt, and only when `--area` named areas — the
+ * named ones are the person's to decide again, an area left unnamed is not
+ * asked. Without `--area` the list is empty and the gate brief refuses to ask
+ * an answered area again. An "Investigate first" area named with `--area` is
+ * asked like any other.
+ */
+function reopenedOf({ doc, node, entry, named, questions }) {
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const decisions = isPlainObject(summaries[node]) ? summaries[node].decisions : undefined;
+  const attempt = attemptOf(entry);
+  if (!changedLastRound(decisions, attempt, roundsAsked(decisions, attempt))) return null;
+  if (!named) return [];
+  const answered = answeredIds(decisions, attempt);
+  return questions.map(question => question.id).filter(id => answered.has(id));
 }
 
 /**

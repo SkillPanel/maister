@@ -782,7 +782,7 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
  * Whether the highest answered round of `attempt` — `lastRound`, zero when
  * none — holds a change record (`isChangeRecord`) on the node's own decisions.
  */
-function changedLastRound(decisions, attempt, lastRound) {
+export function changedLastRound(decisions, attempt, lastRound) {
   if (!Array.isArray(decisions) || lastRound < 1) return false;
   return decisions.some(item => isChangeRecord(item)
     && (attemptNumber(item) ?? 1) === attempt
@@ -790,7 +790,7 @@ function changedLastRound(decisions, attempt, lastRound) {
 }
 
 /** The question ids a person answered in `attempt` — an operator or host answer, a change record never one. */
-function answeredIds(decisions, attempt) {
+export function answeredIds(decisions, attempt) {
   const ids = new Set();
   if (!Array.isArray(decisions)) return ids;
   for (const item of decisions) {

@@ -510,3 +510,46 @@ test('a continue at the gate records its answer, each value it sets with its own
   assert.deepEqual(approved, [qid('empty-upload')]);
   assert.deepEqual(outstandingHeld(readState(open)).map(item => item.question_id), [qid('slow-listing')]);
 });
+
+// ---------------------------------------------------------------------------
+// reopened: the findings a change gives back
+// ---------------------------------------------------------------------------
+
+/** The decisions of a first round answered on `ids`, then a change asked for the whole set. */
+function answeredThenChanged(run, ids, { change = true } = {}) {
+  const answered = ids.map(id => ({ question_id: `review-findings-${id}`, by: 'operator', answer: 'Page the listing', option: 'option-1' }));
+  const record = change ? [{ question_id: 'review-rework', by: 'operator', rework: true, question: 'What should change in this set?', answer: 'Look at the listing again' }] : [];
+  write(run, { node_summaries: { [run.node]: { decisions: [...answered, ...record] } } });
+}
+
+test('finding-brief: after a change the set lists as reopened the findings of the file already answered, and a plain round lists none', t => {
+  const run = reviewing(t);
+  place(run, findingsList());
+  assert.equal(Object.hasOwn(printed(brief(run)), 'reopened'), false, 'no change before');
+  answeredThenChanged(run, ['slow-listing', 'log-noise'], { change: false });
+  assert.equal(Object.hasOwn(printed(brief(run)), 'reopened'), false, 'an answered round with no change lists none');
+  answeredThenChanged(run, ['slow-listing', 'log-noise', 'gone-finding']);
+  const set = printed(brief(run));
+  assert.deepEqual(set.reopened, ['review-findings-log-noise', 'review-findings-slow-listing'].sort((a, b) => set.questions.findIndex(q => q.id === a) - set.questions.findIndex(q => q.id === b)));
+  assert.equal(set.questions.length, 4, 'every finding is still a question');
+});
+
+test('finding-brief --patch-file after a change writes reopened to the patch file, and a change with nothing answered before lists none', t => {
+  const run = reviewing(t);
+  place(run, findingsList());
+  answeredThenChanged(run, ['missing-index']);
+  assert.equal(brief(run, { patch: true }).code, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(run.patch, 'utf8')).reopened, ['review-findings-missing-index']);
+  const none = reviewing(t);
+  place(none, findingsList());
+  answeredThenChanged(none, []);
+  assert.equal(brief(none, { patch: true }).code, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(none.patch, 'utf8')).reopened, []);
+});
+
+test('finding-brief: the findings file keeps its keys, and the verb gains no flag for reopened', () => {
+  const source = fs.readFileSync(path.join(ENGINE_DIR, 'scripts/lib/finding-brief.mjs'), 'utf8');
+  assert.match(source, /const FINDING_KEYS = \['id', 'severity', 'title', 'evidence', 'cites', 'options', 'recommended', 'reason'\];/);
+  const entry = fs.readFileSync(path.join(ENGINE_DIR, 'scripts/workflow.mjs'), 'utf8');
+  assert.doesNotMatch(entry, /--reopened/);
+});

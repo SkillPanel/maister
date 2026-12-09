@@ -117,6 +117,27 @@ findings about the built code are never fixable here: this grading is about the 
 
 ---
 
+### Re-check mode
+
+**Re-check mode** is a narrow second look after a person's change to the specification, not an
+audit. The caller says so and hands you: `open_findings` (the findings still open, each with its
+`id`), `change_note` (what the person asked to change), `spec_before` and `requirements_before`
+(copies of the documents as they stood before the change), and `spec_path` and `requirements_path`
+(the documents now). Do only this:
+
+1. For each open finding, read the documents now against the copies before and say whether the
+   change settled it: `recheck` entry `{id, status, reason}` with `status` `resolved`, `open` or
+   `changed`, and a reason in one sentence.
+2. Read what the change itself altered, by comparing the documents with the copies, and report a
+   problem it introduced — a contradiction, a requirement left uncovered, a thing no longer
+   implementable — as a finding, graded as in step 4.5, with `caused_by_change: true`. Look
+   nowhere else in the specification.
+3. Write no file, and do not rewrite or annotate the audit report; `report_path` is the report
+   already there, which you read and leave as it is. Return `recheck: [{id, status, reason}]` and
+   `findings` (the new ones, each in the shape of the report's findings).
+
+---
+
 ### 5. Record Clarification Questions
 
 **Purpose**: Resolve specification ambiguities before final assessment

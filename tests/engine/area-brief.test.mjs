@@ -1719,3 +1719,76 @@ test('area-brief --check: both workflows send a correction to the alternatives b
     assert.match(asking, /A correction to the alternatives — /, `${spec.node} says how a correction is made`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// reopened: the areas a change gives back
+// ---------------------------------------------------------------------------
+
+/** `decisions` written on an undriven run's convergence node: each id answered by the person in round 1, then a change record when asked for. */
+function answeredAreas(run, ids, { change = true, option = 'option-1' } = {}) {
+  const answered = ids.map(id => ({ question_id: `convergence-decisions-${id}`, by: 'operator', answer: 'Keep it', option }));
+  const record = change ? [{ question_id: 'convergence-rework', by: 'operator', rework: true, question: 'What should change in this set?', answer: 'The second alternative is wrong' }] : [];
+  write(run, { node_summaries: { [run.node]: { decisions: [...answered, ...record] } } });
+}
+
+/** The patch file the set form wrote, after `flags`. */
+function setWritten(run, flags) {
+  const patch = path.join(run.dir, '.state-patch.json');
+  const result = brief(run, [`--patch-file=${patch}`, ...flags]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(fs.readFileSync(patch, 'utf8'));
+}
+
+test('area-brief --patch-file after a change lists as reopened the named areas already answered, and none without --area', t => {
+  const run = atConvergence(t);
+  assert.equal(Object.hasOwn(setWritten(run, []), 'reopened'), false, 'no change before');
+  answeredAreas(run, ['storage', 'access'], { change: false });
+  assert.equal(Object.hasOwn(setWritten(run, ['--area=storage']), 'reopened'), false, 'an answered round with no change lists none');
+
+  answeredAreas(run, ['storage', 'access']);
+  assert.deepEqual(setWritten(run, ['--area=storage', '--area=sharing-screen']).reopened, ['convergence-decisions-storage'], 'sharing-screen was never answered');
+  assert.deepEqual(setWritten(run, ['--area=sharing-screen']).reopened, []);
+  assert.deepEqual(setWritten(run, []).reopened, [], 'no --area after a change lists none');
+});
+
+test('area-brief after a change: without --area the gate brief refuses an answered area as not reopened, with --area it asks it and drops the list', t => {
+  const run = drivenRun(t);
+  const gate = () => runScript(run.engine, ['gate-brief', `--state=${run.state}`, `--node=${run.node}`, '--request', `--patch-file=${run.patch}`]);
+  assert.equal(setOf(run).code, 0);
+  const first = JSON.parse(gate().stdout);
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  const lines = Object.entries({ ...first, answer: null }).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
+  fs.writeFileSync(path.join(run.dir, `gates/${run.node}.request.yml`), `${lines.join('\n')}\n`);
+  passed(run.engine, ['write-state', `--state=${run.state}`], {
+    node_summaries: { [run.node]: { answer: {
+      answers: { 'convergence-decisions-storage': 'same-db' },
+      option: 'rework',
+      rework: { note: 'Access needs another alternative' },
+      answered_by: 'dana',
+      at: '2026-01-05T09:12:00Z',
+      via: 'cockpit',
+    } } },
+  });
+  assert.equal(setOf(run).code, 0);
+  const refused = gate();
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^gate-brief-not-reopened: .*convergence-decisions-storage/);
+  assert.equal(setOf(run, ['--area=access', '--area=storage']).code, 0);
+  assert.deepEqual(written(run).reopened, ['convergence-decisions-storage']);
+  const asked = gate();
+  assert.equal(asked.code, 0, asked.stderr);
+  assert.doesNotMatch(asked.stdout, /reopened/, 'the list never reaches the request');
+  assert.deepEqual(JSON.parse(asked.stdout).context.checkpoint.questions.map(question => question.id), ['convergence-decisions-storage', 'convergence-decisions-access']);
+});
+
+test('area-brief: an Investigate-first area named with --area after a change is asked, and is not listed as reopened since nobody answered it', t => {
+  const run = atConvergence(t);
+  write(run, { node_summaries: { [run.node]: { decisions: [
+    { question_id: 'convergence-decisions-storage', by: 'run', answer: 'Look at the calendars table first', option: 'investigate-first' },
+    { question_id: 'convergence-decisions-access', by: 'operator', answer: 'Keep it', option: 'option-1' },
+    { question_id: 'convergence-rework', by: 'operator', rework: true, question: 'What should change in this set?', answer: 'Redo it' },
+  ] } } });
+  const set = setWritten(run, ['--area=storage']);
+  assert.deepEqual(set.questions.map(question => question.id), ['convergence-decisions-storage']);
+  assert.deepEqual(set.reopened, []);
+});

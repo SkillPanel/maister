@@ -194,6 +194,7 @@ import { VERIFICATION, readJson, writeJson } from './review-brief.mjs';
 import { ACCEPT_OPTION } from './finding-brief.mjs';
 import { ROUNDS_MAX, checkSet, roundsAsked } from './question-set.mjs';
 import { isClassedItem } from './question-triage.mjs';
+import { isChangeRecord } from './items.mjs';
 import { hostSession } from './display-files.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -484,7 +485,11 @@ function verificationStep({ run, node, answered, warnings, ok }) {
     run, node, dir, answered,
     collect: () => {
       const { answers, stop, stopBy, stopAnswered } = answersOf(doc, node, attempt, findings, stopQuestion ? { fallback, classes, selfMore } : null, warnings);
-      return { body: { answers, stop, ...(stopQuestion ? { stop_by: stopBy } : {}) }, back: stopAnswered || answers.some(item => item.answer !== null) };
+      const change = changeOf(doc, node, attempt);
+      return {
+        body: { answers, stop, ...(stopQuestion ? { stop_by: stopBy } : {}), ...(change === null ? {} : { change }) },
+        back: stopAnswered || change !== null || answers.some(item => item.answer !== null),
+      };
     },
     defaults: () => ({
       answers: ids.map(id => ({ id, answer: null, by: 'default' })),
@@ -755,6 +760,15 @@ function attemptAnswers(doc, node, attempt) {
   return (Array.isArray(summary.decisions) ? summary.decisions : [])
     .filter(item => isPlainObject(item) && typeof item.question_id === 'string')
     .filter(item => !Object.hasOwn(item, 'attempt') || Number(item.attempt) === attempt);
+}
+
+/**
+ * The note of the attempt's latest change record — a change a person asked for
+ * the whole finding set — or null when the node holds none.
+ */
+function changeOf(doc, node, attempt) {
+  const record = attemptAnswers(doc, node, attempt).filter(isChangeRecord).at(-1) ?? null;
+  return record === null ? null : labelOf(record);
 }
 
 /** The label a decision records as its answer. */

@@ -719,6 +719,19 @@ requirements or an earlier answer already implies — or *needs decision*, and n
    changes go to the specification creator in one more amend pass, with no re-audit; an accepted
    risk becomes a `tradeoff` risk; a finding nobody could be asked about stays open unless the
    policy classes it.
+5a. **A change to the whole set** (§ *A change to the whole set*) costs one amend pass and one
+   auditor call, and no re-audit. Copy the specification and the requirements as they stand to
+   a folder `workflow.mjs scratch-dir --for=spec-before-change` makes. Call the specification
+   creator in its amend mode once with the person's note, as their own change. Then call the spec
+   auditor once in its **Re-check mode**, with the model and effort `dispatch-model` prints for
+   it, handing it the findings still open (`open_findings`), the note (`change_note`), the
+   copies (`spec_before`, `requirements_before`), the documents now and the report's path; it
+   writes no file. Write `verification/spec-audit-findings.json` from what it returns: each
+   still-open finding copied whole from the previous file, and each new finding (with no
+   `caused_by_change` key, its `id` the re-check's `name`). Run `finding-brief` on it for a
+   follow-up set, or record "Nothing left to decide" as that section says when the file holds
+   no finding. Record the call in `recheck_count`, beside `reaudit_count`. The audit report is
+   never rewritten.
 6. **What the specification approval is handed**: only the findings still open — undecided, not applied, or found
    by the re-audit — as `open` risks with their `change`, the critical ones first; a finding
    about something outside the change as a `followup`. The gate's revise suggestions come from
@@ -871,6 +884,39 @@ stays in effect, kept by the writer as recorded (an answer with no `attempt` is 
 as history, each stamped with its `attempt` — the `question_id` is the question across attempts.
 Anywhere else — no feature, a set the verb refuses as unsupported, or a round past the third —
 nothing is asked and the default is taken. Asking in session anyway is never right: nobody is there.
+A request a driver may answer with one change to the whole set is read as *A change to the whole set* says.
+
+## A change to the whole set
+
+A driver may answer a request not by answering its questions but with one change to the whole
+set: a note saying what is to be different. The engine records it as one `by: operator`
+decision on the node's summary marked `rework: true`, with the note, and leaves the set's
+questions unanswered. It is the latest change record of the node. A change is an answer, never
+a steer: the gate after the step is still asked, and nothing here walks past it. A request
+offers a change only where its set is marked (``(rework, `<id>`)`` on the question-set line, beside
+``clarification`` where both apply), and a person in a terminal never gets one: their own words
+on a question and the checkpoint's revise stay what they were.
+
+When the node resumes and finds a change record, it:
+
+1. Reads the latest change record from its summary.
+2. Applies the note to its own artifacts as the *named by a revise* row of the node conventions
+   says, keeping every answer the note does not touch. The node's **Re-run.** part says how its
+   artifacts are revised from a note.
+3. Then either sends one follow-up set with the questions still open, the ones the change
+   reopened and the ones it added, or records that nothing is left. A question the change
+   reopened is listed under `reopened` in the patch file; one never answered in this attempt
+   needs no listing. The follow-up is the next round, and counts toward the rounds of the attempt.
+4. When nothing is open, reopened or added, and for a finding set nothing is still open after its
+   narrow re-check, records `{decision: "Nothing left to decide after the change: <what the
+   change settled, in one line>", by: run}` on its own summary, in the write that records the
+   change applied. It sends no request and goes on, saying so in its headline and summary.
+
+A node that declares more than one question set on a marked line spells every question id with
+its declared id as the prefix (`<declared>-<topic>`), so each maps to its declared id; an id that
+neither equals a declared id nor starts with one carries no change. The whole id keeps the 41-character question id
+rule, so the topic has 41 characters less the length of `<declared>-`, and a request that mixes marked
+and unmarked ids offers no change.
 
 ## When nobody can be asked
 
@@ -996,7 +1042,12 @@ every gate — the gate brief*.
 **A clarification is settled as a fact only with the reader's agreement.** A question-set line
 marks its id as one with the word `clarification` ahead of it —
 ``**With question sets** (clarification, `clarifications`)`` — for a question that asks a person
-what the task means, whose answer can read as a fact and still be a choice. A question whose id
+what the task means, whose answer can read as a fact and still be a choice. The word `rework`
+stands in the same parenthesis, ``(rework, `<id>`)`` or ``(clarification, rework, `<id>`)``, on a
+line whose whole set a driver may change in one answer (*A change to the whole set*). A node that
+declares more than one set on marked lines spells each question id `<declared>-<topic>`, and the
+whole id keeps the 41-character rule, so the topic has 41 characters less the length of
+`<declared>-`; a request that mixes marked and unmarked ids offers no change. A question whose id
 reads as a marked one (a per-area slug, or the node's only declared id, included) and that the
 autonomy ceiling would settle is settled only when it carries the reader's `agree`; with none it
 is asked where a person can be, else defaulted, and a note says why. The brief prints a
