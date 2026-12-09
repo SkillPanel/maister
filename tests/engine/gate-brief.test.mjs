@@ -170,7 +170,7 @@ test('gate-brief --json: the question closes on the ask; the options are labelle
     // A bare "Continue" is completed with where the run goes, as the ask is.
     { id: 'continue', label: 'Continue to implementation (Recommended)', description: 'Runs implementation next.', recommended: true },
     { id: 'stop-here', label: 'Stop here', description: 'Ends the run here. Kept: the dashboard. Not run: implementation and 1 later phase.', recommended: false },
-    { id: 'more-details', label: 'More details', recommended: false, details: true, description: 'Shows the full brief, risks included, then asks this again. Nothing is recorded.' },
+    { id: 'more-details', label: 'More details', recommended: false, details: true, description: 'Asks this again with the full brief in the question. Nothing is recorded.' },
   ]);
   assert.equal(result.picker, 'rich', 'rich is the profile when none is named');
   assert.equal(result.details, 'option');
@@ -1324,7 +1324,7 @@ test('gate-brief --ask under the rich profile says what each answer means, one l
     `answer "Publish (Recommended)": record it through write-state --next: ${patch('publish-draft')}`,
     `answer "Send back with notes": ask its note before anything is written, as this prints it — gate-brief --state=${state} --node=review-approval --ask --picker=rich --note=send-back`,
     `answer "Abandon": record it through write-state --next: ${patch('abandon')}`,
-    'answer "More details": never recorded — write out what the details: call prints, then ask this again',
+    'answer "More details": never recorded — ask the question the details: call prints, whole, in place of this one',
   ]);
 });
 
@@ -2118,7 +2118,7 @@ test('picker rich: the question is the checkpoint at a glance, an open risk whol
     'Approve the scope?',
   ].join('\n'));
   assert.equal(stop.description, 'Ends the run here. Kept: the dashboard. Not run: implementation and 1 later phase.');
-  assert.equal(more.description, 'Shows the full brief, risks included, then asks this again. Nothing is recorded.');
+  assert.equal(more.description, 'Asks this again with the full brief in the question. Nothing is recorded.');
   assert.ok(result.more_details.includes(`- ${long}`), 'More details has the risk whole');
   assert.match(result.more_details, /\*\*Open\*\*/);
   assert.ok(!/Dashboard:|file:\/\//.test(result.question + recommended.description), 'neither names the dashboard: it is already open');

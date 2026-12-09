@@ -674,6 +674,13 @@ function prepareLine({ state, node, kind, warnings }) {
 const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask', opencode: '--ask' };
 
 /**
+ * The `details:` call each host's brief prints. On Claude Code it prints the
+ * gate asked again with the full brief as its question, to ask whole; the
+ * other hosts print the brief as text, to write out before asking again.
+ */
+const DETAILS_FORM = { claude: '--ask --picker=rich --details', copilot: '--details', codex: '--details', agy: '--details', opencode: '--details' };
+
+/**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
@@ -702,7 +709,7 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
       QUESTION_LINE[host] ?? QUESTION_LINE.claude,
       ...answers,
       `ask again: gate-brief ${target} ${ASK_FORM[host] ?? ASK_FORM.claude}`,
-      `details: gate-brief ${target} --details`,
+      `details: gate-brief ${target} ${DETAILS_FORM[host] ?? DETAILS_FORM.claude}`,
     ],
     block: question.replace(/\n$/, ''),
   };
@@ -769,7 +776,7 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
   const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
-  return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall }) };
+  return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall, detailsAsk: true }) };
 }
 
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */

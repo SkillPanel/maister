@@ -2662,7 +2662,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2688,7 +2688,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2714,7 +2714,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2740,7 +2740,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2766,7 +2766,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2792,7 +2792,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2818,7 +2818,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2844,7 +2844,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -2870,7 +2870,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -4292,7 +4292,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -4318,7 +4318,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -4344,7 +4344,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -4365,7 +4365,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -4391,7 +4391,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -4412,7 +4412,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -5635,7 +5635,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -5656,7 +5656,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -5682,7 +5682,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -5708,7 +5708,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -5729,7 +5729,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -6818,7 +6818,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -8135,7 +8135,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }
@@ -8161,7 +8161,7 @@
             "label": "Stop here"
           },
           {
-            "description": "Shows the full brief, risks included, then asks this again. Nothing is recorded.",
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
           }

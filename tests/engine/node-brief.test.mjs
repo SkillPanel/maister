@@ -1201,10 +1201,13 @@ const UNBUILT = 'warning: node-brief-question-unbuilt: gate-brief-value-missing:
 /** The flags that print each host's question as its tool's arguments. */
 const ASK_FLAGS = { claude: '--ask --picker=rich', copilot: '--ask' };
 
+/** The flags of each host's details call: the gate asked again on Claude Code, the brief as text elsewhere. */
+const DETAILS_FLAGS = { claude: '--ask --picker=rich --details', copilot: '--details' };
+
 /** The lines a folded gate prints in place of its `ask it:` line: the three, and between them what each answer means where the call carries no ids. */
 function foldedLines(state, node, host, answers = []) {
   const target = `--state=${state} --node=${node}`;
-  return [QUESTION_LINES[host], ...answers, `ask again: gate-brief ${target} ${ASK_FLAGS[host]}`, `details: gate-brief ${target} --details`];
+  return [QUESTION_LINES[host], ...answers, `ask again: gate-brief ${target} ${ASK_FLAGS[host]}`, `details: gate-brief ${target} ${DETAILS_FLAGS[host]}`];
 }
 
 /** The brief's last block: everything after its last blank line. */

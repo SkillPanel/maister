@@ -720,7 +720,8 @@ for (const [name, treeOf] of TREES) {
     const again = lines.indexOf(`ask again: gate-brief ${target} ${call}`, at);
     assert.ok(at >= 0 && again > at, terminal.withNext.stdout);
     assert.ok(lines.slice(at + 1, again).every(line => name === 'source' && line.startsWith('answer ')), terminal.withNext.stdout);
-    assert.deepEqual(lines.slice(again, again + 3), [`ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} --details`, '']);
+    const details = name === 'variant' ? '--details' : '--ask --picker=rich --details';
+    assert.deepEqual(lines.slice(again, again + 3), [`ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} ${details}`, '']);
     const question = JSON.parse(terminal.withNext.stdout.slice(terminal.withNext.stdout.lastIndexOf('\n\n') + 2));
     assert.ok(name === 'variant' ? question.requestedSchema : question.questions[0].options, 'the last block is the question the host\'s tool takes');
     if (name === 'variant') {
