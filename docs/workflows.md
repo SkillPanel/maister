@@ -204,8 +204,10 @@ there inform the analysis; an empty folder means static analysis alone.
 ### Checkpoints
 
 All always asked: **Bottleneck analysis**, **Specification** (after its audit) and
-**Implementation plan** (each: continue, revise, or stop), then **Implementation** and
-**Verification** (continue or stop).
+**Implementation plan** (each: continue, revise, or stop), then **Implementation** (continue,
+revise the implementation, which lands the change you name as one more task group, or stop) and
+**Verification** (continue, fix the findings first, which sends the run back into the
+verification's fix pass with your note, or stop).
 
 It leaves the bottleneck analysis, the specification, the plan, the work log, the verification
 report and `standard-candidates.json`. With HTML pages on, finalization also leaves
@@ -242,8 +244,10 @@ The migration type (`code`, `data`, `architecture` or `general`) sets the risk f
 ### Checkpoints
 
 Always asked: **Gap analysis**, **Specification** and **Migration plan** (each: continue, revise,
-or stop), then **Migration execution** and **Verification** (continue or stop). **Issue
-resolution** (continue or stop) is asked when that step ran.
+or stop), then **Migration execution** (continue, revise the migration changes, or stop) and
+**Verification** (continue, verify again, or stop). **Issue resolution** (continue, revise the
+issue resolution, which applies your note as fixes and re-checks, or stop) is asked when that
+step ran.
 
 A data integrity issue is never fixed automatically: the run halts on it and asks you.
 

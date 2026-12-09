@@ -233,6 +233,19 @@ tally in `summary`; a known
 issue as an `open` risk with its `change`, and an item deferred on purpose as a
 `followup` risk.
 
+**Re-run.** The note asks for a change to the code the groups wrote. Make it
+as one more task group: before invoking the skill, append to
+`implementation/implementation-plan.md` a group `### Task Group R<n>: <the
+change>`, `n` counting this step's re-runs, its steps the change and the tests
+that prove it, and its `**Dependencies:**`, `**Files to Modify:**`,
+`**Tier:**`, `**Serves:**` and `**Acceptance Criteria:**` lines in the form
+the planner writes them. The criteria speak of this group's own edits ("this
+group changes only `<files>`"), never of the working tree against the last
+commit: the earlier groups' work sits in that tree uncommitted. Never untick a
+finished group: the waves continue from the plan's checkboxes, so only the new
+group runs, then the closing entry. Ask again only what the note reopened or
+added. Say in the summary what the change touched.
+
 **Budget.** Fix a syntax error, an import or a failing test, and re-run. When
 the last attempt has not cleared it, stop and ask rather than continue on a red
 suite.
@@ -290,6 +303,12 @@ verification could not confirm with evidence is an `open` risk naming it, and
 `recommends` is `{option: null, reason}` saying how many; whether the suite ran
 the gate reads from `verification_context.suite_run` itself.
 
+**Re-run.** The gate's `revise-verification` sent the run back to verify again,
+and its note says what to look at more closely or add. Verify the whole change
+again with the note in hand, still with `fixes: off`, and write the report and
+the compatibility results afresh. Ask again only what the note reopened or
+added.
+
 **Budget.** Fix the failing tests and re-run before asking how to proceed. **A
 data integrity issue is never one of those attempts**: `issue-resolution` halts
 on it.
@@ -308,7 +327,8 @@ and `hold: data-integrity`: it hands the fix passes and re-checks to the
 verification runner when the run records `nested` delegation, and runs them
 here otherwise, and this node asks only the decisions it hands back. It adds:
 each fix is also logged in the work log; a change the user picks is applied,
-logged and re-checked here, because the gate after this node offers no revise;
+logged and re-checked here, and the gate after this node can send it back with
+a note;
 and a data integrity issue is never fixed and never a finding (Asks below).
 
 **Asks.** Write the issues still needing a person to
@@ -384,6 +404,15 @@ choice is recorded as not taken (the engine's `references/in-node-questions.md` 
 issue and the rollback plan, as "Stop here" does. Nothing rolls back
 automatically: the `stop` risk is the rollback recommendation, and
 `resolution-approval`'s stop option acts on it.
+
+**Re-run.** The gate's `revise-resolution` sent the run back, and its note says
+what to change. Hand the note to the verifier word for word, as its `note`: the
+loop applies what it names as fixes the person chose, none asked about, a risky
+one included, then re-checks. The one exception is a data integrity issue: a
+note that asks to fix one is not applied, the issue stays held under
+`hold: data-integrity`, and the summary says so. Ask again only what the note
+reopened or added; a finding the person accepted stays accepted unless the note
+reopens it. Say in the summary what the note's fixes changed.
 
 **Budget.** None: the loop's two re-checks are its limit, and re-driving a node
 that halts on data integrity would re-run the thing it refused.

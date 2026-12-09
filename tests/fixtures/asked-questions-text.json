@@ -2957,6 +2957,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Migration execution with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-execution",
+              "label": "Revise the migration changes",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "execution",
+                  "title": "Migration execution"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-migration",
@@ -2998,6 +3016,14 @@
             "id": "continue-to-verification",
             "label": "Continue to verification",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Migration execution with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-execution",
+            "label": "Revise the migration changes",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -3309,6 +3335,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Issue resolution with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-resolution",
+              "label": "Revise the issue resolution",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "issue-resolution",
+                  "title": "Issue resolution"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-migration",
@@ -3350,6 +3394,14 @@
             "id": "continue-to-documentation",
             "label": "Continue to finalization",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Issue resolution with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-resolution",
+            "label": "Revise the issue resolution",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -3534,6 +3586,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-verification",
+              "label": "Verify again",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-migration",
@@ -3575,6 +3645,14 @@
             "id": "continue-to-issue-resolution",
             "label": "Continue to finalization",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-verification",
+            "label": "Verify again",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -3639,6 +3717,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Migration execution with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-execution",
+              "label": "Revise the migration changes",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "execution",
+                  "title": "Migration execution"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-migration",
@@ -3680,6 +3776,14 @@
             "id": "continue-to-verification",
             "label": "Continue to verification",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Migration execution with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-execution",
+            "label": "Revise the migration changes",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -3991,6 +4095,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Issue resolution with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-resolution",
+              "label": "Revise the issue resolution",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "issue-resolution",
+                  "title": "Issue resolution"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-migration",
@@ -4032,6 +4154,14 @@
             "id": "continue-to-documentation",
             "label": "Continue to finalization",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Issue resolution with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-resolution",
+            "label": "Revise the issue resolution",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -4216,6 +4346,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-verification",
+              "label": "Verify again",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-migration",
@@ -4259,6 +4407,14 @@
             "recommended": true
           },
           {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-verification",
+            "label": "Verify again",
+            "note": true,
+            "suggestions": []
+          },
+          {
             "description": "Ends the run here.",
             "effect": "stop",
             "id": "stop-migration",
@@ -4285,6 +4441,11 @@
             "description": "Runs verification next.",
             "id": "continue-to-verification",
             "label": "Continue to verification (Recommended)"
+          },
+          {
+            "description": "Re-runs Migration execution with your note, then asks this again.",
+            "id": "revise-execution",
+            "label": "Revise the migration changes"
           },
           {
             "description": "Ends the run here. Kept: the dashboard. Not run: verification and 3 later phases.",
@@ -4360,6 +4521,11 @@
             "label": "Continue to finalization (Recommended)"
           },
           {
+            "description": "Re-runs Issue resolution with your note, then asks this again.",
+            "id": "revise-resolution",
+            "label": "Revise the issue resolution"
+          },
+          {
             "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
             "id": "stop-migration",
             "label": "Stop here"
@@ -4405,6 +4571,11 @@
             "description": "Runs finalization next.",
             "id": "continue-to-issue-resolution",
             "label": "Continue to finalization (Recommended)"
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "id": "revise-verification",
+            "label": "Verify again"
           },
           {
             "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
@@ -4617,6 +4788,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-implementation",
+              "label": "Revise the implementation",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "implementation",
+                  "title": "Implementation"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-performance",
@@ -4658,6 +4847,14 @@
             "id": "continue-to-verification-options",
             "label": "Continue to choosing the checks",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Implementation with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-implementation",
+            "label": "Revise the implementation",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -4967,6 +5164,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-findings",
+              "label": "Fix the findings first",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-performance",
@@ -5008,6 +5223,14 @@
             "id": "continue-to-finalization",
             "label": "Continue to finalization",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-findings",
+            "label": "Fix the findings first",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -5204,6 +5427,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "effect": "revise",
+              "id": "revise-implementation",
+              "label": "Revise the implementation",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "implementation",
+                  "title": "Implementation"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-performance",
@@ -5245,6 +5486,14 @@
             "id": "continue-to-verification-options",
             "label": "Continue to choosing the checks",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Implementation with your note, then asks this again.",
+            "effect": "revise",
+            "id": "revise-implementation",
+            "label": "Revise the implementation",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -5554,6 +5803,24 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-findings",
+              "label": "Fix the findings first",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-performance",
@@ -5595,6 +5862,14 @@
             "id": "continue-to-finalization",
             "label": "Continue to finalization",
             "recommended": true
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-findings",
+            "label": "Fix the findings first",
+            "note": true,
+            "suggestions": []
           },
           {
             "description": "Ends the run here.",
@@ -5649,6 +5924,11 @@
             "description": "Runs choosing the checks next.",
             "id": "continue-to-verification-options",
             "label": "Continue to choosing the checks (Recommended)"
+          },
+          {
+            "description": "Re-runs Implementation with your note, then asks this again.",
+            "id": "revise-implementation",
+            "label": "Revise the implementation"
           },
           {
             "description": "Ends the run here. Kept: the dashboard. Not run: choosing the checks and 2 later phases.",
@@ -5722,6 +6002,11 @@
             "description": "Runs finalization next.",
             "id": "continue-to-finalization",
             "label": "Continue to finalization (Recommended)"
+          },
+          {
+            "description": "Re-runs Verification with your note, then asks this again.",
+            "id": "fix-findings",
+            "label": "Fix the findings first"
           },
           {
             "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",

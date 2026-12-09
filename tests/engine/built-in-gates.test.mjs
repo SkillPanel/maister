@@ -227,6 +227,33 @@ test('development: the verification gate sends the run back into the fixes with 
   assert.match(context.stdout, /Note: Add a loading state to the export/);
 });
 
+test('migration and performance: the closing gates of the work steps each send the run back to their step with the note', t => {
+  // What switches the guarded stretch on: the issues the verification found.
+  const issues = { nodes: { verification: { values: { issues_to_resolve: true } } } };
+  for (const [name, gate, option, step] of [
+    ['migration', 'execution-approval', 'revise-execution', 'execution'],
+    ['migration', 'verification-approval', 'revise-verification', 'verification'],
+    ['migration', 'resolution-approval', 'revise-resolution', 'issue-resolution'],
+    ['performance', 'implementation-approval', 'revise-implementation', 'implementation'],
+    ['performance', 'verification-approval', 'fix-findings', 'verification'],
+  ]) {
+    const { run, graph } = atGate(t, name, gate, { task_description: 'Move the store to the new client' });
+    assert.deepEqual(graph.nodes.find(node => node.id === gate).options[option], { effect: 'revise', reruns: step }, `${name} ${gate}`);
+    write(run, issues);
+    const result = revise(run, gate, option, 'Cover the empty export too');
+    assert.equal(result.code, 0, `${name} ${gate}: ${result.stderr}`);
+    assert.match(result.stdout, new RegExp(`^revised: ${gate} reruns=${step} revision=1/10 reset=`, 'm'), `${name} ${gate}`);
+    const context = verb(['prior-context', `--state=${run.state}`, `--node=${step}`]);
+    assert.match(context.stdout, /Note: Cover the empty export too/, `${name} ${gate}`);
+  }
+});
+
+test('migration: the issue-resolution gate keeps its guard beside its way back', () => {
+  const gate = resolved('migration').nodes.find(node => node.id === 'resolution-approval');
+  assert.equal(gate.when, '${verification.values.issues_to_resolve}');
+  assert.deepEqual(Object.keys(gate.options), ['continue-to-documentation', 'revise-resolution', 'stop-migration']);
+});
+
 test('development: the two plan gates stand in line, so a stop at either ends the run', () => {
   const graph = resolved('development');
   const needs = id => graph.nodes.find(node => node.id === id).needs;

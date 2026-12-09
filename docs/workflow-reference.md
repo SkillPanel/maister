@@ -303,11 +303,13 @@ Started with `/maister:performance`. Definition: `plugins/maister/skills/workflo
 **`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue to verification options?"
 
 - `continue-to-verification-options`: continue
+- `revise-implementation`: revise: sends the run back to `implementation`
 - `stop-performance`: stop: ends the run
 
 **`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue to finalization?"
 
 - `continue-to-finalization`: continue
+- `fix-findings`: revise: sends the run back to `verification`
 - `stop-performance`: stop: ends the run
 
 ### What each step declares
@@ -394,16 +396,19 @@ Started with `/maister:migration`. Definition: `plugins/maister/skills/workflow-
 **`execution-approval`** (kind `code-approval`) asks: "Continue to verification?"
 
 - `continue-to-verification`: continue
+- `revise-execution`: revise: sends the run back to `execution`
 - `stop-migration`: stop: ends the run
 
 **`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"
 
 - `continue-to-issue-resolution`: continue
+- `revise-verification`: revise: sends the run back to `verification`
 - `stop-migration`: stop: ends the run
 
 **`resolution-approval`** (kind `verification-approval`) asks: "Continue to documentation?"
 
 - `continue-to-documentation`: continue
+- `revise-resolution`: revise: sends the run back to `issue-resolution`
 - `stop-migration`: stop: ends the run
 
 ### What each step declares

@@ -281,6 +281,19 @@ the optimizations applied, the files changed, the test results from the
 incremental runs and the executor's model tally in `summary`; a known issue as an `open` risk with its
 `change`, and an item deferred on purpose as a `followup` risk.
 
+**Re-run.** The note asks for a change to the code the groups wrote. Make it
+as one more task group: before invoking the skill, append to
+`implementation/implementation-plan.md` a group `### Task Group R<n>: <the
+change>`, `n` counting this step's re-runs, its steps the change and the tests
+that prove it, and its `**Dependencies:**`, `**Files to Modify:**`,
+`**Tier:**`, `**Serves:**` and `**Acceptance Criteria:**` lines in the form
+the planner writes them. The criteria speak of this group's own edits ("this
+group changes only `<files>`"), never of the working tree against the last
+commit: the earlier groups' work sits in that tree uncommitted. Never untick a
+finished group: the waves continue from the plan's checkboxes, so only the new
+group runs, then the closing entry. Ask again only what the note reopened or
+added. Say in the summary what the change touched.
+
 **Budget.** Fix a syntax error, an import or a failing test, and re-run. When
 the last attempt has not cleared it, ask the operator rather than continuing on
 a red suite.
@@ -326,8 +339,8 @@ saying so** — a gate answered from outside is such an answer; a default is not
 the automatic fixes and re-checks are done (the engine's `references/in-node-questions.md` § *Findings that need a decision*): write the verifier's
 decision fields for those issues to `verification/verification-findings.json`,
 each issue's `id` the verifier's `name`, and build the set with `finding-brief`
-for this node. The gate after this node offers no revise, so a change the user
-picks is taken here.
+for this node. A change the user picks is taken here, and the gate after this node can send
+it back with a note through `fix-findings`.
 
 **With question sets** (`verification-findings`): asked through the cockpit as
 this node's first request in its attempt, with the verification report and every
@@ -373,6 +386,14 @@ Unchecked work recommends no way on (the engine's `references/gates.md` § *Befo
 task the verification could not confirm with evidence is an `open` risk naming
 it, and `recommends` is `{option: null, reason}` saying how many; whether the
 suite ran the gate reads from `verification_context.suite_run` itself.
+
+**Re-run.** The gate's `fix-findings` sent the run back, and its note says what
+to fix first. Hand the note to the verifier word for word, as its `note`: the
+loop applies what it names as fixes the person chose, none asked about, a risky
+one included, then verifies the whole change again, with a fresh attempt's
+budget of re-checks. Ask again only what the note reopened or added; a finding
+the person accepted stays accepted unless the note reopens it. Say in the
+summary what the note's fixes changed.
 
 **Budget.** Fix the failing tests and re-run before asking the operator how to
 proceed.

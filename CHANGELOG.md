@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **A way back at five more checkpoints.** The gates after migration execution, migration
+  verification, issue resolution, the performance implementation and the performance verification
+  now offer a revise option beside continue and stop: it re-runs the step with your note, which
+  asks again only what the note reopened or added. Runs started before the upgrade keep the
+  graph they were frozen with.
 - **Maister on Codex.** A build for the Codex CLI, `maister`, with the same workflows, agents and
   engine. Add the marketplace with `codex plugin marketplace add SkillPanel/maister --ref
   dist/stable` (or `--ref dist/beta`), install with `codex plugin add maister@maister-plugins`,

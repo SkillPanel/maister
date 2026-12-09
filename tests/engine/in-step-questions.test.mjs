@@ -655,6 +655,70 @@ test('re-asked: a first attempt alone stamps nothing', t => {
   assert.equal(readDashboard(run).phases.find(each => each.id === 'analysis').decisions.some(item => item.earlier), false);
 });
 
+/** The request attempt 2 holds when a revise reopens only the case question: that one question, unanswered. */
+const REOPENED_REQUEST = `version: 1
+node: analysis
+kind: question
+question: "Should tag matching ignore letter case?"
+multi_select: false
+questions:
+  - id: tag-case
+    question: "Should tag matching ignore letter case?"
+    multi_select: false
+    options:
+      - {id: exact, label: "Exact match", effect: continue, description: "Work and work are different tags."}
+      - {id: folded, label: "Ignore case", effect: continue, description: "Work and work are the same tag."}
+answer: null
+`;
+
+/** The answer to the reopened question, as the node records it once the operator has answered. */
+const REOPENED_ANSWER = { answers: { 'tag-case': 'exact' }, answered_by: 'dana', at: '2026-01-05T09:20:00Z', via: 'cockpit' };
+
+/**
+ * Attempt 1 answered and folded in full, then the node sent back the way
+ * `gate-revise` leaves it — `attempt: 2`, running — and asked again with only
+ * the case question, its request holding that one question and the answer
+ * block folded in place of the empty one.
+ */
+function reopenedOne(t) {
+  const { run, answer: first } = folded(t);
+  write(run, { node_summaries: { analysis: { answer: first } } });
+  const text = fs.readFileSync(run.state, 'utf8').replace(/^( {4}analysis: \{.*?status: running)/m, '$1, attempt: 2');
+  fs.writeFileSync(run.state, text);
+  const block = 'answer:\n  answers:\n    tag-case: exact\n  answered_by: dana\n  at: "2026-01-05T09:20:00Z"\n  via: cockpit\n';
+  fs.writeFileSync(path.join(run.dir, 'gates/analysis.request.yml'), REOPENED_REQUEST.replace(/^answer: null\n$/m, block));
+  return { run };
+}
+
+test('re-asked: a revise that reopens one question keeps the other answers in effect, and the gate brief lists them', t => {
+  const { run } = reopenedOne(t);
+  write(run, { node_summaries: { analysis: { answer: REOPENED_ANSWER } } });
+  const decisions = plain(readState(run).node_summaries.analysis.decisions);
+  // An answer the revise did not reopen is kept as it was recorded: no attempt is the first.
+  assert.deepEqual(decisions.map(item => [item.question_id, item.attempt === undefined ? 1 : Number(item.attempt)]),
+    [['tag-filter', 1], ['tag-case', 1], ['csv-extras', 1], ['tag-case', 2]]);
+  assert.deepEqual(decisions.map(item => isEarlierAnswer(item, decisions)), [false, true, false, false],
+    'only the case answer the reopened question replaced is earlier');
+
+  write(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: { summary: 'Scoped against the reopened answer.' } } });
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']);
+  assert.equal(result.code, 0, result.stderr);
+  const { operator } = JSON.parse(result.stdout).decisions;
+  assert.equal(operator.count, 3, 'the untouched answers and the reopened one are the three in effect');
+});
+
+test('re-asked: the reopened question\'s new answer replaces its earlier one, and its rounds count afresh from 1', t => {
+  const { run } = reopenedOne(t);
+  write(run, { node_summaries: { analysis: { answer: REOPENED_ANSWER } } });
+  const decisions = plain(readState(run).node_summaries.analysis.decisions);
+  const caseAnswers = decisions.filter(item => item.question_id === 'tag-case');
+  assert.deepEqual(caseAnswers.map(item => [item.answer, Number(item.attempt)]), [['Ignore case', 1], ['Exact match', 2]]);
+  assert.equal(isEarlierAnswer(caseAnswers[0], decisions), true);
+  assert.equal(isEarlierAnswer(caseAnswers[1], decisions), false);
+  assert.equal(roundsAsked(decisions, 2), 1, 'the new attempt\'s round is the first');
+  assert.equal(caseAnswers[1].round, undefined, 'a first round carries no round');
+});
+
 // ---------------------------------------------------------------------------
 // without question sets, nothing changes
 // ---------------------------------------------------------------------------

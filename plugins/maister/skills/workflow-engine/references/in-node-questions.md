@@ -865,8 +865,9 @@ How it runs: the node writes `{ask?, headline?, questions: [...]}` to the patch 
 `gate-request --node=<itself> --patch-file=<the patch file>`, which suspends exactly as a gate
 does (`references/gates.md` § *Driver-suspended mode — the write order*). The answer is folded as *A question set
 answered* says, and the node carries on `running` with the answers recorded on its summary.
-A node a gate's revise re-ran asks again in its new attempt (`references/gates.md` § *Revising
-at a gate*), its rounds counted afresh from 1; the writer keeps the earlier answers on the summary
+A node a gate's revise re-ran asks again in its new attempt only what the note reopened or added
+(`references/gates.md` § *Revising at a gate*), its rounds counted afresh from 1; every other answer
+stays in effect, kept by the writer as recorded (an answer with no `attempt` is the first), and the earlier answers stay on the summary
 as history, each stamped with its `attempt` — the `question_id` is the question across attempts.
 Anywhere else — no feature, a set the verb refuses as unsupported, or a round past the third —
 nothing is asked and the default is taken. Asking in session anyway is never right: nobody is there.

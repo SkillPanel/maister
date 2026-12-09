@@ -1173,7 +1173,7 @@ write order, with `gate-request --node=<gate> --reask=<the option id>`: a new re
 in its next attempt — a gate asks once per attempt, which is why the attempt is raised.
 
 **What a driver asks again, and with which flag.** A gate whose stretch a revise re-ran is asked
-again with no flag; a node's question set a revise re-ran is asked again with `--patch-file`, as
+again with no flag; a node's question set a revise re-ran is asked again with `--patch-file`, holding only what the note reopened or added, as
 in its first attempt — the verb refuses `--reask` beside it, and the fold keeps the earlier
 attempt's answers as history (`references/in-node-questions.md` § *When a question suspends*).
 
