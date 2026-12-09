@@ -274,7 +274,7 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
   assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
   assert.match(contract, /The key is the same in an ASCII version\. A written version has no screens, so a `phone` is ignored with them, and a prototype's scenes name none/);
-  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?, page\?, notes\?, captures\?\}`/);
+  assert.match(contract, /`\{slug, title, changed, restyled\?, live\?, behaviour\?, existing\?, base\?, phone\?, page\?, notes\?, captures\?\}`/);
   assert.match(contract, /\| `phone-unknown` \| `finish` \| A sent screen's `phone` names the screen itself, or a slug the version does not hold/);
   assert.match(contract, /\| `slug-invalid` \| `finish` \| A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug/);
   assert.match(contract, /a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container/);
@@ -762,4 +762,14 @@ test('step 4 fans the groups out to drawing agents in the foreground, one host-m
   const docs = fs.readFileSync(path.join(ROOT, 'docs/mockups.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(docs, /mockup-screen-drawer/);
   assert.doesNotMatch(docs, /The turn's own session draws the screens, one group after another/);
+});
+
+test('a change to the shared style alone sends no screen and starts no drawer, and no drawer reads an earlier version\'s .draw/', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const drawing = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/drawing.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(skill.includes('**A change to the shared style alone sends no screen and starts no drawer:** edit `style.css` and run `finish`; every carried screen takes the new stylesheet and is marked restyled, never changed.'));
+  assert.ok(skill.includes('No drawer is ever pointed at an earlier version\'s `.draw/`, which publishing removes'));
+  assert.ok(skill.includes('never settled by sending the screen'), 'stylesheet-drift is settled in style.css');
+  assert.ok(drawing.includes('So a turn that changes only the shared style sends no screen and dispatches no drawer.'));
+  assert.ok(drawing.includes('A drawer is never told to read or copy an earlier version\'s `.draw/`'));
 });

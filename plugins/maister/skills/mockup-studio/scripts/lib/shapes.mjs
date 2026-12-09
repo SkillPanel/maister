@@ -189,6 +189,8 @@ export const NEXT_TURN = {
  * pictures a published html version declares: while `finish` prints it, the
  * turn still owes its pictures step. `screens` and `changed` are slug lists (for a
  * written version, `screens` is empty and `changed` holds section slugs);
+ * `restyled`, written only when it lists any, the carried html screens whose
+ * styles the version stylesheet changed while their markup stayed;
  * `gallery` is `versions/<version>/index.html` relative to `task_path`, null
  * for ASCII;
  * `task_path` is the target, relative to the project root.
@@ -198,6 +200,7 @@ export const TURN_RESULT_KEYS = {
   against: nullableText,
   screens: strings(true),
   changed: strings(true),
+  restyled: strings(false),
   notes: strings(true),
   degraded: reasons(false),
   format: { type: 'string', required: true, values: FORMATS },
@@ -256,7 +259,8 @@ export const LAYOUT = {
 /**
  * One entry of `versions/index.json`, oldest first. `format` is written on
  * every new entry; an older entry has none, and a reader falls back to the
- * version's manifest.
+ * version's manifest. `restyled`, written only when it lists any, names the
+ * carried screens the version stylesheet restyled, none of them in `changed`.
  */
 const VERSION_ENTRY = {
   version: text,
@@ -264,6 +268,7 @@ const VERSION_ENTRY = {
   note: text,
   parent: nullableText,
   changed: strings(true),
+  restyled: strings(false),
   format: { type: 'string', required: false, values: FORMATS },
 };
 
@@ -288,12 +293,16 @@ export const VERSIONS_INDEX_KEYS = {
  * version names it as `phone`, else at `CAPTURE.desktop_width`, the file
  * `captures/<slug>-<width>.png`. The manifest never says whether the file
  * exists. An ascii version carries neither. `notes` is the screen's one notes
- * line, carried with an unchanged screen.
+ * line, carried with an unchanged screen. `restyled: true` marks a carried
+ * screen of an html version whose styles the version stylesheet changed, its
+ * markup as the version built on holds it; such a screen is not `changed`, and
+ * its picture is taken again rather than copied.
  */
 const MANIFEST_SCREEN = {
   slug: text,
   title: text,
   changed: flag,
+  restyled: { type: 'boolean', required: false },
   live: optionalText,
   behaviour: strings(false),
   existing: optionalText,

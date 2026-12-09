@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ROOT } from '../helpers.mjs';
 import {
-  filterStyles, joinStyles, markupNames, markupProblem, mergeStyles, overrideKeys, readPage, replaceRegion, styleDrift, usesKey,
+  filterStyles, joinStyles, markupNames, markupProblem, mergeStyles, overrideKeys, readPage, replaceRegion, restyle, styleDrift, usesKey,
 } from '../../plugins/maister/skills/mockup-studio/scripts/lib/assemble.mjs';
 import { renderPage } from '../../plugins/maister/skills/mockup-studio/scripts/lib/render.mjs';
 
@@ -194,4 +194,17 @@ test('replaceRegion takes a tag name holding pattern characters as plain text', 
 test('replaceRegion reads a nested start tag to its end, so a < in a quoted value opens nothing', () => {
   assert.deepEqual(replaceRegion('<DIV data-region=r>a<div title="<div>">b</div></DIV>tail', 'r', ''), { html: 'tail' });
   assert.deepEqual(replaceRegion('<div data-region="r"><span data-x=\'<div a="1">\'>b</span></div><p>after</p>', 'r', 'X'), { html: 'X<p>after</p>' });
+});
+
+test('restyle: a carried screen takes the rules the stylesheet adds or changes, keeps a rule it no longer defines, and is left as it was when nothing reaches it', () => {
+  const names = markupNames('<ul class="list"><li class="row">a</li></ul>');
+  const css = '.list { margin: 0; }\n@media (max-width: 600px) { .row { padding: 0; } }';
+  assert.deepEqual(restyle(css, '.list { margin: 0; }\n@media (max-width: 600px) { .row { padding: 0; } }\n.form { x: 1; }', names), { css, restyled: false }, 'a rule the screen cannot use reaches nothing');
+  assert.deepEqual(restyle(css, '', names), { css, restyled: false }, 'a removal alone restyles nothing');
+  const changed = restyle(css, '.list { margin: 1rem; }\n@media (max-width: 600px) { .row { padding: 0; } }', names);
+  assert.deepEqual(changed, { css: '.list { margin: 1rem; }\n@media (max-width: 600px) { .row { padding: 0; } }', restyled: true });
+  const mixed = restyle(css, '.list { margin: 1rem; }', names);
+  assert.equal(mixed.restyled, true);
+  assert.match(mixed.css, /^\.list \{ margin: 1rem; \}/);
+  assert.match(mixed.css, /@media \(max-width: 600px\) \{ \.row \{ padding: 0; \} \}/, 'the rule the stylesheet dropped is kept, under its group');
 });

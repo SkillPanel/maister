@@ -202,7 +202,11 @@ does next. A caller's step closes after it, never between the two.
      screens*.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
-     screens that change or are new. Remove a screen only by listing its slug in `drop`.
+     screens whose markup changes or that are new. Remove a screen only by listing its slug in `drop`.
+   - **A change to the shared style alone sends no screen and starts no drawer:** edit
+     `style.css` and run `finish`; every carried screen takes the new stylesheet and is marked
+     restyled, never changed. No drawer is ever pointed at an earlier version's `.draw/`, which
+     publishing removes: a drawer that changes an existing screen reads its `against` page.
    - A changed screen keeps its slug from `against`. An HTML sketch names every screen's slug; an
      ASCII screen may leave it out and gets one from its title. Slugs are lowercase words joined by
      single hyphens; `index` and `prototype` are reserved.
@@ -324,8 +328,9 @@ does next. A caller's step closes after it, never between the two.
      records no `existing`, so it gets its `existing` and that reference as its `base`, redrawn
      from the reference page when it was not drawn from it; or, when it is a new screen that only
      shares the name, the notes say so. `stylesheet-drift`: a carried screen it names uses a rule
-     `style.css` added, changed or removed against `against`'s stylesheet, so the change is made on
-     purpose, the rule put back, or the screen sent and redrawn. `style-override`: a group's
+     `style.css` added, changed or removed against `against`'s stylesheet; it takes an added or
+     changed rule and is restyled, and keeps a removed one as it had it, so the change is kept on
+     purpose or the rule put back — never settled by sending the screen. `style-override`: a group's
      `<group>.css` redefines a selector `style.css` defines, which changes every other group's
      screens too, so the rule moves into `style.css` on purpose or goes under a class of the
      group's own. `draw-file-unread`: a file under
@@ -403,7 +408,7 @@ does next. A caller's step closes after it, never between the two.
    pictured from its still page, never the working prototype); never for an ASCII or a written
    turn. Run
    `turn.mjs capture --plan --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`. It
-   copies the picture of each unchanged screen from the version built on and lists in `take` each
+   copies the picture of each unchanged screen (neither changed nor restyled) from the version built on and lists in `take` each
    picture still to be taken, with its `width`, `window_height`, `address`, `served` and `file`.
    - With a browser tool, take each listed picture (the one real call of step 5 comes first): open the line's `address` alone in a window
      `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to
@@ -465,7 +470,7 @@ as step 7 says: the pictures are taken, and the check is run again without the s
 ### What a turn returns
 
 The object `finish` prints, minus `ok`, `values`, `warnings` and `pictures`: `version`, `against`, `screens` and `changed`
-(slug lists; for a written version `screens` is empty and `changed` holds the slugs of the sections that carry a mark), `notes`, `degraded` when there is any, `format`, `fidelity`, `gallery` (the version's
+(slug lists; for a written version `screens` is empty and `changed` holds the slugs of the sections that carry a mark), `restyled` when a carried screen took a new style, `notes`, `degraded` when there is any, `format`, `fidelity`, `gallery` (the version's
 `index.html` relative to `task_path`, null for ASCII), `task_path` and `output_subdir`. A caller
 puts these facts in its own summary.
 
@@ -536,7 +541,7 @@ flag is named as not taken, in one line, and the turn runs without it. Each othe
 `--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing. A refusal from the local server (`root-missing`, `ports-busy`, `folder-unwritable`) or from a verb is the close, in the refusal's own words.
 
 **The closing message** of a terminal turn opens with the version and what it holds: how many
-screens, and which changed, by their titles (the changed sections, for a written scope). Then come
+screens, and which changed, by their titles (the changed sections, for a written scope), and which were restyled. Then come
 the notes, and only then the page to open, by its path from the project root:
 `versions/vNNN/index.html` under the folder (for ASCII, `ascii-mockups.md`; for a written scope made
 without Node, `scope.md`). The folder is never what the message opens with: the workflow engine's

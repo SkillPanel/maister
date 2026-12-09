@@ -312,7 +312,7 @@ import {
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { checkCaptures, planCaptures } from './lib/captures.mjs';
-import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, replaceRegion, styleDrift, usesKey } from './lib/assemble.mjs';
+import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, replaceRegion, restyle, styleDrift, usesKey } from './lib/assemble.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
@@ -657,6 +657,13 @@ function plan(flags, where, subdir, index, version) {
     for (const screen of sentScreens) {
       screen.css = filterStyles(drawing.stylesheet, markupNames(screen.html, { phone: phones.has(screen.slug) }));
     }
+    // A carried screen keeps its markup and takes the version stylesheet too:
+    // a change to the shared style reaches it with nothing sent, and it is
+    // restyled — never changed — when the rules it can use differ.
+    for (const screen of resolved.filter(each => each.carried)) {
+      const { css, restyled } = restyle(screen.css ?? '', drawing.stylesheet, markupNames(screen.html, { phone: phones.has(screen.slug) }));
+      Object.assign(screen, { css, restyled });
+    }
   }
 
   // 5. Changed: new, or its title, markup or styles differ from the screen it replaces.
@@ -701,6 +708,7 @@ function plan(flags, where, subdir, index, version) {
       slug: screen.slug,
       title: screen.title,
       changed: screen.changed,
+      ...(screen.restyled ? { restyled: true } : {}),
       ...(screen.live ? { live: screen.live } : {}),
       ...(screen.behaviour?.length ? { behaviour: screen.behaviour } : {}),
       ...(screen.existing ? { existing: screen.existing } : {}),
@@ -721,6 +729,7 @@ function plan(flags, where, subdir, index, version) {
     against,
     screens: resolved.map(screen => screen.slug),
     changed: resolved.filter(screen => screen.changed).map(screen => screen.slug),
+    restyled: resolved.filter(screen => screen.restyled).map(screen => screen.slug),
     format,
     fidelity,
     gallery: format === 'html' ? `${subdir}/versions/${version}/index.html` : null,
@@ -1126,7 +1135,7 @@ function drawingWarnings(drawing, where, against, parentManifest, resolved, phon
 }
 
 /** The turn result and the run record's values, from what the version holds. */
-function outcome(flags, subdir, turnFile, { version, against, screens, changed, format, fidelity, gallery }) {
+function outcome(flags, subdir, turnFile, { version, against, screens, changed, restyled = [], format, fidelity, gallery }) {
   const degraded = turnFile.degraded ?? [];
   const notes = turnFile.notes ?? [];
   const result = {
@@ -1134,6 +1143,7 @@ function outcome(flags, subdir, turnFile, { version, against, screens, changed, 
     against,
     screens,
     changed,
+    ...(restyled.length ? { restyled } : {}),
     notes,
     ...(degraded.length ? { degraded } : {}),
     format,
@@ -1384,7 +1394,9 @@ function publish(flags, where, subdir, work) {
     landed.push(`the version's files in ${versionDir}`);
 
     const entry = {
-      version, created: work.created, note: work.manifest.note, parent: work.manifest.parent, changed: work.result.changed, format: work.manifest.format,
+      version, created: work.created, note: work.manifest.note, parent: work.manifest.parent, changed: work.result.changed,
+      ...(work.result.restyled ? { restyled: work.result.restyled } : {}),
+      format: work.manifest.format,
     };
     put(where.index, json({ ...index, latest: version, versions: [...index.versions, entry] }));
     indexLanded = true;

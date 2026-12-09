@@ -4,7 +4,7 @@
  * turn's browser tool takes them between the two calls.
  *
  * `planCaptures` makes `versions/<version>/captures/`, copies each picture in
- * question of a screen with `changed` false whose file is not there from the
+ * question of a screen with `changed` false and not `restyled` whose file is not there from the
  * same-named file of the version built on (a plain byte copy, when that is a
  * regular file), then lists what is still not there — under `retake` every
  * picture in question, with no copy — as lines a browser tool can follow.
@@ -110,6 +110,11 @@ function kindAt(file) {
   }
 }
 
+/** A screen whose picture the version built on already holds: neither changed nor restyled. */
+function unchanged(screen) {
+  return screen.changed === false && screen.restyled !== true;
+}
+
 /** The same-named picture of the version built on, when it is a regular file; else null. */
 function parentPicture(target, picture) {
   if (target.parentDir === null) return null;
@@ -141,7 +146,7 @@ export function planCaptures(where, options) {
       present += 1;
       continue;
     }
-    const from = picture.screen.changed === false ? parentPicture(target, picture) : null;
+    const from = unchanged(picture.screen) ? parentPicture(target, picture) : null;
     if (from === null) {
       take.push(picture);
       continue;
@@ -236,7 +241,7 @@ export function checkCaptures(where, options) {
   for (const picture of target.pictures) {
     const reason = fault(picture, options.browserRefused ? 'browser-refused' : options.noBrowserTool ? 'no-browser-tool' : 'missing');
     if (reason === null) {
-      const from = picture.screen.changed === false ? parentPicture(target, picture) : null;
+      const from = unchanged(picture.screen) ? parentPicture(target, picture) : null;
       if (from !== null && sameBytes(from, picture.file)) copied += 1;
       else taken += 1;
       continue;

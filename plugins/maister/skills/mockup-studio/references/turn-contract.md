@@ -209,7 +209,10 @@ screen's styles are the rules of the version stylesheet its page can use: a rule
 every selector of its list names a class or id the page does not hold (the template's own ids, and
 `phone` on a phone screen's page, always count as held), and every other item is kept. A screen is
 changed when it is new, or its title, markup or styles differ, so a stylesheet change that reaches a
-sent screen changes it; for ASCII, every sent screen is changed. An empty result is refused, never an empty `screens` list on its own.
+sent screen changes it; for ASCII, every sent screen is changed. In an html sketch a carried screen
+keeps its markup and takes the rules of the version stylesheet it can use, keeping as it was any
+rule of its own the stylesheet no longer defines; when a rule it can use was added or changed it is
+`restyled`, and stays unchanged. An empty result is refused, never an empty `screens` list on its own.
 A written version has no screens: it resolves none, and a screens round built on it carries nothing
 over, as any cross-format round does. A written turn reads `against` from `.turn.json`, and builds on
 the latest when it is absent.
@@ -217,7 +220,7 @@ the latest when it is absent.
 **An html sketch's warnings**, printed beside the result on a preview and on publishing and never
 written to a file: `{code: "stylesheet-drift", screens: [<slug>, …], selectors: [{screen: <slug>,
 selectors: [<key>, …]}, …]}` names each carried screen that uses a rule the new stylesheet added,
-changed or removed against `against`'s (its `style.css`, else its screens' styles merged by
+changed or removed against `against`'s — the screens the change restyles, and those keeping a rule it removed — (its `style.css`, else its screens' styles merged by
 selector), when `against` is an html version, a rule's key being its selector list after the
 preludes of the `@media`, `@container` or `@supports` around it;
 `{code: "style-override", overrides: [{group: <id>, selector: <key>}, …]}` names each key of a
@@ -326,7 +329,7 @@ written by `finish` alone.
 | `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
 | `areas` | list | no | the decision areas, as the turn file sends them, with each option's screens; never carried |
 | `reuse` | list of strings | no | the version's reuse hints; carried from the version built on when the turn sends none |
-| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
+| `screens` | list | yes | `{slug, title, changed, restyled?, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `restyled` is `true` on a carried screen the version stylesheet restyled, its picture taken again, and absent otherwise; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |
@@ -334,8 +337,9 @@ written by `finish` alone.
 
 **`versions/index.json`** — `{latest, versions, bookmarked?}`. `latest` is the version published
 last (null before the first). Each entry of `versions`, oldest first, is
-`{version, created, note, parent, changed, format}`, `changed` the changed slugs (the slugs of the
-sections holding a mark, for a written version) and `format` the version's format. Entries from
+`{version, created, note, parent, changed, restyled?, format}`, `changed` the changed slugs (the slugs of the
+sections holding a mark, for a written version), `restyled` the carried screens the version
+stylesheet restyled, written only when there are any, and `format` the version's format. Entries from
 before `format` existed carry none, and a reader then takes the manifest's. `bookmarked` is edited by
 hand only and kept as found. By hand: read the file (or start from `{latest: null, versions: []}`),
 append the entry — with its `format`: `ascii` for the ASCII fallback, `scope` for a written version —
@@ -352,8 +356,8 @@ version has none, and the no-Node path writes none: its ASCII version carries it
 `ascii-mockups.md` and its manifest.
 
 **`turn-result.json`** (`finish --record`, the workflow's node only) — `{version, against, screens,
-changed, notes, degraded?, format, fidelity, task_path, output_subdir, gallery}`: `screens` and
-`changed` slug lists, `task_path` the target relative to the project root, `gallery` the version's
+changed, restyled?, notes, degraded?, format, fidelity, task_path, output_subdir, gallery}`: `screens`,
+`changed` and `restyled` slug lists, `restyled` only when it lists any, `task_path` the target relative to the project root, `gallery` the version's
 `index.html` relative to `task_path`, null for ASCII. For a written version `screens` is `[]`,
 `changed` holds section slugs and `fidelity` is `sketch`. It is the turn's return value, and what a
 driver reads beside the node's values.

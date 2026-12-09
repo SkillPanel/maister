@@ -38,8 +38,13 @@ It holds, in this order:
   window, so a bar meant to stay at the bottom of the window is drawn with `position: sticky`.
 
 A rule of the seed that no screen uses any more may stay: each page inlines only what it can use.
-A rule changed in a way a carried screen notices is warned of at the preview, as
-`stylesheet-drift`, so the change is made on purpose or put back.
+A carried screen takes the version stylesheet too: a rule added or changed that it can use
+reaches it with nothing sent, and it is marked restyled, never changed, its picture taken again; a
+rule removed that it used stays on it as it was. So a turn that changes only the shared style sends
+no screen and dispatches no drawer. Every carried screen a change reaches is warned of at the
+preview, as `stylesheet-drift`, so the change is kept on purpose or the rule put back. A drawer is
+never told to read or copy an earlier version's `.draw/`, which publishing removes; a drawer that
+changes an existing screen reads its `against` page.
 
 A group may add rules for a component `style.css` lacks in `.draw/<group>.css`, each under a class
 of its own. Publishing joins them into `style.css`, after it, in group order, so the next turn starts

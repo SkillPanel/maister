@@ -429,7 +429,7 @@ function keyed(css) {
       const key = [...preludes, own].join(' ');
       const text = collapse(item.text);
       const held = out.get(key);
-      out.set(key, held ? { ...held, text: `${held.text}\n${text}` } : { text, selector: item.kind === 'rule' ? item.selector : null });
+      out.set(key, held ? { ...held, text: `${held.text}\n${text}` } : { text, selector: item.kind === 'rule' ? item.selector : null, preludes });
     }
   };
   walk(parseStyles(css), []);
@@ -451,6 +451,26 @@ export function styleDrift(before, after) {
   }
   for (const [key, entry] of was) if (!now.has(key)) out.push({ key, change: 'removed', selector: entry.selector });
   return out;
+}
+
+/**
+ * A carried screen's styles under a new version stylesheet, `{css, restyled}`:
+ * the rules of `stylesheet` a page holding `names` can use, every rule the
+ * screen had that the stylesheet no longer defines kept as it was. A screen no
+ * rule of the stylesheet adds to or changes keeps `css` exactly, and is not
+ * restyled; a removal alone restyles nothing, and is the preview's
+ * `stylesheet-drift` to settle.
+ */
+export function restyle(css, stylesheet, names) {
+  const next = filterStyles(stylesheet, names);
+  const drift = styleDrift(css, next);
+  if (!drift.some(each => each.change !== 'removed')) return { css, restyled: false };
+  const was = keyed(css);
+  const kept = drift.filter(each => each.change === 'removed').map(each => {
+    const { text, preludes } = was.get(each.key);
+    return preludes.reduceRight((inner, prelude) => `${prelude} { ${inner} }`, text);
+  });
+  return { css: kept.length ? joinStyles([next, ...kept]) : next, restyled: true };
 }
 
 /** Whether a page holding `names` uses a drifted key: the filter keeps its item there. */

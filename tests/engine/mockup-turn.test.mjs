@@ -2145,7 +2145,39 @@ test('finish warns of a carried screen a stylesheet change reaches, and of drawi
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   assert.deepEqual(finished.json.warnings, warnings);
   assert.equal(fs.existsSync(path.join(dir, '.draw')), false, 'the unread files go with .draw/');
-  assert.equal(pageStyles(path.join(dir, 'list.html')), '.list { margin: 0; }', 'a carried page keeps its own styles');
+  assert.equal(pageStyles(path.join(dir, 'list.html')), '.list { margin: 1rem; }', 'a carried page takes the version stylesheet');
+  assert.deepEqual([finished.json.changed, finished.json.restyled], [['more'], ['list']], 'restyled, never changed');
+});
+
+test('a turn that changes only style.css sends no screen: every carried screen the change reaches is restyled, never changed, and its picture is taken again', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [
+    { slug: 'list', title: 'List', html: '<ul class="list">l</ul>', css: '.list { margin: 0; }' },
+    { slug: 'form', title: 'Form', html: '<form class="form">f</form>', css: '.form { display: grid; }' },
+  ] });
+  const started = turn(where, 'begin');
+  const dir = started.json.version_dir;
+  writeDrawing(dir, { style: '.list { margin: 0; border-radius: 0; }\n.form { display: grid; }' });
+  const preview = turn(where, 'finish', [`--version=${started.json.version}`, '--preview']);
+  assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+  assert.deepEqual(preview.json.warnings, [{ code: 'stylesheet-drift', screens: ['list'], selectors: [{ screen: 'list', selectors: ['.list'] }] }], 'the preview names the screens the change reaches');
+  const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual([finished.json.screens, finished.json.changed, finished.json.restyled], [['list', 'form'], [], ['list']]);
+  assert.equal(pageStyles(path.join(dir, 'list.html')), '.list { margin: 0; border-radius: 0; }', 'the carried page holds the new rule');
+  assert.equal(pageStyles(path.join(dir, 'form.html')), '.form { display: grid; }', 'a screen the change does not reach keeps its styles');
+  const manifest = readJson(path.join(dir, 'manifest.json'));
+  assert.deepEqual(manifest.screens.map(screen => [screen.slug, screen.changed, screen.restyled ?? false]), [['list', false, true], ['form', false, false]]);
+  const entry = readJson(path.join(where.versions, 'index.json')).versions.at(-1);
+  assert.deepEqual([entry.changed, entry.restyled], [[], ['list']]);
+  // The pictures: the restyled screen's is taken again, the unchanged one's copied from the version built on.
+  const v1 = path.join(where.versions, 'v001', 'captures');
+  fs.mkdirSync(v1, { recursive: true });
+  for (const slug of ['list', 'form']) fs.writeFileSync(path.join(v1, `${slug}-1280.png`), 'png');
+  const plan = turn(where, 'capture', [`--version=${started.json.version}`, '--plan']);
+  assert.equal(plan.code, 0, plan.stdout + plan.stderr);
+  assert.deepEqual(plan.json.copied.map(each => each.slug), ['form']);
+  assert.deepEqual(plan.json.take.map(each => each.slug), ['list']);
 });
 
 test('a stylesheet change that reaches a sent screen marks it changed', t => {
