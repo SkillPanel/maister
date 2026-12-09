@@ -8,6 +8,7 @@ import path from 'node:path';
 import { FIXTURES, ROOT, run, verb } from '../helpers.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { MANIFEST_KEYS, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // A quick design's sketches are grouped by decision area. Quick design has no
 // brainstormer, so it writes the decision areas file itself, beside
@@ -115,10 +116,10 @@ test('a sketch turn handed the file lists each option\'s screen under its area a
     { slug: 'overdue-marker-red-badge-todo-detail', title: 'Red badge on the todo detail' },
   ].map(each => ({ ...each, html: `<main>${each.title}</main>` }));
   const begun = turn('begin');
-  fs.writeFileSync(path.join(begun.version_dir, '.turn.json'), JSON.stringify({
-    note: 'One sketch per option.', format: 'html', fidelity: 'sketch', against: begun.against, grounding: { digest: null, stale: false },
+  writeMockupInput(begun.version_dir, {
+    note: 'One sketch per option.', against: begun.against,
     scope: screens.map(each => each.slug), areas: areasFor(areas, screens.map(each => each.slug)), screens,
-  }));
+  });
   const finished = turn('finish', [`--version=${begun.version}`]);
   assert.equal(finished.gallery, 'mockups/versions/v001/index.html');
 
@@ -176,4 +177,17 @@ test('development reads a chosen option\'s slug from the areas file\'s ids when 
   // The fixture's decision links its chosen screens by those slugs.
   const decision = fs.readFileSync(path.join(QUICK, 'decision.md'), 'utf8');
   for (const slug of ['overdue-marker-red-badge', 'placement-own-section']) assert.ok(decision.includes(`(mockups/${slug}.html)`), slug);
+});
+
+test('each sketched option names its sketch by path, last and never cut, and the gallery goes once in the question text', () => {
+  const skill = flat('skills/quick-design/SKILL.md');
+  const step = skill.slice(skill.indexOf('### 5. The decision step'), skill.indexOf('### 6. Output'));
+  const shared = step.slice(0, step.indexOf('<!-- rich-picker -->'));
+  assert.match(shared, /\*\*When sketches were made, each option names its sketch\.\*\* Its description ends with the path of that option's screen from the project root, so the person can open it before choosing/,
+    'outside the picker markers: every host\'s build keeps it');
+  assert.match(shared, /`\.maister\/tasks\/design\/<YYYY-MM-DD-name>\/mockups\/<slug>\.html` for HTML, or `\.maister\/tasks\/design\/<YYYY-MM-DD-name>\/mockups\/ascii-mockups\.md#<slug>` for ASCII/);
+  assert.match(shared, /The path comes last and is never shortened or dropped: within the description's 300 characters, the pro, con and cost before it give way, in whole sentences\./);
+  assert.match(shared, /The first area question's text ends with `Sketches side by side: <path>`, once/);
+  assert.match(skill, /\*\*"Show me mockups first"\*\* makes the sketches as in step 3, its two files first, and asks the area questions once more, each option naming its sketch as above/);
+  assert.doesNotMatch(skill, /Show the sketches with the options\./, 'no message of sketches written ahead of the question');
 });

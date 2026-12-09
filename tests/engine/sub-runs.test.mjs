@@ -446,7 +446,7 @@ test('refusal: a bare run id says to send the link subrun-path prints', t => {
 test('a child freeze\'s banner tells the session not to relay it; a top-level freeze still asks for the relay', t => {
   const parent = scratch(t);
   const top = writeState(parent, freezePatch().patch);
-  assert.match(top.stdout.split('\n')[0], /^Show the person the lines below now, as a visible message of your own/, 'the top-level banner is still relayed');
+  assert.match(top.stdout.split('\n')[0], /^Show the person the lines below as text before your next tool call/, 'the top-level banner is still relayed');
   const child = sibling(parent, { type: 'research', name: '2026-01-05-open-questions' });
   const result = writeState(child, freezePatch({
     definition: RESEARCH,

@@ -157,7 +157,7 @@ test('gate: one question of the plain profile\'s options, the recommended first 
   });
   opencodeShape(form.call);
   const [six] = form.call.questions;
-  assert.equal(six.header, 'Release can…');
+  assert.equal(six.header, 'Release');
   assert.deepEqual(six.options.slice(0, 5), [
     { label: 'Close (Recommended)', description: 'Ends the run here' },
     { label: 'Tag it', description: 'Creates the release tag' },
@@ -240,7 +240,7 @@ test('set: a multi-select is one question with multiple: true, never split nor r
   assert.equal(scope.multiple, false);
   assert.deepEqual(scope.options.map(option => option.label), ['Drop it (Recommended)', 'Keep it']);
   assert.equal(follow.multiple, true);
-  assert.equal(follow.header, 'Follow-up c…');
+  assert.equal(follow.header, 'Follow-up');
   assert.deepEqual(follow.options.map(option => option.label), ['File alpha', 'File beta', 'File gamma', 'File delta', 'File epsilon']);
   assert.deepEqual(readJson(run.dir, LABELS), [
     { id: 'scope', labels: { 'Drop it': 'drop', 'Keep it': 'keep' } },

@@ -118,7 +118,7 @@ const brief = (run, ...flags) => {
 function surfacesOf(run) {
   return {
     full: brief(run),
-    rich: JSON.parse(brief(run, '--json', '--picker=rich')).options[0].preview,
+    rich: JSON.parse(brief(run, '--json', '--picker=rich')).question,
     plain: JSON.parse(brief(run, '--json', '--picker=plain')).question,
     oneline: brief(run, '--oneline'),
   };

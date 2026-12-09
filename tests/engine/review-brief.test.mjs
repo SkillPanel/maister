@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE, freeze, git, gitScratch, readState, run as runScript, verb } from '../helpers.mjs';
+import { ENGINE, delegating, freeze, git, gitScratch, readState, run as runScript, verb, write as writeState } from '../helpers.mjs';
 
 // The freeze records the commit a run starts from, and `review-brief` measures
 // one verification cycle from it, once: changed files through a temporary
@@ -446,4 +446,19 @@ test('review-brief: with no move, cycle 2 has no base_moved_from, keeps its fix 
   assert.ok(!Object.hasOwn(json, 'base_moved_from'));
   assert.deepEqual(json.fix.files, ['src/app.mjs']);
   assert.deepEqual(Object.keys(json), ['cycle', 'mode', 'base', 'snapshot', 'previous_snapshot', 'contract', 'changed', 'diffstat', 'excluded', 'fix', 'recheck', 'documents', 'plan', 'tests', 'checks', 'profile']);
+});
+
+test('review-brief: a run the project\'s rule scoped carries its rule, and the runner\'s result wins over a skip', t => {
+  const run = frozen(t);
+  writeState(run, delegating({ orchestrator: { options: { skip_test_suite: true } } }));
+  write(run, 'src/app.mjs', 'changed\n');
+  const first = brief(run);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(first.json.tests.status, 'skipped', 'no result for the cycle yet: the skip stands');
+  const rule = { file: 'CLAUDE.md', rule: 'The full suite runs in CI only.' };
+  verification(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: first.json.cycle, mode: 'full', findings: [], tests: { status: 'scoped_by_rule', passed: 3, failed: 0, errors: 0, skipped: 0, command: 'node --test src', scope: rule } });
+  const refreshed = brief(run, ['--refresh']);
+  assert.equal(refreshed.code, 0, refreshed.stderr);
+  assert.equal(refreshed.json.tests.status, 'scoped_by_rule');
+  assert.deepEqual(refreshed.json.tests.scope, rule);
 });

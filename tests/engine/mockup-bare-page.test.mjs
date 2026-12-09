@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { ROOT, run } from '../helpers.mjs';
 import { CAPTURE } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The bare page a turn writes for each screen: the screen alone, no script, both
 // anchors, and one empty element a reader targets (`#still`) to see the page after
@@ -36,13 +37,11 @@ function turn(where, verb, args = []) {
   return { ...result, json };
 }
 
-const turnFile = body => ({ note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body });
-
 function wholeTurn(where, body, prepare) {
   const started = turn(where, 'begin');
   assert.equal(started.code, 0, started.stdout + started.stderr);
   if (prepare) prepare(started.json.version_dir);
-  fs.writeFileSync(path.join(started.json.version_dir, '.turn.json'), JSON.stringify(turnFile(body)));
+  writeMockupInput(started.json.version_dir, body);
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   return { dir: started.json.version_dir, version: started.json.version };
@@ -110,11 +109,12 @@ test('the flat copy is the same text as the version\'s page', t => {
   for (const slug of ['a', 'b']) assert.equal(read(where.out, `${slug}.html`), read(dir, `${slug}.html`));
 });
 
-test('annotations are kept in .mockups.json as sent and drawn on no page', t => {
+test('annotations are kept in the flat .mockups.json as sent and drawn on no page', t => {
   const where = project(t);
   const annotations = [{ selector: 'p', note: 'a <b>note</b>' }];
   const { dir } = wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>', annotations }] });
-  assert.deepEqual(JSON.parse(read(dir, '.mockups.json')).mockups[0].annotations, annotations);
+  assert.deepEqual(JSON.parse(read(where.out, '.mockups.json')).mockups[0].annotations, annotations);
+  assert.equal(fs.existsSync(path.join(dir, '.mockups.json')), false, 'the version keeps no copy of its own');
   const page = read(dir, 'a.html');
   assert.doesNotMatch(page, /a <b>note|a &lt;b&gt;note|annotation/);
   assert.doesNotMatch(read(dir, 'index.html'), /a &lt;b&gt;note/);

@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, run as runScript, scratch, sharedPlugin, verb, delegating, write as writeState } from '../helpers.mjs';
 import { artifactOf, decisionOf, fixOf, fixText, riskOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import {
-  FOCUS_BUDGET, FOCUS_LINES, approvesHeld, choicesLine, markedLabel, moreDetails, panelOf as panelOfCheckpoint, plainPicker, requestOf, richPicker, unmarked,
+  DESCRIPTION_MAX, QUESTION_MAX, approvesHeld, choicesLine, markedLabel, moreDetails, panelOf as panelOfCheckpoint, plainPicker, requestOf, richPicker, unmarked,
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
 test('markedLabel: one (Recommended) on a recommended label, however many it already ends with, and none on another', () => {
@@ -297,7 +297,7 @@ test('checkpoint: options carry what choosing each does, revise and stop with th
   assert.deepEqual(browser.next, { node: 'e2e-verification', title: 'Browser checks', end: false, skipped: [] });
 });
 
-test('checkpoint: a kept file adopted from a sub-run is named from the project root in the preview, and keeps its spelling in the field and the request', t => {
+test('checkpoint: a kept file adopted from a sub-run is named from the project root in the stop description, and keeps its spelling in the field and the request', t => {
   const report = 'outputs/report.md';
   const homes = [
     { run: scratch(t), kept: `../../research/2026-01-05-sample-research/${report}` },
@@ -323,7 +323,7 @@ test('checkpoint: a kept file adopted from a sub-run is named from the project r
     const request = JSON.parse(gateBrief(run, 'specification-approval', '--request').stdout);
     assert.deepEqual(stopOf(request.context.checkpoint.options).keeps, [kept], 'the driven request carries the field as it stands');
 
-    const preview = stopOf(pickerOf(run, 'specification-approval', 'rich').options).preview;
+    const preview = stopOf(pickerOf(run, 'specification-approval', 'rich').options).description;
     assert.ok(preview.includes(`Kept: .maister/tasks/research/2026-01-05-sample-research/${report}`), preview);
     assert.ok(!preview.includes('../'), preview);
     assert.ok(!JSON.stringify(pickerOf(run, 'specification-approval', 'plain').options).includes('Kept:'), 'a labels-only picker shows no kept files');
@@ -339,7 +339,7 @@ test('checkpoint: a stop risk, typed or written the old way, recommends stopping
     assert.equal(checkpoint.ask, 'Approve specification?', 'with stopping recommended the ask still reads as a question about the work');
     const rich = pickerOf(run, 'specification-approval', 'rich');
     assert.equal(rich.options[0].id, 'stop-development');
-    assert.match(rich.options[0].preview, /^Why stop: the spec contradicts itself on null\nDone: /);
+    assert.match(rich.options[0].description, /^Why stop: The spec contradicts itself on null\. /);
     const plain = pickerOf(run, 'specification-approval', 'plain');
     assert.equal(plain.options[0].label, 'Stop here — the spec contradicts itself on null (Recommended)');
   }
@@ -446,7 +446,7 @@ test('checkpoint: a step is named without an article, whatever its title\'s shap
   const rich = pickerOf(run, 'implementation-approval', 'rich');
   assert.equal(rich.options[0].label, 'Continue to choosing the checks (Recommended)');
   assert.equal(rich.options[0].description, 'Runs choosing the checks next.');
-  assert.match(rich.options.find(option => option.id === 'stop-development').preview, /^Not run: choosing the checks and \d+ later phases\.$/m);
+  assert.match(rich.options.find(option => option.id === 'stop-development').description, /Not run: choosing the checks and \d+ later phases\.$/);
   assert.doesNotMatch(JSON.stringify(rich), /the choosing/);
 });
 
@@ -493,15 +493,15 @@ test('checkpoint: the gate that decides the browser checks names them in each co
   const run = atVerificationGateRecommending(t, 'continue-to-browser-checks', 'Asked for when the run started');
   const ask = 'Approve verification?';
   const rich = pickerOf(run, 'verification-approval', 'rich');
-  assert.equal(rich.question, `${ask} Type "details" for the full brief.`, 'two continues, the fix and a stop fill the picker, so More details is typed');
+  assert.equal(rich.question.split('\n').at(-1), `${ask} Type "details" for the full brief.`, 'two continues, the fix and a stop fill the picker, so More details is typed');
   assert.equal(rich.details, 'typed');
   assert.deepEqual(rich.options.map(option => option.id), ['continue-to-browser-checks', 'continue-past-verification', 'fix-findings', 'stop-development']);
   assert.equal(rich.options[0].label, 'Continue to the browser checks (Recommended)');
   assert.equal(rich.options[0].description, 'Runs browser checks next. Asked for when the run started.');
-  assert.match(rich.options[0].preview, /^Next: Browser checks$/m);
+  assert.match(rich.question, /^Next \(continue to the browser checks\): Browser checks$/m);
   assert.equal(rich.options[1].label, 'Continue without browser checks');
   assert.equal(rich.options[1].description, 'Skips browser checks; runs user documentation next.');
-  assert.match(rich.options[1].preview, /^Next: User documentation \(skipping Browser checks\)$/m);
+  assert.match(rich.question, /^Next \(continue without browser checks\): User documentation \(skipping Browser checks\)$/m);
   const plain = pickerOf(run, 'verification-approval', 'plain');
   assert.equal(plain.question.split('\n').at(-1), ask, 'the plain question still ends with the ask');
   assert.match(plain.question, /^Next \(continue to the browser checks\): Browser checks$/m);
@@ -518,7 +518,7 @@ test('checkpoint: with the browser checks declined, the verification gate recomm
   assert.equal(checkpoint.next.node, 'user-docs', 'the top-level Next is the recommended continue\'s walk');
   const rich = pickerOf(run, 'verification-approval', 'rich');
   assert.equal(rich.options[0].label, 'Continue without browser checks (Recommended)');
-  assert.match(rich.options[0].preview, /^Next: User documentation \(skipping Browser checks\)$/m);
+  assert.match(rich.question, /^Next \(continue without browser checks\): User documentation \(skipping Browser checks\)$/m);
   assert.equal(pickerOf(run, 'verification-approval', 'plain').options[0].label,
     'Continue without browser checks — Declined when the run started (Recommended)');
   const line = gateBrief(run, 'verification-approval', '--oneline').stdout;
@@ -558,7 +558,7 @@ test('plain: a stop reason shows whole when it fits; More details lists it whole
   assert.doesNotMatch(plain.more_details, /^Recommended \(/m, 'a stop recommends for a risk, listed with the risks');
 });
 
-test('plain: inline code reads without its backticks, the code kept; the rich picker and More details keep the marks', t => {
+test('plain: inline code reads without its backticks, the code kept; the rich options and More details keep the marks', t => {
   const run = atSpecGate(t, {
     headline: 'The spec adds `byTag(tag)` and `toCsv()` and keeps the old API.',
     recommends: { option: 'continue-to-planning', reason: 'The `byTag()` contract is settled' },
@@ -586,7 +586,7 @@ test('plain: inline code reads without its backticks, the code kept; the rich pi
 
   assert.match(plain.more_details, /- Preserve `list\(\)` as text values/, 'More details is written out as a message, read as markdown');
   const rich = pickerOf(run, 'specification-approval', 'rich');
-  assert.match(rich.options[0].preview, /`list\(\)`/);
+  assert.match(rich.question, /^- Preserve list\(\) as text values/m, 'the question, printed as typed, drops the marks too');
   assert.equal(rich.options.find(option => option.id === 'revise-specification').note_question.options[0].label, 'The `toCsv()` export escapes nothing');
 });
 
@@ -638,38 +638,24 @@ const SPEC_GLANCE = [
   'You made 9 choices; 1 differs from the recommendation: CSV line endings, strict \\r\\n.',
 ];
 
-/**
- * The glance as the rich preview shows it: markdown, so a line after a bullet
- * stands apart from it. It closes with why the option is recommended: the
- * description carries the reason, and no description shows beside a preview.
- */
-const SPEC_PREVIEW = [
-  ...SPEC_GLANCE.slice(0, 7), '',
-  ...SPEC_GLANCE.slice(7, 11), '',
-  SPEC_GLANCE.at(-1),
-  `Why recommended: ${PLANNING_REASON}.`,
-];
-
-test('rich: the specification gate renders as designed — a one-line ask, the glance focused, open risks ahead of decisions', t => {
-  const rich = pickerOf(atSpecGate(t), 'specification-approval', 'rich');
+test('rich: the specification gate renders as designed — the glance, then the ask, in the question; each option says what it does', t => {
+  const run = atSpecGate(t);
+  const rich = pickerOf(run, 'specification-approval', 'rich');
   assert.equal(rich.header, 'Spec');
+  // The question is the labels-only picker's: the glance, then the ask last.
+  assert.equal(rich.question, pickerOf(run, 'specification-approval', 'plain').question);
+  assert.ok(rich.question.length <= QUESTION_MAX, `${rich.question.length}`);
+  assert.doesNotMatch(rich.question, /breaking changes|formula guard|→/, 'no trade-off at the glance, and no risk\'s change');
   // One continue, a revise and a stop leave the fourth slot to More details.
-  assert.equal(rich.question, 'Approve specification?');
   assert.equal(rich.details, 'option');
   assert.deepEqual(rich.options.map(option => option.label), [
     'Continue to the implementation plan (Recommended)', 'Revise the specification', 'Stop here', 'More details',
   ]);
+  assert.ok(rich.options.every(option => !('preview' in option)), 'no option carries a preview');
   const [focused, revise, stop, details] = rich.options;
-  assert.equal(focused.preview, SPEC_PREVIEW.join('\n'));
-  assert.ok(focused.preview.length <= FOCUS_BUDGET && focused.preview.split('\n').length <= FOCUS_LINES);
-  assert.doesNotMatch(focused.preview, /breaking changes|formula guard|→/, 'no trade-off at the glance, and no risk\'s change');
-  for (const other of [revise, stop]) assert.doesNotMatch(other.preview, /Why recommended/, 'only the recommended option says why');
-  assert.equal(revise.preview, [
-    'Re-runs: Specification and Specification audit, then asks this checkpoint again.',
-    'Suggested notes:',
-    '- A null element inside the filter array still throws — Treat a null element in the filter like a missing tag',
-    '- addTag(id, null) throws — Keep addTag(id, null) a no-op instead of throwing',
-  ].join('\n'));
+  assert.equal(focused.description, `Runs implementation planning next. ${PLANNING_REASON}.`, 'the consequence carries the reason once');
+  for (const other of [revise, stop]) assert.doesNotMatch(other.description, /Why recommended/, 'only the recommended option says why');
+  assert.equal(revise.description, 'Re-runs Specification and Specification audit with your note, then asks this again.');
   assert.deepEqual(revise.note_question, {
     header: 'Revise',
     question: 'What should change? Re-runs: Specification and Specification audit, then asks this checkpoint again.',
@@ -679,9 +665,8 @@ test('rich: the specification gate renders as designed — a one-line ask, the g
       { label: 'addTag(id, null) throws', description: 'Keep addTag(id, null) a no-op instead of throwing' },
     ],
   });
-  assert.ok(revise.preview.split('\n').length <= 8);
-  assert.match(stop.preview, /^Ends the run here\.\nKept: \.maister\/tasks\/development\/2026-01-05-sample\/implementation\/spec\.md, \.maister\/tasks\/development\/2026-01-05-sample\/analysis\/requirements\.md and the dashboard\.\nNot run: implementation planning and \d+ later phases\.\nStart a new run from these files to pick up later\.$/);
-  assert.ok(stop.preview.split('\n').length <= 7);
+  assert.match(stop.description, /^Ends the run here\. Kept: \.maister\/tasks\/development\/2026-01-05-sample\/implementation\/spec\.md, \.maister\/tasks\/development\/2026-01-05-sample\/analysis\/requirements\.md and the dashboard\.( Not run: implementation planning and \d+ later phases\.)?$/);
+  for (const option of rich.options) assert.ok(option.description.length <= DESCRIPTION_MAX, `${option.id}: ${option.description.length}`);
   assert.equal(details.id, 'more-details');
   assert.match(rich.more_details, /\*\*Open\*\*\n- A null element inside the filter array still throws → Treat a null element/);
   assert.match(rich.more_details, /\*\*Trade-offs accepted\*\*\n- Two breaking changes ship under 1\.0\.0/);
@@ -707,8 +692,10 @@ test('rich and plain: a gate with two continues gives each its own Next, named b
   const run = atVerificationGateRecommending(t, 'continue-to-browser-checks', reason);
   const rich = pickerOf(run, 'verification-approval', 'rich');
   const [focused, other] = rich.options;
-  assert.match(focused.preview, /^Next: Browser checks$/m);
-  assert.match(other.preview, /^Next: User documentation \(skipping Browser checks\)$/m, 'each continue previews where it leads');
+  assert.equal(focused.id, 'continue-to-browser-checks');
+  assert.equal(other.id, 'continue-past-verification');
+  assert.match(rich.question, /^Next \(continue to the browser checks\): Browser checks$/m);
+  assert.match(rich.question, /^Next \(continue without browser checks\): User documentation \(skipping Browser checks\)$/m, 'each continue names where it leads');
   const plain = pickerOf(run, 'verification-approval', 'plain');
   assert.equal(plain.question, [
     'Done: Verified: every check passes.',
@@ -747,15 +734,13 @@ test('rich: the research convergence gate recommending no design goes on to what
   const rich = pickerOf(run, 'convergence-approval', 'rich');
   assert.equal(rich.header, 'Solutions');
   // Two continues, the revise and the stop fill the picker, so More details is typed.
-  assert.equal(rich.question, 'Approve brainstorming? Type "details" for the full brief.');
-  const glance = rich.options[0].preview.split('\n');
+  const glance = rich.question.split('\n');
+  assert.equal(glance.at(-1), 'Approve brainstorming? Type "details" for the full brief.');
   assert.equal(glance[0], 'Done: The nine decision areas add up to one 2.0.0 release that is projected to close every path that can corrupt a stored note.');
   assert.equal(glance[1], 'Found: Converged on nine areas.');
-  assert.match(glance[2], /^Next: Final summary \(skipping .*High-level design.*\)$/);
+  assert.match(glance[2], /^Next \(continue to final summary\): Final summary \(skipping .*High-level design.*\)$/);
   assert.ok(glance.includes('- Ship every change together as one 2.0.0 release — solution convergence'));
-  assert.equal(glance.at(-1), 'Why recommended: Design declined when the run started.', 'the reason the description carries closes the preview');
   assert.equal(glance.at(-2), 'You made 10 choices, all as recommended.');
-  assert.equal(glance.at(-3), '', 'the user\'s choices stand apart from the last decision');
   assert.ok(glance.indexOf('- The path-closure projection has not been run') < glance.indexOf('- Ship every change together as one 2.0.0 release — solution convergence'),
     'the open risk comes ahead of the decision');
   // The recommended continue is the one that finishes without the design, and says where it leads.
@@ -781,7 +766,7 @@ test('rich: the research convergence gate recommends the design when nothing nam
   ]);
 });
 
-test('glance: open risks come ahead of the decisions, which give way first when the lines run short', t => {
+test('glance: open risks come ahead of the decisions, which give way first when the room runs short', t => {
   const decisions = Array.from({ length: 4 }, (_, index) => ({ decision: `Audit finding ${index + 1} holds for every entry point`, by: 'audit' }));
   const risks = [
     { risk: 'The type module setting may break the build script', tag: 'open', change: 'Check the build script under the module setting' },
@@ -789,8 +774,8 @@ test('glance: open risks come ahead of the decisions, which give way first when 
     { risk: 'The README example was stale', tag: 'resolved' },
   ];
   const run = atSpecGate(t, { decisions, risks });
-  const glance = pickerOf(run, 'specification-approval', 'rich').options[0].preview.split('\n');
-  assert.ok(glance.length <= FOCUS_LINES && glance.join('\n').length <= FOCUS_BUDGET, glance.join('\n'));
+  const glance = pickerOf(run, 'specification-approval', 'rich').question.split('\n');
+  assert.ok(glance.join('\n').length <= QUESTION_MAX, glance.join('\n'));
   const at = text => glance.indexOf(text);
   assert.ok(at('Open risks:') > -1, glance.join('\n'));
   assert.ok(at('- The type module setting may break the build script') > at('Open risks:'));
@@ -814,7 +799,7 @@ test('glance: a stop risk leads the risks, and the risks past three are counted'
     { risk: 'The guide documents a removed command', tag: 'stop' },
   ];
   const glance = pickerOf(atSpecGate(t, { decisions: [], risks }), 'specification-approval', 'rich')
-    .options.find(option => option.description?.startsWith('Runs ')).preview.split('\n');
+    .question.split('\n');
   const from = glance.findIndex(line => line.startsWith('Open risks'));
   assert.deepEqual(glance.slice(from, from + 4), [
     'Open risks (+2 more under More details):',
@@ -826,7 +811,7 @@ test('glance: a stop risk leads the risks, and the risks past three are counted'
 
 test('glance: the heading names who settled what it lists — an audit, defaults, or the run beside them', t => {
   // No risk beside them, so every decision has the room to be listed under its heading.
-  const headings = decisions => pickerOf(atSpecGate(t, { decisions, risks: [] }), 'specification-approval', 'rich').options[0].preview
+  const headings = decisions => pickerOf(atSpecGate(t, { decisions, risks: [] }), 'specification-approval', 'rich').question
     .split('\n').find(line => /^(Decided|Taken) by/.test(line));
   assert.equal(headings([{ decision: 'Null filter elements are rejected', by: 'audit' }]), 'Decided by the audit:');
   assert.equal(headings([{ decision: 'Run the audit', by: 'default' }]), 'Taken by default:');
@@ -861,13 +846,13 @@ test('glance: each decision the run made names the step that settled it, never "
     },
   });
   const rich = pickerOf(run, 'verification-approval', 'rich');
-  const glance = rich.options[0].preview.split('\n');
+  const glance = rich.question.split('\n');
   assert.ok(glance.includes('Decided by the run and the audit:'), glance.join('\n'));
   assert.ok(glance.includes('- Fixed the tag methods crashing on a note stored without tags — verification'), glance.join('\n'));
   assert.ok(glance.includes('- Browser checks are off: the change has no screen — choosing the checks'), glance.join('\n'));
   assert.ok(glance.includes('- The repeated missing-note lookup is one helper — audit'), glance.join('\n'));
   assert.ok(rich.more_details.includes('- Fixed the tag methods crashing on a note stored without tags — verification'));
-  assert.doesNotMatch(rich.options[0].preview + rich.more_details, /— analysis/);
+  assert.doesNotMatch(rich.question + rich.more_details, /— analysis/);
 });
 
 test('glance: a plan decision names the planning step on every surface, never the analysis', t => {
@@ -887,10 +872,10 @@ test('glance: a plan decision names the planning step on every surface, never th
   });
   const line = '- No parallel waves: every group edits the store module — implementation planning';
   const rich = pickerOf(run, 'planning-approval', 'rich');
-  assert.ok(rich.options[0].preview.split('\n').includes(line), rich.options[0].preview);
+  assert.ok(rich.question.split('\n').includes(line), rich.question);
   assert.ok(pickerOf(run, 'planning-approval', 'plain').question.split('\n').includes(line));
   assert.ok(rich.more_details.includes(line));
-  assert.doesNotMatch(rich.options[0].preview + rich.more_details, /— analysis/);
+  assert.doesNotMatch(rich.question + rich.more_details, /— analysis/);
 });
 
 test('note question: what should change, with what re-runs and how often, the same words in both profiles', t => {
@@ -997,7 +982,7 @@ test('panel: the brief writes the checkpoint at a glance, for the question it be
   assert.match(panel.glance[1], /^The revised spec makes null mean "not given"/);
   // Three decisions the run made and the user's own nine choices.
   assert.equal(panel.glance[2], 'Decided: 12 · open risks: 2');
-  assert.match(rich.options[0].preview, /You made 9 choices/);
+  assert.match(rich.question, /You made 9 choices/);
   assert.equal(panel.glance[3], 'Next: Implementation planning');
   assert.match(panel.glance[4], /^Review: .*implementation\/spec\.md/);
   assertFits(panel.glance);
@@ -1058,7 +1043,7 @@ test('panel: the parts hold to the rows too, the review files that do not fit co
   assert.deepEqual(parts.find(part => part.key === 'counts'), { key: 'counts', label: 'Decided', text: '0', risks: '1 open risk', open: 1, fixed: 0 });
 });
 
-test('panel: the user\'s own choices count as decided, as the preview counts them', () => {
+test('panel: the user\'s own choices count as decided, as the glance counts them', () => {
   const checkpoint = {
     ask: 'Design direction ready. Continue?',
     header: 'Direction',
@@ -1074,7 +1059,7 @@ test('panel: the user\'s own choices count as decided, as the preview counts the
   const panel = panelOfCheckpoint(checkpoint);
   assert.ok(panel.glance.includes('Decided: 4 · open risks: 0'), panel.glance.join('\n'));
   assert.equal(panel.parts.find(part => part.key === 'counts').text, '4');
-  assert.match(richPicker(checkpoint).options[0].preview, /You made 4 choices, all as recommended\./);
+  assert.match(richPicker(checkpoint).question, /You made 4 choices, all as recommended\./);
 
   // The run's own decisions add to them.
   checkpoint.decisions.run = [{ node: 'convergence', decision: 'Order by priority' }];
@@ -1214,9 +1199,9 @@ test('fixes: every surface shows them as "Fixed by the run", never under the dec
     decisions: [{ decision: 'The repeated missing-note lookup is one helper', by: 'audit' }],
   });
 
-  // The rich preview: the count, then each fix, ahead of the decisions.
+  // The rich question: the count, then each fix, ahead of the decisions.
   const rich = pickerOf(run, 'verification-approval', 'rich');
-  const glance = rich.options[0].preview.split('\n');
+  const glance = rich.question.split('\n');
   const at = glance.indexOf('Fixed by the run: 2');
   assert.ok(at > -1, glance.join('\n'));
   assert.deepEqual(glance.slice(at + 1, at + 3), fixLines(FIXES));
@@ -1259,11 +1244,11 @@ test('fixes: every surface shows them as "Fixed by the run", never under the dec
  */
 function asFindingsGrow(checkpoint) {
   const glances = [];
-  for (let count = 0; count < 80; count++) {
+  for (let count = 0; count < 200; count++) {
     const grown = structuredClone(checkpoint);
     const lead = grown.closed.find(each => each.headline === grown.headline);
-    lead.summary = [lead.summary, ...Array(count).fill('Every entry point was checked again after the fixes.')].join(' ');
-    const glance = richPicker(grown).options[0].preview.split('\n');
+    lead.summary = [lead.summary, ...Array(count).fill('Checked again.')].join(' ');
+    const glance = richPicker(grown).question.split('\n');
     glances.push(glance);
     if (glance.some(line => /^Open risks: \d+, under More details\.$/.test(line))) break;
   }
@@ -1276,7 +1261,7 @@ test('fixes: as the findings grow the decisions give way to their count before t
   const glances = asFindingsGrow(checkpointOf(atVerificationGate(t, { fixes_applied: FIXES, decisions, risks }), 'verification-approval'));
   const fixesShown = glance => fixLines(FIXES).filter(line => glance.includes(line)).length;
   for (const glance of glances) {
-    assert.ok(glance.join('\n').length <= FOCUS_BUDGET || !glance.some(line => line.startsWith('- ')), glance.join('\n'));
+    assert.ok(glance.join('\n').length <= QUESTION_MAX, glance.join('\n'));
     if (fixesShown(glance) < 2) assert.ok(glance.includes('Decided by the audit: 1 decision, under More details.'), glance.join('\n'));
     if (fixesShown(glance) > 0) assert.ok(glance.includes('- Export size is unbounded'), glance.join('\n'));
   }
@@ -1288,7 +1273,7 @@ test('fixes: as the findings grow the decisions give way to their count before t
 test('fixes: past three the glance counts the rest under More details, which lists every one', t => {
   const many = Array.from({ length: 5 }, (_, index) => ({ finding: `Issue ${index + 1} was open`, change: `Fixed issue ${index + 1}` }));
   const rich = pickerOf(atVerificationGate(t, { fixes_applied: many }), 'verification-approval', 'rich');
-  const glance = rich.options[0].preview.split('\n');
+  const glance = rich.question.split('\n');
   const at = glance.indexOf('Fixed by the run: 5 (+2 more under More details)');
   assert.ok(at > -1, glance.join('\n'));
   assert.deepEqual(glance.slice(at + 1, at + 4), fixLines(many.slice(0, 3)));
@@ -1313,7 +1298,7 @@ test('fixes: as the findings grow they outlast the decisions and give way to a c
 
 test('fixes: one a fix loop logged as a string is shown as the change it names', t => {
   const run = atVerificationGate(t, { fixes_applied: ['released the lock'] });
-  const glance = pickerOf(run, 'verification-approval', 'rich').options[0].preview.split('\n');
+  const glance = pickerOf(run, 'verification-approval', 'rich').question.split('\n');
   const at = glance.indexOf('Fixed by the run: 1');
   assert.equal(glance[at + 1], '- released the lock', glance.join('\n'));
 });
@@ -1351,10 +1336,10 @@ function heldCheckpoint({ held = 1, extra = {} } = {}) {
 
 test('held: the glance lists held choices after Next and Review, ahead of the risks, in both pickers', () => {
   const checkpoint = heldCheckpoint({ held: 2 });
-  const rich = richPicker(checkpoint).options[0].preview.split('\n');
+  const rich = richPicker(checkpoint).question.split('\n');
   const plain = plainPicker(checkpoint).question.split('\n');
-  // The continue's own preview says on the heading that choosing it approves them.
-  assert.ok(rich.includes('Held for your approval — continuing approves 2 held choices:'), rich.join('\n'));
+  // The question lists them under the same heading; what a continue does to them is on its label.
+  assert.ok(rich.includes('Held for your approval:'), rich.join('\n'));
   assert.ok(plain.includes('Held for your approval:'), plain.join('\n'));
   for (const glance of [rich, plain]) {
     const at = glance.findIndex(line => line.startsWith('Held for your approval'));
@@ -1366,7 +1351,7 @@ test('held: the glance lists held choices after Next and Review, ahead of the ri
   }
 });
 
-test('held: every continue says it approves the held choices — label, description and preview on both pickers, and the request', () => {
+test('held: every continue says it approves the held choices — label and description on both pickers, and the request', () => {
   const checkpoint = heldCheckpoint({ held: 2 });
   const listed = [
     { id: 'continue', label: 'Continue', effect: 'continue', recommended: true, consequence: 'Goes on. Approves 2 held choices.' },
@@ -1379,8 +1364,7 @@ test('held: every continue says it approves the held choices — label, descript
     'Continue — approves 2 held choices (Recommended)', 'Skip ahead — approves 2 held choices', 'Stop',
   ]);
   assert.deepEqual(rich.slice(0, 2).map(option => option.description), ['Goes on. Approves 2 held choices.', 'Skips ahead. Approves 2 held choices.']);
-  for (const option of rich.slice(0, 2)) assert.match(option.preview, /^Held for your approval — continuing approves 2 held choices:$/m);
-  assert.doesNotMatch(rich[2].preview, /approves/);
+  assert.doesNotMatch(rich[2].description, /approves/);
   assert.deepEqual(plainPicker(each).options.slice(0, 3).map(option => option.label), [
     'Continue — approves 2 held choices (Recommended)', 'Skip ahead — approves 2 held choices', 'Stop — keeps everything written so far',
   ]);
@@ -1440,9 +1424,9 @@ test('held: many held choices are cut to one and a count, never to none; no held
   });
   // Each held question is long, so the characters run out: a held choice is shown whole or not at all.
   checkpoint.held = checkpoint.held.map((item, index) => ({ ...item, question: long(`question${index}-`, 50) }));
-  const glance = richPicker(checkpoint).options[0].preview.split('\n').filter(line => line !== '');
-  assert.ok(glance.length <= FOCUS_LINES && glance.join('\n').length <= FOCUS_BUDGET, glance.join('\n'));
-  assert.ok(glance.includes('Held for your approval (+11 more under More details) — continuing approves 12 held choices:'), glance.join('\n'));
+  const glance = richPicker(checkpoint).question.split('\n').filter(line => line !== '');
+  assert.ok(glance.join('\n').length <= QUESTION_MAX, glance.join('\n'));
+  assert.ok(glance.includes('Held for your approval (+11 more under More details):'), glance.join('\n'));
   assert.ok(glance.includes(`- ${long('question0-', 50)}: Order 1 first — planning`), glance.join('\n'));
   const panel = panelOfCheckpoint(checkpoint);
   assertFits(panel.glance);
@@ -1550,7 +1534,7 @@ test('host answers: More details lists them after the decided block and before Y
     '- Which scope?: Narrow (recommended: Wide) — planning',
     '- Proceed?: Yes — verification',
   ].join('\n'));
-  assert.ok(panelOfCheckpoint(checkpoint).glance.concat(richPicker(checkpoint).options.map(option => option.preview ?? '')).join('\n').includes('Answered by the host: 2 — see More details'));
+  assert.ok(panelOfCheckpoint(checkpoint).glance.concat(richPicker(checkpoint).question).join('\n').includes('Answered by the host: 2 — see More details'));
   assert.equal(choicesLine(checkpoint), 'You made 2 choices, all as recommended.', 'host answers are not the user\'s choices');
   assert.match(panelOfCheckpoint(checkpoint).glance.find(line => line.startsWith('Held: ')) ?? '', /Decided: 5/, 'the decided count includes them');
 });

@@ -139,7 +139,7 @@ test('the turn contract refuses a written scope by its own rows and keeps the gr
   assert.match(text, /^\| `scope-marks-invalid` \| `finish` \|/m);
   assert.match(text, /^\| `scope-empty` \| `finish` \|/m);
   const row = text.split('\n').find(line => line.startsWith('| `index-malformed`'));
-  assert.ok(row.trimEnd().endsWith('Only an html version needs `.mockups.json` |'), 'the index-malformed row ends on the html rule');
+  assert.ok(row.trimEnd().endsWith('A carried html page must keep the frame `finish` drew it in |'), 'the index-malformed row ends on the page form');
   assert.match(text, /^## The written scope/m, 'the grammar section lives here');
   const skill = fs.readFileSync(SKILL, 'utf8');
   assert.ok(!skill.includes('Stripping rule'), 'SKILL.md does not restate the grammar');
@@ -259,19 +259,22 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   const skill = read('skills/mockup-studio/SKILL.md');
   assert.match(skill, /\*\*A phone version is a screen of its own\.\*\* A screen the turn sends gets one when the request asks for a phone, mobile or responsive layout \(the note, the brief or the context\), or when the pack records the product as responsive/);
   assert.match(skill, /and the request does not ask for the desktop layout alone\. Otherwise none is drawn, and a screen carried over is never given one/);
-  assert.match(skill, /The phone screen is drawn at 390 wide, with the shell as the product shows it at that width, under its own slug and a title that says what it is, and its screen names that slug in `phone`/);
+  assert.match(skill, /The phone screen is laid out at 390 wide, with the shell as the product shows it at that width, under its own slug and a title that says what it is, and its screen names that slug in `phone`/);
+  assert.match(skill, /In an HTML sketch the phone screen is `\{slug, title, from: <desktop slug>\}` and draws no markup of its own: it takes its screen's, laid out for the width by `@container` rules in `style\.css`/);
   assert.match(skill, /\*\*A phone screen of an existing screen starts from the same reference\*\* as its screen, and records the same `existing` and `base`/);
   assert.match(skill, /A phone screen is compared on its sections and their order alone/);
   assert.equal(skill.split('phone-unknown').length - 1, 0, 'the refusal is written once, in the contract');
   assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: whether to draw a phone version is read, never asked');
 
   const contract = read('skills/mockup-studio/references/turn-contract.md');
-  assert.match(contract, /A screen is `\{slug\?, title, existing\?, base\?, phone\?, html\?/);
+  assert.match(contract, /An ascii screen is `\{slug\?, title, existing\?, base\?, phone\?, annotations\?/);
+  assert.match(contract, /a group entry is `\{slug, title, existing\?, base\?, phone\?, annotations\?, notes\?, description\?, behaviour\?, components\?, from\?, replace\?\}`/);
+  assert.match(contract, /the phone screen of a desktop screen, `\{slug, title, from: <desktop slug>\}`, whose desktop screen keeps its `phone`/);
   assert.match(contract, /\*\*A screen with a phone version\*\* names it in `phone`: the slug of another screen of the same version, drawn at 390 wide/);
   assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
   assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
   assert.match(contract, /The key is the same in an ASCII version\. A written version has no screens, so a `phone` is ignored with them, and a prototype's scenes name none/);
-  assert.match(contract, /`\{slug, title, changed, live\?, behaviour\?, existing\?, base\?, phone\?, page\?, notes\?, captures\?\}`/);
+  assert.match(contract, /`\{slug, title, changed, restyled\?, live\?, behaviour\?, existing\?, base\?, phone\?, page\?, notes\?, captures\?\}`/);
   assert.match(contract, /\| `phone-unknown` \| `finish` \| A sent screen's `phone` names the screen itself, or a slug the version does not hold/);
   assert.match(contract, /\| `slug-invalid` \| `finish` \| A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug/);
   assert.match(contract, /a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container/);
@@ -441,6 +444,19 @@ test('the contract holds the readers table and the guides name the pictures line
   for (const text of [seven, studio, table]) {
     assert.ok(!/playwright|claude in chrome|\.playwright-mcp/i.test(text), 'the new prose names no browser tool, server or output folder');
   }
+});
+
+test('the studio names its browser calls in one section and its steps 5 and 7 carry the one-real-call rule', () => {
+  const companion = flat('skills/mockup-studio/references/visual-companion.md');
+  const section = companion.slice(companion.indexOf("## The studio's browser calls"));
+  assert.ok(companion.includes("## The studio's browser calls"), 'the section is there');
+  assert.match(section, /--config/);
+  const skill = flat('skills/mockup-studio/SKILL.md');
+  const five = skill.slice(skill.indexOf('5. **'), skill.indexOf('6. **'));
+  const seven = skill.slice(skill.indexOf('7. **The pictures and the last look**'), skill.indexOf('8. **Stop the viewer**'));
+  assert.match(five, /one real call/i, 'step 5 holds the one-real-call rule');
+  assert.match(seven, /one real call/i, 'step 7 holds the one-real-call rule');
+  assert.match(seven, /--browser-refused/, 'step 7 names the switch');
 });
 
 // A turn ends at its pictures check wherever it runs: the skill says so where
@@ -659,4 +675,123 @@ test('the studio\'s shipped text names no issue, no paid edition or companion pr
     }
   }
   assert.deepEqual(found, []);
+});
+
+// An html sketch is drawn as files: the skill says the order, the drawing
+// reference says what each file holds, and the contract names every file,
+// key and refusal.
+test('an html sketch is drawn as style.css, then each group\'s files under .draw/, then .turn.json with groups', () => {
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\s+/g, ' ');
+  const skill = read('skills/mockup-studio/SKILL.md');
+  const step = skill.slice(skill.indexOf('4. **Draw the screens**'), skill.indexOf('5. **Look and fix**'));
+  assert.match(step, /\*\*sketch:\*\* with the file tool, write `style\.css` first, then each group's markup and entry files under `\.draw\/`, then `vNNN\/\.turn\.json` with `groups`, as `references\/drawing\.md` says/);
+  assert.match(skill, /It also makes the drawing folder `\.draw\/` in the version folder, `draw_dir`, and seeds the version stylesheet `stylesheet`/);
+  assert.match(skill, /fix what looks wrong in `style\.css` or the group's files under `\.draw\/`, never in `\.turn\.json`/);
+  assert.match(skill, /`stylesheet-drift`: a carried screen it names uses a rule `style\.css` added, changed or removed/);
+  assert.match(skill, /\| `drawing\.md` \| Step 4, an HTML sketch \|/);
+
+  const drawing = read('skills/mockup-studio/references/drawing.md');
+  for (const heading of ['## What style.css holds', '## The order of writing']) assert.ok(drawing.includes(heading), heading);
+  assert.match(drawing, /\*\*`style\.css` first\*\*, before any screen/);
+
+  const contract = read('skills/mockup-studio/references/turn-contract.md');
+  assert.match(contract, /\| `versions\/vNNN\/style\.css` \| `begin`, the model, `finish` \|/);
+  assert.match(contract, /\| `versions\/vNNN\/\.draw\/` \| `begin`, the model \|/);
+  assert.match(contract, /\| `groups` \| html sketch \|/);
+  for (const code of ['group-missing', 'from-unknown']) assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`finish\` \\|`));
+  assert.match(contract, /`\{code: "draw-file-unread", files: \[".draw\/<name>", …\]\}`/);
+});
+
+// Groups are drawn in parallel by the drawing agent: the agent carries the
+// three sentences and no grant of its own, the skill dispatches it in the
+// foreground with dispatch-model's values, and each host keeps its own form of
+// that call in one host-marked passage group.
+test('the drawing agent carries the three sentences after its title, declares only name, description and color, and runs no shell', () => {
+  const text = fs.readFileSync(path.join(PLUGIN, 'agents/mockup-screen-drawer.md'), 'utf8');
+  const [, frontmatter, body] = text.split(/^---$/m);
+  assert.deepEqual(frontmatter.trim().split('\n').map(line => line.split(':')[0]), ['name', 'description', 'color']);
+  assert.match(frontmatter, /^name: mockup-screen-drawer$/m);
+  assert.match(frontmatter, /^description: .*mockup-studio turn.*never chosen for a task on its own/m);
+  const lines = body.trim().split('\n').filter(line => line !== '');
+  assert.match(lines[0], /^# /, 'the title comes first');
+  assert.deepEqual(lines.slice(1, 4), ['CONTAINMENT', 'SCRATCH', 'SEARCH'].map(makeSentence), 'the three sentences follow the title, byte-identical');
+  for (const word of ['subagent_type', 'spawn_agent', 'run_in_background', '<!-- claude-code', '<!-- copilot', '<!-- codex', '<!-- agy', '<!-- opencode']) {
+    assert.ok(!text.includes(word), `the agent holds no ${word}`);
+  }
+  const flat = text.replace(/\s+/g, ' ');
+  for (const key of ['group', 'drawn', 'derived', 'css', 'status', 'problems', 'assumed']) assert.match(flat, new RegExp(`\`${key}\``), `the result names ${key}`);
+  assert.match(flat, /`\.draw\/<group>\.json` last/);
+  assert.match(flat, /and run no shell command/);
+  assert.match(flat, /You never write `\.turn\.json`, `style\.css` or another group's files/);
+});
+
+test('step 4 fans the groups out to drawing agents in the foreground, one host-marked passage per host, and the references and docs follow', () => {
+  const raw = fs.readFileSync(SKILL, 'utf8');
+  const rawStep = raw.slice(raw.indexOf('4. **Draw the screens**'), raw.indexOf('5. **Look and fix**'));
+  const step = rawStep.replace(/\s+/g, ' ');
+  assert.match(step, /node <plugin root>\/skills\/workflow-engine\/scripts\/workflow\.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=claude/);
+  assert.match(step, /at most six/);
+  assert.match(step, /fewer than four/);
+  assert.match(step, /No drawer is ever resumed/);
+  assert.match(step, /the files already there are kept; draw the rest/);
+
+  const open = ['<!-- claude-code -->', '<!-- /claude-code -->', '<!-- copilot', '<!-- codex', '<!-- agy', '<!-- opencode'];
+  const at = open.map(marker => rawStep.indexOf(marker));
+  assert.ok(at.every(index => index > 0), 'every marker is in step 4');
+  assert.deepEqual([...at].sort((a, b) => a - b), at, 'the claude-code passage, then the copilot, codex, agy and opencode twins');
+  assert.ok(at[0] > rawStep.indexOf('--agent=maister:mockup-screen-drawer'), 'right after the dispatch line');
+  const claude = rawStep.slice(at[0], at[1]);
+  assert.match(claude, /`run_in_background: false`/);
+  assert.equal(raw.split('run_in_background').length - 1, claude.split('run_in_background').length - 1, 'the background field is named only in the claude-code passage');
+  for (const marker of open.slice(2)) {
+    const from = rawStep.indexOf(marker);
+    assert.match(rawStep.slice(from), new RegExp(`^${marker}\\n(?:(?!<!--)[^])*?\\n[ \\t]*-->\\n`), `${marker} is closed by --> on a line of its own, before the next marker`);
+  }
+
+  const skill = raw.replace(/\s+/g, ' ');
+  const look = skill.slice(skill.indexOf('5. **Look and fix**'), skill.indexOf('6. **Publish.**'));
+  assert.match(look, /`style-override`/);
+  assert.match(look, /at least one page of each group/);
+
+  const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\s+/g, ' ');
+  const drawing = read('skills/mockup-studio/references/drawing.md');
+  assert.match(drawing, /mockup-screen-drawer/);
+  assert.match(drawing, /\*\*At most six groups\.\*\*/);
+  assert.match(drawing, /the files already there are kept; draw the rest/);
+  assert.match(read('skills/mockup-studio/references/turn-contract.md'), /`\{code: "style-override", overrides: \[\{group: <id>, selector: <key>\}, …\]\}`/);
+  const docs = fs.readFileSync(path.join(ROOT, 'docs/mockups.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(docs, /mockup-screen-drawer/);
+  assert.doesNotMatch(docs, /The turn's own session draws the screens, one group after another/);
+});
+
+test('a change to the shared style alone sends no screen and starts no drawer, and no drawer reads an earlier version\'s .draw/', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const drawing = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/drawing.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(skill.includes('**A change to the shared style alone sends no screen and starts no drawer:** edit `style.css` and run `finish`; every carried screen takes the new stylesheet and is marked restyled, never changed.'));
+  assert.ok(skill.includes('No drawer is ever pointed at an earlier version\'s `.draw/`, which publishing removes'));
+  assert.ok(skill.includes('never settled by sending the screen'), 'stylesheet-drift is settled in style.css');
+  assert.ok(drawing.includes('So a turn that changes only the shared style sends no screen and dispatches no drawer.'));
+  assert.ok(drawing.includes('A drawer is never told to read or copy an earlier version\'s `.draw/`'));
+});
+
+test('an assumption is listed in the one form, whoever drew the screen, and no prompt settles a field for the drawer', () => {
+  const flat = file => fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+  const skill = flat(SKILL);
+  const drawer = flat(path.join(PLUGIN, 'agents/mockup-screen-drawer.md'));
+  const ascii = flat(AGENT);
+  assert.ok(skill.includes('"Assumed on `<slug>`: `<field>`, which the design does not name" — that form and no other, for a column, an action column or a setting as for a value.'));
+  assert.ok(skill.includes('it never calls a field named, grounded or "not a data field", and never settles a value the design leaves open'));
+  assert.ok(skill.includes('Before `finish`, this session holds each screen\'s fields and columns to the note, the design and the data model, and writes the line for any none of them names that no drawer returned.'));
+  assert.ok(drawer.includes('Whether a field is named is read in those files, never in what your prompt says of it'));
+  assert.ok(ascii.includes('whether a field is named is read in those sources, never in what your prompt says of it'));
+  assert.match(flat(path.join(PLUGIN, 'skills/mockup-studio/references/drawing.md')), /`status`, `problems` and `assumed`, whose lines go into the turn's notes/);
+});
+
+test('a partial return is a notes line the close prints, and a derived state keeps what lies outside its regions as the base has it', () => {
+  const flat = file => fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+  const drawing = flat(path.join(PLUGIN, 'skills/mockup-studio/references/drawing.md'));
+  assert.ok(flat(SKILL).includes('A `partial` return, and a drawer\'s problem the turn must know of, is a notes line, "Drawn in part: `<group>`: `<the problem>`".'));
+  assert.ok(drawing.includes('**A group that comes back `partial`**'));
+  assert.ok(drawing.includes('Everything outside the replaced regions stays as the base has it'));
+  assert.ok(flat(path.join(PLUGIN, 'agents/mockup-screen-drawer.md')).includes('a count, a filter label or a total that differs in that state goes inside a replaced region'));
 });

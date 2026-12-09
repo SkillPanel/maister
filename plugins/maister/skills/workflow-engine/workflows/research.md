@@ -294,9 +294,9 @@ first area and a recommendation line for the rest:
   where the tool shows no descriptions, the question's line does — and
   **More details** last;
 <!-- rich-picker -->
-- **the previews**: each alternative's own option carries its
-  two-to-three-sentence description, its pros and its cons, and the
-  recommended one's preview adds the reason it is recommended;
+- **no previews**: the descriptions above are all an option shows; each
+  alternative's full description, its pros and its cons are in the write-up
+  More details prints;
 <!-- /rich-picker -->
 <!-- plain-picker
 - **the call**: the area is a question set of one question, its options the

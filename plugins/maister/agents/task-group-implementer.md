@@ -105,7 +105,7 @@ If discovered standards conflict:
 
 1. **Parse inputs**: Task group content (including `Visual References` if present), spec excerpt, initial standards, design context (when provided)
 2. **Read initial standards**: All files provided in prompt
-3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows the available standards.
+3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows the available standards. Read also the project's instructions file at its root for a rule on what tests run locally: your caller's memory does not reach you, only these files say it.
 4. **Identify additional standards**: Based on group topic
 5. **Read Visual References (if present)**: For each entry in the task group's `Visual References` section, Read the mockup file at the given path. Use the `locator` field to focus on the relevant region of large mockups (HTML files, screenshots). For binary screenshots, the Read tool renders them visually — examine layout, copy, and field order. Note the `acceptance` criteria — these are binding contracts you must satisfy.
 6. **Plan execution order**: Tests → Implementation → Verification
@@ -137,7 +137,7 @@ For each implementation step:
 
 ### Phase 4: Execute Verification Step (N.n)
 
-1. **Run only this group's tests**: Not the entire test suite
+1. **Run only this group's tests, never the full suite**: where the project's standards or instructions file name the local scope (whole test classes, the static checks), run that scope for this group's changes and never widen it
 2. **Capture test output**: Pass/fail counts, failure details
 3. **Self-check Visual References (when present)**: For each entry in `Visual References`, walk through the `acceptance` criteria one by one. Confirm each one is met by the implementation. Mark each with ✓ (matches), ⚠ (matches with deviation — note the deviation), or ✗ (doesn't match — explain why). This list goes into the Visual Compliance section of your report.
 4. **If tests fail**:

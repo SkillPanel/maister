@@ -111,7 +111,7 @@ const CLOSING_LINE = 'next: none — write the closing patch with task.status, t
 
 /** The line a due gate asked in session prints first in place of its `ask it:` line, its question below. */
 const QUESTION_LINES = {
-  source: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
+  source: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt",
   variant: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
 };
 const STOP_LINE = 'next: none — review-approval was answered with a stop: write the closing patch with task.status stopped'
@@ -720,7 +720,8 @@ for (const [name, treeOf] of TREES) {
     const again = lines.indexOf(`ask again: gate-brief ${target} ${call}`, at);
     assert.ok(at >= 0 && again > at, terminal.withNext.stdout);
     assert.ok(lines.slice(at + 1, again).every(line => name === 'source' && line.startsWith('answer ')), terminal.withNext.stdout);
-    assert.deepEqual(lines.slice(again, again + 3), [`ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} --details`, '']);
+    const details = name === 'variant' ? '--details' : '--ask --picker=rich --details';
+    assert.deepEqual(lines.slice(again, again + 3), [`ask again: gate-brief ${target} ${call}`, `details: gate-brief ${target} ${details}`, '']);
     const question = JSON.parse(terminal.withNext.stdout.slice(terminal.withNext.stdout.lastIndexOf('\n\n') + 2));
     assert.ok(name === 'variant' ? question.requestedSchema : question.questions[0].options, 'the last block is the question the host\'s tool takes');
     if (name === 'variant') {

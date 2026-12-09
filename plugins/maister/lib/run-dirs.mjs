@@ -15,7 +15,7 @@
  *
  * Zero dependencies, `node:` builtins only, Node >= 20. It sits at the plugin
  * root because the engine's resume check and the umbrella's run listing share
- * the one rule, and the engine's state writer and gate previews the other.
+ * the one rule, and the engine's state writer and gate briefs the other.
  */
 
 import fs from 'node:fs';

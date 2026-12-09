@@ -18,7 +18,8 @@
  *   step proposes a gate's family under, the summary keys only the classing
  *   write records, the summary keys that say which standards a step and its
  *   task groups applied — with the table's heading, its cap and the notes of
- *   reading it — and a summary's risk item with its tags
+ *   reading it — a summary's risk item with its tags, and the values of
+ *   `verification_context.suite_run` with the keys of `suite_rule`
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `grammar.guard_operators`: the operators a `when` guard joins its
  *   references with (`lib/graph.mjs`); `grammar.display_keys`, what a
@@ -184,6 +185,7 @@ export async function describe(root) {
         notes: shapes.STANDARD_NOTES,
       },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
+      verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) } },
     },
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,
@@ -219,7 +221,7 @@ export async function describe(root) {
       degraded_reasons: studio.DEGRADED_REASONS,
       formats: studio.FORMATS,
       fidelities: studio.FIDELITIES,
-      capture: { ...studio.CAPTURE, not_pictured_reasons: studio.NOT_PICTURED_REASONS },
+      capture: { ...studio.CAPTURE, not_pictured_reasons: studio.NOT_PICTURED_REASONS, picture_lines: studio.PICTURE_LINES },
       script: studio.TURN_SCRIPT,
       verbs: scriptVerbs(studio.SCRIPT_VERBS),
     },

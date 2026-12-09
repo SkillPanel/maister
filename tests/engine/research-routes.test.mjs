@@ -80,7 +80,7 @@ test('research routes: the foundation gate offers the three ways on, its revise 
   const checkpoint = checkpointOf(run, 'foundation-approval');
   assert.deepEqual(checkpoint.options.map(option => option.id).sort(), [...FOUNDATION_OPTIONS].sort());
   assert.deepEqual(checkpoint.options.filter(option => option.effect === 'stop').map(option => option.id), ['stop-research']);
-  // Five options are one more than the previewing picker lists: the ways on
+  // Five options are one more than the rich picker lists: the ways on
   // and the revise stay options, and the stop is named in the question.
   const picker = pickerOf(run, 'foundation-approval');
   assert.deepEqual(picker.options.map(option => [option.id, option.label]), [

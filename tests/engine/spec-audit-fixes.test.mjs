@@ -80,8 +80,8 @@ for (const workflow of ['development', 'performance']) {
     assert.match(open, /^- Export size is unbounded → cap the export at 10,000 rows$/m);
     assert.match(open, /^- Tags are matched case-insensitively → match tags exactly$/m, 'the specification\'s open assumption is open too');
     assert.match(brief.more_details, /user-story-filter: a reader filters the notes list by one tag/);
-    // The recommended continue's preview is what the picker shows first.
-    const preview = brief.options[0].preview;
+    // The rich question is the glance the person reads first.
+    const preview = brief.question;
     assert.equal(brief.options[0].id, 'continue-to-planning');
     assert.match(preview, /Open risks:\n- Export size is unbounded/);
     assert.match(preview, /Tags are matched case-insensitively/);

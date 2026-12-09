@@ -53,6 +53,7 @@ versions/
     manifest.json       # the note, the version it built on, its screens, notes lines, reuse hints and areas
     index.html          # the version's gallery page, which hands over to the shell
     <screen>.html       # one page per screen
+    style.css           # an HTML sketch's stylesheet, shared by its screens
     captures/           # one picture per screen, <screen>-<width>.png
     base/               # the current screen a changed screen was drawn from, as it was then
     prototype.html      # prototype fidelity only
@@ -60,7 +61,7 @@ versions/
   v002/
     ...
 <screen>.html           # the latest version's pages
-.mockups.json           # the latest version's screens
+.mockups.json           # the latest version's screens, written here and not into its version folder
 ```
 
 An ASCII version holds `ascii-mockups.md` instead of the pages, and the latest view is
@@ -68,12 +69,24 @@ An ASCII version holds `ascii-mockups.md` instead of the pages, and the latest v
 `index.html`, with no pages, and the latest view is `scope.md` beside `versions/`. A version is never changed after it is written. The pages
 beside `versions/` are always the latest version's.
 
+**How an HTML version is drawn.** A turn writes one stylesheet for the version, `style.css`, started
+from the version it builds on, and then a file per screen: the screen's markup alone, in a drawing
+folder of the version that is gone once the version is published. Publishing puts each page back
+together and gives it only the rules from the stylesheet that page can use, so a page is still one
+self-contained file. The screens are drawn in groups, such as one decision area or one page with its
+states: with four or more screens in two or more groups, a drawing agent (`mockup-screen-drawer`)
+draws each group, up to six at once, and the turn waits for all of them before it publishes. A
+smaller turn, or a session that cannot start agents, draws the groups itself, one after another.
+A state or an option that differs from another screen in one part, such as an empty list or a second
+layout of one block, is taken from that screen with only that part replaced, so it is still a full page.
+
 ## What a page and a manifest hold
 
 **A page is the screen alone.** A screen's page, `<screen>.html`, holds the screen and nothing
 around it: no title bar, no tabs, no annotation toggle and no script, so it draws the same wherever
 it is opened. A link from one screen to another is a plain link to that screen's page. Annotations
-a turn sends are still kept in `.mockups.json` as sent; no page draws them.
+travel only with the screens a turn sends: the latest view's `.mockups.json` keeps them as sent, a
+screen carried into the next version unchanged has none, and no page draws them.
 
 **Notes lines and reuse hints.** A screen says what it shows in one line, its notes line, and the
 turn gives the version's component-reuse hints as a list, one line each. Both live in the version's
@@ -175,15 +188,17 @@ turn fixes it.
   a pixel ratio of 1, at most 6,000 pixels tall and at most 2 MB. A picture that is not a PNG, has
   another width, is too tall, is too large or is one flat colour is removed, and the closing
   message says which file was removed and why.
-- **Not pictured.** A screen can end with no picture, for one of seven reasons: `missing` (no file was
+- **Not pictured.** A screen can end with no picture, for one of eight reasons: `missing` (no file was
   written), `not-png`, `wrong-width`, `too-tall`, `too-large`, `blank` (the picture is one colour
-  from corner to corner, as when the page never loaded) or `no-browser-tool` (the session had
-  none). The closing message names each such screen and its reason.
+  from corner to corner, as when the page never loaded) `no-browser-tool` (the session had
+  none) or `browser-refused` (the session refused the browser call). The closing message names each such screen and its reason.
 - **With no browser tool**, the version is still published, the message says "No browser tool in
   this session" and how many screens were not pictured, and the version is not marked as degraded.
   A turn cannot give that reason on a machine where a browser tool it runs from the shell is
   installed: the check refuses it, and a picture that was not taken is then reported as `missing`.
   Which browser tools Maister can use is in [Configuration](configuration.md).
+- **One real call first.** Before a turn decides there is no browser, it tries one real call; only a
+  call the session refused is `browser-refused`, and a call that ran and failed is not.
 - **Taking them again.** `/maister:mockup-studio --capture` runs the same step for a published HTML
   version, by default the latest; `--screens=<slug>,<slug>` limits it to those screens and
   `--retake` takes the named ones again even where a file is already there.

@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 import { ROOT, run } from '../helpers.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // A version's gallery page, `versions/<version>/index.html`, keeps its path and
 // stays the turn's `gallery` result. After a publish it hands over to the
@@ -32,9 +33,7 @@ function turn(where, verbName, args = []) {
 function draft(where, body) {
   const started = turn(where, 'begin');
   if (body.format === 'scope') fs.writeFileSync(path.join(started.version_dir, 'scope.md'), '# Scope\n## In scope\n- The inbox\n');
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body,
-  }));
+  writeMockupInput(started.version_dir, body);
   return started.version;
 }
 

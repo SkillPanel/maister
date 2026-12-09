@@ -182,7 +182,7 @@ test('control: node-brief of a due gate the skip-guard rule asks prints its ques
   assert.equal(result.code, 0, result.stderr);
   assert.equal(askLine(result.stdout), undefined);
   const lines = result.stdout.split('\n');
-  const at = lines.indexOf("question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt");
+  const at = lines.indexOf("question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt");
   assert.ok(at >= 0, result.stdout);
   // What each answer means — the write that records it — then the two calls.
   const answers = lines.slice(at + 1, lines.indexOf('', at)).filter(line => line.startsWith('answer '));
@@ -191,11 +191,11 @@ test('control: node-brief of a due gate the skip-guard rule asks prints its ques
     record('continue-with-design'),
     record('continue-without-design'),
     record('stop-at-findings'),
-    'never recorded — write out what the details: call prints, then ask this again',
+    'never recorded — ask the question the details: call prints, whole, in place of this one',
   ]);
   assert.deepEqual(lines.slice(at + 1 + answers.length, at + 3 + answers.length), [
     `ask again: gate-brief --state=${run.state} --node=findings-approval --ask --picker=rich`,
-    `details: gate-brief --state=${run.state} --node=findings-approval --details`,
+    `details: gate-brief --state=${run.state} --node=findings-approval --ask --picker=rich --details`,
   ]);
   const [question] = JSON.parse(result.stdout.slice(result.stdout.lastIndexOf('\n\n') + 2)).questions;
   assert.equal(question.options.length, answers.length, 'one answer line an option');

@@ -5,10 +5,10 @@ import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, delegating, freeze, scratch, verb, write } from '../helpers.mjs';
 import {
-  FOCUS_BUDGET, FOCUS_LINES, PREVIEW_BUDGET, detailsPreview, moreDetails, plainPicker, richPicker,
+  DESCRIPTION_MAX, QUESTION_MAX, moreDetails, plainPicker, richPicker,
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
-// The continue option's preview — the glance — shows what the closed step
+// The rich picker's question — the glance, then the ask — shows what the closed step
 // found (its summary, as *Found*) beside *Done*, and every risk, fix, held
 // choice and decision whole: a long one gives way to a count instead of being
 // cut mid-word. These tests pin that on a real product design's problem
@@ -51,45 +51,52 @@ function pickerOf(run, profile) {
   return JSON.parse(result.stdout);
 }
 
+/** The glance a rich picker's question carries: every line before the ask, which is last. */
+function glanceOf(picker) {
+  return picker.question.split('\n').slice(0, -1).join('\n');
+}
+
 /** Every bullet of a glance, without its marker and the step that settled it. */
 function bullets(lines) {
   return lines.filter(line => line.startsWith('- ')).map(line => line.slice(2).replace(/ — [a-z][a-z ]*$/, ''));
 }
 
-test('problem checkpoint: the glance shows the findings, both risks and three decisions whole', t => {
-  const preview = pickerOf(atProblemGate(t, INTAKE), 'rich').options[0].preview;
+test('problem checkpoint: the glance shows the findings, both risks and the decisions whole', t => {
+  const picker = pickerOf(atProblemGate(t, INTAKE), 'rich');
   const { headline, summary } = INTAKE;
   const { risks, decisions } = PROBLEM;
-  assert.equal(preview, [
+  assert.equal(glanceOf(picker), [
     `Done: ${headline}`,
     `Found: ${summary}`,
-    'Next: Brainstorm alternatives',
+    // Each way on names where it leads, as on the labels-only picker.
+    'Next (a design brief): Brainstorm alternatives',
+    'Next (a brief with a feature specification): Brainstorm alternatives',
     'Review: analysis/scope.md, analysis/problem-statement.md, analysis/personas.md',
     'Open risks:',
     ...risks.map(risk => `- ${risk.risk}`),
-    '',
     'Decided by the run (+2 more under More details):',
     ...decisions.slice(0, 3).map(each => `- ${each.decision} — problem and personas`),
-    '',
-    // The reason the problem step gave for the outcome it recommends closes the preview.
-    `Why recommended: ${PROBLEM.recommends.reason}`,
   ].join('\n'));
-  const lines = preview.split('\n');
-  assert.ok(lines.length <= FOCUS_LINES && preview.length <= FOCUS_BUDGET, `${lines.length} lines, ${preview.length} characters`);
-  assert.doesNotMatch(preview, /…/, 'nothing is cut');
+  assert.ok(picker.question.length <= QUESTION_MAX, `${picker.question.length} characters`);
+  assert.doesNotMatch(picker.question, /…/, 'nothing is cut');
+  // The reason the problem step gave for the outcome it recommends is in that option's description.
+  const recommended = picker.options.find(option => option.recommended);
+  assert.ok(recommended.description.includes(PROBLEM.recommends.reason.replace(/\.$/, '')), recommended.description);
+  assert.ok(picker.options.every(option => !('preview' in option)), 'no option carries a preview');
 });
 
-test('problem checkpoint: the reason closes the preview however much gives way above it', t => {
+test('problem checkpoint: the reason stays in the recommended description however much gives way in the question', t => {
   for (const size of [15, 40, 90]) {
     const problem = {
       ...PROBLEM,
       risks: Array.from({ length: 3 }, (_, index) => ({ risk: words(`risk${index}-`, size), tag: 'open' })),
       decisions: Array.from({ length: 5 }, (_, index) => ({ ...PROBLEM.decisions[0], decision: words(`decision${index}-`, size) })),
     };
-    const preview = pickerOf(atProblemGate(t, INTAKE, problem), 'rich').options[0].preview;
-    assert.equal(preview.split('\n').at(-1), `Why recommended: ${PROBLEM.recommends.reason}`, `at ${size} words an item`);
-    assert.ok(preview.length <= PREVIEW_BUDGET, `${preview.length} characters at ${size} words an item`);
-    assert.doesNotMatch(preview, /…/, 'whole items gave way, and nothing was cut');
+    const picker = pickerOf(atProblemGate(t, INTAKE, problem), 'rich');
+    const recommended = picker.options.find(option => option.recommended);
+    assert.ok(recommended.description.includes(PROBLEM.recommends.reason.replace(/\.$/, '')), `at ${size} words an item`);
+    assert.ok(picker.question.length <= QUESTION_MAX, `${picker.question.length} characters at ${size} words an item`);
+    assert.doesNotMatch(picker.question, /…/, 'whole items gave way, and nothing was cut');
   }
 });
 
@@ -114,7 +121,7 @@ test('problem checkpoint: no Found when Done was drawn from the summary', t => {
   const { headline, ...rest } = INTAKE;
   for (const profile of ['rich', 'plain']) {
     const picker = pickerOf(atProblemGate(t, rest), profile);
-    const glance = profile === 'rich' ? picker.options[0].preview : picker.question;
+    const glance = picker.question;
     assert.match(glance, /^Done: Team calendars are shared per member, inside the organisation only, and guests have no identity of their own\.$/m);
     assert.doesNotMatch(glance, /^Found:/m, glance);
   }
@@ -138,17 +145,17 @@ function formsOf(run) {
     return result.stdout;
   };
   return {
-    preview: pickerOf(run, 'rich').options[0].preview,
+    rich: pickerOf(run, 'rich').question,
     question: pickerOf(run, 'plain').question,
     full: text(),
-    details: detailsPreview(moreDetails(JSON.parse(text('--checkpoint')))),
+    details: moreDetails(JSON.parse(text('--checkpoint'))),
     oneline: text('--oneline'),
   };
 }
 
-test('problem checkpoint: each drafted story shows on a line of its own in the preview, the question and both full briefs, and on the driven line', t => {
+test('problem checkpoint: each drafted story shows on a line of its own in both questions and both full briefs, and on the driven line', t => {
   const forms = formsOf(atProblemGate(t, INTAKE, { ...PROBLEM, stories: STORIES }));
-  for (const name of ['preview', 'question', 'full', 'details']) {
+  for (const name of ['rich', 'question', 'full', 'details']) {
     const lines = forms[name].split('\n');
     assert.ok(lines.some(line => /^(\*\*)?Stories to confirm(\*\*|:)?$/.test(line)), `${name}: the heading\n${forms[name]}`);
     for (const story of STORIES) assert.ok(lines.includes(`- ${story}`), `${name}: ${story}\n${forms[name]}`);
@@ -159,29 +166,30 @@ test('problem checkpoint: each drafted story shows on a line of its own in the p
 
 test('problem checkpoint: the stories sit ahead of the risks and count as neither a risk nor a decision', t => {
   const run = atProblemGate(t, INTAKE, { ...PROBLEM, stories: STORIES });
-  const lines = pickerOf(run, 'rich').options[0].preview.split('\n');
+  const lines = pickerOf(run, 'rich').question.split('\n');
   assert.ok(lines.indexOf('Stories to confirm:') < lines.indexOf('Open risks:'), lines.join('\n'));
   const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=problem-approval', '--checkpoint']).stdout);
   assert.equal(checkpoint.risks.open.length, PROBLEM.risks.length);
   assert.equal(checkpoint.decisions.run.length, PROBLEM.decisions.length);
 });
 
-test('problem checkpoint: long summaries are cut before any story is, in both full briefs', t => {
+test('problem checkpoint: long summaries are cut before any story is, in the brief and the rich question', t => {
   const long = stem => Array.from({ length: 40 }, (_, index) => `${stem} finding ${index} holds for every calendar the team shares with a guest.`).join(' ');
   const run = atProblemGate(t, { ...INTAKE, summary: long('Scope') }, { ...PROBLEM, summary: long('Problem'), stories: STORIES });
-  const { full, details, preview } = formsOf(run);
+  const { full, details, rich } = formsOf(run);
   assert.match(full, /more in /, 'the plain brief did trim');
-  assert.match(details, /Choose this to see the rest\.$/, 'the preview of More details did cut');
-  for (const form of [full, details, preview]) for (const story of STORIES) assert.ok(form.split('\n').includes(`- ${story}`), form);
+  assert.match(rich, /\(The rest is under More details\.\)/, 'the rich question did cut');
+  assert.ok(rich.length <= QUESTION_MAX, `${rich.length} characters`);
+  for (const form of [full, details, rich]) for (const story of STORIES) assert.ok(form.split('\n').includes(`- ${story}`), form);
 });
 
-test('problem checkpoint: only stories past the preview\'s limit give way, whole, to a count and never to none', () => {
+test('problem checkpoint: only stories past the question\'s limit give way, whole, to a count and never to none', () => {
   const stories = Array.from({ length: 16 }, (_, index) => `user-story-${index}: ${words(`story${index}-`, 20)}`);
   const closed = { node: 'problem', title: 'Problem and personas', headline: 'The problem is ready.', summary: 'A summary.', stories };
-  const preview = richPicker({ ...checkpointOf({ summary: 'A summary.', risks: [words('risk-', 20)] }), closed: [closed] }).options[0].preview;
+  const preview = richPicker({ ...checkpointOf({ summary: 'A summary.', risks: [words('risk-', 20)] }), closed: [closed] }).question;
   assert.match(preview, /^Stories to confirm \(\+\d+ more under More details\):$/m);
   assert.ok(bullets(preview.split('\n')).includes(stories[0]), preview);
-  assert.ok(preview.length <= PREVIEW_BUDGET, `${preview.length}`);
+  assert.ok(preview.length <= QUESTION_MAX, `${preview.length}`);
   for (const line of preview.split('\n').filter(each => each.startsWith('- user-story'))) assert.ok(stories.includes(line.slice(2)), `cut: ${line}`);
 });
 
@@ -238,7 +246,7 @@ test('glance: no risk, fix, held choice or decision is cut mid-word at any lengt
     const fixes = Array.from({ length: 3 }, (_, index) => ({ finding: words(`finding${index}-`, size), change: 'changed' }));
     const held = [{ node: 'problem', question_id: 'scope', question: words('question-', 12), decision: words('choice-', 12) }];
     const checkpoint = checkpointOf({ summary: words('summary-', 40), risks, fixes, decisions, held });
-    for (const lines of [richPicker(checkpoint).options[0].preview.split('\n'), plainPicker(checkpoint).question.split('\n')]) {
+    for (const lines of [richPicker(checkpoint).question.split('\n'), plainPicker(checkpoint).question.split('\n')]) {
       const whole = new Set([...risks, ...decisions, ...fixes.map(fix => `${fix.finding.replace(/\.$/, '')} → ${fix.change}`), `${held[0].question}: ${held[0].decision}`]);
       for (const item of bullets(lines)) assert.ok(whole.has(item), `cut at ${size} words: ${item}`);
       assert.doesNotMatch(lines.join('\n'), /…/, `nothing cut at ${size} words`);
@@ -252,38 +260,40 @@ test('glance: Done, Found and Next are never cut, the risks giving way instead',
   const headline = words('headline-', 20);
   const summary = words('summary-', 60);
   const checkpoint = checkpointOf({ headline, summary, risks: Array.from({ length: 3 }, (_, index) => words(`risk${index}-`, 30)), decisions: Array.from({ length: 5 }, (_, index) => words(`decision${index}-`, 30)) });
-  const lines = richPicker(checkpoint).options[0].preview.split('\n');
+  const lines = richPicker(checkpoint).question.split('\n');
   assert.equal(lines[0], `Done: ${headline}`);
   assert.equal(lines[1], `Found: ${summary}`);
   assert.equal(lines[2], 'Next: Brainstorm alternatives');
-  assert.ok(lines.join('\n').length <= FOCUS_BUDGET, lines.join('\n'));
+  assert.ok(lines.join('\n').length <= QUESTION_MAX, lines.join('\n'));
 });
 
-test('glance: every preview stays within the preview budget with a long summary, three long risks and five decisions', () => {
+test('glance: the question and every description stay within their limits with a long summary, three long risks and five decisions', () => {
   const checkpoint = checkpointOf({
     headline: words('headline-', 20),
     summary: words('summary-', 45),
     risks: Array.from({ length: 3 }, (_, index) => words(`risk${index}-`, 25)),
     decisions: Array.from({ length: 5 }, (_, index) => words(`decision${index}-`, 15)),
   });
-  for (const option of richPicker(checkpoint).options) assert.ok(option.preview.length <= PREVIEW_BUDGET, `${option.id}: ${option.preview.length}`);
+  const picker = richPicker(checkpoint);
+  assert.ok(picker.question.length <= QUESTION_MAX, `${picker.question.length}`);
+  for (const option of picker.options) assert.ok((option.description ?? '').length <= DESCRIPTION_MAX, `${option.id}: ${option.description.length}`);
 });
 
-test('glance: a summary too long for any preview is cut at a sentence end, pointing to More details; Next stays', () => {
+test('glance: a summary too long for the question is cut at a sentence end, pointing to More details; Next stays', () => {
   const sentence = index => `Finding number ${index} holds for every calendar the team shares with a guest.`;
   let summary = '';
   for (let index = 1; summary.length < 1800; index++) summary += `${summary ? ' ' : ''}${sentence(index)}`;
   summary = summary.slice(0, 1800);
   assert.equal(summary.length, 1800);
   const checkpoint = checkpointOf({ headline: words('headline-', 20), summary, risks: [words('risk-', 20)], decisions: [words('decision-', 10)] });
-  const preview = richPicker(checkpoint).options[0].preview;
-  assert.ok(preview.length <= PREVIEW_BUDGET, `${preview.length} characters`);
+  const preview = richPicker(checkpoint).question;
+  assert.ok(preview.length <= QUESTION_MAX, `${preview.length} characters`);
   const lines = preview.split('\n');
   const found = lines.find(line => line.startsWith('Found: '));
   assert.match(found, /guest\. \(The rest is under More details\.\)$/, found);
   assert.ok(summary.startsWith(found.slice('Found: '.length, -' (The rest is under More details.)'.length)));
   assert.ok(lines.includes('Next: Brainstorm alternatives'));
   assert.equal(lines[0], `Done: ${words('headline-', 20)}`, 'Done stays whole while Found alone can give way');
-  // The plain question has no preview to fit, so it carries the summary whole.
+  // The plain question has no limit to fit, so it carries the summary whole.
   assert.ok(plainPicker(checkpoint).question.includes(`Found: ${summary}`));
 });

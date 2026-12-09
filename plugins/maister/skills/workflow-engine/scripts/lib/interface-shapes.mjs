@@ -245,6 +245,7 @@ export const CHECKPOINT_KEYS = {
     decisions: { type: 'object', required: true },
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     recommended: { type: 'object', required: true },
+    owed_suite: { type: 'string', required: false },
     evidence: paths(false),
     options: { type: 'array', required: true },
     grants: { type: 'object', required: true },
@@ -508,6 +509,26 @@ export const HANDED_IN_RECORD = {
   fingerprint: optionalText,
   applied: flag,
   ...HANDED_IN_LADDER,
+};
+
+/**
+ * `verification_context.suite_run`'s values, whether the cycle's full test
+ * suite ran: `passed`; `failed`; `skipped`, the implementation phase's full
+ * run stands; `scoped_by_rule`, a rule written in the project's standards or
+ * instructions file kept the full suite out of local runs and the tests it
+ * names ran instead; `not_run`, anything else. Absent or null reads as not
+ * recorded.
+ */
+export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not_run'];
+
+/**
+ * `verification_context.suite_rule`, beside a `scoped_by_rule` run: the file
+ * the rule was read from and the rule as written there. The test suite's
+ * `tests` block carries the same pair as `scope`.
+ */
+export const SUITE_RULE = {
+  file: text,
+  rule: text,
 };
 
 /** The names of a shape's keys, in declared order. */

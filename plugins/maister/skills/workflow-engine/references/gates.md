@@ -114,6 +114,9 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
+    `scoped_by_rule`, a rule the project wrote down, recommends as usual, and each continue's
+    consequence says in one sentence that the full suite was not run locally by that rule, names
+    its file, and owes the full suite to the project's CI on the pushed head.
   - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
     that gate decides more than the node settled. A gate that only confirms answers a person
     already gave reads as the policy's own family for it, and the key is left out; one whose
@@ -300,11 +303,11 @@ that marks none is the one that withholds its continue (*`recommends`*, above), 
 the reason why.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
-to go on?`, about the work approved, never where the run goes), the glance each continue
-previews — *Done*, *Found* (the closed step's `summary`, left out when *Done* was drawn from
+to go on?`, about the work approved, never where the run goes), the glance the question
+carries above it — *Done*, *Found* (the closed step's `summary`, left out when *Done* was drawn from
 it), *Next*, *Review*, stories to confirm, open risks, a count of what a later step handles, fixes, decisions and the user's own choices, every item whole
 and those that do not fit counted toward More details —
-the revise and stop previews, More details, and the held choices, which lead every surface
+what each option does, More details, and the held choices, which lead every surface
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
 stand; never re-select, re-order or re-word them.
 
@@ -405,11 +408,13 @@ holds the sketches nobody chose too. When the areas file does not load, the step
 areas or no such page is on disk, the list and the subject stay as the steps registered them.
 
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
-options[{id, label, description, recommended, preview}], details, more_details, errors,
-warnings}`. The recommended option comes first, its label already marked `(Recommended)`. The
-`rich` profile's question is the one-line ask and every option has a `preview`; the `plain`
-profile's question is the glance followed by the ask, its header the title of the step the
-gate closes, and its option labels carry their consequence; it also returns `form`, right after
+options[{id, label, description, recommended}], details, more_details, errors,
+warnings}`. The recommended option comes first, its label already marked `(Recommended)`. Both
+profiles' question is the glance followed by the ask. The `rich` profile's, held to 1,800
+characters, is what Claude Code asks with: it shows no option preview, so each option's
+`description` says what choosing it does, the recommended one's reason included, and no option
+carries a `preview`. The `plain` profile's header is the title of the step the gate closes,
+and its option labels carry their consequence; it also returns `form`, right after
 `picker` — `{message, requestedSchema}`, that question and those options as the arguments of a
 message-and-form question tool, one property `decision` whose value is the chosen id. Both end with the More details
 option — `{id: "more-details", details: true}`, never an answer — while the tool has a slot
@@ -428,11 +433,11 @@ the suggestions, each its note as value and title, or text when there are fewer 
 `--details` stands alone: it prints `more_details` as plain text, writes no `.ask.json` and
 retires no note (`--ask --details` prints the same text). `--note` goes only with `--ask`.
 <!-- rich-picker -->
-Under the `rich` profile `--ask` prints the call of a question tool that shows a preview beside
-each option: the `question:` line, one `answer "<label>":` line an option — the write that
+Under the `rich` profile `--ask` prints the call of a question tool that shows a description
+under each option and no preview: the `question:` line, one `answer "<label>":` line an option — the write that
 records a continue or a stop, its patch whole, the call that prints a revise's note question,
 More details as never recorded — a blank line, then `{questions: [{question, header, multiSelect,
-options[{label, description, preview}]}]}` and nothing else, with no `.ask.json`. Its
+options[{label, description}]}]}` and nothing else, with no `.ask.json`. Its
 `--note=<revise option>` prints that revise's note question: the same shape, multi-select,
 under one `note "<label>":` line for the note each suggestion sends; or, with fewer than two
 suggestions, the question as words under a `question:` line that says to send them as a
@@ -527,22 +532,20 @@ questions.
 <!-- rich-picker -->
    **The printed block is the call.** `gate-brief --ask` under the `rich` profile prints the
    question tool's arguments and nothing else: one question, its header, and the options in
-   order — the recommended one first, already reading `(Recommended)` — each with its `label`,
-   its `description` and its `preview`. **Pass the JSON as the arguments, unchanged, every
-   `preview` whole**: pick nothing out of it, and never reword, shorten or drop any of it. The
-   preview is the brief the person decides from, so no gate is a question that labels and
-   descriptions suffice for: each continue option's preview is the glance; revise, stop and
-   More details preview what choosing them does. Claude Code shows a preview beside the
-   options while that option is focused, and shows no descriptions once any option has a
-   preview, so the recommended option's preview ends with the reason its description carries
-   (`Why recommended: …`). The `answer "<label>":` lines above the block say what each answer
-   means: the write that records it, to send as printed, the call that prints a revise's note
-   question, and that More details is never recorded.
+   order — the recommended one first, already reading `(Recommended)` — each with its `label`
+   and its `description`. **Pass the JSON as the arguments, unchanged, the question and every
+   description whole**: pick nothing out of it, add no `preview`, and never reword, shorten or
+   drop any of it. The question is the brief the person decides from — the glance, then the
+   ask, within what the tool draws — and each description says what choosing that option
+   does. Nothing the person needs may rest on text written before the call: it is not always
+   drawn before the question. The `answer "<label>":` lines above the block say what each
+   answer means: the write that records it, to send as printed, the call that prints a
+   revise's note question, and that More details is never recorded.
 
    > **SELF-CHECK before the `AskUserQuestion` call** (the gate SELF-CHECK): are the arguments
-   > exactly the JSON printed — every option with its preview, whole? Is what you wrote before
-   > it one line at most? If you rebuilt, shortened, reworded or dropped any of it, STOP and
-   > pass the JSON as given. Then ask.
+   > exactly the JSON printed — the question and every description whole, no preview added? Is
+   > what you wrote before it one line at most? If you rebuilt, shortened, reworded or dropped
+   > any of it, STOP and pass the JSON as given. Then ask.
 <!-- /rich-picker -->
 <!-- copilot
    The question tool takes a message and a form, and `gate-brief --ask` prints its call as
@@ -663,9 +666,11 @@ questions.
    tool whole, as printed, never rebuilt. After a brief that printed a question, make no other
    call that prints one — another brief, `gate-brief --ask` or `--json` — before asking it. Run
    `ask again:` only to ask again, and an `ask it:` call by hand only when the brief printed an
-   `ask it:` line instead of the question. More details is the `details:` call: write its
-   output out as your message, as given, then ask this gate again with the same call, in the
-   same turn. A typed "details" is the same request.
+   `ask it:` line instead of the question. More details is the `details:` call: it prints this
+   gate asked again, the full brief as its question, with what each answer means above the call.
+   Pass that call to the question tool whole, in place of the gate's, with nothing written before
+   it; never write the brief out yourself, and never shorten or rebuild either question. A typed
+   "details" is the same request.
 <!-- /claude-code -->
 <!-- copilot
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`

@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { ROOT, run } from '../helpers.mjs';
 import { openerCommand, openFile } from '../../plugins/maister/lib/open-file.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // A published html turn opens its gallery for a person at the terminal. Every
 // opener here is a fake run through the test seam, so no test starts a browser.
@@ -66,11 +67,9 @@ function wholeTurn(where, env, { format = 'html', finish = [], taskPath = where.
   const { version_dir: versionDir, version } = JSON.parse(started.stdout);
   const screens = format === 'ascii'
     ? [{ slug: 'board', title: 'Board', description: 'The board' }]
-    : [{ title: 'Board', html: '<main>board</main>' }];
+    : [{ slug: 'board', title: 'Board', html: '<main>board</main>' }];
   if (format === 'ascii') fs.writeFileSync(path.join(versionDir, 'ascii-mockups.md'), '# Board\n');
-  fs.writeFileSync(path.join(versionDir, '.turn.json'), JSON.stringify({
-    note: 'a note', format, fidelity: 'sketch', grounding: { digest: null, stale: false }, screens,
-  }));
+  writeMockupInput(versionDir, { format, screens });
   const finished = verb('finish', [`--version=${version}`, ...finish]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   return { finished, version };
@@ -238,7 +237,7 @@ test('open-gallery: a published written version opens its page, a written previe
   const started = verb('begin', []);
   const { version_dir: versionDir, version } = JSON.parse(started.stdout);
   fs.writeFileSync(path.join(versionDir, 'scope.md'), '# Plan\n## In scope\n- One\n');
-  fs.writeFileSync(path.join(versionDir, '.turn.json'), JSON.stringify({ note: 'n', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false } }));
+  writeMockupInput(versionDir, { note: 'n', format: 'scope' });
   assert.equal(verb('finish', [`--version=${version}`, '--preview']).code, 0);
   assert.deepEqual(await opener.opened({ expect: false }), []);
   const published = verb('finish', [`--version=${version}`]);

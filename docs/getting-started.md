@@ -16,7 +16,7 @@ follow [Maister on GitHub Copilot CLI](copilot.md); the commands are typed the s
 `/maister:<name>`. On Codex, follow [Maister on Codex](codex.md): trust the plugin's hooks when
 Codex asks, and type each command as a skill, `$maister:<name>`, so `/maister:init` below is
 `$maister:init` there. On the Antigravity CLI, follow [Maister on the Antigravity CLI](agy.md): the
-commands are typed the same way as on Claude Code, `/maister:<name>`, and the picker has no previews.
+commands are typed the same way as on Claude Code, `/maister:<name>`.
 On opencode, follow [Maister on opencode](opencode.md): the commands are typed as on Claude Code,
 and workflows run in the terminal interface.
 
@@ -139,9 +139,9 @@ analysis, whether to write a user guide. Every question carries what you need to
 text.
 
 - **The recommended answer gives its reason**, and keeps every criterion your task states.
-- **In Claude Code, moving to an option shows its detail beside the options**: what choosing it
-  does, or an alternative's pros and cons. On Copilot CLI, Codex, the Antigravity CLI and opencode, which show no previews, the detail is in
-  the question.
+- **The question holds the detail**: what was done, what comes next, the open risks, or an
+  alternative's pros and cons. In Claude Code each option also says, under its label, what
+  choosing it does.
 - **More details** writes the full context out and asks the same question again; it records
   nothing. When a question does not list it, type *details* instead.
 - **Independent questions come in pages of up to four**, such as assumptions to confirm or issues to

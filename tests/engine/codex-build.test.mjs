@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { ENGINE_DIR, ROOT, bashPath, codexEngine, codexRoot, freezePatch, readState, run, scratch, variantRoot, verb } from '../helpers.mjs';
+import { ENGINE_DIR, ROOT, agyRoot, bashPath, codexEngine, codexRoot, freezePatch, opencodeRoot, readState, run, scratch, variantRoot, verb } from '../helpers.mjs';
+import { pathToFileURL } from 'node:url';
 import { lintRoot as codexLint, passageGroups } from '../codex-variant-lint.mjs';
 import { lintRoot as browserLint } from '../browser-tool-lint.mjs';
 import { reference } from '../../plugins/maister/skills/workflow-engine/scripts/lib/reference.mjs';
@@ -513,4 +514,24 @@ test('the Codex tree keeps no conventions marker: its own session points it at t
   const claude = verb(['node-brief', `--state=${dev.state}`, '--node=gap-analysis'], undefined, { CLAUDE_CODE_SESSION_ID: 'claude-session-2', HOME: dev.root, USERPROFILE: dev.root });
   assert.equal(claude.code, 0, claude.stderr);
   assert.ok(fs.existsSync(path.join(sessions, 'claude-session-2.conventions')));
+});
+
+test('the mockup drawing agent ships unprefixed with no tools line, and the studio dispatches it through spawn_agent with no background field', () => {
+  const codex = codexRoot();
+  const drawer = read(codex, 'agents/mockup-screen-drawer.md');
+  assert.equal(frontName(drawer), 'mockup-screen-drawer');
+  assert.doesNotMatch(/^---\n([\s\S]*?)\n---\n/.exec(drawer)[1], /^(tools|model):/m);
+  const skill = squash(read(codex, 'skills/mockup-studio/SKILL.md'));
+  assert.ok(skill.includes('dispatch one `maister:mockup-screen-drawer` agent per group through `spawn_agent`, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=codex`'));
+  assert.ok(skill.includes('Every group\'s result is awaited before `finish`: wait for each agent the turn started.'));
+  assert.doesNotMatch(skill, /run_in_background|background field|foreground mode|A dispatch returns at once/);
+});
+
+test('a message a script prints names a command as each build\'s host types it: $maister: on Codex, /maister: on the others', async () => {
+  const prefix = async root => (await import(pathToFileURL(path.join(root, 'lib/host.mjs')).href)).commandPrefix();
+  assert.equal(await prefix(codexRoot()), '$maister:');
+  for (const root of [path.join(ROOT, 'plugins/maister'), variantRoot(), agyRoot(), opencodeRoot()]) assert.equal(await prefix(root), '/maister:', root);
+  const turn = read(codexRoot(), 'skills/mockup-studio/scripts/turn.mjs');
+  assert.ok(turn.includes('as ${commandPrefix()}mockup-studio --turn'), 'the record-folder refusal names the command through it');
+  assert.doesNotMatch(turn, /as \/maister:mockup-studio/);
 });

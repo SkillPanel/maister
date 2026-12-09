@@ -12,7 +12,7 @@ import { ENGINE_DIR, freezePatch, readState, run, scratch, variantRoot, verb } f
 // run folder at the wrong depth, before anything is written.
 
 const RESEARCH = path.join(ENGINE_DIR, 'workflows/research.yml');
-const RELAY = 'Show the person the lines below now, as a visible message of your own — the next thing you write, before any other call, never only in your thinking — each line copied as printed';
+const RELAY = 'Show the person the lines below as text before your next tool call, in this same turn, each line copied as printed and never only in your thinking: the reply that makes that call opens with them, never a reply of its own';
 
 /** A scratch run with `config` written as the project's `.maister/config.yml`. */
 function configured(t, config, options = {}) {
@@ -212,4 +212,23 @@ test('E13: a top-level run with a node named parent gets the relay banner, and i
   assert.equal(refused.code, 1, `${refused.stdout}${refused.stderr}`);
   assert.match(refused.stderr, /^state-run-folder-misplaced: /m);
   assert.equal(fs.existsSync(state), false);
+});
+
+test('a top-level task run frozen in a folder not named by its date is warned run-folder-undated, and written all the same; a dated one is not', t => {
+  const root = scratch(t).root;
+  const freezeIn = name => {
+    const dir = path.join(root, '.maister', 'tasks', 'development', name);
+    fs.mkdirSync(dir, { recursive: true });
+    const state = path.join(dir, 'orchestrator-state.yml');
+    const result = verb(['write-state', `--state=${state}`], freezePatch().patch);
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(fs.existsSync(state), 'the run is frozen');
+    return { state, result };
+  };
+  const undated = freezeIn('shelf-book-tracker');
+  assert.match(undated.result.stderr, /^warning: run-folder-undated: shelf-book-tracker does not open with YYYY-MM-DD-; run folders are \.maister\/tasks\/<type>\/<YYYY-MM-DD-slug>\//m);
+  assert.doesNotMatch(freezeIn('2026-01-05-shelf').result.stderr, /run-folder-undated/);
+  // A later write of the same run is never warned again.
+  const later = verb(['write-state', `--state=${undated.state}`], JSON.stringify({ orchestrator: { completed_phases: [] } }));
+  assert.doesNotMatch(later.stderr, /run-folder-undated/);
 });

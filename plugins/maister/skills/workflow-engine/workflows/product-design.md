@@ -280,7 +280,9 @@ the revised markdown. Then check the pair as above.
 
 ## `sketches`
 
-**Does.** One turn of the studio into `analysis/mockups/`, asking nothing. The
+**Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
+more dispatches one `maister:mockup-screen-drawer` agent per group through the Task tool, as the
+skill's step 4 says; this session never draws those groups itself. One turn of the studio into `analysis/mockups/`, asking nothing. The
 format comes from `options.mockup_format`, with the studio's own ASCII fallback.
 Pass it:
 
@@ -556,7 +558,9 @@ whose `change` brings it back into scope, beside the open answers, each
 
 ## `screens`
 
-**Does.** One turn of the studio on `analysis/mockups/`, built on the folder's latest
+**Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
+more dispatches one `maister:mockup-screen-drawer` agent per group through the Task tool, as the
+skill's step 4 says; this session never draws those groups itself. One turn of the studio on `analysis/mockups/`, built on the folder's latest
 version: read `latest` from `analysis/mockups/versions/index.json` and pass it as
 `against`, since the convergence may have added turns; with no index yet, this turn
 is the first. The format comes from `options.mockup_format`.
@@ -574,7 +578,9 @@ final screen: the sketches and midway options (`<area id>-<option id>`), chosen 
 not, and `who-this-is-for`. The flat view is then the final screens alone. Pass as
 `existing` each screen the product has that a final screen changes, by the name its
 area's `screen` gives in `analysis/decision-areas.json`, with that final screen's
-slug, so it is drawn from the current screen as the sketch was. That list is a
+slug, so it is drawn from the current screen as the sketch was. The note also
+says to draw only the fields the decisions, the specification and the data model
+name, and to list any other field a screen needs as an assumption. That list is a
 minimum too: a final screen that changes a screen no area names, one a chosen option
 also reaches, is passed by the name the product shows for it.
 
@@ -584,7 +590,9 @@ manifest.
 **Summary.** The `headline` names the version, the screens and the gallery file
 ("v003 — the share dialog and the guest calendar; open
 analysis/mockups/versions/v003/index.html"), since the gate question cannot carry the
-path. Each `degraded` reason the turn returned is an `open` risk. The node entry adds
+path. Each `degraded` reason the turn returned is an `open` risk, and so is each
+"Assumed on" line of the turn's notes: a field drawn that the design does not
+name, its `change` to confirm the field or drop it. The node entry adds
 `mockup_references`, the flat pages of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
 `capture --check` has printed for that version: `summary` carries the check's
@@ -677,8 +685,8 @@ adopted once `direction-approval` continued.
 **Writes.** `outputs/delivery-scope.yml` carries its fixed shape and no artifact summary
 block.
 
-**Summary.** The `headline` names what was designed. `summary` is the gate's preview, a
-line per layer: it gives the delivery scope in a sentence, what it lists and what it was
+**Summary.** The `headline` names what was designed. `summary` is what the gate shows at a
+glance, a line per layer: it gives the delivery scope in a sentence, what it lists and what it was
 written from, never its file — *"The delivery scope lists the two repositories this change
 touches, `api` before `web`, written from what the design agreed; `mobile` is left out"* —
 and the check's result, how many agreed points the scope carries and each one still

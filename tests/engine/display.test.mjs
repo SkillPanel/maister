@@ -107,12 +107,12 @@ test('displayOf: a malformed label or an overlong header never reaches a reader'
   assert.deepEqual({ ...display.headers }, { b: 'Twelve chars' });
 });
 
-test('headerOf: the own header, else the closing node\'s title when it fits, else the gate\'s title cut to fit', () => {
+test('headerOf: the own header, else the closing node\'s title when it fits, else the gate\'s title in whole words', () => {
   const titles = { analysis: 'Scope analysis', approval: 'Approve the scope', spec: 'Spec' };
   assert.equal(headerOf({ headers: { approval: 'Scope' }, titles }, 'approval', 'analysis'), 'Scope');
   assert.equal(headerOf({ headers: {}, titles }, 'approval', 'spec'), 'Spec');
   const cut = headerOf({ headers: {}, titles }, 'approval', 'analysis');
-  assert.equal(cut, 'Approve the…');
+  assert.equal(cut, 'Approve', 'leading whole words, the small word they end on dropped, never an ellipsis');
   assert.ok([...cut].length <= HEADER_MAX);
   assert.equal(headerOf({ headers: {}, titles: {} }, 'gap-approval', null), 'Gap approval');
 });

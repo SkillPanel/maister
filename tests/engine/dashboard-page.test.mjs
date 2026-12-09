@@ -61,7 +61,7 @@ function going() {
       }),
       phase('verification', 'Verification', 'pending'),
     ],
-    verification: { status: null, suite_run: null, issues: [], fixes: [], reverify_count: 0 },
+    verification: { status: null, suite_run: null, suite_rule: null, issues: [], fixes: [], reverify_count: 0 },
     pages: [
       { kind: 'dashboard', name: 'Dashboard', href: 'dashboard.html', written: true, changing: false },
       { kind: 'document', name: 'Implementation plan', href: 'implementation/implementation-plan.html', phase: 'planning', written: true, changing: true },
@@ -474,4 +474,12 @@ test('changed data draws the bar again with the focus on the row a keyboard read
   fewer.pages = fewer.pages.filter(entry => entry.name !== 'Product brief');
   read(fewer);
   assert.equal(document.activeElement.textContent, 'Dashboardthis page', 'the first row, when the row is gone');
+});
+
+test('the verification line for a run the project\'s rule scoped names the rule\'s file and owes the full suite to CI, never a pass', () => {
+  const data = going();
+  data.verification = { status: 'passed', suite_run: 'scoped_by_rule', suite_rule: 'CLAUDE.md', issues: [], fixes: [], reverify_count: 0 };
+  const plain = text(page().pageHtml(data, NOW));
+  assert.ok(plain.includes("Test suite: not run locally by the project's rule (CLAUDE.md); the full suite is owed to the project's CI on the pushed head"), plain);
+  assert.ok(!plain.includes('Test suite: ran and passed'));
 });

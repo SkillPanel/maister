@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { FIXTURES, ROOT, freeze, run, scratch, variantRoot, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The interface file each plugin tree carries is generated from its code
 // (tools/interface.mjs) and is what a consumer diffs between two pins. These
@@ -523,14 +524,15 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
 
   for (const [index, screens] of [
     [0, [{ slug: 'home', title: 'Home', html: '<p>home</p>', css: 'p{}', annotations: [{ selector: 'p', note: 'hi' }] }]],
-    [1, [{ title: 'Settings', html: '<p>settings</p>' }]],
+    [1, [{ slug: 'settings', title: 'Settings', html: '<p>settings</p>' }]],
   ]) {
     const started = turn(['begin', `--task-path=${task}`]);
-    fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-      note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens,
-    }));
+    writeMockupInput(started.version_dir, { screens });
     turn(['finish', `--task-path=${task}`, `--version=${started.version}`, ...(index === 1 ? [`--record=${record}`] : [])]);
   }
+  // The flat file of the html latest, read before the written turns below remove it; a version keeps none.
+  const flatMockups = JSON.parse(fs.readFileSync(path.join(out, '.mockups.json'), 'utf8'));
+  assert.equal(fs.existsSync(path.join(out, 'versions', 'v002', '.mockups.json')), false, 'finish writes no .mockups.json into a version');
 
   // a written turn, and a marked written turn on top of it
   const scopeRecord = path.join(root, '.maister', 'tasks', 'mockup-studio', 'scope-run', 'turn-result.json');
@@ -541,9 +543,7 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
   ]) {
     const started = turn(['begin', `--task-path=${task}`]);
     fs.writeFileSync(path.join(started.version_dir, 'scope.md'), text);
-    fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-      note: 'a written scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false },
-    }));
+    writeMockupInput(started.version_dir, { note: 'a written scope', format: 'scope' });
     turn(['finish', `--task-path=${task}`, `--version=${started.version}`, ...(index === 1 ? [`--record=${scopeRecord}`] : [])]);
   }
 
@@ -557,7 +557,7 @@ test('the files real turn.mjs runs write depart from nothing the file declares',
   const checks = [
     ['versions/index.json', read(path.join(out, 'versions', 'index.json')), studio.versions_index],
     ['manifest.json', read(path.join(out, 'versions', 'v002', 'manifest.json')), studio.manifest],
-    ['.mockups.json', read(path.join(out, 'versions', 'v002', '.mockups.json')), studio.mockups_json],
+    ['.mockups.json', flatMockups, studio.mockups_json],
     ['turn-result.json', read(record), studio.returns],
     ['written manifest.json', written, studio.manifest],
     ['written turn-result.json', read(scopeRecord), studio.returns],
@@ -598,8 +598,30 @@ test('the file declares the written scope as additions: the scope format, the op
   assert.match(studio.layout.scope_note, /scope\.md/);
 });
 
-test('the file is at interface version 2.28, one minor step over the published 2.27, and lists the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
-  assert.equal(INTERFACE.interface_version, '2.28');
+test('the file keeps the per-version .mockups.json path and declares it a file only older versions carry', async () => {
+  const studio = INTERFACE.mockup_studio;
+  const { LAYOUT } = await import(SHAPES_URL);
+  assert.equal(studio.layout.versions.files.mockups_json, 'versions/<version>/.mockups.json', 'the path is unchanged');
+  assert.equal(typeof studio.layout.versions.legacy.mockups_json, 'string');
+  assert.deepEqual(studio.layout.versions.legacy, LAYOUT.versions.legacy, 'published from the layout the scripts use');
+  assert.match(studio.layout.versions.legacy.mockups_json, /finish writes it for no version now/);
+});
+
+test('the file declares an html sketch\'s version stylesheet and its transient drawing folder', async () => {
+  const studio = INTERFACE.mockup_studio;
+  const { LAYOUT } = await import(SHAPES_URL);
+  assert.equal(studio.layout.versions.files.style_css, 'versions/<version>/style.css');
+  assert.ok(studio.layout.versions.transient.includes('versions/<version>/.draw/'), 'the drawing folder is transient');
+  assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
+});
+
+test('the file is at interface version 2.35, seven minor steps over the published 2.28, and lists a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
+  assert.equal(INTERFACE.interface_version, '2.35');
+  assert.deepEqual(INTERFACE.mockup_studio.manifest.screens.items.keys.restyled, { type: 'boolean', required: false }, 'a carried screen the version stylesheet restyled says so, and is not changed');
+  assert.deepEqual(INTERFACE.checkpoint.keys.gate.owed_suite, { type: 'string', required: false }, 'a gate checkpoint may say the full suite is owed to the project\'s CI');
+  assert.deepEqual(INTERFACE.state.verification_suite.runs, ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not_run'], 'a run the project\'s rule scoped is a suite result of its own');
+  assert.deepEqual(Object.keys(INTERFACE.state.verification_suite.rule.keys), ['file', 'rule'], 'beside it, the rule\'s file and text');
+  assert.ok(INTERFACE.agents.includes('mockup-screen-drawer'), 'the agents list names the mockup drawing agent');
   for (const [verb, code] of [['review-brief', 'review-brief-git-unavailable'], ['move-base', 'move-base-git-unavailable'], ['update-branch-result', 'update-branch-result-git-unavailable']]) {
     assert.ok(INTERFACE.engine.verbs[verb].refusals.includes(code), `${verb} refuses a git that could not be started as ${code}`);
   }
@@ -726,13 +748,15 @@ test('the file declares the manifest keys a viewer reads first, the pictures\' p
   assert.equal(studio.manifest.note.required, true, 'the version-level note stays as it was');
   assert.equal(studio.layout.versions.files.captures, 'versions/<version>/captures/<slug>-<width>.png');
   assert.equal(studio.layout.versions.files.pages, 'versions/<version>/<slug>.html', 'no existing path moves');
-  const { not_pictured_reasons: reasons, ...constants } = studio.capture;
+  const { not_pictured_reasons: reasons, picture_lines: lines, ...constants } = studio.capture;
   assert.deepEqual(constants, {
     desktop_width: 1280, phone_width: 390, max_height: 6000, max_bytes: 2097152, pixel_ratio: 1, still_fragment: 'still',
   });
-  const { CAPTURE, NOT_PICTURED_REASONS, PHONE_WIDTH } = await import(SHAPES_URL);
+  const { CAPTURE, NOT_PICTURED_REASONS, PHONE_WIDTH, PICTURE_LINES } = await import(SHAPES_URL);
   assert.deepEqual(constants, CAPTURE, 'published from the constants the scripts use');
   assert.deepEqual(reasons, NOT_PICTURED_REASONS);
+  assert.deepEqual(lines, PICTURE_LINES, 'the pictures lines are published from the sentences the check prints');
+  assert.ok(lines.browser_refused && lines.browser_refused_one, 'both browser-refused lines are published');
   assert.equal(CAPTURE.phone_width, PHONE_WIDTH);
 });
 
@@ -740,10 +764,11 @@ test('the capture verb is published from the declarations the script runs: real 
   const studio = INTERFACE.mockup_studio;
   assert.equal(studio.script, 'skills/mockup-studio/scripts/turn.mjs');
   assert.ok(fs.existsSync(path.join(SOURCE, studio.script)));
-  assert.deepEqual(studio.capture.not_pictured_reasons, ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool']);
+  assert.deepEqual(studio.capture.not_pictured_reasons, ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool', 'browser-refused']);
   const verbSpec = studio.verbs.capture;
   assert.deepEqual(verbSpec.flags, ['task-path', 'subdir', 'version', 'screens']);
-  assert.deepEqual(verbSpec.switches, ['plan', 'check', 'retake', 'no-browser-tool']);
+  assert.deepEqual(verbSpec.switches, ['plan', 'check', 'retake', 'no-browser-tool', 'browser-refused']);
+  for (const key of ['not_pictured', 'removed']) assert.ok(verbSpec.check[key].items.keys.reason.values.includes('browser-refused'), `${key} may carry browser-refused`);
   assert.deepEqual(Object.keys(verbSpec.refusals).sort(), ['capture-browser-tool-found', 'capture-not-html', 'capture-screen-unknown', 'capture-undeclared', 'capture-version-unknown']);
   assert.deepEqual(verbSpec.other_refusals, ['index-malformed', 'folder-unwritable']);
 
@@ -766,10 +791,9 @@ test('the capture verb is published from the declarations the script runs: real 
   });
 
   const started = JSON.parse(call(['begin']).stdout);
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+  writeMockupInput(started.version_dir, {
     screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>', phone: 'home-phone' }, { slug: 'home-phone', title: 'Home', html: '<p>home</p>' }],
-  }));
+  });
   assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
   const unknown = call(['capture', '--check', '--screens=away']);
   assert.deepEqual(JSON.parse(unknown.stdout).message, fill('capture-screen-unknown', { unknown: 'away', version: 'v001', slugs: 'home, home-phone' }));
@@ -814,9 +838,7 @@ test('the shell verb and the viewer\'s two paths are published as additions: a r
   });
 
   const started = JSON.parse(call(['begin']).stdout);
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }],
-  }));
+  writeMockupInput(started.version_dir, { screens: [{ slug: 'home', title: 'Home', html: '<p>home</p>' }] });
   assert.equal(call(['finish', `--version=${started.version}`]).code, 0);
   const shell = call(['shell']);
   assert.equal(shell.code, 0, shell.stdout + shell.stderr);
@@ -1081,15 +1103,14 @@ test('a manifest a real turn writes with notes, reuse, areas, a phone version an
     return JSON.parse(result.stdout);
   };
   const started = turn(['begin', `--task-path=${task}`]);
-  fs.writeFileSync(path.join(started.version_dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false },
+  writeMockupInput(started.version_dir, {
     reuse: ['The row is the shared table row.'],
     areas: [{ id: 'layout', title: 'Layout', options: [{ id: 'list', title: 'One list', screens: ['inbox'] }] }],
     screens: [
       { slug: 'inbox', title: 'Inbox', html: '<p>inbox</p>', notes: 'Bulk actions above the list.', phone: 'inbox-phone' },
       { slug: 'inbox-phone', title: 'Inbox on a phone', html: '<p>inbox</p>' },
     ],
-  }));
+  });
   turn(['finish', `--task-path=${task}`, `--version=${started.version}`]);
   const manifest = JSON.parse(fs.readFileSync(path.join(started.version_dir, 'manifest.json'), 'utf8'));
   for (const key of ['areas', 'reuse']) assert.ok(Object.hasOwn(manifest, key), `the manifest carries ${key}`);

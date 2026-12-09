@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 
 import { ROOT, run, snapshot } from '../helpers.mjs';
 import { flatColour, pngSize } from '../../plugins/maister/skills/mockup-studio/scripts/lib/png.mjs';
+import { writeMockupInput } from '../mockup-input.mjs';
 
 // The pictures of a published mockup version: `turn.mjs capture --plan` copies
 // what an unchanged screen can take from the version built on and lists what a
@@ -43,9 +44,7 @@ function publish(where, body) {
   assert.equal(started.code, 0, started.stdout + started.stderr);
   const dir = started.json.version_dir;
   if (body.format === 'ascii') fs.writeFileSync(path.join(dir, 'ascii-mockups.md'), '# Mockups\n');
-  fs.writeFileSync(path.join(dir, '.turn.json'), JSON.stringify({
-    note: 'a note', format: 'html', fidelity: 'sketch', grounding: { digest: null, stale: false }, ...body,
-  }));
+  writeMockupInput(dir, body);
   const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
   assert.equal(finished.code, 0, finished.stdout + finished.stderr);
   return started.json.version;
@@ -479,7 +478,7 @@ test('each refusal says what is wrong in its declared words, exits 1 and writes 
   const written = project(t);
   const started = turn(written, 'begin');
   fs.writeFileSync(path.join(started.json.version_dir, 'scope.md'), '# Inbox\n## In scope\n- Reply from the inbox\n');
-  fs.writeFileSync(path.join(started.json.version_dir, '.turn.json'), JSON.stringify({ note: 'a scope', format: 'scope', fidelity: 'sketch', grounding: { digest: null, stale: false } }));
+  writeMockupInput(started.json.version_dir, { note: 'a scope', format: 'scope' });
   assert.equal(turn(written, 'finish', [`--version=${started.json.version}`]).code, 0);
   const scope = turn(written, 'capture', ['--plan']);
   assert.deepEqual(scope.json, { ok: false, code: 'capture-not-html', message: 'v001 is a written scope, so it has no pages to picture. Nothing was written; name an html version with --version.' });
@@ -530,4 +529,36 @@ test('with no browser tool on the path, both calls answer, write only PNG files 
   assert.deepEqual(turn(where, 'capture', ['--plan'], env).json, planAgain.json);
   assert.deepEqual(turn(where, 'capture', ['--check', '--no-browser-tool'], env).json, check.json);
   assert.deepEqual(snapshot(where.task), after, 'a call run again writes nothing new');
+});
+
+test('a check told the browser call was refused gives every picture not there as browser-refused, in one close line, and the probe does not overrule it', t => {
+  const where = project(t);
+  publish(where, { screens: ['inbox', 'settings', 'profile'].map(slug => screen(slug)) });
+  put(picture(where, 'v001', 'inbox-1280.png'), png(1280, 800));
+  const before = snapshot(where.task);
+
+  // a shell browser tool is on the machine: the probe proves it is installed, not that this session may run it
+  const refused = turn(where, 'capture', ['--check', '--browser-refused'], withTool(t));
+  assert.equal(refused.code, 0, refused.stdout + refused.stderr);
+  assert.deepEqual(refused.json.not_pictured.map(each => [each.slug, each.reason]), [['settings', 'browser-refused'], ['profile', 'browser-refused']]);
+  assert.equal(refused.json.taken, 1);
+  assert.deepEqual(refused.json.removed, []);
+  assert.deepEqual(refused.json.close, [
+    'Pictures of v001: 1 taken, 0 copied.',
+    'The browser tool was refused in this session: the pictures of 2 screens were not taken.',
+  ]);
+  assert.equal(refused.json.summary, 'Pictures of v001: 1 taken, 0 copied, 2 not pictured (2 browser-refused).');
+  assert.deepEqual(snapshot(where.task), before, 'a picture not there is not a file the check removes');
+
+  // one screen is said in the singular, and a machine with no tool reads the same
+  const one = turn(where, 'capture', ['--check', '--browser-refused', '--screens=settings'], noTool(t));
+  assert.equal(one.code, 0, one.stdout + one.stderr);
+  assert.deepEqual(one.json.close, [
+    'Pictures of v001: 0 taken, 0 copied.',
+    'The browser tool was refused in this session: the picture of 1 screen was not taken.',
+  ]);
+
+  // the switch says one thing about the session: with --no-browser-tool, or on the plan, it is a usage error
+  assert.equal(turn(where, 'capture', ['--check', '--browser-refused', '--no-browser-tool'], noTool(t)).code, 2);
+  assert.equal(turn(where, 'capture', ['--plan', '--browser-refused']).code, 2);
 });

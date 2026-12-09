@@ -9,7 +9,7 @@ context:
     version: 1
     kind: question
     node: analysis
-    header: "Scope analy…"
+    header: Scope
     ask: "Scope analysis: 3 questions to answer"
     headline: "Answer all 3 to continue scope analysis."
     progress: {node: 1, nodes_total: 4}

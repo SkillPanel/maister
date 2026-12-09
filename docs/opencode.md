@@ -192,7 +192,7 @@ alias such as `sonnet` and a bare model id are refused.
 - **The loops run in your session.** Implementation and verification do not run in a subagent of
   their own; see [Agents and waves](#agents-and-waves).
 - **The guard covers every subagent.** See [The destructive-command guard](#the-destructive-command-guard).
-- **Smaller questions.** One form per call and no previews. A question where you may pick several
+- **Smaller questions.** One form per call. A question where you may pick several
   is one question that takes several picks.
 - **`opencode run` cannot ask questions.** A workflow stops at its first question there. Run
   workflows in the terminal interface.

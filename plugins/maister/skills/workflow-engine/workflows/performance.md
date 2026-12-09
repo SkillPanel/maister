@@ -155,9 +155,9 @@ three tabs**:
   comes through Other.
 
 <!-- rich-picker -->
-The recommended priorities option's preview lists each bottleneck it covers
-with its file and the change the analysis expects; each generated target's
-preview says what it measures and where.
+The question lists each bottleneck the recommended priorities cover, a line
+each with its file and the change the analysis expects; each generated
+target's description says what it measures and where.
 <!-- /rich-picker -->
 <!-- plain-picker
 The page is one call of three properties, from `gate-brief --ask --patch-file`
@@ -294,9 +294,11 @@ and the project's other checks and the three reviews (spec conformance, code
 risk, simplicity).
 
 **Writes.** `skip_test_suite` as an `orchestrator.options` key, true here — the
-suite already passed during implementation, so the first verification pass runs
-only the other checks, and the fix loop in `verification` clears it the moment a
-fix changes code.
+full suite already passed during implementation, so the first verification pass
+runs only the other checks, and the fix loop in `verification` clears it the
+moment a fix changes code. It is false when `implementation/test-suite-results.md`
+opens with the full suite not run locally by the project's rule: a scoped run is
+no full run that stands.
 
 **Summary.** One line: what verification will run, and that the test suite runs
 again after any fix, in `summary`.

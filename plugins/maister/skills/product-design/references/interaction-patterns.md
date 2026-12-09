@@ -81,7 +81,7 @@ Closes the convergence. A revise re-asks only the areas its note reopens.
 
 ### Checkpoint 3: The Whole-Brief Review (`brief-approval`)
 
-The brief, the screens and the delivery scope are reviewed once, together, with no section-by-section ask before it. What the person wants changed is the note on the engine's revise: "Change the brief only", or "Change the screens and brief", which runs again from the specification. `brief`'s summary is the review's preview, a line per layer, and it recommends the brief-only revise when the scope misses an agreed point.
+The brief, the screens and the delivery scope are reviewed once, together, with no section-by-section ask before it. What the person wants changed is the note on the engine's revise: "Change the brief only", or "Change the screens and brief", which runs again from the specification. `brief`'s summary is what the review shows at a glance, a line per layer, and it recommends the brief-only revise when the scope misses an agreed point.
 
 ---
 
@@ -151,7 +151,7 @@ Structure: topical choices + escape hatches
 
 ### Prose is the Conversation
 
-The questions are the design conversation, so each one carries its context in its own text, options and previews (the workflow engine's rule for in-node questions): prose printed before a question may never reach the screen. A short message between calls is welcome — a mode label, a bridge — but nothing the user needs depends on it.
+The questions are the design conversation, so each one carries its context in its own text and its options' descriptions (the workflow engine's rule for in-node questions): prose printed before a question may never reach the screen. A short message between calls is welcome — a mode label, a bridge — but nothing the user needs depends on it.
 
 **In the question**: Synthesize what you have learned in the question's own synthesis line. Show the user that their previous answer was heard and integrated.
 > "The key constraint is that existing users should not need to re-learn navigation, so the design extends the current sidebar. Where should the new view sit?"
@@ -180,7 +180,7 @@ Every transition between exploration and convergence gets an explicit label. Thi
 | "What do you want?" in convergence | Shifts cognitive burden to user when you have enough to propose | Use propose-and-refine: present a draft |
 | All decision areas in one batch | Produces shallow answers | One area at a time with full context |
 | Form-filling: questions without synthesis | Feels like a bureaucratic intake process | Each question carries its synthesis line, from what the explore found |
-| Context only in a message above the question | The message may never reach the screen | Put it in the question, the options and the previews |
+| Context only in a message above the question | The message may never reach the screen | Put it in the question and the options' descriptions |
 | More than four options, or an option that only opens another question | Cannot render, or costs a round trip | Bundle, generate concrete answers, take the rest as typed text |
 | Proposing solutions during exploration | Anchors thinking, closes off discovery | Explore fully before proposing |
 | Generic questions ignoring context | Wastes user's time, signals lack of understanding | Reference what the explore found and prior answers |
