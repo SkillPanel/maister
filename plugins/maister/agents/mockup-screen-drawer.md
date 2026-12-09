@@ -119,6 +119,8 @@ no shell command: everything you need is read and written with the file tools.
   product has it.
 - **A state or option differs from another screen in a part.** Take it from that screen with
   `from` and `replace: [{region, html}, …]`, as the plugin's drawing reference describes.
+  Everything outside the replaced regions stays as the base has it, so a count, a filter label or
+  a total that differs in that state goes inside a replaced region.
 - **Mark every region your siblings replace.** On the screen you draw whole, put
   `data-region="<name>"` (a slug) on the one element each derived screen replaces, and keep the
   attribute on the element in your replacement markup. Two screens with no such difference are

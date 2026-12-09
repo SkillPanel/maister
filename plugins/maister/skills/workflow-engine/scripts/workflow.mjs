@@ -651,6 +651,11 @@ function parseArgs(argv) {
     }
     const at = arg.indexOf('=');
     const name = at < 0 ? arg.slice(2) : arg.slice(2, at);
+    // `--help` asks for the usage, which `main` prints in place of running anything.
+    if (name === 'help' && at < 0) {
+      flags.help = true;
+      continue;
+    }
     if (BOOLEAN.has(name)) {
       if (at >= 0) throw new UsageError(`the flag --${name} takes no value`);
       if (Object.hasOwn(flags, name)) throw new UsageError(`the flag --${name} was given more than once`);
@@ -661,7 +666,11 @@ function parseArgs(argv) {
     if (value === undefined) {
       value = argv[i + 1];
       if (value === undefined || value.startsWith('--')) {
-        throw new UsageError(`the flag --${name} needs a value`);
+        // A flag the named verb does not take is said so, rather than asked a value it could never use.
+        if (verb !== null && Object.hasOwn(VERBS, verb) && !VERBS[verb].flags.includes(name)) {
+          throw new UsageError(`the verb ${verb} takes no --${name} flag`);
+        }
+        throw new UsageError(`the flag --${name} needs a value, written --${name}=<value>`);
       }
       i++;
     }
@@ -2613,6 +2622,12 @@ const RUNNERS = {
 
 async function main() {
   const { verb, flags } = parseArgs(process.argv.slice(2));
+  // `--help`: the named verb's usage line, or every verb's, and nothing run.
+  if (flags.help === true) {
+    const verbs = verb !== null && Object.hasOwn(USAGE, verb) ? [verb] : Object.keys(USAGE);
+    process.stdout.write(`${verbs.map(usageLine).join('\n')}\n`);
+    return EXIT.OK;
+  }
   if (verb === null) {
     throw new UsageError(`a verb is required: ${Object.keys(VERBS).join(', ')}`);
   }

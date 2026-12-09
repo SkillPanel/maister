@@ -17,7 +17,7 @@ Under `<task_path>/<output_subdir>/`:
 | `viewer-data.js` | `finish`, `shell` | the shell's data, beside it: its keys are the shell's own and are not published; both files are written at every publish, whatever the version's format |
 | `versions/index.json` | `finish` | the published versions, oldest first, and `latest` |
 | `versions/.lock` | `finish` | held while publishing; a lock older than a minute is a crashed turn's and is reclaimed |
-| `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one |
+| `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one; one no turn drew in (nothing but `style.css` and an empty `.draw/`), numbered below a version being published and not in the index, is removed by that publish |
 | `versions/vNNN/manifest.json` | `finish` | the version's note, parent, screens and grounding (and, for a written version, its sections) |
 | `versions/vNNN/<slug>.html` | `finish` | one page per screen (html); a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container, which holds every motion still when the address ends in `#still`; a link to another screen is a plain link to `<slug>.html`; a phone screen's page holds the screen to 390 wide |
 | `versions/vNNN/captures/<slug>-<width>.png` | the picture a screen's `captures` entry names | the screen's page as a picture at that width; the manifest never says whether the file exists |

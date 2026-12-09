@@ -786,3 +786,12 @@ test('an assumption is listed in the one form, whoever drew the screen, and no p
   assert.ok(ascii.includes('whether a field is named is read in those sources, never in what your prompt says of it'));
   assert.match(flat(path.join(PLUGIN, 'skills/mockup-studio/references/drawing.md')), /`status`, `problems` and `assumed`, whose lines go into the turn's notes/);
 });
+
+test('a partial return is a notes line the close prints, and a derived state keeps what lies outside its regions as the base has it', () => {
+  const flat = file => fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+  const drawing = flat(path.join(PLUGIN, 'skills/mockup-studio/references/drawing.md'));
+  assert.ok(flat(SKILL).includes('A `partial` return, and a drawer\'s problem the turn must know of, is a notes line, "Drawn in part: `<group>`: `<the problem>`".'));
+  assert.ok(drawing.includes('**A group that comes back `partial`**'));
+  assert.ok(drawing.includes('Everything outside the replaced regions stays as the base has it'));
+  assert.ok(flat(path.join(PLUGIN, 'agents/mockup-screen-drawer.md')).includes('a count, a filter label or a total that differs in that state goes inside a replaced region'));
+});

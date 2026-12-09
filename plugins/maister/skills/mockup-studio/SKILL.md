@@ -246,7 +246,7 @@ does next. A caller's step closes after it, never between the two.
      let the turn end while groups still draw.
      <!-- /claude-code -->
      <!-- copilot
-     Each drawer call runs in the agent tool's foreground mode, never its background one, and
+     On this host each drawer is one `task` call in its sync mode, never in the background, and
      every group's result is awaited before `finish`.
      -->
      <!-- codex
@@ -263,8 +263,10 @@ does next. A caller's step closes after it, never between the two.
      No drawer is ever resumed, and the turn waits until every dispatched group has returned. A
      group that failed, or left a screen without its markup, gets one fresh dispatch whose prompt
      says "the files already there are kept; draw the rest", and then the main session draws what
-     is still missing; a screen that still cannot be drawn records `incomplete`. Where no agent can
-     be dispatched, the main session writes the same files, one group after another.
+     is still missing; a screen that still cannot be drawn records `incomplete`. A `partial` return,
+     and a drawer's problem the turn must know of, is a notes line, "Drawn in part: `<group>`:
+     `<the problem>`". Where no agent can be dispatched, the main session writes the same files,
+     one group after another.
    - **scope:** write `vNNN/scope.md` by the grammar in `references/turn-contract.md` (*The written
      scope*): the first round has no marks, and a round on a written version starts from the
      earlier scope, `against_scope`, with its marks removed, and marks each difference. Then write

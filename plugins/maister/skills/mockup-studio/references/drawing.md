@@ -117,7 +117,10 @@ removes it when `html` is empty. The base is a screen drawn whole in this turn o
 from `against`; a carried one needs the attribute already in its page. Mark exactly one closed
 element per region, and keep the attribute in the replacement markup when a later entry or turn
 may replace it again. Replacement markup is held to the same checks as a screen's markup, and a
-region the base does not carry once and close is refused as `region-unknown`.
+region the base does not carry once and close is refused as `region-unknown`. Everything outside
+the replaced regions stays as the base has it: a count, a filter label or a total that reads
+differently in the derived state is inside a replaced region, or the base's region is drawn wide
+enough to hold it, never left showing the base's value.
 
 ## Redraw and fallback
 
@@ -130,6 +133,9 @@ a fresh one starts from the files.
 2. **What is still missing after that** is drawn by the main session, into the same group's files.
 3. **A screen that still cannot be drawn** is left out of its group file, and the turn records the
    degraded code `incomplete` with the screen named in the notes.
+4. **A group that comes back `partial`**, every screen drawn, and any `problems` a drawer returns
+   that the turn must know of, are named in the turn's notes, one line each: "Drawn in part:
+   `<group>`: `<the problem>`", so the closing message says it.
 
 Where no agent can be dispatched at all, the main session draws every group itself, one after
 another, writing the same files in the same order. The published version is the same either way.

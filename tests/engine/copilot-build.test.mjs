@@ -351,6 +351,6 @@ test('the mockup drawing agent ships with the same allowlist as every agent, and
   assert.doesNotMatch(drawer, /^model:/m);
   const skill = read(variant, 'skills/mockup-studio/SKILL.md').replace(/\s+/g, ' ');
   assert.ok(skill.includes('dispatch one `maister:mockup-screen-drawer` agent per group with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=copilot`'));
-  assert.ok(skill.includes('Each drawer call runs in the agent tool\'s foreground mode, never its background one, and every group\'s result is awaited before `finish`.'));
+  assert.ok(skill.includes('On this host each drawer is one `task` call in its sync mode, never in the background, and every group\'s result is awaited before `finish`.'));
   assert.doesNotMatch(skill, /run_in_background|A dispatch returns at once/);
 });

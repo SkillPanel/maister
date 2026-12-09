@@ -40,7 +40,7 @@ test('usage: a flag missing its value after the verb still gets the verb\'s usag
   const result = verb(['gate-brief', '--state']);
   assert.equal(result.code, 2);
   const [first, second] = lines(result);
-  assert.equal(first, 'usage: the flag --state needs a value');
+  assert.equal(first, 'usage: the flag --state needs a value, written --state=<value>');
   assert.match(second, /^usage: workflow\.mjs gate-brief --state=\S+ --node=<[^>]+> \[--oneline \| --json /);
 });
 
@@ -77,4 +77,24 @@ test('usage: every verb\'s usage line names every flag the verb takes', () => {
       assert.match(second, new RegExp(`--${flag}(?![\\w-])`), `${name}'s usage line names --${flag}`);
     }
   }
+});
+
+test('usage: a flag with no value that the verb does not take is named as one it takes no part in, with the verb\'s usage line', () => {
+  const result = verb(['write-state', '--freeze']);
+  assert.equal(result.code, 2);
+  const [first, second, ...rest] = lines(result);
+  assert.equal(first, 'usage: the verb write-state takes no --freeze flag');
+  assert.match(second, /^usage: workflow\.mjs write-state /);
+  assert.deepEqual(rest, []);
+});
+
+test('usage: --help prints the usage, of the named verb or of every verb, and runs nothing', () => {
+  const all = verb(['--help']);
+  assert.equal(all.code, 0, all.stderr);
+  const printed = all.stdout.split('\n').filter(Boolean);
+  assert.ok(printed.length > 10 && printed.every(line => line.startsWith('usage: workflow.mjs ')), all.stdout);
+  assert.ok(printed.some(line => line.startsWith('usage: workflow.mjs write-state ')));
+  const one = verb(['write-state', '--help']);
+  assert.equal(one.code, 0, one.stderr);
+  assert.match(one.stdout, /^usage: workflow\.mjs write-state [^\n]*\n$/);
 });

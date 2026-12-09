@@ -213,3 +213,22 @@ test('E13: a top-level run with a node named parent gets the relay banner, and i
   assert.match(refused.stderr, /^state-run-folder-misplaced: /m);
   assert.equal(fs.existsSync(state), false);
 });
+
+test('a top-level task run frozen in a folder not named by its date is warned run-folder-undated, and written all the same; a dated one is not', t => {
+  const root = scratch(t).root;
+  const freezeIn = name => {
+    const dir = path.join(root, '.maister', 'tasks', 'development', name);
+    fs.mkdirSync(dir, { recursive: true });
+    const state = path.join(dir, 'orchestrator-state.yml');
+    const result = verb(['write-state', `--state=${state}`], freezePatch().patch);
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(fs.existsSync(state), 'the run is frozen');
+    return { state, result };
+  };
+  const undated = freezeIn('shelf-book-tracker');
+  assert.match(undated.result.stderr, /^warning: run-folder-undated: shelf-book-tracker does not open with YYYY-MM-DD-; run folders are \.maister\/tasks\/<type>\/<YYYY-MM-DD-slug>\//m);
+  assert.doesNotMatch(freezeIn('2026-01-05-shelf').result.stderr, /run-folder-undated/);
+  // A later write of the same run is never warned again.
+  const later = verb(['write-state', `--state=${undated.state}`], JSON.stringify({ orchestrator: { completed_phases: [] } }));
+  assert.doesNotMatch(later.stderr, /run-folder-undated/);
+});

@@ -303,6 +303,7 @@ import { Refusal, claimLock, commit, stamp } from '../../../lib/canonical.mjs';
 import { anchoredFile, consume, readFileText } from '../../../lib/input-file.mjs';
 import { openFile, optedOut } from '../../../lib/open-file.mjs';
 import { runPlace } from '../../../lib/run-dirs.mjs';
+import { commandPrefix } from '../../../lib/host.mjs';
 import { isTerminalDriver } from '../../workflow-engine/scripts/lib/driver.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
@@ -321,7 +322,7 @@ import {
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
-  isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText, stylesheetSeed, utf8,
+  isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText, stylesheetSeed, utf8, versionNumber,
 } from './lib/versions.mjs';
 import { checkScope, parseScope } from './lib/written-scope.mjs';
 
@@ -451,7 +452,7 @@ function refuseUnrecorded(flags) {
   if (flags.record !== undefined && holdsRun(path.dirname(flags.record))) return;
   const folder = projectRelative(flags['task-path']);
   throw new Refusal('turn-unrecorded',
-    `${folder} is a mockup-studio record folder, and this call names no run that records the turn (--record), so the folder's record and dashboard would go on describing the earlier versions. Nothing was written. A turn typed for this folder is a run of its own: start it through the workflow engine, as /maister:mockup-studio --turn "<note>" --task=${folder} does, with task_path set to this folder; that run's step calls begin with --record.`);
+    `${folder} is a mockup-studio record folder, and this call names no run that records the turn (--record), so the folder's record and dashboard would go on describing the earlier versions. Nothing was written. A turn typed for this folder is a run of its own: start it through the workflow engine, as ${commandPrefix()}mockup-studio --turn "<note>" --task=${folder} does, with task_path set to this folder; that run's step calls begin with --record.`);
 }
 
 async function begin(flags) {
@@ -1460,6 +1461,7 @@ function publish(flags, where, subdir, work) {
     for (const input of work.inputs) consume(input);
     landed.push('the input files consumed');
     removeDrawing(versionDir);
+    sweepAbandoned(where, index, version);
   } catch (err) {
     if (err instanceof Refusal && err.code === 'folder-unwritable') {
       // The index entry is the publish: before it lands, files in the version
@@ -1491,6 +1493,36 @@ function removeDrawing(versionDir) {
     else fs.unlinkSync(dir);
   } catch (err) {
     throw new Refusal('folder-unwritable', `${dir} could not be removed: ${err.message}`);
+  }
+}
+
+/**
+ * The version folders an earlier `begin` left and no turn drew in, removed at
+ * a publish under the index lock: each numbered below the version published,
+ * not in the index, and holding nothing but `style.css` and an empty `.draw/`
+ * — a `begin` called again in the same turn leaves one behind. A folder with
+ * anything else in it is another turn's work and stays. Best effort: a folder
+ * that cannot be read or removed is left, and the publish stands.
+ */
+function sweepAbandoned(where, index, version) {
+  let dirents = [];
+  try {
+    dirents = fs.readdirSync(where.versions, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  const below = versionNumber(version);
+  for (const dirent of dirents) {
+    if (!dirent.isDirectory() || !isVersion(dirent.name) || versionNumber(dirent.name) >= below || published(index, dirent.name)) continue;
+    const dir = where.dir(dirent.name);
+    try {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      const untouched = entries.every(entry => (entry.name === STYLESHEET && entry.isFile())
+        || (entry.name === DRAW_DIR && entry.isDirectory() && fs.readdirSync(path.join(dir, DRAW_DIR)).length === 0));
+      if (untouched) fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // left as it is: a folder the sweep cannot read is no folder it removes
+    }
   }
 }
 

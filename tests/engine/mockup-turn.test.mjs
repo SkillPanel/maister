@@ -2254,3 +2254,18 @@ test('publishing an ascii, written or prototype version removes the style.css be
     assert.equal(fs.existsSync(started.draw_dir), false);
   });
 });
+
+test('a begin called again in one turn leaves no empty version folder once the turn publishes, and a folder another turn drew in stays', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p class="a">a</p>', css: '.a { x: 1; }' }] });
+  const abandoned = turn(where, 'begin');
+  assert.equal(abandoned.json.version, 'v002');
+  const drawing = turn(where, 'begin');
+  assert.equal(drawing.json.version, 'v003');
+  fs.writeFileSync(path.join(drawing.json.version_dir, '.draw', 'other.html'), '<p>another turn</p>');
+  const finished = wholeTurn(where, { screens: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  assert.equal(finished.version, 'v004');
+  assert.equal(fs.existsSync(path.join(where.versions, 'v002')), false, 'the untouched folder is removed');
+  assert.equal(fs.existsSync(path.join(where.versions, 'v003', '.draw', 'other.html')), true, 'a folder holding work stays');
+  assert.deepEqual(readJson(path.join(where.versions, 'index.json')).versions.map(each => each.version), ['v001', 'v004']);
+});

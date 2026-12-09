@@ -1673,7 +1673,11 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A child run is written where its parent recorded it, or not at all.
   assertSubrunPath(doc, patch.orchestrator, runDir);
   // A top-level run is frozen only in a run folder, or not at all.
-  if (Boolean(patch.workflow) && !doc.has('workflow')) assertRunFolder(doc, patch, runDir);
+  if (Boolean(patch.workflow) && !doc.has('workflow')) {
+    assertRunFolder(doc, patch, runDir);
+    const undated = undatedRunFolder(doc, patch, runDir);
+    if (undated !== null) writeWarnings.push(undated);
+  }
 
   // `updated` is this write's own stamp, set last below; a patch value for it
   // is dropped here, before it can land and before its spelling is judged.
@@ -4036,6 +4040,21 @@ function assertRunFolder(doc, patch, runDir) {
     `this run's state file is in ${runDir}, which is not a run folder: a top-level run lives at .maister/tasks/<type>/<YYYY-MM-DD-slug>/ `
     + 'or .maister/umbrella/runs/<id>/ (a chain\'s own run in its runs/<child>/) under the project root. Nothing was written. '
     + `Freeze it in ${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}; the freeze creates the folder`);
+}
+
+/**
+ * The warning a top-level task run frozen in a folder whose name does not open
+ * with its date gets, or null: `.maister/tasks/<type>/<YYYY-MM-DD-slug>/` is
+ * the convention every run folder follows. Warned, never refused: the folder
+ * is a legal run folder, and a run already frozen is never held to it on resume.
+ */
+function undatedRunFolder(doc, patch, runDir) {
+  if (runDir === null) return null;
+  const sent = isPlainObject(patch.orchestrator) && Object.hasOwn(patch.orchestrator, 'parent');
+  if (sent || hasParentLink(doc.text()) || runPlace(runDir).shape !== 'task') return null;
+  const own = path.basename(path.resolve(runDir));
+  if (/^\d{4}-\d{2}-\d{2}-/.test(own)) return null;
+  return `run-folder-undated: ${own} does not open with YYYY-MM-DD-; run folders are .maister/tasks/<type>/<YYYY-MM-DD-slug>/, so name the next run's folder by its date`;
 }
 
 /**
