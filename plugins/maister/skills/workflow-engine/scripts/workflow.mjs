@@ -293,7 +293,7 @@ import { isNewerVersion, readDefinition } from './lib/definition.mjs';
 // sits at the plugin root beside `canonical.mjs` rather than in this skill.
 import { findEditionCollision } from '../../../lib/editions.mjs';
 import { HOSTS, SHIPPED_HOST, hostsText } from '../../../lib/host.mjs';
-import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, TYPED_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
+import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, REST_NOTE, TYPED_LINE, askText, gateTarget, printedAsk, recordAsk } from './lib/ask-record.mjs';
 // Shared with the umbrella runtime's `--input-file`: one rule for a document
 // read from a fixed file instead of stdin.
 import { anchoredFile, consume as consumeFile, readFileText } from '../../../lib/input-file.mjs';
@@ -1772,8 +1772,9 @@ function printAsk(flags, result, noteForm) {
  * `question:` line, what each answer means, then the call. The session asks
  * it in place of the gate's question and writes nothing of its own: text
  * written before a question is not always drawn before it. When the brief
- * does not fit, the question names what it left out and the file that holds
- * the whole brief, written here; nothing else is written.
+ * does not fit, the question names the file that holds the whole brief,
+ * written here, and what it left out, and a `left out:` line (`REST_NOTE`)
+ * above the call says that line is passed on too; nothing else is written.
  */
 function printRichDetails(flags, result, shapes, target) {
   if (result.picker.options.length === 0) {
@@ -1788,7 +1789,7 @@ function printRichDetails(flags, result, shapes, target) {
   }
   const picker = { ...result.picker, question: asked.question, options: asked.options };
   const noteCall = id => `gate-brief ${target} --ask --picker=rich --note=${id}`;
-  const lines = [QUESTION_LINE.claude, ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(picker, { gate: flags.node, noteCall, detailsAsk: true })];
+  const lines = [QUESTION_LINE.claude, ...(asked.dropped.length ? [REST_NOTE] : []), ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(picker, { gate: flags.node, noteCall, detailsAsk: true })];
   return printLined(lines, entryOf(shapes, 'callOf', 'checkpoint.mjs')(picker));
 }
 

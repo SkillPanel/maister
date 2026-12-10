@@ -734,6 +734,17 @@ const DETAILS_GIVE_WAY = ['settled', 'followup', 'tradeoff', 'later', 'hosted', 
 const DETAILS_TRIMMED = ['open', 'stories', 'held'];
 
 /**
+ * The line a details question closes on, above its ask, when the write-up did
+ * not fit: the file to open, then what it holds that the question left out.
+ * Worded as where the rest is, not as something missing, so a session passing
+ * the question on has no gap to fill: `what` is `brief` at a gate and
+ * `write-up` at a decision area.
+ */
+export function restLine(what, file, gave) {
+  return `The rest of the ${what} is in ${file}: ${gave.join(', ')}.`;
+}
+
+/**
  * What the first asking of a gate showed, read from its question: per detail
  * block kind, the lines it drew and how many items it listed. The *Found*
  * line stands for the closed step whose headline is the *Done* sentence
@@ -783,8 +794,8 @@ function shownAtFirst(question) {
  * the last items of the open risks, the stories and the held choices; *Done*
  * is cut at a sentence only after that, and *Files* and *Next* never. Should
  * it still run past the limit, a block the first asking showed is drawn as
- * that asking drew it, which fitted. One line names what gave way and
- * `briefPath`, the file the caller writes the whole brief to; `dropped` lists
+ * that asking drew it, which fitted. One line (`restLine`) names `briefPath`,
+ * the file the caller writes the whole brief to, and what gave way; `dropped` lists
  * it, empty when everything fit. The options are `picker`'s, More details
  * left out: the details are what is on screen.
  */
@@ -811,7 +822,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   const textOf = () => {
     const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
     const gave = named();
-    if (gave.length) lines.push(`Not shown here: ${gave.join(', ')}. The full brief: ${briefPath}`);
+    if (gave.length) lines.push(restLine('brief', briefPath, gave));
     return [...lines, closing].join('\n');
   };
   const over = () => textOf().length > QUESTION_MAX;

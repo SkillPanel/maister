@@ -669,8 +669,10 @@ questions.
    `ask it:` line instead of the question. More details is the `details:` call: it prints this
    gate asked again, the full brief as its question, with what each answer means above the call.
    Pass that call to the question tool whole, in place of the gate's, with nothing written before
-   it; never write the brief out yourself, and never shorten or rebuild either question. A typed
-   "details" is the same request.
+   it; never write the brief out yourself, and never shorten or rebuild either question. When the
+   brief did not fit, the question closes on a line naming the file that holds the rest, and a
+   `left out:` line above the call says so: that line is part of the question, passed as printed,
+   and what it names stays in the file. A typed "details" is the same request.
 <!-- /claude-code -->
 <!-- copilot
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`

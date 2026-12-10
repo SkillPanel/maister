@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freeze, run as runScript, scratch, variantRoot, verb, delegating, write as writeState } from '../helpers.mjs';
-import { QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
+import { QUESTION_LINE, REST_NOTE, askText, gateTarget, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 import { QUESTION_MAX, detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { foldedAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/node-brief.mjs';
 
@@ -427,7 +427,8 @@ test('details on the rich profile: the gate asked again, the full brief as its q
     assert.ok(text.some(line => line.startsWith(heading)), `${heading} in:\n${question.question}`);
   }
   assert.doesNotMatch(question.question, /\*\*/, 'plain text: no markdown emphasis');
-  assert.doesNotMatch(question.question, /Not shown here/, 'a brief that fits is shown whole');
+  assert.doesNotMatch(question.question, /The rest of the brief is in/, 'a brief that fits is shown whole');
+  assert.ok(!lines.includes(REST_NOTE), 'no left-out line when nothing was left out');
   assert.equal(question.header, gate.header);
   assert.deepEqual(question.options, gate.options.filter(option => !option.details).map(({ label, description }) => ({ label, description })));
   assert.equal(lines[0], QUESTION_LINE.claude);
@@ -441,12 +442,13 @@ test('details on the rich profile: a brief past the limit names what gave way an
   const run = atSpecGate(t);
   const followups = Array.from({ length: 24 }, (_, index) => ({ risk: `Follow-up ${index + 1} covers one more calendar view the team may want to share with outside guests later`, tag: 'followup' }));
   write(run, { node_summaries: { 'spec-audit': { summary: 'The audit passes the spec.', recommends: { option: 'continue-to-planning', reason: 'The audit left nothing that blocks a plan' }, risks: followups } } });
-  const { call } = richDetails(run, 'specification-approval');
+  const { lines, call } = richDetails(run, 'specification-approval');
   const [question] = call.questions;
   assert.ok(question.question.length <= QUESTION_MAX, `${question.question.length} characters`);
+  assert.equal(lines[1], REST_NOTE, 'the left-out line stands under the question line, above the answers');
   const file = path.join(run.dir, 'briefs', 'specification-approval.md');
   const shown = path.relative(path.resolve(run.dir, '../../../..'), file).split(path.sep).join('/');
-  assert.match(question.question, new RegExp(`^Not shown here: Follow-ups\\. The full brief: ${shown.replace(/[.]/g, '\\.')}$`, 'm'), question.question);
+  assert.match(question.question, new RegExp(`^The rest of the brief is in ${shown.replace(/[.]/g, '\\.')}: Follow-ups\\.$`, 'm'), question.question);
   const full = JSON.parse(brief(run, 'specification-approval', '--json', '--picker=plain').stdout).more_details;
   assert.equal(fs.readFileSync(file, 'utf8').trimEnd(), full.trimEnd(), 'the file is the full brief');
   for (const heading of ['Done: ', 'Open:', 'Next: ']) assert.ok(question.question.split('\n').some(line => line.startsWith(heading)), heading);
@@ -479,7 +481,7 @@ test('details on the rich profile: a checkpoint past every limit keeps its quest
   assert.ok(text.includes('Files:') && text.includes('Next: User documentation'), asked.question);
   assert.ok(text.some(line => line.startsWith('Done: ')) && text.includes('Open:'), asked.question);
   assert.ok(asked.dropped.includes('Decided by the run') && asked.dropped.includes('Verification summary'), asked.dropped.join(', '));
-  assert.match(text.at(-2), /^Not shown here: .*\. The full brief: \.maister\/tasks\/development\/x\/briefs\/verification-approval\.md$/);
+  assert.match(text.at(-2), /^The rest of the brief is in \.maister\/tasks\/development\/x\/briefs\/verification-approval\.md: .*\.$/);
   assert.deepEqual(asked.options.map(option => option.label), picker.options.map(option => option.label));
 });
 

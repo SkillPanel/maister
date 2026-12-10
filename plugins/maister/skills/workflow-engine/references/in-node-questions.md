@@ -123,6 +123,15 @@ question, with the same options, in the same turn — at a gate, as its `details
 3. **At any other question**: the full context of each item — an issue's file, line, what is
    wrong and what each option changes; an assumption and what it rests on; a draft or section
    in full; a failure's cause and what each way on would do — then the same question again.
+<!-- rich-picker -->
+
+**Where the engine prints the re-ask, that question is the full context.** At a gate on Claude
+Code the engine prints the question asked again with the write-up as its text: ask it with
+nothing written before it. When the write-up did not fit, the question closes on a line naming
+the file that holds the rest and what it holds. That line is the person's way to it: pass it as
+printed, and never write what it names out yourself. The anti-pattern and the self-check below
+are for context you compose.
+<!-- /rich-picker -->
 
 > **ANTI-PATTERN**: Do NOT record More details, or treat it as a choice and move on. It asked
 > for text, and the question is still unanswered.
