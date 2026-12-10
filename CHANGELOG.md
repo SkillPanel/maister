@@ -32,6 +32,12 @@ in flight.
   `dist/beta/agy`); commands are typed `/maister:<name>`, and the CLI's own picker asks the
   questions. See
   [Maister on the Antigravity CLI](https://github.com/SkillPanel/maister/blob/master/docs/agy.md).
+- **`/maister:mockup-studio --ground` refreshes only what changed.** It draws again the reference
+  pages whose source files changed and adds missing ones, instead of rebuilding the whole pack.
+  `--screens=<names>` limits it to those screens and `--all` draws everything again. Before a full
+  rebuild of a pack you already have it asks once; `--yes` skips the question, so a driver that runs
+  the command passes it. At most four drawing agents work at once, and `grounding.json` records under
+  `last_build` what was drawn and why.
 
 ### Breaking changes
 
