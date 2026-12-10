@@ -15,9 +15,12 @@ const PLUGIN = path.join(ROOT, 'plugins/maister');
 const SKILL = path.join(PLUGIN, 'skills/mockup-studio/SKILL.md');
 const AGENT = path.join(PLUGIN, 'agents/ascii-mockup-generator.md');
 
+/** A file's text with Windows line endings read as line feeds, as a checkout without an LF rule for it may carry them. */
+const lf = text => text.replace(/\r\n/g, '\n');
+
 /** A sentence the Makefile holds as `NAME = …`, with make's `$$` read back as `$`. */
 function makeSentence(name) {
-  const makefile = fs.readFileSync(path.join(ROOT, 'Makefile'), 'utf8');
+  const makefile = lf(fs.readFileSync(path.join(ROOT, 'Makefile'), 'utf8'));
   const line = makefile.split('\n').find(each => each.startsWith(`${name} = `));
   assert.ok(line, `the Makefile defines ${name}`);
   return line.slice(name.length + 3).replaceAll('$$', '$');
@@ -707,7 +710,7 @@ test('an html sketch is drawn as style.css, then each group\'s files under .draw
 // foreground with dispatch-model's values, and each host keeps its own form of
 // that call in one host-marked passage group.
 test('the drawing agent carries the three sentences after its title, declares only name, description and color, and runs no shell', () => {
-  const text = fs.readFileSync(path.join(PLUGIN, 'agents/mockup-screen-drawer.md'), 'utf8');
+  const text = lf(fs.readFileSync(path.join(PLUGIN, 'agents/mockup-screen-drawer.md'), 'utf8'));
   const [, frontmatter, body] = text.split(/^---$/m);
   assert.deepEqual(frontmatter.trim().split('\n').map(line => line.split(':')[0]), ['name', 'description', 'color']);
   assert.match(frontmatter, /^name: mockup-screen-drawer$/m);
@@ -726,7 +729,7 @@ test('the drawing agent carries the three sentences after its title, declares on
 });
 
 test('step 4 fans the groups out to drawing agents in the foreground, one host-marked passage per host, and the references and docs follow', () => {
-  const raw = fs.readFileSync(SKILL, 'utf8');
+  const raw = lf(fs.readFileSync(SKILL, 'utf8'));
   const rawStep = raw.slice(raw.indexOf('4. **Draw the screens**'), raw.indexOf('5. **Look and fix**'));
   const step = rawStep.replace(/\s+/g, ' ');
   assert.match(step, /node <plugin root>\/skills\/workflow-engine\/scripts\/workflow\.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=claude/);

@@ -90,7 +90,7 @@ failed. When the turn built a pack, the close repeats its note to commit it. The
 version, its screens and its `gallery`, and for an HTML version the pictures line its
 `capture --check` printed: the turn has not ended before that check, the sketches are shown only
 after it, and the line goes into the close as printed, with no other reason for a missing picture.
-Show the sketches with the options.
+The sketches reach the person through the decision step's options, each naming its own (step 5).
 
 **The decision areas file.** The gallery groups the sketches by decision area from a file, so two
 files are written in the task directory before the turn. First `decision.md` as far as it can be
@@ -126,12 +126,21 @@ question for the mockups.
   mockups" (recommended) and "Show me mockups first". When they were made: "Keep the mockups"
   (recommended) and "Skip the mockups". The frame's reason goes in the recommended option's
   description.
+- **When sketches were made, each option names its sketch.** Its description ends with the path
+  of that option's screen from the project root, so the person can open it before choosing:
+  `.maister/tasks/design/<YYYY-MM-DD-name>/mockups/<slug>.html` for HTML, or
+  `.maister/tasks/design/<YYYY-MM-DD-name>/mockups/ascii-mockups.md#<slug>` for ASCII. The path
+  comes last and is never shortened or dropped: within the description's 300 characters, the
+  pro, con and cost before it give way, in whole sentences. The first area question's text ends
+  with `Sketches side by side: <path>`, once — the `gallery` the turn returned, from the project
+  root, or the ASCII file. Nothing about the sketches rests on a message written before the call:
+  it is not always drawn before the question.
 <!-- rich-picker -->
   The recommended option's label ends with "(Recommended)". Each question's header is the area in
   a word or two, at most 12 characters; the mockup question's is "Mockups". Three areas and the
   mockup question are four questions, the most one call holds. No option carries a preview: a
-  sketch stays in its file, and "Show me mockups first" is the way to see the sketches before
-  answering. A typed answer (the free-text choice the picker adds) is the
+  sketch stays in its file, which its option names, and "Show me mockups first" is the way to
+  see sketches not made yet before answering. A typed answer (the free-text choice the picker adds) is the
   decision for that area.
 <!-- /rich-picker -->
 <!-- plain-picker
@@ -142,8 +151,9 @@ question for the mockups.
   description, since the form shows labels only; the form shows each property on a tab of its own.
 -->
 
-**"Show me mockups first"** makes the sketches as in step 3, its two files first, shows them, and asks the area
-questions once more with the answers just given marked recommended. **"Skip the mockups"** keeps
+**"Show me mockups first"** makes the sketches as in step 3, its two files first, and asks the area
+questions once more, each option naming its sketch as above, with the answers just given marked
+recommended. **"Skip the mockups"** keeps
 the decision and leaves the sketches out of it; the files stay in the task directory.
 
 ### 6. Output

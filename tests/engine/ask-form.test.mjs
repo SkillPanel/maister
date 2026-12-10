@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freeze, run as runScript, scratch, variantRoot, verb, delegating, write as writeState } from '../helpers.mjs';
-import { QUESTION_LINE, askText, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
+import { QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
+import { QUESTION_MAX, detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { foldedAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/node-brief.mjs';
 
 // `gate-brief --ask` hands a labels-only question tool its call and nothing
 // else: a session handed the call beside the parts it is built from rebuilt it
@@ -396,4 +398,99 @@ test('ask: --details, --json and a refusal record nothing', t => {
   // Control: the call itself is recorded.
   brief(run, 'specification-approval', '--ask');
   assert.equal(fs.existsSync(recordOf(run)), true);
+});
+
+// More details, or a typed "details", at a gate asked on the tool with
+// descriptions: the engine prints the gate asked again, the full brief as its
+// question. Text the session is told to write before a question is not always
+// drawn before it, and a session left to ask again composed a shorter question
+// of its own, so the re-ask is the engine's text, whole.
+
+/** `gate-brief … --ask --picker=rich --details`: the lines above the call, and the call. */
+function richDetails(run, node) {
+  const result = brief(run, node, '--ask', '--picker=rich', '--details');
+  assert.equal(result.code, 0, result.stderr);
+  const at = result.stdout.lastIndexOf('\n\n');
+  return { lines: result.stdout.slice(0, at).split('\n'), call: JSON.parse(result.stdout.slice(at + 2)) };
+}
+
+test('details on the rich profile: the gate asked again, the full brief as its question within the limit, its options without More details', t => {
+  const run = atSpecGate(t);
+  const { lines, call } = richDetails(run, 'specification-approval');
+  const gate = JSON.parse(brief(run, 'specification-approval', '--json', '--picker=rich').stdout);
+  const [question] = call.questions;
+  assert.ok(question.question.length <= QUESTION_MAX, `${question.question.length} characters`);
+  const text = question.question.split('\n');
+  assert.equal(text.at(-1), 'Approve specification?', 'the ask closes it, with no typed-details line');
+  assert.ok(text[0].startsWith('Done: '), question.question);
+  for (const heading of ['Specification: The spec is written.', 'Open:', 'Next: ']) {
+    assert.ok(text.some(line => line.startsWith(heading)), `${heading} in:\n${question.question}`);
+  }
+  assert.doesNotMatch(question.question, /\*\*/, 'plain text: no markdown emphasis');
+  assert.doesNotMatch(question.question, /Not shown here/, 'a brief that fits is shown whole');
+  assert.equal(question.header, gate.header);
+  assert.deepEqual(question.options, gate.options.filter(option => !option.details).map(({ label, description }) => ({ label, description })));
+  assert.equal(lines[0], QUESTION_LINE.claude);
+  assert.ok(lines.slice(1).every(line => line.startsWith('answer ')), lines.join('\n'));
+  assert.equal(lines.length, question.options.length + 1, 'one answer line an option, More details not among them');
+  assert.equal(fs.existsSync(path.join(run.dir, '.ask.json')), false, 'no record');
+  assert.equal(fs.existsSync(path.join(run.dir, 'briefs')), false, 'nothing written when the brief fits');
+});
+
+test('details on the rich profile: a brief past the limit names what gave way and the file holding it whole; Done, Open, Files and Next stay', t => {
+  const run = atSpecGate(t);
+  const followups = Array.from({ length: 24 }, (_, index) => ({ risk: `Follow-up ${index + 1} covers one more calendar view the team may want to share with outside guests later`, tag: 'followup' }));
+  write(run, { node_summaries: { 'spec-audit': { summary: 'The audit passes the spec.', recommends: { option: 'continue-to-planning', reason: 'The audit left nothing that blocks a plan' }, risks: followups } } });
+  const { call } = richDetails(run, 'specification-approval');
+  const [question] = call.questions;
+  assert.ok(question.question.length <= QUESTION_MAX, `${question.question.length} characters`);
+  const file = path.join(run.dir, 'briefs', 'specification-approval.md');
+  const shown = path.relative(path.resolve(run.dir, '../../../..'), file).split(path.sep).join('/');
+  assert.match(question.question, new RegExp(`^Not shown here: Follow-ups\\. The full brief: ${shown.replace(/[.]/g, '\\.')}$`, 'm'), question.question);
+  const full = JSON.parse(brief(run, 'specification-approval', '--json', '--picker=plain').stdout).more_details;
+  assert.equal(fs.readFileSync(file, 'utf8').trimEnd(), full.trimEnd(), 'the file is the full brief');
+  for (const heading of ['Done: ', 'Open:', 'Next: ']) assert.ok(question.question.split('\n').some(line => line.startsWith(heading)), heading);
+  assert.equal(question.question.split('\n').at(-1), 'Approve specification?');
+});
+
+test('details on the rich profile: a checkpoint past every limit keeps its question within it, what gave way named, the ask last', () => {
+  const words = (stem, count) => `${Array.from({ length: count }, (_, index) => `${stem}${index}`).join(' ')}.`;
+  const checkpoint = {
+    kind: 'gate', node: 'verification-approval', ask: 'Approve verification?', header: 'Verification',
+    headline: words('done-', 200), next: { node: 'user-docs', title: 'User documentation', end: false, skipped: [] },
+    review: [{ path: 'verification/verification-report.md', label: 'Report', role: 'primary' }],
+    closed: [{ node: 'verification', title: 'Verification', headline: 'Verified.', summary: words('found-', 300) }],
+    held: Array.from({ length: 6 }, (_, index) => ({ node: 'verification', question_id: `held-${index}`, question: words(`question${index}-`, 20), decision: words(`choice${index}-`, 10) })),
+    decisions: { run: Array.from({ length: 6 }, (_, index) => ({ node: 'verification', decision: words(`decision${index}-`, 20) })), audit: [], default: [], operator: { count: 0, not_recommended: [] } },
+    risks: { open: Array.from({ length: 12 }, (_, index) => ({ risk: words(`risk${index}-`, 25) })) },
+    options: [
+      { id: 'continue-past-verification', label: 'Continue without browser checks', effect: 'continue', recommended: true, consequence: 'Runs user documentation next.' },
+      { id: 'continue-to-browser-checks', label: 'Continue to the browser checks', effect: 'continue', recommended: false, consequence: 'Runs browser checks next.' },
+      { id: 'fix-findings', label: 'Fix the findings first', effect: 'revise', recommended: false, consequence: 'Re-runs verification with your note.', reruns: [], suggestions: [] },
+      { id: 'stop-development', label: 'Stop here', effect: 'stop', recommended: false, consequence: 'Ends the run here.' },
+    ],
+  };
+  const picker = richPicker(checkpoint);
+  assert.equal(picker.details, 'typed', 'four options: no More details slot');
+  const asked = detailsPicker(checkpoint, picker, '.maister/tasks/development/x/briefs/verification-approval.md');
+  assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+  const text = asked.question.split('\n');
+  assert.equal(text.at(-1), 'Approve verification?');
+  assert.ok(text.includes('Files:') && text.includes('Next: User documentation'), asked.question);
+  assert.ok(text.some(line => line.startsWith('Done: ')) && text.includes('Open:'), asked.question);
+  assert.ok(asked.dropped.includes('Decided by the run') && asked.dropped.includes('Verification summary'), asked.dropped.join(', '));
+  assert.match(text.at(-2), /^Not shown here: .*\. The full brief: \.maister\/tasks\/development\/x\/briefs\/verification-approval\.md$/);
+  assert.deepEqual(asked.options.map(option => option.label), picker.options.map(option => option.label));
+});
+
+test('details: the brief\'s details line asks again with the full brief on Claude Code, and prints it as text elsewhere', () => {
+  const state = '/p/.maister/tasks/development/2026-01-01-x/orchestrator-state.yml';
+  const block = host => foldedAsk({ host, state, node: 'specification-approval', askIt: 'ask it: x', question: 'Q?' });
+  // The state is printed resolved, as the platform resolves it: `D:\p\…` on Windows.
+  const target = gateTarget(state, 'specification-approval');
+  assert.match(target, /^--state=\S*orchestrator-state\.yml --node=specification-approval$/);
+  assert.ok(block('claude').lines.includes(`details: gate-brief ${target} --ask --picker=rich --details`), block('claude').lines.join('\n'));
+  for (const host of ['copilot', 'codex', 'agy', 'opencode']) {
+    assert.ok(block(host).lines.at(-1).endsWith('--node=specification-approval --details'), host);
+  }
 });

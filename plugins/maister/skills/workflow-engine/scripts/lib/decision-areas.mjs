@@ -584,6 +584,15 @@ function fittedAreaQuestion(area, areas, tail) {
 }
 
 /**
+ * An area's header: its name's leading whole words that fit the chip, else
+ * `Area <n>`, n its place in the areas file. The question opens with the
+ * name whole, so the chip only labels it.
+ */
+function areaHeader(area, areas, name) {
+  return clipHeader(name, `Area ${areas.indexOf(area) + 1}`);
+}
+
+/**
  * The picker an area is asked with in the terminal, for the `rich` profile (a
  * picker with descriptions and no previews) or the plain one (labels only). Same field shape as
  * `gate-brief --json`: `{ok, picker, question, header, options, details,
@@ -630,7 +639,7 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     // a choice needs a slot, and the write-up can be asked for by typing.
     if (added) tail.push(CONTEXT_TYPED);
     question = fittedAreaQuestion(area, areas, tail);
-    header = clipHeader(area.area);
+    header = areaHeader(area, areas, area.area);
     options = shown.map(alternative => {
       const reason = isRecommended(alternative) ? area.recommendation.reason : null;
       return {
@@ -714,7 +723,7 @@ export function areaEntry(area, areas, added = null) {
   const why = depends ? `${area.why} ${depends}` : area.why;
   return {
     id: `${QUESTION_PREFIX}${area.id}`,
-    header: clipHeader(area.area),
+    header: areaHeader(area, areas, area.area),
     question: `${area.area}${AREA_SEPARATOR}${area.question}`,
     why,
     ...(added ? { allow_other: true } : {}),

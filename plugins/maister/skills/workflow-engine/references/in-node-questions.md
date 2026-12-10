@@ -113,9 +113,10 @@ its count of alternatives: a choice needs a slot, and the write-up can be asked 
 (*Decision areas from the brainstorm*).
 Asking for it, either way, is **not an answer**: nothing is recorded, no state is written, and
 the question stays open. Your next message is the full context, and the call after it is the same
-question, with the same options, in the same turn:
-1. **At a gate**: `more_details` from the picker output, as given, then the gate again
-   (`references/gates.md` § *Terminal mode*).
+question, with the same options, in the same turn — at a gate, as its `details:` call says:
+1. **At a gate**: the brief's `details:` call, and what `references/gates.md` § *Terminal mode*
+   says for this host — on Claude Code that call prints the gate asked again with the full brief
+   as its question, asked whole in place of a message.
 2. **At a decision area**: `area-brief`'s `more_details`, as given (*Decision areas from the
    brainstorm*); composed by hand, every alternative with a short description, its pros and
    cons, then the recommendation and why; then the same area again.

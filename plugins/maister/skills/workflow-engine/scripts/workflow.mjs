@@ -1766,6 +1766,33 @@ function printAsk(flags, result, noteForm) {
 }
 
 /**
+ * `gate-brief --ask --details` under the `rich` profile: the gate asked again
+ * with the full brief as its question (`detailsPicker`), its options the
+ * gate's own without More details, printed as `--ask` prints the gate — the
+ * `question:` line, what each answer means, then the call. The session asks
+ * it in place of the gate's question and writes nothing of its own: text
+ * written before a question is not always drawn before it. When the brief
+ * does not fit, the question names what it left out and the file that holds
+ * the whole brief, written here; nothing else is written.
+ */
+function printRichDetails(flags, result, shapes, target) {
+  if (result.picker.options.length === 0) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const brief = entryOf(shapes, 'detailsBriefPath', 'checkpoint.mjs')(flags.state, flags.node);
+  const asked = entryOf(shapes, 'detailsPicker', 'checkpoint.mjs')(result.checkpoint, result.picker, brief.shown);
+  if (asked.dropped.length) {
+    fs.mkdirSync(path.dirname(brief.file), { recursive: true });
+    fs.writeFileSync(brief.file, result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+  }
+  const picker = { ...result.picker, question: asked.question, options: asked.options };
+  const noteCall = id => `gate-brief ${target} --ask --picker=rich --note=${id}`;
+  const lines = [QUESTION_LINE.claude, ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(picker, { gate: flags.node, noteCall, detailsAsk: true })];
+  return printLined(lines, entryOf(shapes, 'callOf', 'checkpoint.mjs')(picker));
+}
+
+/**
  * `gate-brief --ask` under the `rich` profile: the call of a question tool
  * that shows a description under each option. Above the call, the `question:`
  * line and what each answer means (`answerLines`); the call is those
@@ -1779,12 +1806,9 @@ function printAsk(flags, result, noteForm) {
  */
 async function printRichAsk(flags, result) {
   if (!result.ok) return EXIT.REJECTED;
-  if (flags.details === true) {
-    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
-    return EXIT.OK;
-  }
   const shapes = await loadModule('checkpoint.mjs');
   const target = gateTarget(flags.state, flags.node);
+  if (flags.details === true) return printRichDetails(flags, result, shapes, target);
   if (flags.note === undefined) {
     // A gate the changed workflow no longer holds has no option to list: its question as words.
     if (result.picker.options.length === 0) {
@@ -1792,7 +1816,7 @@ async function printRichAsk(flags, result) {
       return EXIT.OK;
     }
     const noteCall = id => `gate-brief ${target} --ask --picker=rich --note=${id}`;
-    const lines = [QUESTION_LINE.claude, ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall })];
+    const lines = [QUESTION_LINE.claude, ...entryOf(shapes, 'answerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, detailsAsk: true })];
     return printLined(lines, entryOf(shapes, 'callOf', 'checkpoint.mjs')(result.picker));
   }
   const option = result.picker.options.find(each => each.id === flags.note);

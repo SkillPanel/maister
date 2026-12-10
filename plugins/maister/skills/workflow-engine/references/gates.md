@@ -675,9 +675,11 @@ questions.
    tool whole, as printed, never rebuilt. After a brief that printed a question, make no other
    call that prints one — another brief, `gate-brief --ask` or `--json` — before asking it. Run
    `ask again:` only to ask again, and an `ask it:` call by hand only when the brief printed an
-   `ask it:` line instead of the question. More details is the `details:` call: write its
-   output out as your message, as given, then ask this gate again with the same call, in the
-   same turn. A typed "details" is the same request.
+   `ask it:` line instead of the question. More details is the `details:` call: it prints this
+   gate asked again, the full brief as its question, with what each answer means above the call.
+   Pass that call to the question tool whole, in place of the gate's, with nothing written before
+   it; never write the brief out yourself, and never shorten or rebuild either question. A typed
+   "details" is the same request.
 <!-- /claude-code -->
 <!-- copilot
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`

@@ -132,6 +132,15 @@ test('a page read back gives the styles and the markup it was drawn from, as wri
   }
 });
 
+test('a page checked out with Windows line endings reads back as the page it was drawn as, its line endings kept', () => {
+  const screen = { slug: 'home', title: 'Home', css: '.card{color:red}\n.row{gap:4px}', html: '<header>\n<h1>Home</h1>\n</header>' };
+  const crlf = text => text.replace(/\r?\n/g, '\r\n');
+  const page = crlf(renderPage(TEMPLATE, screen, [screen]));
+  assert.match(page, /<\/style>\r\n<div id="mockup-content">/, 'the frame carries a CR before its line break');
+  assert.deepEqual(readPage(page), { css: crlf(screen.css), html: crlf(screen.html) });
+  assert.equal(readPage(page.replace('\r\n<div id="mockup-content">', '\r\r\n<div id="mockup-content">')), null, 'one CR only');
+});
+
 test('a page without the frame reads as none', () => {
   const page = renderPage(TEMPLATE, { slug: 'a', title: 'A', css: 'p{}', html: '<p>a</p>' }, []);
   for (const [what, text] of [

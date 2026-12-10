@@ -167,7 +167,7 @@ test('gate builder: one question `decision`, a short header, three options at mo
   });
   withinLimits(form.call);
   const [four] = form.call.questions;
-  assert.equal(four.header, 'Release can…');
+  assert.equal(four.header, 'Release');
   assert.deepEqual(four.options, [
     { label: 'Close (Recommended)', description: 'Ends the run here' },
     { label: 'Tag it', description: 'Creates the release tag' },
@@ -260,7 +260,7 @@ test('set builder: a multi-select at the id limit splits into item ids within th
     assert.match(id, /^[a-z][a-z0-9-]{1,40}$/);
   }
   assert.ok(first.call.questions.every(question => question.options.map(option => option.label).join() === 'Yes,No'));
-  assert.ok(first.call.questions.every(question => question.header === 'Follow-up c…'));
+  assert.ok(first.call.questions.every(question => question.header === 'Follow-up'));
   assert.match(first.call.questions[1].question, /File beta/);
   const map = readJson(run.dir, LABELS);
   assert.deepEqual(map[ids[0]], { Yes: { question: LONG_ID, option: 'alpha' }, No: { question: LONG_ID, option: null } });

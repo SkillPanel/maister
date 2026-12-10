@@ -403,8 +403,8 @@ function refuse(code, message) {
   return { ok: false, errors: [{ code, message: `${code}: ${message}` }], warnings: [] };
 }
 
-/** A finding's chip: its kebab-case id as words, sentence case, clipped to a header's length. */
+/** A finding's chip: its kebab-case id as words, sentence case, its leading whole words that fit, else "Finding". */
 function headerOf(id) {
   const words = id.split('-').join(' ');
-  return clipHeader(words.charAt(0).toUpperCase() + words.slice(1));
+  return clipHeader(words.charAt(0).toUpperCase() + words.slice(1), 'Finding');
 }

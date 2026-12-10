@@ -46,6 +46,7 @@ import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, hostLabel } from './items.mjs';
+import { fittedHeader } from './display.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -145,6 +146,9 @@ const EFFECT_ORDER = { continue: 0, revise: 1, stop: 2 };
 
 /** What More details says it does. */
 const DETAILS_DESCRIPTION = 'Shows the full brief, risks included, then asks this again. Nothing is recorded.';
+
+/** More details on the tool with descriptions, where the brief comes back as the question itself. */
+const RICH_DETAILS_DESCRIPTION = 'Asks this again with the full brief in the question. Nothing is recorded.';
 
 /** What each grant an option declares does, in the words a label carries it in. */
 const GRANT_WORDS = {
@@ -720,27 +724,106 @@ function noteQuestion(option, profile) {
  * whole when More details is chosen.
  */
 export function moreDetails(checkpoint) {
+  return detailBlocks(checkpoint).map(block => block.text).join('\n\n');
+}
+
+/** The order the other blocks give way in when the room runs short; the closed steps' summaries go oldest first. */
+const DETAILS_GIVE_WAY = ['settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices', 'closed'];
+
+/** The kept blocks whose items give way from their end, in this order, when the room is still short. */
+const DETAILS_TRIMMED = ['open', 'stories', 'held'];
+
+/**
+ * The gate asked again with the full brief in its question, for the tool with
+ * descriptions: `{question, options, dropped}`. More details, or a typed
+ * "details", asks for the text the question did not show, and text written
+ * before a question is not always drawn before it — so the brief goes into the
+ * question itself, as plain text, then the gate's ask (`picker`'s last line,
+ * the typed-details sentence dropped), within `QUESTION_MAX`. When it does not
+ * fit, whole blocks give way in `DETAILS_GIVE_WAY`'s order; then the last
+ * items of the open risks, the stories and the held choices; *Done* is cut at
+ * a sentence only after that, and *Files* and *Next* never. One line names
+ * what gave way and `briefPath`, the file the caller writes the whole brief
+ * to; `dropped` lists it, empty when everything fit. The options are
+ * `picker`'s, More details left out: the details are what is on screen.
+ */
+export function detailsPicker(checkpoint, picker, briefPath) {
+  const plain = text => unmarked(text)
+    .replace(/^\*\*([^*\n]+)\*\*\n(?!- )/, '$1: ')
+    .replace(/^\*\*([^*\n]+)\*\*/, '$1:');
+  const blocks = detailBlocks(checkpoint).map(block => ({ ...block, lines: plain(block.text).split('\n'), cut: 0, gone: false }));
+  const closing = picker.question.split('\n').at(-1).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
+  const options = picker.options.filter(option => !option.details);
+  // A closed step's block is named by its title as its summary: "Verification summary".
+  const nameOf = block => `${block.lines[0].slice(0, block.lines[0].indexOf(':'))}${block.kind === 'closed' ? ' summary' : ''}`;
+  const named = () => blocks.filter(block => block.gone || block.cut).map(block => (block.gone ? nameOf(block) : block.kind === 'done' ? 'the rest of Done' : `${nameOf(block)} (${block.cut} more)`));
+  const textOf = () => {
+    const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
+    const gave = named();
+    if (gave.length) lines.push(`Not shown here: ${gave.join(', ')}. The full brief: ${briefPath}`);
+    return [...lines, closing].join('\n');
+  };
+  const over = () => textOf().length > QUESTION_MAX;
+  for (const block of DETAILS_GIVE_WAY.flatMap(kind => blocks.filter(each => each.kind === kind))) {
+    if (!over()) break;
+    block.gone = true;
+  }
+  for (const block of DETAILS_TRIMMED.flatMap(kind => blocks.filter(each => each.kind === kind))) {
+    // Each keeps its heading and its first item: what the block is about stays on screen.
+    while (over() && block.lines.length > 2) {
+      block.lines.pop();
+      block.cut += 1;
+    }
+  }
+  // A Done sentence longer than the room left is the one thing cut, at a sentence end.
+  const done = blocks.find(block => block.kind === 'done');
+  if (over() && done) {
+    done.cut = 1;
+    const excess = textOf().length - QUESTION_MAX;
+    const text = done.lines.join(' ').slice(6);
+    done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - excess)).replace(SENTENCE_CUT, '').trimEnd()}`];
+  }
+  return { question: textOf(), options, dropped: named() };
+}
+
+/**
+ * Where a details question names the whole brief when it could not hold it:
+ * `{file, shown}`, the file `briefs/<gate>.md` in the run's folder and the
+ * same path from the project root, as the person opens it.
+ */
+export function detailsBriefPath(state, gate) {
+  const runDir = path.dirname(path.resolve(state));
+  const file = path.join(runDir, 'briefs', `${gate}.md`);
+  return { file, shown: path.relative(projectRootOf(runDir), file).split(path.sep).join('/') };
+}
+
+/**
+ * The full brief's blocks in `moreDetails`'s order, each `{kind, text}`: the
+ * kind is what the details question gives way by (`detailsPicker`).
+ */
+export function detailBlocks(checkpoint) {
   const blocks = [];
-  if (checkpoint.headline) blocks.push(`Done: ${checkpoint.headline}`);
+  const push = (kind, text) => blocks.push({ kind, text });
+  if (checkpoint.headline) push('done', `Done: ${checkpoint.headline}`);
   const held = heldOf(checkpoint);
   if (held.length) {
-    blocks.push([`**${HELD_HEADING}**`, ...held.map(item => `- ${item.question ? `${item.question}: ` : ''}${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
+    push('held', [`**${HELD_HEADING}**`, ...held.map(item => `- ${item.question ? `${item.question}: ` : ''}${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
   }
   const stories = storiesOf(checkpoint);
-  if (stories.length) blocks.push([`**${STORIES_HEADING}**`, ...stories.map(story => `- ${story}`)].join('\n'));
-  for (const closed of checkpoint.closed ?? []) blocks.push(`**${closed.title}**\n${closed.summary}`);
+  if (stories.length) push('stories', [`**${STORIES_HEADING}**`, ...stories.map(story => `- ${story}`)].join('\n'));
+  for (const closed of checkpoint.closed ?? []) push('closed', `**${closed.title}**\n${closed.summary}`);
   const fixes = checkpoint.fixes ?? [];
-  if (fixes.length) blocks.push([`**${FIXED_HEADING}**`, ...fixes.map(fix => `- ${fixText(fix)}`)].join('\n'));
+  if (fixes.length) push('fixed', [`**${FIXED_HEADING}**`, ...fixes.map(fix => `- ${fixText(fix)}`)].join('\n'));
   const items = decided(checkpoint);
   if (items.length) {
-    blocks.push([`**${decidedHeading(items)}**`, ...items.map(item => `- ${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
+    push('decided', [`**${decidedHeading(items)}**`, ...items.map(item => `- ${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
   }
   const hosted = hostAnswers(checkpoint);
   if (hosted.length) {
     const names = [...new Set(hosted.map(each => hostLabel(each.host ?? '')).filter(name => name !== ''))];
     const who = names.length === 1 ? names[0] : 'The host';
     const titles = new Map((checkpoint.closed ?? []).map(each => [each.node, each.title]));
-    blocks.push([
+    push('hosted', [
       '**Answered by the host**',
       `${who} answered ${hosted.length} ${hosted.length === 1 ? 'question' : 'questions'} while nobody was there to answer.`,
       ...hosted.map(each => {
@@ -752,23 +835,23 @@ export function moreDetails(checkpoint) {
   const choices = choicesLine(checkpoint);
   if (choices) {
     const differs = checkpoint.decisions.operator.not_recommended ?? [];
-    blocks.push(['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${each.answer ?? each.decision}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
+    push('choices', ['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${each.answer ?? each.decision}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
   }
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
   const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
   const open = openRisks(checkpoint);
-  if (open.length) blocks.push(['**Open**', ...open.map(riskLine)].join('\n'));
+  if (open.length) push('open', ['**Open**', ...open.map(riskLine)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
   if (risks.later?.length) {
-    blocks.push([`**${LATER_HEADING}**`, ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
+    push('later', [`**${LATER_HEADING}**`, ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
   }
-  if (risks.tradeoff?.length) blocks.push(['**Trade-offs accepted**', ...risks.tradeoff.map(riskLine)].join('\n'));
-  if (risks.followup?.length) blocks.push(['**Follow-ups**', ...risks.followup.map(riskLine)].join('\n'));
-  if (risks.resolved?.length) blocks.push(['**Settled**', ...risks.resolved.map(riskLine)].join('\n'));
+  if (risks.tradeoff?.length) push('tradeoff', ['**Trade-offs accepted**', ...risks.tradeoff.map(riskLine)].join('\n'));
+  if (risks.followup?.length) push('followup', ['**Follow-ups**', ...risks.followup.map(riskLine)].join('\n'));
+  if (risks.resolved?.length) push('settled', ['**Settled**', ...risks.resolved.map(riskLine)].join('\n'));
   if (checkpoint.review?.length) {
-    blocks.push(['**Files**', ...checkpoint.review.map(each => `- ${each.path}${each.label ? ` — ${each.label}` : ''}${each.html ? ` (HTML: ${each.html})` : ''}`)].join('\n'));
+    push('files', ['**Files**', ...checkpoint.review.map(each => `- ${each.path}${each.label ? ` — ${each.label}` : ''}${each.html ? ` (HTML: ${each.html})` : ''}`)].join('\n'));
   }
   const ways = waysOf(checkpoint);
   const nexts = ways.length > 1 ? ways.map(option => `Next (${lowered(option.label)}): ${nextText(option.next)}`) : [`Next: ${nextText(checkpoint.next)}`];
@@ -782,8 +865,8 @@ export function moreDetails(checkpoint) {
     nexts.push(`No option is recommended: ${sentenceOf(unmarked.reason)}`);
   }
   if (typeof checkpoint.owed_suite === 'string') nexts.push(checkpoint.owed_suite);
-  blocks.push(nexts.join('\n'));
-  return blocks.join('\n\n');
+  push('next', nexts.join('\n'));
+  return blocks;
 }
 
 // ---------------------------------------------------------------------------
@@ -1169,12 +1252,18 @@ export function callOf({ question, header, options }) {
  * call's order: the write that records a continue or a stop on `gate` — the
  * patch itself (`answerPatch`), since a line that named the id alone left the
  * key it goes under to be guessed — the call that prints a revise's note
- * question (`noteCall(id)`), and that More details is never an answer.
+ * question (`noteCall(id)`), and that More details is never an answer —
+ * under `detailsAsk`, the rich profile's, that the details call prints the
+ * question to ask in its place.
  */
-export function answerLines({ options }, { gate, noteCall }) {
+export function answerLines({ options }, { gate, noteCall, detailsAsk = false }) {
   return options.map(option => {
     const answer = `answer ${JSON.stringify(option.label)}:`;
-    if (option.details) return `${answer} never recorded — write out what the details: call prints, then ask this again`;
+    if (option.details) {
+      return detailsAsk
+        ? `${answer} never recorded — ask the question the details: call prints, whole, in place of this one`
+        : `${answer} never recorded — write out what the details: call prints, then ask this again`;
+    }
     if (option.note_question) return `${answer} ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
     return `${answer} record it through write-state --next: ${answerPatch(gate, option.id)}`;
   });
@@ -1226,10 +1315,10 @@ export const CODEX_DETAILS = {
   context: 'For the full context, choose None of the above and write "details" in its note.',
 };
 
-/** `text` within a Codex header's characters, cut with an ellipsis. */
+/** `text` within a Codex header's characters, of whole words (`fittedHeader`). */
 export function codexHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= CODEX_ASK.header ? chars.join('') : `${chars.slice(0, CODEX_ASK.header - 1).join('').trimEnd()}…`;
+  return chars.length <= CODEX_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -1427,10 +1516,10 @@ export function agyNoteCallOf(option, revise) {
 // opencode's question tool
 // ---------------------------------------------------------------------------
 
-/** `text` within an opencode header's characters, cut with an ellipsis. */
+/** `text` within an opencode header's characters, of whole words (`fittedHeader`). */
 export function opencodeHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= OPENCODE_ASK.header ? chars.join('') : `${chars.slice(0, OPENCODE_ASK.header - 1).join('').trimEnd()}…`;
+  return chars.length <= OPENCODE_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -1569,7 +1658,7 @@ function withDetails(profile, question, options) {
   if (!options.length) return { question, options, details: 'none' };
   if (options.length < PICKER_SLOTS[profile]) {
     const details = { id: MORE_DETAILS_ID, label: 'More details', recommended: false, details: true };
-    if (profile === 'rich') details.description = DETAILS_DESCRIPTION;
+    if (profile === 'rich') details.description = RICH_DETAILS_DESCRIPTION;
     return { question, options: [...options, details], details: 'option' };
   }
   return { question: `${question} ${DETAILS_TYPED}`, options, details: 'typed' };
