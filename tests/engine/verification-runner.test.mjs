@@ -806,3 +806,52 @@ test('runner-step dispatches on a nested Codex record, and keeps the loop inline
   write(run, { orchestrator: { options: { delegation: { mode: 'inline', reason } } } });
   assert.deepEqual(stepOf(run), { next: 'inline', reason });
 });
+
+test('a change for the whole findings set is recorded as `change` and counts as an answer that came back', t => {
+  const run = verifying(t);
+  cycleEntry(run, 1);
+  placeFindings(run);
+  assert.equal(record(run, needs(1)).code, 0);
+  const change = { decision: 'Fix both, and keep the public route', by: 'operator', rework: true, question_id: `${NODE}-rework`, question: 'What should change in this set?', answer: 'Fix both, and keep the public route' };
+  write(run, { node_summaries: { [NODE]: { decisions: [change] } } });
+  const answered = step(run, ['--answered']);
+  assert.equal(answered.code, 0, answered.stderr);
+  assert.deepEqual(JSON.parse(answered.stdout), { next: 'dispatch', resume: { cycle: 1, decisions_file: 'verification/decisions-1.json' } });
+  const decisions = JSON.parse(fs.readFileSync(path.join(run.verification, 'decisions-1.json'), 'utf8'));
+  assert.equal(decisions.change, 'Fix both, and keep the public route');
+  assert.deepEqual(decisions.answers.map(item => item.answer), [null, null]);
+});
+
+test('a decisions file carries no `change` key when the round holds no change record', t => {
+  const run = verifying(t);
+  cycleEntry(run, 1);
+  placeFindings(run);
+  assert.equal(record(run, needs(1)).code, 0);
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('empty-upload', 'option-1')] } } });
+  stepOf(run, ['--answered']);
+  const decisions = JSON.parse(fs.readFileSync(path.join(run.verification, 'decisions-1.json'), 'utf8'));
+  assert.equal(Object.hasOwn(decisions, 'change'), false);
+});
+
+test('a change from an earlier round is not sent again with a later round\'s plain answers', t => {
+  const run = verifying(t, { orchestrator: { driver: COCKPIT } });
+  cycleEntry(run, 1);
+  placeFindings(run);
+  assert.equal(record(run, needs(1)).code, 0);
+  assert.equal(stepOf(run).asking, 'suspend');
+  const change = { decision: 'Fix both, and keep the public route', by: 'operator', via: 'cockpit', rework: true, question_id: `${NODE}-rework`, question: 'What should change in this set?', answer: 'Fix both, and keep the public route' };
+  write(run, { node_summaries: { [NODE]: { decisions: [change] } } });
+  assert.equal(stepOf(run).next, 'dispatch');
+  assert.equal(decisionsOf(run, 1).change, 'Fix both, and keep the public route');
+
+  cycleEntry(run, 2);
+  assert.equal(record(run, needs(2)).code, 0);
+  assert.equal(stepOf(run).asking, 'suspend');
+  const second = [folded('empty-upload', 'Guard the empty body', 2), folded('public-route', 'Accept the risk and list it', 2)];
+  write(run, { node_summaries: { [NODE]: { decisions: [change, ...second] } } });
+  assert.equal(stepOf(run).next, 'dispatch');
+  const later = decisionsOf(run, 2);
+  assert.equal(later.rounds_seen, 2);
+  assert.equal(Object.hasOwn(later, 'change'), false, 'the round-1 change was applied with round 1');
+  assert.ok(later.answers.every(item => item.by === 'operator'));
+});

@@ -9,7 +9,7 @@ import {
   ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, maskRoot, delegating, prerequisites, reach, readState, run as runScript, scratch, scratchPlugin, variantRoot, verb, write,
 } from '../helpers.mjs';
 import {
-  FIXED_LABELS, areaDetails, areaEntry, areaPicker, loadAreas,
+  FIXED_LABELS, areaDetails, areaDetailsPicker, areaEntry, areaPicker, loadAreas,
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { areaBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/area-brief.mjs';
 import { QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
@@ -1718,4 +1718,184 @@ test('area-brief --check: both workflows send a correction to the alternatives b
     assert.match(asking, new RegExp(`--node=${spec.node} --check`), `${spec.node} checks after a correction`);
     assert.match(asking, /A correction to the alternatives — /, `${spec.node} says how a correction is made`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// reopened: the areas a change gives back
+// ---------------------------------------------------------------------------
+
+/** `decisions` written on an undriven run's convergence node: each id answered by the person in round 1, then a change record when asked for. */
+function answeredAreas(run, ids, { change = true, option = 'option-1' } = {}) {
+  const answered = ids.map(id => ({ question_id: `convergence-decisions-${id}`, by: 'operator', answer: 'Keep it', option }));
+  const record = change ? [{ question_id: 'convergence-rework', by: 'operator', rework: true, question: 'What should change in this set?', answer: 'The second alternative is wrong' }] : [];
+  write(run, { node_summaries: { [run.node]: { decisions: [...answered, ...record] } } });
+}
+
+/** The patch file the set form wrote, after `flags`. */
+function setWritten(run, flags) {
+  const patch = path.join(run.dir, '.state-patch.json');
+  const result = brief(run, [`--patch-file=${patch}`, ...flags]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(fs.readFileSync(patch, 'utf8'));
+}
+
+test('area-brief --patch-file after a change lists as reopened the named areas already answered, and none without --area', t => {
+  const run = atConvergence(t);
+  assert.equal(Object.hasOwn(setWritten(run, []), 'reopened'), false, 'no change before');
+  answeredAreas(run, ['storage', 'access'], { change: false });
+  assert.equal(Object.hasOwn(setWritten(run, ['--area=storage']), 'reopened'), false, 'an answered round with no change lists none');
+
+  answeredAreas(run, ['storage', 'access']);
+  assert.deepEqual(setWritten(run, ['--area=storage', '--area=sharing-screen']).reopened, ['convergence-decisions-storage'], 'sharing-screen was never answered');
+  assert.deepEqual(setWritten(run, ['--area=sharing-screen']).reopened, []);
+  assert.deepEqual(setWritten(run, []).reopened, [], 'no --area after a change lists none');
+});
+
+test('area-brief after a change: without --area the gate brief refuses an answered area as not reopened, with --area it asks it and drops the list', t => {
+  const run = drivenRun(t);
+  const gate = () => runScript(run.engine, ['gate-brief', `--state=${run.state}`, `--node=${run.node}`, '--request', `--patch-file=${run.patch}`]);
+  assert.equal(setOf(run).code, 0);
+  const first = JSON.parse(gate().stdout);
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  const lines = Object.entries({ ...first, answer: null }).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
+  fs.writeFileSync(path.join(run.dir, `gates/${run.node}.request.yml`), `${lines.join('\n')}\n`);
+  passed(run.engine, ['write-state', `--state=${run.state}`], {
+    node_summaries: { [run.node]: { answer: {
+      answers: { 'convergence-decisions-storage': 'same-db' },
+      option: 'rework',
+      rework: { note: 'Access needs another alternative' },
+      answered_by: 'dana',
+      at: '2026-01-05T09:12:00Z',
+      via: 'cockpit',
+    } } },
+  });
+  assert.equal(setOf(run).code, 0);
+  const refused = gate();
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^gate-brief-not-reopened: .*convergence-decisions-storage/);
+  assert.equal(setOf(run, ['--area=access', '--area=storage']).code, 0);
+  assert.deepEqual(written(run).reopened, ['convergence-decisions-storage']);
+  const asked = gate();
+  assert.equal(asked.code, 0, asked.stderr);
+  assert.doesNotMatch(asked.stdout, /reopened/, 'the list never reaches the request');
+  assert.deepEqual(JSON.parse(asked.stdout).context.checkpoint.questions.map(question => question.id), ['convergence-decisions-storage', 'convergence-decisions-access']);
+});
+
+test('area-brief: an Investigate-first area named with --area after a change is asked, and is not listed as reopened since nobody answered it', t => {
+  const run = atConvergence(t);
+  write(run, { node_summaries: { [run.node]: { decisions: [
+    { question_id: 'convergence-decisions-storage', by: 'run', answer: 'Look at the calendars table first', option: 'investigate-first' },
+    { question_id: 'convergence-decisions-access', by: 'operator', answer: 'Keep it', option: 'option-1' },
+    { question_id: 'convergence-rework', by: 'operator', rework: true, question: 'What should change in this set?', answer: 'Redo it' },
+  ] } } });
+  const set = setWritten(run, ['--area=storage']);
+  assert.deepEqual(set.questions.map(question => question.id), ['convergence-decisions-storage']);
+  assert.deepEqual(set.reopened, []);
+});
+
+// ---------------------------------------------------------------------------
+// More details at an area on the rich profile: the area asked again, its
+// write-up as the question, never showing less than the first asking
+// ---------------------------------------------------------------------------
+
+/** An area whose write-up runs past the question limit: long descriptions and pros. */
+function overflowing(area) {
+  const long = structuredClone(area);
+  long.alternatives.forEach((alternative, index) => {
+    alternative.description = `Option ${index + 1} in depth. ${'It keeps the data beside the rest of the calendar and shares one backup. '.repeat(6).trim()}`;
+    alternative.pros = [...alternative.pros, 'One more advantage someone may weigh when choosing this one'];
+  });
+  return long;
+}
+
+test('area-brief re-ask: a write-up that fits is the question whole, with the first asking\'s options but More details, and no pointer', () => {
+  const all = areas();
+  const first = areaPicker(all[0], all, 'rich');
+  const asked = areaDetailsPicker(all[0], all, first, null, '.maister/tasks/research/x/briefs/solution-convergence-storage.md');
+  assert.deepEqual(asked.dropped, []);
+  assert.ok(asked.question.length <= QUESTION_MAX);
+  assert.doesNotMatch(asked.question, /The rest of the write-up is in/);
+  assert.doesNotMatch(asked.question, /\*\*/, 'plain text');
+  for (const alternative of all[0].alternatives) assert.ok(asked.question.includes(alternative.description.replace(/`/g, '')), alternative.id);
+  assert.ok(asked.question.startsWith(`${all[0].area}: ${all[0].question}`));
+  assert.deepEqual(asked.options, first.options.filter(option => !option.details));
+});
+
+test('area-brief re-ask: a write-up past the limit keeps every line the first asking showed, names what gave way and its file', () => {
+  const all = areas();
+  const long = overflowing(all[0]);
+  const list = all.map(area => (area.id === long.id ? long : area));
+  const first = areaPicker(long, list, 'rich');
+  const file = '.maister/tasks/research/x/briefs/solution-convergence-storage.md';
+  const asked = areaDetailsPicker(long, list, first, null, file);
+  assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+  const lines = asked.question.split('\n');
+  for (const line of first.question.split('\n')) {
+    if (line.startsWith('Also offered')) assert.ok(lines.includes(line.replace(/ ?Type "details" for the full context\.$/, '')), line);
+    else if (!line.startsWith('Type "details"')) assert.ok(asked.question.includes(line.replace(/ \(The rest is under More details\.\)$/, '')), `first-asking line kept: ${line}`);
+  }
+  assert.ok(asked.dropped.length > 0);
+  assert.equal(lines.at(-1).startsWith('The rest of the write-up is in ') || lines.at(-2).startsWith('The rest of the write-up is in '), true, asked.question);
+  assert.ok(asked.question.includes(`The rest of the write-up is in ${file}: ${asked.dropped.join(', ')}.`), asked.question);
+});
+
+test('area-brief --json --picker=rich --details: the re-ask as the picker\'s fields, the whole write-up written to briefs/ only when it did not fit', t => {
+  const run = atConvergence(t);
+  const fits = brief(run, ['--area=storage', '--json', '--picker=rich', '--details']);
+  assert.equal(fits.code, 0, fits.stderr);
+  const small = JSON.parse(fits.stdout);
+  const first = JSON.parse(brief(run, ['--area=storage', '--json', '--picker=rich']).stdout);
+  assert.equal(small.question_id, first.question_id);
+  assert.equal(small.header, first.header);
+  assert.deepEqual(small.options, first.options.filter(option => !option.details));
+  assert.deepEqual(small.dropped, []);
+  assert.equal(Object.hasOwn(small, 'brief'), false);
+  assert.equal(Object.hasOwn(small, 'details'), false, 'the re-ask offers no More details');
+  assert.equal(fs.existsSync(path.join(run.dir, 'briefs')), false, 'nothing written when it fits');
+
+  const file = path.join(run.dir, run.declared);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.areas = doc.areas.map(area => (area.id === 'storage' ? overflowing(area) : area));
+  fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+  const over = brief(run, ['--area=storage', '--json', '--picker=rich', '--details']);
+  assert.equal(over.code, 0, over.stderr);
+  const big = JSON.parse(over.stdout);
+  assert.ok(big.question.length <= QUESTION_MAX, `${big.question.length} characters`);
+  assert.ok(big.dropped.length > 0);
+  const written = path.join(run.dir, 'briefs', 'solution-convergence-storage.md');
+  assert.equal(big.brief, path.relative(path.resolve(run.dir, '../../../..'), written).split(path.sep).join('/'));
+  assert.equal(Object.hasOwn(big, 'brief_file'), false);
+  assert.equal(fs.readFileSync(written, 'utf8').trimEnd(), big.more_details.trimEnd(), 'the file is the whole write-up');
+  assert.ok(big.question.includes(`The rest of the write-up is in ${big.brief}: `), big.question);
+});
+
+test('area-brief --details: without --ask it needs --json --picker=rich — exit 2', t => {
+  const run = atConvergence(t);
+  for (const flags of [['--area=storage', '--details'], ['--area=storage', '--json', '--details'], ['--area=storage', '--json', '--picker=plain', '--details']]) {
+    const result = brief(run, flags);
+    assert.equal(result.code, 2, flags.join(' '));
+    assert.match(result.stderr, /^usage: area-brief takes --details only with --ask, or with --json --picker=rich: /m);
+  }
+});
+
+test('area-brief: an area with a subject keeps it through a details re-ask and a change that reopens it', t => {
+  const run = atConvergence(t);
+  const file = path.join(run.dir, run.declared);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.areas = doc.areas.map(area => (area.id === 'storage' ? { ...overflowing(area), subject: { kind: 'role', about: 'data protection' } } : area));
+  fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+  const first = JSON.parse(brief(run, ['--area=storage', '--json', '--picker=rich']).stdout);
+  const again = brief(run, ['--area=storage', '--json', '--picker=rich', '--details']);
+  assert.equal(again.code, 0, again.stderr);
+  const asked = JSON.parse(again.stdout);
+  assert.equal(asked.question_id, first.question_id);
+  assert.equal(asked.header, first.header);
+  assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+  assert.ok(asked.question.includes(`The rest of the write-up is in ${asked.brief}: `), asked.question);
+  const storage = set => set.questions.find(question => question.id === 'convergence-decisions-storage');
+  assert.deepEqual(storage(setWritten(run, ['--area=storage'])).subject, { kind: 'role', about: 'data protection' });
+  answeredAreas(run, ['storage', 'access']);
+  const reworked = setWritten(run, ['--area=storage']);
+  assert.deepEqual(reworked.reopened, ['convergence-decisions-storage']);
+  assert.deepEqual(storage(reworked).subject, { kind: 'role', about: 'data protection' }, 'the reopened area keeps its subject');
 });

@@ -50,11 +50,18 @@
  * `gate-brief-questions-invalid` (the set itself, corrected in the patch file,
  * or a set lacking an id the classing write left to ask) and
  * `gate-brief-nothing-to-ask` (the classing write settled every question, so
- * the node carries on and asks nothing); on a Codex build, asked in session,
- * a fifth, `gate-brief-page-oversized` (a page holds more questions than one
+ * the node carries on and asks nothing); a fifth, `gate-brief-not-reopened`
+ * (a follow-up after a change asks again a question already answered in the
+ * attempt that its `reopened` list does not name), with
+ * `gate-brief-questions-invalid` also refusing a `reopened` list that names
+ * no question of the set or follows no change; on a Codex build, asked in session,
+ * a sixth, `gate-brief-page-oversized` (a page holds more questions than one
  * call of Codex's tool takes, a multi-select's options counted after its
  * split, so the node pages the set). When the node's summary records the
- * classing write's `asking`, the request carries those questions only. The
+ * classing write's `asking`, the request carries those questions only. A
+ * request offers one change to the whole set (`rework: {kind}`) only when
+ * every question it asks reads as a declared id the node's prose marks
+ * `rework`, all of one kind, and only before the last round. The
  * run's closing checkpoint `held-approval` has one of its own,
  * `gate-brief-nothing-held` (no choice waits for approval, so the run closes
  * as usual), and reuses `gate-brief-not-askable` while another node is owed.
@@ -138,12 +145,12 @@ import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, de
 import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, grantsText, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, artifactOf, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine } from './workflow-config.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
 import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
-import { CODEX_ASK } from './interface-shapes.mjs';
+import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
@@ -153,8 +160,8 @@ import { subjectKey, subjectOf } from './gate-subject.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
-import { loadPolicy, triageFor } from './policy.mjs';
-import { HELD_APPROVAL, REVISION_CEILING, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { declaredIdOf, loadPolicy, triageFor } from './policy.mjs';
+import { HELD_APPROVAL, REVISION_CEILING, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
 const NEWER_FORMAT = 'newer-format';
@@ -663,6 +670,38 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
     }
     set = { ...set, questions: set.questions.filter(question => asking.includes(question.id)) };
   }
+  // A follow-up after a change asks again only what the change reopened: an
+  // answered question of this attempt is asked only when `reopened` names it.
+  // The list lives in the patch file alone and is never carried further.
+  const reopened = Array.isArray(questions.reopened) ? questions.reopened.map(String) : null;
+  const afterChange = changedLastRound(own.decisions, attempt, round - 1);
+  if (reopened !== null) {
+    const ids = new Set(checked.set.questions.map(question => question.id));
+    const stray = reopened.filter(id => !ids.has(id));
+    if (stray.length) {
+      return refuse('gate-brief-questions-invalid',
+        `reopened names ${stray.join(', ')}, which ${stray.length === 1 ? 'is' : 'are'} no question of this set. Nothing was written. `
+        + 'List under reopened only the ids of questions the set asks, and run the verb again');
+    }
+    if (!afterChange) {
+      return refuse('gate-brief-questions-invalid',
+        `the set lists reopened questions, and no change was answered in ${node}'s last round: only a follow-up after a change lists reopened questions. `
+        + 'Nothing was written. Drop reopened from the patch file and run the verb again');
+    }
+  }
+  if (afterChange) {
+    const answered = answeredIds(own.decisions, attempt);
+    const listed = new Set(reopened ?? []);
+    const stale = set.questions.map(question => question.id).filter(id => answered.has(id) && !listed.has(id));
+    if (stale.length) {
+      return refuse('gate-brief-not-reopened',
+        `${node}'s follow-up after a change asks ${stale.join(', ')} again, already answered in attempt ${attempt}, and the set does not list ${stale.length === 1 ? 'it' : 'them'} under reopened. `
+        + 'Nothing was written and nothing is asked. Drop those questions from the set, or list under reopened each one the change reopened, and run the verb again');
+    }
+  }
+  // The change the request offers, read from the words on the prose's With
+  // question sets lines and nothing else; never on the last round.
+  const rework = round < ROUNDS_MAX ? reworkOffer(set.questions.map(question => question.id), node, definitionPathOf(doc, runDir)) : null;
   // Options of one question that open alike are asked as written, with a
   // warning: wording is guidance, never a refusal.
   const warnings = sharedOpenings(set.questions).map(message => ({ code: 'option-openings-shared', message }));
@@ -737,7 +776,50 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
     panel = null;
   }
   if (form === 'checkpoint') return { ok: true, checkpoint, panel, errors: [], warnings };
-  return { ok: true, request: questionRequest(checkpoint, round), panel, errors: [], warnings };
+  return { ok: true, request: questionRequest(checkpoint, round, rework), panel, errors: [], warnings };
+}
+
+/**
+ * Whether the highest answered round of `attempt` — `lastRound`, zero when
+ * none — holds a change record (`isChangeRecord`) on the node's own decisions.
+ */
+export function changedLastRound(decisions, attempt, lastRound) {
+  if (!Array.isArray(decisions) || lastRound < 1) return false;
+  return decisions.some(item => isChangeRecord(item)
+    && (attemptNumber(item) ?? 1) === attempt
+    && (Number.isInteger(Number(item.round)) && Number(item.round) > 0 ? Number(item.round) : 1) === lastRound);
+}
+
+/** The question ids a person answered in `attempt` — an operator or host answer, a change record never one. */
+export function answeredIds(decisions, attempt) {
+  const ids = new Set();
+  if (!Array.isArray(decisions)) return ids;
+  for (const item of decisions) {
+    if (!isPlainObject(item) || typeof item.question_id !== 'string' || isChangeRecord(item)) continue;
+    if (decisionOf(item)?.by !== 'operator' && !isHostAnswer(item)) continue;
+    if ((attemptNumber(item) ?? 1) === attempt) ids.add(item.question_id);
+  }
+  return ids;
+}
+
+/**
+ * The change a request asking `ids` offers, `{kind}` (`REQUEST_REWORK`), or
+ * null. Each id is read as its declared id; every one must be a declared id
+ * the prose marks `rework`, and all of one kind: `findings` for
+ * `<node>-findings`, `decision-areas` for `convergence-decisions`, `questions`
+ * for any other. A definition with no companion prose marks nothing.
+ */
+function reworkOffer(ids, node, definition) {
+  const marked = declaredReworkIds(definition, node);
+  if (marked.length === 0 || ids.length === 0) return null;
+  const declared = declaredQuestionIds(definition, node);
+  const kinds = new Set();
+  for (const id of ids) {
+    const own = declaredIdOf(id, declared);
+    if (!marked.includes(own)) return null;
+    kinds.add(own === `${node}-findings` ? REWORK_KINDS.findings : own === 'convergence-decisions' ? REWORK_KINDS.decisionAreas : REWORK_KINDS.questions);
+  }
+  return kinds.size === 1 ? { kind: [...kinds][0] } : null;
 }
 
 /**

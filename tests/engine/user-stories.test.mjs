@@ -39,7 +39,7 @@ function sectionOf(workflow, node) {
 /** The ids a section names on its question-set lines, by `With` and `Without`. */
 function declaredIn(section) {
   const ids = { With: new Set(), Without: new Set() };
-  for (const match of section.matchAll(/\*\*(With|Without) question sets\*\* \(`([a-z0-9-]+)`\)/g)) ids[match[1]].add(match[2]);
+  for (const match of section.matchAll(/\*\*(With|Without) question sets\*\* \((?:[a-z]+, )*`([a-z0-9-]+)`\)/g)) ids[match[1]].add(match[2]);
   return ids;
 }
 

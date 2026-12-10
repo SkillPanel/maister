@@ -1465,6 +1465,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -1503,6 +1504,7 @@
           "gate-brief-no-summary",
           "gate-brief-not-a-gate",
           "gate-brief-not-askable",
+          "gate-brief-not-reopened",
           "gate-brief-note-not-revise",
           "gate-brief-nothing-held",
           "gate-brief-nothing-to-ask",
@@ -1546,6 +1548,7 @@
           "gate-brief-no-summary",
           "gate-brief-not-a-gate",
           "gate-brief-not-askable",
+          "gate-brief-not-reopened",
           "gate-brief-nothing-held",
           "gate-brief-nothing-to-ask",
           "gate-brief-page-oversized",
@@ -1608,6 +1611,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -1676,6 +1680,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -1779,6 +1784,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -1839,6 +1845,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -2042,6 +2049,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -2167,6 +2175,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -2232,6 +2241,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-skip-before-answer",
           "state-subrun-held-open",
@@ -2553,12 +2563,45 @@
               },
               "required": false,
               "type": "array"
+            },
+            "subject": {
+              "keys": {
+                "about": {
+                  "required": false,
+                  "type": "string"
+                },
+                "kind": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "product-scope",
+                    "role"
+                  ]
+                }
+              },
+              "required": false,
+              "type": "object"
             }
           },
           "type": "object"
         },
         "required": false,
         "type": "array"
+      },
+      "rework": {
+        "keys": {
+          "kind": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "questions",
+              "decision-areas",
+              "findings"
+            ]
+          }
+        },
+        "required": false,
+        "type": "object"
       },
       "round": {
         "required": false,
@@ -2775,7 +2818,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.35",
+  "interface_version": "2.36",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3790,6 +3833,28 @@
       }
     },
     "workflow": "mockup-studio"
+  },
+  "question_answer": {
+    "keys": {
+      "answers": {
+        "required": false,
+        "type": "object"
+      },
+      "option": {
+        "required": false,
+        "type": "string"
+      },
+      "rework": {
+        "keys": {
+          "note": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "required": false,
+        "type": "object"
+      }
+    }
   },
   "skills": [
     "codebase-analyzer",

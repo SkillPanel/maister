@@ -25,6 +25,9 @@
  *   `declaredClarificationIds(definitionFile, node)` — the ids a question-set
  *   line marks as a clarification, which the run settles as a fact only with
  *   the second reader's agreement.
+ * - `REWORK_MARK`, `inNodeReworks(text)`, `declaredReworkIds(definitionFile,
+ *   node)` — the ids a question-set line marks for a change, which lets a
+ *   request asking only such ids offer one change to the whole set.
  * - `classesQuestions(policy, workflow)` — whether the policy classes in-node
  *   questions for the workflow at all.
  * - `CHOICE_WORDS`, `choiceWorded(question)` — the words that mark a question
@@ -143,6 +146,18 @@ export const CLARIFICATION_MARK = 'clarification';
 const CLARIFICATION_WORD = new RegExp(`\\b${CLARIFICATION_MARK}\\b`, 'i');
 
 /**
+ * The qualifier that marks a declared id for a change: the word `rework` ahead
+ * of the id in a question-set line's parenthesis —
+ * ``**With question sets** (rework, `scope-decisions`)`` or
+ * ``(clarification, rework, `clarifications`)``. A request whose every
+ * question reads as such an id, all of one kind, offers the person one change
+ * to the whole set in place of answering it. Read from either line of the id.
+ */
+export const REWORK_MARK = 'rework';
+
+const REWORK_WORD = new RegExp(`\\b${REWORK_MARK}\\b`, 'i');
+
+/**
  * Every `{node, id}` a node-prose file names on its With/Without question-set
  * lines, in file order, each pair counted once. A line with no parenthesis — the
  * file's preamble, or a `With` line whose `Without` partner carries the id —
@@ -159,7 +174,12 @@ export function inNodeClarifications(text) {
   return questionLines(text).filter(each => each.clarification).map(({ node, id }) => ({ node, id }));
 }
 
-/** The question-set lines' `{node, id, clarification}`, each pair once, marked when any of its lines carries the mark. */
+/** Every `{node, id}` the prose marks for a change (`REWORK_MARK`), in file order, each once. */
+export function inNodeReworks(text) {
+  return questionLines(text).filter(each => each.rework).map(({ node, id }) => ({ node, id }));
+}
+
+/** The question-set lines' `{node, id, clarification, rework}`, each pair once, marked when any of its lines carries the mark. */
 function questionLines(text) {
   const found = [];
   const seen = new Map();
@@ -175,13 +195,16 @@ function questionLines(text) {
     if (!match || match[2] === undefined) continue;
     const id = QUESTION_ID.exec(match[2])?.[1];
     if (!id || node === null) continue;
-    const marked = CLARIFICATION_WORD.test(match[2].slice(0, match[2].indexOf(`\`${id}\``)));
+    const qualifiers = match[2].slice(0, match[2].indexOf(`\`${id}\``));
+    const marked = CLARIFICATION_WORD.test(qualifiers);
+    const rework = REWORK_WORD.test(qualifiers);
     const key = `${node}\0${id}`;
     if (seen.has(key)) {
       if (marked) seen.get(key).clarification = true;
+      if (rework) seen.get(key).rework = true;
       continue;
     }
-    const entry = { node, id, clarification: marked };
+    const entry = { node, id, clarification: marked, rework };
     seen.set(key, entry);
     found.push(entry);
   }
@@ -202,6 +225,11 @@ export function declaredQuestionIds(definitionFile, node) {
 /** The declared ids of `node` its companion marks as clarifications, in file order; `[]` with no companion. */
 export function declaredClarificationIds(definitionFile, node) {
   return companionLines(definitionFile).filter(each => each.node === node && each.clarification).map(each => each.id);
+}
+
+/** The declared ids of `node` its companion marks for a change, in file order; `[]` with no companion. */
+export function declaredReworkIds(definitionFile, node) {
+  return companionLines(definitionFile).filter(each => each.node === node && each.rework).map(each => each.id);
 }
 
 function companionLines(definitionFile) {

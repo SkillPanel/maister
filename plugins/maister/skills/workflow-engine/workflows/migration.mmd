@@ -1,6 +1,6 @@
 %% generated from the workflow definition — regenerate, do not edit
 %% workflow: migration
-%% graph_hash: sha256:089952cd4362d4beedfcc8ba01d4766ec9316b79f3545aed9ce11af4b4b2b9d1
+%% graph_hash: sha256:ee24094a764948a1e7df4e88c7bc14e6f2b9ffa7048e01454fd429c025b2449f
 
 flowchart TD
   n_intake["Intake<br/>intake<br/>direct:intake"]
@@ -12,11 +12,11 @@ flowchart TD
   n_planning["Migration planning<br/>planning<br/>agent:implementation-planner"]
   n_planning_approval{{"Approve migration plan<br/>planning-approval<br/>gate<br/>Continue to execute migration?<br/>continue-to-execution: continue, revise-plan: revise → planning, stop-migration: stop"}}
   n_execution["Migration execution<br/>execution<br/>skill:implementation-plan-executor"]
-  n_execution_approval{{"Approve migration execution<br/>execution-approval<br/>gate<br/>Continue to verification?<br/>continue-to-verification: continue, stop-migration: stop"}}
+  n_execution_approval{{"Approve migration execution<br/>execution-approval<br/>gate<br/>Continue to verification?<br/>continue-to-verification: continue, revise-execution: revise → execution, stop-migration: stop"}}
   n_verification["Verification<br/>verification<br/>skill:implementation-verifier"]
-  n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue?<br/>continue-to-issue-resolution: continue, stop-migration: stop"}}
+  n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue?<br/>continue-to-issue-resolution: continue, revise-verification: revise → verification, stop-migration: stop"}}
   n_issue_resolution{"Issue resolution<br/>issue-resolution<br/>direct:issue-resolution<br/>when: ${verification.values.issues_to_resolve}"}
-  n_resolution_approval{{"Approve issue resolution<br/>resolution-approval<br/>gate<br/>Continue to documentation?<br/>continue-to-documentation: continue, stop-migration: stop<br/>when: ${verification.values.issues_to_resolve}"}}
+  n_resolution_approval{{"Approve issue resolution<br/>resolution-approval<br/>gate<br/>Continue to documentation?<br/>continue-to-documentation: continue, revise-resolution: revise → issue-resolution, stop-migration: stop<br/>when: ${verification.values.issues_to_resolve}"}}
   n_documentation{"Documentation<br/>documentation<br/>agent:user-docs-generator<br/>when: ${inputs.user_docs}"}
   n_finalization["Finalization<br/>finalization<br/>direct:finalization"]
   n_intake --> n_current_state_analysis

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freeze, run as runScript, scratch, variantRoot, verb, delegating, write as writeState } from '../helpers.mjs';
-import { QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
+import { QUESTION_LINE, REST_NOTE, askText, gateTarget, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 import { QUESTION_MAX, detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { foldedAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/node-brief.mjs';
 
@@ -427,7 +427,8 @@ test('details on the rich profile: the gate asked again, the full brief as its q
     assert.ok(text.some(line => line.startsWith(heading)), `${heading} in:\n${question.question}`);
   }
   assert.doesNotMatch(question.question, /\*\*/, 'plain text: no markdown emphasis');
-  assert.doesNotMatch(question.question, /Not shown here/, 'a brief that fits is shown whole');
+  assert.doesNotMatch(question.question, /The rest of the brief is in/, 'a brief that fits is shown whole');
+  assert.ok(!lines.includes(REST_NOTE), 'no left-out line when nothing was left out');
   assert.equal(question.header, gate.header);
   assert.deepEqual(question.options, gate.options.filter(option => !option.details).map(({ label, description }) => ({ label, description })));
   assert.equal(lines[0], QUESTION_LINE.claude);
@@ -441,12 +442,13 @@ test('details on the rich profile: a brief past the limit names what gave way an
   const run = atSpecGate(t);
   const followups = Array.from({ length: 24 }, (_, index) => ({ risk: `Follow-up ${index + 1} covers one more calendar view the team may want to share with outside guests later`, tag: 'followup' }));
   write(run, { node_summaries: { 'spec-audit': { summary: 'The audit passes the spec.', recommends: { option: 'continue-to-planning', reason: 'The audit left nothing that blocks a plan' }, risks: followups } } });
-  const { call } = richDetails(run, 'specification-approval');
+  const { lines, call } = richDetails(run, 'specification-approval');
   const [question] = call.questions;
   assert.ok(question.question.length <= QUESTION_MAX, `${question.question.length} characters`);
+  assert.equal(lines[1], REST_NOTE, 'the left-out line stands under the question line, above the answers');
   const file = path.join(run.dir, 'briefs', 'specification-approval.md');
   const shown = path.relative(path.resolve(run.dir, '../../../..'), file).split(path.sep).join('/');
-  assert.match(question.question, new RegExp(`^Not shown here: Follow-ups\\. The full brief: ${shown.replace(/[.]/g, '\\.')}$`, 'm'), question.question);
+  assert.match(question.question, new RegExp(`^The rest of the brief is in ${shown.replace(/[.]/g, '\\.')}: Follow-ups\\.$`, 'm'), question.question);
   const full = JSON.parse(brief(run, 'specification-approval', '--json', '--picker=plain').stdout).more_details;
   assert.equal(fs.readFileSync(file, 'utf8').trimEnd(), full.trimEnd(), 'the file is the full brief');
   for (const heading of ['Done: ', 'Open:', 'Next: ']) assert.ok(question.question.split('\n').some(line => line.startsWith(heading)), heading);
@@ -479,7 +481,7 @@ test('details on the rich profile: a checkpoint past every limit keeps its quest
   assert.ok(text.includes('Files:') && text.includes('Next: User documentation'), asked.question);
   assert.ok(text.some(line => line.startsWith('Done: ')) && text.includes('Open:'), asked.question);
   assert.ok(asked.dropped.includes('Decided by the run') && asked.dropped.includes('Verification summary'), asked.dropped.join(', '));
-  assert.match(text.at(-2), /^Not shown here: .*\. The full brief: \.maister\/tasks\/development\/x\/briefs\/verification-approval\.md$/);
+  assert.match(text.at(-2), /^The rest of the brief is in \.maister\/tasks\/development\/x\/briefs\/verification-approval\.md: .*\.$/);
   assert.deepEqual(asked.options.map(option => option.label), picker.options.map(option => option.label));
 });
 
@@ -493,4 +495,106 @@ test('details: the brief\'s details line asks again with the full brief on Claud
   for (const host of ['copilot', 'codex', 'agy', 'opencode']) {
     assert.ok(block(host).lines.at(-1).endsWith('--node=specification-approval --details'), host);
   }
+});
+
+test('details on the rich profile: the re-ask never shows less than the first asking — Found, the stories, the open risks and the counts stay; only what it did not show gives way', () => {
+  const sentence = (stem, count) => `${Array.from({ length: count }, (_, index) => `${stem}${index}`).join(' ')}.`;
+  const checkpoint = {
+    kind: 'gate', node: 'problem-approval', ask: 'Which outcome should this run produce?', header: 'Scope',
+    headline: 'Add star ratings for finished books and sort the list by rating.',
+    next: { node: 'alternatives', title: 'Brainstorm alternatives', end: false, skipped: [] },
+    review: [{ path: 'analysis/scope.md', label: 'Scope', role: 'primary' }, { path: 'analysis/problem-statement.md', label: 'Problem', role: 'primary' }],
+    closed: [
+      { node: 'scope', title: 'Explore and propose the scope', headline: 'Add star ratings for finished books and sort the list by rating.', summary: `Shelf has no finished status today. ${sentence('scope-', 40)}`, stories: [`Finish and rate: ${sentence('rate-', 18)}`, `Sort by rating: ${sentence('sort-', 18)}`] },
+      { node: 'problem', title: 'Problem and personas', headline: 'The problem is written.', summary: sentence('problem-', 70) },
+    ],
+    decisions: { run: [], audit: [], default: [], operator: { count: 4, not_recommended: [] } },
+    risks: {
+      open: [{ risk: 'The flip of the sort order is assumed from your answer.', change: 'use one fixed order' }],
+      later: [{ risk: sentence('later-', 15), step: 'sketches', step_title: 'Draw the sketches' }],
+      tradeoff: [{ risk: sentence('tradeoff-', 25) }],
+    },
+    options: [
+      { id: 'brief-with-screens', label: 'A design brief', effect: 'continue', recommended: true, consequence: 'Runs brainstorm alternatives next.' },
+      { id: 'brief-with-spec', label: 'A brief with a feature specification', effect: 'continue', recommended: false, consequence: 'Runs brainstorm alternatives next.' },
+      { id: 'correct-scope', label: 'Correct the scope', effect: 'revise', recommended: false, consequence: 'Re-runs the scope with your note.', reruns: [], suggestions: [] },
+    ],
+  };
+  const picker = richPicker(checkpoint);
+  const firstLines = picker.question.split('\n');
+  assert.ok(firstLines.some(line => line.startsWith('Found: Shelf has no finished status today.')), picker.question);
+  const asked = detailsPicker(checkpoint, picker, '.maister/tasks/product-design/x/briefs/problem-approval.md');
+  assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+  const text = asked.question.split('\n');
+  assert.ok(text.some(line => line.startsWith('Explore and propose the scope: Shelf has no finished status today.')), `Found stays:\n${asked.question}`);
+  for (const story of checkpoint.closed[0].stories) assert.ok(text.includes(`- ${story}`), `story stays: ${story}`);
+  assert.ok(text.some(line => line.startsWith('- The flip of the sort order is assumed')), 'the open risk stays');
+  assert.ok(text.includes('Handled by a later step:'), 'what a later step handles stays, as the first asking counted it');
+  assert.ok(text.some(line => line.startsWith('Your choices: You made 4 choices')), 'the choices stay');
+  assert.deepEqual([...asked.dropped].sort(), ['Problem and personas summary', 'Trade-offs accepted'], 'only blocks the first asking did not show give way');
+  for (const kept of ['Explore and propose the scope summary', 'Your choices', 'Handled by a later step', 'Stories to confirm', 'Open']) {
+    assert.ok(!asked.dropped.some(name => name.startsWith(kept)), `${kept} is not named as dropped`);
+  }
+});
+
+/**
+ * A scope gate as a product-design run asks it: its Found, two stories, one
+ * decision, the choices counted and one item a later step handles, which the
+ * first asking counts. `extra` fills what the first asking does not show, so
+ * the full brief overflows.
+ */
+function scopeGate({ headline, extra = 0, open = 0, scope = 50 }) {
+  const sentence = (stem, count) => `${Array.from({ length: count }, (_, index) => `${stem}${index}`).join(' ')}.`;
+  const next = { node: 'alternatives', title: 'Brainstorm alternatives', end: false, skipped: [] };
+  return {
+    kind: 'gate', node: 'problem-approval', header: 'Scope', headline, next,
+    ask: 'The scope proposal, the problem and the personas are ready. Which outcome should this run produce?',
+    review: ['analysis/scope.md', 'analysis/problem-statement.md', 'analysis/personas.md'].map(file => ({ path: file, role: 'primary' })),
+    closed: [
+      { node: 'scope', title: 'Explore and propose the scope', headline, summary: `The problem: Shelf records which books you have but not which you liked. ${sentence('scope-', scope)}`, stories: [`Rate: ${sentence('rate-', 18)}`, `Best first: ${sentence('sort-', 16)}`] },
+      { node: 'problem', title: 'Problem and personas', headline: 'The problem is written.', summary: sentence('problem-', 40 + extra) },
+    ],
+    decisions: { run: [{ node: 'scope', decision: 'One rating per book', rationale: sentence('because-', 14), source: 'explore and propose the scope' }], audit: [], default: [], operator: { count: 2, not_recommended: [] } },
+    risks: {
+      open: Array.from({ length: open }, (_, index) => ({ risk: sentence(`open${index}-`, 20) })),
+      later: [{ risk: sentence('later-', 15), change: 'the brief says what must exist first', step: 'brief', step_title: 'Product brief and delivery scope' }],
+    },
+    options: [
+      { id: 'brief-with-screens', label: 'A design brief', effect: 'continue', recommended: true, consequence: 'Runs brainstorm alternatives next.', reason: 'A small feature on screens already mocked', next },
+      { id: 'brief-with-spec', label: 'A brief with a feature specification', effect: 'continue', recommended: false, consequence: 'Runs brainstorm alternatives next.', next },
+      { id: 'correct-scope', label: 'Correct the scope', effect: 'revise', recommended: false, consequence: 'Re-runs the scope with your note.', reruns: [], suggestions: [] },
+      { id: 'revise-problem', label: 'Revise the problem', effect: 'revise', recommended: false, consequence: 'Re-runs the problem with your note.', reruns: [], suggestions: [] },
+    ],
+  };
+}
+
+test('details on the rich profile: a re-ask whose full brief overflows keeps Done at least as the first asking drew it', () => {
+  const headline = 'Recommended: a brief with screens for a 1-book-1-rating star feature on your mocked library list and book detail, not saved across reloads. The ratings live beside the books and go when the page reloads.';
+  const also = 'Also offered, not listed: Use quick-design instead (use-quick-design); name one to choose it.';
+  for (const [extra, closing] of [[0, ''], [60, ''], [200, ''], [200, also]]) {
+    const checkpoint = scopeGate({ headline, extra });
+    const picker = richPicker(checkpoint, { also: closing });
+    const firstDone = picker.question.split('\n').find(line => line.startsWith('Done: '));
+    assert.equal(firstDone, `Done: ${headline}`, 'the first asking shows the whole Done');
+    const asked = detailsPicker(checkpoint, picker, '.maister/tasks/product-design/x/briefs/problem-approval.md');
+    assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+    assert.ok(asked.question.split('\n').includes(firstDone), `Done as first asked (${extra}):\n${asked.question}`);
+    assert.ok(!asked.dropped.includes('the rest of Done'), asked.dropped.join(', '));
+    assert.equal(asked.question.split('\n').at(-1), [checkpoint.ask, closing].filter(Boolean).join(' '));
+  }
+});
+
+test('details on the rich profile: a count line the first asking pointed at More details points at the file line in the re-ask', () => {
+  const checkpoint = scopeGate({ headline: 'Recommended: a brief with screens for the star rating.', extra: 200, open: 4, scope: 10 });
+  const picker = richPicker(checkpoint);
+  assert.match(picker.question, /^1 handled by a later step, under More details\.$/m, picker.question);
+  const asked = detailsPicker(checkpoint, picker, '.maister/tasks/product-design/x/briefs/problem-approval.md');
+  assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+  assert.doesNotMatch(asked.question, /More details/, asked.question);
+  assert.ok(asked.dropped.includes('Handled by a later step in full'), asked.dropped.join(', '));
+  const lines = asked.question.split('\n');
+  assert.ok(lines.includes('1 handled by a later step, in the file below.'), asked.question);
+  // Every pointer the first asking carried now names the file line, which comes after it.
+  const rest = lines.findIndex(line => line.startsWith('The rest of the brief is in '));
+  lines.forEach((line, at) => { if (line.includes('in the file below')) assert.ok(at < rest, line); });
 });

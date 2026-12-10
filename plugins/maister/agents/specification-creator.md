@@ -206,6 +206,10 @@ specification instead of writing a new one. Each fix names its finding and the c
 - A fix that turns out not to be one clear change — it would alter scope or behaviour, or
   contradict an answer recorded in `requirements.md` — is not applied; return it as not applied
   with the reason.
+- A person's own change — handed to you as what they asked for, not as an audit finding — is
+  applied as asked, even when it changes scope or behaviour, unless it contradicts a recorded
+  answer in `requirements.md`: then it is not applied, and you return it as not applied with the
+  answer it contradicts.
 - Return, per fix, whether it was applied and whether it changed a requirement (added, removed
   or reworded what the change must do, as opposed to a test case, a limit or wording that
   states an existing requirement more precisely), and the ids of the requirements it changed,

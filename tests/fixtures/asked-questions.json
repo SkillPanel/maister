@@ -595,6 +595,7 @@
             "kind": "gate",
             "options": [
               "continue-to-verification",
+              "revise-execution",
               "stop-migration"
             ],
             "transport": "gate-request"
@@ -621,6 +622,7 @@
             "kind": "gate",
             "options": [
               "continue-to-documentation",
+              "revise-resolution",
               "stop-migration"
             ],
             "transport": "gate-request"
@@ -638,6 +640,7 @@
             "kind": "gate",
             "options": [
               "continue-to-issue-resolution",
+              "revise-verification",
               "stop-migration"
             ],
             "transport": "gate-request"
@@ -677,6 +680,7 @@
             "kind": "gate",
             "options": [
               "continue-to-verification",
+              "revise-execution",
               "stop-migration"
             ],
             "transport": "gate-request"
@@ -703,6 +707,7 @@
             "kind": "gate",
             "options": [
               "continue-to-documentation",
+              "revise-resolution",
               "stop-migration"
             ],
             "transport": "gate-request"
@@ -720,6 +725,7 @@
             "kind": "gate",
             "options": [
               "continue-to-issue-resolution",
+              "revise-verification",
               "stop-migration"
             ],
             "transport": "gate-request"
@@ -758,6 +764,7 @@
           "execution-approval": {
             "options": [
               "continue-to-verification",
+              "revise-execution",
               "stop-migration",
               "more-details"
             ],
@@ -784,6 +791,7 @@
           "resolution-approval": {
             "options": [
               "continue-to-documentation",
+              "revise-resolution",
               "stop-migration",
               "more-details"
             ],
@@ -801,6 +809,7 @@
           "verification-approval": {
             "options": [
               "continue-to-issue-resolution",
+              "revise-verification",
               "stop-migration",
               "more-details"
             ],
@@ -865,6 +874,7 @@
         "id": "execution-approval",
         "options": [
           "continue-to-verification",
+          "revise-execution",
           "stop-migration"
         ]
       },
@@ -872,6 +882,7 @@
         "id": "verification-approval",
         "options": [
           "continue-to-issue-resolution",
+          "revise-verification",
           "stop-migration"
         ]
       },
@@ -879,6 +890,7 @@
         "id": "resolution-approval",
         "options": [
           "continue-to-documentation",
+          "revise-resolution",
           "stop-migration"
         ]
       }
@@ -941,6 +953,7 @@
             "kind": "gate",
             "options": [
               "continue-to-verification-options",
+              "revise-implementation",
               "stop-performance"
             ],
             "transport": "gate-request"
@@ -967,6 +980,7 @@
             "kind": "gate",
             "options": [
               "continue-to-finalization",
+              "fix-findings",
               "stop-performance"
             ],
             "transport": "gate-request"
@@ -1025,6 +1039,7 @@
             "kind": "gate",
             "options": [
               "continue-to-verification-options",
+              "revise-implementation",
               "stop-performance"
             ],
             "transport": "gate-request"
@@ -1051,6 +1066,7 @@
             "kind": "gate",
             "options": [
               "continue-to-finalization",
+              "fix-findings",
               "stop-performance"
             ],
             "transport": "gate-request"
@@ -1108,6 +1124,7 @@
           "implementation-approval": {
             "options": [
               "continue-to-verification-options",
+              "revise-implementation",
               "stop-performance",
               "more-details"
             ],
@@ -1134,6 +1151,7 @@
           "verification-approval": {
             "options": [
               "continue-to-finalization",
+              "fix-findings",
               "stop-performance",
               "more-details"
             ],
@@ -1208,6 +1226,7 @@
         "id": "implementation-approval",
         "options": [
           "continue-to-verification-options",
+          "revise-implementation",
           "stop-performance"
         ]
       },
@@ -1215,6 +1234,7 @@
         "id": "verification-approval",
         "options": [
           "continue-to-finalization",
+          "fix-findings",
           "stop-performance"
         ]
       }

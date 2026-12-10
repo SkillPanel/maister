@@ -8,6 +8,17 @@ in flight.
 
 ### What's new
 
+- **For drivers: a change to a whole question set.** A question set's answer block may carry
+  `rework: {note}` beside or in place of the picked option, and a gate request carries an optional
+  `rework: {kind}` (`questions`, `decision-areas` or `findings`) when its step takes a change.
+  The state writer refuses a change its request did not offer (`state-rework-not-offered`), and
+  `gate-brief` and `gate-request` refuse a follow-up set that asks again a question already
+  answered which the step did not list as reopened by the change (`gate-brief-not-reopened`). The interface file is at 2.36 and adds only these.
+- **A way back at five more checkpoints.** The gates after migration execution, migration
+  verification, issue resolution, the performance implementation and the performance verification
+  now offer a revise option beside continue and stop: it re-runs the step with your note, which
+  asks again only what the note reopened or added. Runs started before the upgrade keep the
+  graph they were frozen with.
 - **Maister on Codex.** A build for the Codex CLI, `maister`, with the same workflows, agents and
   engine. Add the marketplace with `codex plugin marketplace add SkillPanel/maister --ref
   dist/stable` (or `--ref dist/beta`), install with `codex plugin add maister@maister-plugins`,

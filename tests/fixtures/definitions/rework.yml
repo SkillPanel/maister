@@ -1,0 +1,48 @@
+# The rework definition: question sets whose With question sets lines carry the
+# `rework` word, so a request asking them may offer one change to the whole
+# set. `scoping` asks one marked set. `mixed` asks a marked and an unmarked set.
+# `design` asks two marked sets, so its question ids carry the declared prefix.
+# `review` asks its findings (`review-findings`) and `convergence` its decision
+# areas (`convergence-decisions`), each marked. `triage` asks two marked sets
+# of different kinds, its findings (`triage-findings`) and its choices
+# (`triage-choices`).
+name: rework
+version: 1
+description: "Scopes the work, settles its design, reviews it, then converges on the open choices."
+
+nodes:
+  scoping:
+    uses: direct:scoping
+    needs: []
+
+  mixed:
+    uses: direct:mixed
+    needs: [scoping]
+
+  design:
+    uses: direct:design
+    needs: [mixed]
+
+  review:
+    uses: direct:review
+    needs: [design]
+    outputs:
+      artifacts:
+        findings: verification/review-findings.json
+
+  convergence:
+    uses: direct:convergence
+    needs: [review]
+
+  triage:
+    uses: direct:triage
+    needs: [convergence]
+
+display:
+  titles:
+    scoping: Scoping
+    mixed: Mixed questions
+    design: Design
+    review: Review
+    convergence: Convergence
+    triage: Triage

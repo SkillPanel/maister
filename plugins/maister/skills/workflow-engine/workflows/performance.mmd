@@ -1,6 +1,6 @@
 %% generated from the workflow definition — regenerate, do not edit
 %% workflow: performance
-%% graph_hash: sha256:eaf4ba3248b39c1908d866dfe705642464e6e4397e106ab9502beb9f44056bea
+%% graph_hash: sha256:c878dcb138a33c693eb338f11d9ede9724bdfd1bfad1472d2f5e860424f18f36
 
 flowchart TD
   n_intake["Intake<br/>intake<br/>direct:intake"]
@@ -13,10 +13,10 @@ flowchart TD
   n_planning["Implementation planning<br/>planning<br/>agent:implementation-planner"]
   n_planning_approval{{"Approve implementation plan<br/>planning-approval<br/>gate<br/>Implementation plan complete. Continue to implementation?<br/>continue-to-implementation: continue, revise-plan: revise → planning, stop-performance: stop"}}
   n_implementation["Implementation<br/>implementation<br/>skill:implementation-plan-executor"]
-  n_implementation_approval{{"Approve implementation<br/>implementation-approval<br/>gate<br/>Implementation complete. Continue to verification options?<br/>continue-to-verification-options: continue, stop-performance: stop"}}
+  n_implementation_approval{{"Approve implementation<br/>implementation-approval<br/>gate<br/>Implementation complete. Continue to verification options?<br/>continue-to-verification-options: continue, revise-implementation: revise → implementation, stop-performance: stop"}}
   n_verification_options["Choosing the checks<br/>verification-options<br/>direct:verification-options"]
   n_verification["Verification<br/>verification<br/>skill:implementation-verifier"]
-  n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue to finalization?<br/>continue-to-finalization: continue, stop-performance: stop"}}
+  n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue to finalization?<br/>continue-to-finalization: continue, fix-findings: revise → verification, stop-performance: stop"}}
   n_finalization["Finalization<br/>finalization<br/>direct:finalization"]
   n_intake --> n_codebase_analysis
   n_codebase_analysis --> n_bottleneck_analysis

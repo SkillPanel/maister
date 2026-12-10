@@ -26,7 +26,9 @@
 #
 # The one way back is a revise option. The gates that close the gap analysis,
 # the specification and the plan can send the run back to re-run that node with
-# the operator's note. Verification and issue resolution keep their own loops.
+# the operator's note, and so can the gates after the execution, the
+# verification and the issue resolution: each sends the run back to the step it
+# closes.
 #
 # Target names are bare on purpose. Resolution is rooted at the plugin root and
 # the provider prefix is applied at invocation, so this one file is correct
@@ -117,14 +119,17 @@ display:
       stop-migration: "Stop here"
     execution-approval:
       continue-to-verification: "Continue to verification"
+      revise-execution: "Revise the migration changes"
       stop-migration: "Stop here"
     # Where these two continue to depends on the guards after them, so their
     # labels name no destination; the gate brief names the one that runs.
     verification-approval:
       continue-to-issue-resolution: "Continue"
+      revise-verification: "Verify again"
       stop-migration: "Stop here"
     resolution-approval:
       continue-to-documentation: "Continue"
+      revise-resolution: "Revise the issue resolution"
       stop-migration: "Stop here"
   headers:
     gap-approval:            "Gap analysis"
@@ -279,6 +284,7 @@ nodes:
     ask: "Continue to verification?"
     options:
       continue-to-verification: continue
+      revise-execution: {effect: revise, reruns: execution}
       stop-migration: stop
 
   verification:
@@ -309,6 +315,7 @@ nodes:
     ask: "Verification complete. Continue?"
     options:
       continue-to-issue-resolution: continue
+      revise-verification: {effect: revise, reruns: verification}
       stop-migration: stop
 
   issue-resolution:
@@ -327,6 +334,7 @@ nodes:
     ask: "Continue to documentation?"
     options:
       continue-to-documentation: continue
+      revise-resolution: {effect: revise, reruns: issue-resolution}
       stop-migration: stop
 
   documentation:

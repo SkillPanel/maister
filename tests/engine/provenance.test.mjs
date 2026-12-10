@@ -216,6 +216,30 @@ test('a question-set fold copies the five provenance keys and never grants', t =
   noGrants(run);
 });
 
+test('a change record carries the block\'s provenance as sent, a coordinator actor and on_behalf_of included, and never grants', t => {
+  const run = scratch(t, { name: '2026-01-05-rework' });
+  freeze(run, { definition: path.join(FIXTURES, 'definitions/rework.yml'), orchestrator: { driver: COCKPIT } });
+  write(run, { nodes: { scoping: { status: 'running' } } });
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  const request = fs.readFileSync(path.join(FIXTURES, 'gates/question-set.request.yml'), 'utf8')
+    .replace(/^node: analysis$/m, 'node: scoping').replace(/^round: 1$/m, 'round: 1\nrework:\n  kind: questions');
+  fs.writeFileSync(path.join(run.dir, 'gates/scoping.request.yml'), request);
+  const provenance = { actor: { kind: 'coordinator', id: 'lead-session' }, on_behalf_of: 'dana', policy: { name: 'sample-policy' }, evidence: ['analysis/report.md'], override_of: 'all' };
+  write(run, { node_summaries: { scoping: { answer: {
+    answers: { 'tag-filter': 'any' },
+    rework: { note: 'Leave the CSV export out.' },
+    answered_by: 'lead', at: '2026-01-05T09:12:00Z', via: 'cockpit',
+    ...provenance,
+    grants: ['push'],
+  } } } });
+  const decisions = readState(run).node_summaries.scoping.decisions;
+  const change = decisions.find(item => item.rework === true);
+  assert.ok(change, JSON.stringify(decisions));
+  assert.deepEqual(pick(change, ['answered_by', 'at', 'via', ...PROVENANCE, 'grants']),
+    { answered_by: 'lead', at: '2026-01-05T09:12:00Z', via: 'cockpit', ...provenance });
+  noGrants(run);
+});
+
 test('a driven gate answer gains the request file\'s provenance; grants reach neither the request nor a decision', t => {
   const run = scratch(t, { fixture: 'gate' });
   freeze(run, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });

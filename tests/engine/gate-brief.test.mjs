@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
-import { scalar } from '../../plugins/maister/lib/canonical.mjs';
+import { flow, scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { DESCRIPTION_MAX, QUESTION_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
 /** The glance a rich picker's question carries, as lines: every line before the ask, which is last. */
@@ -2663,4 +2663,105 @@ test('stale summary: after a revise, a node recorded skipped with no summary rea
   result = brief(run, 'review-approval');
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /^Extra pass: Not needed for the narrow scope\.$/m);
+});
+
+// ---------------------------------------------------------------------------
+// The change a question request offers
+// ---------------------------------------------------------------------------
+
+// A question request offers one change to the whole set (`rework: {kind}`)
+// only when every question it asks reads as a declared id its prose marks
+// `rework`, all of one kind, and only before the node's last round. The
+// fixture's prose carries the word on its With question sets lines.
+
+const REWORK = path.join(FIXTURES, 'definitions/rework.yml');
+const QUESTION_SETS = { kind: 'cockpit', cwd: '/work', features: ['question-sets'] };
+const WHO = { answered_by: 'dana', at: '2026-01-05T09:12:00Z', via: 'cockpit' };
+
+/** A rework run with `node` running under a driver that carries question sets. */
+function reworkRun(t, node) {
+  const run = scratch(t, { name: '2026-01-05-rework' });
+  freeze(run, { definition: REWORK, orchestrator: { driver: QUESTION_SETS } });
+  writeState(run, { nodes: { [node]: { status: 'running' } } });
+  return run;
+}
+
+/** A two-option question of id `id`. */
+const asked = id => ({ id, question: `Should ${id} stay in the work?`, options: [{ id: 'keep', label: 'Keep it', recommended: true }, { id: 'drop', label: 'Drop it' }] });
+
+/** `gate-brief` on `node` with a set of `ids` (or a whole set object) in its patch file, in `form`. */
+function setBrief(run, node, ids, form = '--request') {
+  const file = path.join(run.dir, '.state-patch.json');
+  fs.writeFileSync(file, JSON.stringify(Array.isArray(ids) ? { questions: ids.map(asked) } : ids));
+  return verb(['gate-brief', `--state=${run.state}`, `--node=${node}`, form, `--patch-file=${file}`]);
+}
+
+/** The request built for `ids`, landed as the request writer lands it, then answered `keep` on every question. */
+function answeredRound(run, node, ids) {
+  const printed = setBrief(run, node, ids);
+  assert.equal(printed.code, 0, printed.stderr);
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  const request = JSON.parse(printed.stdout);
+  // The request file as YAML, each top-level key one flow line.
+  fs.writeFileSync(path.join(run.dir, 'gates', `${node}.request.yml`),
+    Object.entries({ ...request, answer: null }).map(([key, value]) => `${key}: ${flow(value, key)}\n`).join(''));
+  writeState(run, { node_summaries: { [node]: { answer: { option: 'keep', answers: Object.fromEntries(ids.map(id => [id, 'keep'])), ...WHO } } } });
+  return request;
+}
+
+test('rework: a marked set offers a change on rounds 1 and 2 and none on its last round', t => {
+  const run = reworkRun(t, 'scoping');
+  assert.deepEqual(answeredRound(run, 'scoping', ['scope-breadth']).rework, { kind: 'questions' });
+  const second = answeredRound(run, 'scoping', ['scope-depth']);
+  assert.equal(second.round, 2);
+  assert.deepEqual(second.rework, { kind: 'questions' });
+  const keys = Object.keys(second);
+  assert.equal(keys.indexOf('rework'), keys.indexOf('round') + 1, 'the key follows round');
+  const third = JSON.parse(setBrief(run, 'scoping', ['scope-tests']).stdout);
+  assert.equal(third.round, 3);
+  assert.equal(Object.hasOwn(third, 'rework'), false, 'the last round offers no change');
+});
+
+test('rework: the kind is read from the declared id — findings, decision areas, any other set questions', t => {
+  for (const [node, ids, kind] of [
+    ['scoping', ['scope-breadth', 'scope-depth'], 'questions'],
+    ['review', ['review-findings-null-check', 'review-findings-retry'], 'findings'],
+    ['convergence', ['convergence-decisions-storage'], 'decision-areas'],
+  ]) {
+    const printed = setBrief(reworkRun(t, node), node, ids);
+    assert.equal(printed.code, 0, printed.stderr);
+    assert.deepEqual(JSON.parse(printed.stdout).rework, { kind }, node);
+  }
+});
+
+test('rework: no change on a mixed marked and unmarked request, a mixed-kind request, or a checkpoint or in-session form', t => {
+  const mixed = reworkRun(t, 'mixed');
+  assert.deepEqual(JSON.parse(setBrief(mixed, 'mixed', ['mixed-choices-colour']).stdout).rework, { kind: 'questions' }, 'the marked set alone offers it');
+  assert.equal(Object.hasOwn(JSON.parse(setBrief(mixed, 'mixed', ['mixed-choices-colour', 'mixed-go-on']).stdout), 'rework'), false);
+
+  const triage = reworkRun(t, 'triage');
+  assert.deepEqual(JSON.parse(setBrief(triage, 'triage', ['triage-findings-leak']).stdout).rework, { kind: 'findings' });
+  assert.equal(Object.hasOwn(JSON.parse(setBrief(triage, 'triage', ['triage-findings-leak', 'triage-choices-order']).stdout), 'rework'), false,
+    'findings and set questions in one request are two kinds');
+
+  const scoping = reworkRun(t, 'scoping');
+  const checkpoint = setBrief(scoping, 'scoping', ['scope-breadth'], '--checkpoint');
+  assert.equal(checkpoint.code, 0, checkpoint.stderr);
+  assert.doesNotMatch(checkpoint.stdout, /"rework"/);
+  const ask = setBrief(scoping, 'scoping', ['scope-breadth'], '--ask');
+  assert.equal(ask.code, 0, ask.stderr);
+  assert.doesNotMatch(ask.stdout, /"rework"/);
+});
+
+test('rework: on a node declaring two marked sets, prefixed ids offer the change and an unprefixed id offers none', t => {
+  const run = reworkRun(t, 'design');
+  assert.deepEqual(JSON.parse(setBrief(run, 'design', ['design-constraints-budget', 'design-priorities-speed']).stdout).rework, { kind: 'questions' });
+  assert.equal(Object.hasOwn(JSON.parse(setBrief(run, 'design', ['design-constraints-budget', 'budget-cap']).stdout), 'rework'), false,
+    'an id that reads as no declared id is no marked id');
+});
+
+test('rework: a gate request never carries the key', t => {
+  const run = closingNoStep(atApproval(t, null));
+  const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--request']).stdout);
+  assert.equal(Object.hasOwn(request, 'rework'), false);
 });

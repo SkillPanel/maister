@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES } from '../helpers.mjs';
-import { GATE_HEADER, HEADER_MAX, fittedHeader, headerOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { GATE_HEADER, HEADER_MAX, distinctHeaders, fittedHeader, headerOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { areaEntry, areaPicker, loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { checkSet } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 import { codexHeader, opencodeHeader } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
@@ -105,4 +105,62 @@ test('header rule: the Codex and opencode headers take whole words too', () => {
     assert.equal(cut('Plan'), 'Plan');
     assert.equal(cut('Internationalisation'), 'Question');
   }
+});
+
+// Headers in one call are told apart: two areas whose names open alike
+// ("Rating control", "Rating in the list") both fit as "Rating", and two tabs
+// that read the same cannot be told apart. The clashing ones give up the words
+// they share, then a small word left first; else each takes its number.
+
+/** The quick-design fixture with its first two areas renamed to share their first word. */
+function sharingAreas(first, second) {
+  const file = path.join(FIXTURES, 'decision-areas/quick-design/decision-areas.json');
+  const loaded = loadAreas({ file, taskDir: path.dirname(file) });
+  assert.ok(loaded.areas.length >= 2, loaded.warning);
+  return loaded.areas.map((area, index) => (index === 0 ? { ...area, area: first } : index === 1 ? { ...area, area: second } : area));
+}
+
+/** Every header whole words within the chip, none cut with "…", no two alike. */
+function assertDistinct(headers) {
+  for (const header of headers) {
+    assert.ok([...header].length <= HEADER_MAX, `${header}: longer than ${HEADER_MAX}`);
+    assert.doesNotMatch(header, /…/, header);
+  }
+  assert.equal(new Set(headers.map(header => header.toLowerCase())).size, headers.length, headers.join(', '));
+}
+
+test('header rule: two areas sharing a first word get distinct headers, the same in the terminal and in a driven set', () => {
+  const areas = sharingAreas('Rating control', 'Rating in the list');
+  const rich = areas.map(area => areaPicker(area, areas, 'rich').header);
+  const driven = areas.map(area => areaEntry(area, areas).header);
+  assert.deepEqual(rich.slice(0, 2), ['Control', 'List'], 'the shared word and the small word after it give way');
+  assert.deepEqual(driven, rich, 'a driven set labels each area as the terminal does');
+  assertDistinct(rich);
+  areas.forEach(area => assert.ok(areaPicker(area, areas, 'rich').question.startsWith(area.area), `${area.id}: the question opens with the full name`));
+  const checked = checkSet({ questions: areas.map(area => areaEntry(area, areas)) });
+  assert.ok(checked.ok, JSON.stringify(checked.errors));
+  assert.deepEqual(checked.set.questions.map(question => question.header), rich, 'the set check keeps them');
+});
+
+test('header rule: names that leave nothing apart once their shared words go take their numbers', () => {
+  const areas = sharingAreas('Rating', 'Rating');
+  assert.deepEqual(areas.slice(0, 2).map(area => areaPicker(area, areas, 'rich').header), ['Rating 1', 'Rating 2']);
+  assert.deepEqual(distinctHeaders(['Permissions', 'Permissions'], index => `Area ${index + 1}`), ['Area 1', 'Area 2'], 'a number that does not fit takes the fallback');
+  assert.deepEqual(distinctHeaders(['Sort control', 'Sort', 'Control'], index => `Area ${index + 1}`), ['Sort control', 'Sort', 'Control'], 'headers that differ stay as they are');
+  assert.deepEqual(distinctHeaders(['Rating control', 'Rating in the list', 'List'], index => `Area ${index + 1}`), ['Rating 1', 'Rating 2', 'List'], 'words that would clash with another header take the number instead');
+});
+
+test('header rule: a question set whose headers fit to the same words is told apart', () => {
+  const option = id => ({ id, label: id, description: `Takes ${id}.` });
+  const checked = checkSet({
+    questions: [
+      { id: 'storage-location', header: 'Storage location', question: 'Where are notes kept?', options: [option('file'), option('db')] },
+      { id: 'storage-format', header: 'Storage format', question: 'Which format?', options: [option('json'), option('yaml')] },
+      { id: 'scope', question: 'Translate now?', options: [option('now'), option('later')] },
+    ],
+  });
+  assert.ok(checked.ok, JSON.stringify(checked.errors));
+  const headers = checked.set.questions.map(question => question.header);
+  assert.deepEqual(headers, ['Location', 'Format', 'Scope']);
+  assertDistinct(headers);
 });
