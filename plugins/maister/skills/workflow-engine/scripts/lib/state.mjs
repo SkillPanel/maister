@@ -4554,7 +4554,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
       }
     }
-    // What an answer authorises belongs to its option: `grants` never lands on a decision.
+    // An older driver's answer may still carry `grants`: the key is dropped from every decision.
     if (Array.isArray(entry.decisions)) entry.decisions = entry.decisions.map(withoutGrants);
     if (graphOf !== null && Object.hasOwn(entry, 'decisions')) {
       const gate = resolvedNode(graphOf(), key);
@@ -5065,8 +5065,7 @@ function foldFlatAnswer(entry) {
   const moved = [...FLAT_ANSWER, ...PROVENANCE_KEYS];
   const answer = { option: entry.answer.trim() };
   for (const field of moved.slice(1)) if (Object.hasOwn(entry, field)) answer[field] = entry[field];
-  // A `grants` written beside the flat answer is dropped, not moved: what an
-  // answer authorises belongs to the option, never to the record.
+  // A `grants` an older driver wrote beside the flat answer is dropped, not moved.
   const rest = Object.fromEntries(Object.entries(entry).filter(([field]) => !moved.includes(field) && field !== 'grants'));
   const decisions = Array.isArray(entry.decisions) ? entry.decisions : [];
   const isSent = item => isPlainObject(item) && item.option === answer.option && !Object.hasOwn(item, 'attempt');
@@ -5076,7 +5075,7 @@ function foldFlatAnswer(entry) {
   return { ...rest, decisions: [...decisions, answer] };
 }
 
-/** A decision item without the `grants` key a patch may have put on it. */
+/** A decision item without the stray `grants` key an older driver's answer may carry. */
 function withoutGrants(item) {
   if (!isPlainObject(item) || !Object.hasOwn(item, 'grants')) return item;
   const { grants: _grants, ...rest } = item;
@@ -6784,7 +6783,8 @@ function warnAnswerMissing(typed, nodes, before, writeWarnings) {
  * the block (`PROVENANCE_KEYS`) stayed in the request file. So on every write,
  * for each completed gate whose request file holds the gate's answer
  * (`gateAnswer`; `sameDrivenAnswer`), each key that answer lacks is copied
- * from the block. Nothing else is: `grants` never reaches a decision. A gate
+ * from the block. Nothing else is: a `grants` an older driver's answer may
+ * still carry is dropped. A gate
  * with nothing to copy is not rewritten, a request file that cannot be read
  * copies nothing, and a value that cannot be written in a block is skipped
  * — with a warning (`usableProvenance`) only on a write that judges the gate

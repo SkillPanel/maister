@@ -11,7 +11,7 @@ const call = (args, stdin, env = {}, engine = undefined) => runEngine(engine ?? 
 // `auto_continue` in the project's workflows block: at a gate the run froze in
 // its workflow_config, node-brief records the gate's one plain continue
 // `by: config`, prints the decision, the line to show and the next node, and
-// asks nothing. A gate that grants, offers two continues or is unknown is
+// asks nothing. A gate that offers two continues or is unknown is
 // dropped at the freeze with a warning and asked as usual; a gate its guard
 // skips stays skipped; a gate whose brief recommends a revise or a stop, or
 // whose step recorded a stop risk, is asked with the reason first. Only the
@@ -111,23 +111,20 @@ test('a gate whose step recorded a stop risk is asked, the reason first', t => {
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 
-test('a gate whose continue grants is dropped at the freeze and asked as usual', t => {
+test('a gate whose continue carries a stale grants line is continued like any plain continue', t => {
   const { run, result } = frozen(t, { config: 'workflows:\n  config-workflow:\n    auto_continue: [plan-approval, plan-approval-publish]\n', inputs: { publish: true } });
-  assert.match(result.stderr, /warning: workflows-config:\.maister\/config\.yml:workflows\.config-workflow\.auto_continue\.1 — plan-approval-publish's continue grants push, pr-create/);
-  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['plan-approval'] });
+  assert.doesNotMatch(result.stderr, /grants/);
+  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['plan-approval', 'plan-approval-publish'] });
   planned(run);
   // The plain gate's guard reads false under publish: it keeps today's skip, and the brief says to record it.
   const plain = brief(run, 'plan-approval');
   assert.match(plain, /^skip it: its guard .* reads false, so it is not asked — record it skipped through write-state --next: \{"nodes":\{"plan-approval":\{"status":"skipped"\}\}\}$/m);
   assert.doesNotMatch(plain, /^ask it:/m);
-  const skipped = verb(['gate-brief', `--state=${run.state}`, '--node=plan-approval', '--json', '--picker=rich']);
-  assert.equal(skipped.code, 1);
-  assert.match(skipped.stdout + skipped.stderr, /gate-guard-false/);
   send(run, { nodes: { 'plan-approval': { status: 'skipped' } } });
   const publish = brief(run, 'plan-approval-publish');
   assert.doesNotMatch(publish, /^ask it:/m);
-  assert.match(publish, ASKED);
-  assert.doesNotMatch(publish, /^decided:/m);
+  assert.match(publish, /^decided: plan-approval-publish — continue-to-build, by the project's config/m);
+  assert.equal(readState(run).node_summaries['plan-approval-publish'].decisions[0].by, 'config');
 });
 
 test('an unknown gate and a gate with two continues are reported at the freeze; nothing is continued', t => {

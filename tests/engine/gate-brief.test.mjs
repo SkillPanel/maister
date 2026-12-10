@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, scratch, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, run as runScript, scratch, scratchPlugin, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
 import { flow, scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { DESCRIPTION_MAX, QUESTION_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
@@ -2238,86 +2238,43 @@ test('picker: the driven form offers no More details', t => {
 });
 
 // ---------------------------------------------------------------------------
-// grants: what answering an option authorises, on every surface
+// ceiling: the run's autonomy ceiling, on the driven request
 // ---------------------------------------------------------------------------
 
-const GRANTED = 'also pushes the branch and opens a pull request when the run is set to open one';
+const DEFAULT_CEILING = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'policy/questions-default-ceiling.json'), 'utf8'));
 
-/** A run paused at a gate whose continue option grants the push and the pull request. */
-function atGrantingGate(t, grants = '[pr-create, push]') {
+/** The sample run paused at `approval`, frozen by `engine` with `options` recorded. */
+function atApprovalWith(t, engine, options = null) {
   const run = scratch(t);
-  const definition = path.join(run.root, 'granting.yml');
-  fs.writeFileSync(definition, [
-    'name: development', 'version: 1', 'nodes:',
-    '  analysis: {uses: "direct:analysis", needs: []}',
-    '  approval:', '    type: gate', '    needs: [analysis]', '    ask: "Plan ready?"',
-    '    options:',
-    `      continue-past-analysis: {effect: continue, grants: ${grants}}`,
-    '      stop-development: stop',
-    '  handoff: {uses: "direct:handoff", needs: [approval]}', '',
-  ].join('\n'));
-  fs.writeFileSync(path.join(run.root, 'granting.md'),
-    '# Granting workflow — node prose\n\n## `analysis`\n\nWrite the plan.\n\n## `handoff`\n\nPush and open the pull request.\n');
-  freeze(run, { definition });
-  write(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: SUMMARY } });
+  const { patch } = freezePatch({ orchestrator: options ? { options } : {} });
+  for (const step of [patch, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: SUMMARY } }]) {
+    const result = runScript(engine, ['write-state', `--state=${run.state}`], delegating(step));
+    assert.equal(result.code, 0, result.stderr);
+  }
   return run;
 }
 
-function gateForm(run, node, flag) {
-  const result = verb(['gate-brief', `--state=${run.state}`, `--node=${node}`, flag]);
+function requestBy(engine, run, node = 'approval') {
+  const result = runScript(engine, ['gate-brief', `--state=${run.state}`, `--node=${node}`, '--request']);
   assert.equal(result.code, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
 
-test('grants: the checkpoint maps the granting option to its grants, in the closed set order', t => {
-  const checkpoint = gateForm(atGrantingGate(t), 'approval', '--checkpoint');
-  assert.deepEqual(checkpoint.grants, { 'continue-past-analysis': ['push', 'pr-create'] });
-  assert.ok(checkpoint.options.every(option => !('grants' in option)), 'the options do not repeat it');
-  assert.deepEqual(gateForm(atApproval(t), 'approval', '--checkpoint').grants, {}, 'a gate that grants nothing carries {}');
+test('ceiling: a driven gate request carries the ceiling the run recorded, after every other key it has', t => {
+  const run = atApprovalWith(t, ENGINE, { ceiling: 'decide' });
+  const request = requestBy(ENGINE, run);
+  assert.equal(request.ceiling, 'decide');
+  assert.equal(Object.keys(request).at(-1), 'ceiling', 'no policy classes the gate, so no triage follows it');
+  assert.equal(Object.hasOwn(request.context.checkpoint, 'ceiling'), false, 'the checkpoint does not repeat it');
 });
 
-test('grants: both pickers say what the option grants in its label, and nothing else does', t => {
-  const run = atGrantingGate(t);
-  const rich = profiled(run, 'approval', 'rich');
-  assert.equal(rich.code, 0, rich.stderr);
-  const [go, stop] = rich.options;
-  assert.equal(go.id, 'continue-past-analysis');
-  assert.match(go.label, new RegExp(` — ${GRANTED} \\(Recommended\\)$`));
-  assert.doesNotMatch(stop.label, /pushes/);
-
-  const plain = profiled(run, 'approval', 'plain');
-  assert.match(plain.options[0].label, new RegExp(` — ${GRANTED} \\(Recommended\\)$`));
-  assert.doesNotMatch(plain.options[1].label, /pushes/);
-
-  const pushOnly = profiled(atGrantingGate(t, '[push]'), 'approval', 'rich');
-  assert.match(pushOnly.options[0].label, / — also pushes the branch \(Recommended\)$/);
-});
-
-test('grants: the one-line summary names the option and what it grants', t => {
-  const result = oneline(atGrantingGate(t), 'approval');
-  assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, new RegExp(` · continue-past-analysis ${GRANTED} · Recommended: continue-past-analysis · `));
-  assert.doesNotMatch(oneline(atApproval(t), 'approval').stdout, /also pushes/);
-});
-
-test('grants: the one-line summary follows the grants — the push alone promises no pull request', t => {
-  const pushOnly = oneline(atGrantingGate(t, '[push]'), 'approval');
-  assert.equal(pushOnly.code, 0, pushOnly.stderr);
-  assert.match(pushOnly.stdout, / · continue-past-analysis also pushes the branch · Recommended: /);
-  assert.doesNotMatch(pushOnly.stdout, /pull request/);
-  const both = gateForm(atGrantingGate(t), 'approval', '--request');
-  assert.match(both.context.summary, /continue-past-analysis also pushes the branch and opens a pull request when the run is set to open one · /);
-  assert.doesNotMatch(both.context.summary, /opens (?:a|the) pull request ·/, 'never a pull request promised outright');
-});
-
-test('grants: the driven request carries them in its checkpoint only', t => {
-  const request = gateForm(atGrantingGate(t), 'approval', '--request');
-  assert.deepEqual(Object.keys(request).sort(), ['context', 'kind', 'multi_select', 'node', 'options', 'question']);
-  assert.deepEqual(request.context.checkpoint.grants, { 'continue-past-analysis': ['push', 'pr-create'] });
-  const [go] = request.options;
-  assert.deepEqual(Object.keys(go).sort(), ['description', 'effect', 'id', 'label', 'recommended']);
-  assert.doesNotMatch(go.label, /pushes/, 'the label stays plain; a cockpit shows the grant its own way');
-  assert.match(request.context.summary, new RegExp(`continue-past-analysis ${GRANTED}`));
+test('ceiling: a run with no ceiling of its own, under a policy whose hash it did not record, carries none', t => {
+  const engine = scratchPlugin(t, { policy: DEFAULT_CEILING });
+  const unmatched = requestBy(engine, atApprovalWith(t, ENGINE));
+  assert.equal(Object.hasOwn(unmatched, 'ceiling'), false);
+  assert.equal(Object.hasOwn(requestBy(ENGINE, atApprovalWith(t, ENGINE)), 'ceiling'), false, 'nor under the built-in policy, which names no default');
+  // Control: the same policy recorded at the freeze gives its default.
+  assert.equal(requestBy(engine, atApprovalWith(t, engine)).ceiling, 'advice');
 });
 
 // ---------------------------------------------------------------------------

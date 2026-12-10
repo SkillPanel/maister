@@ -1,7 +1,8 @@
 # The project-config definition: steps owing HTML pages, a plain approval
-# behind a guard, its publishing twin whose continue grants, a gate offering
-# two continues, and steps around them — what a project's `workflows:` block
-# in config.yml can turn off, continue, or must leave asked.
+# behind a guard, its publishing twin whose continue still carries a retired
+# `grants:` line (ignored, with a warning), a gate offering two continues, and
+# steps around them — what a project's `workflows:` block in config.yml can
+# turn off, continue, or must leave asked.
 name: config-workflow
 version: 1
 inputs:

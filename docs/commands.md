@@ -153,8 +153,8 @@ when it does; there is no task-type flag.
 | `--design=PATH` | Start from a completed product-design task, or from a quick-design task or its `decision.md`: the brief or the decision, and the mockups of what was chosen, become the design context, and those mockups are binding (see [Mockups](mockups.md)) |
 | `--architecture=PATH` | Build within a high-level design, a design document or a research task that wrote one: its interfaces, contracts and decisions constrain the specification and the plan |
 | `--sequential` | Run task groups one at a time instead of in parallel waves |
-| `--publish` | Approving the plan also publishes: when the run finishes it commits on its own branch, pushes it and opens a pull request, or updates the one already open from that branch |
-| `--part=NAME` | The run builds one part of a larger delivery: with `--publish`, the plan checkpoint's question names the part whose plan and branch it is |
+| `--publish` | Accepted and does nothing: the run never publishes |
+| `--part=NAME` | The run builds one part of a larger delivery: the plan checkpoint's question names it |
 
 See [Notes for every workflow command](#notes-for-every-workflow-command) for starting without a
 description, resuming and flags that are not taken.
@@ -259,13 +259,13 @@ See [Notes for every workflow command](#notes-for-every-workflow-command).
 
 ### `/maister:mockup-studio ["<note>"] [flags]`
 
-Draws one new version of a set of UI mockups per call and never asks a question. What a turn is,
+Draws one new version of a set of UI mockups per call and never asks a question while drawing one. What a turn is,
 the version folder, the shell and the grounding pack are explained in [Mockups](mockups.md).
 
 | Flag | Description |
 |------|-------------|
 | `--turn "<note>"` | Draw one version from the note. A bare `/maister:mockup-studio "<note>"` is read the same way |
-| `--ground` | Rebuild the grounding pack from scratch, and touch no task folder |
+| `--ground` | Make sure the grounding pack has current references: draw again only the pages whose source files changed, add missing ones, and touch no task folder. `--screens=<names>` keeps it to those screens, `--all` draws everything (with `--screens`, those pages even when current), and `--yes` skips the one question it asks, before a full rebuild of a pack you already have |
 | `--capture` | Take the pictures of one published HTML version, by default the latest, and read them as a last look; it changes no page. Takes `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>`, `--screens=<slug>,<slug>` and `--retake` (take the named screens' pictures again whether or not their files are there). A call carries one of `--turn`, `--ground`, `--capture`, `--shell` and `--view` |
 | `--shell` | Write the shell, `index.html` with `viewer-data.js`, for a folder a turn has published into, which gives a folder of older versions its shell; it writes no other file. Takes `--task=<dir>` and `--subdir=<rel>` |
 | `--view` | Start the local server for the folder, or reuse the one running for it, and say its address; the address opens the shell when the folder has one. It ends by itself when idle. Takes `--task=<dir>` and `--subdir=<rel>` |

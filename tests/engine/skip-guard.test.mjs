@@ -1,6 +1,6 @@
 // The skip-guard rule: a gate whose guard reads a value the run itself
 // records is asked whatever that guard reads, unless it is a pure
-// confirmation — exactly one continue, with no sets and no grants. One
+// confirmation — exactly one continue, with no sets. One
 // predicate drives validate, the brief's Next line, revise's skipped-again
 // judgement, run-complete and the write-state warning; the fixture
 // `skip-guard.yml` trips it end to end.
@@ -69,15 +69,15 @@ test('no built-in workflow trips the skip-guard rule', () => {
   }
 });
 
-test('a pure confirmation does not warn, a negated operand is in scope, and a grant makes a confirmation more than one', t => {
+test('a pure confirmation does not warn, a negated operand is in scope, and a set value makes a confirmation more than one', t => {
   // `confirmation` reads the review's value negated and is one continue, a revise and a stop: no warning.
   assert.ok(!ruleWarnings(validate(SKIP_GUARD)).some(warning => warning.startsWith('skip-guard-not-pure:confirmation')));
 
   const negated = edited(t, text => text.replace('when: "${review.values.findings_to_review}"', 'when: "!${review.values.findings_to_review}"'));
   assert.deepEqual(ruleWarnings(validate(negated)).map(warning => warning.split(' ')[0]), ['skip-guard-not-pure:findings-approval']);
 
-  const granting = edited(t, text => text.replace('continue-to-design: continue', 'continue-to-design: {effect: continue, grants: [push]}'));
-  assert.deepEqual(ruleWarnings(validate(granting)).map(warning => warning.split(' ')[0]),
+  const setting = edited(t, text => text.replace('continue-to-design: continue', 'continue-to-design: {effect: continue, sets: {confirmed: true}}'));
+  assert.deepEqual(ruleWarnings(validate(setting)).map(warning => warning.split(' ')[0]),
     ['skip-guard-not-pure:findings-approval', 'skip-guard-not-pure:confirmation']);
 });
 

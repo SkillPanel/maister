@@ -170,7 +170,7 @@ export function readGrounding(pack) {
 }
 
 const malformed = (file, why) => new Refusal('grounding-malformed',
-  `${file} cannot be used: ${why}. Nothing was changed; rebuild the pack with --ground, which replaces it.`);
+  `${file} cannot be used: ${why}. Nothing was changed; run --ground, which builds the pack again and replaces it.`);
 
 /** What changed since `document` was sealed: sources whose hash differs and sources that are gone. */
 export function compare(root, document) {
@@ -255,4 +255,118 @@ export function staleFor(document, { changed, gone }, slugs) {
   const kinds = new Map(document.sources.map(each => [each.path, each.kind]));
   const own = new Set(referencesOf(document).filter(each => slugs.includes(each.slug)).flatMap(each => each.sources));
   return [...changed, ...gone].filter(source => PACK_WIDE_KINDS.includes(kinds.get(source)) || own.has(source));
+}
+
+/**
+ * Why a change to a source of each pack-wide kind redraws the whole pack: the
+ * shell frames every page, and the theme, tokens and lockfile give every page
+ * its look.
+ */
+const FRAME_REASONS = { shell: 'shell-changed', theme: 'tokens-changed', tokens: 'tokens-changed', lockfile: 'tokens-changed' };
+
+/** The most drawing agents a plan sends at once, and the pages one agent is given before another is added. */
+export const MAX_DRAWERS = 4;
+export const PAGES_PER_DRAWER = 3;
+
+/**
+ * What `--ground` would draw, as data: the plan `ground-status` prints and
+ * `ground-clear --plan` clears for.
+ *
+ * The rebuild is `full` when there is no pack (`pack-missing`), when its
+ * `grounding.json` cannot be read (`pack-malformed`), when its tokens or
+ * shell are gone, as after a full build cleared and never sealed
+ * (`build-unfinished`), when `all` is given
+ * with no names (`asked`), when a pack-wide source changed or went
+ * (`tokens-changed`, `shell-changed`), or when the pack's schema is older than
+ * the plugin's (`schema-older`): every recorded reference is redrawn after the
+ * frame (tokens, shell, strings). Otherwise it is a `refresh` of the
+ * references whose own sources changed or went (`stale`) — only the named
+ * ones when `names` are given, with `all` the named ones whether stale or not
+ * (`asked`) — and of every other reference that shares a changed source with
+ * one of them, since its source is hashed again; the named screens with no
+ * reference are added (`missing`); and the strings when an i18n source
+ * changed (`strings-changed`), with names only when a page drawn lists one. Nothing to draw is `none`.
+ *
+ * The pages, and the strings in a refresh, are split into at most
+ * `MAX_DRAWERS` groups, one drawing agent each, a new group for every
+ * `PAGES_PER_DRAWER` units: heaviest first (a page weighs its recorded sources,
+ * an added page two, the strings their sources) into the lightest group so
+ * far, each group then in plan order. A full build sends one frame agent
+ * before them, so no more than `MAX_DRAWERS` draw at once. `asks` is whether
+ * a person running `--ground` is asked before it: a full rebuild of a pack
+ * that is there.
+ */
+export function groundPlan(document, { changed = [], gone = [] } = {}, { names = null, all = false, schemaOlder = false, malformed = false, unfinished = false } = {}) {
+  const moved = new Set([...changed, ...gone]);
+  const kinds = new Map((document?.sources ?? []).map(each => [each.path, each.kind]));
+  const why = [];
+  if (malformed) why.push('pack-malformed');
+  else if (document === null) why.push('pack-missing');
+  else {
+    if (unfinished) why.push('build-unfinished');
+    if (all && names === null) why.push('asked');
+    const frame = new Set([...moved].map(source => FRAME_REASONS[kinds.get(source)]).filter(Boolean));
+    for (const reason of ['tokens-changed', 'shell-changed']) if (frame.has(reason)) why.push(reason);
+    if (schemaOlder) why.push('schema-older');
+  }
+  const references = referencesOf(document);
+  const own = reference => reference.sources.filter(source => moved.has(source));
+  const { matched, unmatched } = names === null ? { matched: [], unmatched: [] } : matchReferences(document, names);
+  const full = why.length > 0;
+  const i18n = [...moved].filter(source => kinds.get(source) === 'i18n');
+
+  let picked;
+  if (full) picked = references;
+  else if (names === null) picked = references.filter(each => own(each).length > 0);
+  else {
+    const named = new Set(matched.map(each => each.reference));
+    picked = references.filter(each => named.has(each.slug) && (all || own(each).length > 0));
+    // A changed source is hashed again for every page that lists it, so every
+    // stale page that lists one is redrawn too, until no more join. A page
+    // that lists a changed catalogue brings the strings, and with them every
+    // changed catalogue.
+    for (let grew = true; grew;) {
+      const rehashed = new Set(picked.flatMap(own));
+      if (i18n.some(source => rehashed.has(source))) for (const source of i18n) rehashed.add(source);
+      const more = references.filter(each => !picked.includes(each) && each.sources.some(source => rehashed.has(source)));
+      grew = more.length > 0;
+      picked = [...picked, ...more];
+    }
+    picked = references.filter(each => picked.includes(each));
+  }
+  const redraw = picked.map(each => ({ slug: each.slug, why: full ? 'full' : own(each).length ? 'stale' : 'asked', sources: own(each) }));
+  const add = unmatched.map(name => ({ name, why: 'missing' }));
+  const drawsStrings = names === null || picked.some(each => own(each).some(source => i18n.includes(source)));
+  const strings = !full && drawsStrings && i18n.length ? { why: 'strings-changed', sources: i18n } : null;
+  const kind = full ? 'full' : redraw.length || add.length || strings ? 'refresh' : 'none';
+
+  const weightOf = new Map(references.map(each => [each.slug, Math.max(1, each.sources.length)]));
+  const units = [
+    ...redraw.map(each => ({ page: each.slug, weight: weightOf.get(each.slug) })),
+    ...add.map(each => ({ page: each.name, weight: 2 })),
+    ...(strings ? [{ strings: true, weight: strings.sources.length }] : []),
+  ].map((unit, order) => ({ ...unit, order }));
+  const count = Math.min(MAX_DRAWERS, Math.ceil(units.length / PAGES_PER_DRAWER));
+  const bins = Array.from({ length: count }, () => ({ load: 0, units: [] }));
+  for (const unit of [...units].sort((a, b) => b.weight - a.weight || a.order - b.order)) {
+    const lightest = bins.reduce((best, bin) => (bin.load < best.load ? bin : best), bins[0]);
+    lightest.load += unit.weight;
+    lightest.units.push(unit);
+  }
+  const groups = bins.map((bin, at) => {
+    const ordered = bin.units.sort((a, b) => a.order - b.order);
+    return { id: `pages-${at + 1}`, pages: ordered.filter(unit => unit.page !== undefined).map(unit => unit.page), strings: ordered.some(unit => unit.strings) };
+  });
+  return {
+    kind,
+    why,
+    redraw,
+    add,
+    strings,
+    kept: references.length - picked.length,
+    frame: full,
+    groups,
+    agents: groups.length + (full ? 1 : 0),
+    asks: full && (document !== null || malformed) && !unfinished,
+  };
 }

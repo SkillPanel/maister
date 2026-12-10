@@ -151,7 +151,7 @@ Close the session whenever you like. Give the same command the task directory, a
 /maister:development .maister/tasks/development/2026-03-24-orders-csv-export
 ```
 
-A run changes your working tree and commits nothing. It ends with a summary, a commit message in a file and the next steps. Start it with `--publish`, and approving the plan also approves publishing: the run commits on a branch of its own, pushes it and opens a pull request. It never merges.
+A run changes your working tree and commits nothing. It ends with a summary, a commit message in a file and the next steps.
 
 [Getting started](docs/getting-started.md) walks through a first run, checkpoint by checkpoint.
 
@@ -307,7 +307,7 @@ The work is done by subagents: analysts, a specification writer, implementers th
 
 What Maister does not do:
 
-- **Commit, push or open a pull request**, unless you start the run with `--publish`. It never merges.
+- **Commit, push or open a pull request.** Those are your steps, under your CLI's permissions. It never merges.
 - **Roll back on its own.** When a step fails, the run stops and asks you.
 - **Let a subagent destroy work.** A hook blocks `git reset --hard`, `git checkout` or `git restore` of files, `git clean`, `git stash`, force pushes and `rm -rf` from subagents; switching or creating a branch goes through.
 - **Phone home.** Maister is prompts, a Node.js engine and files under `.maister/` in your repository. It has no account, no service and no telemetry, and its hooks send nothing anywhere.

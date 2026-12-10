@@ -100,8 +100,7 @@ Always asked:
 - **Specification**, after its audit — continue to the implementation plan, revise the
   specification (the audit runs again), or stop. It shows what the audit fixed, the findings still
   open and the stories nobody confirmed.
-- **Implementation plan** — continue to the implementation, revise the plan, or stop. With
-  `--publish`, continuing also approves publishing (below).
+- **Implementation plan** — continue to the implementation, revise the plan, or stop.
 - **Implementation** — continue, revise the implementation (the change you name lands as one more
   task group; the finished groups do not run again), or stop.
 - **Verification** — *Continue to the browser checks* or *Continue without browser checks*;
@@ -150,11 +149,7 @@ The run does not commit. It
 writes the commit message to `commit-message.txt` in the task directory and names the next steps:
 commit, review the diff, open a pull request, deploy.
 
-**Publishing.** With `--publish`, the plan checkpoint's continue also approves publishing. When the
-run finishes it commits what it changed on its own branch (never the default branch: it creates a
-branch for the task first), pushes it and opens one pull request, or updates the one already open
-from that branch. Nothing is ever merged. When the run builds one part of a larger delivery,
-`--part=NAME` names it, and the plan checkpoint asks about that part's plan and branch.
+`--part=NAME` names the part a run builds when it is one part of a larger delivery, and the plan checkpoint's question names it.
 
 **Standard candidates.** While implementing, each task group notes what the next change should know
 that no standard holds yet: a convention, a pitfall met, an important fact about the code. At
@@ -169,7 +164,7 @@ again, and adds the ones you choose; one seen in two runs or more is recommended
 [Standards](standards.md).
 
 **The grounding pack.** When the change touches a file the project's mockup grounding pack was
-built from, the run rebuilds the pack at its end, asks nothing, and the refreshed pack belongs in
+built from, the run refreshes the pack at its end, asks nothing, and the refreshed pack belongs in
 the same commit as the change. See [Mockups](mockups.md).
 
 ---

@@ -13,7 +13,7 @@ in flight.
   `rework: {kind}` (`questions`, `decision-areas` or `findings`) when its step takes a change.
   The state writer refuses a change its request did not offer (`state-rework-not-offered`), and
   `gate-brief` and `gate-request` refuse a follow-up set that asks again a question already
-  answered which the step did not list as reopened by the change (`gate-brief-not-reopened`). The interface file is at 2.36 and adds only these.
+  answered which the step did not list as reopened by the change (`gate-brief-not-reopened`).
 - **A way back at five more checkpoints.** The gates after migration execution, migration
   verification, issue resolution, the performance implementation and the performance verification
   now offer a revise option beside continue and stop: it re-runs the step with your note, which
@@ -32,6 +32,27 @@ in flight.
   `dist/beta/agy`); commands are typed `/maister:<name>`, and the CLI's own picker asks the
   questions. See
   [Maister on the Antigravity CLI](https://github.com/SkillPanel/maister/blob/master/docs/agy.md).
+- **`/maister:mockup-studio --ground` refreshes only what changed.** It draws again the reference
+  pages whose source files changed and adds missing ones, instead of rebuilding the whole pack.
+  `--screens=<names>` limits it to those screens and `--all` draws everything again. Before a full
+  rebuild of a pack you already have it asks once; `--yes` skips the question, so a driver that runs
+  the command passes it. At most four drawing agents work at once, and `grounding.json` records under
+  `last_build` what was drawn and why.
+
+### Breaking changes
+
+- **Development no longer publishes.** `--publish` is still accepted and only says it does nothing: a run commits nothing, and committing, pushing and opening a pull request are your own steps, which your CLI's permissions decide. The plan has one checkpoint again, and `--part=NAME` makes its question name the part.
+- **Gate options no longer grant anything.** A `grants:` line on a gate option in your own workflow is ignored, with one warning: grants no longer do anything; publishing is up to your CLI's permissions.
+- **For drivers: interface 3.0.** The checkpoint no longer carries `grants`. The gate request carries `ceiling` (`approve`, `advice` or `decide`) just before `triage` when the run has a ceiling. A driver that requires `checkpoint.grants` must stop requiring it, and records a publish itself; nothing in a run pushes.
+
+### Upgrading
+
+- **A run in flight whose older plugin version is still on disk** finishes on that version. Started without `--publish`, it is not asked about pushing. Started with it, it still asks whether to push the branch, and its last step still pushes and opens the pull request; your CLI's permissions decide that push.
+- **A development run in flight whose plugin files were replaced by the update** warns that its definition changed and goes on with the updated workflow. It may ask you to approve the plan twice: the checkpoint `planning-approval-publish` stays for such runs alone, and asks only that. It finishes without committing, pushing or opening a pull request, even if it was started with `--publish`; take those steps yourself. It also no longer skips by itself a step that does not apply or that you turned down, such as the browser checks or the user documentation: say that the step should be recorded as skipped, its checkpoint too, and the run goes on, or start a new run.
+- **A workflow of your own with a `grants:` line** needs no change. The key is ignored with a warning, and a run in flight carries on as it started, with the steps and checkpoints it would have skipped still skipped. Remove the line once no such run is in flight, since an edited workflow reads as changed.
+- An overlay of development that names `planning-approval-publish` still loads, though no new run reaches that checkpoint. Name `planning-approval` instead: the entry goes away in a later release, together with the ignored `publish` input.
+- A gate in your own workflow whose continue had `grants:` no longer counts as more than a plain continue: a skip guard on it may now skip it, and an `auto_continue` entry for it in `.maister/config.yml` now continues it. Once no run of the workflow is in flight, remove the line, and the guard or the entry too if you want the gate asked.
+- An ejected workflow, or one of your own, with a step that pushes or opens a pull request still does so. The question before that step no longer says it by itself: say it in that gate's own question, or remove the step.
 
 ## 3.1.0
 

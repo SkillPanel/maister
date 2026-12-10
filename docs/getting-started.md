@@ -236,8 +236,6 @@ The run closes with one message:
 
 The run does not commit. It writes the commit message to `commit-message.txt` in the task directory
 and names it under **Next**. Review the diff, commit, and open a pull request as you normally would.
-To have the run publish for you, start it with `--publish`: approving the plan then also approves a
-commit on the run's own branch, a push and a pull request when it finishes ([Commands](commands.md)).
 
 If the run noted standard candidates, **Next** ends with `/maister:standards-update`, which offers
 them and adds the ones you choose ([Standards](standards.md)).

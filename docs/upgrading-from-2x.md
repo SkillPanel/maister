@@ -159,7 +159,7 @@ Every command and flag is in the [command reference](commands.md).
 | `--brainstorm` / `--no-brainstorm`, `--design` / `--no-design` on research | Forced or skipped the step | Set which answer the checkpoint recommends |
 | `--no-visual` on product design | Present | Removed. Set `mockup_format: ascii` in `.maister/config.yml` for mockups drawn as text |
 | `--context=PATH` on development, research, product design | Not available | New: a file or folder read as background at every step |
-| `--design=PATH`, `--architecture=PATH`, `--publish` on development | Not available | New |
+| `--design=PATH`, `--architecture=PATH` on development | Not available | New |
 | `--refresh-index` on standards-update | Not available | New |
 | `--built-in` on standards-update | Not available | New |
 
@@ -184,7 +184,7 @@ tasks are written under `.maister/tasks/mockup-studio/`. An existing `.maister/t
 folder is left alone and no longer written to.
 
 Mockups follow your project's design language through a grounding pack in
-`.maister/docs/design-context/`, built on the first mockup and rebuilt with
+`.maister/docs/design-context/`, built on the first mockup and kept current with
 `/maister:mockup-studio --ground`. More in [Mockups](mockups.md).
 
 ## Project files

@@ -279,8 +279,10 @@ test('no built-in continue label names a destination a guard can skip', () => {
   // destination itself, so its label may name where it leads — but only when
   // every guarded node after the gate reads this gate's values. A node guarded
   // by the negation of the gate's own guard never runs where the gate is asked,
-  // so it is no destination of the gate's labels.
+  // so it is no destination of the gate's labels; neither is one whose guard
+  // joins an input and its negation, which no run reaches.
   const negation = when => (when.startsWith('!') ? when.slice(1) : `!${when}`);
+  const never = when => { const terms = when.split('&&').map(term => term.trim()); return !when.includes('||') && terms.some(term => terms.includes(`!${term}`)); };
   const offenders = [];
   for (const file of BUILTINS) {
     const { doc } = readDefinition(file);
@@ -290,7 +292,7 @@ test('no built-in continue label names a destination a guard can skip', () => {
       if (node.type !== 'gate') continue;
       const after = Object.entries(nodes).filter(([, each]) => (each.needs ?? []).includes(gate));
       const exclusive = ([, each]) => typeof node.when === 'string' && !node.when.includes('||') && each.when === negation(node.when);
-      const guarded = after.filter(([, each]) => typeof each.when === 'string').filter(entry => !exclusive(entry)).map(([id]) => id);
+      const guarded = after.filter(([, each]) => typeof each.when === 'string' && !never(each.when)).filter(entry => !exclusive(entry)).map(([id]) => id);
       for (const [option, effect] of Object.entries(node.options ?? {})) {
         const label = labels[gate]?.[option];
         if ((effect?.effect ?? effect) !== 'continue' || typeof label !== 'string' || !/^Continue to /.test(label)) continue;

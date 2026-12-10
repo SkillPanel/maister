@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ENGINE_DIR, SAMPLE, freeze, scratch, verb, write } from '../helpers.mjs';
-import { grantsText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 
@@ -869,110 +868,8 @@ test('a revise option is hashed whole: it moves the hash of the definition that 
   assert.match(drawn.stdout, /send-back: revise → intake/);
 });
 
-// ---------------------------------------------------------------------------
-// grants: what answering a continue option authorises beyond the run
-// ---------------------------------------------------------------------------
-
-/** BASE with the gate's options written out, `continue-on` carrying `continueOn`. */
-function granting(continueOn, ...others) {
-  return replacing('    options: {continue-on: continue, stop-here: stop}',
-    '    options:', `      continue-on: ${continueOn}`, ...(others.length ? others : ['      stop-here: stop']));
-}
-
-test('a continue option may declare the grants its answer gives', t => {
-  const { code, report } = validate(definition(t, granting('{effect: continue, grants: [push, pr-create]}')));
-  assert.equal(code, 0, JSON.stringify(report.errors));
-  assert.equal(validate(definition(t, granting('{effect: continue, grants: [pr-create]}'))).code, 0);
-});
-
-test('grants outside the closed set, repeated, empty or not a list are refused at the option', t => {
-  const at = 'nodes.review-approval.options.continue-on.grants';
-  const cases = [
-    ['{effect: continue, grants: [pussh]}', /"pussh" is not a grant; did you mean "push"\? the grants are push, pr-create, tag, tracker-write, browser-remote, spend/],
-    ['{effect: continue, grants: [merge]}', /"merge" is not a grant; the grants are push, pr-create, tag, tracker-write, browser-remote, spend/],
-    ['{effect: continue, grants: [push, push]}', /grants names "push" twice/],
-    ['{effect: continue, grants: []}', /grants is a list naming at least one of push, pr-create, tag, tracker-write, browser-remote, spend; an empty list is not/],
-    ['{effect: continue, grants: push}', /grants is a list naming at least one of push, pr-create, tag, tracker-write, browser-remote, spend; "push" is not/],
-  ];
-  for (const [option, message] of cases) {
-    const { code, report } = validate(definition(t, granting(option)));
-    assert.equal(code, 1, option);
-    assert.match(errorAt(report, at).message, message, option);
-  }
-});
-
-test('grants belong to the continue option: a stop or a revise carrying them is refused', t => {
-  const stop = validate(definition(t, granting('continue', '      stop-here: {effect: stop, grants: [push]}')));
-  assert.equal(stop.code, 1);
-  assert.match(errorAt(stop.report, 'nodes.review-approval.options.stop-here.grants').message,
-    /grants belongs to the continue option; a stop option leads to no node that would act on what it grants/);
-
-  const revise = validate(definition(t, granting('continue',
-    '      send-back: {effect: revise, reruns: intake, grants: [push]}', '      stop-here: stop')));
-  assert.equal(revise.code, 1);
-  assert.match(errorAt(revise.report, 'nodes.review-approval.options.send-back.grants').message, /a revise option leads to no node/);
-});
-
-test('grants outside a gate option are refused by the node key set', t => {
-  const lines = [...BASE];
-  lines.splice(lines.indexOf('    uses: direct:wrapup'), 0, '    grants: [push]');
-  const { code, report } = validate(definition(t, lines));
-  assert.equal(code, 1);
-  assert.match(errorAt(report, 'nodes.wrapup.grants').message, /"grants" is not a node key/);
-});
-
-test('grants are part of the graph identity, and the order they are written in is not', t => {
-  const hashOf = file => JSON.parse(verb(['resolve', `--definition=${file}`]).stdout);
-  const plain = hashOf(definition(t));
-  const both = hashOf(definition(t, granting('{effect: continue, grants: [push, pr-create]}')));
-  const reversed = hashOf(definition(t, granting('{effect: continue, grants: [pr-create, push]}')));
-  const pushOnly = hashOf(definition(t, granting('{effect: continue, grants: [push]}')));
-  assert.equal(both.ok, true, JSON.stringify(both.errors));
-  assert.notEqual(both.graph_hash, plain.graph_hash, 'adopting a grant moves the hash');
-  assert.notEqual(pushOnly.graph_hash, both.graph_hash, 'what is granted moves the hash');
-  assert.equal(reversed.graph_hash, both.graph_hash, 'the written order does not');
-  assert.equal(hashOf(definition(t, granting('{effect: continue}'))).graph_hash, plain.graph_hash,
-    'the long spelling without grants is still the bare effect');
-  const gate = reversed.nodes.find(node => node.id === 'review-approval');
-  assert.deepEqual(JSON.parse(JSON.stringify(gate.options['continue-on'])), { effect: 'continue', grants: ['push', 'pr-create'] });
-
-  const drawn = verb(['diagram', `--definition=${definition(t, granting('{effect: continue, grants: [push]}'))}`]);
-  assert.equal(drawn.code, 0, drawn.stderr);
-  assert.match(drawn.stdout, /continue-on: continue/);
-});
-
-const GRANTS = ['push', 'pr-create', 'tag', 'tracker-write', 'browser-remote', 'spend'];
-
-test('each grant beyond the push and the pull request is accepted on a continue', t => {
-  for (const name of ['tag', 'tracker-write', 'browser-remote', 'spend']) {
-    const { code, report } = validate(definition(t, granting(`{effect: continue, grants: [${name}]}`)));
-    assert.equal(code, 0, `${name}: ${JSON.stringify(report.errors)}`);
-  }
-  assert.equal(validate(definition(t, granting(`{effect: continue, grants: [${GRANTS.join(', ')}]}`))).code, 0);
-});
-
-test('merge is still not a grant, and the refusal lists the six in the closed order', t => {
-  const { code, report } = validate(definition(t, granting('{effect: continue, grants: [merge]}')));
-  assert.equal(code, 1);
-  const message = errorAt(report, 'nodes.review-approval.options.continue-on.grants').message;
-  assert.ok(message.endsWith(`the grants are ${GRANTS.join(', ')}`), message);
-});
-
-test('each new grant is said in plain words, in the closed order', () => {
-  assert.equal(grantsText(['tag']), 'also creates and pushes the release tag');
-  assert.equal(grantsText(['tracker-write']), 'also writes to the issue tracker');
-  assert.equal(grantsText(['browser-remote']), 'also browses named remote hosts');
-  assert.equal(grantsText(['spend']), 'also spends budget starting and steering runs');
-  assert.equal(grantsText(GRANTS), 'also pushes the branch, opens a pull request when the run is set to open one, creates and pushes the release tag, '
-    + 'writes to the issue tracker, browses named remote hosts and spends budget starting and steering runs');
-  for (const name of GRANTS) assert.match(grantsText([name]), /^also [a-z][a-z ]+$/, name);
-});
-
-test('appending grant names moves no hash a definition already had', t => {
+test('the sample definition keeps the hash it had', () => {
   const hashOf = file => JSON.parse(verb(['resolve', `--definition=${file}`]).stdout).graph_hash;
-  assert.equal(hashOf(definition(t, granting('{effect: continue, grants: [push, pr-create]}'))),
-    'sha256:85dfa8562b0263c4d061cb7b7bb16192e57d28b6263eb748580bfd8d0c52ebd3');
-  assert.equal(hashOf(definition(t, granting('{effect: continue, grants: [pr-create]}'))), 'sha256:46302ceda203efb1b0c429b7b2cf01a24a41e2267a755f770673bf4f79530d6a');
   assert.equal(hashOf(SAMPLE), 'sha256:a2385ab71519bf5ff93fcdc21e020e1185e025166af86c64d2939f92858931b0');
 });
 

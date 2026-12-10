@@ -167,16 +167,16 @@ test('a close names the grounding pack uncommitted only after git status lists a
 });
 
 // A mockup of a screen the product already has starts from that screen: the
-// turn rebuilds a pack stale for it, adds a missing reference, draws from the
+// turn refreshes a pack stale for it, adds a missing reference, draws from the
 // reference and compares against it. Each rule is written once.
 
-test('a turn that changes an existing screen rebuilds a pack stale for it, starts from its reference and compares against it', () => {
+test('a turn that changes an existing screen refreshes a pack stale for it, starts from its reference and compares against it', () => {
   const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
   const skill = read('skills/mockup-studio/SKILL.md');
   assert.match(skill, /with `--existing=<names>`, the existing screens the turn changes, comma-separated, when step 1 found any/);
-  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is rebuilt before anything is drawn\. Dispatch the builder as the `--ground` entry below does, its prompt adding only `screens`/);
-  assert.match(skill, /Only the case above rebuilds an existing pack/);
-  assert.match(skill, /A session that cannot dispatch an agent never rebuilds in its own place/);
+  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is refreshed for those screens before anything is drawn, .* with the same `--existing` and no question, whatever the plan/);
+  assert.match(skill, /Only the case above draws a recorded page again/);
+  assert.match(skill, /A session that cannot dispatch an agent never refreshes in its own place/);
   assert.ok(!skill.includes('A turn never rebuilds an existing pack'), 'the old rule is gone');
   assert.match(skill, /\*\*Every existing screen the turn changes gets a reference before it is drawn\.\*\*/);
   assert.match(skill, /A missing page is never a reason to draw a screen from its name alone/);
@@ -190,18 +190,18 @@ test('a turn that changes an existing screen rebuilds a pack stale for it, start
   assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: a screen with no reference is recorded, never asked about');
 
   const pack = read('skills/mockup-studio/references/grounding-pack.md');
-  assert.match(pack, /A turn rebuilds an existing pack in one case only: the pack is stale for an existing screen the turn changes/);
+  assert.match(pack, /It refreshes an existing pack in one case only: the pack is stale for an existing screen the turn changes/);
   assert.match(pack, /the `shell`, `theme`, `tokens` and `lockfile` sources back every screen/);
   assert.match(pack, /A changed string catalogue alone, or a source only other screens' references list, is stale for none of them/);
   assert.match(pack, /No recorded hash is taken again, so adding never makes a stale pack read fresh/);
-  assert.match(pack, /A session that cannot dispatch an agent does not rebuild in its own place/);
+  assert.match(pack, /A session that cannot dispatch an agent does not draw a recorded page again in its own place/);
 
   const contract = read('skills/mockup-studio/references/turn-contract.md');
   for (const code of ['reference-file-missing', 'reference-file-malformed', 'pack-unsealed', 'source-changed']) {
     assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`ground-add\` \\|`), `the refusal table has ${code}`);
   }
   assert.match(read('agents/ascii-mockup-generator.md'), /\*\*A screen that changes an existing screen starts from that screen\.\*\* Read its reference page from References/);
-  assert.match(read('agents/grounding-pack-builder.md'), /Draw a page for every reference `grounding\.json` records whose screen the project still has, under the slug it had, and for every screen your prompt names/);
+  assert.match(read('agents/grounding-pack-builder.md'), /A recorded page keeps its slug and a new one gets a slug made from its name/);
 });
 
 // The `existing` a caller passes is a minimum. A caller names one screen per
