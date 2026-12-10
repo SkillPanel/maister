@@ -791,7 +791,9 @@ function shownAtFirst(question) {
  *
  * It never shows less than the first asking, `picker`'s question: a block
  * that asking showed (`shownAtFirst`) never gives way, and a trimmed one keeps
- * at least the items it listed. When the brief does not fit, the blocks the
+ * at least the items it listed. When the brief does not fit, the reason the
+ * recommended option was marked goes first, unnamed, when that option's
+ * description already carries it; then the blocks the
  * first asking did not show give way whole in `DETAILS_GIVE_WAY`'s order; then
  * the last items of the open risks, the stories and the held choices; *Done*
  * is cut at a sentence only after that, never below the *Done* the first
@@ -832,6 +834,14 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     return [...lines, closing].join('\n');
   };
   const over = () => textOf().length > QUESTION_MAX;
+  // The reason the recommended option was marked goes first, and unnamed,
+  // when that option's description on screen already carries it.
+  const next = blocks.find(block => block.kind === 'next');
+  const reasonAt = next ? next.lines.findIndex(line => line.startsWith('Recommended (')) : -1;
+  if (over() && reasonAt > -1) {
+    const reason = next.lines[reasonAt].slice(next.lines[reasonAt].indexOf('): ') + 3);
+    if (options.some(option => String(option.description ?? '').includes(reason))) next.lines.splice(reasonAt, 1);
+  }
   for (const block of DETAILS_GIVE_WAY.flatMap(kind => blocks.filter(each => each.kind === kind && !each.shown))) {
     if (!over()) break;
     block.gone = true;

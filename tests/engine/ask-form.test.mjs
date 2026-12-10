@@ -570,16 +570,17 @@ function scopeGate({ headline, extra = 0, open = 0, scope = 50 }) {
 
 test('details on the rich profile: a re-ask whose full brief overflows keeps Done at least as the first asking drew it', () => {
   const headline = 'Recommended: a brief with screens for a 1-book-1-rating star feature on your mocked library list and book detail, not saved across reloads. The ratings live beside the books and go when the page reloads.';
-  for (const extra of [0, 60, 200]) {
+  const also = 'Also offered, not listed: Use quick-design instead (use-quick-design); name one to choose it.';
+  for (const [extra, closing] of [[0, ''], [60, ''], [200, ''], [200, also]]) {
     const checkpoint = scopeGate({ headline, extra });
-    const picker = richPicker(checkpoint);
+    const picker = richPicker(checkpoint, { also: closing });
     const firstDone = picker.question.split('\n').find(line => line.startsWith('Done: '));
     assert.equal(firstDone, `Done: ${headline}`, 'the first asking shows the whole Done');
     const asked = detailsPicker(checkpoint, picker, '.maister/tasks/product-design/x/briefs/problem-approval.md');
     assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
     assert.ok(asked.question.split('\n').includes(firstDone), `Done as first asked (${extra}):\n${asked.question}`);
     assert.ok(!asked.dropped.includes('the rest of Done'), asked.dropped.join(', '));
-    assert.equal(asked.question.split('\n').at(-1), checkpoint.ask);
+    assert.equal(asked.question.split('\n').at(-1), [checkpoint.ask, closing].filter(Boolean).join(' '));
   }
 });
 
