@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freeze, run as runScript, scratch, variantRoot, verb, delegating, write as writeState } from '../helpers.mjs';
-import { QUESTION_LINE, askText, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
+import { QUESTION_LINE, askText, gateTarget, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 import { QUESTION_MAX, detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { foldedAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/node-brief.mjs';
 
@@ -484,8 +484,12 @@ test('details on the rich profile: a checkpoint past every limit keeps its quest
 });
 
 test('details: the brief\'s details line asks again with the full brief on Claude Code, and prints it as text elsewhere', () => {
-  const block = host => foldedAsk({ host, state: '/p/.maister/tasks/development/2026-01-01-x/orchestrator-state.yml', node: 'specification-approval', askIt: 'ask it: x', question: 'Q?' });
-  assert.ok(block('claude').lines.includes('details: gate-brief --state=/p/.maister/tasks/development/2026-01-01-x/orchestrator-state.yml --node=specification-approval --ask --picker=rich --details'));
+  const state = '/p/.maister/tasks/development/2026-01-01-x/orchestrator-state.yml';
+  const block = host => foldedAsk({ host, state, node: 'specification-approval', askIt: 'ask it: x', question: 'Q?' });
+  // The state is printed resolved, as the platform resolves it: `D:\p\…` on Windows.
+  const target = gateTarget(state, 'specification-approval');
+  assert.match(target, /^--state=\S*orchestrator-state\.yml --node=specification-approval$/);
+  assert.ok(block('claude').lines.includes(`details: gate-brief ${target} --ask --picker=rich --details`), block('claude').lines.join('\n'));
   for (const host of ['copilot', 'codex', 'agy', 'opencode']) {
     assert.ok(block(host).lines.at(-1).endsWith('--node=specification-approval --details'), host);
   }
