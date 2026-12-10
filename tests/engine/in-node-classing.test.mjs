@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { FIXTURES, ROOT, freezePatch, readDashboard, readState, run as runScript, scratch, sharedPlugin, sibling, publishOutbox, verb } from '../helpers.mjs';
+import { FIXTURES, ROOT, freezePatch, readDashboard, readState, run as runScript, scratch, scratchPlugin, sharedPlugin, sibling, publishOutbox, verb } from '../helpers.mjs';
 import { atClose, gateBrief, heldApprovalBefore, skippedAgain, withOptionEffects } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { checkpointOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 import { provenGraph } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
@@ -1332,6 +1332,17 @@ test('held-approval: every form carries the held list, the stretch, the end of t
 
   const plainPicker = JSON.parse(heldBrief(run, '--json', '--picker=plain').stdout);
   assert.deepEqual(plainPicker.options.map(each => each.id), ['continue', 'revise-choosing', 'revise-tidy', 'revise-closing', 'stop', 'more-details']);
+});
+
+test('held-approval: its request warns of a policy file the engine refused, as a gate\'s request does', t => {
+  const run = heldClosing(t);
+  const args = ['gate-brief', `--state=${run.state}`, `--node=${HELD_APPROVAL_ID}`, '--request'];
+  assert.doesNotMatch(runScript(QUESTIONS.engine, args).stderr, /policy-refused/);
+  const engine = scratchPlugin(t, { policy: { version: 2 } });
+  const file = path.join(path.dirname(path.dirname(engine)), 'policy/autonomy-policy.json');
+  const refused = runScript(engine, args);
+  assert.equal(refused.code, 0, refused.stderr);
+  assert.equal(refused.stderr, `warning: policy-refused:${file}:version\n`);
 });
 
 test('held-approval: past the safety limit it offers only continue and stop, and a revise answer is refused', t => {

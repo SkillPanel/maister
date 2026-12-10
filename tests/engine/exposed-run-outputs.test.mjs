@@ -72,6 +72,7 @@ function closedRun(t, { browser, captured = false, summary = {} }) {
       'tdd-red-approval': { status: 'skipped' },
       'ui-mockups': { status: 'skipped' },
       'mockup-approval': { status: 'skipped' },
+      'planning-approval-publish': { status: 'skipped' },
       'tdd-green': { status: 'skipped' },
       'verification-options': { status: 'completed', values: { user_docs_enabled: false } },
     },

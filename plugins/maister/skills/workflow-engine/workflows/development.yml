@@ -40,7 +40,8 @@
 # in-node fix loop, and its gate can send the run back into it: the note names
 # what to fix, and the change is verified again.
 #
-# The plan has one gate, `planning-approval`. A run given a `part` — one part
+# The plan has one gate, `planning-approval`; `planning-approval-publish` is
+# only for runs started on an earlier version. A run given a `part` — one part
 # of a larger delivery — is asked the gate's part ask instead, which names the
 # part whose plan it is.
 #
@@ -134,6 +135,7 @@ display:
     specification-approval:  spec
     planning:                plan
     planning-approval:       plan
+    planning-approval-publish: plan
     implementation:          code
     implementation-approval: code
     tdd-green:               verify
@@ -159,6 +161,7 @@ display:
     specification-approval:  "Approve specification"
     planning:               "Implementation planning"
     planning-approval:       "Approve implementation plan"
+    planning-approval-publish: "Plan approval for runs from an earlier version"
     implementation:          "Implementation"
     implementation-approval: "Approve implementation"
     tdd-green:               "Passing test"
@@ -194,6 +197,10 @@ display:
       continue-to-implementation: "Continue to the implementation"
       revise-plan: "Revise the plan"
       stop-development: "Stop here"
+    planning-approval-publish:
+      continue-to-implementation: "Continue to the implementation"
+      revise-plan: "Revise the plan"
+      stop-development: "Stop here"
     implementation-approval:
       continue-past-implementation: "Continue"
       revise-implementation: "Revise the implementation"
@@ -217,6 +224,7 @@ display:
     mockup-approval:          "UI mockups"
     specification-approval:   "Spec"
     planning-approval:        "Plan"
+    planning-approval-publish: "Plan"
     implementation-approval:  "Implemented"
     verification-approval:    "Verification"
     e2e-approval:             "Browser"
@@ -231,6 +239,7 @@ display:
     mockup-approval:           design-approval
     specification-approval:    specification
     planning-approval:         plan-approval
+    planning-approval-publish: plan-approval
     implementation-approval:   code-approval
     verification-approval:     verification-approval
     e2e-approval:              verification-approval
@@ -465,9 +474,21 @@ nodes:
       revise-plan: {effect: revise, reruns: planning}
       stop-development: stop
 
+  # Only for runs started on an earlier version, which may still stand here: no
+  # new run reaches it. It goes together with the ignored `publish` input.
+  planning-approval-publish:
+    type: gate
+    needs: [planning-approval]
+    when: "${inputs.publish} && !${inputs.publish}"
+    ask: "The plan is ready. Approve it and continue to the implementation?"
+    options:
+      continue-to-implementation: continue
+      revise-plan: {effect: revise, reruns: planning}
+      stop-development: stop
+
   implementation:
     uses: skill:implementation-plan-executor
-    needs: [planning-approval]
+    needs: [planning-approval-publish]
     with:
       plan: "${planning.artifacts.plan}"
       spec: "${specification.artifacts.spec}"

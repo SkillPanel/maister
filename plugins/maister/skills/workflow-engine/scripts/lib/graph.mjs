@@ -705,7 +705,7 @@ export function resolve({ definition, overlays = [], profile = null, degraded = 
     return {
       ok: true, errors: [], warnings: [], ...provenance,
       tracker_key: trackerKeyOf(graph.inputs), degraded,
-      graph_hash: hashNodes(folded, canonicalOutputs(graph)), nodes: folded,
+      graph_hash: graphHash(graph, folded), nodes: folded,
     };
   }
 
@@ -726,7 +726,7 @@ export function resolve({ definition, overlays = [], profile = null, degraded = 
     degraded,
     ...provenance,
     tracker_key: trackerKeyOf(graph.inputs),
-    graph_hash: hashNodes(nodes, canonicalOutputs(graph)),
+    graph_hash: graphHash(graph, nodes),
     nodes,
   };
 }
@@ -1672,7 +1672,7 @@ function buildGraph({ definition, overlays, profile, errors }) {
     if (selected !== null) applyOps(selected, overlay.file, `profiles.${profile}.`, { nodes, origins, removed, added }, errors);
   }
 
-  const staleGrants = dropStaleGrants(nodes, added);
+  const { staleGrants, hashedOptions } = dropStaleGrants(nodes, added);
 
   for (const [id, node] of nodes) scanControlCharacters(node, origins.get(id) ?? file, id, `nodes.${id}`, errors);
 
@@ -1730,20 +1730,23 @@ function buildGraph({ definition, overlays, profile, errors }) {
     removed,
     added,
     staleGrants,
+    hashedOptions,
   };
 }
 
 /**
  * A gate option's retired `grants` key, dropped from the folded nodes before
- * anything validates, hashes or reads them, whichever layer wrote it. Each
- * affected node is replaced by a shallow copy whose options carry no
- * `grants`, so the parsed document is never changed. Returns one
- * `{path, node}` per option it dropped the key from, for `inspect` to warn
- * once each; the path is the one the author wrote, under `nodes` or the
- * overlay entry that added the node.
+ * anything validates or reads them, whichever layer wrote it. Each affected
+ * node is replaced by a shallow copy whose options carry no `grants`, so the
+ * parsed document is never changed. `staleGrants` is one `{path, node}` per
+ * option it dropped the key from, for `inspect` to warn once each; the path is
+ * the one the author wrote, under `nodes` or the overlay entry that added the
+ * node. `hashedOptions` is each such node's options as written, by id, for
+ * `graphHash` alone.
  */
 function dropStaleGrants(nodes, added) {
-  const dropped = [];
+  const staleGrants = [];
+  const hashedOptions = new Map();
   for (const [id, node] of nodes) {
     if (!isMap(node) || !isMap(node.options)) continue;
     const stale = Object.keys(node.options).filter((key) => isMap(node.options[key]) && Object.hasOwn(node.options[key], 'grants'));
@@ -1751,11 +1754,12 @@ function dropStaleGrants(nodes, added) {
     const options = { ...node.options };
     for (const key of stale) {
       options[key] = withoutGrants(options[key]);
-      dropped.push({ path: `${added.get(id) ?? `nodes.${id}`}.options.${key}.grants`, node: id });
+      staleGrants.push({ path: `${added.get(id) ?? `nodes.${id}`}.options.${key}.grants`, node: id });
     }
+    hashedOptions.set(id, node.options);
     nodes.set(id, { ...node, options });
   }
-  return dropped;
+  return { staleGrants, hashedOptions };
 }
 
 /** An option map without its retired `grants` key. */
@@ -3889,8 +3893,17 @@ function canonicalOptions(options) {
     const option = options[key];
     const onlyEffect = isMap(option) && Object.keys(option).length === 1 && Object.hasOwn(option, 'effect');
     canonical[key] = onlyEffect ? canonicalValue(option.effect) : canonicalValue(option);
+    // Only the options `graphHash` hands over still hold one.
+    if (isMap(option) && Array.isArray(option.grants)) canonical[key].grants = hashedGrants(option.grants);
   }
   return canonical;
+}
+
+/** A retired `grants` list in the order it hashed in: its old names in this order, any other after them. */
+function hashedGrants(grants) {
+  const names = ['push', 'pr-create', 'tag', 'tracker-write', 'browser-remote', 'spend'];
+  const rank = name => (names.includes(name) ? names.indexOf(name) : names.length);
+  return [...grants].sort((a, b) => rank(a) - rank(b) || String(a).localeCompare(String(b)));
 }
 
 /** Free-form values keep their content and lose their authoring key order. */
@@ -3930,6 +3943,17 @@ function topological(nodes) {
     }
   }
   return ordered;
+}
+
+/**
+ * The hash of `graph`, whose canonical nodes are `nodes`. A retired `grants`
+ * still counts here, as it did before it was retired, and nowhere else: a
+ * definition nobody edited since a run froze it must not read as changed.
+ */
+function graphHash(graph, nodes) {
+  const written = graph.hashedOptions;
+  const hashed = nodes.map(node => (written.has(node.id) ? { ...node, options: canonicalOptions(written.get(node.id)) } : node));
+  return hashNodes(hashed, canonicalOutputs(graph));
 }
 
 /**

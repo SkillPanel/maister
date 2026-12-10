@@ -146,7 +146,6 @@ test('development: the run always asks the one plan gate, which grants nothing, 
 test('development: a run given a part is asked the plan gate\'s part ask, which names the part', t => {
   const gate = resolved('development').nodes.find(node => node.id === 'planning-approval');
   assert.equal(gate.when, undefined, 'no input guards the plan gate');
-  assert.deepEqual(resolved('development').nodes.filter(node => /^planning-approval/.test(node.id)).map(node => node.id), ['planning-approval'], 'one plan gate');
   const named = "map's plan is ready. Build it?";
   const run = atPlanGate(t, 'planning-approval', { part: 'map' });
   assert.equal(gateForm(run, 'planning-approval', '--checkpoint').ask, named);
@@ -223,11 +222,13 @@ test('migration: the issue-resolution gate keeps its guard beside its way back',
   assert.deepEqual(Object.keys(gate.options), ['continue-to-documentation', 'revise-resolution', 'stop-migration']);
 });
 
-test('development: implementation needs the one plan gate, and a stop there ends the run, publish or not', () => {
+test('development: a stop at the plan gate ends the run, publish or not', () => {
   const graph = resolved('development');
   const needs = id => graph.nodes.find(node => node.id === id).needs;
   assert.deepEqual(needs('planning-approval'), ['planning']);
-  assert.deepEqual(needs('implementation'), ['planning-approval']);
+  // The second checkpoint is there for runs started on an earlier version (in-flight-runs.test.mjs).
+  assert.deepEqual(needs('planning-approval-publish'), ['planning-approval']);
+  assert.deepEqual(needs('implementation'), ['planning-approval-publish']);
   for (const publish of [false, true]) {
     const walked = walk({ graph, recorded: { 'planning-approval': { status: 'stopped' } }, gate: 'planning', inputs: { publish } });
     // The walker simulates `planning` completed; nothing after a stopped

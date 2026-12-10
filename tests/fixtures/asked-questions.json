@@ -472,6 +472,14 @@
         ]
       },
       {
+        "id": "planning-approval-publish",
+        "options": [
+          "continue-to-implementation",
+          "revise-plan",
+          "stop-development"
+        ]
+      },
+      {
         "id": "implementation-approval",
         "options": [
           "continue-past-implementation",

@@ -614,8 +614,9 @@ message rather than a did-you-mean:
 | `values` | A gate option key | An option emits no values of its own; a continue option sets a gate value with `sets` (§ 6), and a task node declares its own in `outputs` |
 
 `grants` on a gate option is retired too, but tolerated rather than refused: the line is ignored
-everywhere — validation, the skip-guard rule, `auto_continue` — and is not hashed, and each option
-carrying it warns `option-retired-key` (§ 14). Remove the line.
+everywhere — validation, the skip-guard rule, `auto_continue` — and each option carrying it warns
+`option-retired-key` (§ 14). It still counts in the graph hash, so a file nobody edited matches the
+runs that froze it. Remove the line once no run of the workflow is in flight.
 
 ## 11. The prose companion
 
@@ -872,7 +873,7 @@ Warnings never block, and each one is worth reading:
 | `unresolved-subrun-output:<node>:<name>` | A key the calling node declares that the child does not expose, or exposes at another path |
 | `undecidable-value-type:<path>` | A `string` value; prefer `bool`, `id` or an `enum` where the value is a handle |
 | `skip-guard-not-pure:<node>` | A gate guarded by a value a non-gate node records that is more than a pure confirmation, so it is asked whatever its guard reads (§ 7); guard it on an input or a gate's value, or make it a single continue with no `sets` |
-| `option-retired-key:<path>:<node>` | A `grants:` line on a gate option: grants no longer do anything; publishing is up to your CLI's permissions. The line is ignored and not hashed (§ 10); remove it |
+| `option-retired-key:<path>:<node>` | A `grants:` line on a gate option: grants no longer do anything; publishing is up to your CLI's permissions. The line is ignored and counts only in the graph hash (§ 10); remove it once no run of the workflow is in flight |
 | `subagent-artifact-name:<path>:<node>` | An artifact of an `agent:` step, or of a `direct:` step whose `brief:` names delegates for Claude Code, whose file name starts with `report`, `summary`, `findings` or `analysis` and ends in `.md`, in any case: Claude Code refuses a subagent's Write of such a file. The folder does not count — `analysis/gap-analysis.md` is fine. Name it for its subject (`outputs/research-report.md`) |
 | `icon-hint-unknown-node:<path>:<node>`, `title-unknown-node:<path>:<node>` | Display for a node the graph does not carry |
 | `html-companion-unknown-node:<path>:<node>`, `html-companion-unknown-artifact:<path>:<node>`, `html-companion-not-markdown:<path>:<node>` | An `html_companions` entry for a node the graph does not carry, a key the node does not declare, or a path that is not `.md`; nothing is owed for it |

@@ -1,6 +1,6 @@
 %% generated from the workflow definition — regenerate, do not edit
 %% workflow: development
-%% graph_hash: sha256:3365becd2d2d44cfed3a5af9205843fc0fb5e3276dcdeba9bb4cd17267a33b63
+%% graph_hash: sha256:63830fff377e72b93ae8ebbec45fbf7f7d89ecdcff0a588bc1927665cc974f80
 
 flowchart TD
   n_intake["Intake<br/>intake<br/>direct:intake"]
@@ -16,6 +16,7 @@ flowchart TD
   n_specification_approval{{"Approve specification<br/>specification-approval<br/>gate<br/>Specification written and audited. Continue to implementation planning?<br/>continue-to-planning: continue, revise-specification: revise → specification, stop-development: stop"}}
   n_planning["Implementation planning<br/>planning<br/>agent:implementation-planner"]
   n_planning_approval{{"Approve implementation plan<br/>planning-approval<br/>gate<br/>Implementation plan complete. Continue to implementation?<br/>continue-to-implementation: continue, revise-plan: revise → planning, stop-development: stop"}}
+  n_planning_approval_publish{{"Plan approval for runs from an earlier version<br/>planning-approval-publish<br/>gate<br/>The plan is ready. Approve it and continue to the implementation?<br/>continue-to-implementation: continue, revise-plan: revise → planning, stop-development: stop<br/>when: ${inputs.publish} #38;#38; !${inputs.publish}"}}
   n_implementation["Implementation<br/>implementation<br/>skill:implementation-plan-executor"]
   n_implementation_approval{{"Approve implementation<br/>implementation-approval<br/>gate<br/>Implementation complete. Continue?<br/>continue-past-implementation: continue, revise-implementation: revise → implementation, stop-development: stop"}}
   n_tdd_green{"Passing test<br/>tdd-green<br/>direct:tdd-green<br/>when: ${gap-analysis.values.has_reproducible_defect}"}
@@ -39,7 +40,8 @@ flowchart TD
   n_spec_audit --> n_specification_approval
   n_specification_approval --> n_planning
   n_planning --> n_planning_approval
-  n_planning_approval --> n_implementation
+  n_planning_approval --> n_planning_approval_publish
+  n_planning_approval_publish --> n_implementation
   n_implementation --> n_implementation_approval
   n_implementation_approval --> n_tdd_green
   n_tdd_green --> n_verification_options
@@ -50,5 +52,5 @@ flowchart TD
   n_e2e_approval --> n_user_docs
   n_user_docs --> n_docs_approval
   n_docs_approval --> n_finalization
-  class n_gap_approval,n_tdd_red_approval,n_mockup_approval,n_specification_approval,n_planning_approval,n_implementation_approval,n_verification_approval,n_e2e_approval,n_docs_approval gate
-  class n_tdd_red,n_tdd_red_approval,n_ui_mockups,n_mockup_approval,n_tdd_green,n_e2e_verification,n_e2e_approval,n_user_docs,n_docs_approval conditional
+  class n_gap_approval,n_tdd_red_approval,n_mockup_approval,n_specification_approval,n_planning_approval,n_planning_approval_publish,n_implementation_approval,n_verification_approval,n_e2e_approval,n_docs_approval gate
+  class n_tdd_red,n_tdd_red_approval,n_ui_mockups,n_mockup_approval,n_planning_approval_publish,n_tdd_green,n_e2e_verification,n_e2e_approval,n_user_docs,n_docs_approval conditional

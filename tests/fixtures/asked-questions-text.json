@@ -74,10 +74,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 9,
-            "checkpoints_max": 9,
-            "node": 23,
-            "nodes_total": 24
+            "checkpoint": 10,
+            "checkpoints_max": 10,
+            "node": 24,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-finalization",
@@ -199,10 +199,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 8,
-            "checkpoints_max": 9,
-            "node": 21,
-            "nodes_total": 24
+            "checkpoint": 9,
+            "checkpoints_max": 10,
+            "node": 22,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-e2e",
@@ -342,9 +342,9 @@
           ],
           "progress": {
             "checkpoint": 1,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 4,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-analysis",
@@ -466,10 +466,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 6,
-            "checkpoints_max": 9,
-            "node": 15,
-            "nodes_total": 24
+            "checkpoint": 7,
+            "checkpoints_max": 10,
+            "node": 16,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-implementation",
@@ -586,9 +586,9 @@
           ],
           "progress": {
             "checkpoint": 3,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 8,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-specification",
@@ -705,9 +705,9 @@
           ],
           "progress": {
             "checkpoint": 5,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 13,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-implementation",
@@ -834,9 +834,9 @@
           ],
           "progress": {
             "checkpoint": 4,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 11,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-planning",
@@ -959,9 +959,9 @@
           ],
           "progress": {
             "checkpoint": 2,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 6,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-tdd-red",
@@ -1125,10 +1125,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 7,
-            "checkpoints_max": 9,
-            "node": 19,
-            "nodes_total": 24
+            "checkpoint": 8,
+            "checkpoints_max": 10,
+            "node": 20,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-browser-checks",
@@ -1261,10 +1261,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 9,
-            "checkpoints_max": 9,
-            "node": 23,
-            "nodes_total": 24
+            "checkpoint": 10,
+            "checkpoints_max": 10,
+            "node": 24,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-finalization",
@@ -1386,10 +1386,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 8,
-            "checkpoints_max": 9,
-            "node": 21,
-            "nodes_total": 24
+            "checkpoint": 9,
+            "checkpoints_max": 10,
+            "node": 22,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-e2e",
@@ -1529,9 +1529,9 @@
           ],
           "progress": {
             "checkpoint": 1,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 4,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-analysis",
@@ -1653,10 +1653,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 6,
-            "checkpoints_max": 9,
-            "node": 15,
-            "nodes_total": 24
+            "checkpoint": 7,
+            "checkpoints_max": 10,
+            "node": 16,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-implementation",
@@ -1773,9 +1773,9 @@
           ],
           "progress": {
             "checkpoint": 3,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 8,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-specification",
@@ -1892,9 +1892,9 @@
           ],
           "progress": {
             "checkpoint": 5,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 13,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-implementation",
@@ -2021,9 +2021,9 @@
           ],
           "progress": {
             "checkpoint": 4,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 11,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-planning",
@@ -2146,9 +2146,9 @@
           ],
           "progress": {
             "checkpoint": 2,
-            "checkpoints_max": 9,
+            "checkpoints_max": 10,
             "node": 6,
-            "nodes_total": 24
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-past-tdd-red",
@@ -2312,10 +2312,10 @@
             }
           ],
           "progress": {
-            "checkpoint": 7,
-            "checkpoints_max": 9,
-            "node": 19,
-            "nodes_total": 24
+            "checkpoint": 8,
+            "checkpoints_max": 10,
+            "node": 20,
+            "nodes_total": 25
           },
           "recommended": {
             "option": "continue-to-browser-checks",

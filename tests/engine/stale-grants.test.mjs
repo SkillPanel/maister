@@ -1,7 +1,8 @@
 // A `grants:` line on a gate option is retired: a definition carrying one
-// still loads, the line is dropped before validation, the hash, the skip-guard
-// rule and the project's auto_continue read the option, and each option it
-// sat on is one warning, whichever layer wrote it.
+// still loads, the line is dropped before validation, the skip-guard rule and
+// the project's auto_continue read the option, and each option it sat on is
+// one warning, whichever layer wrote it. It still counts in the hash, so a
+// file nobody edited matches the runs that froze it (in-flight-runs.test.mjs).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,10 +80,10 @@ test('a grants line is ignored whatever it names, on any option, one warning per
   ]);
 });
 
-test('the definition hashes the same with and without the line', t => {
+test('the line counts in the hash and in nothing else resolve prints', t => {
   const plain = report(['resolve', `--definition=${definition(t)}`]);
   const stale = report(['resolve', `--definition=${definition(t, '{effect: continue, grants: [push]}')}`]);
-  assert.equal(stale.graph_hash, plain.graph_hash);
+  assert.notEqual(stale.graph_hash, plain.graph_hash);
   assert.deepEqual(stale.nodes, plain.nodes, 'the resolved option carries no grants');
   assert.equal(staleWarnings(stale).length, 1, 'resolve carries the warning too');
 });
@@ -170,7 +171,7 @@ test('a gate a profile adds with a stale line warns once when the profile is sel
   assert.equal(plain.ok, true, JSON.stringify(plain.errors));
 });
 
-test('a stale line on a revise option is dropped, warned once and does not change the hash', t => {
+test('a stale line on a revise option is dropped and warned once', t => {
   const revise = (stale) => {
     const dir = workspace(t);
     const file = definition(t, 'continue', { dir });
@@ -180,7 +181,7 @@ test('a stale line on a revise option is dropped, warned once and does not chang
   };
   const stale = report(['resolve', `--definition=${revise(true)}`]);
   const plain = report(['resolve', `--definition=${revise(false)}`]);
-  assert.equal(stale.graph_hash, plain.graph_hash);
+  assert.deepEqual(stale.nodes, plain.nodes);
   assert.deepEqual(staleWarnings(stale).map(warning => warning.split(' ')[0]),
     ['option-retired-key:nodes.review-approval.options.send-back.grants:review-approval']);
 });

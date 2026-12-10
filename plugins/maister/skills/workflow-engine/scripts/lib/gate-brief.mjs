@@ -1004,7 +1004,8 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     }
     const oneline = fit(closing, DRIVEN, [next, `Recommended: ${derived.recommended}`, runLine(doc, runDir)], pointerOf(doc, runDir), held);
     const request = requestOf(checkpoint, oneline.trimEnd(), asked);
-    const { policy, hash } = loadPolicy();
+    const { policy, hash, warnings: refused } = loadPolicy();
+    for (const message of refused) warnings.push({ code: 'policy-refused', message });
     const ceiling = effectiveCeiling({ orchestrator: doc.orchestrator, policy, policyHash: hash });
     if (ceiling !== null) request.ceiling = ceiling;
     return { ok: true, request, panel, errors: [], warnings };

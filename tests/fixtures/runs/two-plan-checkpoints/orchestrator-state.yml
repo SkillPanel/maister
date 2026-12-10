@@ -1,0 +1,74 @@
+orchestrator:
+  completed_phases: [intake, codebase-analysis, gap-analysis, specification, spec-audit, planning]
+  failed_phases: []
+  task_ids: {}
+  started_phase: planning
+  created: "2026-01-05T09:00:00Z"
+  policy_hash: "sha256:2430f1a2ad2982d0067885488a4c89e21ad1d7c83b115ba8f1b20acc88dfaea8"
+  driver: <driver>
+  options: {inputs: {task_description: "Add a settings page", publish: <publish>}, html_output: true, mockup_format: html, delegation: {mode: nested, depth: 3, source: "claude default"}}
+  task_path: .maister/tasks/development/2026-01-05-sample
+  updated: "2026-01-05T09:00:00Z"
+
+task:
+  title: "Add a settings page"
+  status: in_progress
+
+workflow:
+  source: <engine>/workflows/development.yml
+  overlays: []
+  profile: null
+  graph_hash: "sha256:75d23dbd6f811df3cb0c8441b4bb97b8969ca1ba34b362be46a782c4c6caf868"
+  grammar_version: 1
+  name: development
+  nodes:
+    intake: {kind: direct, status: completed, completed: "2026-01-05T09:00:00Z", needs: []}
+    codebase-analysis: {kind: skill, status: completed, completed: "2026-01-05T09:00:00Z", needs: [intake]}
+    gap-analysis: {kind: agent, status: completed, completed: "2026-01-05T09:00:00Z", needs: [codebase-analysis], values: {has_reproducible_defect: false, mockups_needed: false, risk_level: low}}
+    gap-approval: {kind: gate, status: completed, completed: "2026-01-05T09:00:00Z", needs: [gap-analysis], reruns: {revise-gap-analysis: gap-analysis}}
+    tdd-red: {kind: direct, status: skipped, completed: "2026-01-05T09:00:00Z", needs: [gap-approval]}
+    tdd-red-approval: {kind: gate, status: skipped, completed: "2026-01-05T09:00:00Z", needs: [tdd-red]}
+    ui-mockups: {kind: skill, status: skipped, completed: "2026-01-05T09:00:00Z", needs: [tdd-red-approval]}
+    mockup-approval: {kind: gate, status: skipped, completed: "2026-01-05T09:00:00Z", needs: [ui-mockups], reruns: {revise-mockups: ui-mockups}}
+    specification: {kind: direct, status: completed, completed: "2026-01-05T09:00:00Z", needs: [mockup-approval]}
+    spec-audit: {kind: agent, status: completed, completed: "2026-01-05T09:00:00Z", needs: [specification]}
+    specification-approval: {kind: gate, status: completed, completed: "2026-01-05T09:00:00Z", needs: [spec-audit], reruns: {revise-specification: specification}}
+    planning: {kind: agent, status: completed, completed: "2026-01-05T09:00:00Z", needs: [specification-approval]}
+    planning-approval: {kind: gate, status: pending, needs: [planning], reruns: {revise-plan: planning}}
+    planning-approval-publish: {kind: gate, status: pending, needs: [planning-approval], reruns: {revise-plan: planning}}
+    implementation: {kind: skill, status: pending, needs: [planning-approval-publish]}
+    implementation-approval: {kind: gate, status: pending, needs: [implementation]}
+    tdd-green: {kind: direct, status: pending, needs: [implementation-approval]}
+    verification-options: {kind: direct, status: pending, needs: [tdd-green]}
+    verification: {kind: skill, status: pending, needs: [verification-options]}
+    verification-approval: {kind: gate, status: pending, needs: [verification], reruns: {fix-findings: verification}, sets: {continue-past-verification: {browser_tests_enabled: false}, continue-to-browser-checks: {browser_tests_enabled: true}}}
+    e2e-verification: {kind: agent, status: pending, needs: [verification-approval]}
+    e2e-approval: {kind: gate, status: pending, needs: [e2e-verification]}
+    user-docs: {kind: agent, status: pending, needs: [e2e-approval]}
+    docs-approval: {kind: gate, status: pending, needs: [user-docs]}
+    finalization: {kind: direct, status: pending, needs: [docs-approval]}
+
+node_summaries:
+  gap-analysis:
+    headline: One page is missing.
+    summary: One page is missing.
+    status: completed
+  specification:
+    delegated:
+      - specification-creator
+    status: completed
+  specification-approval:
+    decisions:
+      - option: continue-to-planning
+        decision: Continue to the implementation plan
+        by: operator
+        answered_by: tester
+        via: terminal
+        actor:
+          kind: person
+          id: tester
+    status: completed
+  planning:
+    headline: The plan is ready.
+    summary: A plan of three groups.
+    status: completed

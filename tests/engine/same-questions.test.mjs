@@ -195,7 +195,8 @@ function gatesUnder(t, name, driverName) {
   const texts = {};
   let done = 0;
   for (const [index, node] of graph.nodes.entries()) {
-    if (node.type !== 'gate') continue;
+    // The second plan checkpoint asks only a run started on an earlier version (in-flight-runs.test.mjs).
+    if (node.type !== 'gate' || node.id === 'planning-approval-publish') continue;
     // Everything before this gate ends: a node with a summary, a gate with its first continue.
     const nodes = {};
     const node_summaries = {};

@@ -51,17 +51,18 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 | 11 | `specification-approval` | Approve specification | checkpoint |  | `spec-audit` | always |
 | 12 | `planning` | Implementation planning | step | `agent:implementation-planner` | `specification-approval` | always |
 | 13 | `planning-approval` | Approve implementation plan | checkpoint |  | `planning` | always |
-| 14 | `implementation` | Implementation | step | `skill:implementation-plan-executor` | `planning-approval` | always |
-| 15 | `implementation-approval` | Approve implementation | checkpoint |  | `implementation` | always |
-| 16 | `tdd-green` | Passing test | step | `direct:tdd-green` | `implementation-approval` | `${gap-analysis.values.has_reproducible_defect}` |
-| 17 | `verification-options` | Choosing the checks | step | `direct:verification-options` | `tdd-green` | always |
-| 18 | `verification` | Verification | step | `skill:implementation-verifier` | `verification-options` | always |
-| 19 | `verification-approval` | Approve verification | checkpoint |  | `verification` | always |
-| 20 | `e2e-verification` | Browser checks | step | `agent:e2e-test-verifier` | `verification-approval` | `${verification-approval.values.browser_tests_enabled}` |
-| 21 | `e2e-approval` | Approve browser checks | checkpoint |  | `e2e-verification` | `${verification-approval.values.browser_tests_enabled}` |
-| 22 | `user-docs` | User documentation | step | `agent:user-docs-generator` | `e2e-approval` | `${verification-options.values.user_docs_enabled}` |
-| 23 | `docs-approval` | Approve documentation | checkpoint |  | `user-docs` | `${verification-options.values.user_docs_enabled}` |
-| 24 | `finalization` | Finalization | step | `direct:finalization` | `docs-approval` | always |
+| 14 | `planning-approval-publish` | Plan approval for runs from an earlier version | checkpoint |  | `planning-approval` | `${inputs.publish} && !${inputs.publish}` |
+| 15 | `implementation` | Implementation | step | `skill:implementation-plan-executor` | `planning-approval-publish` | always |
+| 16 | `implementation-approval` | Approve implementation | checkpoint |  | `implementation` | always |
+| 17 | `tdd-green` | Passing test | step | `direct:tdd-green` | `implementation-approval` | `${gap-analysis.values.has_reproducible_defect}` |
+| 18 | `verification-options` | Choosing the checks | step | `direct:verification-options` | `tdd-green` | always |
+| 19 | `verification` | Verification | step | `skill:implementation-verifier` | `verification-options` | always |
+| 20 | `verification-approval` | Approve verification | checkpoint |  | `verification` | always |
+| 21 | `e2e-verification` | Browser checks | step | `agent:e2e-test-verifier` | `verification-approval` | `${verification-approval.values.browser_tests_enabled}` |
+| 22 | `e2e-approval` | Approve browser checks | checkpoint |  | `e2e-verification` | `${verification-approval.values.browser_tests_enabled}` |
+| 23 | `user-docs` | User documentation | step | `agent:user-docs-generator` | `e2e-approval` | `${verification-options.values.user_docs_enabled}` |
+| 24 | `docs-approval` | Approve documentation | checkpoint |  | `user-docs` | `${verification-options.values.user_docs_enabled}` |
+| 25 | `finalization` | Finalization | step | `direct:finalization` | `docs-approval` | always |
 
 ### Checkpoint answers
 
@@ -90,6 +91,12 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 - `stop-development`: stop: ends the run
 
 **`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it?"
+
+- `continue-to-implementation`: continue
+- `revise-plan`: revise: sends the run back to `planning`
+- `stop-development`: stop: ends the run
+
+**`planning-approval-publish`** (kind `plan-approval`) asks: "The plan is ready. Approve it and continue to the implementation?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
