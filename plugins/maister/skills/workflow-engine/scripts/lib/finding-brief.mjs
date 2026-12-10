@@ -87,6 +87,7 @@ import { attemptOf, definitionPathOf, projectRootOf } from './state.mjs';
 import { declaredQuestionIds } from './question-triage.mjs';
 import { QUESTION_ID, QUESTION_ID_MAX, clipHeader, roundsAsked } from './question-set.mjs';
 import { answeredIds, changedLastRound } from './gate-brief.mjs';
+import { distinctHeaders } from './display.mjs';
 import { oneLine } from './items.mjs';
 import { checkCites, citesKey, evidenceKey, isCite, repositoryOf } from './evidence.mjs';
 
@@ -181,7 +182,9 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
       + `A findings file is ${SHAPE}. Print the section that defines it with workflow.mjs reference --at="${SHAPE_SECTION}", rewrite the file and run the verb again`);
   }
   const warnings = [];
-  const questions = order(loaded.findings).map(finding => {
+  const ordered = order(loaded.findings);
+  const headers = distinctHeaders(ordered.map(finding => headerWords(finding.id)), () => 'Finding');
+  const questions = ordered.map((finding, index) => {
     const question = questionOf(finding, declared);
     const checked = checkCites(finding.cites, { runDir, where: question.id });
     warnings.push(...checked.warnings);
@@ -191,7 +194,7 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
       return false;
     });
     const sectioned = [...new Set(cites.filter(cite => cite.section !== undefined).map(cite => cite.path))];
-    return { ...question, ...evidenceKey(sectioned), ...citesKey(cites) };
+    return { ...question, header: headers[index], ...evidenceKey(sectioned), ...citesKey(cites) };
   });
   const set = { questions, ...reopenedKey(doc, node, entry, questions) };
   if (patchFile === null) return { ok: true, set, errors: [], warnings };
@@ -403,8 +406,16 @@ function refuse(code, message) {
   return { ok: false, errors: [{ code, message: `${code}: ${message}` }], warnings: [] };
 }
 
-/** A finding's chip: its kebab-case id as words, sentence case, its leading whole words that fit, else "Finding". */
-function headerOf(id) {
+/** A finding's id as words, sentence case: `empty-upload` reads "Empty upload". */
+function headerWords(id) {
   const words = id.split('-').join(' ');
-  return clipHeader(words.charAt(0).toUpperCase() + words.slice(1), 'Finding');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * A finding's chip: its id as words, their leading whole words that fit, else
+ * "Finding". The set's chips are then made distinct (`distinctHeaders`).
+ */
+function headerOf(id) {
+  return clipHeader(headerWords(id), 'Finding');
 }

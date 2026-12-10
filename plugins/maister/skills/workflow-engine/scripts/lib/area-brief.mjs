@@ -16,6 +16,11 @@
  *     picker     --area=<id> --json [--picker=rich|plain]   the in-session
  *                picker as JSON, the field shape of `gate-brief --json`, its
  *                answer recorded as `convergence-decisions-<area id>`
+ *     re-ask     --area=<id> --json --picker=rich --details   the picker
+ *                asked again with the write-up as its question, within the
+ *                question limit, never showing less than the first asking
+ *                (`areaDetailsPicker`); when it could not hold the whole
+ *                write-up, `brief` names the file the entry point writes it to
  *     write-up   --area=<id>        the area's full write-up as markdown, the
  *                text the picker's More details shows
  *     set        --patch-file=<run>/.state-patch.json, --area repeated or not:
@@ -90,7 +95,8 @@
  * passed, whose message lists the file's ids in order.
  *
  * Reads only: no state write and no `display/next.json` — the set form's patch
- * file is its one write. Pure apart from those reads; returns `{ok, …, errors,
+ * file is its one write, and the re-ask's brief file, which the entry point
+ * writes, the other. Pure apart from those reads; returns `{ok, …, errors,
  * warnings}` and leaves printing to `workflow.mjs`. `node:` builtins and engine
  * libs only, Node >= 20.
  */
@@ -105,7 +111,7 @@ import { roundsAsked } from './question-set.mjs';
 import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, opencodeQuestion, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
-  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, sketchFolder,
+  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, sketchFolder,
 } from './decision-areas.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
 import { attemptOf, policyWorkflowOf, projectRootOf } from './state.mjs';
@@ -220,7 +226,7 @@ export function opencodeAreaForm(picker) {
  * `picker`, `write-up`, `set` or `check` (no area: the file's usability); `areas` the `--area` ids (exactly one for the
  * first two forms, which the entry point checks); `picker` the profile.
  */
-export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich', patchFile = null }) {
+export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich', patchFile = null, details = false }) {
   let doc;
   try {
     doc = parse(fs.readFileSync(state, 'utf8'));
@@ -283,6 +289,14 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
     const described = new Map([...areaPicker(area, all, 'rich', null).options, ...areaEntry(area, all, added).options].map(option => [option.id, option.description]));
     const plain = areaPicker(area, all, picker, added);
     return { ...plain, options: plain.options.map(option => (described.get(option.id) ? { ...option, description: described.get(option.id) } : option)), warnings };
+  }
+  if (form === 'picker' && picker === 'rich' && details) {
+    // The area asked again with its write-up as the question; the caller
+    // writes the whole write-up to `brief_file` when anything gave way.
+    const { details: _offered, ...first } = areaPicker(area, all, 'rich', added);
+    const brief = areaBriefPath(runDir, node, area.id, projectRootOf(runDir));
+    const asked = areaDetailsPicker(area, all, first, added, brief.shown);
+    return { ...first, ...asked, ...(asked.dropped.length ? { brief: brief.shown, brief_file: brief.file } : {}), warnings };
   }
   if (form === 'picker') return { ...areaPicker(area, all, picker, added), warnings };
   return { ok: true, text: areaDetails(area, all, added), errors: [], warnings };

@@ -27,7 +27,7 @@ import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, un
 import {
   CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, QUESTION_SUBJECT, QUESTION_SUBJECT_KINDS, SUBJECT_ABOUT_CHARS, SUBJECT_ABOUT_WORDS, canonicalKeys,
 } from './interface-shapes.mjs';
-import { fittedHeader } from './display.mjs';
+import { distinctHeaders, fittedHeader } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
@@ -165,6 +165,7 @@ export function checkSet(input) {
     return { ok: false, errors };
   }
   const ids = new Set();
+  const headerSources = [];
   const questions = input.questions.map((sent, index) => {
     const where = isMap(sent) && isText(sent.id) ? `question "${sent.id}"` : `questions[${index}]`;
     if (!isMap(sent)) {
@@ -230,7 +231,8 @@ export function checkSet(input) {
       fallback = multi ? recommended : recommended[0];
     }
     // A header longer than a chip comes out as its leading whole words, never cut in a word.
-    const header = clipHeader(isText(question.header) ? question.header : sentenceOf(String(question.id ?? '')), `Question ${index + 1}`);
+    headerSources[index] = isText(question.header) ? question.header : sentenceOf(String(question.id ?? ''));
+    const header = clipHeader(headerSources[index], `Question ${index + 1}`);
     return {
       id: question.id,
       header,
@@ -253,6 +255,8 @@ export function checkSet(input) {
     };
   });
   if (errors.length) return { ok: false, errors };
+  // No two questions of one set read alike on their chips.
+  distinctHeaders(headerSources, index => `Question ${index + 1}`).forEach((header, index) => { questions[index].header = header; });
   return { ok: true, set: { ask: input.ask ?? null, headline: input.headline ?? null, questions } };
 }
 
