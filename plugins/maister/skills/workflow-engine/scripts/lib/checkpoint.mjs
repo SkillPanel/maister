@@ -748,11 +748,13 @@ export function restLine(what, file, gave) {
  * What the first asking of a gate showed, read from its question: per detail
  * block kind, the lines it drew and how many items it listed. The *Found*
  * line stands for the closed step whose headline is the *Done* sentence
- * (`foundOf`), keyed `found`; *Review* for the `files` block. *Done* and
- * *Next* are left out: the details question never drops them.
+ * (`foundOf`), keyed `found`; *Review* for the `files` block; the *Done*
+ * line, keyed `done`, is the least the details question's *Done* may show.
+ * *Next* is left out: the details question never drops it.
  */
 function shownAtFirst(question) {
   const heads = [
+    ['done', line => line.startsWith('Done: ')],
     ['found', line => line.startsWith('Found: ')],
     ['files', line => line.startsWith('Review: ')],
     ['held', line => line.startsWith(HELD_HEADING)],
@@ -792,9 +794,13 @@ function shownAtFirst(question) {
  * at least the items it listed. When the brief does not fit, the blocks the
  * first asking did not show give way whole in `DETAILS_GIVE_WAY`'s order; then
  * the last items of the open risks, the stories and the held choices; *Done*
- * is cut at a sentence only after that, and *Files* and *Next* never. Should
- * it still run past the limit, a block the first asking showed is drawn as
- * that asking drew it, which fitted. One line (`restLine`) names `briefPath`,
+ * is cut at a sentence only after that, never below the *Done* the first
+ * asking showed, and *Next* never. Should it still run past the limit, a
+ * block the first asking showed, *Files* last, is drawn as that asking drew
+ * it, which fitted, each "under More details" it carried pointing to the file
+ * line instead, wherever that saves room. Only then, and only when it brings
+ * the question within the limit, is *Done* cut below what the first asking
+ * showed. One line (`restLine`) names `briefPath`,
  * the file the caller writes the whole brief to, and what gave way; `dropped` lists
  * it, empty when everything fit. The options are `picker`'s, More details
  * left out: the details are what is on screen.
@@ -838,22 +844,53 @@ export function detailsPicker(checkpoint, picker, briefPath) {
       block.cut += 1;
     }
   }
-  // A Done sentence longer than the room left is the one thing cut, at a sentence end.
+  // A Done longer than the room left is cut at a sentence end, never below
+  // the Done the first asking showed.
   const done = blocks.find(block => block.kind === 'done');
   if (over() && done) {
-    done.cut = 1;
-    const excess = textOf().length - QUESTION_MAX;
-    const text = done.lines.join(' ').slice(6);
-    done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - excess)).replace(SENTENCE_CUT, '').trimEnd()}`];
+    const full = done.lines.join(' ').slice(6);
+    const least = (done.shown?.lines[0] ?? 'Done: ').slice(6).replace(SENTENCE_CUT, '').trimEnd();
+    const room = Math.max(0, full.length - (textOf().length - QUESTION_MAX));
+    const kept = room < least.length ? least : sentencesWithin(full, room).replace(SENTENCE_CUT, '').trimEnd();
+    if (kept.length < full.length) {
+      done.cut = 1;
+      done.lines = [`Done: ${kept}`];
+    }
   }
-  // The last resort: a block the first asking showed, as it showed it.
-  for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown))) {
+  // The last resort: a block the first asking showed, as it showed it, its
+  // pointers to More details turned to the file line, which this question is
+  // — only where that saves room, as naming it in that line costs some.
+  for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED, 'files'].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown))) {
     if (!over()) break;
-    block.lines = block.shown.lines;
+    const before = { lines: block.lines, cut: block.cut, size: textOf().length };
+    block.lines = block.shown.lines.map(pointedAtFile);
     block.cut = 0;
     block.asFirst = true;
+    if (textOf().length >= before.size) Object.assign(block, { lines: before.lines, cut: before.cut, asFirst: false });
+  }
+  // Only a question still past the limit cuts Done below what the first
+  // asking showed, and only when that brings it within the limit: a cut that
+  // leaves it past the limit would lose Done for nothing.
+  if (over() && done) {
+    const before = { lines: done.lines, cut: done.cut };
+    const text = done.lines.join(' ').slice(6);
+    done.cut = 1;
+    done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - (textOf().length - QUESTION_MAX))).replace(SENTENCE_CUT, '').trimEnd()}`];
+    if (over()) Object.assign(done, before);
   }
   return { question: textOf(), options, dropped: named() };
+}
+
+/**
+ * A line of the first asking, drawn again in the details question: what it
+ * pointed to under More details is in the file the question's closing line
+ * names, so it points there.
+ */
+function pointedAtFile(line) {
+  return line
+    .replace(SENTENCE_CUT, '(The rest is in the file below.)')
+    .replace(/ more under More details\)/g, ' more in the file below)')
+    .replace(/, under More details\.$/, ', in the file below.');
 }
 
 /**

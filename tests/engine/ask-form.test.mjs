@@ -536,3 +536,64 @@ test('details on the rich profile: the re-ask never shows less than the first as
     assert.ok(!asked.dropped.some(name => name.startsWith(kept)), `${kept} is not named as dropped`);
   }
 });
+
+/**
+ * A scope gate as a product-design run asks it: its Found, two stories, one
+ * decision, the choices counted and one item a later step handles, which the
+ * first asking counts. `extra` fills what the first asking does not show, so
+ * the full brief overflows.
+ */
+function scopeGate({ headline, extra = 0, open = 0, scope = 50 }) {
+  const sentence = (stem, count) => `${Array.from({ length: count }, (_, index) => `${stem}${index}`).join(' ')}.`;
+  const next = { node: 'alternatives', title: 'Brainstorm alternatives', end: false, skipped: [] };
+  return {
+    kind: 'gate', node: 'problem-approval', header: 'Scope', headline, next,
+    ask: 'The scope proposal, the problem and the personas are ready. Which outcome should this run produce?',
+    review: ['analysis/scope.md', 'analysis/problem-statement.md', 'analysis/personas.md'].map(file => ({ path: file, role: 'primary' })),
+    closed: [
+      { node: 'scope', title: 'Explore and propose the scope', headline, summary: `The problem: Shelf records which books you have but not which you liked. ${sentence('scope-', scope)}`, stories: [`Rate: ${sentence('rate-', 18)}`, `Best first: ${sentence('sort-', 16)}`] },
+      { node: 'problem', title: 'Problem and personas', headline: 'The problem is written.', summary: sentence('problem-', 40 + extra) },
+    ],
+    decisions: { run: [{ node: 'scope', decision: 'One rating per book', rationale: sentence('because-', 14), source: 'explore and propose the scope' }], audit: [], default: [], operator: { count: 2, not_recommended: [] } },
+    risks: {
+      open: Array.from({ length: open }, (_, index) => ({ risk: sentence(`open${index}-`, 20) })),
+      later: [{ risk: sentence('later-', 15), change: 'the brief says what must exist first', step: 'brief', step_title: 'Product brief and delivery scope' }],
+    },
+    options: [
+      { id: 'brief-with-screens', label: 'A design brief', effect: 'continue', recommended: true, consequence: 'Runs brainstorm alternatives next.', reason: 'A small feature on screens already mocked', next },
+      { id: 'brief-with-spec', label: 'A brief with a feature specification', effect: 'continue', recommended: false, consequence: 'Runs brainstorm alternatives next.', next },
+      { id: 'correct-scope', label: 'Correct the scope', effect: 'revise', recommended: false, consequence: 'Re-runs the scope with your note.', reruns: [], suggestions: [] },
+      { id: 'revise-problem', label: 'Revise the problem', effect: 'revise', recommended: false, consequence: 'Re-runs the problem with your note.', reruns: [], suggestions: [] },
+    ],
+  };
+}
+
+test('details on the rich profile: a re-ask whose full brief overflows keeps Done at least as the first asking drew it', () => {
+  const headline = 'Recommended: a brief with screens for a 1-book-1-rating star feature on your mocked library list and book detail, not saved across reloads. The ratings live beside the books and go when the page reloads.';
+  for (const extra of [0, 60, 200]) {
+    const checkpoint = scopeGate({ headline, extra });
+    const picker = richPicker(checkpoint);
+    const firstDone = picker.question.split('\n').find(line => line.startsWith('Done: '));
+    assert.equal(firstDone, `Done: ${headline}`, 'the first asking shows the whole Done');
+    const asked = detailsPicker(checkpoint, picker, '.maister/tasks/product-design/x/briefs/problem-approval.md');
+    assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+    assert.ok(asked.question.split('\n').includes(firstDone), `Done as first asked (${extra}):\n${asked.question}`);
+    assert.ok(!asked.dropped.includes('the rest of Done'), asked.dropped.join(', '));
+    assert.equal(asked.question.split('\n').at(-1), checkpoint.ask);
+  }
+});
+
+test('details on the rich profile: a count line the first asking pointed at More details points at the file line in the re-ask', () => {
+  const checkpoint = scopeGate({ headline: 'Recommended: a brief with screens for the star rating.', extra: 200, open: 4, scope: 10 });
+  const picker = richPicker(checkpoint);
+  assert.match(picker.question, /^1 handled by a later step, under More details\.$/m, picker.question);
+  const asked = detailsPicker(checkpoint, picker, '.maister/tasks/product-design/x/briefs/problem-approval.md');
+  assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+  assert.doesNotMatch(asked.question, /More details/, asked.question);
+  assert.ok(asked.dropped.includes('Handled by a later step in full'), asked.dropped.join(', '));
+  const lines = asked.question.split('\n');
+  assert.ok(lines.includes('1 handled by a later step, in the file below.'), asked.question);
+  // Every pointer the first asking carried now names the file line, which comes after it.
+  const rest = lines.findIndex(line => line.startsWith('The rest of the brief is in '));
+  lines.forEach((line, at) => { if (line.includes('in the file below')) assert.ok(at < rest, line); });
+});
