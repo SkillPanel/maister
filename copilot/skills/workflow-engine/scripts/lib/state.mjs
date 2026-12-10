@@ -101,8 +101,8 @@ import { companionsOf, explainerOf, explainerOff, owedCompanions } from './compa
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
-import { checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
 import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
@@ -5103,6 +5103,15 @@ function withoutGrants(item) {
  * A follow-up request carries its `round` (2 or 3), and each answer folded
  * from it is stamped with that round, which is how `gate-brief` counts the
  * rounds an attempt has spent. The first round stamps nothing.
+ *
+ * A block asking for a change to the whole set (`rework: {note}`) is folded
+ * only when the request offered one — its `rework` key, which `gate-brief`
+ * sets on a marked set short of its last round; otherwise the write is
+ * refused, `state-rework-not-offered`, before anything is folded. The change
+ * record it becomes (`isChangeRecord`) carries its round and attempt always,
+ * and is never an answered id to replace: a later answer or change in the
+ * same attempt leaves it, a later attempt keeps it with its own `attempt`,
+ * and no question's answer replaces it, whatever their ids.
  */
 function foldQuestionAnswer(entry, node, runDir, held, attempt = 1, writeWarnings = []) {
   const file = runDir === null ? null : path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`);
@@ -5117,22 +5126,33 @@ function foldQuestionAnswer(entry, node, runDir, held, attempt = 1, writeWarning
   }
   const questions = requestQuestions(request);
   if (questions === null) throw refuse(`${path.relative(runDir, file)} is not a question request carrying its questions`);
-  const fold = foldAnswer(questions, usableProvenance(entry.answer, node, path.relative(runDir, file), writeWarnings));
-  if (!fold.ok) throw refuse(fold.errors.join('; '));
+  if (asksForChange(entry.answer) && (!isPlainObject(request) || request.rework === undefined || request.rework === null)) {
+    throw new Refusal('state-rework-not-offered', `the answer recorded for ${node} asks for a change, and its request offered none: `
+      + 'the set is not marked for a change, or it was its last round. Nothing was written');
+  }
   // A follow-up round's answers carry their round; the first round's carry none.
   const round = Number(request.round);
+  const fold = foldAnswer(questions, usableProvenance(entry.answer, node, path.relative(runDir, file), writeWarnings), {
+    node,
+    ask: isPlainObject(request.context) && isPlainObject(request.context.checkpoint) ? request.context.checkpoint.ask : null,
+    round: Number.isInteger(round) && round > 0 ? round : 1,
+    attempt,
+  });
+  if (!fold.ok) throw refuse(fold.errors.join('; '));
   const folded = Number.isInteger(round) && round > 1
     ? { ...fold, decisions: fold.decisions.map(item => ({ ...item, round })) }
     : fold;
   const { answer: _answer, ...rest } = entry;
   for (const item of folded.decisions) FOLDED_ANSWERS.add(item);
-  const answered = new Set(folded.decisions.map(item => item.question_id));
+  // A change record answers no question: it replaces nothing, and nothing replaces it.
+  const answered = new Set(folded.decisions.filter(item => !isChangeRecord(item)).map(item => item.question_id));
+  const replaced = item => isPlainObject(item) && !isChangeRecord(item) && answered.has(item.question_id);
   const base = Array.isArray(entry.decisions) ? entry.decisions : Array.isArray(held?.decisions) ? held.decisions : [];
   if (attempt === 1) {
-    return { ...rest, decisions: [...base.filter(item => !(isPlainObject(item) && answered.has(item.question_id))), ...folded.decisions] };
+    return { ...rest, decisions: [...base.filter(item => !replaced(item)), ...folded.decisions] };
   }
   const kept = base.flatMap(item => {
-    if (!isPlainObject(item) || !answered.has(item.question_id)) return [item];
+    if (!replaced(item)) return [item];
     const given = attemptNumber(item) ?? 1;
     return decisionOf(item)?.by === 'operator' && given < attempt ? [{ ...item, attempt: given }] : [];
   });
@@ -5734,6 +5754,9 @@ export function operatorName(runDir = null) {
  * as history, while the same answer carried along, or a current one sent
  * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
  * way: it stood in for the user's answer, so a write that leaves it out keeps it.
+ * A change record (`isChangeRecord`) is matched by its `round` too: every
+ * change of an attempt shares its id and question, and a write re-sending one
+ * never stands for another.
  */
 function earlierAnswers(prior, decisions) {
   if (!Array.isArray(prior)) return [];
@@ -5742,7 +5765,8 @@ function earlierAnswers(prior, decisions) {
     const read = decisionOf(item);
     const question = typeof read?.question === 'string' ? oneLine(read.question) : '';
     if (typeof item.question_id === 'string' && item.question_id !== '') {
-      return `id:${item.question_id}\u0000${question}\u0000${attemptNumber(item) ?? 1}`;
+      const round = isChangeRecord(item) ? `\u0000round:${item.round ?? 1}` : '';
+      return `id:${item.question_id}\u0000${question}\u0000${attemptNumber(item) ?? 1}${round}`;
     }
     if (!read) return null;
     return question === '' ? `answer:${read.decision}` : `text:${question}`;

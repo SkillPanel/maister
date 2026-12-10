@@ -161,7 +161,10 @@ questions:
   line per question id, each at the start of its line, the Without line stating the default — the
   one place it is written; a question that asks the person what the task means is marked
   ``(clarification, `<id>`)``, so the run settles it as a fact only with the question reader's
-  agreement; **Budget.** says what each further attempt does differently, the
+  agreement; a line whose whole set a driver may change in one answer adds the word `rework`
+  beside it, ``(rework, `<id>`)`` or ``(clarification, rework, `<id>`)``, and a node that declares
+  more than one set on marked lines spells each question id `<declared>-<topic>`, the whole id
+  within the 41-character question id rule; **Budget.** says what each further attempt does differently, the
   number staying in `brief:`.
   Each section is a short, honest stub the author will finish. It never restates a convention —
   checking the declared artifacts, how a revised step runs again, what a summary for a gate holds.

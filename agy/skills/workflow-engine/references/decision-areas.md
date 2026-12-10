@@ -44,6 +44,7 @@ alternatives in the same order and the same recommendations, so the two never di
 | `areas[].visual` | Optional bool: the area's alternatives differ in what a person sees; a product-design convergence names their sketches |
 | `areas[].screen` | Optional, one line, on a `visual` area: the screen its alternatives change, by the name the product shows for it, or `new` when they draw a screen the product does not have yet. A sketch of an alternative then starts from that screen as it is. It is data for the step that draws the sketches, and no question shows it |
 | `areas[].addressee` | Optional, `technical` and nothing else: every alternative is a way to build the same product and no project standard or existing code already decides between them, so the area is for the step's technical person (`references/in-node-questions.md` § *A technical choice*). Left out, the area is for the step's own person |
+| `areas[].subject` | Optional, never beside `addressee`: what the area is about, `{kind: product-scope}` or `{kind: role, about: <the task's words for the role>}`, written only when the task's own text names it (`references/in-node-questions.md` § *A question's subject*). Carried onto the driven question; no question shows it |
 | `areas[].alternatives` | At least 2, in the brainstormer's rank order, strongest first |
 | `alternatives[].id` | A slug, unique in its area; `other`, `more-details` and `investigate-first` are reserved |
 | `alternatives[].title` | One line |
@@ -83,6 +84,12 @@ correction goes on, it runs the check form, `area-brief --check`, with `--node` 
 node while that node runs and the convergence node otherwise. A fallback warning re-delegates the
 brainstormer once more, to rebuild the file from the markdown as it now stands; a second leaves
 the warning in the node's summary, and convergence composes from the markdown.
+
+A change note on a whole set of areas is read as a correction: when it changes an alternative or
+adds an area, the brainstormer is re-delegated with the note and `area-brief --check` follows, as
+above; a pure pick is recorded as the person's choice. Then `area-brief --area` names the areas
+still open, reopened or added, and the set it writes lists as `reopened` the named areas already
+answered in this attempt; an area left unnamed is not asked again.
 
 ## Who reads it
 

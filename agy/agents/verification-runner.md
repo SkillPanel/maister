@@ -104,7 +104,12 @@ stop. Do no review yourself.
   as it stands, `stop` ends with it too, and `undecided` ends the loop with the verdict as it
   stands and nothing accepted on anybody's behalf (nobody answered with a warning or critical
   issue open, and the node records that). Apply every chosen fix as a fix pass (§ *The fix pass*)
-  unless the fix is already in `fixes_applied`, then go on as § *The fix pass* says.
+  unless the fix is already in `fixes_applied`, then go on as § *The fix pass* says. A `change`
+  key beside `answers` is a note a person gave for the whole set (the engine's `in-node-questions.md`
+  § *A change to the whole set*): a fix they chose, applied in the same fix pass as the chosen
+  fixes, with nothing asked about it, and then the narrow re-check below. A change that asks for
+  a fix in a `hold` category is not applied: the issue stays open under its hold, and the report
+  says so.
 
 ## A verification cycle
 
@@ -245,6 +250,11 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   <plugin_root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model
   --agent=maister:task-group-implementer --host=agy --state=<state> --node=<node>` prints.
   A finding whose category is in `hold` is never fixed.
+- **A change a person gave** for the whole set is a fix they chose: it goes into the same fix
+  pass as `fix-findings`, a risky one included. The re-check is the narrow one that follows any
+  fix pass — `review-brief --recheck --fixed-issues` with the issues the change fixed, then
+  `findings-merge` — and it spends the same budget; a change opens no extra cycle and no full
+  re-review.
 - **As each fix lands**, record it: `verification_context.fixes_applied` gains `{finding, change}`
   (the list replaces what it lands on, so send it whole), and with `work_log: true` one line in
   the work log. Clear `skip_test_suite` when a fix changed code.

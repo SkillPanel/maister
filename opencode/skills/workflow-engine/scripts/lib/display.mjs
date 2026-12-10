@@ -108,6 +108,43 @@ export function fittedHeader(text, fallback) {
   return words === '' ? fallback : words;
 }
 
+/**
+ * The headers of one call's questions, each as `fittedHeader` makes it, and
+ * no two alike: a chip only labels its question, and two tabs that read the
+ * same cannot be told apart. Headers that clash give up the leading words
+ * their names share, and any small word then first, and are fitted from what
+ * is left ("Rating control" and "Rating in the list" read "Control" and
+ * "List"). When that leaves one empty, or still alike, each takes its place
+ * among them as a number ("Rating 1", "Rating 2"), or `fallbackOf(index)`
+ * where the number does not fit. Whole words, within `HEADER_MAX`, never "…".
+ */
+export function distinctHeaders(names, fallbackOf) {
+  const texts = names.map(name => String(name ?? '').replace(/\s+/g, ' ').trim());
+  const headers = texts.map((text, index) => fittedHeader(text, fallbackOf(index)));
+  const key = header => header.toLowerCase();
+  const groups = new Map();
+  headers.forEach((header, index) => groups.set(key(header), [...(groups.get(key(header)) ?? []), index]));
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const words = group.map(index => texts[index].split(' '));
+    let shared = 0;
+    while (words.every(each => each.length > shared && key(each[shared]) === key(words[0][shared]))) shared += 1;
+    const rest = words.map(each => {
+      const left = each.slice(shared);
+      while (left.length && HEADER_TAIL_WORDS.has(key(left[0]))) left.shift();
+      const text = left.join(' ');
+      return text === '' ? '' : fittedHeader(text.charAt(0).toUpperCase() + text.slice(1), '');
+    });
+    const others = new Set(headers.filter((_, index) => !group.includes(index)).map(key));
+    const usable = rest.every(header => header !== '' && !others.has(key(header))) && new Set(rest.map(key)).size === rest.length;
+    group.forEach((index, place) => {
+      const numbered = `${headers[index]} ${place + 1}`;
+      headers[index] = usable ? rest[place] : [...numbered].length <= HEADER_MAX ? numbered : fallbackOf(index);
+    });
+  }
+  return headers;
+}
+
 /** Whether a header value is one a picker can show whole: a title within `HEADER_MAX`. */
 export function isHeader(value) {
   return isTitle(value) && [...value].length <= HEADER_MAX;

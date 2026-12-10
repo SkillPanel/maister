@@ -146,7 +146,7 @@ standing.
 Before treating an answer as settled, apply the fact-or-choice test (engine `references/in-node-questions.md`, *A fact is what no answer would change*).
 What the test settles is recorded with what settles it, never asked.
 
-**With question sets** (clarification, `clarifications`): in this node's first request.
+**With question sets** (clarification, rework, `clarifications`): in this node's first request.
 
 **Without question sets** (`clarifications`): none is asked; the analysis's
 answers stand, and what it could not settle is named in the file as unsettled.
@@ -203,7 +203,7 @@ already decides, is recorded as settled and never asked. A decision the
 analyzer marked `addressee: technical` keeps the mark on its question (engine
 `references/in-node-questions.md` § *A technical choice*).
 
-**With question sets** (`scope-decisions`): in this node's first request, each
+**With question sets** (rework, `scope-decisions`): in this node's first request, each
 decision its own question, critical ones included.
 
 **Without question sets** (`scope-decisions`): each decision takes the option
@@ -343,6 +343,15 @@ Skip it entirely for a simple, low-risk task with one obvious approach.
   `references/in-node-questions.md` § *Decision areas from the brainstorm*, asked **one area per call**, each option an
   approach.
 
+Under a driver that offers a change to the whole set, the ids of a request are
+spelled so each maps to its declared id: a technical question as
+`technical-questions-<topic>`, an architecture area as the same, an assumption
+as `specification-requirements-<topic>` and a story as `user-story-<topic>`.
+The whole id keeps the 41-character question id rule, so the topic has 21
+characters after `technical-questions-` and 14 characters after
+`specification-requirements-`. Only a driver offers a change; a person in a
+terminal keeps their own words on each question.
+
 An area the architecture input already decides is not asked. Save what was
 asked to `analysis/technical-clarifications.md`, then set
 `task_context.tech_clarified` to true — also when this part was skipped.
@@ -391,7 +400,7 @@ it, mark each story confirmed by the person or drafted, not confirmed, and each
 assumption confirmed by the person or a stated assumption rather than settled
 fact, so the specification approval shows what nobody confirmed.
 
-**With question sets** (`technical-questions`): in this node's first request,
+**With question sets** (rework, `technical-questions`): in this node's first request,
 each architecture area its own question beside the technical ones.
 
 **Without question sets** (`technical-questions`): the recommended answer to
@@ -399,7 +408,7 @@ each technical question and the recommended approach for each architecture area.
 A choice with no recommendation is not invented: it is written to
 `analysis/technical-clarifications.md` as open and recorded as an `open` risk.
 
-**With question sets** (`user-story`): each story Part B asks is its own
+**With question sets** (rework, `user-story`): each story Part B asks is its own
 question in the same request as the technical questions. Each draft, its corrections and its
 alternative are in `analysis/requirements.md` before the node suspends, so the
 answer is applied from the file.
@@ -408,7 +417,7 @@ answer is applied from the file.
 recorded `by: default` under its own id. `analysis/requirements.md` marks it
 drafted, not confirmed, and the specification carries it that way.
 
-**With question sets** (`specification-requirements`): the open assumptions,
+**With question sets** (rework, `specification-requirements`): the open assumptions,
 in the same request as the technical questions; going through them one by one
 is not offered.
 
@@ -472,7 +481,7 @@ there): write the auditor's decision findings to
 build the set with
 `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs finding-brief --state=<task path>/orchestrator-state.yml --node=spec-audit --findings-file=verification/spec-audit-findings.json`, which prints the set. The file is one object, `{"findings": [{"id", "severity", "title", "evidence", "options", "recommended", "reason"}]}`, never a bare list (the engine's `references/in-node-questions.md` § *Findings that need a decision* spells each key).
 
-**With question sets** (`spec-audit-findings`): this node's first request, with
+**With question sets** (rework, `spec-audit-findings`): this node's first request, with
 the audit report and every fix written first.
 
 **Without question sets** (`spec-audit-findings`): nothing is asked; a finding
@@ -682,7 +691,7 @@ and build the set with `finding-brief` for this node. A change the user picks
 is applied here; one they ask for at the gate after this node comes back as a
 re-run (*Re-run*, below).
 
-**With question sets** (`verification-findings`): this node's first request in its
+**With question sets** (rework, `verification-findings`): this node's first request in its
 attempt, with the verification report and every fix so far written first.
 
 **Without question sets** (`verification-findings`): nothing is asked; an issue
@@ -838,7 +847,7 @@ first, then **"Keep the guide as written"**. The `docs-approval` gate's revise
 writes the guide again from a note, so a fix the generator itself names is taken
 here.
 
-**With question sets** (`docs-fixes`): in this node's first request, with the
+**With question sets** (rework, `docs-fixes`): in this node's first request, with the
 guide as written already on disk.
 
 **Without question sets** (`docs-fixes`): apply the suggested

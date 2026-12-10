@@ -22,7 +22,9 @@
 # The one way back is a revise option. The gates that close the bottleneck
 # analysis, the specification (at its approval, after its audit, so a revise
 # runs the audit again) and the plan can send the run back to re-run that node
-# with the operator's note. Verification keeps its in-node fix loop instead.
+# with the operator's note, and so can the gate after the implementation, which
+# sends the run back to the implementation, and the gate after verification,
+# whose fix-findings option sends it back into the verification's fix pass.
 #
 # Target names are bare on purpose. Resolution is rooted at the plugin root and
 # the provider prefix is applied at invocation, so this one file is correct
@@ -109,9 +111,11 @@ display:
       stop-performance: "Stop here"
     implementation-approval:
       continue-to-verification-options: "Continue to choosing the checks"
+      revise-implementation: "Revise the implementation"
       stop-performance: "Stop here"
     verification-approval:
       continue-to-finalization: "Continue to finalization"
+      fix-findings: "Fix the findings first"
       stop-performance: "Stop here"
   headers:
     bottleneck-approval:            "Bottlenecks"
@@ -271,6 +275,7 @@ nodes:
     ask: "Implementation complete. Continue to verification options?"
     options:
       continue-to-verification-options: continue
+      revise-implementation: {effect: revise, reruns: implementation}
       stop-performance: stop
 
   verification-options:
@@ -296,6 +301,7 @@ nodes:
     ask: "Verification complete. Continue to finalization?"
     options:
       continue-to-finalization: continue
+      fix-findings: {effect: revise, reruns: verification}
       stop-performance: stop
 
   # Nothing invokes this workflow as a sub-run: every reference to it in the

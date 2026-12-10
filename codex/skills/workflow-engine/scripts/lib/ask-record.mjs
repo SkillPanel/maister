@@ -65,6 +65,13 @@ export const QUESTION_LINE = {
 };
 
 /**
+ * The line above a details re-ask on Claude Code whose question could not hold
+ * the whole write-up: its "The rest of the … is in" line is the person's way
+ * to what did not fit, and is passed on with the rest of the question.
+ */
+export const REST_NOTE = 'left out: the question\'s line "The rest of the … is in <file>: …" is the person\'s way to what did not fit — pass it as printed, with nothing written before the question, and write none of what it names out yourself';
+
+/**
  * On Codex, the Antigravity CLI and opencode, the lines above a question the
  * question tool cannot ask, printed after the call: `check`, a decision area's
  * what-to-check, asked only when "Investigate first" is chosen; `property`,

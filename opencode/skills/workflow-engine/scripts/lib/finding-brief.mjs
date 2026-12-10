@@ -69,6 +69,10 @@
  *
  * A dropped cite is a warning beside the set, never a fallback.
  *
+ * After a change was answered in the node's last round the set also carries
+ * `reopened`, the ids of the findings of the file already answered in this
+ * attempt; it lives in the patch file alone, `gate-brief` never carries it on.
+ *
  * Reads only: no state write and no `display/next.json` — the patch file is its
  * one write. Returns `{ok, …, errors, warnings}` and leaves printing to
  * `workflow.mjs`. `node:` builtins and engine libs only, Node >= 20.
@@ -79,9 +83,11 @@ import path from 'node:path';
 
 import { Refusal, openTemp } from '../../../../lib/canonical.mjs';
 import { parse, isPlainObject } from './state-read.mjs';
-import { definitionPathOf, projectRootOf } from './state.mjs';
+import { attemptOf, definitionPathOf, projectRootOf } from './state.mjs';
 import { declaredQuestionIds } from './question-triage.mjs';
-import { QUESTION_ID, QUESTION_ID_MAX, clipHeader } from './question-set.mjs';
+import { QUESTION_ID, QUESTION_ID_MAX, clipHeader, roundsAsked } from './question-set.mjs';
+import { answeredIds, changedLastRound } from './gate-brief.mjs';
+import { distinctHeaders } from './display.mjs';
 import { oneLine } from './items.mjs';
 import { checkCites, citesKey, evidenceKey, isCite, repositoryOf } from './evidence.mjs';
 
@@ -176,7 +182,9 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
       + `A findings file is ${SHAPE}. Print the section that defines it with workflow.mjs reference --at="${SHAPE_SECTION}", rewrite the file and run the verb again`);
   }
   const warnings = [];
-  const questions = order(loaded.findings).map(finding => {
+  const ordered = order(loaded.findings);
+  const headers = distinctHeaders(ordered.map(finding => headerWords(finding.id)), () => 'Finding');
+  const questions = ordered.map((finding, index) => {
     const question = questionOf(finding, declared);
     const checked = checkCites(finding.cites, { runDir, where: question.id });
     warnings.push(...checked.warnings);
@@ -186,11 +194,27 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
       return false;
     });
     const sectioned = [...new Set(cites.filter(cite => cite.section !== undefined).map(cite => cite.path))];
-    return { ...question, ...evidenceKey(sectioned), ...citesKey(cites) };
+    return { ...question, header: headers[index], ...evidenceKey(sectioned), ...citesKey(cites) };
   });
-  if (patchFile === null) return { ok: true, set: { questions }, errors: [], warnings };
-  const published = publish({ questions }, patchFile, runDir);
+  const set = { questions, ...reopenedKey(doc, node, entry, questions) };
+  if (patchFile === null) return { ok: true, set, errors: [], warnings };
+  const published = publish(set, patchFile, runDir);
   return published.fallback ? published : { ...published, warnings };
+}
+
+/**
+ * The `reopened` key of a set after a change: when a change was answered in
+ * the node's last round, the ids of the findings' questions already answered
+ * in this attempt, so the follow-up asks them again; nothing before a change.
+ * Read from the findings file's own questions, never from a flag.
+ */
+function reopenedKey(doc, node, entry, questions) {
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const decisions = isPlainObject(summaries[node]) ? summaries[node].decisions : undefined;
+  const attempt = attemptOf(entry);
+  if (!changedLastRound(decisions, attempt, roundsAsked(decisions, attempt))) return {};
+  const answered = answeredIds(decisions, attempt);
+  return { reopened: questions.map(question => question.id).filter(id => answered.has(id)) };
 }
 
 /**
@@ -382,8 +406,16 @@ function refuse(code, message) {
   return { ok: false, errors: [{ code, message: `${code}: ${message}` }], warnings: [] };
 }
 
-/** A finding's chip: its kebab-case id as words, sentence case, its leading whole words that fit, else "Finding". */
-function headerOf(id) {
+/** A finding's id as words, sentence case: `empty-upload` reads "Empty upload". */
+function headerWords(id) {
   const words = id.split('-').join(' ');
-  return clipHeader(words.charAt(0).toUpperCase() + words.slice(1), 'Finding');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * A finding's chip: its id as words, their leading whole words that fit, else
+ * "Finding". The set's chips are then made distinct (`distinctHeaders`).
+ */
+function headerOf(id) {
+  return clipHeader(headerWords(id), 'Finding');
 }

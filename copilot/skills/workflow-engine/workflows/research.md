@@ -166,7 +166,7 @@ after that is recorded, never retried:
 
 **Asks.** Step 1 asks the clarification it describes. Before treating an answer as settled, apply the fact-or-choice test (engine `references/in-node-questions.md`, *A fact is what no answer would change*).
 
-**With question sets** (clarification, `question-clarification`): its sharpened readings
+**With question sets** (clarification, rework, `question-clarification`): its sharpened readings
 generated before it suspends.
 
 **Without question sets** (`question-clarification`): none. Step 1
@@ -244,7 +244,7 @@ alternatives fails the step like a missing one.
 <cause>. Try again?"* — *"Try once more (Recommended)"*, saying why it may work
 now, or *"Skip brainstorming"*, *"go on without the alternatives"*.
 
-**With question sets** (`brainstormer-retry`): asked through the cockpit, as a
+**With question sets** (`brainstormer-retry`): asked through a driver, as a
 follow-up round when an earlier request of this attempt already went out; once
 the attempt's follow-up rounds are spent, the default below is taken.
 
@@ -317,7 +317,8 @@ misdescribed — is not edited here. Re-delegate the brainstormer as
 `references/decision-areas.md` § *Who writes it* says; then run
 `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<task path>/orchestrator-state.yml --node=solution-convergence --check`,
 re-delegating once on a fallback, and ask again the areas the correction changed,
-keeping the other answers.
+keeping the other answers. A change note a driver sends for the whole set is read
+as such a correction.
 
 Complete only when every area is in `decision_areas` — chosen, defaulted, or
 recorded open; an area skipped for any reason is resolved first, never papered
@@ -358,7 +359,7 @@ decisions", its change "revise this step".
 
 **Asks.** One question per decision area, in the file's order.
 
-**With question sets** (`convergence-decisions`): one question per area, from
+**With question sets** (rework, `convergence-decisions`): one question per area, from
 `area-brief` (its row: the engine's `references/verbs.md` § *The verbs some steps call* § `area-brief`) or, on a `decision-areas-*` warning, from the composed areas; an
 area whose choice depends on another names that area in its question. Each
 answer is recorded as an operator decision and as the area's
@@ -472,7 +473,11 @@ re-dispatch keeps the earlier page unregistered on this step, with the `open`
 risk "the explainer does not show this step's decisions", its change "revise
 this step".
 
-**Asks.** The constraints question, *"Any architectural constraints or
+**Asks.** Under a driver that offers a change to the whole set, the constraints
+are asked as `design-constraints-<topic>`: the whole id keeps the 41-character
+question id rule, so the topic has 22 characters after `design-constraints-`.
+`designer-retry` keeps its own id and carries no change. Only a driver offers a
+change; a person in a terminal keeps their own words. The constraints question, *"Any architectural constraints or
 preferences for the design?"*, lists the design input a line per area. Options:
 *"No extra constraints (Recommended)"* — the design follows the chosen approach
 and the research alone — then one to three constraints generated from the
@@ -485,14 +490,14 @@ test (engine `references/in-node-questions.md`, *A fact is what no answer would
 change*): one the research already settles goes to the designer as settled,
 never offered.
 
-**With question sets** (clarification, `design-constraints`): asked through the cockpit, in
+**With question sets** (clarification, rework, `design-constraints`): asked through a driver, in
 this node's first request.
 
 **Without question sets** (`design-constraints`): none is
 supplied, and the delegate is invoked on the convergence output and the research
 report alone.
 
-**With question sets** (`designer-retry`): asked through the cockpit, as a
+**With question sets** (`designer-retry`): asked through a driver, as a
 follow-up round when an earlier request of this attempt — the constraints
 question, say — already went out; once the attempt's follow-up rounds are spent,
 the default below is taken.

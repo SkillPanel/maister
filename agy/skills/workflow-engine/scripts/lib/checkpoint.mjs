@@ -62,7 +62,7 @@ export const DESCRIPTION_MAX = 300;
 const DECIDED_CAP = 3;
 
 /** What closes a *Found* or *Done* sentence cut to keep a question within its room. */
-const SENTENCE_CUT = '(The rest is under More details.)';
+export const SENTENCE_CUT = '(The rest is under More details.)';
 
 /** How long a recommendation's reason may run in a labels-only title before it is cut. */
 const REASON_MAX = 120;
@@ -734,56 +734,173 @@ const DETAILS_GIVE_WAY = ['settled', 'followup', 'tradeoff', 'later', 'hosted', 
 const DETAILS_TRIMMED = ['open', 'stories', 'held'];
 
 /**
+ * The line a details question closes on, above its ask, when the write-up did
+ * not fit: the file to open, then what it holds that the question left out.
+ * Worded as where the rest is, not as something missing, so a session passing
+ * the question on has no gap to fill: `what` is `brief` at a gate and
+ * `write-up` at a decision area.
+ */
+export function restLine(what, file, gave) {
+  return `The rest of the ${what} is in ${file}: ${gave.join(', ')}.`;
+}
+
+/**
+ * What the first asking of a gate showed, read from its question: per detail
+ * block kind, the lines it drew and how many items it listed. The *Found*
+ * line stands for the closed step whose headline is the *Done* sentence
+ * (`foundOf`), keyed `found`; *Review* for the `files` block; the *Done*
+ * line, keyed `done`, is the least the details question's *Done* may show.
+ * *Next* is left out: the details question never drops it.
+ */
+function shownAtFirst(question) {
+  const heads = [
+    ['done', line => line.startsWith('Done: ')],
+    ['found', line => line.startsWith('Found: ')],
+    ['files', line => line.startsWith('Review: ')],
+    ['held', line => line.startsWith(HELD_HEADING)],
+    ['stories', line => line.startsWith(STORIES_HEADING)],
+    ['open', line => line.startsWith('Open risks')],
+    ['later', line => line.endsWith(`${LATER_HEADING.toLowerCase()}, under More details.`)],
+    ['fixed', line => line.startsWith(FIXED_HEADING)],
+    ['decided', line => line.startsWith('Decided by ') || line.startsWith('Taken by default')],
+    ['choices', line => line.startsWith('You made ')],
+    ['hosted', line => line.startsWith('Answered by the host:')],
+  ];
+  const shown = new Map();
+  let current = null;
+  for (const line of String(question ?? '').split('\n')) {
+    if (line.startsWith('- ') && current) {
+      current.lines.push(line);
+      current.items += 1;
+      continue;
+    }
+    const kind = heads.find(([, test]) => test(line))?.[0];
+    current = kind ? { lines: [line], items: 0 } : null;
+    if (kind) shown.set(kind, current);
+  }
+  return shown;
+}
+
+/**
  * The gate asked again with the full brief in its question, for the tool with
  * descriptions: `{question, options, dropped}`. More details, or a typed
  * "details", asks for the text the question did not show, and text written
  * before a question is not always drawn before it — so the brief goes into the
  * question itself, as plain text, then the gate's ask (`picker`'s last line,
- * the typed-details sentence dropped), within `QUESTION_MAX`. When it does not
- * fit, whole blocks give way in `DETAILS_GIVE_WAY`'s order; then the last
- * items of the open risks, the stories and the held choices; *Done* is cut at
- * a sentence only after that, and *Files* and *Next* never. One line names
- * what gave way and `briefPath`, the file the caller writes the whole brief
- * to; `dropped` lists it, empty when everything fit. The options are
- * `picker`'s, More details left out: the details are what is on screen.
+ * the typed-details sentence dropped), within `QUESTION_MAX`.
+ *
+ * It never shows less than the first asking, `picker`'s question: a block
+ * that asking showed (`shownAtFirst`) never gives way, and a trimmed one keeps
+ * at least the items it listed. When the brief does not fit, the reason the
+ * recommended option was marked goes first, unnamed, when that option's
+ * description already carries it; then the blocks the
+ * first asking did not show give way whole in `DETAILS_GIVE_WAY`'s order; then
+ * the last items of the open risks, the stories and the held choices; *Done*
+ * is cut at a sentence only after that, never below the *Done* the first
+ * asking showed, and *Next* never. Should it still run past the limit, a
+ * block the first asking showed, *Files* last, is drawn as that asking drew
+ * it, which fitted, each "under More details" it carried pointing to the file
+ * line instead, wherever that saves room. Only then, and only when it brings
+ * the question within the limit, is *Done* cut below what the first asking
+ * showed. One line (`restLine`) names `briefPath`,
+ * the file the caller writes the whole brief to, and what gave way; `dropped` lists
+ * it, empty when everything fit. The options are `picker`'s, More details
+ * left out: the details are what is on screen.
  */
 export function detailsPicker(checkpoint, picker, briefPath) {
   const plain = text => unmarked(text)
     .replace(/^\*\*([^*\n]+)\*\*\n(?!- )/, '$1: ')
     .replace(/^\*\*([^*\n]+)\*\*/, '$1:');
-  const blocks = detailBlocks(checkpoint).map(block => ({ ...block, lines: plain(block.text).split('\n'), cut: 0, gone: false }));
+  const first = shownAtFirst(picker.question);
+  const lead = first.has('found') ? (checkpoint.closed ?? []).find(each => each.headline === checkpoint.headline)?.node : undefined;
+  const keyOf = block => (block.kind === 'closed' ? (lead !== undefined && block.node === lead ? 'found' : null) : block.kind);
+  // A closed step's block is named by its title as its summary: "Verification summary".
+  const nameOf = (kind, line) => `${line.slice(0, line.indexOf(':'))}${kind === 'closed' ? ' summary' : ''}`;
+  const blocks = detailBlocks(checkpoint).map(block => {
+    const lines = plain(block.text).split('\n');
+    return { ...block, lines, name: nameOf(block.kind, lines[0]), shown: first.get(keyOf(block)) ?? null, cut: 0, gone: false, asFirst: false };
+  });
   const closing = picker.question.split('\n').at(-1).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
   const options = picker.options.filter(option => !option.details);
-  // A closed step's block is named by its title as its summary: "Verification summary".
-  const nameOf = block => `${block.lines[0].slice(0, block.lines[0].indexOf(':'))}${block.kind === 'closed' ? ' summary' : ''}`;
-  const named = () => blocks.filter(block => block.gone || block.cut).map(block => (block.gone ? nameOf(block) : block.kind === 'done' ? 'the rest of Done' : `${nameOf(block)} (${block.cut} more)`));
+  const named = () => blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
+    if (block.gone) return block.name;
+    if (block.asFirst) return `${block.name} in full`;
+    return block.kind === 'done' ? 'the rest of Done' : `${block.name} (${block.cut} more)`;
+  });
   const textOf = () => {
     const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
     const gave = named();
-    if (gave.length) lines.push(`Not shown here: ${gave.join(', ')}. The full brief: ${briefPath}`);
+    if (gave.length) lines.push(restLine('brief', briefPath, gave));
     return [...lines, closing].join('\n');
   };
   const over = () => textOf().length > QUESTION_MAX;
-  for (const block of DETAILS_GIVE_WAY.flatMap(kind => blocks.filter(each => each.kind === kind))) {
+  // The reason the recommended option was marked goes first, and unnamed,
+  // when that option's description on screen already carries it.
+  const next = blocks.find(block => block.kind === 'next');
+  const reasonAt = next ? next.lines.findIndex(line => line.startsWith('Recommended (')) : -1;
+  if (over() && reasonAt > -1) {
+    const reason = next.lines[reasonAt].slice(next.lines[reasonAt].indexOf('): ') + 3);
+    if (options.some(option => String(option.description ?? '').includes(reason))) next.lines.splice(reasonAt, 1);
+  }
+  for (const block of DETAILS_GIVE_WAY.flatMap(kind => blocks.filter(each => each.kind === kind && !each.shown))) {
     if (!over()) break;
     block.gone = true;
   }
   for (const block of DETAILS_TRIMMED.flatMap(kind => blocks.filter(each => each.kind === kind))) {
-    // Each keeps its heading and its first item: what the block is about stays on screen.
-    while (over() && block.lines.length > 2) {
+    // Each keeps its heading and its first item, and every item the first asking listed.
+    const least = 2 + Math.max(0, (block.shown?.items ?? 0) - 1);
+    while (over() && block.lines.length > least) {
       block.lines.pop();
       block.cut += 1;
     }
   }
-  // A Done sentence longer than the room left is the one thing cut, at a sentence end.
+  // A Done longer than the room left is cut at a sentence end, never below
+  // the Done the first asking showed.
   const done = blocks.find(block => block.kind === 'done');
   if (over() && done) {
-    done.cut = 1;
-    const excess = textOf().length - QUESTION_MAX;
+    const full = done.lines.join(' ').slice(6);
+    const least = (done.shown?.lines[0] ?? 'Done: ').slice(6).replace(SENTENCE_CUT, '').trimEnd();
+    const room = Math.max(0, full.length - (textOf().length - QUESTION_MAX));
+    const kept = room < least.length ? least : sentencesWithin(full, room).replace(SENTENCE_CUT, '').trimEnd();
+    if (kept.length < full.length) {
+      done.cut = 1;
+      done.lines = [`Done: ${kept}`];
+    }
+  }
+  // The last resort: a block the first asking showed, as it showed it, its
+  // pointers to More details turned to the file line, which this question is
+  // — only where that saves room, as naming it in that line costs some.
+  for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED, 'files'].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown))) {
+    if (!over()) break;
+    const before = { lines: block.lines, cut: block.cut, size: textOf().length };
+    block.lines = block.shown.lines.map(pointedAtFile);
+    block.cut = 0;
+    block.asFirst = true;
+    if (textOf().length >= before.size) Object.assign(block, { lines: before.lines, cut: before.cut, asFirst: false });
+  }
+  // Only a question still past the limit cuts Done below what the first
+  // asking showed, and only when that brings it within the limit: a cut that
+  // leaves it past the limit would lose Done for nothing.
+  if (over() && done) {
+    const before = { lines: done.lines, cut: done.cut };
     const text = done.lines.join(' ').slice(6);
-    done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - excess)).replace(SENTENCE_CUT, '').trimEnd()}`];
+    done.cut = 1;
+    done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - (textOf().length - QUESTION_MAX))).replace(SENTENCE_CUT, '').trimEnd()}`];
+    if (over()) Object.assign(done, before);
   }
   return { question: textOf(), options, dropped: named() };
+}
+
+/**
+ * A line of the first asking, drawn again in the details question: what it
+ * pointed to under More details is in the file the question's closing line
+ * names, so it points there.
+ */
+function pointedAtFile(line) {
+  return line
+    .replace(SENTENCE_CUT, '(The rest is in the file below.)')
+    .replace(/ more under More details\)/g, ' more in the file below)')
+    .replace(/, under More details\.$/, ', in the file below.');
 }
 
 /**
@@ -803,7 +920,7 @@ export function detailsBriefPath(state, gate) {
  */
 export function detailBlocks(checkpoint) {
   const blocks = [];
-  const push = (kind, text) => blocks.push({ kind, text });
+  const push = (kind, text, node) => blocks.push(node === undefined ? { kind, text } : { kind, text, node });
   if (checkpoint.headline) push('done', `Done: ${checkpoint.headline}`);
   const held = heldOf(checkpoint);
   if (held.length) {
@@ -811,7 +928,7 @@ export function detailBlocks(checkpoint) {
   }
   const stories = storiesOf(checkpoint);
   if (stories.length) push('stories', [`**${STORIES_HEADING}**`, ...stories.map(story => `- ${story}`)].join('\n'));
-  for (const closed of checkpoint.closed ?? []) push('closed', `**${closed.title}**\n${closed.summary}`);
+  for (const closed of checkpoint.closed ?? []) push('closed', `**${closed.title}**\n${closed.summary}`, closed.node);
   const fixes = checkpoint.fixes ?? [];
   if (fixes.length) push('fixed', [`**${FIXED_HEADING}**`, ...fixes.map(fix => `- ${fixText(fix)}`)].join('\n'));
   const items = decided(checkpoint);

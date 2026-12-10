@@ -49,13 +49,20 @@ particular. After the skill returns, ask the round below inline.
   When the folder already holds files, the tab is not asked: say in one line
   that they will be used.
 
+Under a driver that offers a change to the whole set, the clarifications are
+asked as `clarifications-<topic>`: the whole id keeps the 41-character question
+id rule, so the topic has 26 characters after `clarifications-`. The
+`profiling-data` question keeps its own id and carries no change, so the change
+is offered only in a request that does not also ask `profiling-data`. Only a
+driver offers a change; a person in a terminal keeps their own words.
+
 When the answer is "Yes", say where the folder is, by its path from the project
 root, and wait for the user to say
 the files are there before this node completes.
 
 Before treating an answer as settled, apply the fact-or-choice test (engine `references/in-node-questions.md`, *A fact is what no answer would change*).
 
-**With question sets** (clarification, `clarifications`): asked through the cockpit, in this
+**With question sets** (clarification, rework, `clarifications`): asked through a driver, in this
 node's first request.
 
 **Without question sets** (`clarifications`): none is asked, and
@@ -64,7 +71,7 @@ the analysis's own answers stand. The file is written and
 ask; what the analysis could not settle about hotspots or goals is recorded in
 the file as unsettled rather than guessed at.
 
-**With question sets** (`profiling-data`): asked through the cockpit, in the
+**With question sets** (`profiling-data`): asked through a driver, in the
 same request as the clarifications; its "Yes" option says the files must be in
 the folder before answering, because the node does not wait after it resumes.
 
@@ -158,7 +165,7 @@ The page is one call of three properties, from `gate-brief --ask --patch-file`
 (`references/in-node-questions.md` § *When a question suspends*), which puts each option's reason in its
 property's description, since the tool shows no option descriptions.
 
-**With question sets** (`optimization-priorities`): asked through the cockpit,
+**With question sets** (rework, `optimization-priorities`): asked through a driver,
 in this node's first request; "Choose individually" would
 need a round per bottleneck, so it is not offered.
 
@@ -205,7 +212,7 @@ structured result gives them, to `verification/spec-audit-findings.json`, each
 finding's `id` the auditor's `name`, and build the set with
 `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs finding-brief --state=<task path>/orchestrator-state.yml --node=spec-audit --findings-file=verification/spec-audit-findings.json`, which prints the set. The file is one object, `{"findings": [{"id", "severity", "title", "evidence", "options", "recommended", "reason"}]}`, never a bare list (the engine's `references/in-node-questions.md` § *Findings that need a decision* spells each key).
 
-**With question sets** (`spec-audit-findings`): asked through the cockpit as
+**With question sets** (rework, `spec-audit-findings`): asked through a driver as
 this node's first request, with the audit report and every fix written first.
 
 **Without question sets** (`spec-audit-findings`): nothing is asked. A finding
@@ -274,6 +281,19 @@ the optimizations applied, the files changed, the test results from the
 incremental runs and the executor's model tally in `summary`; a known issue as an `open` risk with its
 `change`, and an item deferred on purpose as a `followup` risk.
 
+**Re-run.** The note asks for a change to the code the groups wrote. Make it
+as one more task group: before invoking the skill, append to
+`implementation/implementation-plan.md` a group `### Task Group R<n>: <the
+change>`, `n` counting this step's re-runs, its steps the change and the tests
+that prove it, and its `**Dependencies:**`, `**Files to Modify:**`,
+`**Tier:**`, `**Serves:**` and `**Acceptance Criteria:**` lines in the form
+the planner writes them. The criteria speak of this group's own edits ("this
+group changes only `<files>`"), never of the working tree against the last
+commit: the earlier groups' work sits in that tree uncommitted. Never untick a
+finished group: the waves continue from the plan's checkboxes, so only the new
+group runs, then the closing entry. Ask again only what the note reopened or
+added. Say in the summary what the change touched.
+
 **Budget.** Fix a syntax error, an import or a failing test, and re-run. When
 the last attempt has not cleared it, ask the operator rather than continuing on
 a red suite.
@@ -319,10 +339,10 @@ saying so** — a gate answered from outside is such an answer; a default is not
 the automatic fixes and re-checks are done (the engine's `references/in-node-questions.md` § *Findings that need a decision*): write the verifier's
 decision fields for those issues to `verification/verification-findings.json`,
 each issue's `id` the verifier's `name`, and build the set with `finding-brief`
-for this node. The gate after this node offers no revise, so a change the user
-picks is taken here.
+for this node. A change the user picks is taken here, and the gate after this node can send
+it back with a note through `fix-findings`.
 
-**With question sets** (`verification-findings`): asked through the cockpit as
+**With question sets** (rework, `verification-findings`): asked through a driver as
 this node's first request in its attempt, with the verification report and every
 fix so far written first.
 
@@ -330,7 +350,7 @@ fix so far written first.
 the policy does not class stays open as an `open` risk; a classed one takes the
 outcome the classing write gives it.
 
-**With question sets** (`verification-fix-loop`): asked through the cockpit when
+**With question sets** (`verification-fix-loop`): asked through a driver when
 it recommends "One more round" (or only info is left), with the verification
 report and every fix so far written first — after the finding questions, as a
 follow-up round; once the attempt's rounds are spent, nothing is asked and the
@@ -366,6 +386,14 @@ Unchecked work recommends no way on (the engine's `references/gates.md` § *Befo
 task the verification could not confirm with evidence is an `open` risk naming
 it, and `recommends` is `{option: null, reason}` saying how many; whether the
 suite ran the gate reads from `verification_context.suite_run` itself.
+
+**Re-run.** The gate's `fix-findings` sent the run back, and its note says what
+to fix first. Hand the note to the verifier word for word, as its `note`: the
+loop applies what it names as fixes the person chose, none asked about, a risky
+one included, then verifies the whole change again, with a fresh attempt's
+budget of re-checks. Ask again only what the note reopened or added; a finding
+the person accepted stays accepted unless the note reopens it. Say in the
+summary what the note's fixes changed.
 
 **Budget.** Fix the failing tests and re-run before asking the operator how to
 proceed.

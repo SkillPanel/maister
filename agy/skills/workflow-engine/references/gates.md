@@ -206,6 +206,15 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   its first request and two follow-up rounds (`references/in-node-questions.md` § *When a
   question suspends*). Nothing is written and nothing is asked. Do not suspend: take the default
   each question's *Without question sets* line names, record it `by: default`, and carry on.
+- **`gate-brief-not-reopened`**: the node's last round was answered with a change, and the
+  follow-up asks again a question already answered in this attempt that its `reopened` list does
+  not name; the message names the ids. Nothing is written and nothing is asked. Drop those
+  questions from the set, or list under `reopened` each one the change reopened, and run the verb
+  again; a question never answered in the attempt needs no listing.
+- **`gate-brief-questions-invalid` for `reopened`**: the list names an id that is no question of
+  the set, or it was sent when no change came before — only a follow-up after a change lists
+  reopened questions. Nothing is written. Correct the list, or drop it from the patch file, and
+  run the verb again.
 - **`gate-brief-not-askable`**: the question set names a gate, which is asked from its own
   brief, or a node that is not `running`, which has nothing to ask. Nothing is written. Name the
   node that is asking, or brief the gate without `--patch-file`. For `--node=held-approval` it
@@ -709,16 +718,20 @@ its work:
    id the question does not offer, a list for a single choice, or own words where they are not
    taken → `GATE-INVALID: <reason>`, nothing written, still suspended. A line that differs from
    what is written is refused the same way.
+   A request carrying `rework` takes `answer.rework: {note}` and leaves questions unanswered,
+   `answer.option` then absent or `rework`. A request without it answered with `rework` →
+   `GATE-INVALID: <reason>`, nothing written, still suspended.
 2. **Record, in this order:** the answer block, whole **less `grants`**, in
    `gates/<node>.request.yml`; then the node's `status` back to **`running`** — never
    `completed`; then `gate_pending: null` last. Then the empty-patch re-validation, as in step 5, with `--next`. The node is `running` again, so nothing more is printed.
 3. **Then record the answers through the writer**: send
    `{"node_summaries": {"<node>": {"answer": <the answer block, whole>}}}`, the block copied
    from the answer file as it stands. The writer reads the questions from the node's request
-   file and records one `by: operator` decision per question, never its `grants`. Compose none
+   file and records one `by: operator` decision per question answered, plus one marked
+   `rework: true` for a change, never its `grants`. Compose none
    of it. Then continue the node from what it wrote to disk before it asked.
 
-A refusal at step 3 is `state-question-answer-invalid` (`references/writing-state.md` § *When a write is refused*).
+A refusal at step 3 is `state-question-answer-invalid` or `state-rework-not-offered` (`references/writing-state.md` § *When a write is refused*).
 
 **`held-approval` answered.** A `GATE-ANSWER` at the closing checkpoint is folded as a gate's
 answer, its status written `completed`. The suspend left the closing node `running`, and a
@@ -901,7 +914,7 @@ write order, with `gate-request --node=<gate> --reask=<the option id>`: a new re
 in its next attempt — a gate asks once per attempt, which is why the attempt is raised.
 
 **What a driver asks again, and with which flag.** A gate whose stretch a revise re-ran is asked
-again with no flag; a node's question set a revise re-ran is asked again with `--patch-file`, as
+again with no flag; a node's question set a revise re-ran is asked again with `--patch-file`, holding only what the note reopened or added, as
 in its first attempt — the verb refuses `--reask` beside it, and the fold keeps the earlier
 attempt's answers as history (`references/in-node-questions.md` § *When a question suspends*).
 

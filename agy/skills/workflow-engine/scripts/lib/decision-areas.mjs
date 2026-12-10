@@ -17,7 +17,7 @@
  *
  *     version   the bare number 1
  *     source    {path, sha256}: the markdown, task-relative, and its bytes' SHA-256
- *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, recommendation, alternatives}]
+ *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, subject?, recommendation, alternatives}]
  *               alternatives: [{id, title, description, pros, cons, key_pro, key_con}]
  *               recommendation: {alternative, reason} or null
  *
@@ -68,9 +68,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, markedLabel, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
+import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, SENTENCE_CUT, markedLabel, restLine, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
 import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
-import { QUESTION_ID, TECHNICAL_NOTE, clipHeader } from './question-set.mjs';
+import { QUESTION_ID, TECHNICAL_NOTE, subjectFault, subjectOf } from './question-set.mjs';
+import { distinctHeaders } from './display.mjs';
 
 /** The id every area's answer is recorded under, before the area's own id. */
 export const QUESTION_PREFIX = 'convergence-decisions-';
@@ -168,7 +169,7 @@ const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 const ROOT_KEYS = { required: ['version', 'source', 'areas'], optional: [] };
 const SOURCE_KEYS = { required: ['path', 'sha256'], optional: [] };
-const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee'] };
+const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee', 'subject'] };
 const ALTERNATIVE_KEYS = { required: ['id', 'title', 'description', 'pros', 'cons', 'key_pro', 'key_con'], optional: [] };
 const RECOMMENDATION_KEYS = { required: ['alternative', 'reason'], optional: [] };
 
@@ -292,6 +293,8 @@ function checkArea(area, at, ids) {
   if (has(area, 'screen')) line(area.screen, `${at}.screen`);
   // Who the area is for when that is not the step's person: one of the question addressees, or left out.
   if (has(area, 'addressee') && !QUESTION_ADDRESSEES.includes(area.addressee)) throw new Fault(FAULT.wrongType, `${at}.addressee`);
+  // What the area is about, for a driver to route by: a question subject, never beside an addressee.
+  if (has(area, 'subject') && (subjectFault(area.subject) !== null || has(area, 'addressee'))) throw new Fault(FAULT.wrongType, `${at}.subject`);
   list(area.alternatives, `${at}.alternatives`);
   if (area.alternatives.length < 2) throw new Fault(FAULT.tooFew, `${at}.alternatives`);
   const alternatives = new Set();
@@ -585,11 +588,15 @@ function fittedAreaQuestion(area, areas, tail) {
 
 /**
  * An area's header: its name's leading whole words that fit the chip, else
- * `Area <n>`, n its place in the areas file. The question opens with the
- * name whole, so the chip only labels it.
+ * `Area <n>`, n its place in the areas file, and never one another area of
+ * the file reads too (`distinctHeaders`), so the terminal and a driven set
+ * label each area alike. The question opens with the name whole, so the chip
+ * only labels it.
  */
-function areaHeader(area, areas, name) {
-  return clipHeader(name, `Area ${areas.indexOf(area) + 1}`);
+function areaHeader(area, areas) {
+  const at = areas.findIndex(each => each.id === area.id);
+  const list = at === -1 ? [...areas, area] : areas.map((each, index) => (index === at ? area : each));
+  return distinctHeaders(list.map(each => each.area), index => `Area ${index + 1}`)[at === -1 ? areas.length : at];
 }
 
 /**
@@ -639,7 +646,7 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     // a choice needs a slot, and the write-up can be asked for by typing.
     if (added) tail.push(CONTEXT_TYPED);
     question = fittedAreaQuestion(area, areas, tail);
-    header = areaHeader(area, areas, area.area);
+    header = areaHeader(area, areas);
     options = shown.map(alternative => {
       const reason = isRecommended(alternative) ? area.recommendation.reason : null;
       return {
@@ -680,6 +687,81 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
 }
 
 /**
+ * An area asked again with its write-up as the question, for the `rich`
+ * profile: `{question, options, dropped}`. More details, or a typed
+ * "details", asks for what the question did not show, and text written before
+ * a question is not always drawn before it — so the write-up goes into the
+ * question itself, as plain text, within `QUESTION_MAX`, then the first
+ * asking's closing lines, the typed-details sentence dropped. `first` is that
+ * first asking (`areaPicker`), and the re-ask never shows less than it did:
+ * the area, its question and why, every alternative's line as the first
+ * asking drew it, which opens its part, and the line naming those not listed
+ * stay. When the write-up does not
+ * fit, the sketches give way first, then each alternative's description and
+ * then its pros and cons beyond the first asking's line, from the last
+ * alternative; then the recommendation's line, whose reason the recommended
+ * option's description carries; last *Why* is cut at a sentence. One line
+ * (`restLine`) names `briefPath`, the file the caller writes the whole
+ * write-up to, and what gave way; `dropped` lists it, empty when everything
+ * fit. The options are the first asking's, More details left out.
+ */
+export function areaDetailsPicker(area, areas, first, added, briefPath) {
+  const recommended = recommendedOf(area);
+  const head = questionLines(area, areas).slice(0, 2 + (area.addressee === 'technical' ? 1 : 0) + (dependsLine(area, areas) ? 1 : 0));
+  const asked = new Set(first.question.split('\n'));
+  // Each alternative from its fullest form down to the line the first asking drew for it.
+  // Each opens on the line the first asking drew for it, then gains the rest.
+  const steps = area.alternatives.map(alternative => {
+    const withProCon = `${alternative.title}${DASH}${proCon(alternative)}`;
+    const lead = asked.has(withProCon) ? withProCon : alternative.title;
+    const listed = [`${PROS_LABEL} ${alternative.pros.join('; ')}`, `${CONS_LABEL} ${alternative.cons.join('; ')}`];
+    return { name: unrecommended(alternative.title), forms: [[lead, alternative.description, ...listed], [lead, ...listed], [lead]], at: 0 };
+  });
+  const recommendation = recommended ? `${RECOMMENDED_LABEL} ${recommended.title}${DASH}${area.recommendation.reason}` : null;
+  const sketches = sketchBlock(added);
+  const tail = first.question.split('\n').filter(line => line.startsWith(NOT_LISTED)).map(line => line.replace(CONTEXT_TYPED, '').trimEnd());
+  const options = first.options.filter(option => !option.details);
+  const state = { sketches: sketches !== null, recommendation: recommendation !== null, why: Infinity };
+  const named = () => [
+    ...(sketches !== null && !state.sketches ? [SKETCHES_LABEL.replace(/:$/, '')] : []),
+    ...steps.filter(step => step.at > 0).map(step => `${step.name} in full`),
+    ...(recommendation !== null && !state.recommendation ? [RECOMMENDED_LABEL.replace(/:$/, '')] : []),
+    ...(state.why < area.why.length ? [`the rest of ${WHY_LABEL.replace(/:$/, '')}`] : []),
+  ];
+  const textOf = () => {
+    const lines = [...head];
+    if (state.why < area.why.length) lines[1] = `${WHY_LABEL} ${sentencesWithin(area.why, state.why).replace(SENTENCE_CUT, '').trimEnd()}`;
+    for (const step of steps) lines.push(...step.forms[step.at]);
+    if (state.recommendation) lines.push(recommendation);
+    if (state.sketches) lines.push(...sketches.split('\n'));
+    const gave = named();
+    if (gave.length) lines.push(restLine('write-up', briefPath, gave));
+    return unmarked([...lines, ...tail].join('\n'));
+  };
+  const over = () => textOf().length > QUESTION_MAX;
+  if (over()) state.sketches = false;
+  for (const level of [1, 2]) {
+    for (const step of [...steps].reverse()) {
+      if (!over()) break;
+      step.at = level;
+    }
+  }
+  if (over()) state.recommendation = false;
+  while (over() && state.why > 0) state.why = Math.max(0, Math.min(state.why, area.why.length) - (textOf().length - QUESTION_MAX));
+  return { question: textOf(), options, dropped: named() };
+}
+
+/**
+ * Where an area's re-ask names its whole write-up when it could not hold it:
+ * `{file, shown}`, the file `briefs/<node>-<area id>.md` in the run's folder
+ * and the same path from the project root, as the person opens it.
+ */
+export function areaBriefPath(runDir, node, areaId, projectRoot) {
+  const file = path.join(runDir, 'briefs', `${node}-${areaId}.md`);
+  return { file, shown: path.relative(projectRoot, file).split(path.sep).join('/') };
+}
+
+/**
  * The area's full write-up — what More details, or a typed "details", shows
  * and what a driven question carries as `details`. Markdown, blocks apart by a blank line, never
  * clipped: the area, its question, why and dependencies; each alternative in
@@ -715,7 +797,8 @@ export function areaDetails(area, areas, added = null) {
  * carry what was found, and `allow_other` is written out, since what to check,
  * or an approach not listed, comes back as the operator's own words. `why` is
  * the area's own either way. An area's `addressee` is carried as written: the
- * request keeps it only with the second reader's agreement (`addressed`).
+ * request keeps it only with the second reader's agreement (`addressed`). Its
+ * `subject` is carried as written too, and needs no reader.
  */
 export function areaEntry(area, areas, added = null) {
   const recommended = recommendedOf(area);
@@ -723,11 +806,12 @@ export function areaEntry(area, areas, added = null) {
   const why = depends ? `${area.why} ${depends}` : area.why;
   return {
     id: `${QUESTION_PREFIX}${area.id}`,
-    header: areaHeader(area, areas, area.area),
+    header: areaHeader(area, areas),
     question: `${area.area}${AREA_SEPARATOR}${area.question}`,
     why,
     ...(added ? { allow_other: true } : {}),
     ...(has(area, 'addressee') ? { addressee: area.addressee } : {}),
+    ...(has(area, 'subject') ? { subject: subjectOf(area.subject) } : {}),
     options: [
       ...ordered(area).map(alternative => (alternative === recommended
         ? { id: alternative.id, label: alternative.title, description: area.recommendation.reason, recommended: true }

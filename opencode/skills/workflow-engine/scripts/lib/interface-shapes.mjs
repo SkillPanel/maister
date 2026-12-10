@@ -89,6 +89,28 @@ export const REQUEST_SKETCH = {
  */
 export const QUESTION_ADDRESSEES = ['technical'];
 
+/**
+ * What a question is about, when the task's own text names it, for a driver
+ * to route by: `product-scope`, what the product does or who may do it, or
+ * `role`, a choice a named role decides. No list of roles is kept.
+ */
+export const QUESTION_SUBJECT_KINDS = ['product-scope', 'role'];
+
+/** The cap on a subject's `about`: a match key of a few words on one line, never a sentence. */
+export const SUBJECT_ABOUT_WORDS = 4;
+export const SUBJECT_ABOUT_CHARS = 40;
+
+/**
+ * A question's subject: its kind, and `about`, the words the task's story,
+ * spec or prompt uses for it (at most `SUBJECT_ABOUT_WORDS` words and
+ * `SUBJECT_ABOUT_CHARS` characters), required for `role`. Never beside an
+ * addressee; it adds people to ask and removes none.
+ */
+export const QUESTION_SUBJECT = {
+  kind: { type: 'string', required: true, values: QUESTION_SUBJECT_KINDS },
+  about: optionalText,
+};
+
 /** One question of a `kind: question` request's set. */
 export const REQUEST_QUESTION = {
   id: text,
@@ -100,6 +122,7 @@ export const REQUEST_QUESTION = {
   sketches: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_SKETCH } },
   gallery: optionalText,
   addressee: { type: 'string', required: false, values: QUESTION_ADDRESSEES },
+  subject: { type: 'object', required: false, keys: QUESTION_SUBJECT },
 };
 
 /** The request's `context`: the one-line summary, the files to review, and the checkpoint whole. */
@@ -127,6 +150,22 @@ export const GATE_KINDS_READ = {
   run: { verb: 'locate', flag: 'state', key: 'gate_kinds' },
 };
 
+/**
+ * What a change offered on a question request reworks, by the declared id its
+ * questions read as: a finding set (`<node>-findings`), the decision areas
+ * (`convergence-decisions`), or any other marked question set.
+ */
+export const REWORK_KINDS = { questions: 'questions', decisionAreas: 'decision-areas', findings: 'findings' };
+
+/**
+ * A question request's offer of one change to the whole set: present only when
+ * every question it asks reads as a declared id its prose marks `rework`, all
+ * of one kind, and the round is not the last.
+ */
+export const REQUEST_REWORK = {
+  kind: { type: 'string', required: true, values: Object.values(REWORK_KINDS) },
+};
+
 /** The driven gate request, as `gate-brief --request` returns it. */
 export const GATE_REQUEST = {
   node: text,
@@ -141,6 +180,24 @@ export const GATE_REQUEST = {
   questions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_QUESTION } },
   triage: { type: 'object', required: false, see: 'gate_triage' },
   round: { type: 'integer', required: false },
+  rework: { type: 'object', required: false, keys: REQUEST_REWORK },
+};
+
+/** A change to a whole question set, as an answer block carries it: the person's note, nothing else. */
+export const QUESTION_ANSWER_REWORK = {
+  note: text,
+};
+
+/**
+ * A question set's answer block, as the answer file holds it under `answer`:
+ * the picked option (beside a change only the literal `rework`), the answers
+ * by question id, and a change to the whole set. Provenance rides beside it
+ * as on every answer and is not part of this shape.
+ */
+export const QUESTION_ANSWER = {
+  option: optionalText,
+  answers: { type: 'object', required: false },
+  rework: { type: 'object', required: false, keys: QUESTION_ANSWER_REWORK },
 };
 
 /**

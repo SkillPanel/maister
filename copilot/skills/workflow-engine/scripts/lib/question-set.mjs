@@ -24,8 +24,10 @@
  */
 
 import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, canonicalKeys } from './interface-shapes.mjs';
-import { fittedHeader } from './display.mjs';
+import {
+  CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, QUESTION_SUBJECT, QUESTION_SUBJECT_KINDS, SUBJECT_ABOUT_CHARS, SUBJECT_ABOUT_WORDS, canonicalKeys,
+} from './interface-shapes.mjs';
+import { distinctHeaders, fittedHeader } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
@@ -40,8 +42,10 @@ import { FAMILY_NAME } from './policy.mjs';
  * exactly `verdict` and `reason`, checked here and read only by the same write.
  * `addressee` says who the question is for when that is not the step's own
  * person (`QUESTION_ADDRESSEES`); `addressed` decides whether it is kept.
+ * `subject` says what the question is about (`QUESTION_SUBJECT`), for a driver
+ * to route by; checked by `subjectFault` and kept as written, with no reader.
  */
-const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'addressee', 'details', 'evidence', 'cites', 'sketches', 'gallery'];
+const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'addressee', 'subject', 'details', 'evidence', 'cites', 'sketches', 'gallery'];
 
 /**
  * The sentence a question for the technical person carries where one person
@@ -79,8 +83,13 @@ const READER_VERDICTS = ['agree', 'raise'];
  */
 const OPTION_KEYS = ['id', 'label', 'description', 'recommended', 'person_act'];
 
-/** The keys the set itself may carry, beside its questions. */
-const SET_KEYS = ['ask', 'headline', 'questions'];
+/**
+ * The keys the set itself may carry, beside its questions. `reopened` — the
+ * ids of the set's questions a change reopened — lives only in the patch file:
+ * the gate brief reads it for its re-ask check, and no request or checkpoint
+ * carries it.
+ */
+const SET_KEYS = ['ask', 'headline', 'questions', 'reopened'];
 
 /**
  * The option id an answer in the operator's own words is recorded under: a
@@ -107,6 +116,31 @@ const isText = value => typeof value === 'string' && value.trim() !== '';
 const isLine = value => isText(value) && !/[\r\n]/.test(value);
 
 /**
+ * Why `value` is not a usable question subject, or null when it is: an object
+ * of `QUESTION_SUBJECT`'s keys, `kind` one of `QUESTION_SUBJECT_KINDS`, and
+ * `about`, required for `role`, one line of at most `SUBJECT_ABOUT_WORDS`
+ * words and `SUBJECT_ABOUT_CHARS` characters. Shared with the areas file's check.
+ */
+export function subjectFault(value) {
+  if (!isMap(value)) return 'must be an object with "kind" and, for a role, "about"';
+  const extra = Object.keys(value).filter(key => !Object.hasOwn(QUESTION_SUBJECT, key));
+  if (extra.length) return `takes only "kind" and "about", not ${extra.map(key => `"${key}"`).join(', ')}`;
+  if (!QUESTION_SUBJECT_KINDS.includes(value.kind)) return `"kind" must be ${QUESTION_SUBJECT_KINDS.map(each => `"${each}"`).join(' or ')}`;
+  if (!Object.hasOwn(value, 'about')) return value.kind === 'role' ? '"about" is required for a role: the words the task uses for it' : null;
+  if (!isLine(value.about)) return '"about" must be one line of text';
+  const about = value.about.trim();
+  if (about.split(/\s+/).length > SUBJECT_ABOUT_WORDS || [...about].length > SUBJECT_ABOUT_CHARS) {
+    return `"about" is a match key of at most ${SUBJECT_ABOUT_WORDS} words and ${SUBJECT_ABOUT_CHARS} characters, never a sentence`;
+  }
+  return null;
+}
+
+/** A subject `subjectFault` accepted, `about` trimmed and left out when absent. */
+export function subjectOf(value) {
+  return { kind: value.kind, ...(Object.hasOwn(value, 'about') ? { about: value.about.trim() } : {}) };
+}
+
+/**
  * Check a question set as a node wrote it, and fill what it left out. Returns
  * `{ok: true, set}` with every question normalised — `multi_select` false and
  * `allow_other` true unless said, `header` from the id, `default` the
@@ -123,11 +157,15 @@ export function checkSet(input) {
   for (const key of ['ask', 'headline']) {
     if (Object.hasOwn(input, key) && !isLine(input[key])) errors.push(`"${key}" must be one line of text`);
   }
+  if (Object.hasOwn(input, 'reopened') && !(Array.isArray(input.reopened) && input.reopened.every(isText))) {
+    errors.push('"reopened" must be a list of question ids of this set');
+  }
   if (!Array.isArray(input.questions) || input.questions.length === 0) {
     errors.push('"questions" must be a non-empty list: a node with nothing to ask writes no set');
     return { ok: false, errors };
   }
   const ids = new Set();
+  const headerSources = [];
   const questions = input.questions.map((sent, index) => {
     const where = isMap(sent) && isText(sent.id) ? `question "${sent.id}"` : `questions[${index}]`;
     if (!isMap(sent)) {
@@ -165,6 +203,11 @@ export function checkSet(input) {
     if (Object.hasOwn(question, 'addressee') && !QUESTION_ADDRESSEES.includes(question.addressee)) {
       errors.push(`${where}: "addressee" must be ${QUESTION_ADDRESSEES.map(each => `"${each}"`).join(' or ')}; a question for the step's own person carries none`);
     }
+    if (Object.hasOwn(question, 'subject')) {
+      const fault = subjectFault(question.subject);
+      if (fault) errors.push(`${where}: "subject" ${fault}`);
+      else if (Object.hasOwn(question, 'addressee')) errors.push(`${where}: a question marked "addressee" carries no "subject": a technical choice is about no product scope or role`);
+    }
     const multi = question.multi_select === true;
     const options = adoptMarks(checkOptions(question.options, where, errors));
     for (const option of options.filter(each => each.recommended && each.person_act)) {
@@ -188,7 +231,8 @@ export function checkSet(input) {
       fallback = multi ? recommended : recommended[0];
     }
     // A header longer than a chip comes out as its leading whole words, never cut in a word.
-    const header = clipHeader(isText(question.header) ? question.header : sentenceOf(String(question.id ?? '')), `Question ${index + 1}`);
+    headerSources[index] = isText(question.header) ? question.header : sentenceOf(String(question.id ?? ''));
+    const header = clipHeader(headerSources[index], `Question ${index + 1}`);
     return {
       id: question.id,
       header,
@@ -202,6 +246,7 @@ export function checkSet(input) {
       ...(Object.hasOwn(question, 'family') ? { family: question.family } : {}),
       ...(Object.hasOwn(question, 'reader') ? { reader: question.reader } : {}),
       ...(Object.hasOwn(question, 'addressee') ? { addressee: question.addressee } : {}),
+      ...(Object.hasOwn(question, 'subject') ? { subject: subjectOf(question.subject) } : {}),
       ...(isText(question.details) ? { details: question.details } : {}),
       ...(Object.hasOwn(question, 'evidence') ? { evidence: question.evidence } : {}),
       ...(Object.hasOwn(question, 'cites') ? { cites: question.cites } : {}),
@@ -210,6 +255,8 @@ export function checkSet(input) {
     };
   });
   if (errors.length) return { ok: false, errors };
+  // No two questions of one set read alike on their chips.
+  distinctHeaders(headerSources, index => `Question ${index + 1}`).forEach((header, index) => { questions[index].header = header; });
   return { ok: true, set: { ask: input.ask ?? null, headline: input.headline ?? null, questions } };
 }
 
@@ -599,11 +646,14 @@ function requestOptions(question) {
  * options with their gallery; and `context.checkpoint` carries the
  * set with its context — header, why, default — for a reader that renders it.
  * A question for somebody other than the step's person says so in `addressee`,
- * on the request's entry and the checkpoint's alike, for a driver to route by.
+ * and what a question is about in `subject`, on the request's entry and the
+ * checkpoint's alike, for a driver to route by.
  * Each question the request carries is one flow-safe line (`flowLine`); the
- * checkpoint keeps the node's own text.
+ * checkpoint keeps the node's own text. `rework` (`REQUEST_REWORK`), when the
+ * caller passes one, offers one change to the whole set and follows `round`;
+ * a gate request never carries it.
  */
-export function questionRequest(checkpoint, round = 1) {
+export function questionRequest(checkpoint, round = 1, rework = null) {
   const [first] = checkpoint.questions;
   return {
     node: checkpoint.node,
@@ -623,8 +673,10 @@ export function questionRequest(checkpoint, round = 1) {
       ...citesKey(question.cites),
       ...sketchKeys(question),
       ...(question.addressee ? { addressee: question.addressee } : {}),
+      ...(isMap(question.subject) ? { subject: question.subject } : {}),
     })),
     round,
+    ...(rework ? { rework } : {}),
   };
 }
 
@@ -670,18 +722,52 @@ export function requestQuestions(request) {
 }
 
 /**
- * An answer block — `{option, answers, answered_by, at, via}`, as the answer
- * file holds it — as one operator decision per question: what was chosen in
- * the operator's words, the question it answered, what was recommended and
- * whether it was taken, with the block's provenance (`PROVENANCE_KEYS`) on each, and the question's `addressee` when it had one. The first question falls back to `option` when
- * `answers` does not name it. Returns `{ok: true, decisions}` or
- * `{ok: false, errors}`.
+ * The option a change's answer line carries: beside a `rework` note, an
+ * answer block's `option` is absent or this word, and is never read as the
+ * first question's answer.
  */
-export function foldAnswer(questions, answer) {
+export const REWORK_OPTION = 'rework';
+
+/** The question a change record carries when the set's checkpoint has no `ask`. */
+export const REWORK_QUESTION = 'What should change in this set?';
+
+/** Does an answer block ask for a change to the whole set: does it carry `rework`, null read as absent? */
+export function asksForChange(answer) {
+  return isMap(answer) && answer.rework !== undefined && answer.rework !== null;
+}
+
+/**
+ * An answer block — `{option, answers, rework, answered_by, at, via}`, as the
+ * answer file holds it — as one operator decision per question: what was
+ * chosen in the operator's words, the question it answered, what was
+ * recommended and whether it was taken, with the block's provenance
+ * (`PROVENANCE_KEYS`) on each, and the question's `addressee` and `subject`
+ * when it had them.
+ * The first question falls back to `option` when `answers` does not name it.
+ *
+ * A block carrying `rework: {note}` (`QUESTION_ANSWER_REWORK`) asks for a
+ * change to the whole set: `answers` may then name only some questions, or
+ * none, and the rest stay unanswered; `option` is absent or `REWORK_OPTION`,
+ * never an answer. The change is folded last, as one decision of its own — a
+ * change record: `by: operator`, `rework: true`, `question_id`
+ * `<node>-rework`, the note as its answer, the set's `ask` (or
+ * `REWORK_QUESTION`) as its question, its `round` and `attempt` always
+ * stamped, and the same provenance as the answers beside it. The third
+ * argument names the `node`, the checkpoint's `ask`, the request's `round` and the node's
+ * `attempt`. Returns `{ok: true, decisions}` or `{ok: false, errors}`.
+ */
+export function foldAnswer(questions, answer, { node = null, ask = null, round = 1, attempt = 1 } = {}) {
   if (!isMap(answer)) return { ok: false, errors: ['the answer must be the answer file\'s answer block, an object'] };
   const answers = isMap(answer.answers) ? answer.answers : {};
   if (Object.hasOwn(answer, 'answers') && !isMap(answer.answers)) return { ok: false, errors: ['"answers" must map each question id to its answer'] };
   const errors = [];
+  const change = asksForChange(answer) ? reworkNote(answer.rework) : null;
+  if (asksForChange(answer)) {
+    if (change === null) errors.push(`"rework" must be ${REWORK_SHAPE}, a change to the whole set in the operator's words`);
+    if (answer.option !== undefined && answer.option !== null && answer.option !== REWORK_OPTION) {
+      errors.push(`beside a change, "option" is absent or "${REWORK_OPTION}": an answer picked beside a change goes in "answers"`);
+    }
+  }
   const known = new Set(questions.map(question => question.id));
   for (const id of Object.keys(answers)) {
     if (!known.has(id)) errors.push(`"answers" names "${id}", which is not a question of this request`);
@@ -693,7 +779,10 @@ export function foldAnswer(questions, answer) {
   const decisions = questions.map((question, index) => {
     const where = `question "${question.id}"`;
     let given = Object.hasOwn(answers, question.id) ? answers[question.id] : undefined;
-    if (given === undefined && index === 0 && isText(answer.option)) given = answer.option;
+    // Beside a change a question may stay unanswered, and `option` answers none.
+    if (asksForChange(answer)) {
+      if (given === undefined) return null;
+    } else if (given === undefined && index === 0 && isText(answer.option)) given = answer.option;
     if (given === undefined) {
       errors.push(`${where} has no answer`);
       return null;
@@ -739,9 +828,44 @@ export function foldAnswer(questions, answer) {
       recommended: recommended.length ? recommended.map(option => option.label).join(LABEL_JOIN) : null,
       as_recommended: asRecommended,
       ...(typeof question.addressee === 'string' ? { addressee: question.addressee } : {}),
+      ...(isMap(question.subject) ? { subject: question.subject } : {}),
       ...who,
     };
   });
   if (errors.length) return { ok: false, errors };
-  return { ok: true, decisions };
+  const picked = decisions.filter(item => item !== null);
+  if (change === null) return { ok: true, decisions: picked };
+  return {
+    ok: true,
+    decisions: [...picked, {
+      decision: `Asked for a change: ${change}`,
+      by: 'operator',
+      rework: true,
+      question_id: `${node}-rework`,
+      question: isText(ask) ? ask : REWORK_QUESTION,
+      answer: change,
+      recommended: null,
+      as_recommended: null,
+      round,
+      attempt,
+      ...who,
+    }],
+  };
+}
+
+/** How the change an answer block carries is spelled, from its declared keys. */
+const REWORK_SHAPE = `{${Object.keys(QUESTION_ANSWER_REWORK).map(key => `"${key}": "<text>"`).join(', ')}}`;
+
+/**
+ * The note of a change as an answer block carries it, trimmed, or null when
+ * the block's `rework` is not exactly the declared shape
+ * (`QUESTION_ANSWER_REWORK`): an object holding every declared key, no other,
+ * each non-empty text.
+ */
+function reworkNote(rework) {
+  if (!isMap(rework)) return null;
+  const declared = Object.keys(QUESTION_ANSWER_REWORK);
+  if (Object.keys(rework).some(key => !declared.includes(key))) return null;
+  if (declared.some(key => !isText(rework[key]))) return null;
+  return rework.note.trim();
 }
