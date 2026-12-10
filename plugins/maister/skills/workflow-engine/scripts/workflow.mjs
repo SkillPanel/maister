@@ -129,8 +129,11 @@
  *                  names a frozen gate, or held-approval: the checkpoint a
  *                  run raises before it closes while choices are held
  *   area-brief     --state, --node (the convergence node asking), and one of
- *                  --area --json [--picker=rich|plain], --area --ask
- *                  [--details], --area alone, or --patch-file with --area
+ *                  --area --json [--picker=rich|plain] (with rich, optionally
+ *                  --details: the area asked again with its write-up as the
+ *                  question, the whole write-up written to briefs/ when it
+ *                  did not fit), --area --ask [--details], --area alone, or
+ *                  --patch-file with --area
  *                  repeated or omitted; or --check alone, --node then also
  *                  the brainstorm node itself
  *                                                             one decision
@@ -501,7 +504,7 @@ const USAGE = {
   'run-context': '--state=<orchestrator-state.yml> --node=<node about to delegate>',
   'node-brief': '--state=<orchestrator-state.yml> --node=<node about to run>',
   'gate-brief': '--state=<orchestrator-state.yml> --node=<gate, held-approval or running node> [--oneline | --json [--picker=<rich or plain>] | --checkpoint | --request [--reask=<revise option>] | --ask [--picker=<rich or plain>] [--note=<revise option> | --details]] [--patch-file=<the node\'s question set>, with --checkpoint, --request or --ask]',
-  'area-brief': '--state=<orchestrator-state.yml> --node=<convergence node> (--area=<area id> [--json [--picker=<rich or plain>] | --ask [--details]] | --patch-file=<patch file> [--area=<area id>…] | --check)',
+  'area-brief': '--state=<orchestrator-state.yml> --node=<convergence node> (--area=<area id> [--json [--picker=<rich or plain>] [--details, with --picker=rich] | --ask [--details]] | --patch-file=<patch file> [--area=<area id>…] | --check)',
   'finding-brief': '--state=<orchestrator-state.yml> --node=<reviewing node> --findings-file=<findings file in the run> [--patch-file=<patch file>]',
   'resume-check': '[--state=<orchestrator-state.yml>] [--no-open]',
   'subrun-path': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node>',
@@ -2008,8 +2011,8 @@ async function runAreaBrief(flags) {
   if (flags.ask === true && (set || flags.json === true)) {
     throw new UsageError('area-brief takes --ask alone, without --json or --patch-file: --ask prints the question tool\'s call for one area');
   }
-  if (flags.details === true && flags.ask !== true) {
-    throw new UsageError('area-brief takes --details only with --ask: it writes out the area\'s full write-up when More details is chosen');
+  if (flags.details === true && flags.ask !== true && !(flags.json === true && flags.picker === 'rich')) {
+    throw new UsageError('area-brief takes --details only with --ask, or with --json --picker=rich: it writes out the area\'s full write-up, or asks the area again with it as the question, when More details is chosen');
   }
   // `--ask` is the labels-only picker cut down to the call the session passes on.
   const asked = flags.ask === true;
@@ -2030,7 +2033,7 @@ async function runAreaBrief(flags) {
   const patchFile = set ? patchFileOf(flags, { absentOk: true }) : null;
   const module = await loadModule(VERBS['area-brief'].module);
   const render = entryOf(module, 'areaBrief', VERBS['area-brief'].module);
-  const result = render({ state: flags.state, node: flags.node, areas, form, picker: asked ? 'plain' : picker, patchFile });
+  const result = render({ state: flags.state, node: flags.node, areas, form, picker: asked ? 'plain' : picker, patchFile, details: !asked && flags.details === true });
   if (!result.ok) for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
   if (!result.ok && (form !== 'picker' || asked)) refuseRules('areaBrief');
   for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning}\n`);
@@ -2057,6 +2060,13 @@ async function runAreaBrief(flags) {
     return EXIT.OK;
   }
   if (form === 'picker') {
+    // A re-ask that could not hold the whole write-up names the file it is
+    // written to here, its one write.
+    if (result.ok && result.brief_file) {
+      fs.mkdirSync(path.dirname(result.brief_file), { recursive: true });
+      fs.writeFileSync(result.brief_file, result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+      delete result.brief_file;
+    }
     // The key rides on a fallback too: the node then composes the area
     // itself, and the section says how.
     report(result.ok

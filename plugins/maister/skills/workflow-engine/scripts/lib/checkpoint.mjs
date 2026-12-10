@@ -62,7 +62,7 @@ export const DESCRIPTION_MAX = 300;
 const DECIDED_CAP = 3;
 
 /** What closes a *Found* or *Done* sentence cut to keep a question within its room. */
-const SENTENCE_CUT = '(The rest is under More details.)';
+export const SENTENCE_CUT = '(The rest is under More details.)';
 
 /** How long a recommendation's reason may run in a labels-only title before it is cut. */
 const REASON_MAX = 120;

@@ -68,7 +68,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, markedLabel, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
+import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, SENTENCE_CUT, markedLabel, restLine, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
 import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
 import { QUESTION_ID, TECHNICAL_NOTE } from './question-set.mjs';
 import { distinctHeaders } from './display.mjs';
@@ -682,6 +682,81 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     errors: [],
     warnings: [],
   };
+}
+
+/**
+ * An area asked again with its write-up as the question, for the `rich`
+ * profile: `{question, options, dropped}`. More details, or a typed
+ * "details", asks for what the question did not show, and text written before
+ * a question is not always drawn before it — so the write-up goes into the
+ * question itself, as plain text, within `QUESTION_MAX`, then the first
+ * asking's closing lines, the typed-details sentence dropped. `first` is that
+ * first asking (`areaPicker`), and the re-ask never shows less than it did:
+ * the area, its question and why, every alternative's line as the first
+ * asking drew it, which opens its part, and the line naming those not listed
+ * stay. When the write-up does not
+ * fit, the sketches give way first, then each alternative's description and
+ * then its pros and cons beyond the first asking's line, from the last
+ * alternative; then the recommendation's line, whose reason the recommended
+ * option's description carries; last *Why* is cut at a sentence. One line
+ * (`restLine`) names `briefPath`, the file the caller writes the whole
+ * write-up to, and what gave way; `dropped` lists it, empty when everything
+ * fit. The options are the first asking's, More details left out.
+ */
+export function areaDetailsPicker(area, areas, first, added, briefPath) {
+  const recommended = recommendedOf(area);
+  const head = questionLines(area, areas).slice(0, 2 + (area.addressee === 'technical' ? 1 : 0) + (dependsLine(area, areas) ? 1 : 0));
+  const asked = new Set(first.question.split('\n'));
+  // Each alternative from its fullest form down to the line the first asking drew for it.
+  // Each opens on the line the first asking drew for it, then gains the rest.
+  const steps = area.alternatives.map(alternative => {
+    const withProCon = `${alternative.title}${DASH}${proCon(alternative)}`;
+    const lead = asked.has(withProCon) ? withProCon : alternative.title;
+    const listed = [`${PROS_LABEL} ${alternative.pros.join('; ')}`, `${CONS_LABEL} ${alternative.cons.join('; ')}`];
+    return { name: unrecommended(alternative.title), forms: [[lead, alternative.description, ...listed], [lead, ...listed], [lead]], at: 0 };
+  });
+  const recommendation = recommended ? `${RECOMMENDED_LABEL} ${recommended.title}${DASH}${area.recommendation.reason}` : null;
+  const sketches = sketchBlock(added);
+  const tail = first.question.split('\n').filter(line => line.startsWith(NOT_LISTED)).map(line => line.replace(CONTEXT_TYPED, '').trimEnd());
+  const options = first.options.filter(option => !option.details);
+  const state = { sketches: sketches !== null, recommendation: recommendation !== null, why: Infinity };
+  const named = () => [
+    ...(sketches !== null && !state.sketches ? [SKETCHES_LABEL.replace(/:$/, '')] : []),
+    ...steps.filter(step => step.at > 0).map(step => `${step.name} in full`),
+    ...(recommendation !== null && !state.recommendation ? [RECOMMENDED_LABEL.replace(/:$/, '')] : []),
+    ...(state.why < area.why.length ? [`the rest of ${WHY_LABEL.replace(/:$/, '')}`] : []),
+  ];
+  const textOf = () => {
+    const lines = [...head];
+    if (state.why < area.why.length) lines[1] = `${WHY_LABEL} ${sentencesWithin(area.why, state.why).replace(SENTENCE_CUT, '').trimEnd()}`;
+    for (const step of steps) lines.push(...step.forms[step.at]);
+    if (state.recommendation) lines.push(recommendation);
+    if (state.sketches) lines.push(...sketches.split('\n'));
+    const gave = named();
+    if (gave.length) lines.push(restLine('write-up', briefPath, gave));
+    return unmarked([...lines, ...tail].join('\n'));
+  };
+  const over = () => textOf().length > QUESTION_MAX;
+  if (over()) state.sketches = false;
+  for (const level of [1, 2]) {
+    for (const step of [...steps].reverse()) {
+      if (!over()) break;
+      step.at = level;
+    }
+  }
+  if (over()) state.recommendation = false;
+  while (over() && state.why > 0) state.why = Math.max(0, Math.min(state.why, area.why.length) - (textOf().length - QUESTION_MAX));
+  return { question: textOf(), options, dropped: named() };
+}
+
+/**
+ * Where an area's re-ask names its whole write-up when it could not hold it:
+ * `{file, shown}`, the file `briefs/<node>-<area id>.md` in the run's folder
+ * and the same path from the project root, as the person opens it.
+ */
+export function areaBriefPath(runDir, node, areaId, projectRoot) {
+  const file = path.join(runDir, 'briefs', `${node}-${areaId}.md`);
+  return { file, shown: path.relative(projectRoot, file).split(path.sep).join('/') };
 }
 
 /**

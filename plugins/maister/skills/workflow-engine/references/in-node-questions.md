@@ -117,17 +117,17 @@ question, with the same options, in the same turn — at a gate, as its `details
 1. **At a gate**: the brief's `details:` call, and what `references/gates.md` § *Terminal mode*
    says for this host — on Claude Code that call prints the gate asked again with the full brief
    as its question, asked whole in place of a message.
-2. **At a decision area**: `area-brief`'s `more_details`, as given (*Decision areas from the
-   brainstorm*); composed by hand, every alternative with a short description, its pros and
+2. **At a decision area**: what *Decision areas from the brainstorm* says for this host — on
+   Claude Code the area asked again with its write-up as the question; composed by hand, every alternative with a short description, its pros and
    cons, then the recommendation and why; then the same area again.
 3. **At any other question**: the full context of each item — an issue's file, line, what is
    wrong and what each option changes; an assumption and what it rests on; a draft or section
    in full; a failure's cause and what each way on would do — then the same question again.
 <!-- rich-picker -->
 
-**Where the engine prints the re-ask, that question is the full context.** At a gate on Claude
-Code the engine prints the question asked again with the write-up as its text: ask it with
-nothing written before it. When the write-up did not fit, the question closes on a line naming
+**Where the engine prints the re-ask, that question is the full context.** At a gate and at a
+decision area on Claude Code the engine prints the question asked again with the write-up as its
+text: ask it with nothing written before it. When the write-up did not fit, the question closes on a line naming
 the file that holds the rest and what it holds. That line is the person's way to it: pass it as
 printed, and never write what it names out yourself. The anti-pattern and the self-check below
 are for context you compose.
@@ -428,10 +428,14 @@ node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs area-brie
 ```
 
 Pass `question`, `header` and `options` to the question tool as given, and record the answer
-under the printed `question_id`, `convergence-decisions-<area id>`. On More details, print
-`more_details` as given, then ask the same area again from the same picker; nothing is recorded.
-A picker whose `details` is `typed` lists no such option: its question ends by asking for
-"details" to be typed, and a typed "details" is that same request.
+under the printed `question_id`, `convergence-decisions-<area id>`. On More details, run the same
+command with `--details` added: it prints the area asked again, its write-up as the question.
+Pass its `question`, `header` and `options` in place of the area's, with nothing written before
+it, and record the answer under the same `question_id`; More details itself is never recorded.
+When the write-up did not fit, the question closes on a line naming the file that holds the rest:
+pass it as printed, and write none of what it names out yourself. A picker whose `details` is
+`typed` lists no such option: its question ends by asking for "details" to be typed, and a typed
+"details" is that same request.
 <!-- /rich-picker -->
 <!-- copilot
 ```
