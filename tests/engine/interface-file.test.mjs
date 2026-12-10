@@ -616,8 +616,10 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.0, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, and the grounding plan and last build', () => {
-  assert.equal(INTERFACE.interface_version, '3.0');
+test('the file is at interface version 3.1, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, and the commit message check at a run\'s close', () => {
+  assert.equal(INTERFACE.interface_version, '3.1');
+  assert.ok(INTERFACE.engine.verbs['run-complete'].refusals.includes('commit-message-attribution'), 'a run whose commit message carries an attribution line does not close');
+  assert.ok(INTERFACE.engine.verbs['run-complete'].flags.includes('attribution-asked-by'), 'unless the project file that asks for it is named');
   assert.deepEqual(INTERFACE.gate_request.keys.ceiling, { type: 'string', required: false, values: ['approve', 'advice', 'decide'] }, 'a gate request may carry the run\'s ceiling');
   assert.equal(Object.hasOwn(INTERFACE.checkpoint.keys.gate, 'grants'), false, 'a gate checkpoint carries no grants');
   assert.deepEqual(INTERFACE.gate_request.keys.questions.items.keys.subject, {

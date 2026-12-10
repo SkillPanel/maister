@@ -38,6 +38,9 @@ in flight.
   rebuild of a pack you already have it asks once; `--yes` skips the question, so a driver that runs
   the command passes it. At most four drawing agents work at once, and `grounding.json` records under
   `last_build` what was drawn and why.
+- **A run's commit message carries no attribution line.** A finished run whose
+  `commit-message.txt` ends with a `Co-Authored-By`, "Generated with" or session-link line does not
+  close until the line is gone, unless your project's own instructions ask for one.
 
 ### Breaking changes
 

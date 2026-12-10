@@ -885,3 +885,76 @@ test('a node recorded skipped with no summary owes no artifact and no companion 
   assert.equal(result.stdout, 'RUN-COMPLETE\n');
   assert.doesNotMatch(result.stdout + result.stderr, /missing-(artifact|companion)/);
 });
+
+// ---------------------------------------------------------------------------
+// a completed run's commit message credits no tool and no co-author
+
+const MESSAGE = 'Show the status on the book page\n\nThe status sits beside the title.\n';
+
+/** The sample ended as `patch` says, with `text` as the commit message it left. */
+function endedWithMessage(t, text, patch = { task: { status: 'completed' }, nodes: SAMPLE_DONE }, options = {}) {
+  const run = ended(t, patch, options);
+  fs.writeFileSync(path.join(run.dir, 'commit-message.txt'), text);
+  return run;
+}
+
+test('commit message: each attribution form is refused with the line quoted, and deleting it completes the run', t => {
+  const forms = [
+    'Co-Authored-By: Some Tool <noreply@example.com>',
+    'co-authored-by: Some Tool <noreply@example.com>',
+    '\u{1F916} Generated with [Some Tool](https://example.com)',
+    'Some-Session: https://example.com/session/1',
+  ];
+  for (const line of forms) {
+    const run = endedWithMessage(t, `${MESSAGE}\n${line}\n`);
+    const result = complete(run);
+    assert.equal(result.code, 1, line);
+    assert.equal(result.stdout, 'RUN-FAILED: commit-message-attribution\n', line);
+    assert.ok(result.stderr.includes(JSON.stringify(line)), result.stderr);
+    assert.match(result.stderr, /commit-message\.txt ends with an attribution line .* Delete that line from the file/);
+    fs.writeFileSync(path.join(run.dir, 'commit-message.txt'), MESSAGE);
+    assert.equal(complete(run).stdout, 'RUN-COMPLETE\n', 'nothing but the file had to change');
+  }
+});
+
+test('commit message: every line of the closing block is named, past other trailers, links and a closing fence', t => {
+  const run = endedWithMessage(t, `${MESSAGE}\r\nGenerated with Some Tool\r\n\r\nCo-Authored-By: A <a@example.com>\r\nRefs: #12\r\nhttps://example.com/x\r\n\`\`\`\r\n`);
+  const { stderr } = complete(run);
+  assert.match(stderr, /ends with attribution lines .*"Generated with Some Tool", "Co-Authored-By: A <a@example\.com>"\. Delete those lines/);
+});
+
+test('commit message: a clean one, other trailers, a sentence about one and none at all complete', t => {
+  for (const text of [
+    MESSAGE,
+    `${MESSAGE}\nRefs: #12\nSigned-off-by: Ann <ann@example.com>\n`,
+    'Strip the trailers\n\nCo-authored-by: lines are dropped on import.\nGenerated with the old script, they were never right.\nThe importer now skips them.\n',
+    '',
+  ]) {
+    assert.equal(complete(endedWithMessage(t, text)).stdout, 'RUN-COMPLETE\n', text);
+  }
+});
+
+test('commit message: --attribution-asked-by keeps the line when it names a file of the project, and nothing else does', t => {
+  const run = endedWithMessage(t, `${MESSAGE}\nCo-Authored-By: A <a@example.com>\n`);
+  fs.writeFileSync(path.join(run.root, 'CONTRIBUTING.md'), 'Credit the tool with a Co-Authored-By trailer.\n');
+  const outside = path.join(path.dirname(run.root), path.basename(run.root) + '-elsewhere.md');
+  fs.writeFileSync(outside, '');
+  t.after(() => fs.rmSync(outside, { force: true }));
+  for (const file of ['NOTHING.md', '.', outside, '']) {
+    const result = complete(run, [`--attribution-asked-by=${file}`]);
+    assert.equal(lastLine(result.stdout), 'RUN-FAILED: commit-message-attribution', file);
+    assert.ok(result.stderr.includes(`was given ${JSON.stringify(file)}, which is not a file in the project`), result.stderr);
+  }
+  assert.equal(complete(run, ['--attribution-asked-by=CONTRIBUTING.md']).stdout, 'RUN-COMPLETE\n');
+});
+
+test('commit message: only a completed run is judged, and before its close-out', t => {
+  const line = `${MESSAGE}\nCo-Authored-By: A <a@example.com>\n`;
+  const stopped = endedWithMessage(t, line, {
+    task: { status: 'stopped' },
+    nodes: { analysis: { status: 'completed' }, approval: { status: 'completed' }, implementation: { status: 'stopped' }, research: { status: 'stopped' } },
+  });
+  assert.equal(lastLine(complete(stopped).stdout), 'RUN-COMPLETE');
+  const dispatched = endedWithMessage(t, line, undefined, { orchestrator: { driver: { kind: 'dispatch' } } });
+  assert.equal(lastLine(complete(dispatched).stdout), 'RUN-FAILED: commit-message-attribution');
+});
