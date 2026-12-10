@@ -616,8 +616,10 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 2.36, eight minor steps over the published 2.28, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals and a question\'s subject', () => {
-  assert.equal(INTERFACE.interface_version, '2.36');
+test('the file is at interface version 3.0, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals and a question\'s subject', () => {
+  assert.equal(INTERFACE.interface_version, '3.0');
+  assert.deepEqual(INTERFACE.gate_request.keys.ceiling, { type: 'string', required: false, values: ['approve', 'advice', 'decide'] }, 'a gate request may carry the run\'s ceiling');
+  assert.equal(Object.hasOwn(INTERFACE.checkpoint.keys.gate, 'grants'), false, 'a gate checkpoint carries no grants');
   assert.deepEqual(INTERFACE.gate_request.keys.questions.items.keys.subject, {
     type: 'object', required: false,
     keys: { kind: { type: 'string', required: true, values: ['product-scope', 'role'] }, about: { type: 'string', required: false } },
@@ -1148,5 +1150,8 @@ test('the file publishes the rework request key, the question answer block and t
       }
     } else if (before !== after) lost.push(where);
   })(committed, INTERFACE, '');
-  assert.deepEqual(lost, [], 'nothing the committed file held is removed or changed');
+  // The one key a major step removed: a gate checkpoint's grants. Allowed
+  // whether or not the committed file still holds it.
+  const removed = ['.checkpoint.keys.gate.grants'];
+  assert.deepEqual(lost.filter(where => !removed.includes(where)), [], 'nothing else the committed file held is removed or changed');
 });

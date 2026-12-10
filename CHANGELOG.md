@@ -13,7 +13,7 @@ in flight.
   `rework: {kind}` (`questions`, `decision-areas` or `findings`) when its step takes a change.
   The state writer refuses a change its request did not offer (`state-rework-not-offered`), and
   `gate-brief` and `gate-request` refuse a follow-up set that asks again a question already
-  answered which the step did not list as reopened by the change (`gate-brief-not-reopened`). The interface file is at 2.36 and adds only these.
+  answered which the step did not list as reopened by the change (`gate-brief-not-reopened`).
 - **A way back at five more checkpoints.** The gates after migration execution, migration
   verification, issue resolution, the performance implementation and the performance verification
   now offer a revise option beside continue and stop: it re-runs the step with your note, which
@@ -36,10 +36,13 @@ in flight.
 ### Breaking changes
 
 - **Development no longer publishes.** `--publish` is still accepted and only says it does nothing: a run commits nothing, and committing, pushing and opening a pull request are your own steps, which your CLI's permissions decide. The plan has one checkpoint again, and `--part=NAME` makes its question name the part.
+- **Gate options no longer grant anything.** A `grants:` line on a gate option in your own workflow is ignored, with one warning: grants no longer do anything; publishing is up to your CLI's permissions.
+- **For drivers: interface 3.0.** The checkpoint no longer carries `grants`. The gate request carries `ceiling` (`approve`, `advice` or `decide`) just before `triage` when the run has a ceiling. A driver that requires `checkpoint.grants` must stop requiring it, and records a publish itself; nothing in a run pushes.
 
 ### Upgrading
 
 - A development run started with `--publish` on 3.0, 3.1 or an earlier beta and resumed after the update warns that its definition changed, and finishes without committing, pushing or opening a pull request, though its plan question said it would. Starting a new run is the clean way on; or take those steps yourself from the run's **Next** list.
+- A gate in your own workflow whose continue had `grants:` no longer counts as more than a plain continue: a skip guard on it may now skip it, and an `auto_continue` entry for it in `.maister/config.yml` now continues it. Remove the line, and remove the guard or the entry if you want the gate asked.
 
 ## 3.1.0
 

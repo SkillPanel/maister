@@ -228,8 +228,8 @@ export function isHostAnswer(item) {
  * The keys an answer's provenance is carried in, copied from an answer onto
  * the decision it becomes: who acted (`actor`), for whom (`on_behalf_of`),
  * under which rule (`policy`), on what (`evidence`) and which recommendation
- * it set aside (`override_of`). `grants` is never among them: what an answer
- * authorises belongs to the option, and is never copied onto a decision.
+ * it set aside (`override_of`). `grants` is never among them: an older
+ * driver's answer may still carry it, and the key is dropped.
  */
 export const PROVENANCE_KEYS = ['actor', 'on_behalf_of', 'policy', 'evidence', 'override_of'];
 

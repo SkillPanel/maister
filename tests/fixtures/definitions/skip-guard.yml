@@ -3,7 +3,7 @@
 # gate is more than a confirmation — two continues setting `design_enabled` —
 # so the skip-guard rule asks it whatever the guard reads. `confirmation` sits
 # under the same kind of guard, negated, and is a pure confirmation: one
-# continue with no sets and no grants, a revise and a stop beside it.
+# continue with no sets, a revise and a stop beside it.
 name: skip-guard
 version: 1
 description: "Reviews the work, settles its findings and whether to design, then finishes."

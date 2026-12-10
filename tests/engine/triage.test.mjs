@@ -40,9 +40,9 @@ function ok(engine, args, stdin) {
  * hash is that engine's policy's; `noHash` removes the line, as a run frozen
  * before the hash existed has none.
  */
-function atGate(t, { engine, frozenBy = engine, driver = null, noHash = false }) {
+function atGate(t, { engine, frozenBy = engine, driver = null, noHash = false, ceiling = null }) {
   const run = scratch(t);
-  const { patch } = freezePatch({ definition: OPTIONAL, orchestrator: driver ? { driver } : {} });
+  const { patch } = freezePatch({ definition: OPTIONAL, orchestrator: { ...(driver ? { driver } : {}), ...(ceiling ? { options: { ceiling } } : {}) } });
   ok(frozenBy, ['write-state', `--state=${run.state}`], patch);
   if (noHash) fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^ {2}policy_hash: .*\n/m, ''));
   ok(engine, ['write-state', `--state=${run.state}`], {
@@ -96,12 +96,19 @@ function drivenFold(engine, run, option, after = []) {
   fs.writeFileSync(run.state, `${text}  ${GATE}:\n    decisions:\n      - {option: ${option}, answered_by: dana, at: "2026-01-05T09:05:00Z", via: cockpit}\n${after.map(line => `      - ${line}\n`).join('')}    status: completed\n`);
 }
 
-test('gate-brief --request ends a gate request with its triage; a question request carries none', t => {
+test('gate-brief --request ends a gate request with its ceiling, then its triage; a question request carries neither', t => {
   const engine = scratchPlugin(t, { policy: POLICY });
   const run = atGate(t, { engine, driver: { ...COCKPIT, features: ['question-sets'] } });
   const request = JSON.parse(ok(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request']).stdout);
   assert.equal(Object.keys(request).at(-1), 'triage');
   assert.deepEqual(request.triage, GATE_TRIAGE);
+  assert.equal(Object.hasOwn(request, 'ceiling'), false, 'a run with no ceiling of its own, under a policy naming none, carries none');
+
+  // A run that recorded a ceiling carries it just before the triage.
+  const ceiled = atGate(t, { engine, driver: COCKPIT, ceiling: 'approve' });
+  const capped = JSON.parse(ok(engine, ['gate-brief', `--state=${ceiled.state}`, `--node=${GATE}`, '--request']).stdout);
+  assert.deepEqual(Object.keys(capped).slice(-2), ['ceiling', 'triage']);
+  assert.equal(capped.ceiling, 'approve');
 
   // An in-node question set is briefed with no triage in this change.
   const asking = scratch(t);
@@ -109,11 +116,12 @@ test('gate-brief --request ends a gate request with its triage; a question reque
   const questions = JSON.parse(JSON.stringify(parse(fs.readFileSync(QUESTION_SET, 'utf8')).context.checkpoint.questions))
     .map(({ default: _default, ...question }) => question);
   fs.writeFileSync(file, JSON.stringify({ questions }));
-  ok(engine, ['write-state', `--state=${asking.state}`], freezePatch({ definition: OPTIONAL, orchestrator: { driver: { ...COCKPIT, features: ['question-sets'] } } }).patch);
+  ok(engine, ['write-state', `--state=${asking.state}`], freezePatch({ definition: OPTIONAL, orchestrator: { driver: { ...COCKPIT, features: ['question-sets'] }, options: { ceiling: 'decide' } } }).patch);
   ok(engine, ['write-state', `--state=${asking.state}`], { nodes: { specification: { status: 'running' } } });
   const asked = JSON.parse(ok(engine, ['gate-brief', `--state=${asking.state}`, '--node=specification', '--request', `--patch-file=${file}`]).stdout);
   assert.equal(asked.kind, 'question');
   assert.equal(Object.hasOwn(asked, 'triage'), false);
+  assert.equal(Object.hasOwn(asked, 'ceiling'), false, 'a question request never carries the ceiling, even on a run that has one');
 });
 
 test('the answer write gives the answer item its triage; a triage already on the item is carried as written', t => {

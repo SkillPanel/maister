@@ -1290,7 +1290,7 @@ test('held-approval: every form carries the held list, the stretch, the end of t
   assert.equal(checkpoint.next.node, null);
   assert.equal(checkpoint.next.end, true);
   assert.deepEqual(checkpoint.progress, { checkpoint: 2, checkpoints_max: 2, node: 6, nodes_total: 6 });
-  assert.deepEqual(checkpoint.grants, {});
+  assert.equal(Object.hasOwn(checkpoint, 'grants'), false, 'the checkpoint carries no grants');
   assert.deepEqual(checkpoint.approves, []);
   assert.deepEqual(checkpoint.options.map(each => [each.id, each.effect]), [
     ['continue', 'continue'], ['revise-choosing', 'revise'], ['revise-tidy', 'revise'], ['revise-closing', 'revise'], ['stop', 'stop'],
@@ -1322,6 +1322,8 @@ test('held-approval: every form carries the held list, the stretch, the end of t
   assert.equal(request.question, 'Approve the choices held for you, and finish the run?');
   assert.deepEqual(request.options.map(each => each.id), ['continue', 'revise-choosing', 'revise-tidy', 'revise-closing', 'stop']);
   assert.equal(request.context.checkpoint.held.length, 3);
+  assert.equal(request.ceiling, 'advice', 'the held-approval request carries the ceiling the run recorded');
+  assert.equal(Object.keys(request).at(-1), 'ceiling');
 
   const rich = JSON.parse(heldBrief(run, '--json', '--picker=rich').stdout);
   assert.deepEqual(rich.options.map(each => each.id), ['continue', 'revise-tidy', 'revise-closing', 'stop'], 'continue, the revises nearest the end, and stop');

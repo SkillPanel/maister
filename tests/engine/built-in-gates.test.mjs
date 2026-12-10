@@ -86,10 +86,8 @@ test('research: the convergence gate sends the run back to the decision areas wi
   assert.match(result.stdout, /^revised: convergence-approval reruns=solution-convergence revision=1\/10 reset=solution-convergence,convergence-approval$/m);
 });
 
-// The plan gate comes in two forms and a run asks one: the `publish` input
-// picks the form whose continue also grants the push of the run's branch and
-// the pull request from it. Without the input the run asks the plain gate,
-// exactly as it did before the input existed.
+// The plan gate has one form: the `publish` input no longer picks another, and
+// the run asks the same plain gate whatever the input says.
 
 function resolved(name) {
   const result = verb(['resolve', `--definition=${path.join(WORKFLOWS, `${name}.yml`)}`]);
@@ -137,7 +135,6 @@ test('development: the run always asks the one plan gate, which grants nothing, 
   }
   const run = atPlanGate(t, 'planning-approval', {});
   const checkpoint = gateForm(run, 'planning-approval', '--checkpoint');
-  assert.deepEqual(checkpoint.grants, {});
   assert.equal(checkpoint.ask, 'Approve implementation plan?');
   const picker = gateForm(run, 'planning-approval', '--json', '--picker=rich');
   assert.ok(picker.options.every(option => !/pushes the branch/.test(option.label)), JSON.stringify(picker.options));

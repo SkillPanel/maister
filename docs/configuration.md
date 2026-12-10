@@ -149,9 +149,8 @@ workflows:
   run takes its continue option, records it as decided by the project's config (`by: config`), and
   goes on.
 
-**Which gates may be listed.** Only a gate with exactly one continue option, one that grants
-nothing. A gate whose continue grants something is never taken for you. A gate with a choice
-between two ways on, such as `verification-approval`, is not taken for you either. Such a gate, a
+**Which gates may be listed.** Only a gate with exactly one continue option. A gate with a choice
+between two ways on, such as `verification-approval`, is not taken for you. Such a gate, a
 gate the workflow doesn't have and a step that isn't a gate each print a warning, and the gate is
 asked as usual.
 
@@ -175,7 +174,7 @@ records it the same way, as a decision by the project's config.
 
 **When it takes effect.** A run reads the block when it starts and keeps it, so an edit applies to
 the next run, never to one under way or one you resume. A bad entry, such as an unknown workflow,
-step or gate, a gate that grants something, or an explainer entry for a step that writes none, is
+step or gate, or an explainer entry for a step that writes none, is
 a warning naming the file and the key. The entry
 is ignored, and the run still starts. `/maister:run <workflow> --check` and
 `/maister:workflow-author check` show the warnings without starting anything.

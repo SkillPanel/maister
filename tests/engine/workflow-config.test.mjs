@@ -80,11 +80,10 @@ test('the freeze records the entry for its workflow, and drops each bad entry wi
     '    auto_continue: [x]',
     '',
   ].join('\n'));
-  assert.deepEqual(recorded(run), { html_companions: { plan: [] }, auto_continue: ['plan-approval'] });
+  assert.deepEqual(recorded(run), { html_companions: { plan: [] }, auto_continue: ['plan-approval', 'plan-approval-publish'] });
   // Only its own workflow's entry is judged at the freeze; another name is `--check`'s to report.
   assert.deepEqual(configWarnings(result.stderr), [
     'workflows-config:.maister/config.yml:workflows.config-workflow.html_companions.ghost — config-workflow has no step ghost; the entry is ignored',
-    "workflows-config:.maister/config.yml:workflows.config-workflow.auto_continue.1 — plan-approval-publish's continue grants push, pr-create; the project's config never grants a permission, so the gate is asked as usual",
   ]);
 });
 
@@ -167,7 +166,6 @@ test('validate (--check) reports each bad entry with its file and dotted key, an
     `workflows-config:${at}:workflows.config-workflow.approve — not a key here, so it is ignored; the accepted keys are html_companions, explainers, auto_continue`,
     `workflows-config:${at}:workflows.config-workflow.html_companions.plan — a list of the step's artifact keys, none twice, is expected, not a list; the entry is ignored`,
     `workflows-config:${at}:workflows.config-workflow.html_companions.ghost — config-workflow has no step ghost; the entry is ignored`,
-    `workflows-config:${at}:workflows.config-workflow.auto_continue.0 — plan-approval-publish's continue grants push, pr-create; the project's config never grants a permission, so the gate is asked as usual`,
     `workflows-config:${at}:workflows.config-workflow.auto_continue.1 — config-workflow has no gate nonesuch; the entry is ignored`,
     `workflows-config:${at}:workflows.config-workflow.auto_continue.2 — route has more than one continue, or a continue that sets a value; only a gate with one plain continue may be listed, so the gate is asked as usual`,
     `workflows-config:${at}:workflows.config-workflow.auto_continue.3 — build is a step, not a gate; only a gate may be listed, so the entry is ignored`,

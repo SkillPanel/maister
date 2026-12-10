@@ -1054,10 +1054,6 @@
             "documentation-approval"
           ]
         },
-        "grants": {
-          "required": true,
-          "type": "object"
-        },
         "header": {
           "required": true,
           "type": "string"
@@ -2265,6 +2261,15 @@
       "multiSelect": "multi_select"
     },
     "keys": {
+      "ceiling": {
+        "required": false,
+        "type": "string",
+        "values": [
+          "approve",
+          "advice",
+          "decide"
+        ]
+      },
       "cites": {
         "items": {
           "keys": {
@@ -2818,7 +2823,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.36",
+  "interface_version": "3.0",
   "mcp": {
     "servers": [],
     "tools": [

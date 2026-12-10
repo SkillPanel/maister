@@ -121,7 +121,7 @@ the values they hand downstream with `outputs:`. A node's `on:` says which endin
 let it run: `success`, the default, needs every one completed or skipped; `failure` runs only
 when one of them failed, and is skipped when none did; `always` runs once they have all ended,
 however. A guard that reads a value the run itself records may skip a gate only when the gate
-merely confirms — one continue, setting nothing and granting nothing; any other gate it guards is
+merely confirms — one continue, setting nothing; any other gate it guards is
 asked whatever the guard reads, and validation warns `skip-guard-not-pure`. Guard a gate that
 decides something on an input or on another gate's answer. A definition may also say what kind
 of checkpoint each gate is, under `display.gate_kinds` — `approve: documentation-approval`, say,

@@ -197,7 +197,7 @@ test('checkpoint: its fields, in the contract\'s order', t => {
   const checkpoint = checkpointOf(atSpecGate(t), 'specification-approval');
   assert.deepEqual(Object.keys(checkpoint), [
     'version', 'kind', 'node', 'gate_kind', 'header', 'ask', 'headline', 'progress', 'next', 'subject', 'review', 'closed',
-    'fixes', 'decisions', 'risks', 'recommended', 'evidence', 'options', 'grants', 'approves', 'run', 'truncated',
+    'fixes', 'decisions', 'risks', 'recommended', 'evidence', 'options', 'approves', 'run', 'truncated',
   ]);
   assert.equal(checkpoint.gate_kind, 'specification', 'the kind the definition declares for the gate');
   assert.deepEqual(checkpoint.evidence, [
@@ -215,7 +215,7 @@ test('checkpoint: its fields, in the contract\'s order', t => {
     { path: 'analysis/requirements.md', label: 'Requirements', html: null, role: 'review' },
   ], 'the primary document first, though it was registered second');
   assert.ok(checkpoint.progress.checkpoint >= 1 && checkpoint.progress.checkpoint <= checkpoint.progress.checkpoints_max);
-  assert.deepEqual(checkpoint.grants, {});
+  assert.equal(Object.hasOwn(checkpoint, 'grants'), false, 'the checkpoint carries no grants');
   assert.deepEqual(checkpoint.approves, [], 'the specification gate approves nothing beyond going on');
   assert.deepEqual(Object.keys(checkpoint.decisions.operator), ['count', 'actors', 'not_recommended']);
   assert.deepEqual(checkpoint.fixes, [], 'nothing fixed at the specification');

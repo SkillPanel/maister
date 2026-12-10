@@ -327,7 +327,7 @@ spec-approval:
 ```
 
 An option is written either as its bare effect or as a map. The map carries the effect, on a
-revise option only `reruns`, and on a continue option only `grants` and `sets`;
+revise option only `reruns`, and on a continue option only `sets`;
 `approve: continue` and `approve: {effect: continue}` mean the same.
 
 <!-- vocabulary: OPTION_KEYS -->
@@ -335,7 +335,6 @@ revise option only `reruns`, and on a continue option only `grants` and `sets`;
 |---|---|
 | `effect` | what the option does — one of the effects below |
 | `reruns` | a revise option's target: the task node the run is sent back to |
-| `grants` | a continue option's list of what answering it authorises beyond the run — names from the closed set below |
 | `sets` | a continue option's gate values: a map of value key to `true` or `false`, recorded on the gate when it is the answer |
 
 <!-- vocabulary: OPTION_EFFECTS -->
@@ -373,35 +372,6 @@ option, not in `needs`, so the graph stays acyclic and the ready set is computed
 - **The note.** The operator's reason travels with the answer, and the re-run node reads it from
   the prior context. A `reruns` target re-runs over its own earlier output by the engine's re-run
   convention, and its *Re-run* part says only what differs (§ 11).
-
-**A continue option may declare what its answer grants.** Approving a plan can also mean "push
-the branch and open the pull request", and the option says so, so the operator approves both with
-one answer and is not asked a second time:
-
-```yaml
-    options:
-      approve: {effect: continue, grants: [push, pr-create]}
-      stop-after-plan: stop
-```
-
-<!-- vocabulary: OPTION_GRANTS -->
-| Grant | What answering the option authorises |
-|---|---|
-| `push` | pushing the run's own branch |
-| `pr-create` | opening a pull request from it; never merging one |
-| `tag` | creating a release tag and pushing it |
-| `tracker-write` | writing to the issue tracker |
-| `browser-remote` | browsing named hosts beyond this machine |
-| `spend` | starting or steering runs that spend budget |
-
-`grants` is a non-empty list, each name once, on the continue option only — a stop ends the run
-and a revise asks the gate again, so no node after either answer would act on it. The engine
-itself grants no permission and acts on none. It shows each grant wherever the gate is shown, in
-the option's label and in the checkpoint, and that makes the answer an informed approval. A
-driver that delivers the answer registers the grants for the worker. The node prose after the
-gate does what each grant names, and asks nothing more. The grants are part of the graph's
-identity, in the closed set's order, so adopting one moves the definition's hash; a name is only
-ever appended to the set, so a definition's hash stays where it was. No grant merges.
 
 **A gate may decide an optional step.** When the step after a gate is optional, the gate that
 approves the work before it asks both at once, with one continue per way on, and the step's
@@ -480,9 +450,9 @@ because an unguarded gate would fire for a stretch that never ran.
 confirms.** An input or a gate's value is a choice an operator made, so a guard on either may
 skip any gate. A value a non-gate node records — a `workflow:` node included, the reference
 negated or not — is the run's own finding, and nobody chose it. A gate guarded by one is skipped
-by its guard only when it is a **pure confirmation**: exactly one continue, with no `sets` and no
-`grants`; a revise or a stop beside it is allowed. Any other such gate decides something — which
-way the run goes, or what the answer grants — and is **asked whatever its guard reads**: the ready
+by its guard only when it is a **pure confirmation**: exactly one continue, with no `sets`; a
+revise or a stop beside it is allowed. Any other such gate decides something — which way the run
+goes — and is **asked whatever its guard reads**: the ready
 set takes it as ready once its needs are met, the brief walks to it, and `run-complete` holds it
 owed and never offers to record it skipped. Validation warns `skip-guard-not-pure:<node>`; nothing
 is refused. A write that records such a gate `skipped` lands and warns `skip-guard-skipped:<node>`.
@@ -642,6 +612,10 @@ message rather than a did-you-mean:
 |---|---|---|
 | `optional` | A node key | It never changed how a run behaved. Remove it |
 | `values` | A gate option key | An option emits no values of its own; a continue option sets a gate value with `sets` (§ 6), and a task node declares its own in `outputs` |
+
+`grants` on a gate option is retired too, but tolerated rather than refused: the line is ignored
+everywhere — validation, the skip-guard rule, `auto_continue` — and is not hashed, and each option
+carrying it warns `option-retired-key` (§ 14). Remove the line.
 
 ## 11. The prose companion
 
@@ -897,7 +871,8 @@ Warnings never block, and each one is worth reading:
 | `unresolved-subrun-input:<node>:<name>` | A required child input with no default missing from `with:`, or a `with:` key the child does not declare |
 | `unresolved-subrun-output:<node>:<name>` | A key the calling node declares that the child does not expose, or exposes at another path |
 | `undecidable-value-type:<path>` | A `string` value; prefer `bool`, `id` or an `enum` where the value is a handle |
-| `skip-guard-not-pure:<node>` | A gate guarded by a value a non-gate node records that is more than a pure confirmation, so it is asked whatever its guard reads (§ 7); guard it on an input or a gate's value, or make it a single continue with no `sets` and no `grants` |
+| `skip-guard-not-pure:<node>` | A gate guarded by a value a non-gate node records that is more than a pure confirmation, so it is asked whatever its guard reads (§ 7); guard it on an input or a gate's value, or make it a single continue with no `sets` |
+| `option-retired-key:<path>:<node>` | A `grants:` line on a gate option: grants no longer do anything; publishing is up to your CLI's permissions. The line is ignored and not hashed (§ 10); remove it |
 | `subagent-artifact-name:<path>:<node>` | An artifact of an `agent:` step, or of a `direct:` step whose `brief:` names delegates for Claude Code, whose file name starts with `report`, `summary`, `findings` or `analysis` and ends in `.md`, in any case: Claude Code refuses a subagent's Write of such a file. The folder does not count — `analysis/gap-analysis.md` is fine. Name it for its subject (`outputs/research-report.md`) |
 | `icon-hint-unknown-node:<path>:<node>`, `title-unknown-node:<path>:<node>` | Display for a node the graph does not carry |
 | `html-companion-unknown-node:<path>:<node>`, `html-companion-unknown-artifact:<path>:<node>`, `html-companion-not-markdown:<path>:<node>` | An `html_companions` entry for a node the graph does not carry, a key the node does not declare, or a path that is not `.md`; nothing is owed for it |

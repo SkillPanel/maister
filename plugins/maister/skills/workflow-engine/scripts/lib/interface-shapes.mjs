@@ -178,6 +178,8 @@ export const GATE_REQUEST = {
   evidence: paths(false),
   cites,
   questions: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_QUESTION } },
+  // The run's autonomy ceiling, a gate's only: the ask levels of policy.mjs.
+  ceiling: { type: 'string', required: false, values: ['approve', 'advice', 'decide'] },
   triage: { type: 'object', required: false, see: 'gate_triage' },
   round: { type: 'integer', required: false },
   rework: { type: 'object', required: false, keys: REQUEST_REWORK },
@@ -305,7 +307,6 @@ export const CHECKPOINT_KEYS = {
     owed_suite: { type: 'string', required: false },
     evidence: paths(false),
     options: { type: 'array', required: true },
-    grants: { type: 'object', required: true },
     approves: { type: 'array', required: true },
   },
   [CHECKPOINT_KIND.question]: {

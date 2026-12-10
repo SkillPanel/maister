@@ -139,10 +139,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
-import { MORE_DETAILS_ID, closedBy, downstreamOf, grantOrder, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
+import { MORE_DETAILS_ID, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
-import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, grantsText, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
@@ -160,7 +160,7 @@ import { subjectKey, subjectOf } from './gate-subject.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
-import { declaredIdOf, loadPolicy, triageFor } from './policy.mjs';
+import { declaredIdOf, effectiveCeiling, loadPolicy, triageFor } from './policy.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
@@ -498,8 +498,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       : several ? [...walks].map(([id, each]) => nextLine(each, titles).replace(/^Next:/, `Next (${id}):`))
         : [nextLine(walked, titles)];
     const offered = revisions.spent ? [] : revisions.options.map(each => `revise: ${each.id} reruns=${each.reruns} revision=${revisions.revision}/${REVISION_CEILING}`);
-    const granting = Object.entries(grantsOf(options)).map(([id, names]) => `${id} ${grantsText(names)}`);
-    const tail = [...next, ...owedLine, ...offered, ...granting, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)];
+    const tail = [...next, ...owedLine, ...offered, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)];
     return fit(closing, DRIVEN, tail, pointerOf(doc, runDir), held);
   };
 
@@ -564,6 +563,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     const request = requestOf(checkpoint, onelineText().trimEnd(), asked);
     const policy = policyOf();
     for (const message of policy.warnings) warnings.push({ code: 'policy-refused', message });
+    if (policy.ceiling !== null) request.ceiling = policy.ceiling;
     if (policy.matches && policy.triage !== null) request.triage = policy.triage;
     else if (!policy.matches && (policy.triage !== null || policy.approves.length > 0)) {
       warnings.push({ code: 'policy-hash-mismatch', message: `policy-hash-mismatch:${node}` });
@@ -870,8 +870,8 @@ const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
  * that asks for the choice.
  *
  * Every form a gate's brief has, from the same checkpoint: its progress is the
- * frozen gates' count plus one, it leads to the end of the run, and it grants
- * and approves nothing by policy. The rich picker has four slots, so with more
+ * frozen gates' count plus one, it leads to the end of the run, and it
+ * approves nothing by policy. The rich picker has four slots, so with more
  * than two nodes holding choices it lists continue, the revises nearest the
  * end and stop, and its question names the rest.
  */
@@ -973,7 +973,6 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
       if (option.effect === 'stop') return { ...option, consequence: HELD_STOP, not_run: { next: null, remaining: 0 } };
       return option;
     }),
-    grants: {},
   };
 
   let panel = null;
@@ -1004,7 +1003,11 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
     const oneline = fit(closing, DRIVEN, [next, `Recommended: ${derived.recommended}`, runLine(doc, runDir)], pointerOf(doc, runDir), held);
-    return { ok: true, request: requestOf(checkpoint, oneline.trimEnd(), asked), panel, errors: [], warnings };
+    const request = requestOf(checkpoint, oneline.trimEnd(), asked);
+    const { policy, hash } = loadPolicy();
+    const ceiling = effectiveCeiling({ orchestrator: doc.orchestrator, policy, policyHash: hash });
+    if (ceiling !== null) request.ceiling = ceiling;
+    return { ok: true, request, panel, errors: [], warnings };
   }
   let shaped;
   if (picker === 'plain') shaped = plainPicker(checkpoint);
@@ -2329,7 +2332,6 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(owed === null ? {} : { owed_suite: owedSentence(owed) }),
     ...evidenceKey(evidenceFiles(doc, runDir, ids)),
     options: listed,
-    grants: grantsOf(options),
     approves,
     run: { dir: runDir, dashboard: hasViewer(doc, runDir) ? path.join(runDir, 'dashboard.html') : null },
     truncated,
@@ -2370,9 +2372,9 @@ function classOf(item) {
  * for it (`gateTriage`), the `approves` entries — one `{node, ref, class,
  * floor?}` per value key a continue sets, classed as the policy classes the
  * value or else as it classes the gate, in the options' order, each key once
- * — whether the policy is the one the run
- * recorded at its freeze (`matches`), and the loader's own warnings. A run
- * that recorded no hash never matches.
+ * — the run's ceiling (`effectiveCeiling`, null when it has none), whether
+ * the policy is the one the run recorded at its freeze (`matches`), and the
+ * loader's own warnings. A run that recorded no hash never matches.
  */
 function policyReading(doc, workflowName, node, options) {
   const { policy, hash, warnings } = loadPolicy();
@@ -2390,7 +2392,8 @@ function policyReading(doc, workflowName, node, options) {
       if (triage !== null) approves.push({ node, ref: key, class: triage.class, ...(triage.floor ? { floor: triage.floor } : {}) });
     }
   }
-  return { triage: gate, approves, matches: typeof recorded === 'string' && recorded === hash, warnings };
+  const ceiling = effectiveCeiling({ orchestrator: doc.orchestrator, policy, policyHash: hash });
+  return { triage: gate, approves, ceiling, matches: typeof recorded === 'string' && recorded === hash, warnings };
 }
 
 /**
@@ -2405,20 +2408,6 @@ function panelFor(node, checkpoint, runDir) {
     files: part.files.map(file => ({ ...file, href: pathToFileURL(path.join(runDir, file.path)).href })),
   }));
   return { node, header: checkpoint.header, ...panel, parts, run_dir: runDir };
-}
-
-/**
- * What each option's answer grants beyond the run, by option id, in the closed
- * set's order. Only an option that declares grants is listed, so a gate that
- * grants nothing carries `{}`.
- */
-function grantsOf(options) {
-  const grants = {};
-  if (!isPlainObject(options)) return grants;
-  for (const [id, option] of Object.entries(options)) {
-    if (isPlainObject(option) && Array.isArray(option.grants) && option.grants.length) grants[id] = grantOrder(option.grants);
-  }
-  return grants;
 }
 
 /**
