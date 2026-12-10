@@ -2017,7 +2017,7 @@ test('finish refuses a missing group, a missing markup file or stylesheet and an
     ['a listed group with no file', { groups: { one: [{ slug: 'b', title: 'B' }] }, markup: { b: '<p>b</p>' }, turnBody: { groups: ['one', 'two', 'three'] } },
       'group-missing', /lists the groups "two", "three", and .* holds no two\.json, three\.json\. Nothing was written and the input files are kept;/],
     ['a screen with no markup and no from', { groups: { one: [{ slug: 'b', title: 'B' }, { slug: 'c', title: 'C' }, { slug: 'd', title: 'D' }] }, markup: { c: '<p>c</p>' } },
-      'turn-file-missing', /^the screen "b" of group "one", the screen "d" of group "one" have no markup file \(\.draw\/b\.html, \.draw\/d\.html in /],
+      'turn-file-missing', /^the screen "b" of group "one", the screen "d" of group "one" have no markup file \(\.draw\/b\.html, \.draw\/d\.html in [^)]*v\d+\) and no from\./],
     ['no style.css', { groups: { one: [{ slug: 'b', title: 'B' }] }, markup: { b: '<p>b</p>' }, style: null },
       'turn-file-missing', /style\.css does not exist, and an html sketch's screens are styled by it/],
     ['a from the version does not hold', { groups: { one: [{ slug: 'b', title: 'B', from: 'nowhere' }] } },
@@ -2059,7 +2059,7 @@ test('finish refuses an html sketch whose input is malformed, naming the file an
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>' }] });
   const one = (markup, extra = {}) => ({ groups: { one: [{ slug: 'b', title: 'B' }] }, markup: { b: markup }, ...extra });
   const cases = [
-    ['a whole document', one('<!doctype html><html><body>b</body></html>'), /\.draw\/b\.html, the markup of the screen "b" of group "one", cannot go into a page: it is a whole document/],
+    ['a whole document', one('<!doctype html><html><body>b</body></html>'), /^\.draw\/b\.html, the markup of the screen "b" of group "one", cannot go into a page: it is a whole document/],
     ['a style element', one('<p>b</p><style>p{}</style>'), /cannot go into a page: it holds a <style> element/],
     ['a reserved id', one('<div id=\'mockup-container\'>b</div>'), /uses the id "mockup-container"/],
     ['inline screens', one('<p>b</p>', { turnBody: { screens: [{ slug: 'b', title: 'B' }] } }), /holds a screens list, and an html sketch's screens go in group files under \.draw\//],
@@ -2067,7 +2067,7 @@ test('finish refuses an html sketch whose input is malformed, naming the file an
     ['a derived screen with markup', { groups: { one: [{ slug: 'b', title: 'B', from: 'a' }] }, markup: { b: '<p>b</p>' } }, /takes its markup from "a", and \.draw\/b\.html is there too/],
     ['a group id that is not a slug', { groups: { 'Not Slug': [{ slug: 'b', title: 'B' }] }, markup: { b: '<p>b</p>' } }, /gives groups\[0\] the id "Not Slug", which is not a slug/],
     ['a group listed twice', one('<p>b</p>', { turnBody: { groups: ['one', 'one'] } }), /lists the group "one" twice/],
-    ['a group file not in its shape', { groups: { one: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] }, markup: { b: '<p>b</p>' } }, /the group file .*one\.json does not have the declared shape: \.draw\/one\.json\.screens\[0\]\.html is not a key this file takes/],
+    ['a group file not in its shape', { groups: { one: [{ slug: 'b', title: 'B', html: '<p>b</p>' }] }, markup: { b: '<p>b</p>' } }, /^the group file does not have the declared shape: \.draw\/one\.json\.screens\[0\]\.html is not a key this file takes/],
     ['a slug in two groups', { groups: { one: [{ slug: 'b', title: 'B' }], two: [{ slug: 'b', title: 'B again' }] }, markup: { b: '<p>b</p>' } }, /the screen "b" is in group "one" and in group "two"; a screen is drawn by one group/],
   ];
   for (const [name, drawing, wanted] of cases) {
@@ -2079,6 +2079,8 @@ test('finish refuses an html sketch whose input is malformed, naming the file an
       assert.equal(refused.code, 1, refused.stdout + refused.stderr);
       assert.deepEqual([refused.json.ok, refused.json.code], [false, 'turn-file-malformed']);
       assert.match(refused.json.message, wanted);
+      assert.ok(!refused.json.message.includes('.draw\\'), 'a drawing file is named .draw/<name> on every platform');
+      assert.ok(refused.json.message.split('b.html').length <= 2, 'the markup file is named once');
       assert.deepEqual(tree(started.json.version_dir), before);
     });
   }
@@ -2091,8 +2093,8 @@ test('finish refuses an html sketch whose input is malformed, naming the file an
   };
   const wanted = {
     'a link in .draw/': /holds \.draw\/c\.html, which is not a regular file/,
-    'an unread folder in .draw/': /holds \.draw\/stray, which is not a regular file/,
-    'markup that is not UTF-8': /\.draw\/b\.html is not UTF-8 text/,
+    'an unread folder in .draw/': /^the drawing folder of .*v\d+ holds \.draw\/stray, which is not a regular file/,
+    'markup that is not UTF-8': /^the drawing file \.draw\/b\.html is not UTF-8 text\. Nothing was written/,
     'a stylesheet that is not UTF-8': /the version stylesheet .*style\.css is not UTF-8 text/,
   };
   for (const [name, damage] of Object.entries(special)) {

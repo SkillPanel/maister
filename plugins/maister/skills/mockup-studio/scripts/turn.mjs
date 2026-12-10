@@ -954,17 +954,23 @@ function resolveFrom(version, sentScreens, labels, fromOf, replaceOf, resolved) 
   });
 }
 
-/** One drawing file's text: at its fixed name, read by the input-file rule and decoded strictly as UTF-8. */
-function drawingText(expected, noun) {
+/**
+ * One drawing file's text: at its fixed name, read by the input-file rule and
+ * decoded strictly as UTF-8. A refusal names the file once, as `noun` and
+ * `shown`: a file in the drawing folder as `.draw/<name>`, the same on every
+ * platform; the input-file rule's own refusals name it by its absolute path.
+ */
+function drawingText(expected, noun, shown = expected) {
+  const label = `${noun} ${shown}`;
   const file = anchoredFile({ given: expected, expected, noun, beside: 'in its place in the version folder', Usage: MalformedDrawing });
   let bytes;
   try {
     bytes = fs.readFileSync(file);
   } catch (err) {
-    throw new MalformedDrawing(`${noun} ${file} could not be read (${err.message})`);
+    throw new MalformedDrawing(`${label} could not be read (${err.message})`);
   }
   const text = utf8(bytes);
-  if (text === null) throw new MalformedDrawing(`${noun} ${file} is not UTF-8 text`);
+  if (text === null) throw new MalformedDrawing(`${label} is not UTF-8 text`);
   return text;
 }
 
@@ -1011,7 +1017,7 @@ function readDrawing(versionDir, groups, turnPath) {
     }
     const odd = entries.filter(entry => !entry.isFile()).map(entry => `.draw/${entry.name}`);
     if (odd.length) {
-      throw new MalformedDrawing(`the drawing folder ${dir} holds ${odd.join(', ')}, which ${odd.length === 1 ? 'is' : 'are'} not a regular file; it holds files only, never a link or a folder`);
+      throw new MalformedDrawing(`the drawing folder of ${versionDir} holds ${odd.join(', ')}, which ${odd.length === 1 ? 'is' : 'are'} not a regular file; it holds files only, never a link or a folder`);
     }
     names = entries.map(entry => entry.name).sort();
   }
@@ -1024,7 +1030,7 @@ function readDrawing(versionDir, groups, turnPath) {
   const read = [];
   const readOne = name => {
     const file = path.join(dir, name);
-    const text = drawingText(file, `the drawing file .draw/${name}`);
+    const text = drawingText(file, 'the drawing file', `.draw/${name}`);
     read.push(file);
     return text;
   };
@@ -1038,10 +1044,10 @@ function readDrawing(versionDir, groups, turnPath) {
       document = JSON.parse(readOne(name));
     } catch (err) {
       if (err instanceof Refusal) throw err;
-      throw new MalformedDrawing(`the group file ${path.join(dir, name)} is not JSON (${err.message})`);
+      throw new MalformedDrawing(`the group file .draw/${name} is not JSON (${err.message})`);
     }
     const found = departures(document, { type: 'object', keys: GROUP_FILE }, `.draw/${name}`);
-    if (found.length) throw new MalformedDrawing(`the group file ${path.join(dir, name)} does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
+    if (found.length) throw new MalformedDrawing(`the group file does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
     for (const entry of document.screens) {
       if (!isSlug(entry.slug)) {
         throw new Refusal('slug-invalid',
@@ -1083,13 +1089,13 @@ function readDrawing(versionDir, groups, turnPath) {
     const html = readOne(name);
     const problem = markupProblem(html);
     if (problem !== null) {
-      throw new MalformedDrawing(`${path.join(dir, name)}, the markup of the screen "${entry.slug}" of group "${entry.group}", cannot go into a page: ${problem}`);
+      throw new MalformedDrawing(`.draw/${name}, the markup of the screen "${entry.slug}" of group "${entry.group}", cannot go into a page: ${problem}`);
     }
     entry.html = html;
   }
   if (unmarked.length) {
     throw new Refusal('turn-file-missing',
-      `${unmarked.map(entry => `the screen "${entry.slug}" of group "${entry.group}"`).join(', ')} ${unmarked.length === 1 ? 'has' : 'have'} no markup file (${unmarked.map(entry => `.draw/${entry.slug}.html`).join(', ')} in ${dir}) and no from. ${kept} write each screen's markup there, or take it from another screen with from, and run finish again.`);
+      `${unmarked.map(entry => `the screen "${entry.slug}" of group "${entry.group}"`).join(', ')} ${unmarked.length === 1 ? 'has' : 'have'} no markup file (${unmarked.map(entry => `.draw/${entry.slug}.html`).join(', ')} in ${versionDir}) and no from. ${kept} write each screen's markup there, or take it from another screen with from, and run finish again.`);
   }
 
   const sheet = path.join(versionDir, STYLESHEET);
