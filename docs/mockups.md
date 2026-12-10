@@ -269,9 +269,9 @@ is meant to be committed with the project.
 project looks like (a project with little UI gets a pack with what there is), and its notes ask you
 to commit it. After that, a turn uses the pack as it is. When one of the files the pack was built
 from has changed, the turn still uses it and says it is stale, with one exception: a turn that
-changes a screen you already have rebuilds the pack first when the changed file is one of that
-screen's own, your app shell or your theme. A change to your strings alone, or to another screen's
-files, does not start a rebuild.
+changes a screen you already have refreshes the pack for that screen first when the changed file is
+one of that screen's own, your app shell or your theme. A change to your strings alone, or to another
+screen's files, does not start a refresh.
 
 **Mockups of a screen you already have.** A mockup that changes an existing screen is that screen
 with only the change added: the same frame, the same sections in the same order, the same copy. The
@@ -291,15 +291,33 @@ The shell shows it as the screen's Phone side, framed at phone width, its page k
 any window, and the version's `manifest.json` names it under its screen as `phone`.
 A screen without one simply has no phone design.
 
-**Rebuilding it.** `/maister:mockup-studio --ground` rebuilds the pack from scratch, whatever its
-state: it harvests every value again from your theme, shell and string files and writes each file
-new. It touches no task folder.
+**Keeping it current.** What a mockup needs is a current page for each screen it changes.
+`/maister:mockup-studio --ground` sees to that for the whole pack: it draws again only the reference
+pages whose source files changed, adds what is missing, leaves every other page as it was, and asks
+nothing. When everything is current it says so and draws nothing.
+
+| You run | What is drawn |
+|---|---|
+| `--ground` | The pages whose files changed, and your strings when they changed |
+| `--ground --screens=<names>` | Only these screens: the stale ones again, and a page for one that has none |
+| `--ground --screens=<names> --all` | These screens again, stale or not |
+| `--ground --all` | The whole pack |
+
+The whole pack is also drawn again when your design tokens or your app shell changed, since every
+page shows them. Before any full rebuild of a pack you already have, the command asks you once,
+saying why, how many pages and how many drawing agents; you can have only what changed drawn
+instead, when that is enough, or leave the pack as it is. `--yes` skips the question. At most four
+drawing agents work at once, each on several pages. `--ground` touches no task folder.
+
+`grounding.json` records the last build under `last_build`: which pages were drawn again and why,
+which were added or dropped, and how many were kept.
 
 **After a development run.** When a development run changes one of the files the pack was built
-from (a theme, the app shell, the strings), its last step rebuilds the pack, so later mockups do
-not show the old look. The refreshed pack belongs to the change: the closing message tells you to commit
-`.maister/docs/design-context/` with it. If the rebuild fails, the old pack is put back and the run
-still finishes, noting that the pack stays stale until `--ground` is run.
+from (a theme, the app shell, the strings, a screen), its last step refreshes the pack the same way
+and asks nothing, so later mockups do not show the old look. The refreshed pack belongs to the
+change: the closing message tells you to commit `.maister/docs/design-context/` with it. If the
+refresh fails, the old pack is put back and the run still finishes, noting that the pack stays stale
+until `--ground` is run.
 
 ## Mockups inside workflows
 

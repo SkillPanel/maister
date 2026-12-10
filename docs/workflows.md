@@ -164,7 +164,7 @@ again, and adds the ones you choose; one seen in two runs or more is recommended
 [Standards](standards.md).
 
 **The grounding pack.** When the change touches a file the project's mockup grounding pack was
-built from, the run rebuilds the pack at its end, asks nothing, and the refreshed pack belongs in
+built from, the run refreshes the pack at its end, asks nothing, and the refreshed pack belongs in
 the same commit as the change. See [Mockups](mockups.md).
 
 ---
