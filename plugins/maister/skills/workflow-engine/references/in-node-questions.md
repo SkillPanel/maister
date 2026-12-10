@@ -842,7 +842,8 @@ taking their defaults. These rules hold:
   says which option is meant; the request states the outcome, every option of a question with a
   recommendation `recommended` true or false and no label or description keeping the words, so
   nothing reading it has a recommendation left to work out. `header` is a short
-  sentence-case title. `details`, optional, is the question's full write-up as markdown, shown
+  sentence-case title; where two of one set would read alike on their chips, the engine keeps
+  the words that set them apart, else numbers them. `details`, optional, is the question's full write-up as markdown, shown
   on demand beside it; `area-brief` writes it for each decision area. The multi-choice flag and `allow_other` (the operator's own words, on
   unless said) are per question; the flag is read under the question tool's own spelling too. `default` is what a non-answer would take, the recommendation when
   absent. `triage` is carried as written; for a decision area the engine writes it when a

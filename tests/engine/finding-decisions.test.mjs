@@ -510,3 +510,20 @@ test('a continue at the gate records its answer, each value it sets with its own
   assert.deepEqual(approved, [qid('empty-upload')]);
   assert.deepEqual(outstandingHeld(readState(open)).map(item => item.question_id), [qid('slow-listing')]);
 });
+
+test('finding-brief: two findings whose ids open alike get distinct headers, within the chip', t => {
+  const run = reviewing(t);
+  const list = findingsList();
+  list.findings[0].id = 'slow-listing-query';
+  list.findings[2].id = 'slow-listing-render';
+  place(run, list);
+  const result = findingBrief({ state: run.state, node: 'review', findingsFile: FINDINGS, patchFile: null });
+  assert.ok(result.ok, JSON.stringify(result.errors));
+  const header = id => result.set.questions.find(question => question.id === `review-findings-${id}`).header;
+  assert.equal(header('slow-listing-query'), 'Query');
+  assert.equal(header('slow-listing-render'), 'Render');
+  assert.equal(header('empty-upload'), 'Empty upload');
+  const checked = checkSet(result.set);
+  assert.ok(checked.ok, JSON.stringify(checked.errors));
+  assert.deepEqual(checked.set.questions.map(question => question.header), result.set.questions.map(question => question.header));
+});

@@ -70,7 +70,8 @@ import path from 'node:path';
 
 import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, markedLabel, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
 import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
-import { QUESTION_ID, TECHNICAL_NOTE, clipHeader } from './question-set.mjs';
+import { QUESTION_ID, TECHNICAL_NOTE } from './question-set.mjs';
+import { distinctHeaders } from './display.mjs';
 
 /** The id every area's answer is recorded under, before the area's own id. */
 export const QUESTION_PREFIX = 'convergence-decisions-';
@@ -585,11 +586,15 @@ function fittedAreaQuestion(area, areas, tail) {
 
 /**
  * An area's header: its name's leading whole words that fit the chip, else
- * `Area <n>`, n its place in the areas file. The question opens with the
- * name whole, so the chip only labels it.
+ * `Area <n>`, n its place in the areas file, and never one another area of
+ * the file reads too (`distinctHeaders`), so the terminal and a driven set
+ * label each area alike. The question opens with the name whole, so the chip
+ * only labels it.
  */
-function areaHeader(area, areas, name) {
-  return clipHeader(name, `Area ${areas.indexOf(area) + 1}`);
+function areaHeader(area, areas) {
+  const at = areas.findIndex(each => each.id === area.id);
+  const list = at === -1 ? [...areas, area] : areas.map((each, index) => (index === at ? area : each));
+  return distinctHeaders(list.map(each => each.area), index => `Area ${index + 1}`)[at === -1 ? areas.length : at];
 }
 
 /**
@@ -639,7 +644,7 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     // a choice needs a slot, and the write-up can be asked for by typing.
     if (added) tail.push(CONTEXT_TYPED);
     question = fittedAreaQuestion(area, areas, tail);
-    header = areaHeader(area, areas, area.area);
+    header = areaHeader(area, areas);
     options = shown.map(alternative => {
       const reason = isRecommended(alternative) ? area.recommendation.reason : null;
       return {
@@ -723,7 +728,7 @@ export function areaEntry(area, areas, added = null) {
   const why = depends ? `${area.why} ${depends}` : area.why;
   return {
     id: `${QUESTION_PREFIX}${area.id}`,
-    header: areaHeader(area, areas, area.area),
+    header: areaHeader(area, areas),
     question: `${area.area}${AREA_SEPARATOR}${area.question}`,
     why,
     ...(added ? { allow_other: true } : {}),
