@@ -129,10 +129,10 @@ function gateForm(run, gate, ...flags) {
   return JSON.parse(result.stdout);
 }
 
-test('development: without the publish input the run asks the plain plan gate, which grants nothing', t => {
-  for (const inputs of [{ task_description: 'Add a settings page' }, { task_description: 'Add a settings page', publish: false }]) {
+test('development: the run always asks the one plan gate, which grants nothing, whatever publish says', t => {
+  for (const inputs of [{ task_description: 'Add a settings page' }, { task_description: 'Add a settings page', publish: false }, { task_description: 'Add a settings page', publish: true }]) {
     const walked = planGateOf(inputs);
-    assert.equal(walked.next, 'planning-approval');
+    assert.equal(walked.next, 'planning-approval', JSON.stringify(inputs));
     assert.deepEqual(walked.skipped, []);
   }
   const run = atPlanGate(t, 'planning-approval', {});
@@ -146,59 +146,31 @@ test('development: without the publish input the run asks the plain plan gate, w
   assert.doesNotMatch(JSON.stringify(checkpoint), /Waits on/);
 });
 
-test('development: with publish on the run skips the plain plan gate and asks the publishing one', () => {
-  const walked = planGateOf({ task_description: 'Add a settings page', publish: true });
-  assert.equal(walked.next, 'planning-approval-publish');
-  assert.deepEqual(walked.skipped, ['planning-approval']);
-});
-
-test('development: the publishing plan gate grants the push and the pull request on its continue only', t => {
-  const gate = resolved('development').nodes.find(node => node.id === 'planning-approval-publish');
-  assert.equal(gate.when, '${inputs.publish}');
-  assert.equal(gate.ask, 'Plan ready. Build it and push the branch?');
-  assert.doesNotMatch(gate.ask, /pull request/i, 'the pull request is named on the option, never in the question');
-  assert.deepEqual(gate.options['continue-to-implementation'], { effect: 'continue', grants: ['push', 'pr-create'] });
-
-  const run = atPlanGate(t, 'planning-approval-publish', { publish: true });
-  const checkpoint = gateForm(run, 'planning-approval-publish', '--checkpoint');
-  assert.deepEqual(checkpoint.grants, { 'continue-to-implementation': ['push', 'pr-create'] });
-  assert.equal(checkpoint.ask, gate.ask, 'asked as written, in place of the gate\'s title');
+test('development: a run given a part is asked the plan gate\'s part ask, which names the part', t => {
+  const gate = resolved('development').nodes.find(node => node.id === 'planning-approval');
+  assert.equal(gate.when, undefined, 'no input guards the plan gate');
+  assert.deepEqual(resolved('development').nodes.filter(node => /^planning-approval/.test(node.id)).map(node => node.id), ['planning-approval'], 'one plan gate');
+  const named = "map's plan is ready. Build it?";
+  const run = atPlanGate(t, 'planning-approval', { part: 'map' });
+  assert.equal(gateForm(run, 'planning-approval', '--checkpoint').ask, named);
+  assert.equal(gateForm(run, 'planning-approval', '--request').question, named);
   for (const profile of ['rich', 'plain']) {
-    const options = gateForm(run, 'planning-approval-publish', '--json', `--picker=${profile}`).options;
-    const granting = options.filter(option => /pushes the branch and opens a pull request when the run is set to open one/.test(option.label));
-    assert.deepEqual(granting.map(option => option.id), ['continue-to-implementation'], profile);
-  }
-  const request = gateForm(run, 'planning-approval-publish', '--request');
-  assert.deepEqual(request.context.checkpoint.grants, { 'continue-to-implementation': ['push', 'pr-create'] });
-});
-
-test('development: a run given a part is asked the publishing plan gate\'s part ask, which names the part', t => {
-  const gate = resolved('development').nodes.find(node => node.id === 'planning-approval-publish');
-  const named = "map's plan is ready. Build it and push map's branch?";
-  const run = atPlanGate(t, 'planning-approval-publish', { publish: true, part: 'map' });
-  assert.equal(gateForm(run, 'planning-approval-publish', '--checkpoint').ask, named);
-  assert.equal(gateForm(run, 'planning-approval-publish', '--request').question, named);
-  for (const profile of ['rich', 'plain']) {
-    assert.ok(JSON.stringify(gateForm(run, 'planning-approval-publish', '--json', `--picker=${profile}`)).includes(named), `the ${profile} picker asks it`);
+    assert.ok(JSON.stringify(gateForm(run, 'planning-approval', '--json', `--picker=${profile}`)).includes(named), `the ${profile} picker asks it`);
   }
   // The gate itself is the one every run freezes: the name is no part of the graph.
-  assert.equal(gate.ask, 'Plan ready. Build it and push the branch?');
+  assert.equal(gate.ask, 'Implementation plan complete. Continue to implementation?');
 
   for (const part of [undefined, '', '   ']) {
-    const plain = atPlanGate(t, 'planning-approval-publish', { publish: true, ...(part === undefined ? {} : { part }) });
-    assert.equal(gateForm(plain, 'planning-approval-publish', '--checkpoint').ask, gate.ask, `a run given ${JSON.stringify(part)} for its part keeps the gate's own words`);
+    const plain = atPlanGate(t, 'planning-approval', part === undefined ? {} : { part });
+    assert.equal(gateForm(plain, 'planning-approval', '--checkpoint').ask, 'Approve implementation plan?', `a run given ${JSON.stringify(part)} for its part keeps the gate's own words`);
   }
-
-  // The plain plan gate has no part ask, so a part that does not publish is asked as any run is.
-  const local = atPlanGate(t, 'planning-approval', { part: 'map' });
-  assert.equal(gateForm(local, 'planning-approval', '--checkpoint').ask, 'Approve implementation plan?');
 });
 
-test('development: the publishing plan gate sends the run back to the plan with the note', t => {
-  const run = atPlanGate(t, 'planning-approval-publish', { publish: true });
-  const result = revise(run, 'planning-approval-publish', 'revise-plan', 'Split the store change into its own group');
+test('development: the plan gate sends the run back to the plan with the note', t => {
+  const run = atPlanGate(t, 'planning-approval', {});
+  const result = revise(run, 'planning-approval', 'revise-plan', 'Split the store change into its own group');
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^revised: planning-approval-publish reruns=planning revision=1\/10 reset=planning,planning-approval,planning-approval-publish$/m);
+  assert.match(result.stdout, /^revised: planning-approval reruns=planning revision=1\/10 reset=planning,planning-approval$/m);
 });
 
 test('development: the verification gate sends the run back into the fixes with the note, and names the fix an open issue asks for', t => {
@@ -254,21 +226,15 @@ test('migration: the issue-resolution gate keeps its guard beside its way back',
   assert.deepEqual(Object.keys(gate.options), ['continue-to-documentation', 'revise-resolution', 'stop-migration']);
 });
 
-test('development: the two plan gates stand in line, so a stop at either ends the run', () => {
+test('development: implementation needs the one plan gate, and a stop there ends the run, publish or not', () => {
   const graph = resolved('development');
   const needs = id => graph.nodes.find(node => node.id === id).needs;
   assert.deepEqual(needs('planning-approval'), ['planning']);
-  assert.deepEqual(needs('planning-approval-publish'), ['planning-approval']);
-  assert.deepEqual(needs('implementation'), ['planning-approval-publish']);
-  const runs = [
-    { publish: false, recorded: { 'planning-approval': { status: 'stopped' } } },
-    { publish: true, recorded: { 'planning-approval': { status: 'skipped' }, 'planning-approval-publish': { status: 'stopped' } } },
-  ];
-  for (const { publish, recorded } of runs) {
-    const asked = publish ? 'planning-approval-publish' : 'planning-approval';
-    const walked = walk({ graph, recorded, gate: 'planning', inputs: { publish } });
+  assert.deepEqual(needs('implementation'), ['planning-approval']);
+  for (const publish of [false, true]) {
+    const walked = walk({ graph, recorded: { 'planning-approval': { status: 'stopped' } }, gate: 'planning', inputs: { publish } });
     // The walker simulates `planning` completed; nothing after a stopped
     // gate becomes ready.
-    assert.equal(walked.next, null, `${asked} stopped`);
+    assert.equal(walked.next, null, `planning-approval stopped, publish ${publish}`);
   }
 });

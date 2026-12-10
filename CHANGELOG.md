@@ -33,6 +33,14 @@ in flight.
   questions. See
   [Maister on the Antigravity CLI](https://github.com/SkillPanel/maister/blob/master/docs/agy.md).
 
+### Breaking changes
+
+- **Development no longer publishes.** `--publish` is still accepted and only says it does nothing: a run commits nothing, and committing, pushing and opening a pull request are your own steps, which your CLI's permissions decide. The plan has one checkpoint again, and `--part=NAME` makes its question name the part.
+
+### Upgrading
+
+- A development run started with `--publish` on 3.0, 3.1 or an earlier beta and resumed after the update warns that its definition changed, and finishes without committing, pushing or opening a pull request, though its plan question said it would. Starting a new run is the clean way on; or take those steps yourself from the run's **Next** list.
+
 ## 3.1.0
 
 Maister 3.1 adds to 3.0 and removes nothing: your commands, `.maister/` directory, configuration

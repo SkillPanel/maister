@@ -15,7 +15,7 @@ import { ENGINE_DIR, ROOT, verb } from '../helpers.mjs';
 
 const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 const AGENTS = path.join(ROOT, 'plugins/maister/agents');
-const DEVELOPMENT_HASH = 'sha256:b44f3f395f4466cfb76f6c457879065951dc4ad70a3512cbadac4b5b5e27966b';
+const DEVELOPMENT_HASH = 'sha256:3365becd2d2d44cfed3a5af9205843fc0fb5e3276dcdeba9bb4cd17267a33b63';
 
 /** A file's text with its line wrapping gone, so a sentence is matched wherever it breaks. */
 function flat(text) {
@@ -119,4 +119,11 @@ test('both agents read the decision, and the import leaves development\'s graph 
   const resolved = verb(['resolve', `--definition=${path.join(WORKFLOWS, 'development.yml')}`]);
   assert.equal(resolved.code, 0, resolved.stderr);
   assert.equal(JSON.parse(resolved.stdout).graph_hash, DEVELOPMENT_HASH);
+});
+
+test('the development skill maps --publish to no input and one line of notice', () => {
+  const skill = flat(fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/development/SKILL.md'), 'utf8'));
+  assert.match(skill, /`--publish` passes no input, and the session prints exactly one line: "`--publish` does nothing: this workflow no longer publishes; commit, push and open a pull request yourself, as your CLI's permissions allow\."/);
+  assert.match(skill, /A `publish` input from a parent run or from `\/maister:run` is accepted and ignored, silently/);
+  assert.doesNotMatch(skill, /`--publish` is `publish: true`/);
 });

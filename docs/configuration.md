@@ -150,8 +150,7 @@ workflows:
   goes on.
 
 **Which gates may be listed.** Only a gate with exactly one continue option, one that grants
-nothing. A gate whose continue grants something is never taken for you: for example,
-`planning-approval-publish`, which also allows the push and the pull request. A gate with a choice
+nothing. A gate whose continue grants something is never taken for you. A gate with a choice
 between two ways on, such as `verification-approval`, is not taken for you either. Such a gate, a
 gate the workflow doesn't have and a step that isn't a gate each print a warning, and the gate is
 asked as usual.
@@ -162,12 +161,8 @@ asked as usual.
 - the step before the gate recorded a risk that calls for stopping;
 - a choice made earlier in the run is waiting for your approval.
 
-The project's config never stands in for you on any of those. Two more things stay as they are:
-
-- A gate that a choice made at the start skips stays skipped. For example, `planning-approval` is
-  skipped when you asked the run to publish.
-- Questions asked inside a step, such as a scope choice or what to do about a finding, are still
-  asked. `auto_continue` covers gates only.
+The project's config never stands in for you on any of those. Questions asked inside a step, such as a scope choice or what to do about a finding, are still
+asked. `auto_continue` covers gates only.
 
 **What you see.** In the session, one line instead of the question, for example "Implementation
 plan approved by the project's config". On the dashboard, the same line on that gate's phase, with
