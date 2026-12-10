@@ -143,3 +143,44 @@ test('grants outside a gate option are still refused by the node key set', t => 
   const error = JSON.parse(found.stdout).errors.find(each => each.path === 'nodes.wrapup.grants');
   assert.match(error.message, /"grants" is not a node key/);
 });
+
+test('a gate a profile adds with a stale line warns once when the profile is selected, and loads either way', t => {
+  const file = definition(t);
+  const lay = path.join(path.dirname(file), 'acme.overlay.yml');
+  fs.writeFileSync(lay, [
+    'extends: acme',
+    'profiles:',
+    '  strict:',
+    '    add:',
+    '      extra-approval:',
+    '        type: gate',
+    '        needs: [intake]',
+    '        before: [review-approval]',
+    '        ask: "Intake checked. Continue?"',
+    '        options:',
+    '          go-on: {effect: continue, grants: [push]}',
+    '          halt: stop',
+    '',
+  ].join('\n'));
+  const selected = report(['validate', `--definition=${file}`, `--overlay=${lay}`, '--profile=strict']);
+  assert.equal(selected.ok, true, JSON.stringify(selected.errors));
+  assert.equal(staleWarnings(selected).length, 1);
+  assert.match(staleWarnings(selected)[0], /extra-approval\.options\.go-on\.grants:extra-approval — /);
+  const plain = report(['validate', `--definition=${file}`, `--overlay=${lay}`]);
+  assert.equal(plain.ok, true, JSON.stringify(plain.errors));
+});
+
+test('a stale line on a revise option is dropped, warned once and does not change the hash', t => {
+  const revise = (stale) => {
+    const dir = workspace(t);
+    const file = definition(t, 'continue', { dir });
+    const send = stale ? '{effect: revise, reruns: intake, grants: [push]}' : '{effect: revise, reruns: intake}';
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('      stop-here: stop', `      send-back: ${send}\n      stop-here: stop`));
+    return file;
+  };
+  const stale = report(['resolve', `--definition=${revise(true)}`]);
+  const plain = report(['resolve', `--definition=${revise(false)}`]);
+  assert.equal(stale.graph_hash, plain.graph_hash);
+  assert.deepEqual(staleWarnings(stale).map(warning => warning.split(' ')[0]),
+    ['option-retired-key:nodes.review-approval.options.send-back.grants:review-approval']);
+});
