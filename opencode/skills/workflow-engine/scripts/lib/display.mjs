@@ -84,6 +84,30 @@ export function isTitle(value) {
   return typeof value === 'string' && value.trim() !== '' && !TITLE_BREAKS.test(value);
 }
 
+/** Small words a header never ends on: "Setting the" reads as cut where "Setting" does not. */
+const HEADER_TAIL_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'with']);
+
+/**
+ * `text` as a header a picker's chip shows whole, never cut inside a word and
+ * never ending in "…": the text itself when it fits `HEADER_MAX`; else its
+ * leading whole words that fit, any small word they end on dropped; else
+ * `fallback`, a short fixed word the caller numbers where it can. The full
+ * name stays in the question text, which the chip only labels.
+ */
+export function fittedHeader(text, fallback) {
+  const whole = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (whole !== '' && [...whole].length <= HEADER_MAX) return whole;
+  const kept = [];
+  for (const word of whole.split(' ')) {
+    if ([...[...kept, word].join(' ')].length > HEADER_MAX) break;
+    kept.push(word);
+  }
+  while (kept.length && HEADER_TAIL_WORDS.has(kept.at(-1).toLowerCase())) kept.pop();
+  // A leftover ending in a separator ("Setting —") is trimmed of it.
+  const words = kept.join(' ').replace(/[\s,;:—–-]+$/u, '');
+  return words === '' ? fallback : words;
+}
+
 /** Whether a header value is one a picker can show whole: a title within `HEADER_MAX`. */
 export function isHeader(value) {
   return isTitle(value) && [...value].length <= HEADER_MAX;
@@ -131,8 +155,9 @@ export function labelOf(labels, gate, option) {
 
 /**
  * The header a picker shows above `gate`'s question: the definition's own; else
- * the title of the node the gate closes, when it fits; else the gate's own
- * title cut to fit. Never longer than `HEADER_MAX`.
+ * the title of the node the gate closes, when it fits; else the leading whole
+ * words of the gate's own title, then of the closing title (`fittedHeader`);
+ * else `GATE_HEADER`. Never longer than `HEADER_MAX`, never cut in a word.
  */
 export function headerOf({ headers, titles }, gate, closing = null) {
   if (headers && Object.hasOwn(headers, gate)) return headers[gate];
@@ -140,9 +165,13 @@ export function headerOf({ headers, titles }, gate, closing = null) {
     const title = titleOf(titles, closing);
     if ([...title].length <= HEADER_MAX) return title;
   }
-  const own = [...titleOf(titles, gate)];
-  return own.length <= HEADER_MAX ? own.join('') : `${own.slice(0, HEADER_MAX - 1).join('').trimEnd()}…`;
+  const own = fittedHeader(titleOf(titles, gate), '');
+  if (own !== '') return own;
+  return closing !== null ? fittedHeader(titleOf(titles, closing), GATE_HEADER) : GATE_HEADER;
 }
+
+/** A gate's header when neither its title nor the closing step's has a word that fits. */
+export const GATE_HEADER = 'Checkpoint';
 
 /** The kind `gate` is declared as, one of `GATE_KINDS`, or null when the definition declares none. */
 export function gateKindOf({ gate_kinds: kinds } = {}, gate) {

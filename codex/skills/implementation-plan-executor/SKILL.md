@@ -98,7 +98,7 @@ or `inline`:
   each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/implementation-runner.md § Implementation Runner" --at="agents/implementation-runner.md § Inputs" --at="agents/implementation-runner.md § Where to start" --at="agents/implementation-runner.md § Phase 1: Initialize" --at="agents/implementation-runner.md § Phase 2: The waves"`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/implementation-runner.md § Phase 3: Finalize" --at="agents/implementation-runner.md § Standards discovery" --at="agents/implementation-runner.md § The implementer's prompt" --at="agents/implementation-runner.md § Work-log entries" --at="agents/implementation-runner.md § Ending a dispatch" --at="agents/implementation-runner.md § In the main session"` — never with the file-read tool and never into a scratch copy: the
   plugin sits outside the project. Follow its procedure here, from § *Where to start* with `resume`
   as the files say, asking where the runner would hand back a decision. **Every task group is
-  still a `task-group-implementer` call**, and the full suite is still a subagent call: what moves into this session is the loop's bookkeeping, never a group's code.
+  still a `task-group-implementer` call**, and the suite run is still a subagent call: what moves into this session is the loop's bookkeeping, never a group's code.
 - **`close`** — the waves are done, and the plan and the work log say so. Return § *Structured
   output*, read from the printed `summary`, to the node. Do not complete the node: its status
   stays as it is, because the orchestrator owns completing it.
@@ -113,7 +113,7 @@ files say where the waves stand.
 |----------|-----------|
 | `implementation/implementation-plan.md` | Its checkboxes ticked by `group-done`; the engine draws its page again at each wave start and group return |
 | `implementation/work-log.md` | Always: the opening entry, each wave start and group return, reverts, the closing entry |
-| `implementation/test-suite-results.md` | The full suite, at the end |
+| `implementation/test-suite-results.md` | The suite run, at the end |
 | `implementation/runner-result.json`, `decision-wave-<K>.json`, `decisions-<N>.json` | When the runner runs the waves: its last result, each decision's questions, and each decision's answers |
 | `implementation/in-flight.json`, `implementation/group-reports/group-<N>.md` | In a run: the implementers sent and not yet reported, and each group's report, which the engine lists in the step's `artifacts` as the group returns |
 
@@ -125,7 +125,7 @@ Returned to the invoking node on `close`, and by a standalone run:
 groups_done: 4            # of groups_total
 groups_total: 4
 models: "light 1, standard 3, escalations 1"   # for the node summary's model tally
-test_suite: "passed: 40 of 40"
+test_suite: "passed: 40 of 40"   # a scoped run: "full suite not run locally by the project's rule (<file>), owed to the project's CI; ran 12 tests in 3 classes: 12 passed"
 docs_changed: []          # paths under .maister/docs/
 standard_candidates: []   # one line each, offered at finalization
 stopped: null             # or why a person stopped the waves

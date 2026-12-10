@@ -34,7 +34,8 @@ paths relative to the repository's top.
   `dirty_at_freeze` marks a path already modified before the run started: review it, and say in a
   finding there that the change may predate the run.
 - **`tests`**: the cycle's test result (`pending` before the suite has run, `skipped` when the
-  run skips it), with `failed_on_base`, how many of its failures the base has too, when the
+  run skips it, `scoped_by_rule` with `scope: {file, rule}` when a rule the project wrote down
+  kept the full suite out of local runs, which leaves it owed to the project's CI), with `failed_on_base`, how many of its failures the base has too, when the
   runner established it. **`checks`**: the project's other checks (lint, format, typecheck,
   build), each `{name, command, status}` with `status` `passed` or `failed`, and
   `fails_on_base: true` on a failed one the base fails the same way, from the test-suite runner.
@@ -160,7 +161,9 @@ found nothing, with `cycle` and `mode` copied from the brief:
   statistics stay in the markdown.
 
 The test-suite runner also writes a `tests` block, `{status, passed, failed, errors, skipped,
-command}` with `status` being `passed`, `passed_with_issues` or `failed`. Its findings are the
+command}` with `status` being `passed`, `passed_with_issues` or `failed` — or `scoped_by_rule`,
+with `scope: {file, rule}` naming the rule's file and text, when that rule scoped the run; its
+failures count as any run's. Its findings are the
 failures (`category: tests`, located at the test file). The brief reads the cycle's test result
 from that block. Beside it the runner writes a `checks` list, one `{name, command, status}` per
 other check it ran (lint, format, typecheck, build), `status` `passed` or `failed`; each failing

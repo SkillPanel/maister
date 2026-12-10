@@ -21,8 +21,8 @@ One call is one **turn**: it takes a note and a version to build on, writes exac
 and returns. It asks nothing — not which format, not whether the screens are right. Whoever wants
 another round runs another turn; a caller's own gate is where a person approves or revises.
 
-The bookkeeping is code. The model writes one input file per turn, `vNNN/.turn.json` (and, for a
-prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
+The bookkeeping is code. The model writes the turn's input, `vNNN/.turn.json` (and, for an HTML
+sketch, the version stylesheet and a file per screen; for a prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
 gallery, write every manifest and index, refresh the flat view, and write the shell that lists every version with its data. Every shape a script writes is
 in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
@@ -118,7 +118,7 @@ flag is named as not taken, in one line, and the turn runs without it. Each othe
 `--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing. A refusal from the local server (`root-missing`, `ports-busy`, `folder-unwritable`) or from a verb is the close, in the refusal's own words.
 
 **The closing message** of a terminal turn opens with the version and what it holds: how many
-screens, and which changed, by their titles (the changed sections, for a written scope). Then come
+screens, and which changed, by their titles (the changed sections, for a written scope), and which were restyled. Then come
 the notes, and only then the page to open, by its path from the project root:
 `versions/vNNN/index.html` under the folder (for ASCII, `ascii-mockups.md`; for a written scope made
 without Node, `scope.md`). The folder is never what the message opens with: the workflow engine's
@@ -188,6 +188,7 @@ Print a section of these with `node <plugin root>/skills/workflow-engine/scripts
 
 | File | When to print | The sections | Purpose |
 |---|---|---|---|
+| `drawing.md` | Step 4, an HTML sketch | *What style.css holds*, *The order of writing* | The version stylesheet and the files of an HTML sketch, and the order they are written in |
 | `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
 | `grounding-pack.md` | Step 2 | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
 | `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |

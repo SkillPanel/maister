@@ -60,8 +60,8 @@
  * The sketches opt-in. When the asking node's `with:` names `sketches`, every
  * form offers "Investigate first" as a choice, and a `visual` area's forms
  * carry the page of each alternative found in that folder and the latest
- * version's gallery — as data (`sketches`, `gallery`), in an option's preview
- * and at the write-up's end, never in the question's text or its why. Without
+ * version's gallery — as data (`sketches`, `gallery`) and at the write-up's
+ * end, never in the question's text or its why. Without
  * the key no form changes by a byte. The folder is read here; the renderers
  * are only handed what was found. Two warnings go with it, neither of them a
  * fallback —

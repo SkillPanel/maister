@@ -680,6 +680,9 @@ function verificationOf(state) {
     // Whether the cycle's full test suite ran; null when the run never
     // recorded it, which a reader shows as not recorded, never as ran.
     suite_run: scalar(context.suite_run),
+    // The file of the project's rule a scoped run followed, beside
+    // `scoped_by_rule`; null otherwise.
+    suite_rule: context.suite_run === 'scoped_by_rule' && isPlainObject(context.suite_rule) ? scalar(context.suite_rule.file) : null,
     issues: list(context.issues_found).map(issueOf).filter((issue) => issue !== null),
     fixes: list(context.fixes_applied),
     reverify_count: typeof count === 'number' && Number.isFinite(count) ? count : 0,

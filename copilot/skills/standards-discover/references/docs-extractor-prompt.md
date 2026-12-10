@@ -27,6 +27,8 @@ Look for explicit standard statements:
 
 **Only extract explicitly stated standards** — do not infer from code examples alone.
 
+**The local test scope.** When a document says the full suite runs in CI and what to run locally instead ("the full suite runs in CI on push; locally run the added and touched test classes"), write it as one `testing/` finding in the project's own words, naming what runs locally and the static checks it keeps. The implementation and verification helpers read this rule to decide how much of the suite they run.
+
 ## Groups
 
 Your prompt's `groups:` line lists the groups this project's standards use, each with its title, and any folder of the project's own. Begin each finding's `category` with the id of the group it fits, chosen by what the group's title says it holds, then `/` and the topic as before (`data/migrations`, `cli/output`), whether or not that folder exists yet. A finding that fits no listed group goes to `global` when it holds for all code, or names a new group in one word.

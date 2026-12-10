@@ -247,7 +247,8 @@ runner when the run records `nested` delegation and here otherwise, and fixes
 nothing — the fix loop is `issue-resolution`'s.
 
 Before invoking it, write `skip_test_suite` false as an `orchestrator.options`
-key: a migration is verified against the full suite. The reviews are not chosen:
+key: a migration is verified against the suite, in the scope the project's rules
+set. The reviews are not chosen:
 the verifier always runs the three (spec conformance, code risk, simplicity).
 
 After the verifier returns, run the four migration-specific checks:

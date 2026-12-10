@@ -64,7 +64,7 @@ header, its `why`, and every option's label and description leave three things o
   taken belongs to the step's instructions, never to the label.
 - **No file path, link or command**, unless the file is itself what is decided: an issue's file
   and line, a file to resolve, a document to add to. Where to look travels as data or as material:
-  `evidence`, `cites`, a decision area's `sketches`, a preview, More details.
+  `evidence`, `cites`, a decision area's `sketches`, More details.
 - **No workflow word**, by engine § *Speaking to the user*: a phase by its title, never an id, a
   code or a state key.
 
@@ -91,14 +91,15 @@ decisions, assumptions to confirm. Its description: "Write out the full context,
 again. Nothing is recorded." When the options already fill the tool's slots, end the question
 with `Type "details" for the full context.` instead; a typed "details" is the same request,
 however it arrives: the tool's free-text answer, or a message in place of an answer. A decision
-area that offers "Investigate first" is asked that way where the tool shows previews, whatever
+area that offers "Investigate first" is asked that way where the tool lists four options, whatever
 its count of alternatives: a choice needs a slot, and the write-up can be asked for by typing
 (*Decision areas from the brainstorm*).
 Asking for it, either way, is **not an answer**: nothing is recorded, no state is written, and
 the question stays open. Your next message is the full context, and the call after it is the same
-question, with the same options, in the same turn:
-1. **At a gate**: `more_details` from the picker output, as given, then the gate again
-   (`references/gates.md` § *Terminal mode*).
+question, with the same options, in the same turn — at a gate, as its `details:` call says:
+1. **At a gate**: the brief's `details:` call, and what `references/gates.md` § *Terminal mode*
+   says for this host — on Claude Code that call prints the gate asked again with the full brief
+   as its question, asked whole in place of a message.
 2. **At a decision area**: `area-brief`'s `more_details`, as given (*Decision areas from the
    brainstorm*); composed by hand, every alternative with a short description, its pros and
    cons, then the recommendation and why; then the same area again.

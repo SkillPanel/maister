@@ -1,6 +1,6 @@
 # Turn contract
 
-What one turn writes, the one input file the model writes for it, and what to do when a script
+What one turn writes, the input files the model writes for it, and what to do when a script
 refuses. The scripts take every shape below from `scripts/lib/shapes.mjs`, and the plugin's
 interface file publishes the same declarations; this page is the reading of them a turn needs, and
 the spelling the no-Node path writes by hand.
@@ -17,7 +17,7 @@ Under `<task_path>/<output_subdir>/`:
 | `viewer-data.js` | `finish`, `shell` | the shell's data, beside it: its keys are the shell's own and are not published; both files are written at every publish, whatever the version's format |
 | `versions/index.json` | `finish` | the published versions, oldest first, and `latest` |
 | `versions/.lock` | `finish` | held while publishing; a lock older than a minute is a crashed turn's and is reclaimed |
-| `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one |
+| `versions/vNNN/` | `begin` | one version; created exclusively, so two turns never share one; one no turn drew in (nothing but `style.css` and an empty `.draw/`), numbered below a version being published and not in the index, is removed by that publish |
 | `versions/vNNN/manifest.json` | `finish` | the version's note, parent, screens and grounding (and, for a written version, its sections) |
 | `versions/vNNN/<slug>.html` | `finish` | one page per screen (html); a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container, which holds every motion still when the address ends in `#still`; a link to another screen is a plain link to `<slug>.html`; a phone screen's page holds the screen to 390 wide |
 | `versions/vNNN/captures/<slug>-<width>.png` | the picture a screen's `captures` entry names | the screen's page as a picture at that width; the manifest never says whether the file exists |
@@ -25,11 +25,13 @@ Under `<task_path>/<output_subdir>/`:
 | `versions/vNNN/scope.md` | the model | the written scope (written); kept, it is the version |
 | `versions/vNNN/ascii-mockups.md` | the ASCII agent | the version's screens (ascii) |
 | `versions/vNNN/prototype.html` | the model | the working page (prototype fidelity, kept after a refusal too) |
-| `versions/vNNN/.mockups.json` | `finish` | the version's screen sources, in the flat manifest's shape (html; never for a written version) |
+| `versions/vNNN/.mockups.json` | an older `finish` | the version's screen sources, in the flat manifest's shape: only a version written before `finish` stopped writing it carries one; `finish` writes it for no version now, and carry-over reads it when a version has it |
 | `versions/vNNN/base/<reference>.html` | `finish` | the grounding pack's reference page a screen was built from, copied as it was when the screen was drawn |
+| `versions/vNNN/style.css` | `begin`, the model, `finish` | an html sketch's version stylesheet: `begin` seeds it from `against`'s, the model completes it before any screen, and a publish writes it back joined with the groups' additions; kept for an html sketch, removed when a version of any other format or fidelity publishes |
+| `versions/vNNN/.draw/` | `begin`, the model | the drawing folder: `<slug>.html` (one screen's markup alone), `<group>.json` (one group's screens) and the optional `<group>.css` (rules for components `style.css` lacks); `begin` makes it for every turn, and a publish removes it |
 | `versions/vNNN/.turn.json` | the model | the turn's input; deleted when `finish` publishes |
 | `versions/vNNN/.frames.json` | `frames.mjs` | the exported scenes; deleted when `finish` publishes |
-| `<slug>.html`, `.mockups.json` | `finish` | the flat latest view (html) |
+| `<slug>.html`, `.mockups.json` | `finish` | the flat latest view (html; ascii has `.mockups.json` too), `.mockups.json` written from the version's screens |
 | `ascii-mockups.md` | `finish` | the flat latest view (ascii) |
 | `scope.md` | `finish` | the flat latest view (written) |
 
@@ -39,8 +41,9 @@ in `index.json`, is never changed. Dot-files are the scripts' own; readers that 
 them.
 
 **The flat view** is rewritten only by a publishing `finish`, from the version it publishes: each
-page and `.mockups.json` (or `ascii-mockups.md`) is copied beside `versions/`, and a flat page whose
-slug was in the previous latest version but is not in this one is removed. A written version
+page (or `ascii-mockups.md`) is copied beside `versions/`, `.mockups.json` is written there from the
+version's screens as `finish` resolved them, and a flat page whose slug was in the previous latest
+version but is not in this one is removed. A written version
 publishes `scope.md` alone: the previous latest's pages, the flat `.mockups.json` and the flat
 `ascii-mockups.md` are removed, and `scope.md` is copied beside `versions/`. A screens version
 (html or ascii) removes a flat `scope.md` and otherwise works as above. No other file in the
@@ -89,16 +92,17 @@ versions the data lists. Its own refusal is `shell-folder-unknown`; it also answ
 A turn's pictures step (`turn.mjs capture`, planned and checked, run after publishing) takes the
 screens' pictures into `versions/vNNN/captures/`: a desktop drawing at 1280 wide and a phone
 drawing at 390, each a PNG at pixel ratio 1, at most 6,000 pixels tall and 2 MB. A screen the
-step could not picture is reported with one of seven reasons: `missing`, `not-png`, `wrong-width`,
-`too-tall`, `too-large`, `blank` or `no-browser-tool`. `blank` is a picture that is one colour
+step could not picture is reported with one of eight reasons: `missing`, `not-png`, `wrong-width`,
+`too-tall`, `too-large`, `blank`, `no-browser-tool` or `browser-refused`. `blank` is a picture that is one colour
 from corner to corner, which a page that never loaded gives: it is removed like any other that
 fails, each file the check removed is listed in its `removed` with the reason and named in its
 `close`, and `blank` is said only of a PNG whose pixels the check can read (eight bits a sample, not
-interlaced), never of a browser's error page, which has marks. The last is the session's word, passed to the check
+interlaced), never of a browser's error page, which has marks. `no-browser-tool` is the session's word, passed to the check
 as `--no-browser-tool`, and the check holds it to the probe `begin` reports as `shell_browser`: with
 a shell browser tool on the machine it refuses, `capture-browser-tool-found`, checks nothing and
 removes nothing, and the same check without the switch gives a picture still not there as
-`missing`. The pictures are not part of the result `finish` prints, and
+`missing`. `browser-refused` is the session's word that its real browser call was refused, passed as
+`--browser-refused`; the probe neither runs nor overrules it. The pictures are not part of the result `finish` prints, and
 the manifest declares them without saying whether a file is there. What says them is printed:
 `finish`, publishing an html version, prints `pictures: {due}` beside its result, the pictures the
 version declares, so the publish itself says the turn still owes this step; and the check prints
@@ -120,7 +124,7 @@ rewired by this table.
 ## The input file, `vNNN/.turn.json`
 
 Written by the model with its file tool, read by `finish` from that one place — never a link, never
-reached through `..`.
+reached through `..`. An html sketch also writes its stylesheet and its drawing folder, below.
 
 | Key | Required | Holds |
 |---|---|---|
@@ -132,16 +136,42 @@ reached through `..`.
 | `grounding` | yes | `{digest, stale}`: the pack's digest (null without a pack) and whether it was stale |
 | `areas` | no | the decision areas the screens answer, in order: `[{id, title, options: [{id, title, screens: [<slug>, …]}]}]`, the slugs those of desktop screens of this version; never carried from the version built on, so a turn that sends none writes none |
 | `reuse` | no | the version's component-reuse hints, a line each; absent, the list of the version built on is kept |
-| `screens` | sketch and ascii | the changed and new screens; absent for prototype, whose screens come from `.frames.json`, and for a written turn, where it is ignored |
+| `groups` | html sketch | the drawing groups' ids in drawing order, each a slug and none repeated; `[]` when the turn only drops screens. An html sketch with no `groups` is refused, and so is `groups` on any other turn |
+| `screens` | ascii | the changed and new screens; refused on an html sketch, whose screens are its group files, absent for prototype, whose screens come from `.frames.json`, and ignored for a written turn |
 | `drop` | no | slugs of `against`'s screens to leave out (ignored for a written turn) |
 | `degraded` | no | reason codes from the skill's degradation table |
 | `notes` | no | the lines the person reads |
 | `prototype` | no | `prototype.html` when the turn wrote one |
 
-A screen is `{slug?, title, existing?, base?, phone?, html?, css?, annotations?, notes?, description?,
+An ascii screen is `{slug?, title, existing?, base?, phone?, annotations?, notes?, description?,
 behaviour?, components?}`: `notes` the one line saying what the screen shows (whitespace folded to one space; an empty line writes no key, and a carried screen keeps its own), `annotations` a list of `{selector, note}` kept as sent and drawn nowhere, `behaviour` a list of lines, `components`
 a list of `{id, description}` that become component rows. A screen with no `slug` takes `against`'s
 slug for the same title, else a fresh one made from its title, with `-2`, `-3` … on a collision.
+
+**An html sketch's screens** are its group files: `.draw/<group>.json` is `{screens: [entry, …]}`,
+and a group entry is `{slug, title, existing?, base?, phone?, annotations?, notes?, description?,
+behaviour?, components?, from?, replace?}`, the keys as above with `slug` required. The sent screens are the
+entries in group order, and a slug in two groups is refused. An entry drawn whole has its markup in
+`.draw/<slug>.html`: the screen's content alone, never a whole document (no `<!doctype`, `<html`,
+`<head` or `<body` tag), no `<style>` element and none of the ids `still`, `mockup-container` and
+`mockup-content`. An entry with `from` has no markup file: it takes the markup of the screen `from`
+names, and that screen's `existing` and `base` unless it gives its own (the phone screen of a
+desktop screen, `{slug, title, from: <desktop slug>}`, whose desktop screen keeps its `phone`). A
+state or an option of a screen is also an entry with `from`, plus `replace`: a list of
+`{region, html}` applied in order to the markup of the screen `from` names, a screen drawn whole in
+this turn or carried from `against`. A `region` is a slug, and the element that carries
+`data-region="<region>"` as an attribute of its start tag is replaced whole by `html`, or removed
+when `html` is empty; a void element or a self-closed tag is the element alone, and any other runs
+to the close of its own tag name, skipping comments and `<script>` contents. The screen is then a
+full page, as one drawn whole. Each `html` is held to the checks above, and `replace` without
+`from` is refused. Its styles are the version stylesheet: `style.css`, then each group's `.draw/<group>.css` in group
+order.
+
+**The drawing folder** is read by the input-file rule: `.draw/` is a folder, not a link; every file
+in it is read at a fixed name made from a group id or a slug, each checked as a slug first, and
+decoded strictly as UTF-8, and so is `style.css`; anything in `.draw/` that is not a regular file is
+refused, whether a group names it or not. A file under `.draw/` that nothing read is warned of, and
+goes with `.draw/` when the version publishes.
 
 **`areas`** is refused at `finish` as `turn-file-malformed` when it names a screen the resolved version does not hold, names a phone screen, names one screen twice, or holds an area or option id that is not a slug or is repeated within its list. An area with no option that holds a screen, and an option with no screen, are left out of the manifest.
 
@@ -173,11 +203,30 @@ is ignored with them, and a prototype's scenes name none.
 
 **How the screens resolve.** `against`'s screens, when it has the same format, minus `drop`, with
 each sent screen replacing the one of the same slug or adding a new one; across formats, exactly the
-screens sent. A screen is changed when it is new, or its title, html or css differs; for ASCII,
-every sent screen is changed. An empty result is refused, never an empty `screens` list on its own.
+screens sent. In an html sketch a `from` then names a screen of the resolved version other than the
+entry itself and not one taken from another, one level only (`from-unknown` otherwise), with its `replace` list applied to that markup (`region-unknown` when a region is missing, shared by two elements or never closed), and each sent
+screen's styles are the rules of the version stylesheet its page can use: a rule is dropped only when
+every selector of its list names a class or id the page does not hold (the template's own ids, and
+`phone` on a phone screen's page, always count as held), and every other item is kept. A screen is
+changed when it is new, or its title, markup or styles differ, so a stylesheet change that reaches a
+sent screen changes it; for ASCII, every sent screen is changed. In an html sketch a carried screen
+keeps its markup and takes the rules of the version stylesheet it can use, keeping as it was any
+rule of its own the stylesheet no longer defines; when a rule it can use was added or changed it is
+`restyled`, and stays unchanged. An empty result is refused, never an empty `screens` list on its own.
 A written version has no screens: it resolves none, and a screens round built on it carries nothing
 over, as any cross-format round does. A written turn reads `against` from `.turn.json`, and builds on
 the latest when it is absent.
+
+**An html sketch's warnings**, printed beside the result on a preview and on publishing and never
+written to a file: `{code: "stylesheet-drift", screens: [<slug>, …], selectors: [{screen: <slug>,
+selectors: [<key>, …]}, …]}` names each carried screen that uses a rule the new stylesheet added,
+changed or removed against `against`'s — the screens the change restyles, and those keeping a rule it removed — (its `style.css`, else its screens' styles merged by
+selector), when `against` is an html version, a rule's key being its selector list after the
+preludes of the `@media`, `@container` or `@supports` around it;
+`{code: "style-override", overrides: [{group: <id>, selector: <key>}, …]}` names each key of a
+group's `.draw/<group>.css` that `style.css` defines too, with the group, in group order, since that
+rule reaches every group's screens; `{code: "draw-file-unread", files: [".draw/<name>", …]}` names
+each file under `.draw/` that nothing read.
 
 ---
 
@@ -280,7 +329,7 @@ written by `finish` alone.
 | `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
 | `areas` | list | no | the decision areas, as the turn file sends them, with each option's screens; never carried |
 | `reuse` | list of strings | no | the version's reuse hints; carried from the version built on when the turn sends none |
-| `screens` | list | yes | `{slug, title, changed, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
+| `screens` | list | yes | `{slug, title, changed, restyled?, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `restyled` is `true` on a carried screen the version stylesheet restyled, its picture taken again, and absent otherwise; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |
@@ -288,22 +337,27 @@ written by `finish` alone.
 
 **`versions/index.json`** — `{latest, versions, bookmarked?}`. `latest` is the version published
 last (null before the first). Each entry of `versions`, oldest first, is
-`{version, created, note, parent, changed, format}`, `changed` the changed slugs (the slugs of the
-sections holding a mark, for a written version) and `format` the version's format. Entries from
+`{version, created, note, parent, changed, restyled?, format}`, `changed` the changed slugs (the slugs of the
+sections holding a mark, for a written version), `restyled` the carried screens the version
+stylesheet restyled, written only when there are any, and `format` the version's format. Entries from
 before `format` existed carry none, and a reader then takes the manifest's. `bookmarked` is edited by
 hand only and kept as found. By hand: read the file (or start from `{latest: null, versions: []}`),
 append the entry — with its `format`: `ascii` for the ASCII fallback, `scope` for a written version —
 set `latest`, and write it whole.
 
-**`.mockups.json`**, per version and flat — `{latestId, mockups}`, each mockup
-`{id, title, html, css, annotations}` with `id` the slug; `latestId` is the first changed slug, else
-the first screen. It is the carry-over source for the next turn between html versions. The no-Node
-path writes none, and neither does a written turn: an ASCII version carries its screens in
-`ascii-mockups.md` and its manifest, and a written one is its `scope.md`.
+**`.mockups.json`**, flat — `{latestId, mockups}`, each mockup `{id, title, html, css, annotations}`
+with `id` the slug; `latestId` is the first changed slug, else the first screen. `finish` writes it
+beside `versions/` from the published version's screens, and into no version folder. A screen's
+`annotations` are the ones its turn sent; a carried screen keeps its own only when the version built
+on has its own `.mockups.json`, and otherwise has none; a sent screen's `css` is the styles its page
+inlines. Carry-over between html versions reads the version built on: its own `.mockups.json` when it
+has one, else each screen's page, the styles and markup inside `#mockup-container`. A written
+version has none, and the no-Node path writes none: its ASCII version carries its screens in
+`ascii-mockups.md` and its manifest.
 
 **`turn-result.json`** (`finish --record`, the workflow's node only) — `{version, against, screens,
-changed, notes, degraded?, format, fidelity, task_path, output_subdir, gallery}`: `screens` and
-`changed` slug lists, `task_path` the target relative to the project root, `gallery` the version's
+changed, restyled?, notes, degraded?, format, fidelity, task_path, output_subdir, gallery}`: `screens`,
+`changed` and `restyled` slug lists, `restyled` only when it lists any, `task_path` the target relative to the project root, `gallery` the version's
 `index.html` relative to `task_path`, null for ASCII. For a written version `screens` is `[]`,
 `changed` holds section slugs and `fidelity` is `sketch`. It is the turn's return value, and what a
 driver reads beside the node's values.
@@ -326,13 +380,16 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `turn-unrecorded` | `begin` | The task path is a `mockup-studio` record folder (under `.maister/tasks/mockup-studio/`, holding a run's state) and the call names no run that records the turn: no `--record`, or one whose folder holds no run's state. Nothing was written, and no version was allocated. A typed turn goes to the workflow engine, which starts a run with that folder as its `task_path`; a run's own step passes `--record`, the `turn-result.json` in its run folder. Any other folder needs no `--record` |
 | `against-unknown` | `begin` | The `against` given is not in `versions/index.json`, and nothing was written. Begin again with a version the message lists, or with no `against` to build on the latest |
 | `version-exists` | `begin` | Another turn took that number first; nothing was written. Run `begin` again, which allocates the next free number |
-| `index-malformed` | `begin`, `finish` | `versions/index.json` cannot be read as the version list — or, at `finish`, the manifest of the version built on, that html version's `.mockups.json` (missing, unreadable, or lacking a screen), or the earlier `scope.md` of a written version (missing, unreadable, or holding a duplicate heading or item text or an empty item, each named), cannot be read; nothing was written. Repair the file the message names, or restore it from version control, then run the same command again; at `finish` you may instead build on another version. Never delete the index: it is the only list of what was published. Only an html version needs `.mockups.json` |
-| `folder-unwritable` | `begin` | The `versions/` or version folder could not be created; nothing was written. Make the target folder writable and begin again |
+| `index-malformed` | `begin`, `finish` | `versions/index.json` cannot be read as the version list — or, at `finish`, the manifest of the version built on, that html version's `.mockups.json` when it has one (unreadable, or lacking a screen) or else a page of one of its screens (missing, unreadable, or not in the frame `finish` drew it in, each named), or the earlier `scope.md` of a written version (missing, unreadable, or holding a duplicate heading or item text or an empty item, each named), cannot be read; nothing was written. Repair the file the message names, or restore it from version control, then run the same command again; at `finish` you may instead build on another version. Never delete the index: it is the only list of what was published. A carried html page must keep the frame `finish` drew it in |
+| `folder-unwritable` | `begin` | The `versions/` or version folder could not be created, and nothing was written; or the version folder was created and its `.draw/` or seeded `style.css` could not be written, which leaves the folder as a gap, never reused. Make the target folder writable and begin again |
 | `version-unknown` | `finish` | No such version folder: `begin` was not run, or a different id was passed. Run `begin` and finish the id it prints |
 | `version-published` | `finish` | That version is already in the index, so it was published before. Nothing was written; begin a new version for further changes |
-| `turn-file-missing` | `finish` | `.turn.json` is not in the version folder — or, for prototype fidelity, `.frames.json`, for ascii, `ascii-mockups.md`, or for a written turn, `scope.md`. Nothing was written; write the missing file (run the export, or dispatch the ASCII agent) and finish again |
-| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for sketch or ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). Nothing was written and the file is kept; correct it as the message says and finish again |
-| `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again |
+| `turn-file-missing` | `finish` | `.turn.json` is not in the version folder — or, for prototype fidelity, `.frames.json`, for ascii, `ascii-mockups.md`, for a written turn, `scope.md`, and for an html sketch `style.css`, or the `.draw/<slug>.html` of an entry with no `from` (every such screen named, by group and slug). Nothing was written; write the missing file (run the export, or dispatch the ASCII agent) and finish again |
+| `group-missing` | `finish` | `groups` lists a group with no `.draw/<group>.json` (each named), or `.draw/` is gone. Nothing was written and the input files are kept; write the group's file, or take the group out of `groups`, and finish again |
+| `from-unknown` | `finish` | A group entry's `from` names a screen the version does not hold (the message lists those it holds), the entry itself, or a screen taken from another. Nothing was written and the input files are kept; name a screen drawn whole, or draw the entry whole and leave `from` out, and finish again |
+| `region-unknown` | `finish` | A `replace` entry's `region` is carried by no element of the `from` screen's markup, by two, or by one that never closes (the message names the screen and the region). Nothing was written and the input files are kept; mark exactly one closed element of the `from` screen with `data-region`, or draw the entry whole, and finish again |
+| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). For an html sketch also: `screens` in `.turn.json`, no `groups` key, `groups` on any other turn, a group id that is no slug or is listed twice, a group file not in its shape, a slug in two groups, an entry with `from` and a markup file, a `replace` without `from` or with a region that is no slug, markup (replacement html included) that fails a check above (named with its file and the reason), anything in `.draw/` that is not a regular file, or a drawing file or `style.css` that is not UTF-8. Nothing was written and the files are kept; correct them as the message says and finish again |
+| `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again. A group entry's slug, which is required, is corrected in its `.draw/<group>.json` |
 | `screens-empty` | `finish` | Carry-over, `drop` and the sent screens leave nothing. Nothing was written; send at least one screen, or drop fewer, and finish again |
 | `phone-unknown` | `finish` | A sent screen's `phone` names the screen itself, or a slug the version does not hold once carry-over, `drop` and the sent screens are resolved. Nothing was written and the input is kept; send the phone screen in the same turn, name a screen the version holds, or leave `phone` out, and finish again |
 | `scope-empty` | `finish` | The written scope holds no item other than `[removed]` ones. Nothing was written and the input is kept; add at least one item to a `##` section, and finish again |
@@ -370,5 +427,6 @@ report the failure. The write primitives' own codes are always reported as `fold
 
 **Falling back from a prototype.** A `frames.mjs` refusal writes nothing, but an older
 `.frames.json` from an earlier attempt stays: delete it before `finish`, write the sketch screens
-into `.turn.json`, set `fidelity: sketch` and add the degraded code. `prototype.html` is kept, and
+as `style.css` and `.draw/` files with `groups` in `.turn.json`, set `fidelity: sketch` and add the
+degraded code. `prototype.html` is kept, and
 the manifest still names it.

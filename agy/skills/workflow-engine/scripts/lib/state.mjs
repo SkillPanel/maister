@@ -108,7 +108,7 @@ import { frozenSubagents } from './subagents.mjs';
 import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { STANDARD_NOTES, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
 import { pathFromRoot } from '../../../../lib/standards-shapes.mjs';
@@ -745,7 +745,7 @@ export function startBanner(state) {
 }
 
 /** The banner's first line, read by the orchestrating model rather than shown: it asks for a message the person sees. */
-export const BANNER_RELAY = 'Show the person the lines below now, as a visible message of your own — the next thing you write, before any other call, never only in your thinking — each line copied as printed';
+export const BANNER_RELAY = 'Show the person the lines below as text before your next tool call, in this same turn, each line copied as printed and never only in your thinking: the reply that makes that call opens with them, never a reply of its own';
 /**
  * The relay line's tail, by what the write-state verb's opener did after the
  * freeze: it is told only once the opener has run, so it never says the
@@ -1673,7 +1673,11 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A child run is written where its parent recorded it, or not at all.
   assertSubrunPath(doc, patch.orchestrator, runDir);
   // A top-level run is frozen only in a run folder, or not at all.
-  if (Boolean(patch.workflow) && !doc.has('workflow')) assertRunFolder(doc, patch, runDir);
+  if (Boolean(patch.workflow) && !doc.has('workflow')) {
+    assertRunFolder(doc, patch, runDir);
+    const undated = undatedRunFolder(doc, patch, runDir);
+    if (undated !== null) writeWarnings.push(undated);
+  }
 
   // `updated` is this write's own stamp, set last below; a patch value for it
   // is dropped here, before it can land and before its spelling is judged.
@@ -3400,20 +3404,36 @@ function withAttempt(doc, value, notes) {
   return { ...value, attempt };
 }
 
-/** `verification_context.suite_run`'s values; absent or null reads as not recorded. */
-export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'not_run'];
+/** `verification_context.suite_run`'s values, declared in `interface-shapes.mjs`; absent or null reads as not recorded. */
+export { SUITE_RUNS };
 
 /**
  * `verification_context.suite_run`, whether the cycle's full test suite ran:
  * a reader takes `passed` alone as a suite that ran and passed, so a value it
  * does not know would be read as an unknown run at best and a pass at worst —
- * refused, naming the values. Null clears it to not recorded.
+ * refused, naming the values. Null clears it to not recorded. Beside it
+ * `suite_rule`, the project's rule a `scoped_by_rule` run followed: null, or
+ * its `file` and `rule`, each a non-empty string, since the gate names the
+ * file.
  */
 function assertSuiteRun(value) {
-  if (!Object.hasOwn(value, 'suite_run') || value.suite_run === null || SUITE_RUNS.includes(value.suite_run)) return;
+  if (Object.hasOwn(value, 'suite_run') && value.suite_run !== null && !SUITE_RUNS.includes(value.suite_run)) {
+    throw new Refusal('state-patch-invalid',
+      `verification_context.suite_run is ${JSON.stringify(value.suite_run)}, which is not one of ${SUITE_RUNS.join(', ')} or null. `
+      + 'Nothing was written. Correct that value and send the write again');
+  }
+  if (!Object.hasOwn(value, 'suite_rule') || value.suite_rule === null || isSuiteRule(value.suite_rule)) return;
   throw new Refusal('state-patch-invalid',
-    `verification_context.suite_run is ${JSON.stringify(value.suite_run)}, which is not one of ${SUITE_RUNS.join(', ')} or null. `
+    `verification_context.suite_rule is ${oneLine(JSON.stringify(value.suite_rule))}, which is not null or {${keysOf(SUITE_RULE).join(', ')}}, each a non-empty string. `
     + 'Nothing was written. Correct that value and send the write again');
+}
+
+/** Whether `value` is a `suite_rule`: exactly its declared keys, each a non-empty string. */
+export function isSuiteRule(value) {
+  if (!isPlainObject(value)) return false;
+  const keys = keysOf(SUITE_RULE);
+  return Object.keys(value).every(key => keys.includes(key))
+    && keys.every(key => typeof value[key] === 'string' && value[key].trim() !== '');
 }
 
 // ---------------------------------------------------------------------------
@@ -4020,6 +4040,21 @@ function assertRunFolder(doc, patch, runDir) {
     `this run's state file is in ${runDir}, which is not a run folder: a top-level run lives at .maister/tasks/<type>/<YYYY-MM-DD-slug>/ `
     + 'or .maister/umbrella/runs/<id>/ (a chain\'s own run in its runs/<child>/) under the project root. Nothing was written. '
     + `Freeze it in ${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}; the freeze creates the folder`);
+}
+
+/**
+ * The warning a top-level task run frozen in a folder whose name does not open
+ * with its date gets, or null: `.maister/tasks/<type>/<YYYY-MM-DD-slug>/` is
+ * the convention every run folder follows. Warned, never refused: the folder
+ * is a legal run folder, and a run already frozen is never held to it on resume.
+ */
+function undatedRunFolder(doc, patch, runDir) {
+  if (runDir === null) return null;
+  const sent = isPlainObject(patch.orchestrator) && Object.hasOwn(patch.orchestrator, 'parent');
+  if (sent || hasParentLink(doc.text()) || runPlace(runDir).shape !== 'task') return null;
+  const own = path.basename(path.resolve(runDir));
+  if (/^\d{4}-\d{2}-\d{2}-/.test(own)) return null;
+  return `run-folder-undated: ${own} does not open with YYYY-MM-DD-; run folders are .maister/tasks/<type>/<YYYY-MM-DD-slug>/, so name the next run's folder by its date`;
 }
 
 /**

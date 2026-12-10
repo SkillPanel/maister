@@ -4,7 +4,7 @@
  * turn's browser tool takes them between the two calls.
  *
  * `planCaptures` makes `versions/<version>/captures/`, copies each picture in
- * question of a screen with `changed` false whose file is not there from the
+ * question of a screen with `changed` false and not `restyled` whose file is not there from the
  * same-named file of the version built on (a plain byte copy, when that is a
  * regular file), then lists what is still not there — under `retake` every
  * picture in question, with no copy — as lines a browser tool can follow.
@@ -110,6 +110,11 @@ function kindAt(file) {
   }
 }
 
+/** A screen whose picture the version built on already holds: neither changed nor restyled. */
+function unchanged(screen) {
+  return screen.changed === false && screen.restyled !== true;
+}
+
 /** The same-named picture of the version built on, when it is a regular file; else null. */
 function parentPicture(target, picture) {
   if (target.parentDir === null) return null;
@@ -141,7 +146,7 @@ export function planCaptures(where, options) {
       present += 1;
       continue;
     }
-    const from = picture.screen.changed === false ? parentPicture(target, picture) : null;
+    const from = unchanged(picture.screen) ? parentPicture(target, picture) : null;
     if (from === null) {
       take.push(picture);
       continue;
@@ -190,9 +195,9 @@ function head(file) {
 }
 
 /** Why the picture at `picture.file` is not kept, or null when it is a valid picture. */
-function fault(picture, noBrowserTool) {
+function fault(picture, absent) {
   const kind = kindAt(picture.file);
-  if (kind === 'none') return noBrowserTool ? 'no-browser-tool' : 'missing';
+  if (kind === 'none') return absent;
   if (kind !== 'file') return 'not-png';
   const { bytes, size } = head(picture.file);
   const header = pngSize(bytes);
@@ -223,7 +228,7 @@ const sameBytes = (a, b) => {
 };
 
 /**
- * The check call. `options` carries `version`, `screens`, `noBrowserTool` and
+ * The check call. `options` carries `version`, `screens`, `noBrowserTool`, `browserRefused` and
  * `shellBrowser`: the shell browser tool the caller's probe found, or null.
  */
 export function checkCaptures(where, options) {
@@ -234,15 +239,15 @@ export function checkCaptures(where, options) {
   const notPictured = [];
   const removed = [];
   for (const picture of target.pictures) {
-    const reason = fault(picture, options.noBrowserTool);
+    const reason = fault(picture, options.browserRefused ? 'browser-refused' : options.noBrowserTool ? 'no-browser-tool' : 'missing');
     if (reason === null) {
-      const from = picture.screen.changed === false ? parentPicture(target, picture) : null;
+      const from = unchanged(picture.screen) ? parentPicture(target, picture) : null;
       if (from !== null && sameBytes(from, picture.file)) copied += 1;
       else taken += 1;
       continue;
     }
     // A directory where a picture should be is named and left in place: removing one is not the check's to do.
-    if (reason !== 'missing' && reason !== 'no-browser-tool' && kindAt(picture.file) !== 'directory') {
+    if (reason !== 'missing' && reason !== 'no-browser-tool' && reason !== 'browser-refused' && kindAt(picture.file) !== 'directory') {
       try {
         fs.unlinkSync(picture.file);
       } catch (err) {
@@ -269,11 +274,13 @@ const sentence = (name, values = {}) => PICTURE_LINES[name].replace(/<([a-z]+)>/
 function pictureLines({ version, taken, copied, notPictured, removed }) {
   const counts = { version, taken, copied };
   const without = notPictured.filter(each => each.reason === 'no-browser-tool').length;
-  const named = notPictured.filter(each => each.reason !== 'no-browser-tool');
+  const refused = notPictured.filter(each => each.reason === 'browser-refused').length;
+  const named = notPictured.filter(each => each.reason !== 'no-browser-tool' && each.reason !== 'browser-refused');
   const close = [sentence('counted', counts)];
   if (named.length) close.push(sentence('not_pictured', { screens: named.map(each => `${each.slug} (${each.reason})`).join(', ') }));
   if (removed.length) close.push(sentence('removed', { files: removed.map(each => `versions/${version}/${each.file} (${each.reason})`).join(', ') }));
   if (without) close.push(without === 1 ? sentence('no_browser_tool_one') : sentence('no_browser_tool', { n: without }));
+  if (refused) close.push(refused === 1 ? sentence('browser_refused_one') : sentence('browser_refused', { n: refused }));
   const reasons = NOT_PICTURED_REASONS
     .map(reason => [notPictured.filter(each => each.reason === reason).length, reason])
     .filter(([count]) => count > 0)

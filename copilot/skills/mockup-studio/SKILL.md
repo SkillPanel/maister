@@ -15,8 +15,8 @@ One call is one **turn**: it takes a note and a version to build on, writes exac
 and returns. It asks nothing — not which format, not whether the screens are right. Whoever wants
 another round runs another turn; a caller's own gate is where a person approves or revises.
 
-The bookkeeping is code. The model writes one input file per turn, `vNNN/.turn.json` (and, for a
-prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
+The bookkeeping is code. The model writes the turn's input, `vNNN/.turn.json` (and, for an HTML
+sketch, the version stylesheet and a file per screen; for a prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the
 gallery, write every manifest and index, refresh the flat view, and write the shell that lists every version with its data. Every shape a script writes is
 in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
@@ -162,7 +162,11 @@ does next. A caller's step closes after it, never between the two.
    sketch in its place), `references`
    (the pack's page for each existing screen the turn changes and for each of `against`'s screens
    built from one, with its `file`), `unreferenced` (the existing screens with no page), and `shell_browser`: the shell browser tool on
-   this machine, found by the probes of `browser-tools.md`, or null. A refusal from `begin` is not degradation:
+   this machine, found by the probes of `browser-tools.md`, or null. It also makes the drawing
+   folder `.draw/` in the version folder, `draw_dir`, and seeds the version stylesheet
+   `stylesheet`, `vNNN/style.css`, from `against`'s when that is an HTML version;
+   `stylesheet_seed` says where the seed came from (`style.css`, `.mockups.json` or `pages`), null
+   when there is no file. A refusal from `begin` is not degradation:
    no version is written, and the turn ends with the refusal's message — in node mode the node
    fails with it. **`turn-unrecorded` is the sign of a turn started the wrong way**: the folder is
    a `mockup-studio` record folder and no run records this turn. Nothing was written, so there is
@@ -187,23 +191,35 @@ does next. A caller's step closes after it, never between the two.
      asks for a phone, mobile or responsive layout (the note, the brief or the context), or when
      the pack records the product as responsive (`references/grounding-pack.md`, *The per-turn
      read*) and the request does not ask for the desktop layout alone. Otherwise none is drawn,
-     and a screen carried over is never given one. The phone screen is drawn at 390 wide, with the
+     and a screen carried over is never given one. The phone screen is laid out at 390 wide, with the
      shell as the product shows it at that width, under its own slug and a title that says what it
      is, and its screen names that slug in `phone` (`references/turn-contract.md` § *The input
-     file*). It shows what its screen shows: the same sections in the same order with the same
+     file*). In an HTML sketch the phone screen is `{slug, title, from: <desktop slug>}` and draws
+     no markup of its own: it takes its screen's, laid out for the width by `@container` rules in
+     `style.css`. It shows what its screen shows: the same sections in the same order with the same
      copy, laid out for the width. **A phone screen of an existing screen starts from the same
      reference** as its screen, and records the same `existing` and `base`. A turn that changes a
      screen with a phone version changes both, unless the change does not show at that width.
+   - **A state or an option that differs from another screen in one part is derived.** In an HTML
+     sketch its entry takes the other screen with `from` and lists `replace` regions, and the
+     screen drawn whole marks each region with `data-region`: `references/drawing.md`, *Derived
+     screens*.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
-     screens that change or are new. Remove a screen only by listing its slug in `drop`.
-   - A changed screen keeps its slug from `against`; a new one may leave its slug out and gets one
-     from its title. Slugs are lowercase words joined by single hyphens; `index` and `prototype`
-     are reserved.
-   - **sketch:** write `vNNN/.turn.json` with the file tool: the note, format and fidelity,
-     `against` exactly as `begin` printed it, `scope`, the grounding digest and staleness, the
-     screens, `drop`, any degraded codes and the notes, and `areas` when the turn was handed a
-     decision areas file. Its keys are in `references/turn-contract.md` § *The input file*.
+     screens whose markup changes or that are new. Remove a screen only by listing its slug in `drop`.
+   - **A change to the shared style alone sends no screen and starts no drawer:** edit
+     `style.css` and run `finish`; every carried screen takes the new stylesheet and is marked
+     restyled, never changed. No drawer is ever pointed at an earlier version's `.draw/`, which
+     publishing removes: a drawer that changes an existing screen reads its `against` page.
+   - A changed screen keeps its slug from `against`. An HTML sketch names every screen's slug; an
+     ASCII screen may leave it out and gets one from its title. Slugs are lowercase words joined by
+     single hyphens; `index` and `prototype` are reserved.
+   - **sketch:** with the file tool, write `style.css` first, then each group's markup and entry
+     files under `.draw/`, then `vNNN/.turn.json` with `groups`, as `references/drawing.md` says.
+     `.turn.json` holds the note, format and fidelity, `against` exactly as `begin` printed it,
+     `scope`, the grounding digest and staleness, `groups`, `drop`, any degraded codes and the
+     notes, and `areas` when the turn was handed a decision areas file, and no screens. The keys of
+     every file are in `references/turn-contract.md` § *The input file*.
      - **`areas`** is the list the file's areas make, in the file's order: each area as its `id`
        and its `area` as `title`, and under it each alternative that has at least one screen in
        this version, as its `id` and `title` with the slugs of the screens that draw it, in order.
@@ -219,6 +235,22 @@ does next. A caller's step closes after it, never between the two.
        a file its run recorded as absent. **A file that is there but cannot be read** writes no
        `areas`, and the turn's notes say "The decision areas file `<path>` could not be read: the
        screens are listed ungrouped." Neither is degradation and neither adds a degraded code.
+   - **The groups are drawn in parallel**, once `style.css` is written, as `references/drawing.md`
+     § *The group plan* says: at most six groups, the smallest neighbouring ones merged. A turn of
+     fewer than four sent screens, or of one group, is drawn in the main session. Otherwise
+     dispatch one `maister:mockup-screen-drawer` agent per group with the Task tool, with the
+     model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:mockup-screen-drawer --host=copilot`
+     prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
+     --node=<the node under way>`), several calls in one message.
+     On this host each drawer is one `task` call in its sync mode, never in the background, and
+     every group's result is awaited before `finish`.
+     No drawer is ever resumed, and the turn waits until every dispatched group has returned. A
+     group that failed, or left a screen without its markup, gets one fresh dispatch whose prompt
+     says "the files already there are kept; draw the rest", and then the main session draws what
+     is still missing; a screen that still cannot be drawn records `incomplete`. A `partial` return,
+     and a drawer's problem the turn must know of, is a notes line, "Drawn in part: `<group>`:
+     `<the problem>`". Where no agent can be dispatched, the main session writes the same files,
+     one group after another.
    - **scope:** write `vNNN/scope.md` by the grammar in `references/turn-contract.md` (*The written
      scope*): the first round has no marks, and a round on a written version starts from the
      earlier scope, `against_scope`, with its marks removed, and marks each difference. Then write
@@ -229,8 +261,9 @@ does next. A caller's step closes after it, never between the two.
    - **prototype:** write `vNNN/prototype.html` by `references/prototype-page.md`, then run
      `frames.mjs export --version-dir=<version_dir>`. On success, `.turn.json` carries no screens.
      On a refusal, map it (`render-touches-dom` to the degraded code of that name, every other code
-     to `render-failed`), write sketch screens drawn from the same scenes into `.turn.json`, set
-     `fidelity: sketch`, delete any `.frames.json` left in the folder, and keep `prototype.html`.
+     to `render-failed`), write sketch screens drawn from the same scenes as `style.css` and
+     `.draw/` files, with `groups` in `.turn.json`, set `fidelity: sketch`, delete any
+     `.frames.json` left in the folder, and keep `prototype.html`.
    - **ascii:** dispatch the `maister:ascii-mockup-generator` agent with the Task tool, with the
      model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:ascii-mockup-generator --host=copilot`
      prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
@@ -257,26 +290,52 @@ does next. A caller's step closes after it, never between the two.
      container, never the app's header or page width. With no pack, pick a plain visual
      direction that fits the product: no cream or off-white background, italic accent words in
      headings, numbered "01/02/03" labels, monospace labels or pill buttons unless the context asks.
+   - **A screen draws what the design holds.** A screen shows only the fields — the values, columns, labels and per-item details — that the note, the context, the decision areas, the design or specification documents the turn was given, the data model they name, or the grounding pack's reference pages and strings name; a field the design rules out is never drawn, even where the product's other screens show one. A field a screen cannot be read
+     without that none of them names is drawn as an assumption: the screen's notes line ends
+     "Assumed: `<field>`", and the turn's `notes` carry one line per field, "Assumed on `<slug>`:
+     `<field>`, which the design does not name" — that form and no other, for a column, an action
+     column or a setting as for a value. The drawers' and the ASCII generator's `assumed` lines go
+     there, and a screen this session draws follows the same rule. A drawer's prompt gives the note
+     and the design as written: it never calls a field named, grounded or "not a data field", and
+     never settles a value the design leaves open, which the drawer then draws as an assumption.
+     Before `finish`, this session holds each screen's fields and columns to the note, the design
+     and the data model, and writes the line for any none of them names that no drawer returned.
+     The turn's notes are what the person approving reads: the closing message prints them, and a
+     caller's summary carries them.
    - A screen the note asked for that could not be drawn adds the degraded code `incomplete`, and
      the notes name it.
 5. **Look and fix** — one pass, HTML only (never for a written turn), and only when the session has a browser tool. A
    `shell_browser` that `begin` printed is one, used through the shell, whatever the session's
    tool list shows; when it is null, the session's own browser tools decide. Without Node, run the
-   two probes of `browser-tools.md` by hand first:
+   two probes of `browser-tools.md` by hand first. **Make one real call before deciding there is
+   no browser:** a tool that is listed, or a `shell_browser`, is tried with one real call (an
+   `open` of the first page). A call the session refused outright is recorded as a refusal, not
+   as no browser tool: the look is skipped, and the notes say so below. A call that ran and failed
+   is not a refusal (`references/visual-companion.md`, *The studio's browser calls*):
    - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`.
      A `warnings` entry it prints is settled now. `base-missing`: each screen it names gets its
      `base`, or the turn records `reference-missing` and names the screen in the notes.
      `existing-missing`: each screen it names is titled or named as a reference of the pack and
      records no `existing`, so it gets its `existing` and that reference as its `base`, redrawn
      from the reference page when it was not drawn from it; or, when it is a new screen that only
-     shares the name, the notes say so;
+     shares the name, the notes say so. `stylesheet-drift`: a carried screen it names uses a rule
+     `style.css` added, changed or removed against `against`'s stylesheet; it takes an added or
+     changed rule and is restyled, and keeps a removed one as it had it, so the change is kept on
+     purpose or the rule put back — never settled by sending the screen. `style-override`: a group's
+     `<group>.css` redefines a selector `style.css` defines, which changes every other group's
+     screens too, so the rule moves into `style.css` on purpose or goes under a class of the
+     group's own. `draw-file-unread`: a file under
+     `.draw/` that no group read, a group left out of `groups` or a screen out of its group file,
+     is listed where it belongs, or the notes say it was dropped;
    - look at the changed `versions/vNNN/<slug>.html` pages, each alone: every one in a turn with
      a few, and in a turn with many at least those the floor below names. Never open the gallery
      page, which during a preview is a plain list with no hand-over. They are opened by path under the per-turn local server (`references/visual-companion.md`) when the tool is
      `shell_browser`, which refuses `file://`, so start the viewer before its first call; another
      tool opens them by `file://` when it allows it, and otherwise under the viewer too. Never the
      viewer's own address, which serves the shell with the previous latest while this version is
-     only a preview;
+     only a preview. When drawing agents drew the groups, set at least one page of each group side
+     by side: each group was drawn apart from the others, and only together do they show whether
+     they still read as one product;
    - for a changed screen with a `base`, look at `versions/vNNN/base/<base>.html`, the copy of
      its reference the preview keeps, beside the screen's own page: take a screenshot of each and
      compare the frame, the sections and their order. **The floor, whatever the turn's size, is
@@ -285,18 +344,23 @@ does next. A caller's step closes after it, never between the two.
      what the change itself removes, is put back before `finish`, in every changed screen built
      from that base. A phone screen is compared on its sections and their order alone, since its
      frame is the narrow one;
-   - fix what looks wrong in `.turn.json`, then preview once more at most. A fix keeps the app's
+   - fix what looks wrong in `style.css` or the group's files under `.draw/`, never in
+     `.turn.json`, then preview once more at most. A fix keeps the app's
      frame (its header, navigation and page width); a frame a screen drew twice loses only its
      inner copy;
    - keep the browser tool's own output, and any screenshot taken to look at, in the scratch
      directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` names for the tool in use, never the system temp
-     directory.
+     directory; a `shell_browser` takes its folder from `references/visual-companion.md`
+     (*The studio's browser calls*) instead.
 
    The notes record what was opened, as counts and slugs, and what was fixed: how many of the
    changed pages and which, and the base copies by their slugs, "base copies opened: none" when
    none was ("Looked at 3 of 22 changed pages (list-star, list-pin, summary-count); base copies
    opened: todos"). With no browser the line is "no browser tool: pages not looked
-   at" — only when `shell_browser` is null and the session has no browser tool of its own.
+   at" — only when `shell_browser` is null and the session has no browser tool of its own. When
+   the one real call was refused, the line says the pages were not looked at because the browser
+   call was refused, and names the refused command ("browser call refused: pages not looked at
+   (`<command>`)").
 
    **A screen built from a reference is compared with it whether or not a browser looked.** With
    no browser tool, and for an ASCII turn, read each such screen beside its reference page, the
@@ -335,9 +399,9 @@ does next. A caller's step closes after it, never between the two.
    pictured from its still page, never the working prototype); never for an ASCII or a written
    turn. Run
    `turn.mjs capture --plan --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`. It
-   copies the picture of each unchanged screen from the version built on and lists in `take` each
+   copies the picture of each unchanged screen (neither changed nor restyled) from the version built on and lists in `take` each
    picture still to be taken, with its `width`, `window_height`, `address`, `served` and `file`.
-   - With a browser tool, take each listed picture: open the line's `address` alone in a window
+   - With a browser tool, take each listed picture (the one real call of step 5 comes first): open the line's `address` alone in a window
      `width` wide and `window_height` high at pixel ratio 1, and write the whole page as a PNG to
      the line's `file`. Each line is taken at its own size: a phone screen's line is 390 wide, so
      one window size never serves a whole plan. A `shell_browser` that `begin` printed is a
@@ -348,6 +412,9 @@ does next. A caller's step closes after it, never between the two.
    - Then run `turn.mjs capture --check` with the same flags, with `--no-browser-tool` only when
      `begin` printed a null `shell_browser` and the session has no browser tool of its own: with a
      shell browser tool on the machine the check refuses the switch, `capture-browser-tool-found`.
+     When the one real call was refused by the session, run it with `--browser-refused` instead
+     (never with both): the check gives each picture not there as `browser-refused` and its close
+     says the browser tool was refused in this session, with no probe overruling it.
      Its `not_pictured` lines give each screen left without a picture and the
      reason, and its `removed` lines each file the check itself removed for failing: a picture
      gone after the check is in that list, and nothing else took it. A picture that is `missing` while a browser tool is there was not taken: take it and
@@ -373,12 +440,16 @@ node's values or `turn-result.json`:
    removed `<path>` (`<reason>`): a picture that fails it is not kept."
 2. With no browser tool: "No browser tool in this session: the pictures of `<n>` screens were not
    taken." For one screen: "No browser tool in this session: the picture of 1 screen was not
+   taken." Or, when the one real call was refused and the check ran with `--browser-refused`:
+   "The browser tool was refused in this session: the pictures of `<n>` screens were not taken."
+   For one screen: "The browser tool was refused in this session: the picture of 1 screen was not
    taken." The version is published either way and is not marked as degraded.
 
    **Lines 1 and 2 are the `close` the check printed, copied word for word.** The close gives no
-   other count and no other reason for a missing picture. What the session tried and saw, such
-   as a browser tool that timed out, may follow as a sentence of its own, never in place of the
-   check's reason.
+   other count and no other reason for a missing picture. On a refused call, the session's own
+   sentence naming the refused command always follows the check's line. What else the session
+   tried and saw, such as a browser tool that timed out, may follow as a sentence of its own,
+   never in place of the check's reason.
 3. "Last look at the pictures: `<n>` read, nothing to fix." or "Last look at the pictures:
    `<slug>`: `<what is wrong>`. A published version is never changed, so the next turn fixes it."
    followed by the next-turn command the close already ends with.
@@ -390,7 +461,7 @@ as step 7 says: the pictures are taken, and the check is run again without the s
 ### What a turn returns
 
 The object `finish` prints, minus `ok`, `values`, `warnings` and `pictures`: `version`, `against`, `screens` and `changed`
-(slug lists; for a written version `screens` is empty and `changed` holds the slugs of the sections that carry a mark), `notes`, `degraded` when there is any, `format`, `fidelity`, `gallery` (the version's
+(slug lists; for a written version `screens` is empty and `changed` holds the slugs of the sections that carry a mark), `restyled` when a carried screen took a new style, `notes`, `degraded` when there is any, `format`, `fidelity`, `gallery` (the version's
 `index.html` relative to `task_path`, null for ASCII), `task_path` and `output_subdir`. A caller
 puts these facts in its own summary.
 
@@ -461,7 +532,7 @@ flag is named as not taken, in one line, and the turn runs without it. Each othe
 `--task` may be left out of `--capture`, `--shell` and `--view` inside a task directory whose `<subdir>/versions/index.json` exists, as for `--turn`; otherwise the entry says a folder is needed and shows the command. `--turn` (or bare text), `--ground`, `--capture`, `--shell` and `--view` are one entry each: a call that carries two says so in one line and runs nothing. A refusal from the local server (`root-missing`, `ports-busy`, `folder-unwritable`) or from a verb is the close, in the refusal's own words.
 
 **The closing message** of a terminal turn opens with the version and what it holds: how many
-screens, and which changed, by their titles (the changed sections, for a written scope). Then come
+screens, and which changed, by their titles (the changed sections, for a written scope), and which were restyled. Then come
 the notes, and only then the page to open, by its path from the project root:
 `versions/vNNN/index.html` under the folder (for ASCII, `ascii-mockups.md`; for a written scope made
 without Node, `scope.md`). The folder is never what the message opens with: the workflow engine's
@@ -532,6 +603,7 @@ Print a section of these with `node <plugin root>/skills/workflow-engine/scripts
 
 | File | When to print | The sections | Purpose |
 |---|---|---|---|
+| `drawing.md` | Step 4, an HTML sketch | *What style.css holds*, *The order of writing* | The version stylesheet and the files of an HTML sketch, and the order they are written in |
 | `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
 | `grounding-pack.md` | Step 2 | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
 | `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |

@@ -276,10 +276,10 @@ The user documentation generator transforms technical specifications into user-f
   2. `verification/screenshots/` (fallback discovery when `e2e_screenshots_path` was not provided)
   3. The path the browser tool reported when it saved the file in Step 4 (nothing to bring in when it saved straight into `documentation/screenshots/`)
 - Bring each into `documentation/screenshots/`: when the prompt carries an `import_command`, run it once with one `--from=SOURCE_PATH` per screenshot (plus `--as=FILENAME` when the name differs), and read its JSON — a source under `skipped` is a missing screenshot. Never copy with the shell then: inside a workflow run a shell copy may be refused. Without an `import_command`: `cp SOURCE_PATH documentation/screenshots/`
-- Verify copied: `test -f documentation/screenshots/FILENAME`
-- Error if any referenced screenshot missing. Never search for one by glob: only the paths above are sources
+- Never search for a picture by glob: only the paths above are sources
+- **Check every picture the guide names, after writing.** Read the saved guide again and, for every image it names (any `![…](…)`, not only `screenshots/`), check that the file exists where the guide points, resolved from the guide's own folder. Each one that does not is one `warnings` line, "`<path>` is not in place: `<reason>`", with the reason when you have one: the import's `skipped` code and message, the message of a copy the host refused, or "no source found". Any such line makes `status` `partial`. The guide is never returned as if its pictures were in place: say near its top, in words for its readers, which pictures are still to follow
 
-**Output**: All referenced screenshots in `documentation/screenshots/`, validated
+**Output**: Every picture the guide names in place, or named in `warnings` with its reason
 
 ---
 
@@ -452,7 +452,7 @@ Documentation is complete when:
 ✅ Clear instructions written in non-technical language
 ✅ Documentation formatted with embedded images
 ✅ Screenshots organized and copied to task directory
-✅ All image references verified (no broken links)
+✅ Every image the guide names checked on disk after writing, each missing one in `warnings` with its reason
 ✅ Quality checklist verified
 ✅ Guide saved to the `output_path` (default `documentation/user-guide.md`)
 

@@ -287,9 +287,11 @@ and the project's other checks and the three reviews (spec conformance, code
 risk, simplicity).
 
 **Writes.** `skip_test_suite` as an `orchestrator.options` key, true here — the
-suite already passed during implementation, so the first verification pass runs
-only the other checks, and the fix loop in `verification` clears it the moment a
-fix changes code.
+full suite already passed during implementation, so the first verification pass
+runs only the other checks, and the fix loop in `verification` clears it the
+moment a fix changes code. It is false when `implementation/test-suite-results.md`
+opens with the full suite not run locally by the project's rule: a scoped run is
+no full run that stands.
 
 **Summary.** One line: what verification will run, and that the test suite runs
 again after any fix, in `summary`.

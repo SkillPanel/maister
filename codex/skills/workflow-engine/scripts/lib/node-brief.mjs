@@ -278,6 +278,15 @@ const SCHEMES = {
   workflow: { how: 'child run', row: '`workflow:` step' },
 };
 
+/**
+ * How a `skill:` step runs on this build, as its convention row says it: the
+ * Skill tool on Claude Code, Copilot's skill tool, and on Codex and the
+ * Antigravity CLI, which have no skill tool, its SKILL.md read and followed.
+ */
+function skillHow() {
+  return { copilot: 'skill tool', codex: 'its SKILL.md read and followed', agy: 'its SKILL.md read and followed' }[shippedHost()] ?? SCHEMES.skill.how;
+}
+
 /** Statuses under which a node's declared values read as false or null. */
 const NO_VALUES = new Set(['skipped', 'stopped', 'failed']);
 
@@ -433,7 +442,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
 const STARTED = 'started: recorded running by this brief — the start needs no write of its own';
 
 /** The line over the start banner a run's first brief repeats. */
-const BANNER_SAY = 'say: the run\'s start, a visible message of its own before this node\'s work, unless your last message showed these lines — each copied as printed:';
+const BANNER_SAY = 'say: the run\'s start — write these lines, each copied as printed, as text before your next tool call in this same turn, unless your last reply showed them; never a reply of their own:';
 
 /**
  * Is this the first brief of a top-level run — its first node, with no node
@@ -665,6 +674,13 @@ function prepareLine({ state, node, kind, warnings }) {
 const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask', opencode: '--ask' };
 
 /**
+ * The `details:` call each host's brief prints. On Claude Code it prints the
+ * gate asked again with the full brief as its question, to ask whole; the
+ * other hosts print the brief as text, to write out before asking again.
+ */
+const DETAILS_FORM = { claude: '--ask --picker=rich --details', copilot: '--details', codex: '--details', agy: '--details', opencode: '--details' };
+
+/**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
@@ -693,7 +709,7 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
       QUESTION_LINE[host] ?? QUESTION_LINE.claude,
       ...answers,
       `ask again: gate-brief ${target} ${ASK_FORM[host] ?? ASK_FORM.claude}`,
-      `details: gate-brief ${target} --details`,
+      `details: gate-brief ${target} ${DETAILS_FORM[host] ?? DETAILS_FORM.claude}`,
     ],
     block: question.replace(/\n$/, ''),
   };
@@ -760,7 +776,7 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
   const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
-  return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall }) };
+  return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall, detailsAsk: true }) };
 }
 
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
@@ -816,7 +832,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const known = SCHEMES[scheme] ?? null;
   const dispatched = typeof resolved?.dir === 'string' && resolved.dir !== '';
   const skillId = scheme === 'skill' && uses && onOpencode() ? uses.slice(uses.indexOf(':') + 1) : null;
-  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : known?.how ?? 'unknown';
+  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : scheme === 'skill' ? skillHow() : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
   const codex = onCodex();

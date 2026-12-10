@@ -290,6 +290,8 @@ Read `<plugin root>/skills/standards-discover/SKILL.md` and follow it (the skill
 
 The standards-discover skill handles its own user interaction (presenting findings by confidence tier, asking for approval, and asking which rule holds wherever a finding contradicts a starter standard Phase 5 copied). Let it run its full workflow — this is the last phase of init, so context handoff is fine here.
 
+Discovery offers a local test scope rule when it sees a slow or CI-only suite (its documentation and external scanners say how it tells); the summary names that offer when it was made.
+
 After completion, display a brief summary of how many findings were discovered and applied — the counts standards discovery closed with, as it gave them, never a recount — and name every contradiction with a starter standard: the rule that now holds for each settled one, and both rules with their files for each one left unsettled.
 ---
 

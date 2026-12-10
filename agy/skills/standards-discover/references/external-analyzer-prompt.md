@@ -28,6 +28,15 @@ Otherwise — or when a `gh` call fails anyway: skip PR analysis, run no `gh` co
 
 Extract: lint steps, test requirements, coverage thresholds, build quality gates, pre-deployment checks.
 
+**A slow or CI-only suite.** Offer one `testing/` finding on the local test scope when CI runs the whole test task on push or on pull requests and at least one sign says the suite is too slow to run whole on every local change:
+- the suite is sharded or split across a matrix or parallel jobs;
+- the test job carries a long timeout;
+- local scripts or hooks run only changed or related tests (`--onlyChanged`, `--findRelatedTests`, a `test:unit` beside a `test:all`, lint-staged running related tests);
+- test tags or profiles keep slow or integration tests out of the default local run;
+- with `gh` available, the test job's recent runs are long.
+
+Name the signs you saw as its evidence, and propose "The full suite runs in CI; locally run the added and touched test classes plus the static checks", with the project's own commands where they exist. An inferred scope is a proposal for the person to accept: give it **60-75%** confidence, never more, so it is always asked.
+
 ### 3. Pre-commit Hooks
 
 - **Husky**: `.husky/` directory (pre-commit, pre-push scripts)

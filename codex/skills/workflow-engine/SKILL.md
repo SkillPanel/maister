@@ -21,9 +21,9 @@ rule that says *a dispatched run* or *under dispatch* means this one.
 
 Five things no verb tells you. Everything else a moment needs, the verb that runs at it names.
 
-**The invocation.** Every verb is one command of its own — two verbs are two calls — starting
-with the engine path as an absolute directory, its JSON a here-string in single quotes at the end
-(*The invocation contract* has apostrophes, Windows and the patch file):
+**The invocation.** Run each engine call alone: one `workflow.mjs <verb>` per shell call, never piped, sliced, chained or wrapped in another command, its output never redirected and read whole, as printed.
+Each call starts with the engine path as an absolute directory, its JSON a here-string in single
+quotes at the end (*The invocation contract* has apostrophes, Windows and the patch file):
 
 ```
 node <plugin root>/skills/workflow-engine/scripts/workflow.mjs write-state --state=<run>/orchestrator-state.yml <<< '<json>'
@@ -39,8 +39,8 @@ Pass a printed `question:` as printed. Run `ask again:` only to ask again (`refe
 
 **Every delegate prompt carries the run's context, fetched**, in the turn that writes it:
 `run-context --state=<state> --node=<node>`, or `prior-context --node=<node>` where the delegate
-needs the earlier phases, pasted unedited — whole, never piped or sliced, never a path or an earlier
-delegate's copy; `--background` for a document written for end users.
+needs the earlier phases, pasted unedited — whole, never a path or an earlier delegate's copy;
+`--background` for a document written for end users.
 
 **Every state change goes through `write-state`** — never an editor tool on
 `orchestrator-state.yml` or the dashboard files, not even when a verb fails: a model-written file
@@ -116,13 +116,12 @@ section — reads `<plugin root>`, put the directory in its place, as a permissi
 rule or hook matches only the literal path. A root holding a space goes in single quotes.
 
 **The invocation is the whole command.** No `cd` in front of it, no `set -e`, no variable
-assigned first and used in it, no second command after it, no redirection other than the
-here-string, no heredoc (an agent host's shell-safety check refuses one whose body is a JSON
-object), no substitution, never several verbs in one script. Flag values are bare; a path
-holding a space goes in single quotes, never double quotes or a backslash. Every other command
+assigned first and used in it, no redirection other than the here-string, no heredoc (a host's
+shell-safety check refuses one holding a JSON object). Flag values are bare; a path holding a
+space goes in single quotes, never double quotes or a backslash. Every other command
 a run issues follows the same rule: one command per line, never several chained with `&&`, `;`
 or `|`, because a permission rule matches a single command and a chained line is offered only a
-dismissal. Any other form brings the approval prompt back.
+dismissal.
 
 **The here-string** (*Before anything else*) is single-quoted, so nothing in it is expanded. An apostrophe inside the JSON is `'\''` — close the quote, an escaped quote, open
 it again: `{"summary":"the operator'\''s note"}`.

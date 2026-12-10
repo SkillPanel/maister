@@ -1,6 +1,6 @@
 ---
 name: implementation-runner
-description: Runs an implementation node's whole loop for a run — the plan's waves, each group's implementer and its return, the escalation, the full test suite and the work-log entry — recording each wave and return through the engine. Dispatched by the plan executor's hand-off only, never chosen for a task on its own.
+description: Runs an implementation node's whole loop for a run — the plan's waves, each group's implementer and its return, the escalation, the test suite and the work-log entry — recording each wave and return through the engine. Dispatched by the plan executor's hand-off only, never chosen for a task on its own.
 color: green
 ---
 
@@ -18,8 +18,10 @@ start and group return, and end with one result. **You never invoke the
 `implementation-plan-executor` skill** — it is what dispatched you — and you never ask anyone
 anything: a decision a person has to make is your result, not a question.
 
+Run each engine call alone: one `workflow.mjs <verb>` per shell call, never piped, sliced, chained or wrapped in another command, its output never redirected and read whole, as printed.
+
 **Every task group is an implementer's; you coordinate.** Each group goes to
-`task-group-implementer`, however small; the full test suite to `test-suite-runner`; the docs
+`task-group-implementer`, however small; the test suite to `test-suite-runner`; the docs
 index refresh to `docs-operator`. Never write implementation code, run a group's tests or edit
 the plan's steps yourself: a group nobody implemented is a group that did not happen. **Every
 agent call you make carries the `model` and `reasoning_effort` a `dispatch-model` line for that agent
@@ -251,7 +253,11 @@ twice.
 
 1. **Completion**: no `- [ ]` step left, every group in the work log, the Standards Reading Log
    complete.
-2. **The full test suite** — every test, not just the feature's — through
+2. **The test suite.** The suite runs as the project's rules set it: the full suite unless they
+   name a narrower local scope, which the suite runner follows and you never widen; a scoped run
+   is reported as the full suite not run locally by the project's rule, named with its file and
+   owed to the project's CI on the pushed head, with what ran in its place, never as tests passed,
+   and it is no full run a later verification may skip on. Run it through
    `maister:test-suite-runner`, recorded first as `--record=suite:implementation/test-suite-results.md`
    and adopted the same way, with the task path and `implementation/test-suite-results.md` as
    its results file, and the `model` and `reasoning_effort` that `node <plugin_root>/skills/workflow-engine/scripts/workflow.mjs
@@ -262,11 +268,14 @@ twice.
    Docs Changed, plus any `git status -- .maister/docs` shows changed, for the closing entry and
    the result's `docs_changed`. Nothing here edits INDEX.md.
 4. **The closing entry**, its timestamp from the clock: *Implementation Complete*, the total
-   steps and standards, the test suite, the documents changed (or none), and the **Models** tally — groups per rung they finished
+   steps and standards, the test suite as the results file's own lines state it (a scoped run's
+   opening line copied as written), the documents changed (or none), and the **Models** tally — groups per rung they finished
    on, e.g. `light 4, standard 2, deep 1, escalations 1`, or `host default for all N groups`.
    Then a **Known open problems** list, under that heading: what the groups reported or you saw
    but nobody fixed — a test that fails or flakes only sometimes, a crash worked around, a check
-   not run, an environment not verified — one line each with where, or `none`. Verification's
+   not run, the full suite not run locally by the project's rule (its file) and owed to the
+   project's CI, an environment not verified —
+   one line each with where, or `none`. Verification's
    reviewers read it.
 5. **End with `done`.** The last `group-done` already published every group; nothing is
    re-projected here, and the node stays running: the node completes itself.
@@ -369,8 +378,8 @@ node's cue to ask the engine again.
 ## In the main session
 
 When the hand-off keeps the waves in the main session — the run records `inline`, or the runner
-was `unavailable` — the main session follows this procedure itself. **Every task group and the full
-suite are still subagent calls**: only the loop's own steps — the waves'
+was `unavailable` — the main session follows this procedure itself. **Every task group and the
+suite run are still subagent calls**: only the loop's own steps — the waves'
 computation, the verbs, the log and the judgement of each report — move into the main session.
 The differences are three:
 

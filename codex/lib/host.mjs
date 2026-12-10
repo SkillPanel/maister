@@ -30,6 +30,16 @@ export function sessionHost() {
   return SHIPPED_HOST;
 }
 
+/**
+ * How a person types one of this plugin's commands on this copy's host, the
+ * prefix before the command's name: `$maister:` on Codex, which takes a skill
+ * that way, and `/maister:` on every other host. A message a script prints
+ * names a command through it, since no build rewrites a script's strings.
+ */
+export function commandPrefix() {
+  return SHIPPED_HOST === 'codex' ? '$maister:' : '/maister:';
+}
+
 /** The hosts as a text names them, `claude, copilot, codex, agy or opencode`, each written by `spell`. */
 export function hostsText(spell = host => host) {
   const names = HOSTS.map(spell);

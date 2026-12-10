@@ -57,7 +57,7 @@ const NOTE_HOSTS = new Set(['copilot', 'codex', 'agy', 'opencode']);
  * only the safety net.
  */
 export const QUESTION_LINE = {
-  claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's preview included, never rebuilt",
+  claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt",
   copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
   codex: 'question: printed below — request_user_input\'s arguments, whole: pass them exactly as printed, never rebuilt. Refused, or answered empty or with None of the above and no note, nobody answered: ask again through the engine, then ask as typed text and end the turn',
   agy: "question: printed below — ask_question's arguments, whole: pass them exactly as printed, never rebuilt. Answered User Skipped or with nothing, nobody answered: ask again through the engine",

@@ -33,6 +33,15 @@
  * It is handed to the turn as a fact, so the look pass never judges from a tool
  * list alone; a probe that fails reads as null and never refuses.
  *
+ * `begin` then makes the version's drawing folder `.draw/` (non-recursive) and,
+ * when `against` is an html version, seeds the version stylesheet `style.css`
+ * from it (`stylesheetSeed` in `lib/versions.mjs`): its `style.css` byte for
+ * byte, else its `.mockups.json` styles merged by selector, else its pages'.
+ * Reading a seed source never refuses. It prints `stylesheet` (the absolute
+ * `style.css`, seeded or not), `draw_dir` and `stylesheet_seed` (`style.css`,
+ * `.mockups.json`, `pages` or null). A fault writing either is
+ * `folder-unwritable`, and the version folder is left as a gap.
+ *
  * `begin` refuses a turn that no run records on a folder that keeps a record.
  * A `mockup-studio` run's record folder, `.maister/tasks/mockup-studio/<name>`
  * holding a run's state, has a record and a dashboard of its turns, so a turn
@@ -58,25 +67,44 @@
  *   node <path to this file> ground-status --pack=<dir> [--root=<project root>] [--state=<run state>]
  *                                          [--existing=<name>,<name>]
  *
- * Between `begin` and `finish`, the turn writes one input file, `versions/<vNNN>/.turn.json`
+ * Between `begin` and `finish`, the turn writes its input file, `versions/<vNNN>/.turn.json`
  * (the `TURN_FILE` shape in `lib/shapes.mjs`), with its own file tool — and,
  * for prototype fidelity, `frames.mjs export` writes `.frames.json` beside it.
  * Both are read by the input-file rule: one fixed name in one fixed place,
- * never a link. The model writes no other bookkeeping. A written version
- * (format scope) is the `scope.md` the turn writes beside `.turn.json`, read
- * by the same rule and kept, since it is the version.
+ * never a link. A written version (format scope) is the `scope.md` the turn
+ * writes beside `.turn.json`, read by the same rule and kept, since it is the
+ * version.
+ *
+ * An html sketch is drawn as files: `.turn.json` lists `groups` and holds no
+ * `screens`; each group's screens are `.draw/<group>.json` (`GROUP_FILE`), each
+ * screen drawn whole has its markup alone in `.draw/<slug>.html`, a group may
+ * add rules in `.draw/<group>.css`, and `style.css` is the version stylesheet.
+ * Each is read by the input-file rule at a name made from a group id or a slug
+ * checked first, decoded strictly as UTF-8; anything in `.draw/` that is not a
+ * regular file is refused. A screen with `from` takes the markup of the screen
+ * it names, one level only, and its `existing` and `base` unless it gives its
+ * own. The stylesheet is `style.css` then each group's css in group order, and
+ * each sent screen's page inlines only the rules it can use (`lib/assemble.mjs`).
+ * `finish` warns `stylesheet-drift` of a carried screen a stylesheet change
+ * reaches, `style-override` of a group's rule that redefines a key `style.css`
+ * defines, and `draw-file-unread` of a file under `.draw/` it did not read.
  *
  * `finish` resolves the version's screens — `against`'s, when it has the same
  * format, minus `drop`, with each sent screen replacing the one of the same
  * slug or adding a new one — and computes which changed. With `--preview` it
  * renders the pages, the gallery and the manifest into the version folder
  * only and keeps the input files. Otherwise, holding the lock
- * `versions/.lock`, it writes in this order: the pages, gallery, manifest and
- * `.mockups.json`; the index entry (with its `format`) and `latest`; the flat
- * latest view; the viewer's data and then its shell in the folder's root
+ * `versions/.lock`, it writes in this order: the pages, gallery and manifest;
+ * the index entry (with its `format`) and `latest`; the flat latest view, its
+ * `.mockups.json` written from the resolved screens in memory (a version keeps
+ * no copy: carry-over reads a version written before that from its
+ * `.mockups.json`, and any other from its pages, `lib/versions.mjs`); the
+ * viewer's data and then its shell in the folder's root
  * (`LAYOUT.viewer`, whatever the format; a preview writes neither); the INDEX
  * rows (with `--index`); the run record (with `--record`); then it deletes the
- * input files. A published html version's gallery hands over to the shell at
+ * input files and `.draw/`. Right after the index entry, an html sketch's
+ * joined stylesheet is written to its `style.css`, and any other version's
+ * `style.css` is removed; a preview writes and removes neither. A published html version's gallery hands over to the shell at
  * that version; a preview's does not. It prints the turn result plus
  * `values`, the run record ready to record: lists comma-joined, `notes_count`
  * a decimal string. Publishing an html version, it also prints
@@ -194,7 +222,7 @@
  * rebuilt, not added to.
  *
  *   node <path to this file> capture --task-path=<dir> [--subdir=<rel>] [--version=<vNNN>]
- *                                    [--screens=<slug>,<slug>] --plan [--retake] | --check [--no-browser-tool]
+ *                                    [--screens=<slug>,<slug>] --plan [--retake] | --check [--no-browser-tool | --browser-refused]
  *
  * `capture` pictures one published html version (`--version`, default the
  * index's `latest`), each screen in `--screens` or every screen, at the width
@@ -215,7 +243,9 @@
  * check removed for failing, `close` the pictures
  * lines of the turn's closing words and `summary` the one line a step's
  * summary carries, both sentences built from `PICTURE_LINES`; with `--no-browser-tool` a picture that
- * is not there is `no-browser-tool` rather than `missing`. That switch is the
+ * is not there is `no-browser-tool` rather than `missing`; with `--browser-refused`, the session's word that its
+ * real browser call was refused, it is `browser-refused`, the probe neither runs nor overrules it, and
+ * the switch is a usage error with `--no-browser-tool` or without `--check`. `--no-browser-tool` is the
  * session's word, and the check holds it to the probe `begin` reports as
  * `shell_browser`: when a shell browser tool is on the machine the check
  * refuses, `capture-browser-tool-found`, before it reads or removes a file,
@@ -249,9 +279,9 @@
  *   begin   turn-unrecorded, against-unknown, version-exists, index-malformed,
  *           folder-unwritable
  *   finish  version-unknown, version-published, turn-file-missing,
- *           turn-file-malformed, slug-invalid, screens-empty, phone-unknown,
- *           scope-empty, scope-marks-invalid, index-locked, index-malformed,
- *           folder-unwritable
+ *           turn-file-malformed, group-missing, from-unknown, region-unknown, slug-invalid,
+ *           screens-empty, phone-unknown, scope-empty, scope-marks-invalid,
+ *           index-locked, index-malformed, folder-unwritable
  *   ground-clear   not-a-pack, folder-unwritable
  *   ground-seal    sources-file-missing, sources-file-malformed, source-missing,
  *                  pack-not-cleared, pack-not-rebuilt, folder-unwritable
@@ -273,6 +303,7 @@ import { Refusal, claimLock, commit, stamp } from '../../../lib/canonical.mjs';
 import { anchoredFile, consume, readFileText } from '../../../lib/input-file.mjs';
 import { openFile, optedOut } from '../../../lib/open-file.mjs';
 import { runPlace } from '../../../lib/run-dirs.mjs';
+import { commandPrefix } from '../../../lib/host.mjs';
 import { isTerminalDriver } from '../../workflow-engine/scripts/lib/driver.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
@@ -282,15 +313,16 @@ import {
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { checkCaptures, planCaptures } from './lib/captures.mjs';
+import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, replaceRegion, restyle, styleDrift, usesKey } from './lib/assemble.mjs';
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
-  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, WORKFLOW_NAME,
+  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, GROUP_FILE, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, WORKFLOW_NAME,
   departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
-  isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText,
+  isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText, stylesheetSeed, utf8, versionNumber,
 } from './lib/versions.mjs';
 import { checkScope, parseScope } from './lib/written-scope.mjs';
 
@@ -298,6 +330,9 @@ const EXIT = { OK: 0, REFUSED: 1, INTERNAL: 2 };
 const DEFAULT_SUBDIR = 'analysis/mockups';
 const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'template.html');
 const SHELL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'shell.html');
+/** An html sketch's version stylesheet and its drawing folder, in the version folder (`LAYOUT.versions`). */
+const STYLESHEET = 'style.css';
+const DRAW_DIR = '.draw';
 
 const VERBS = {
   begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing', 'record'], switches: [] },
@@ -327,6 +362,13 @@ class UsageError extends Error {}
 class MalformedInput extends Refusal {
   constructor(message) {
     super('turn-file-malformed', `${message}. Nothing was written and the input file is kept; correct it and run finish again.`);
+  }
+}
+
+/** An html sketch's drawing is not what `finish` can read: its group files, markup files or stylesheet. */
+class MalformedDrawing extends Refusal {
+  constructor(message) {
+    super('turn-file-malformed', `${message}. Nothing was written and the input files are kept; correct it and run finish again.`);
   }
 }
 
@@ -410,7 +452,7 @@ function refuseUnrecorded(flags) {
   if (flags.record !== undefined && holdsRun(path.dirname(flags.record))) return;
   const folder = projectRelative(flags['task-path']);
   throw new Refusal('turn-unrecorded',
-    `${folder} is a mockup-studio record folder, and this call names no run that records the turn (--record), so the folder's record and dashboard would go on describing the earlier versions. Nothing was written. A turn typed for this folder is a run of its own: start it through the workflow engine, as /maister:mockup-studio --turn "<note>" --task=${folder} does, with task_path set to this folder; that run's step calls begin with --record.`);
+    `${folder} is a mockup-studio record folder, and this call names no run that records the turn (--record), so the folder's record and dashboard would go on describing the earlier versions. Nothing was written. A turn typed for this folder is a run of its own: start it through the workflow engine, as ${commandPrefix()}mockup-studio --turn "<note>" --task=${folder} does, with task_path set to this folder; that run's step calls begin with --record.`);
 }
 
 async function begin(flags) {
@@ -433,6 +475,7 @@ async function begin(flags) {
   const againstScope = manifest?.format === 'scope' ? path.join(where.dir(against), 'scope.md') : null;
   const version = nextVersion(where.versions, index);
   const versionDir = where.dir(version);
+  const seed = manifest?.format === 'html' ? stylesheetSeed(where.dir(against), manifest) : null;
 
   try {
     fs.mkdirSync(where.versions, { recursive: true });
@@ -448,10 +491,21 @@ async function begin(flags) {
     }
     throw new Refusal('folder-unwritable', `${versionDir} could not be created: ${err.message}. Nothing was written; make the folder writable and begin again.`);
   }
+  const stylesheet = path.join(versionDir, STYLESHEET);
+  const drawDir = path.join(versionDir, DRAW_DIR);
+  try {
+    fs.mkdirSync(drawDir);
+    if (seed !== null) put(stylesheet, seed.bytes);
+  } catch (err) {
+    const reason = err instanceof Refusal ? err.message.replace(/^[a-z-]+: /, '') : `${drawDir} could not be created: ${err.message}`;
+    throw new Refusal('folder-unwritable',
+      `${reason}. The version folder ${versionDir} was created and is left as a gap, never reused; make the folder writable and begin again.`);
+  }
   return {
     ok: true, version, version_dir: versionDir, against, against_scope: againstScope, against_fidelity: manifest?.fidelity ?? null,
     first: index.versions.length === 0, screens,
     reuse: carriedReuse(manifest), references: started.references, unreferenced: started.unreferenced, shell_browser: await shellBrowser(),
+    stylesheet, draw_dir: drawDir, stylesheet_seed: seed?.source ?? null,
   };
 }
 
@@ -530,13 +584,28 @@ function plan(flags, where, subdir, index, version) {
   if (against !== null && !published(index, against)) {
     throw new MalformedInput(`${turnInput.file} builds on ${against}, which is not a published version of this folder`);
   }
+  const htmlSketch = format === 'html' && fidelity === 'sketch';
+  if (Object.hasOwn(turnFile, 'groups') && !htmlSketch) {
+    throw new MalformedInput(`${turnInput.file} lists groups, which only an html sketch takes, and this turn is ${format === 'scope' ? 'a written scope' : `${format} at ${fidelity} fidelity`}; leave groups out`);
+  }
   if (format === 'scope') return planScope(flags, where, subdir, version, turnInput, against);
 
   let sent;
+  let drawing = null;
   if (fidelity === 'prototype') {
     const frames = readInput(versionDir, '.frames.json', FRAMES_FILE);
     inputs.push(frames.file);
     sent = frames.document.screens.map(scene => ({ ...scene, live: `prototype.html#${scene.slug}` }));
+  } else if (htmlSketch) {
+    if (Object.hasOwn(turnFile, 'screens')) {
+      throw new MalformedInput(`${turnInput.file} holds a screens list, and an html sketch's screens go in group files under .draw/: list the groups in groups, each group's screens in .draw/<group>.json and each screen's markup in .draw/<slug>.html`);
+    }
+    if (!Array.isArray(turnFile.groups)) {
+      throw new MalformedInput(`${turnInput.file} has no groups list, which an html sketch needs: the drawing groups in order, an empty list when the turn only drops screens`);
+    }
+    drawing = readDrawing(versionDir, turnFile.groups, turnInput.file);
+    inputs.push(...drawing.read);
+    sent = drawing.entries;
   } else {
     if (!Array.isArray(turnFile.screens)) throw new MalformedInput(`${turnInput.file} has no screens list, which ${fidelity} fidelity needs`);
     sent = turnFile.screens;
@@ -556,31 +625,62 @@ function plan(flags, where, subdir, index, version) {
     : [];
   const slugs = resolveSlugs(sent, previous.screens, resolved.map(screen => screen.slug));
   const before = new Map(previous.screens.map(screen => [screen.slug, screen]));
+  // A sent screen is named by its group and slug in an html sketch, where
+  // screens[n] would point into the flattened list of group entries.
+  const labels = sent.map((screen, at) => (drawing ? `the screen "${slugs[at]}" of group "${screen.group}"` : `screens[${at}] ("${slugs[at]}")`));
 
-  sent.forEach((screen, at) => {
-    const slug = slugs[at];
-    const prior = before.get(slug);
-    const changed = format === 'ascii'
-      || !prior
-      || prior.title !== screen.title
-      || prior.html !== (screen.html ?? '')
-      || prior.css !== (screen.css ?? '');
-    const next = { ...screen, slug, carried: false, changed };
-    const existing = resolved.findIndex(each => each.slug === slug);
+  // 1. The resolved set: each sent screen replacing the carried one of its slug, or added.
+  const fromOf = new Map();
+  const replaceOf = new Map();
+  const sentScreens = sent.map((screen, at) => {
+    const { group, from, replace, ...own } = screen;
+    if (from !== undefined) fromOf.set(slugs[at], from);
+    if (replace !== undefined) replaceOf.set(slugs[at], replace);
+    const next = { ...own, slug: slugs[at], carried: false };
+    const existing = resolved.findIndex(each => each.slug === next.slug);
     if (existing === -1) resolved.push(next);
     else resolved[existing] = next;
+    return next;
   });
-
-  const pack = packOf(flags);
-  const kept = baseCopies(pack, where, against, turnInput.file, sent, resolved);
 
   if (resolved.length === 0) {
     throw new Refusal('screens-empty',
       `${version} would hold no screens once ${against ?? 'nothing'} is carried over, drop is applied and the sent screens are added. Nothing was written and the input file is kept; send at least one screen, or drop fewer, and run finish again.`);
   }
-  phoneScreens(version, sent, slugs, resolved);
-  const grouped = areasOf(turnFile, turnInput.file, version, resolved);
+  // 2. Every phone held to a screen the version has.
+  phoneScreens(version, sent, slugs, resolved, labels);
   const phones = new Set(resolved.map(screen => screen.phone).filter(Boolean));
+
+  // 3-4. An html sketch's derived screens take their markup, and each sent
+  // screen's styles are the rules of the version stylesheet it can use.
+  if (drawing) {
+    resolveFrom(version, sentScreens, labels, fromOf, replaceOf, resolved);
+    for (const screen of sentScreens) {
+      screen.css = filterStyles(drawing.stylesheet, markupNames(screen.html, { phone: phones.has(screen.slug) }));
+    }
+    // A carried screen keeps its markup and takes the version stylesheet too:
+    // a change to the shared style reaches it with nothing sent, and it is
+    // restyled — never changed — when the rules it can use differ.
+    for (const screen of resolved.filter(each => each.carried)) {
+      const { css, restyled } = restyle(screen.css ?? '', drawing.stylesheet, markupNames(screen.html, { phone: phones.has(screen.slug) }));
+      Object.assign(screen, { css, restyled });
+    }
+  }
+
+  // 5. Changed: new, or its title, markup or styles differ from the screen it replaces.
+  for (const screen of sentScreens) {
+    const prior = before.get(screen.slug);
+    screen.changed = format === 'ascii'
+      || !prior
+      || prior.title !== screen.title
+      || prior.html !== (screen.html ?? '')
+      || prior.css !== (screen.css ?? '');
+  }
+
+  // 6. The references kept, the areas and the warnings.
+  const pack = packOf(flags);
+  const kept = baseCopies(pack, where, against, turnInput.file, sent, resolved, labels);
+  const grouped = areasOf(turnFile, turnInput.file, version, resolved);
 
   // A screen that changes an existing screen and names no reference was not
   // drawn from the current screen. The version says so whatever the turn
@@ -593,6 +693,7 @@ function plan(flags, where, subdir, index, version) {
   const warnings = [
     ...(unwarned.length ? [{ code: 'base-missing', screens: unwarned }] : []),
     ...(unnamed.length ? [{ code: 'existing-missing', screens: unnamed.map(each => each.screen), references: unnamed }] : []),
+    ...(drawing ? drawingWarnings(drawing, where, against, previous.manifest, resolved, phones) : []),
   ];
 
   const created = stamp();
@@ -608,6 +709,7 @@ function plan(flags, where, subdir, index, version) {
       slug: screen.slug,
       title: screen.title,
       changed: screen.changed,
+      ...(screen.restyled ? { restyled: true } : {}),
       ...(screen.live ? { live: screen.live } : {}),
       ...(screen.behaviour?.length ? { behaviour: screen.behaviour } : {}),
       ...(screen.existing ? { existing: screen.existing } : {}),
@@ -628,11 +730,15 @@ function plan(flags, where, subdir, index, version) {
     against,
     screens: resolved.map(screen => screen.slug),
     changed: resolved.filter(screen => screen.changed).map(screen => screen.slug),
+    restyled: resolved.filter(screen => screen.restyled).map(screen => screen.slug),
     format,
     fidelity,
     gallery: format === 'html' ? `${subdir}/versions/${version}/index.html` : null,
   });
-  return { versionDir, inputs, resolved, manifest, result, values, created, kept, warnings };
+  return {
+    versionDir, inputs, resolved, manifest, result, values, created, kept, warnings,
+    ...(drawing ? { stylesheet: drawing.stylesheet, drawDir: drawing.dir } : {}),
+  };
 }
 
 const REFERENCE_MISSING = 'reference-missing';
@@ -748,19 +854,19 @@ function unnamedExisting(pack, resolved) {
  * the key instead: the turn removed that screen on purpose, and could only
  * clear the key by sending the carried screen again.
  */
-function phoneScreens(version, sent, slugs, resolved) {
+function phoneScreens(version, sent, slugs, resolved, labels) {
   const held = new Set(resolved.map(screen => screen.slug));
   const kept = 'Nothing was written and the input file is kept;';
   sent.forEach((screen, at) => {
     if (screen.phone === undefined) return;
-    const phone = assertSlug(screen.phone, `screens[${at}].phone`);
+    const phone = assertSlug(screen.phone, `the phone of ${labels[at]}`);
     if (phone === slugs[at]) {
       throw new Refusal('phone-unknown',
-        `screens[${at}] ("${slugs[at]}") names itself as its phone screen. ${kept} name the sibling screen drawn at ${PHONE_WIDTH} wide, or leave phone out, and run finish again.`);
+        `${labels[at]} names itself as its phone screen. ${kept} name the sibling screen drawn at ${PHONE_WIDTH} wide, or leave phone out, and run finish again.`);
     }
     if (!held.has(phone)) {
       throw new Refusal('phone-unknown',
-        `screens[${at}] ("${slugs[at]}") names the phone screen "${phone}", which ${version} does not hold (it holds ${[...held].join(', ')}). ${kept} send that screen in the same turn, name a screen the version holds, or leave phone out, and run finish again.`);
+        `${labels[at]} names the phone screen "${phone}", which ${version} does not hold (it holds ${[...held].join(', ')}). ${kept} send that screen in the same turn, name a screen the version holds, or leave phone out, and run finish again.`);
     }
   });
   for (const screen of resolved) if (screen.carried && screen.phone && !held.has(screen.phone)) delete screen.phone;
@@ -775,17 +881,17 @@ function phoneScreens(version, sent, slugs, resolved) {
  * were kept does not have. With no `--pack` nothing is checked, and a sent
  * screen's reference is not copied.
  */
-function baseCopies(pack, where, against, turnFile, sent, resolved) {
+function baseCopies(pack, where, against, turnFile, sent, resolved, labels) {
   sent.forEach((screen, at) => {
     if (screen.base !== undefined && !isSlug(screen.base)) {
-      throw new MalformedInput(`${turnFile} gives screens[${at}] the base ${JSON.stringify(screen.base)}, which is not a reference's slug`);
+      throw new MalformedInput(`${turnFile} gives ${labels[at]} the base ${JSON.stringify(screen.base)}, which is not a reference's slug`);
     }
   });
   if (pack !== null && sent.some(screen => screen.base !== undefined)) {
     const recorded = referencesOf(pack.document).map(each => each.slug).filter(slug => fs.statSync(referencePage(pack.dir, slug), { throwIfNoEntry: false })?.isFile());
     sent.forEach((screen, at) => {
       if (screen.base !== undefined && !recorded.includes(screen.base)) {
-        throw new MalformedInput(`${turnFile} gives screens[${at}] the base "${screen.base}", which is not a reference ${pack.dir} records with its page (it records ${recorded.join(', ') || 'none'}); name one of those, or leave base out and record the screen as drawn without its current reference`);
+        throw new MalformedInput(`${turnFile} gives ${labels[at]} the base "${screen.base}", which is not a reference ${pack.dir} records with its page (it records ${recorded.join(', ') || 'none'}); name one of those, or leave base out and record the screen as drawn without its current reference`);
       }
     });
   }
@@ -800,8 +906,243 @@ function baseCopies(pack, where, against, turnFile, sent, resolved) {
   return kept;
 }
 
+/**
+ * Takes each derived screen's markup from the screen its `from` names, one
+ * level only: a screen of the resolved version other than itself, and not a
+ * sent screen taken from another. It takes that screen's `existing` and `base`
+ * too, unless it gives its own. Any other `from` is refused `from-unknown`.
+ * Its `replace` list then applies in order to that markup, each region element
+ * replaced or, for empty html, removed; a region the markup does not carry
+ * once, or cannot close, is refused `region-unknown`.
+ */
+function resolveFrom(version, sentScreens, labels, fromOf, replaceOf, resolved) {
+  const bySlug = new Map(resolved.map(screen => [screen.slug, screen]));
+  const kept = 'Nothing was written and the input files are kept;';
+  sentScreens.forEach((screen, at) => {
+    if (!fromOf.has(screen.slug)) return;
+    const from = fromOf.get(screen.slug);
+    const named = `${labels[at]} takes its markup from ${JSON.stringify(from)}`;
+    if (from === screen.slug) {
+      throw new Refusal('from-unknown',
+        `${named}, which is the screen itself. ${kept} name the screen it is taken from (a phone screen's desktop screen), or draw it whole in .draw/${screen.slug}.html and leave from out, and run finish again.`);
+    }
+    const target = isSlug(from) ? bySlug.get(from) : undefined;
+    if (target === undefined) {
+      throw new Refusal('from-unknown',
+        `${named}, which ${version} does not hold (it holds ${[...bySlug.keys()].join(', ')}). ${kept} name a screen the version holds, or draw it whole in .draw/${screen.slug}.html and leave from out, and run finish again.`);
+    }
+    if (fromOf.has(target.slug) && !target.carried) {
+      throw new Refusal('from-unknown',
+        `${named}, which is itself taken from "${fromOf.get(target.slug)}": a screen is taken from one drawn whole, one level only. ${kept} name "${fromOf.get(target.slug)}" instead, or draw "${from}" whole, and run finish again.`);
+    }
+    screen.html = target.html ?? '';
+    for (const { region, html } of replaceOf.get(screen.slug) ?? []) {
+      const done = replaceRegion(screen.html, region, html);
+      if (done.problem !== undefined) {
+        const why = {
+          'not-found': `which ${JSON.stringify(from)} does not carry (no element has data-region="${region}")`,
+          two: `which more than one element of ${JSON.stringify(from)} carries`,
+          'not-closable': `whose element in ${JSON.stringify(from)} never closes`,
+        }[done.problem];
+        throw new Refusal('region-unknown',
+          `${labels[at]} takes its markup from ${JSON.stringify(from)} and replaces the region ${JSON.stringify(region)}, ${why}. ${kept} mark exactly one closed element of ${JSON.stringify(from)} with data-region="${region}", or draw "${screen.slug}" whole, and run finish again.`);
+      }
+      screen.html = done.html;
+    }
+    if (screen.existing === undefined && target.existing) screen.existing = target.existing;
+    if (screen.base === undefined && target.base) screen.base = target.base;
+  });
+}
+
+/**
+ * One drawing file's text: at its fixed name, read by the input-file rule and
+ * decoded strictly as UTF-8. A refusal names the file once, as `noun` and
+ * `shown`: a file in the drawing folder as `.draw/<name>`, the same on every
+ * platform; the input-file rule's own refusals name it by its absolute path.
+ */
+function drawingText(expected, noun, shown = expected) {
+  const label = `${noun} ${shown}`;
+  const file = anchoredFile({ given: expected, expected, noun, beside: 'in its place in the version folder', Usage: MalformedDrawing });
+  let bytes;
+  try {
+    bytes = fs.readFileSync(file);
+  } catch (err) {
+    throw new MalformedDrawing(`${label} could not be read (${err.message})`);
+  }
+  const text = utf8(bytes);
+  if (text === null) throw new MalformedDrawing(`${label} is not UTF-8 text`);
+  return text;
+}
+
+/**
+ * An html sketch's drawing, read in order: the group ids, the drawing folder
+ * `.draw/`, each group's `<group>.json` and optional `<group>.css`, each
+ * screen's `<slug>.html`, then the version stylesheet `style.css`. Every file
+ * is at a fixed name made from a group id or a slug, each checked as a slug
+ * before a path is built, never a link, and decoded strictly as UTF-8. Gives
+ * `{dir, entries, style, additions, stylesheet, read, unread}`: the group
+ * entries in group order, each with its `group` and the markup of one drawn
+ * whole; `style.css` as written; each group's additions as `{group, css}`; the
+ * stylesheet joined with the additions in group order; the files read,
+ * which a publish consumes; and the names in `.draw/` left unread.
+ */
+function readDrawing(versionDir, groups, turnPath) {
+  const kept = 'Nothing was written and the input files are kept;';
+  const ids = new Set();
+  groups.forEach((id, at) => {
+    if (!isSlug(id)) {
+      throw new MalformedDrawing(`${turnPath} gives groups[${at}] the id ${JSON.stringify(id)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
+    }
+    if (ids.has(id)) throw new MalformedDrawing(`${turnPath} lists the group "${id}" twice`);
+    ids.add(id);
+  });
+
+  const dir = path.join(versionDir, DRAW_DIR);
+  let names = [];
+  let stat = null;
+  try {
+    stat = fs.lstatSync(dir);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new MalformedDrawing(`the drawing folder ${dir} could not be read (${err.message})`);
+  }
+  if (stat !== null) {
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new MalformedDrawing(`the drawing folder ${dir} is ${stat.isSymbolicLink() ? 'a symbolic link' : 'not a folder'}; it is a folder of its own in the version folder`);
+    }
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      throw new MalformedDrawing(`the drawing folder ${dir} could not be read (${err.message})`);
+    }
+    const odd = entries.filter(entry => !entry.isFile()).map(entry => `.draw/${entry.name}`);
+    if (odd.length) {
+      throw new MalformedDrawing(`the drawing folder of ${versionDir} holds ${odd.join(', ')}, which ${odd.length === 1 ? 'is' : 'are'} not a regular file; it holds files only, never a link or a folder`);
+    }
+    names = entries.map(entry => entry.name).sort();
+  }
+  const absent = groups.filter(id => !names.includes(`${id}.json`));
+  if (absent.length) {
+    throw new Refusal('group-missing',
+      `${turnPath} lists the group${absent.length === 1 ? '' : 's'} ${absent.map(id => `"${id}"`).join(', ')}, and ${dir} holds no ${absent.map(id => `${id}.json`).join(', ')}. ${kept} write each group's screens to .draw/<group>.json, or take the group out of groups, and run finish again.`);
+  }
+
+  const read = [];
+  const readOne = name => {
+    const file = path.join(dir, name);
+    const text = drawingText(file, 'the drawing file', `.draw/${name}`);
+    read.push(file);
+    return text;
+  };
+  const entries = [];
+  const additions = [];
+  const owner = new Map();
+  for (const group of groups) {
+    const name = `${group}.json`;
+    let document;
+    try {
+      document = JSON.parse(readOne(name));
+    } catch (err) {
+      if (err instanceof Refusal) throw err;
+      throw new MalformedDrawing(`the group file .draw/${name} is not JSON (${err.message})`);
+    }
+    const found = departures(document, { type: 'object', keys: GROUP_FILE }, `.draw/${name}`);
+    if (found.length) throw new MalformedDrawing(`the group file does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
+    for (const entry of document.screens) {
+      if (!isSlug(entry.slug)) {
+        throw new Refusal('slug-invalid',
+          `group "${group}" names the screen slug ${JSON.stringify(entry.slug)}, which is not a slug (lowercase letters and digits joined by single hyphens; index and prototype are files every version keeps). ${kept} correct the slug in .draw/${name} and run finish again.`);
+      }
+      if (owner.has(entry.slug)) {
+        throw new MalformedDrawing(owner.get(entry.slug) === group
+          ? `group "${group}" lists the screen "${entry.slug}" twice`
+          : `the screen "${entry.slug}" is in group "${owner.get(entry.slug)}" and in group "${group}"; a screen is drawn by one group`);
+      }
+      owner.set(entry.slug, group);
+      entries.push({ ...entry, group });
+    }
+    if (names.includes(`${group}.css`)) additions.push({ group, css: readOne(`${group}.css`) });
+  }
+
+  const unmarked = [];
+  for (const entry of entries) {
+    const name = `${entry.slug}.html`;
+    if (entry.from !== undefined) {
+      if (names.includes(name)) {
+        throw new MalformedDrawing(`the screen "${entry.slug}" of group "${entry.group}" takes its markup from ${JSON.stringify(entry.from)}, and .draw/${name} is there too; a screen taken from another has no markup file: delete the file, or leave from out`);
+      }
+      for (const { region, html } of entry.replace ?? []) {
+        const problem = isSlug(region) ? markupProblem(html) : `${JSON.stringify(region)} is not a slug (lowercase letters and digits joined by single hyphens)`;
+        if (problem !== null) {
+          throw new MalformedDrawing(`the replacement for the region ${JSON.stringify(region)} of the screen "${entry.slug}" of group "${entry.group}" cannot go into a page: ${problem}`);
+        }
+      }
+      continue;
+    }
+    if (entry.replace !== undefined) {
+      throw new MalformedDrawing(`the screen "${entry.slug}" of group "${entry.group}" gives replace and no from; replace applies to the markup of the screen from names`);
+    }
+    if (!names.includes(name)) {
+      unmarked.push(entry);
+      continue;
+    }
+    const html = readOne(name);
+    const problem = markupProblem(html);
+    if (problem !== null) {
+      throw new MalformedDrawing(`.draw/${name}, the markup of the screen "${entry.slug}" of group "${entry.group}", cannot go into a page: ${problem}`);
+    }
+    entry.html = html;
+  }
+  if (unmarked.length) {
+    throw new Refusal('turn-file-missing',
+      `${unmarked.map(entry => `the screen "${entry.slug}" of group "${entry.group}"`).join(', ')} ${unmarked.length === 1 ? 'has' : 'have'} no markup file (${unmarked.map(entry => `.draw/${entry.slug}.html`).join(', ')} in ${versionDir}) and no from. ${kept} write each screen's markup there, or take it from another screen with from, and run finish again.`);
+  }
+
+  const sheet = path.join(versionDir, STYLESHEET);
+  if (!fs.lstatSync(sheet, { throwIfNoEntry: false })) {
+    throw new Refusal('turn-file-missing',
+      `${sheet} does not exist, and an html sketch's screens are styled by it. ${kept} write the version stylesheet there (begin seeds it from the version built on) and run finish again.`);
+  }
+  const style = drawingText(sheet, 'the version stylesheet');
+  return {
+    dir,
+    entries,
+    style,
+    additions,
+    stylesheet: joinStyles([style, ...additions.map(each => each.css)]),
+    read,
+    unread: names.filter(name => !read.includes(path.join(dir, name))),
+  };
+}
+
+/**
+ * The warnings an html sketch's drawing gives, printed only: `draw-file-unread`
+ * for each file under `.draw/` that was not read, `stylesheet-drift` for
+ * each carried screen that uses a rule the new stylesheet added, changed or
+ * removed against `against`'s, when `against` is an html version, and
+ * `style-override` for each key of a group's additions that `style.css`
+ * defines.
+ */
+function drawingWarnings(drawing, where, against, parentManifest, resolved, phones) {
+  const warnings = [];
+  if (parentManifest?.format === 'html') {
+    const baseline = stylesheetSeed(where.dir(against), parentManifest)?.text ?? '';
+    const drift = styleDrift(baseline, drawing.stylesheet);
+    const reached = resolved.filter(screen => screen.carried).flatMap(screen => {
+      const names = markupNames(screen.html, { phone: phones.has(screen.slug) });
+      const keys = drift.filter(each => usesKey(each, names)).map(each => each.key);
+      return keys.length ? [{ screen: screen.slug, selectors: keys }] : [];
+    });
+    if (reached.length) warnings.push({ code: 'stylesheet-drift', screens: reached.map(each => each.screen), selectors: reached });
+  }
+  const overrides = drawing.additions.flatMap(({ group, css }) => overrideKeys(drawing.style, css).map(selector => ({ group, selector })));
+  if (overrides.length) warnings.push({ code: 'style-override', overrides });
+  if (drawing.unread.length) warnings.push({ code: 'draw-file-unread', files: drawing.unread.map(name => `${DRAW_DIR}/${name}`) });
+  return warnings;
+}
+
 /** The turn result and the run record's values, from what the version holds. */
-function outcome(flags, subdir, turnFile, { version, against, screens, changed, format, fidelity, gallery }) {
+function outcome(flags, subdir, turnFile, { version, against, screens, changed, restyled = [], format, fidelity, gallery }) {
   const degraded = turnFile.degraded ?? [];
   const notes = turnFile.notes ?? [];
   const result = {
@@ -809,6 +1150,7 @@ function outcome(flags, subdir, turnFile, { version, against, screens, changed, 
     against,
     screens,
     changed,
+    ...(restyled.length ? { restyled } : {}),
     notes,
     ...(degraded.length ? { degraded } : {}),
     format,
@@ -918,7 +1260,9 @@ function projectRelative(taskPath) {
 /**
  * The version folder's own files. Pages of slugs no longer in the version (a
  * preview before a fix renamed one) are removed, so the folder holds exactly
- * the version. Returns the page texts by slug, for the flat view.
+ * the version. No `.mockups.json` is written into it, for any format: the flat
+ * one is written from the resolved screens when the version publishes.
+ * Returns the page texts by slug, for the flat view.
  */
 function writeVersion(work, { preview }) {
   const { versionDir, resolved, manifest } = work;
@@ -953,7 +1297,6 @@ function writeVersion(work, { preview }) {
   }
   keepBases(versionDir, work.kept);
   put(path.join(versionDir, 'manifest.json'), json(manifest));
-  if (!preview) put(path.join(versionDir, '.mockups.json'), json(mockupsJson(resolved)));
   return pages;
 }
 
@@ -1058,11 +1401,24 @@ function publish(flags, where, subdir, work) {
     landed.push(`the version's files in ${versionDir}`);
 
     const entry = {
-      version, created: work.created, note: work.manifest.note, parent: work.manifest.parent, changed: work.result.changed, format: work.manifest.format,
+      version, created: work.created, note: work.manifest.note, parent: work.manifest.parent, changed: work.result.changed,
+      ...(work.result.restyled ? { restyled: work.result.restyled } : {}),
+      format: work.manifest.format,
     };
     put(where.index, json({ ...index, latest: version, versions: [...index.versions, entry] }));
     indexLanded = true;
     landed.push(`the index entry, with ${version} as latest`);
+
+    // The version stylesheet: an html sketch keeps the one it was drawn with,
+    // its groups' additions joined in; any other version keeps none.
+    const stylesheet = path.join(versionDir, STYLESHEET);
+    if (work.stylesheet !== undefined) {
+      put(stylesheet, work.stylesheet);
+      landed.push(`the version stylesheet ${STYLESHEET}`);
+    } else if (fs.lstatSync(stylesheet, { throwIfNoEntry: false })) {
+      unlinkIfPresent(stylesheet);
+      landed.push(`the removal of the version's ${STYLESHEET}, which only an html sketch keeps`);
+    }
 
     const before = previousSlugs(where, index.latest);
     const now = new Set(work.result.screens);
@@ -1073,7 +1429,7 @@ function publish(flags, where, subdir, work) {
       put(path.join(where.root, 'scope.md'), fs.readFileSync(path.join(versionDir, 'scope.md'), 'utf8'));
     } else {
       for (const [slug, text] of pages) put(path.join(where.root, `${slug}.html`), text);
-      put(path.join(where.root, '.mockups.json'), fs.readFileSync(path.join(versionDir, '.mockups.json'), 'utf8'));
+      put(path.join(where.root, '.mockups.json'), json(mockupsJson(work.resolved)));
       if (work.manifest.format === 'ascii') {
         put(path.join(where.root, 'ascii-mockups.md'), fs.readFileSync(path.join(versionDir, 'ascii-mockups.md'), 'utf8'));
       }
@@ -1109,6 +1465,9 @@ function publish(flags, where, subdir, work) {
     }
 
     for (const input of work.inputs) consume(input);
+    landed.push('the input files consumed');
+    removeDrawing(versionDir);
+    sweepAbandoned(where, index, version);
   } catch (err) {
     if (err instanceof Refusal && err.code === 'folder-unwritable') {
       // The index entry is the publish: before it lands, files in the version
@@ -1123,6 +1482,53 @@ function publish(flags, where, subdir, work) {
     throw err;
   } finally {
     release();
+  }
+}
+
+/**
+ * The version's drawing folder, `.draw/`, removed once the version is
+ * published, with any file in it left unread: only after it is checked to be
+ * a folder and not a link, and a link is removed alone, never followed.
+ */
+function removeDrawing(versionDir) {
+  const dir = path.join(versionDir, DRAW_DIR);
+  try {
+    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (!stat) return;
+    if (stat.isDirectory() && !stat.isSymbolicLink()) fs.rmSync(dir, { recursive: true, force: true });
+    else fs.unlinkSync(dir);
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${dir} could not be removed: ${err.message}`);
+  }
+}
+
+/**
+ * The version folders an earlier `begin` left and no turn drew in, removed at
+ * a publish under the index lock: each numbered below the version published,
+ * not in the index, and holding nothing but `style.css` and an empty `.draw/`
+ * — a `begin` called again in the same turn leaves one behind. A folder with
+ * anything else in it is another turn's work and stays. Best effort: a folder
+ * that cannot be read or removed is left, and the publish stands.
+ */
+function sweepAbandoned(where, index, version) {
+  let dirents = [];
+  try {
+    dirents = fs.readdirSync(where.versions, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  const below = versionNumber(version);
+  for (const dirent of dirents) {
+    if (!dirent.isDirectory() || !isVersion(dirent.name) || versionNumber(dirent.name) >= below || published(index, dirent.name)) continue;
+    const dir = where.dir(dirent.name);
+    try {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      const untouched = entries.every(entry => (entry.name === STYLESHEET && entry.isFile())
+        || (entry.name === DRAW_DIR && entry.isDirectory() && fs.readdirSync(path.join(dir, DRAW_DIR)).length === 0));
+      if (untouched) fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // left as it is: a folder the sweep cannot read is no folder it removes
+    }
   }
 }
 
@@ -1575,12 +1981,14 @@ async function capture(flags) {
   if (Boolean(flags.plan) === Boolean(flags.check)) throw new UsageError('capture takes exactly one of --plan and --check');
   if (flags.retake && (!flags.plan || flags.screens === undefined)) throw new UsageError('--retake goes with --plan and --screens only');
   if (flags['no-browser-tool'] && !flags.check) throw new UsageError('--no-browser-tool goes with --check only');
+  if (flags['browser-refused'] && !flags.check) throw new UsageError('--browser-refused goes with --check only');
+  if (flags['browser-refused'] && flags['no-browser-tool']) throw new UsageError('--browser-refused and --no-browser-tool say different things; give one');
   const where = layout(flags['task-path'], relativeInside(flags.subdir ?? DEFAULT_SUBDIR, 'subdir'));
   const options = { version: flags.version, screens: flags.screens };
   if (flags.plan) return planCaptures(where, { ...options, retake: Boolean(flags.retake) });
   // The session's word that it has no browser tool is held to the probe `begin` reports; without the switch nothing is probed.
   const noBrowserTool = Boolean(flags['no-browser-tool']);
-  return checkCaptures(where, { ...options, noBrowserTool, shellBrowser: noBrowserTool ? await shellBrowser() : null });
+  return checkCaptures(where, { ...options, noBrowserTool, browserRefused: Boolean(flags['browser-refused']), shellBrowser: noBrowserTool ? await shellBrowser() : null });
 }
 
 // ---------------------------------------------------------------- shell

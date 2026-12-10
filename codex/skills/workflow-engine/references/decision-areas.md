@@ -172,10 +172,11 @@ These labels and separators are the only text the verb adds. Everything else com
   the write-up and asks the same area again; it is never recorded as an answer. The one form
   without it is the `rich` profile of an area that offers `Investigate first`, below.
 
-**The previews** (the `rich` profile). An alternative's preview is its title, its description, a
-`**Pros**` list and a `**Cons**` list; the recommended one adds `**Why recommended**:` followed by
-the reason. The More details preview, where the option is listed, is the write-up, cut to the
-preview budget and closed with `Choose this to see the rest.`
+**The `rich` question's limit.** No option carries a preview: the question and the descriptions
+are what a person reads. The `rich` question is held to 1,800 characters: past it, each
+alternative's line is its title alone, its pro and con left to its description, and past that
+`Why it matters:` keeps the sentences that fit, closed by `(The rest is under More details.)`.
+The area's first line and the closing lines are never shortened.
 
 **The write-up** — what More details or a typed "details" shows, and what a cockpit question
 carries as its details:
@@ -197,8 +198,8 @@ Checks what you name, or what is least certain here, in the code and the docs, t
 - In the plain profile it is an option before More details, the question says what it does in
   the line `Investigate first — <description>` before `Recommended:`, and the form the `--ask`
   call carries gains an optional text property titled `What to check`.
-- In the `rich` profile it is the last option, always, after at most three alternatives, its
-  description also its preview. It takes the slot More details has without it, so that form
+- In the `rich` profile it is the last option, always, after at most three alternatives, with
+  that description. It takes the slot More details has without it, so that form
   lists no More details: the question's last line is `Type "details" for the full context.`,
   below the `Also offered, not listed:` line when there is one, and the output's `details` is
   `typed`, where every other form's is `option`.
@@ -208,14 +209,12 @@ Checks what you name, or what is least certain here, in the code and the docs, t
 A `visual` area's sketches are each alternative that has one, in picker order. A sketch is
 `<folder>/<area id>-<alternative id>.html`, or `<folder>/ascii-mockups.md` when that document
 holds the anchor `<a id="<area id>-<alternative id>"></a>`. Every path is relative to the
-repository, so it opens as written. They are carried three ways:
+repository, so it opens as written. No option names one. They are carried two ways:
 
 - as data, on the picker's output and on each entry of a cockpit's set: `sketches`, a list of
   `{option, path, section?}` (the alternative's id, the file, and the anchor for a sketch in the
   ASCII document), and `gallery`, `<folder>/versions/<latest>/index.html` with `latest` from
   `versions/index.json`, when that page exists and the area has a sketch;
-- in the `rich` profile, as the last line of an option's preview: `Sketch:` followed by its
-  path, `<path>#<anchor>` in the ASCII document;
 - in the write-up, as a closing block of their own: `Sketches:` followed by each as
   `<title> — <path>`, the separator ` · ` between them, then `Gallery:` and its path.
 

@@ -265,7 +265,9 @@ artifact rather than proceeding on a test that proves nothing.
 
 ## `ui-mockups`
 
-**Does.** Invoke the studio with this node's `with:` values for one turn: it
+**Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
+more dispatches one `maister:mockup-screen-drawer` agent per group through `spawn_agent`, as the
+skill's step 4 says; this session never draws those groups itself. Invoke the studio with this node's `with:` values for one turn: it
 draws one new version of the screens under `analysis/design-context/mockups/`
 and asks nothing. Pass `format` from `options.mockup_format` (default `html`),
 and as `existing` the screens the gap analysis says the change alters, each by
@@ -283,8 +285,9 @@ analysis/design-context/mockups/versions/v001/index.html"). The gate question is
 fixed by the graph hash and cannot carry the path, so the brief does. The
 `summary` names the screens and components designed and what each settles. A
 brief that has to trim keeps the headline whole and the summary's opening
-sentences. In `risks`, each `degraded` reason the turn returned and each screen
-it could not bind to the project's design resources as `open`, its `change`
+sentences. In `risks`, each `degraded` reason the turn returned, each screen
+it could not bind to the project's design resources and each "Assumed on" line
+of the turn's notes (a field drawn that the design does not name) as `open`, its `change`
 what a revise would draw instead: the revise of `mockup-approval` is the way to
 change the screens. Record the format and fidelity actually written and the
 turn's notes. The entry carries the components designed, the screen and
@@ -579,7 +582,7 @@ the planner writes them. The criteria speak of this group's own edits ("this
 group changes only `<files>`"), never of the working tree against the last
 commit: the earlier groups' work sits in that tree uncommitted, and an
 implementer holding the tree to such a line would throw that work away. Never untick a finished group: the waves continue from
-the plan's checkboxes, so only the new group runs, then the full suite and the
+the plan's checkboxes, so only the new group runs, then the suite run and the
 closing entry. Say in the summary what the change touched.
 
 **Budget.** Fix a syntax error, an import or a failing test, and re-run. When
@@ -650,8 +653,10 @@ the same rule, recorded as `user_docs_enabled`.
 
 **Writes.** As `orchestrator.options` keys, by these exact names:
 
-- `skip_test_suite` — true here, because the full suite already ran during
-  implementation; the fix loop clears it the moment a fix changes code.
+- `skip_test_suite` — true here, because the implementation phase's full suite
+  run stands; false when `implementation/test-suite-results.md` opens with the
+  full suite not run locally by the project's rule, which is no full run. The
+  fix loop clears it the moment a fix changes code.
 - `user_docs_enabled` — the user-guide answer, mirrored from the declared value.
 
 ## `verification`
@@ -717,7 +722,9 @@ loop ended undecided, the go-on choice is recorded as not taken (the engine's `r
 which the verifier records every cycle, are not repeated.
 
 **Unchecked work recommends no way on** (the engine's `references/gates.md` § *Before every gate — the gate brief*). Whether the suite ran the gate reads from `verification_context.suite_run`
-itself: `not_run`, or not recorded, and it recommends neither continue. Each
+itself: `not_run`, or not recorded, and it recommends neither continue;
+`scoped_by_rule` recommends as usual and says the full suite is owed to the
+project's CI. Each
 done-when line of the task the verification could not confirm with evidence is
 an `open` risk naming the line ("Not confirmed: <the line>"); with any such
 line, or when the loop ended undecided, `recommends` is
@@ -840,7 +847,9 @@ changes, recorded as one `by: default` decision.
 **Summary.** The `headline` names the guide and the flows it covers ("The user
 guide covers filtering by tag and exporting to CSV, with six screenshots"). In
 `summary`, the flows it covers and whether its screenshots were reused or
-captured fresh; the guide's file is in `artifacts`, never in the sentence. In `fixes_applied`, each fix applied without
+captured fresh; the guide's file is in `artifacts`, never in the sentence. The
+headline counts only the pictures in place; each picture the generator's
+`warnings` name as not in place is one `followup` risk, with its reason. In `fixes_applied`, each fix applied without
 asking, `{finding, change}`. In `risks`, each flow the generator could not
 document as `open`, its `change` what a second pass would add.
 

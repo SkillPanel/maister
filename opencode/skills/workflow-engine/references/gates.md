@@ -114,6 +114,9 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
+    `scoped_by_rule`, a rule the project wrote down, recommends as usual, and each continue's
+    consequence says in one sentence that the full suite was not run locally by that rule, names
+    its file, and owes the full suite to the project's CI on the pushed head.
   - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
     that gate decides more than the node settled. A gate that only confirms answers a person
     already gave reads as the policy's own family for it, and the key is left out; one whose
@@ -265,11 +268,11 @@ that marks none is the one that withholds its continue (*`recommends`*, above), 
 the reason why.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
-to go on?`, about the work approved, never where the run goes), the glance each continue
-previews — *Done*, *Found* (the closed step's `summary`, left out when *Done* was drawn from
+to go on?`, about the work approved, never where the run goes), the glance the question
+carries above it — *Done*, *Found* (the closed step's `summary`, left out when *Done* was drawn from
 it), *Next*, *Review*, stories to confirm, open risks, a count of what a later step handles, fixes, decisions and the user's own choices, every item whole
 and those that do not fit counted toward More details —
-the revise and stop previews, More details, and the held choices, which lead every surface
+what each option does, More details, and the held choices, which lead every surface
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
 stand; never re-select, re-order or re-word them.
 
@@ -370,11 +373,13 @@ holds the sketches nobody chose too. When the areas file does not load, the step
 areas or no such page is on disk, the list and the subject stay as the steps registered them.
 
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
-options[{id, label, description, recommended, preview}], details, more_details, errors,
-warnings}`. The recommended option comes first, its label already marked `(Recommended)`. The
-`rich` profile's question is the one-line ask and every option has a `preview`; the `plain`
-profile's question is the glance followed by the ask, its header the title of the step the
-gate closes, and its option labels carry their consequence; it also returns `form`, right after
+options[{id, label, description, recommended}], details, more_details, errors,
+warnings}`. The recommended option comes first, its label already marked `(Recommended)`. Both
+profiles' question is the glance followed by the ask. The `rich` profile's, held to 1,800
+characters, is what Claude Code asks with: it shows no option preview, so each option's
+`description` says what choosing it does, the recommended one's reason included, and no option
+carries a `preview`. The `plain` profile's header is the title of the step the gate closes,
+and its option labels carry their consequence; it also returns `form`, right after
 `picker` — `{message, requestedSchema}`, that question and those options as the arguments of a
 message-and-form question tool, one property `decision` whose value is the chosen id. Both end with the More details
 option — `{id: "more-details", details: true}`, never an answer — while the tool has a slot

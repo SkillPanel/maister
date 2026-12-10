@@ -13,6 +13,7 @@
     "implementation-planner",
     "implementation-runner",
     "information-gatherer",
+    "mockup-screen-drawer",
     "project-analyzer",
     "question-reader",
     "research-planner",
@@ -1088,6 +1089,10 @@
         "options": {
           "required": true,
           "type": "array"
+        },
+        "owed_suite": {
+          "required": false,
+          "type": "string"
         },
         "progress": {
           "required": true,
@@ -2774,7 +2779,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.28",
+  "interface_version": "2.29",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2796,9 +2801,20 @@
         "too-tall",
         "too-large",
         "blank",
-        "no-browser-tool"
+        "no-browser-tool",
+        "browser-refused"
       ],
       "phone_width": 390,
+      "picture_lines": {
+        "browser_refused": "The browser tool was refused in this session: the pictures of <n> screens were not taken.",
+        "browser_refused_one": "The browser tool was refused in this session: the picture of 1 screen was not taken.",
+        "counted": "Pictures of <version>: <taken> taken, <copied> copied.",
+        "counted_not_pictured": "Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).",
+        "no_browser_tool": "No browser tool in this session: the pictures of <n> screens were not taken.",
+        "no_browser_tool_one": "No browser tool in this session: the picture of 1 screen was not taken.",
+        "not_pictured": "Not pictured: <screens>.",
+        "removed": "The check removed <files>: a picture that fails it is not kept."
+      },
       "pixel_ratio": 1,
       "still_fragment": "still"
     },
@@ -3020,13 +3036,18 @@
           "mockups_json": "versions/<version>/.mockups.json",
           "pages": "versions/<version>/<slug>.html",
           "prototype": "versions/<version>/prototype.html",
-          "scope": "versions/<version>/scope.md"
+          "scope": "versions/<version>/scope.md",
+          "style_css": "versions/<version>/style.css"
         },
         "index": "versions/index.json",
+        "legacy": {
+          "mockups_json": "Only versions written before finish stopped writing it carry this file; finish writes it for no version now, and carry-over reads it when a version has it."
+        },
         "lock": "versions/.lock",
         "transient": [
           "versions/<version>/.turn.json",
-          "versions/<version>/.frames.json"
+          "versions/<version>/.frames.json",
+          "versions/<version>/.draw/"
         ]
       },
       "viewer": {
@@ -3195,6 +3216,10 @@
               "required": false,
               "type": "string"
             },
+            "restyled": {
+              "required": false,
+              "type": "boolean"
+            },
             "slug": {
               "required": true,
               "type": "string"
@@ -3357,6 +3382,13 @@
         "required": true,
         "type": "string"
       },
+      "restyled": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "screens": {
         "items": {
           "type": "string"
@@ -3484,7 +3516,8 @@
                     "too-tall",
                     "too-large",
                     "blank",
-                    "no-browser-tool"
+                    "no-browser-tool",
+                    "browser-refused"
                   ]
                 },
                 "slug": {
@@ -3522,7 +3555,8 @@
                     "too-tall",
                     "too-large",
                     "blank",
-                    "no-browser-tool"
+                    "no-browser-tool",
+                    "browser-refused"
                   ]
                 },
                 "slug": {
@@ -3656,7 +3690,8 @@
           "plan",
           "check",
           "retake",
-          "no-browser-tool"
+          "no-browser-tool",
+          "browser-refused"
         ]
       },
       "shell": {
@@ -3740,6 +3775,13 @@
             "parent": {
               "required": true,
               "type": "string|null"
+            },
+            "restyled": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
             },
             "version": {
               "required": true,
@@ -4110,6 +4152,27 @@
       "verification_context",
       "external_research"
     ],
+    "verification_suite": {
+      "rule": {
+        "keys": {
+          "file": {
+            "required": true,
+            "type": "string"
+          },
+          "rule": {
+            "required": true,
+            "type": "string"
+          }
+        }
+      },
+      "runs": [
+        "passed",
+        "failed",
+        "skipped",
+        "scoped_by_rule",
+        "not_run"
+      ]
+    },
     "workflow_keys": [
       "source",
       "overlays",

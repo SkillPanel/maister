@@ -25,7 +25,8 @@
  * has that projection recorded as its `verification_context.issues_found`,
  * through the state writer, so the dashboard's verification card never waits
  * on the caller to copy it, and beside it `verification_context.suite_run`,
- * whether the cycle's full test suite ran (`suiteRunOf`); a standalone
+ * whether the cycle's full test suite ran (`suiteRunOf`), with
+ * `suite_rule`, the project's rule a scoped run followed (`suiteRuleOf`); a standalone
  * `--task-path` merge has no state and writes none. A write the writer refuses, or one that throws, is a
  * `findings-merge-state-unwritten` warning and the merge stays ok: its files
  * are written, and the caller's cycle record write can still carry the list.
@@ -91,7 +92,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { isPlainObject, parse } from './state-read.mjs';
-import { projectRootOf, writeState } from './state.mjs';
+import { isSuiteRule, projectRootOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
 
@@ -286,17 +287,22 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const file = path.join(dir, 'findings.json');
   writeJson(file, document);
   const issuesFound = projection(findings);
-  const suiteRun = suiteRunOf(thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests);
-  if (state !== null) recordIssues(state, issuesFound, suiteRun, number, warnings);
-  return { ok: true, file, cycle: number, mode, counts, failures: split, issues_found: issuesFound, suite_run: suiteRun, errors: [], warnings };
+  const tests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
+  const suiteRun = suiteRunOf(tests);
+  const suiteRule = suiteRun === 'scoped_by_rule' ? suiteRuleOf(tests) : null;
+  if (state !== null) recordIssues(state, issuesFound, suiteRun, suiteRule, number, warnings);
+  return { ok: true, file, cycle: number, mode, counts, failures: split, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule, errors: [], warnings };
 }
 
 /**
  * Whether the cycle's full test suite ran, from the test suite's own `tests`
  * block for the cycle, else the brief's: `passed`; `failed` when it ran and
  * tests failed, the base's failures included; `skipped` when the run's options
- * skipped it because the implementation phase's full run stands; `not_run`
- * for anything else — pending, no result, a status nobody knows — so a cycle
+ * skipped it because the implementation phase's full run stands;
+ * `scoped_by_rule` when a rule the project wrote down kept the full suite out
+ * of local runs and the block names that rule's file and text (`scope`) —
+ * its failures still count, read by `failuresOf` like any run's; `not_run`
+ * for anything else, a scope that names no rule included — pending, no result, a status nobody knows — so a cycle
  * whose suite never reported never reads as one that ran.
  */
 export function suiteRunOf(tests) {
@@ -304,26 +310,34 @@ export function suiteRunOf(tests) {
   if (status === 'passed') return 'passed';
   if (status === 'failed' || status === 'passed_with_issues') return 'failed';
   if (status === 'skipped') return 'skipped';
+  if (status === 'scoped_by_rule' && suiteRuleOf(tests) !== null) return 'scoped_by_rule';
   return 'not_run';
+}
+
+/** The rule a scoped run followed, `{file, rule}` from the block's `scope`, or null when it names none. */
+export function suiteRuleOf(tests) {
+  const scope = isPlainObject(tests) ? tests.scope : null;
+  if (!isSuiteRule(scope)) return null;
+  return { file: scope.file.trim(), rule: scope.rule.trim() };
 }
 
 /**
  * The projection recorded as the run's `verification_context.issues_found`,
- * and the cycle's `suite_run` beside it. The writer merges
+ * and the cycle's `suite_run` and `suite_rule` beside it. The writer merges
  * `verification_context` key by key, so the cycle's other keys —
  * `last_status`, `reviews`, `fixes_applied` — are left as they are. A refusal
  * is a warning, never the merge's failure.
  */
-function recordIssues(state, issuesFound, suiteRun, number, warnings) {
+function recordIssues(state, issuesFound, suiteRun, suiteRule, number, warnings) {
   let result;
   try {
-    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, suite_run: suiteRun } } });
+    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule } } });
   } catch (err) {
     result = { ok: false, errors: [{ code: 'state-unwritable', message: err.message }] };
   }
   if (!result.ok) {
     warnings.push(`findings-merge-state-unwritten: ${result.errors.map(error => error.code).join(', ')}; `
-      + `cycle ${number}'s issues_found and suite_run are not in the state, so the cycle record write carries them`);
+      + `cycle ${number}'s issues_found, suite_run and suite_rule are not in the state, so the cycle record write carries them`);
   }
 }
 

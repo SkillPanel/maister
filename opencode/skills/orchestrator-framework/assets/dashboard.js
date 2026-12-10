@@ -1072,6 +1072,11 @@ const SUITE_RUN_TEXT = {
   not_run: "Test suite: not run"
 };
 function suiteRunText(v) {
+  /* A run the project's rule scoped: the full suite is owed to its CI, never shown as passed. */
+  if (v.suite_run === "scoped_by_rule") {
+    return "Test suite: not run locally by the project's rule" + (v.suite_rule ? " (" + v.suite_rule + ")" : "") +
+      "; the full suite is owed to the project's CI on the pushed head";
+  }
   return SUITE_RUN_TEXT[v.suite_run] || "Test suite: whether it ran is not recorded";
 }
 const VERDICT_TONE = { passed: "ok", passed_with_issues: "warn", failed: "crit" };

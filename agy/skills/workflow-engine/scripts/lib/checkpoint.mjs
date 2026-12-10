@@ -3,10 +3,10 @@
  * structured object `gate-brief` builds and from nothing else.
  *
  * Why this module exists. A gate used to be rendered three ways from state by
- * three code paths — the in-session question, its previews and the driven line —
+ * three code paths — the in-session question, its option texts and the driven line —
  * and a fourth surface would have needed a fourth. Each renderer chose for
  * itself what to show, and the choices drifted: the question grew to eight lines
- * with paths while the preview filled its whole 2,000 characters with every risk.
+ * with paths while the option text beside it filled 2,000 characters with every risk.
  * Now `gate-brief` decides *what* the checkpoint is, once, as data
  * (`buildCheckpoint`), and this module decides only *how* each surface lays it
  * out. A surface added later — a cockpit card, an editor panel — reads the same
@@ -14,20 +14,19 @@
  *
  * The surfaces and their budgets:
  *
- * - **rich** (a picker that shows option previews): the question is the one-line
- *   ask; the continue option's preview is the checkpoint at a glance — *Done*,
- *   *Found* (the closed step's summary), *Next*, *Review*, up to three risks
- *   still open, a stop first, one counted line for what a later step handles,
- *   how many fixes the run applied with up to three of them, up to three
- *   decisions the run made and one counted line for the user's own choices —
- *   within `FOCUS_LINES` lines and `FOCUS_BUDGET`
- *   characters. Every item is shown whole, never cut mid-word: when the room
- *   runs short, whole items give way from the end to a count, the decisions
- *   and then the fixes before the risks; *Done*, *Found* and *Next* are never
- *   cut while the preview fits `PREVIEW_BUDGET`. Revise and stop preview what
- *   choosing them does; More details previews the full brief, risks grouped
- *   by tag. The recommended option's preview ends with the reason the closing
- *   step gave for it.
+ * - **rich** (a picker that lists four options, each with a description, and
+ *   shows no preview): the question is the checkpoint at a glance — *Done*,
+ *   *Found* (the closed step's summary), *Next*, the full suite owed to the
+ *   project's CI, *Review*, up to three risks still open, a stop first, one
+ *   counted line for what a later step handles, how many fixes the run applied
+ *   with up to three of them, up to three decisions the run made and one
+ *   counted line for the user's own choices — then the ask, all within
+ *   `QUESTION_MAX` characters. Every item is shown whole, never cut mid-word:
+ *   when the room runs short, whole items give way from the end to a count,
+ *   the decisions and then the fixes before the risks; *Found* and *Done* give
+ *   up whole sentences last. *Next*, the owed suite and the ask are never cut.
+ *   Each option's description says what choosing it does, the recommended
+ *   one's why; More details writes out the full brief when chosen.
  * - **plain** (a picker that shows labels only): the same selection carried in
  *   the question, the ask last so it stays on screen, and each option's title
  *   carrying its consequence after a dash.
@@ -47,26 +46,22 @@ import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, hostLabel } from './items.mjs';
+import { fittedHeader } from './display.mjs';
 
 /**
- * Most lines, and characters, of the continue option's preview — before the
- * count of what a later step handles and the line saying why the option is
- * recommended, which are added to it (`glance`).
+ * Most characters of a question on the picker with descriptions. Claude Code
+ * draws about the first 2,000 characters of a question and ends the rest in
+ * "…", whatever the window; the room left under that is for the options.
  */
-export const FOCUS_LINES = 16;
-export const FOCUS_BUDGET = 1600;
+export const QUESTION_MAX = 1800;
 
-/** Most lines of the revise and the stop previews. */
-export const REVISE_LINES = 8;
-export const STOP_LINES = 7;
-
-/** Most characters of any preview; Claude Code withholds a longer one whole. */
-export const PREVIEW_BUDGET = 2000;
+/** Most characters of an option's description on that picker, kept to whole sentences. */
+export const DESCRIPTION_MAX = 300;
 
 /** How many decisions the run made a glance shows. */
 const DECIDED_CAP = 3;
 
-/** What closes a *Found* or *Done* sentence cut to keep a preview within `PREVIEW_BUDGET`. */
+/** What closes a *Found* or *Done* sentence cut to keep a question within its room. */
 const SENTENCE_CUT = '(The rest is under More details.)';
 
 /** How long a recommendation's reason may run in a labels-only title before it is cut. */
@@ -93,7 +88,7 @@ const FIXED_HEADING = 'Fixed by the run';
 /** The heading over the risks a later step of the run settles, and how a glance counts them. */
 const LATER_HEADING = 'Handled by a later step';
 
-/** How the recommended option's preview closes: the reason the closing step gave for it. */
+/** How the recommended option's description closes: the reason the closing step gave for it. */
 const WHY_RECOMMENDED = 'Why recommended: ';
 
 /** How a risk that recommends stopping opens, wherever risks are listed. */
@@ -152,6 +147,9 @@ const EFFECT_ORDER = { continue: 0, revise: 1, stop: 2 };
 /** What More details says it does. */
 const DETAILS_DESCRIPTION = 'Shows the full brief, risks included, then asks this again. Nothing is recorded.';
 
+/** More details on the tool with descriptions, where the brief comes back as the question itself. */
+const RICH_DETAILS_DESCRIPTION = 'Asks this again with the full brief in the question. Nothing is recorded.';
+
 /** What each grant an option declares does, in the words a label carries it in. */
 const GRANT_WORDS = {
   push: 'pushes the branch',
@@ -162,8 +160,6 @@ const GRANT_WORDS = {
   spend: 'spends budget starting and steering runs',
 };
 
-/** The cut More details' preview ends with. */
-export const DETAILS_CUT = 'Choose this to see the rest.';
 
 /**
  * The rows a panel drawn above the question may fill, and how a line is
@@ -329,7 +325,7 @@ function decided(checkpoint) {
 
 /**
  * How many decisions the panel counts: the run's, the audits' and the
- * defaults', and the user's own choices, which the preview counts on a line of
+ * defaults', and the user's own choices, which the glance counts on a line of
  * their own — so the panel never reads "0 decided" over "You made 4 choices".
  */
 function decidedCount(checkpoint) {
@@ -342,7 +338,7 @@ function hostAnswers(checkpoint) {
   return Array.isArray(items) ? items : [];
 }
 
-/** The host answers in one line a preview carries: how many, and where the rest is. '' when none. */
+/** The host answers in one line a glance carries: how many, and where the rest is. '' when none. */
 function hostLine(checkpoint) {
   const count = hostAnswers(checkpoint).length;
   return count ? `Answered by the host: ${count} — see More details` : '';
@@ -429,10 +425,10 @@ function foundOf(checkpoint) {
 
 /**
  * `text` cut to at most `max` characters at the end of a sentence, closed by
- * `SENTENCE_CUT`; with no sentence end in reach, cut at a word. Only a preview
- * that would otherwise run past `PREVIEW_BUDGET` is cut this way.
+ * `SENTENCE_CUT`; with no sentence end in reach, cut at a word. Only a
+ * question that would otherwise run past its room is cut this way.
  */
-function sentencesWithin(text, max) {
+export function sentencesWithin(text, max) {
   if (text.length <= max) return text;
   const room = Math.max(0, max - SENTENCE_CUT.length - 1);
   const ends = [...text.matchAll(/[.!?](?=\s|$)/g)]
@@ -493,18 +489,18 @@ function laterLine(checkpoint) {
  * a count, and last the choices held for the user's approval, listed after
  * *Review* ahead of everything else, down to one and a count. *Done*, *Found*
  * and *Next* are never cut for `budget`; only when what is left still runs
- * past `cap` — the most a preview may hold — is *Found* cut at a sentence end,
- * then *Done*, each closed by a pointer to More details. *Next* is never cut.
- * The stories to confirm, listed after the held choices, are what going on
- * confirms, so they outlast all of that: only stories that still run past `cap`
- * give way from the end, down to one and a count.
+ * past `cap` — the most a question may hold — is *Found* cut at a sentence end,
+ * down to its first sentence and closed by a pointer to More details. The
+ * stories to confirm, listed after the held choices, are what going on
+ * confirms, so they outlast all of that: only then do they give way from the
+ * end, down to one and a count, and last *Done* is cut as *Found* was. *Next*
+ * is never cut, nor the line under it saying the full suite is owed to the
+ * project's CI.
  *
- * `closing` is one more line drawn last — a preview's own, such as why its
- * option is recommended. It and the count of what a later step handles are
- * never given up, and no item gives way to them: the limits grow by their
- * room.
+ * The owed-suite line and the count of what a later step handles are never
+ * given up, and no item gives way to them: the limits grow by their room.
  */
-function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUDGET, cap = Infinity, markdown = false, ways = waysOf(checkpoint), approving = false, closing = '' }) {
+function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, cap = Infinity, ways = waysOf(checkpoint) }) {
   const items = decided(checkpoint);
   const held = heldOf(checkpoint);
   const fixes = checkpoint.fixes ?? [];
@@ -518,19 +514,19 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
   const handled = laterLine(checkpoint);
   const found = foundOf(checkpoint);
   const stories = storiesOf(checkpoint);
+  // The full suite owed to the project's CI: a line of its own under *Next*, never cut.
+  const owed = typeof checkpoint.owed_suite === 'string' ? checkpoint.owed_suite : '';
   const view = { held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
     if (found) out.push(`Found: ${sentencesWithin(found, view.found)}`);
     out.push(...nexts);
+    if (owed) out.push(owed);
     if (review) out.push(`Review: ${review}`);
     if (held.length) {
       const rest = held.length - view.held;
-      // A continue's own preview says, on the heading, what choosing it does to them.
-      const doing = approving ? approvesHeld(checkpoint.held) : '';
-      const what = doing ? ` — continuing ${doing}` : '';
-      out.push(`${HELD_HEADING}${rest > 0 ? ` (+${rest} more under More details)` : ''}${what}:`);
+      out.push(`${HELD_HEADING}${rest > 0 ? ` (+${rest} more under More details)` : ''}:`);
       out.push(...held.slice(0, view.held).map(heldLine));
     }
     if (stories.length) {
@@ -562,24 +558,16 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
     }
     if (choices) out.push(choices);
     if (hosted) out.push(hosted);
-    if (closing) out.push(closing);
-    // A line straight after a bullet continues that bullet where the preview is
-    // read as markdown, so the decisions' heading read as part of the last risk
-    // or fix and the user's own choices as part of the last decision; a blank
-    // line keeps each a line of its own.
-    if (!markdown) return out;
-    return out.flatMap((line, index) => (index > 0 && !line.startsWith('- ') && out[index - 1].startsWith('- ') ? ['', line] : [line]));
+    return out;
   };
   let out = draw();
   const size = () => out.join('\n').length;
-  // The count of what a later step handles and a preview's closing line are
-  // added to what the glance holds, never traded for an item of it: the limits
-  // grow by the room the two take, a line each and the blank line that may set
-  // it apart, short of what a preview may hold.
-  const added = [handled, closing].filter(Boolean);
-  const apart = markdown ? 2 : 1;
-  const most = lines + added.length * apart;
-  const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + apart, 0), Math.max(budget, cap));
+  // The owed-suite line and the count of what a later step handles are added
+  // to what the glance holds, never traded for an item of it: the limits grow
+  // by the room they take, a line each, short of what the question may hold.
+  const added = [owed, handled].filter(Boolean);
+  const most = lines + added.length;
+  const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
   while (!fits() && view.shown > 0) {
     view.shown--;
@@ -603,18 +591,22 @@ function glance(checkpoint, { companion, lines = FOCUS_LINES, budget = FOCUS_BUD
     view.held--;
     out = draw();
   }
-  // The last resort, for a preview the tool would otherwise withhold whole:
-  // *Found* gives up its later sentences, then *Done*.
+  // The last resort, for a question the tool would otherwise draw cut:
+  // *Found* gives up its later sentences, down to its first; the stories give
+  // way to one and a count; then *Done* gives up its later sentences, down to
+  // its first. A first sentence is never cut: what still runs past `cap` goes
+  // whole, from the end (`fittedQuestion`).
+  const floor = text => Math.min(text.length, leadOf(text).length + SENTENCE_CUT.length + 1);
   if (size() > cap && found) {
-    view.found = Math.max(0, found.length - (size() - cap));
-    out = draw();
-  }
-  if (size() > cap && checkpoint.headline) {
-    view.done = Math.max(0, checkpoint.headline.length - (size() - cap));
+    view.found = Math.max(floor(found), found.length - (size() - cap));
     out = draw();
   }
   while (size() > cap && view.stories > 1) {
     view.stories--;
+    out = draw();
+  }
+  if (size() > cap && checkpoint.headline) {
+    view.done = Math.max(floor(checkpoint.headline), checkpoint.headline.length - (size() - cap));
     out = draw();
   }
   return out;
@@ -635,17 +627,6 @@ function recommendedOption(checkpoint) {
   return checkpoint.options.find(option => option.recommended) ?? null;
 }
 
-/**
- * Why `option` is the one recommended, as the last line of its preview: the
- * reason the closing step gave, which otherwise sits in the option's
- * description alone — and a picker that shows previews shows no description.
- * '' for an option that is not recommended or carries no reason of a step's.
- */
-function whyLine(option) {
-  const reason = option.recommended && typeof option.reason === 'string' ? option.reason.trim() : '';
-  return reason ? `${WHY_RECOMMENDED}${sentenceOf(reason)}` : '';
-}
-
 /** The reason Stop is recommended, or ''. */
 function stopReason(checkpoint) {
   const stop = checkpoint.risks?.stop ?? [];
@@ -662,16 +643,16 @@ function keptPath(checkpoint, keep) {
   return `${shown.split(path.sep).join('/')}${keep.endsWith('/') ? '/' : ''}`;
 }
 
-/** The stop option's preview: why, when it is recommended; what stays; what does not run. */
-function stopLines(checkpoint, option) {
+/**
+ * What choosing stop does, as the sentences of its description: why, when it
+ * is recommended; what it ends; what stays; what does not run.
+ */
+function stopSentences(checkpoint, option) {
   const out = [];
   const why = option.recommended ? stopReason(checkpoint) : '';
-  if (why) {
-    out.push(`Why stop: ${why}`);
-    if (checkpoint.headline) out.push(`Done: ${checkpoint.headline}`);
-  }
+  if (why) out.push(`Why stop: ${sentenceOf(why)}`);
   // The gate brief's own line: under a parent run it names the parent the stop also ends.
-  out.push(option.consequence ?? 'Ends the run here.');
+  out.push(sentenceOf(option.consequence ?? 'Ends the run here.'));
   const kept = (option.keeps ?? []).map(keep => keptPath(checkpoint, keep));
   if (checkpoint.run?.dashboard) kept.push('the dashboard');
   if (kept.length) out.push(`Kept: ${andList(kept)}.`);
@@ -680,8 +661,7 @@ function stopLines(checkpoint, option) {
     const later = notRun.remaining > 1 ? ` and ${notRun.remaining - 1} later ${notRun.remaining - 1 === 1 ? 'phase' : 'phases'}` : '';
     out.push(`Not run: ${lowered(notRun.next)}${later}.`);
   }
-  out.push('Start a new run from these files to pick up later.');
-  return out.slice(0, STOP_LINES);
+  return out;
 }
 
 /** How often a gate has been asked again, said as a count of what happened. */
@@ -695,26 +675,6 @@ function revisedSoFar(revision) {
 function rerunsLine(option) {
   const names = andList((option.reruns ?? []).map(each => each.title));
   return `Re-runs: ${names || 'the earlier phases'}, then asks this checkpoint again.${revisedSoFar(option.revision)}`;
-}
-
-/**
- * The revise option's preview: what re-runs, then the notes it suggests, each
- * whole — a note is what the re-run is told, and the preview has the room.
- * `why`, the line saying why the revise is recommended, comes last, apart from
- * the notes by a blank line; the notes give up the two lines it takes.
- */
-function reviseLines(option, why = '') {
-  const out = [rerunsLine(option)];
-  const suggestions = option.suggestions ?? [];
-  if (suggestions.length) {
-    out.push('Suggested notes:');
-    out.push(...suggestions.slice(0, REVISE_LINES - 2 - (why ? 2 : 0)).map(each => `- ${each.note}`));
-    if (why) out.push('');
-  } else {
-    out.push('No suggested notes: you type what should change.');
-  }
-  if (why) out.push(why);
-  return out;
 }
 
 /**
@@ -755,36 +715,115 @@ function noteQuestion(option, profile) {
 /**
  * The full brief, risks included: the *Done* sentence; the choices held for
  * the user's approval, each with its class and why; the stories to confirm,
- * ahead of the summaries so the preview's cut never reaches them; each closed node's
+ * ahead of the summaries; each closed node's
  * summary under its title; every fix the run applied; every decision with who
  * settled it; the user's choices; risks grouped as Open (a stop first),
  * Trade-offs accepted and Follow-ups; every file to review with what it
  * holds; and where the run goes, with the reason a recommended continue
- * gave. Markdown, blocks apart by a blank line. Unclipped: the caller clips
- * the preview.
+ * gave. Markdown, blocks apart by a blank line, never clipped: it is printed
+ * whole when More details is chosen.
  */
 export function moreDetails(checkpoint) {
+  return detailBlocks(checkpoint).map(block => block.text).join('\n\n');
+}
+
+/** The order the other blocks give way in when the room runs short; the closed steps' summaries go oldest first. */
+const DETAILS_GIVE_WAY = ['settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices', 'closed'];
+
+/** The kept blocks whose items give way from their end, in this order, when the room is still short. */
+const DETAILS_TRIMMED = ['open', 'stories', 'held'];
+
+/**
+ * The gate asked again with the full brief in its question, for the tool with
+ * descriptions: `{question, options, dropped}`. More details, or a typed
+ * "details", asks for the text the question did not show, and text written
+ * before a question is not always drawn before it — so the brief goes into the
+ * question itself, as plain text, then the gate's ask (`picker`'s last line,
+ * the typed-details sentence dropped), within `QUESTION_MAX`. When it does not
+ * fit, whole blocks give way in `DETAILS_GIVE_WAY`'s order; then the last
+ * items of the open risks, the stories and the held choices; *Done* is cut at
+ * a sentence only after that, and *Files* and *Next* never. One line names
+ * what gave way and `briefPath`, the file the caller writes the whole brief
+ * to; `dropped` lists it, empty when everything fit. The options are
+ * `picker`'s, More details left out: the details are what is on screen.
+ */
+export function detailsPicker(checkpoint, picker, briefPath) {
+  const plain = text => unmarked(text)
+    .replace(/^\*\*([^*\n]+)\*\*\n(?!- )/, '$1: ')
+    .replace(/^\*\*([^*\n]+)\*\*/, '$1:');
+  const blocks = detailBlocks(checkpoint).map(block => ({ ...block, lines: plain(block.text).split('\n'), cut: 0, gone: false }));
+  const closing = picker.question.split('\n').at(-1).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
+  const options = picker.options.filter(option => !option.details);
+  // A closed step's block is named by its title as its summary: "Verification summary".
+  const nameOf = block => `${block.lines[0].slice(0, block.lines[0].indexOf(':'))}${block.kind === 'closed' ? ' summary' : ''}`;
+  const named = () => blocks.filter(block => block.gone || block.cut).map(block => (block.gone ? nameOf(block) : block.kind === 'done' ? 'the rest of Done' : `${nameOf(block)} (${block.cut} more)`));
+  const textOf = () => {
+    const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
+    const gave = named();
+    if (gave.length) lines.push(`Not shown here: ${gave.join(', ')}. The full brief: ${briefPath}`);
+    return [...lines, closing].join('\n');
+  };
+  const over = () => textOf().length > QUESTION_MAX;
+  for (const block of DETAILS_GIVE_WAY.flatMap(kind => blocks.filter(each => each.kind === kind))) {
+    if (!over()) break;
+    block.gone = true;
+  }
+  for (const block of DETAILS_TRIMMED.flatMap(kind => blocks.filter(each => each.kind === kind))) {
+    // Each keeps its heading and its first item: what the block is about stays on screen.
+    while (over() && block.lines.length > 2) {
+      block.lines.pop();
+      block.cut += 1;
+    }
+  }
+  // A Done sentence longer than the room left is the one thing cut, at a sentence end.
+  const done = blocks.find(block => block.kind === 'done');
+  if (over() && done) {
+    done.cut = 1;
+    const excess = textOf().length - QUESTION_MAX;
+    const text = done.lines.join(' ').slice(6);
+    done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - excess)).replace(SENTENCE_CUT, '').trimEnd()}`];
+  }
+  return { question: textOf(), options, dropped: named() };
+}
+
+/**
+ * Where a details question names the whole brief when it could not hold it:
+ * `{file, shown}`, the file `briefs/<gate>.md` in the run's folder and the
+ * same path from the project root, as the person opens it.
+ */
+export function detailsBriefPath(state, gate) {
+  const runDir = path.dirname(path.resolve(state));
+  const file = path.join(runDir, 'briefs', `${gate}.md`);
+  return { file, shown: path.relative(projectRootOf(runDir), file).split(path.sep).join('/') };
+}
+
+/**
+ * The full brief's blocks in `moreDetails`'s order, each `{kind, text}`: the
+ * kind is what the details question gives way by (`detailsPicker`).
+ */
+export function detailBlocks(checkpoint) {
   const blocks = [];
-  if (checkpoint.headline) blocks.push(`Done: ${checkpoint.headline}`);
+  const push = (kind, text) => blocks.push({ kind, text });
+  if (checkpoint.headline) push('done', `Done: ${checkpoint.headline}`);
   const held = heldOf(checkpoint);
   if (held.length) {
-    blocks.push([`**${HELD_HEADING}**`, ...held.map(item => `- ${item.question ? `${item.question}: ` : ''}${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
+    push('held', [`**${HELD_HEADING}**`, ...held.map(item => `- ${item.question ? `${item.question}: ` : ''}${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
   }
   const stories = storiesOf(checkpoint);
-  if (stories.length) blocks.push([`**${STORIES_HEADING}**`, ...stories.map(story => `- ${story}`)].join('\n'));
-  for (const closed of checkpoint.closed ?? []) blocks.push(`**${closed.title}**\n${closed.summary}`);
+  if (stories.length) push('stories', [`**${STORIES_HEADING}**`, ...stories.map(story => `- ${story}`)].join('\n'));
+  for (const closed of checkpoint.closed ?? []) push('closed', `**${closed.title}**\n${closed.summary}`);
   const fixes = checkpoint.fixes ?? [];
-  if (fixes.length) blocks.push([`**${FIXED_HEADING}**`, ...fixes.map(fix => `- ${fixText(fix)}`)].join('\n'));
+  if (fixes.length) push('fixed', [`**${FIXED_HEADING}**`, ...fixes.map(fix => `- ${fixText(fix)}`)].join('\n'));
   const items = decided(checkpoint);
   if (items.length) {
-    blocks.push([`**${decidedHeading(items)}**`, ...items.map(item => `- ${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
+    push('decided', [`**${decidedHeading(items)}**`, ...items.map(item => `- ${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
   }
   const hosted = hostAnswers(checkpoint);
   if (hosted.length) {
     const names = [...new Set(hosted.map(each => hostLabel(each.host ?? '')).filter(name => name !== ''))];
     const who = names.length === 1 ? names[0] : 'The host';
     const titles = new Map((checkpoint.closed ?? []).map(each => [each.node, each.title]));
-    blocks.push([
+    push('hosted', [
       '**Answered by the host**',
       `${who} answered ${hosted.length} ${hosted.length === 1 ? 'question' : 'questions'} while nobody was there to answer.`,
       ...hosted.map(each => {
@@ -796,23 +835,23 @@ export function moreDetails(checkpoint) {
   const choices = choicesLine(checkpoint);
   if (choices) {
     const differs = checkpoint.decisions.operator.not_recommended ?? [];
-    blocks.push(['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${each.answer ?? each.decision}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
+    push('choices', ['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${each.answer ?? each.decision}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
   }
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
   const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
   const open = openRisks(checkpoint);
-  if (open.length) blocks.push(['**Open**', ...open.map(riskLine)].join('\n'));
+  if (open.length) push('open', ['**Open**', ...open.map(riskLine)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
   if (risks.later?.length) {
-    blocks.push([`**${LATER_HEADING}**`, ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
+    push('later', [`**${LATER_HEADING}**`, ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
   }
-  if (risks.tradeoff?.length) blocks.push(['**Trade-offs accepted**', ...risks.tradeoff.map(riskLine)].join('\n'));
-  if (risks.followup?.length) blocks.push(['**Follow-ups**', ...risks.followup.map(riskLine)].join('\n'));
-  if (risks.resolved?.length) blocks.push(['**Settled**', ...risks.resolved.map(riskLine)].join('\n'));
+  if (risks.tradeoff?.length) push('tradeoff', ['**Trade-offs accepted**', ...risks.tradeoff.map(riskLine)].join('\n'));
+  if (risks.followup?.length) push('followup', ['**Follow-ups**', ...risks.followup.map(riskLine)].join('\n'));
+  if (risks.resolved?.length) push('settled', ['**Settled**', ...risks.resolved.map(riskLine)].join('\n'));
   if (checkpoint.review?.length) {
-    blocks.push(['**Files**', ...checkpoint.review.map(each => `- ${each.path}${each.label ? ` — ${each.label}` : ''}${each.html ? ` (HTML: ${each.html})` : ''}`)].join('\n'));
+    push('files', ['**Files**', ...checkpoint.review.map(each => `- ${each.path}${each.label ? ` — ${each.label}` : ''}${each.html ? ` (HTML: ${each.html})` : ''}`)].join('\n'));
   }
   const ways = waysOf(checkpoint);
   const nexts = ways.length > 1 ? ways.map(option => `Next (${lowered(option.label)}): ${nextText(option.next)}`) : [`Next: ${nextText(checkpoint.next)}`];
@@ -825,19 +864,9 @@ export function moreDetails(checkpoint) {
   if (unmarked !== null && typeof unmarked === 'object' && unmarked.option === null && typeof unmarked.reason === 'string' && unmarked.reason.trim() !== '') {
     nexts.push(`No option is recommended: ${sentenceOf(unmarked.reason)}`);
   }
-  blocks.push(nexts.join('\n'));
-  return blocks.join('\n\n');
-}
-
-/**
- * A full write-up as the More details preview: whole within the preview
- * budget, else cut to it and closed by the line saying how to see the rest.
- * A gate's brief and a decision area's write-up are cut the same way.
- */
-export function detailsPreview(text) {
-  if (text.length <= PREVIEW_BUDGET) return text;
-  const room = PREVIEW_BUDGET - DETAILS_CUT.length - 3;
-  return `${clip(text, room)}\n\n${DETAILS_CUT}`;
+  if (typeof checkpoint.owed_suite === 'string') nexts.push(checkpoint.owed_suite);
+  push('next', nexts.join('\n'));
+  return blocks;
 }
 
 // ---------------------------------------------------------------------------
@@ -853,7 +882,7 @@ export function detailsPreview(text) {
  * approval (at the head of the counts, so a cut never drops them), how much was decided, how much the
  * run fixed and how much is open, *Next* and *Review* — each line cut to the
  * rows left for it, so the extension draws it as it stands and counts nothing. It stays visible
- * whichever option is in focus, which the preview beside an option does not.
+ * whichever option is in focus.
  */
 export function panelOf(checkpoint) {
   const progress = checkpoint.progress ?? {};
@@ -1030,28 +1059,107 @@ function answerFields(option, profile) {
 }
 
 /**
- * The picker for a tool that shows option previews. The question is the
- * one-line ask; every option carries a preview, because once one does the tool
- * shows no option's description. So the recommended option's preview ends with
- * the reason its description carries (`whyLine`); a recommended stop opens
- * with its own instead.
+ * The picker for a tool that lists four options, each with a description, and
+ * shows no preview — Claude Code's. Nothing a person decides on may sit
+ * anywhere else: text written before the question is not always drawn before
+ * it. So the question is the glance, as the labels-only picker's is, then the
+ * ask, and `also` after it — a line naming options the slots had no room for —
+ * all within `QUESTION_MAX` (`fittedQuestion`). Each option's description says
+ * what choosing it does (`describedText`), the recommended one's why included.
+ * Labels and descriptions keep their words as written; the question is drawn
+ * from the checkpoint `unmarked`, since the tool prints it as typed.
  */
-export function richPicker(checkpoint) {
-  const options = ordered(checkpoint).map(option => {
-    let lines;
-    if (option.effect === 'continue') lines = glance(checkpoint, { companion: 'beside', cap: PREVIEW_BUDGET, markdown: true, ways: option.next !== undefined ? [option] : [], approving: true, closing: whyLine(option) });
-    else if (option.effect === 'revise') lines = reviseLines(option, whyLine(option));
-    else lines = stopLines(checkpoint, option);
-    return {
-      id: option.id,
-      label: markedLabel(grantedLabel(checkpoint, option), option.recommended),
-      description: option.consequence,
-      recommended: option.recommended,
-      ...answerFields(option, 'rich'),
-      preview: clip(lines.join('\n'), PREVIEW_BUDGET),
-    };
-  });
-  return withDetails('rich', checkpoint.ask, options, { preview: detailsPreview(moreDetails(checkpoint)) });
+export function richPicker(checkpoint, { also = '' } = {}) {
+  const options = ordered(checkpoint).map(option => ({
+    id: option.id,
+    label: markedLabel(grantedLabel(checkpoint, option), option.recommended),
+    description: describedText(checkpoint, option),
+    recommended: option.recommended,
+    ...answerFields(option, 'rich'),
+  }));
+  const shown = unmarkedAll(checkpoint);
+  // With every slot taken the question asks for "details" typed, before the options left unlisted.
+  const typed = options.length >= PICKER_SLOTS.rich;
+  const closing = [shown.ask, typed ? DETAILS_TYPED : '', also].filter(Boolean).join(' ');
+  const question = [...fittedQuestion(shown, QUESTION_MAX - closing.length - 1), closing].join('\n');
+  if (typed) return { question, options, details: 'typed' };
+  return withDetails('rich', question, options);
+}
+
+/**
+ * The glance a question carries, within `room` characters. The glance gives
+ * way in its own order (`glance`); a line still too long on its own — one held
+ * choice, one story — then goes whole, from the end, with one line saying how
+ * many went and where they are. *Done*, *Next* and the owed-suite line never
+ * go: they are what the person reads first and what the run owes; only a
+ * first sentence of *Done* longer than the room itself is cut.
+ */
+function fittedQuestion(checkpoint, room) {
+  const lines = glance(checkpoint, { companion: 'name', budget: room, cap: room });
+  const size = list => list.join('\n').length;
+  if (size(lines) <= room) return lines;
+  const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || line === checkpoint.owed_suite;
+  const out = [...lines];
+  let gone = 0;
+  const pointer = () => `(+${gone} more ${gone === 1 ? 'line' : 'lines'} under More details)`;
+  for (let at = out.length - 1; at >= 0 && size(gone ? [...out, pointer()] : out) > room; at -= 1) {
+    if (kept(out[at])) continue;
+    out.splice(at, 1);
+    gone += 1;
+  }
+  // A heading left with nothing under it goes too, counted with the rest.
+  for (let at = out.length - 1; gone && at >= 0; at -= 1) {
+    if (out[at].endsWith(':') && !kept(out[at]) && !(out[at + 1] ?? '').startsWith('- ')) {
+      out.splice(at, 1);
+      gone += 1;
+    }
+  }
+  const fitted = gone ? [...out, pointer()] : out;
+  // One *Done* sentence longer than the whole room is the one thing left to cut,
+  // and only then at a word: the ask, *Next* and the owed line still fit whole.
+  const at = fitted.findIndex(line => line.startsWith('Done: '));
+  const over = size(fitted) - room;
+  if (over > 0 && at > -1) fitted[at] = `Done: ${sentencesWithin(fitted[at].slice(6), Math.max(0, fitted[at].length - 6 - over))}`;
+  return fitted;
+}
+
+/**
+ * An option's description on the picker that shows them: what choosing it
+ * does, in whole sentences within `DESCRIPTION_MAX`. A continue says where it
+ * goes and, when recommended, why (what it approves is on its label). A
+ * revise says what it re-runs and how often the run has come back here, as
+ * its consequence does. A stop says why when recommended, what it ends,
+ * what stays and what does not run.
+ */
+function describedText(checkpoint, option) {
+  let sentences;
+  if (option.effect === 'continue') {
+    sentences = [option.consequence ? sentenceOf(option.consequence) : ''];
+    const reason = option.recommended && typeof option.reason === 'string' ? option.reason.trim() : '';
+    // A consequence that already carries the reason is not followed by it again.
+    const carried = reason && String(option.consequence ?? '').toLowerCase().includes(reason.replace(/[.!?]+$/, '').toLowerCase());
+    if (reason && !carried) sentences.push(`${WHY_RECOMMENDED}${sentenceOf(reason)}`);
+  } else if (option.effect === 'revise') {
+    // The consequence names what re-runs and how often this checkpoint has sent the run back.
+    sentences = [option.consequence ? sentenceOf(option.consequence) : rerunsLine(option)];
+  } else {
+    sentences = stopSentences(checkpoint, option);
+  }
+  return sentencesFitted(sentences.filter(Boolean), DESCRIPTION_MAX);
+}
+
+/**
+ * `sentences` joined while they fit `max`, whole: the first always, cut at a
+ * sentence end if it alone runs past `max`; the rest drop from the end.
+ */
+function sentencesFitted(sentences, max) {
+  if (!sentences.length) return '';
+  let text = sentences[0].length > max ? sentencesWithin(sentences[0], max) : sentences[0];
+  for (const next of sentences.slice(1)) {
+    if (text.length + 1 + next.length > max) break;
+    text = `${text} ${next}`;
+  }
+  return text;
 }
 
 /**
@@ -1070,7 +1178,7 @@ export function plainPicker(checkpoint) {
     recommended: option.recommended,
     ...answerFields(option, 'plain'),
   }));
-  return withDetails('plain', question, options, {});
+  return withDetails('plain', question, options);
 }
 
 /** The one property of a labels-only picker's form, by which the answer comes back. */
@@ -1118,12 +1226,12 @@ export function noteForm(noteQuestion) {
 export const NOTE_PROPERTY = 'note';
 
 /**
- * A preview-showing picker as the asking tool's own arguments: one question,
- * single choice, its options in order, each its label, its description and
- * its preview — and nothing else. The picker's other fields (ids, what a
+ * The picker with descriptions as the asking tool's own arguments: one
+ * question, single choice, its options in order, each its label and its
+ * description — and nothing else. The picker's other fields (ids, what a
  * revise re-runs, its note question) are what an answer is recorded with, and
- * a session handed them beside the question picked the fields to pass itself,
- * leaving the previews out. `answerLines` says them in words instead.
+ * a session handed them beside the question picked the fields to pass itself.
+ * `answerLines` says them in words instead.
  */
 export function callOf({ question, header, options }) {
   return {
@@ -1134,7 +1242,6 @@ export function callOf({ question, header, options }) {
       options: options.map(option => ({
         label: option.label,
         ...(option.description ? { description: option.description } : {}),
-        ...(option.preview ? { preview: option.preview } : {}),
       })),
     }],
   };
@@ -1145,19 +1252,25 @@ export function callOf({ question, header, options }) {
  * call's order: the write that records a continue or a stop on `gate` — the
  * patch itself (`answerPatch`), since a line that named the id alone left the
  * key it goes under to be guessed — the call that prints a revise's note
- * question (`noteCall(id)`), and that More details is never an answer.
+ * question (`noteCall(id)`), and that More details is never an answer —
+ * under `detailsAsk`, the rich profile's, that the details call prints the
+ * question to ask in its place.
  */
-export function answerLines({ options }, { gate, noteCall }) {
+export function answerLines({ options }, { gate, noteCall, detailsAsk = false }) {
   return options.map(option => {
     const answer = `answer ${JSON.stringify(option.label)}:`;
-    if (option.details) return `${answer} never recorded — write out what the details: call prints, then ask this again`;
+    if (option.details) {
+      return detailsAsk
+        ? `${answer} never recorded — ask the question the details: call prints, whole, in place of this one`
+        : `${answer} never recorded — write out what the details: call prints, then ask this again`;
+    }
     if (option.note_question) return `${answer} ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
     return `${answer} record it through write-state --next: ${answerPatch(gate, option.id)}`;
   });
 }
 
 /**
- * A revise's note question for the preview-showing tool: `{call, lines}` when
+ * A revise's note question for the tool with descriptions: `{call, lines}` when
  * the suggestions fill a picker — the tool's arguments, any of the
  * suggestions, none recommended, and the lines that give the note each label
  * sends, how the note is put together and the write that sends it — or
@@ -1202,10 +1315,10 @@ export const CODEX_DETAILS = {
   context: 'For the full context, choose None of the above and write "details" in its note.',
 };
 
-/** `text` within a Codex header's characters, cut with an ellipsis. */
+/** `text` within a Codex header's characters, of whole words (`fittedHeader`). */
 export function codexHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= CODEX_ASK.header ? chars.join('') : `${chars.slice(0, CODEX_ASK.header - 1).join('').trimEnd()}…`;
+  return chars.length <= CODEX_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -1403,10 +1516,10 @@ export function agyNoteCallOf(option, revise) {
 // opencode's question tool
 // ---------------------------------------------------------------------------
 
-/** `text` within an opencode header's characters, cut with an ellipsis. */
+/** `text` within an opencode header's characters, of whole words (`fittedHeader`). */
 export function opencodeHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= OPENCODE_ASK.header ? chars.join('') : `${chars.slice(0, OPENCODE_ASK.header - 1).join('').trimEnd()}…`;
+  return chars.length <= OPENCODE_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -1538,13 +1651,14 @@ function plainTitle(checkpoint, option) {
 
 /**
  * The options with More details last, never recommended, while the tool has a
- * slot free — otherwise the question asks for "details" to be typed.
+ * slot free — otherwise the question asks for "details" to be typed (the rich
+ * picker reserves that sentence itself, inside its limit, and never reaches it here).
  */
-function withDetails(profile, question, options, more) {
+function withDetails(profile, question, options) {
   if (!options.length) return { question, options, details: 'none' };
   if (options.length < PICKER_SLOTS[profile]) {
     const details = { id: MORE_DETAILS_ID, label: 'More details', recommended: false, details: true };
-    if (profile === 'rich') Object.assign(details, { description: DETAILS_DESCRIPTION, ...more });
+    if (profile === 'rich') details.description = RICH_DETAILS_DESCRIPTION;
     return { question, options: [...options, details], details: 'option' };
   }
   return { question: `${question} ${DETAILS_TYPED}`, options, details: 'typed' };
@@ -1577,7 +1691,8 @@ export function requestOf(checkpoint, summary, reask = null) {
     node: checkpoint.node,
     kind: checkpoint.kind,
     ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
-    question: flowLine(reask === null ? checkpoint.ask : `${reaskLine(reask)} ${checkpoint.ask}`),
+    // The full suite owed to the project's CI opens the question, which no cut reaches.
+    question: flowLine([reask === null ? '' : reaskLine(reask), checkpoint.owed_suite ?? '', checkpoint.ask].filter(Boolean).join(' ')),
     context: {
       summary,
       artifacts: (checkpoint.review ?? []).map(each => each.path),

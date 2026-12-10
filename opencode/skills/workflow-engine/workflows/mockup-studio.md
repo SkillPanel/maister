@@ -7,7 +7,9 @@ new version of a set of UI mockups in a single turn and asks nothing.
 
 ## `turn`
 
-**Does.** Invoke the skill with the `with:` values, `areas` among them, and
+**Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
+more dispatches one `maister:mockup-screen-drawer` agent per group through the `subagent` tool, as the
+skill's step 4 says; this session never draws those groups itself. Invoke the skill with the `with:` values, `areas` among them, and
 `record` set to `<this run's task directory>/turn-result.json`, taken from
 `run-context`.
 **The `fidelity` in `with:` is passed only when the run named one.** The

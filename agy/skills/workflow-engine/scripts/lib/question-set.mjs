@@ -25,7 +25,7 @@
 
 import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, canonicalKeys } from './interface-shapes.mjs';
-import { HEADER_MAX } from './display.mjs';
+import { fittedHeader } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
@@ -187,7 +187,8 @@ export function checkSet(input) {
     } else if (recommended.length) {
       fallback = multi ? recommended : recommended[0];
     }
-    const header = isText(question.header) ? question.header : clipHeader(sentenceOf(String(question.id ?? '')));
+    // A header longer than a chip comes out as its leading whole words, never cut in a word.
+    const header = clipHeader(isText(question.header) ? question.header : sentenceOf(String(question.id ?? '')), `Question ${index + 1}`);
     return {
       id: question.id,
       header,
@@ -362,10 +363,16 @@ function sentenceOf(id) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function clipHeader(text) {
-  const chars = [...text];
-  return chars.length <= HEADER_MAX ? text : `${chars.slice(0, HEADER_MAX - 1).join('').trimEnd()}…`;
+/**
+ * `text` as a header within a chip, of whole words (`fittedHeader`), never cut
+ * with an ellipsis; `fallback` when no word fits.
+ */
+export function clipHeader(text, fallback = QUESTION_HEADER) {
+  return fittedHeader(text, fallback);
 }
+
+/** The header of a question whose words have none that fits a chip, when no number is at hand. */
+const QUESTION_HEADER = 'Question';
 
 /**
  * The checkpoint a question set is carried in: the same envelope a gate's has —

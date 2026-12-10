@@ -73,6 +73,25 @@ cannot read the folder through the browser.
 
 ---
 
+## The studio's browser calls
+
+A turn that uses a `shell_browser` makes each call as its own plain command: one command per call,
+with no `&&`, no pipe and no environment variable in it, so the session's permissions read it as
+what it is. The studio departs from `browser-tools.md` here, and only here.
+
+- Inside a run, make the folder for the tool's output with
+  `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=browser --state=<state file>`;
+  outside one, leave `--state` out.
+- Write `browser-config.json` in that folder with the file tool, holding `{"outputDir": "<that folder>"}`,
+  with the folder's path written in forward slashes, as JSON needs, and give every `open` the flag
+  `--config=<that file>`, so the tool's own output lands there and not in the project.
+- Before deciding there is no browser, make one real call: the first `open`. Only a call the session
+  refused outright (its permissions declined it) is a refusal, and the check is then run with
+  `--browser-refused`. A call that ran and failed (a page that did not load, a tool that exited
+  with an error) is not a refusal: take the picture again or leave it `missing`.
+
+---
+
 ## A viewer left behind
 
 `start` reads the pid file first. When it names a live server that reports the **same root**, that

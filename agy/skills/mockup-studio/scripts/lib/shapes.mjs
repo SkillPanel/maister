@@ -75,26 +75,28 @@ export const CAPTURE = {
 
 /**
  * Why a screen's picture is not there after the check, in the order the check
- * tests a file: no file (`missing`, or `no-browser-tool` when the session said
- * it had none and no shell browser tool is on the machine), not a PNG, not the declared width, taller than `max_height`, larger
+ * tests a file: no file (`browser-refused` when the session said its real
+ * browser call was refused, else `no-browser-tool` when it said it had none and
+ * no shell browser tool is on the machine, else `missing`), not a PNG, not the declared width, taller than `max_height`, larger
  * than `max_bytes`, one colour from corner to corner (`blank`: a picture of a
  * page that never loaded, not of a screen). A file that fails one of the last
- * five is removed. `blank` is said only of a PNG the check can read the pixels
+ * five is removed. `browser-refused` is the session's word and nothing else: the
+ * probe neither runs for it nor overrules it. `blank` is said only of a PNG the check can read the pixels
  * of, eight bits a sample and not interlaced; any other is counted as it was.
  */
-export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool'];
+export const NOT_PICTURED_REASONS = ['missing', 'not-png', 'wrong-width', 'too-tall', 'too-large', 'blank', 'no-browser-tool', 'browser-refused'];
 
 /**
  * The sentences `capture --check` prints, so that a close and a step's summary
  * carry the check's own words and no reason of their own; `<name>` is a
  * placeholder the check fills. `counted` opens both printed keys. In `close`,
  * `not_pictured` follows when a screen has a reason other than
- * `no-browser-tool`, `<screens>` each `<slug> (<reason>)`, comma-joined; then
+ * `no-browser-tool` or `browser-refused`, `<screens>` each `<slug> (<reason>)`, comma-joined; then
  * `removed` when the check removed a file, `<files>` each
  * `versions/<version>/<file> (<reason>)`, comma-joined, the path from the
  * mockups folder; and
  * then `no_browser_tool`, or `no_browser_tool_one` for one screen, when any has
- * that reason. `summary` is `counted` when every screen is pictured, else
+ * that reason, and after them `browser_refused`, or `browser_refused_one`, in the same way. `summary` is `counted` when every screen is pictured, else
  * `counted_not_pictured`, which names no screen: `<n>` the screens not
  * pictured and `<reasons>` each `<count> <reason>`, comma-joined, in the order
  * of `NOT_PICTURED_REASONS`.
@@ -105,6 +107,8 @@ export const PICTURE_LINES = {
   removed: 'The check removed <files>: a picture that fails it is not kept.',
   no_browser_tool: 'No browser tool in this session: the pictures of <n> screens were not taken.',
   no_browser_tool_one: 'No browser tool in this session: the picture of 1 screen was not taken.',
+  browser_refused: 'The browser tool was refused in this session: the pictures of <n> screens were not taken.',
+  browser_refused_one: 'The browser tool was refused in this session: the picture of 1 screen was not taken.',
   counted_not_pictured: 'Pictures of <version>: <taken> taken, <copied> copied, <n> not pictured (<reasons>).',
 };
 
@@ -185,6 +189,8 @@ export const NEXT_TURN = {
  * pictures a published html version declares: while `finish` prints it, the
  * turn still owes its pictures step. `screens` and `changed` are slug lists (for a
  * written version, `screens` is empty and `changed` holds section slugs);
+ * `restyled`, written only when it lists any, the carried html screens whose
+ * styles the version stylesheet changed while their markup stayed;
  * `gallery` is `versions/<version>/index.html` relative to `task_path`, null
  * for ASCII;
  * `task_path` is the target, relative to the project root.
@@ -194,6 +200,7 @@ export const TURN_RESULT_KEYS = {
   against: nullableText,
   screens: strings(true),
   changed: strings(true),
+  restyled: strings(false),
   notes: strings(true),
   degraded: reasons(false),
   format: { type: 'string', required: true, values: FORMATS },
@@ -224,10 +231,14 @@ export const LAYOUT = {
       prototype: 'versions/<version>/prototype.html',
       mockups_json: 'versions/<version>/.mockups.json',
       scope: 'versions/<version>/scope.md',
+      style_css: 'versions/<version>/style.css',
       base: 'versions/<version>/base/<reference>.html',
       captures: 'versions/<version>/captures/<slug>-<width>.png',
     },
-    transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json'],
+    transient: ['versions/<version>/.turn.json', 'versions/<version>/.frames.json', 'versions/<version>/.draw/'],
+    legacy: {
+      mockups_json: 'Only versions written before finish stopped writing it carry this file; finish writes it for no version now, and carry-over reads it when a version has it.',
+    },
   },
   flat: {
     pages: '<slug>.html',
@@ -248,7 +259,8 @@ export const LAYOUT = {
 /**
  * One entry of `versions/index.json`, oldest first. `format` is written on
  * every new entry; an older entry has none, and a reader falls back to the
- * version's manifest.
+ * version's manifest. `restyled`, written only when it lists any, names the
+ * carried screens the version stylesheet restyled, none of them in `changed`.
  */
 const VERSION_ENTRY = {
   version: text,
@@ -256,6 +268,7 @@ const VERSION_ENTRY = {
   note: text,
   parent: nullableText,
   changed: strings(true),
+  restyled: strings(false),
   format: { type: 'string', required: false, values: FORMATS },
 };
 
@@ -280,12 +293,16 @@ export const VERSIONS_INDEX_KEYS = {
  * version names it as `phone`, else at `CAPTURE.desktop_width`, the file
  * `captures/<slug>-<width>.png`. The manifest never says whether the file
  * exists. An ascii version carries neither. `notes` is the screen's one notes
- * line, carried with an unchanged screen.
+ * line, carried with an unchanged screen. `restyled: true` marks a carried
+ * screen of an html version whose styles the version stylesheet changed, its
+ * markup as the version built on holds it; such a screen is not `changed`, and
+ * its picture is taken again rather than copied.
  */
 const MANIFEST_SCREEN = {
   slug: text,
   title: text,
   changed: flag,
+  restyled: { type: 'boolean', required: false },
   live: optionalText,
   behaviour: strings(false),
   existing: optionalText,
@@ -351,7 +368,11 @@ const MOCKUP = {
   annotations: { type: 'array', required: true },
 };
 
-/** `.mockups.json`, per version and flat. `latestId` is the first changed slug, else the first screen. */
+/**
+ * `.mockups.json`: the flat one, and the one a version written before finish
+ * stopped writing it carries. `latestId` is the first changed slug, else the
+ * first screen.
+ */
 export const MOCKUPS_JSON_KEYS = {
   latestId: text,
   mockups: { type: 'array', required: true, items: { type: 'object', keys: MOCKUP } },
@@ -396,11 +417,12 @@ export const GROUNDING_KEYS = {
 // them. They are declared here so the scripts check them against one shape.
 
 /**
- * One screen the turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
+ * One screen an ascii turn sends in `.turn.json`. A missing `slug` is resolved by title, then made fresh.
  * A screen that changes a screen the product has names it in `existing` and
  * the reference it started from in `base`; a new screen carries neither. A
  * screen with a phone version names that screen's slug in `phone`, and a
- * screen's notes line goes in `notes`.
+ * screen's notes line goes in `notes`. No screen carries markup: an ascii
+ * version is its document, and an html sketch's screens are group files.
  */
 const TURN_SCREEN = {
   slug: optionalText,
@@ -409,8 +431,6 @@ const TURN_SCREEN = {
   base: optionalText,
   phone: optionalText,
   notes: optionalText,
-  html: optionalText,
-  css: optionalText,
   annotations: { type: 'array', required: false },
   description: optionalText,
   behaviour: strings(false),
@@ -418,8 +438,37 @@ const TURN_SCREEN = {
 };
 
 /**
- * `versions/<version>/.turn.json`. `screens` is required for sketch and ascii
- * fidelity and absent for prototype, whose scenes come from `.frames.json`.
+ * One screen of a drawing group, in `versions/<version>/.draw/<group>.json`:
+ * the keys of a turn's screen with `slug` required, and `from`, the slug of
+ * the screen whose markup it takes (a phone screen from its desktop screen),
+ * one level only. A screen drawn whole has its markup in
+ * `.draw/<slug>.html`; one taken `from` another has none.
+ */
+const GROUP_SCREEN = {
+  slug: text,
+  title: text,
+  notes: optionalText,
+  behaviour: strings(false),
+  components: { type: 'array', required: false, items: { type: 'object', keys: { id: text, description: text } } },
+  description: optionalText,
+  existing: optionalText,
+  base: optionalText,
+  phone: optionalText,
+  annotations: { type: 'array', required: false },
+  from: optionalText,
+  replace: { type: 'array', required: false, items: { type: 'object', keys: { region: text, html: text } } },
+};
+
+/** `versions/<version>/.draw/<group>.json`: the screens of one drawing group, in order. */
+export const GROUP_FILE = {
+  screens: { type: 'array', required: true, items: { type: 'object', keys: GROUP_SCREEN } },
+};
+
+/**
+ * `versions/<version>/.turn.json`. An html sketch lists its drawing groups in
+ * `groups`, in drawing order, and holds no `screens`: each group's screens are
+ * `.draw/<group>.json` (`GROUP_FILE`). An ascii turn lists its `screens`, and a
+ * prototype holds neither, its scenes coming from `.frames.json`.
  * `against` is the version `begin` returned; absent, `finish` builds on the
  * latest. `areas` and `reuse` become the manifest's; the top-level `notes`
  * are the lines a person reads.
@@ -432,6 +481,7 @@ export const TURN_FILE = {
   scope: strings(false),
   grounding: { type: 'object', required: true, keys: { digest: nullableText, stale: flag } },
   screens: { type: 'array', required: false, items: { type: 'object', keys: TURN_SCREEN } },
+  groups: strings(false),
   drop: strings(false),
   degraded: reasons(false),
   notes: strings(false),
@@ -501,6 +551,8 @@ const PICTURE = { slug: text, width: count, file: text };
  * `playwright-cli` or `npx playwright cli`. `--no-browser-tool` is the
  * session's word that it has no browser tool, and the check refuses it when
  * that probe, the one `begin` reports as `shell_browser`, finds one.
+ * `--browser-refused` is the session's word that its real browser call was
+ * refused; the probe neither runs nor overrules it.
  *
  * `shell` writes the viewer's data and then its shell into the root of a
  * mockups folder some turn has published into (`LAYOUT.viewer`), under the
@@ -510,7 +562,7 @@ const PICTURE = { slug: text, width: count, file: text };
 export const SCRIPT_VERBS = {
   capture: {
     flags: ['task-path', 'subdir', 'version', 'screens'],
-    switches: ['plan', 'check', 'retake', 'no-browser-tool'],
+    switches: ['plan', 'check', 'retake', 'no-browser-tool', 'browser-refused'],
     refusals: {
       'capture-version-unknown': '<version> is not a published version of <folder> (versions/index.json lists <versions>). Nothing was written; name one of those with --version, or leave --version out to picture the latest once a turn has published one.',
       'capture-not-html': '<version> is <kind>, so it has no pages to picture. Nothing was written; name an html version with --version.',
