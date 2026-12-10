@@ -214,7 +214,8 @@ test('finalization: with no pack or nothing touched the run is unchanged', t => 
 
 test('finalization: the re-ground reuses --ground and draws no mockup', t => {
   const { step } = finalizationBrief(t);
-  assert.match(step, /invoke `maister:mockup-studio` with the Skill tool and `--ground`/);
+  assert.match(step, /invoke `maister:mockup-studio` with the Skill tool and `--ground --yes`/, 'the step has decided, so the entry asks nothing');
+  assert.match(step, /draws again only the pages whose sources changed, or the whole pack when its tokens or shell did/);
   assert.match(step, /draws no mockup and touches no task folder/);
   assert.match(step, /Refreshed the grounding pack \(digest `<first 8>`\): `<touched paths>` changed/);
 });
@@ -267,7 +268,7 @@ test('scope: a project without a pack hears nothing about one', t => {
 test('scope: the task-group implementer never edits the pack or runs --ground', () => {
   const file = path.join(ROOT, 'plugins/maister/agents/task-group-implementer.md');
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
-  assert.match(text, /- ❌ Edit anything under `\.maister\/docs\/design-context\/` or run `--ground`, even when a step names it — the grounding pack is rebuilt from its sources at the run's finalization, so change the product's own sources only and say under Notes that the step was left to finalization/);
+  assert.match(text, /- ❌ Edit anything under `\.maister\/docs\/design-context\/` or run `--ground`, even when a step names it — the grounding pack is refreshed from its sources at the run's finalization, so change the product's own sources only and say under Notes that the step was left to finalization/);
 });
 
 // The close repeats the refresh line rather than retelling it.
@@ -278,46 +279,62 @@ test('close: Done carries the summary\'s refresh line word for word, digest and 
   assert.match(all, /When step 5 refreshed the grounding pack, \*\*Done\*\* holds the summary's "Refreshed the grounding pack \(digest …\)" line copied word for word from the summary, not a retelling of it/);
 });
 
-// --ground builds the pack afresh; the seal refuses a pack patched in place.
+// --ground draws only what changed; what it draws, it draws afresh, and the seal
+// refuses a pack patched in place.
 
 const STUDIO = path.join(ROOT, 'plugins/maister/skills/mockup-studio');
 const prose = file => fs.readFileSync(path.join(STUDIO, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
 
-test('rebuild: --ground clears the generated files and writes each afresh, never patching the old pack', t => {
+test('rebuild: a full build writes every file afresh, never patching the old pack', t => {
   const pack = prose('references/grounding-pack.md');
-  assert.match(pack, /`--ground` always rebuilds it from scratch/);
-  assert.match(pack, /Every build, a first one included, starts from an empty pack and writes every file new/);
+  assert.match(pack, /A full build, a first one included, starts from an empty pack and writes every file new/);
   assert.match(pack, /`turn\.mjs ground-clear --pack=<pack>` deletes everything in the folder but `grounding\.json` — `tokens\.md`, `shell\.html`, `strings\/`, `reference\/`, a stale `\.sources\.json` — and records the build's start in the marker `<pack>\/\.build-started`/);
   assert.match(pack, /Never read the old pack, by any route — a backup copy, its git history, an earlier mockup — to diff or patch it/);
   assert.match(pack, /`ground-seal` refuses a pack sealed before that was not cleared for this build \(`pack-not-cleared`\)/);
   assert.match(pack, /one that holds a file older than the clear \(`pack-not-rebuilt`\)\. On success it removes the marker, which is therefore never committed/);
-  const skill = prose('SKILL.md');
-  assert.match(skill, /\| `\/maister:mockup-studio --ground` \| Rebuilds the grounding pack from scratch, whatever its status: it clears the pack's generated files, harvests every value again from the sources and writes each file new, never by editing the old pack's files/);
   const { step } = finalizationBrief(t);
-  assert.match(step, /It builds every file afresh from the sources, never by editing the old pack's files, in a fresh agent that never saw the old pack: this session neither reads nor writes the pack's files itself, and passes on nothing it saw of them/);
+  assert.match(step, /The drawing runs in fresh agents that never saw the old pages: this session neither reads nor writes the pack's files itself, and passes on nothing it saw of them/);
 });
 
-// The rebuild runs in a fresh agent, so nothing the session saw of the old
-// pack can reach the new one.
-
-test('rebuild: --ground dispatches the builder agent with only the pack path, the project root and the plugin root', () => {
+test('refresh: --ground draws only what changed, and callers are told to keep references current, never to rebuild the pack', () => {
   const skill = prose('SKILL.md');
-  assert.match(skill, /The build runs in a fresh agent: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>\/skills\/workflow-engine\/scripts\/workflow\.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints/);
-  assert.match(skill, /a prompt that carries only the absolute pack path \(`<project root>\/<grounding>`\), the project root and the plugin root — nothing this session saw of the old pack\. This session neither reads nor writes the pack's files itself/);
+  assert.match(skill, /\| `\/maister:mockup-studio --ground` \| Makes sure the grounding pack has current references: it draws again only the pages whose sources changed, adds the ones that are missing, and leaves every fresh page as it was sealed/);
+  assert.match(skill, /It rebuilds the whole pack only with `--all`, or when the tokens or the shell changed/);
   const pack = prose('references/grounding-pack.md');
-  assert.match(pack, /`--ground` always rebuilds it from scratch, whatever its status, in a fresh `grounding-pack-builder` agent/);
-  assert.match(pack, /hands the build to the `grounding-pack-builder` agent, which never saw the old pack and is given only the pack path, the project root and the plugin root/);
+  assert.match(pack, /\*\*Make sure the pack has current references for the screens you change\.\*\*/);
+  assert.match(pack, /`turn\.mjs ground-clear --plan --pack=<pack> --root=<project root>`/);
+  assert.match(pack, /never more than four at once/);
+  for (const text of [skill, pack]) assert.doesNotMatch(text, /rebuild the (grounding )?pack\b/i);
 });
 
-test('rebuild: the builder agent clears first, never reads the old pack, and seals', () => {
+test('refresh: the one question is the --ground entry\'s, before a full rebuild only, and --yes skips it', () => {
+  const skill = prose('SKILL.md');
+  assert.match(skill, /The one question in this skill belongs to a person's own `--ground` command, before a full rebuild .*, never to a turn\./);
+  assert.match(skill, /A workflow step that runs it \(development's finalization\) passes `--yes`/);
+  const pack = prose('references/grounding-pack.md');
+  assert.match(pack, /\*\*Ask once, before a full rebuild only\.\*\* When the plan's `asks` is true and the call carries no `--yes`, run `turn\.mjs ground-ask`/);
+  assert.match(pack, /A refresh never asks, nor does a first build/);
+  assert.match(pack, /A workflow step or a driver that runs `--ground` has already decided and passes `--yes`: the plan is then recorded, in `last_build`, and never asked/);
+});
+
+// The drawing runs in fresh agents, so nothing the session saw of the old
+// pages can reach the new ones.
+
+test('refresh: --ground dispatches the builder agents with nothing of the old pack, at most four at once', () => {
+  const skill = prose('SKILL.md');
+  assert.match(skill, /The drawing runs in fresh agents, at most four at once: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>\/skills\/workflow-engine\/scripts\/workflow\.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints/);
+  assert.match(skill, /a prompt that carries only the inputs that agent names — nothing this session saw of the old pack\. This session neither reads nor writes the pack's files itself/);
+});
+
+test('refresh: the builder agent draws its own part, never reads the old pages, and neither clears, seals nor dispatches', () => {
   const text = fs.readFileSync(path.join(ROOT, 'plugins/maister/agents/grounding-pack-builder.md'), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
   assert.match(text, /^--- name: grounding-pack-builder description: /);
   assert.doesNotMatch(text.slice(0, text.indexOf('# Grounding Pack Builder')), /\b(tools|model):/);
-  assert.match(text, /\*\*Clear first, before reading anything in the pack\.\*\* Run `turn\.mjs ground-clear --pack=<pack>`/);
-  assert.match(text, /\*\*Never read the old pack, by any route\.\*\* Its generated files are gone after step 1; do not look for them elsewhere — not in a backup copy, not through `git show`, `git diff` or `git log -p` of the pack folder/);
-  assert.match(text, /\*\*Write `<pack>\/\.sources\.json`\*\*/);
-  assert.match(text, /\*\*Seal\.\*\* Run `turn\.mjs ground-seal --pack=<pack> --root=<project root>`/);
-  assert.match(text, /seal: \{ok, digest, sources, images\} # ground-seal's JSON as it printed/);
+  assert.match(text, /You dispatch no agent/);
+  assert.match(text, /\*\*The pack is already cleared for you\.\*\*/);
+  assert.match(text, /\*\*Never read the old pages, by any route\.\*\* What this build draws again is gone; do not look for it elsewhere — not in a backup copy, not through `git show`, `git diff` or `git log -p` of the pack folder/);
+  assert.match(text, /\*\*Write `<pack>\/\.sources\/<group>\.json`\*\*/);
+  assert.match(text, /NEVER run `ground-clear` or `ground-seal`/);
   assert.match(text, /never commit/);
 });
 

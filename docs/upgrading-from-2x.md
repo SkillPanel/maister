@@ -184,7 +184,7 @@ tasks are written under `.maister/tasks/mockup-studio/`. An existing `.maister/t
 folder is left alone and no longer written to.
 
 Mockups follow your project's design language through a grounding pack in
-`.maister/docs/design-context/`, built on the first mockup and rebuilt with
+`.maister/docs/design-context/`, built on the first mockup and kept current with
 `/maister:mockup-studio --ground`. More in [Mockups](mockups.md).
 
 ## Project files

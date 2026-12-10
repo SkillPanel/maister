@@ -87,6 +87,15 @@ test('plan: names scope the refresh, add the missing screens, and pull in every 
   assert.equal(forced.asks, false);
 });
 
+test('plan: a named page that lists a changed catalogue brings the strings, and every page a changed catalogue backs', () => {
+  const doc = sealedDocument([ref('a', 'src/a.tsx')]);
+  doc.sources.push({ path: 'src/fr.json', hash: 'h', kind: 'i18n' });
+  doc.references = [ref('a', 'src/en.json'), ref('b', 'src/fr.json'), ref('c', 'src/a.tsx')];
+  const plan = groundPlan(doc, { changed: ['src/en.json', 'src/fr.json', 'src/a.tsx'] }, { names: ['A'] });
+  assert.deepEqual(plan.redraw.map(each => each.slug), ['a', 'b']);
+  assert.deepEqual(plan.strings, { why: 'strings-changed', sources: ['src/en.json', 'src/fr.json'] });
+});
+
 test('plan: at most four drawing agents, three units each before another is added, the heaviest spread first', () => {
   const three = groundPlan(sealedDocument([]), {}, { names: ['One', 'Two', 'Three'] });
   assert.deepEqual([three.groups.length, three.agents, three.groups[0].pages], [1, 1, ['One', 'Two', 'Three']], 'three small additions are one agent');
@@ -229,6 +238,33 @@ test('refresh: a page the plan does not draw, or one it planned and nobody drew,
   assert.equal(dropped.code, 0, dropped.stdout + dropped.stderr);
   assert.deepEqual(dropped.json.build.dropped, ['c']);
   assert.equal(grounding(where).sources.some(each => each.path === 'src/c.tsx'), false, 'a screen source no page lists goes with its page');
+});
+
+test('refresh: a source a kept page shares, changed after the clear, is refused rather than sealed as fresh', t => {
+  const where = built(t);
+  fs.writeFileSync(path.join(where.root, 'src/a.tsx'), 'a changed\n');
+  assert.deepEqual(ground(where, 'ground-clear', ['--plan']).json.plan.redraw.map(each => each.slug), ['a']);
+  fs.writeFileSync(path.join(where.root, 'src/shared.tsx'), 'shared changed\n');
+  page(where, 'reference/a.html', '<p>a, again</p>\n');
+  part(where, 'pages-1', { references: [{ slug: 'a', title: 'A', sources: ['src/a.tsx', 'src/shared.tsx'] }] });
+  const refused = ground(where, 'ground-seal');
+  assert.equal(refused.json.code, 'pack-not-rebuilt');
+  assert.match(refused.json.message, /^src\/shared\.tsx changed after this refresh was planned/);
+  assert.deepEqual(ground(where, 'ground-clear', ['--plan']).json.plan.redraw.map(each => each.slug), ['a', 'b'], 'planned again, it draws both');
+});
+
+test('refresh: changed strings are drawn again and their sources hashed again', async t => {
+  const where = built(t);
+  fs.writeFileSync(path.join(where.root, 'src/en.json'), '{"title": "Hi"}\n');
+  assert.equal(ground(where, 'ground-clear', ['--plan']).json.plan.groups[0].strings, true);
+  assert.equal(fs.existsSync(path.join(where.pack, 'strings')), false);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  page(where, 'strings/en.md', 'Hi\n');
+  part(where, 'pages-1', { sources: [{ path: 'src/en.json', kind: 'i18n' }] });
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual([sealed.json.build.strings, sealed.json.build.kept], [true, 3]);
+  assert.equal(ground(where, 'ground-status').json.status, 'fresh');
 });
 
 test('clear --plan: nothing to draw clears nothing and starts no build', t => {

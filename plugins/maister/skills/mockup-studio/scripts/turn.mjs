@@ -2034,7 +2034,10 @@ function sealRefresh({ pack, root, merged, plan, before }) {
   if (plan.strings) {
     const i18n = merged.sources.filter(each => each.kind === 'i18n');
     if (!i18n.length) throw new MalformedSources('This refresh draws the strings again, and no input file lists an i18n source');
-    sources = sources.filter(each => each.kind !== 'i18n');
+    // A catalogue the strings no longer use stays while a page that is kept lists it.
+    const backed = new Set(recorded.filter(each => !planned.has(each.slug)).flatMap(each => each.sources));
+    const listedAgain = new Set(i18n.map(each => inside(each.path)));
+    sources = sources.filter(each => each.kind !== 'i18n' || (backed.has(each.path) && !listedAgain.has(each.path)));
     for (const each of i18n) {
       const rel = relativeSource(each.path, each.from);
       if (!sources.some(source => source.path === rel)) sources.push(recordSource(root, each, rel));
@@ -2048,6 +2051,16 @@ function sealRefresh({ pack, root, merged, plan, before }) {
     pack, root, listed: merged.references, sources, hashAgain: () => true,
     taken: recorded.filter(each => !planned.has(each.slug)).map(each => each.slug),
   });
+  // A source that backs more than what was drawn, and changed since the clear,
+  // would read fresh for pages still drawn from its old content.
+  const sealedHash = new Map(before.sources.map(each => [each.path, each.hash]));
+  const keptSources = new Set(recorded.filter(each => !planned.has(each.slug)).flatMap(each => each.sources));
+  const since = sources.filter(each => sealedHash.has(each.path) && sealedHash.get(each.path) !== each.hash
+    && (PACK_WIDE_KINDS.includes(each.kind) || keptSources.has(each.path) || (each.kind === 'i18n' && !plan.strings))).map(each => each.path);
+  if (since.length) {
+    throw new Refusal('pack-not-rebuilt',
+      `${since.join(', ')} changed after this refresh was planned, and back${since.length === 1 ? 's' : ''} more than the pages it draws. Nothing was written and the input file is kept; run ground-clear --plan again, which plans for the change, and draw what it names.`);
+  }
   const replaced = new Map(fresh.map(each => [each.slug, each]));
   const references = [
     ...recorded.filter(each => !dropped.includes(each.slug)).map(each => replaced.get(each.slug) ?? each),
@@ -2118,7 +2131,7 @@ function groundAdd(flags) {
   const recorded = referencesOf(document);
   if (!isSlug(added.slug)) throw new MalformedReference(`${expected} names the slug ${JSON.stringify(added.slug)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
   if (recorded.some(each => each.slug === added.slug)) {
-    throw new MalformedReference(`${expected} names the slug "${added.slug}", which the pack already records: a reference the pack holds is replaced only by rebuilding the pack, so name this page otherwise or rebuild`);
+    throw new MalformedReference(`${expected} names the slug "${added.slug}", which the pack already records: a reference the pack holds is drawn again only by --ground, so name this page otherwise or refresh it there`);
   }
   if (!fs.statSync(referencePage(pack, added.slug), { throwIfNoEntry: false })?.isFile()) {
     throw new MalformedReference(`${expected} names "${added.slug}", and the pack holds no reference/${added.slug}.html: write the page first`);
@@ -2140,7 +2153,7 @@ function groundAdd(flags) {
       sources.push({ path: rel, hash: now.hash, kind: 'screen' });
     } else if (now === null || now.hash !== known.hash) {
       throw new Refusal('source-changed',
-        `${rel} is a source the pack already records, and it has changed since the pack was sealed, so the pack is stale for the screen this page pictures. Nothing was written and the input file is kept; rebuild the pack, which draws the page from the sources as they are now.`);
+        `${rel} is a source the pack already records, and it has changed since the pack was sealed, so the pack is stale for the screen this page pictures. Nothing was written and the input file is kept; refresh the pack for this screen with --ground, which draws the page from the sources as they are now.`);
     }
     if (!backing.includes(rel)) backing.push(rel);
   }

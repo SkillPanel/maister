@@ -949,11 +949,11 @@ than retried.
      message, and the pack stays as it is.
    - **Sources touched**: copy the pack folder into the fresh directory
      `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=grounding-pack-backup --state=<task path>/orchestrator-state.yml`
-     makes and prints, inside the run and ignored by git, then invoke `maister:mockup-studio` with the Skill tool and `--ground` — the
-     pack's one builder, which rebuilds and seals it in place, draws no mockup
-     and touches no task folder. It builds every file afresh from the sources,
-     never by editing the old pack's files, in a fresh agent that never saw the
-     old pack: this session neither reads nor writes the pack's files itself,
+     makes and prints, inside the run and ignored by git, then invoke `maister:mockup-studio` with the Skill tool and `--ground --yes` — it
+     draws again only the pages whose sources changed, or the whole pack when
+     its tokens or shell did, seals it in place, asks nothing, draws no mockup
+     and touches no task folder. The drawing runs in fresh agents that never saw
+     the old pages: this session neither reads nor writes the pack's files itself,
      and passes on nothing it saw of them. Its commit note does not apply here: this step
      handles the commit. When it succeeds, this node's summary records
      "Refreshed the grounding pack (digest `<first 8>`): `<touched paths>`

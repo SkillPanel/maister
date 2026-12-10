@@ -468,7 +468,7 @@ test('ground-add refuses what it cannot add, writes nothing and keeps its input'
   await t.test('a source that is not there, and one the pack records with other content', () => {
     refused(add(where, { ...BILLING, sources: ['src/nope.html'] }), 'source-missing');
     where.file('src/outcomes/field.html', '<input required>\n');
-    refused(add(where, { ...BILLING, sources: ['src/billing.html', 'src/outcomes/field.html'] }), 'source-changed', /rebuild the pack/);
+    refused(add(where, { ...BILLING, sources: ['src/billing.html', 'src/outcomes/field.html'] }), 'source-changed', /refresh the pack/);
     where.file('src/outcomes/field.html', '<input>\n');
   });
 

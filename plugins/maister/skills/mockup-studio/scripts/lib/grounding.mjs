@@ -170,7 +170,7 @@ export function readGrounding(pack) {
 }
 
 const malformed = (file, why) => new Refusal('grounding-malformed',
-  `${file} cannot be used: ${why}. Nothing was changed; rebuild the pack with --ground, which replaces it.`);
+  `${file} cannot be used: ${why}. Nothing was changed; run --ground, which builds the pack again and replaces it.`);
 
 /** What changed since `document` was sealed: sources whose hash differs and sources that are gone. */
 export function compare(root, document) {
@@ -284,8 +284,8 @@ export const PAGES_PER_DRAWER = 3;
  * ones when `names` are given, with `all` the named ones whether stale or not
  * (`asked`) — and of every other reference that shares a changed source with
  * one of them, since its source is hashed again; the named screens with no
- * reference are added (`missing`); and, with no names, the strings when an
- * i18n source changed (`strings-changed`). Nothing to draw is `none`.
+ * reference are added (`missing`); and the strings when an i18n source
+ * changed (`strings-changed`), with names only when a page drawn lists one. Nothing to draw is `none`.
  *
  * The pages, and the strings in a refresh, are split into at most
  * `MAX_DRAWERS` groups, one drawing agent each, a new group for every
@@ -313,6 +313,7 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, { names =
   const own = reference => reference.sources.filter(source => moved.has(source));
   const { matched, unmatched } = names === null ? { matched: [], unmatched: [] } : matchReferences(document, names);
   const full = why.length > 0;
+  const i18n = [...moved].filter(source => kinds.get(source) === 'i18n');
 
   let picked;
   if (full) picked = references;
@@ -321,9 +322,12 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, { names =
     const named = new Set(matched.map(each => each.reference));
     picked = references.filter(each => named.has(each.slug) && (all || own(each).length > 0));
     // A changed source is hashed again for every page that lists it, so every
-    // stale page that lists one is redrawn too, until no more join.
+    // stale page that lists one is redrawn too, until no more join. A page
+    // that lists a changed catalogue brings the strings, and with them every
+    // changed catalogue.
     for (let grew = true; grew;) {
       const rehashed = new Set(picked.flatMap(own));
+      if (i18n.some(source => rehashed.has(source))) for (const source of i18n) rehashed.add(source);
       const more = references.filter(each => !picked.includes(each) && each.sources.some(source => rehashed.has(source)));
       grew = more.length > 0;
       picked = [...picked, ...more];
@@ -332,8 +336,8 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, { names =
   }
   const redraw = picked.map(each => ({ slug: each.slug, why: full ? 'full' : own(each).length ? 'stale' : 'asked', sources: own(each) }));
   const add = unmatched.map(name => ({ name, why: 'missing' }));
-  const i18n = [...moved].filter(source => kinds.get(source) === 'i18n');
-  const strings = !full && names === null && i18n.length ? { why: 'strings-changed', sources: i18n } : null;
+  const drawsStrings = names === null || picked.some(each => own(each).some(source => i18n.includes(source)));
+  const strings = !full && drawsStrings && i18n.length ? { why: 'strings-changed', sources: i18n } : null;
   const kind = full ? 'full' : redraw.length || add.length || strings ? 'refresh' : 'none';
 
   const weightOf = new Map(references.map(each => [each.slug, Math.max(1, each.sources.length)]));
