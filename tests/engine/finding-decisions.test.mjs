@@ -570,3 +570,20 @@ test('finding-brief: the findings file keeps its keys, and the verb gains no fla
   const entry = fs.readFileSync(path.join(ENGINE_DIR, 'scripts/workflow.mjs'), 'utf8');
   assert.doesNotMatch(entry, /--reopened/);
 });
+
+test('finding-brief: after a change the reopened findings whose ids open alike still get distinct headers', t => {
+  const run = reviewing(t);
+  const list = findingsList();
+  list.findings[0].id = 'slow-listing-query';
+  list.findings[2].id = 'slow-listing-render';
+  place(run, list);
+  answeredThenChanged(run, ['slow-listing-query', 'slow-listing-render']);
+  const set = printed(brief(run));
+  assert.deepEqual([...set.reopened].sort(), ['review-findings-slow-listing-query', 'review-findings-slow-listing-render']);
+  const header = id => set.questions.find(question => question.id === `review-findings-${id}`).header;
+  assert.equal(header('slow-listing-query'), 'Query');
+  assert.equal(header('slow-listing-render'), 'Render');
+  const checked = checkSet(set);
+  assert.ok(checked.ok, JSON.stringify(checked.errors));
+  assert.deepEqual(checked.set.questions.map(question => question.header), set.questions.map(question => question.header));
+});

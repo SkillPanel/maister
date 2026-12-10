@@ -1877,3 +1877,25 @@ test('area-brief --details: without --ask it needs --json --picker=rich — exit
     assert.match(result.stderr, /^usage: area-brief takes --details only with --ask, or with --json --picker=rich: /m);
   }
 });
+
+test('area-brief: an area with a subject keeps it through a details re-ask and a change that reopens it', t => {
+  const run = atConvergence(t);
+  const file = path.join(run.dir, run.declared);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.areas = doc.areas.map(area => (area.id === 'storage' ? { ...overflowing(area), subject: { kind: 'role', about: 'data protection' } } : area));
+  fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+  const first = JSON.parse(brief(run, ['--area=storage', '--json', '--picker=rich']).stdout);
+  const again = brief(run, ['--area=storage', '--json', '--picker=rich', '--details']);
+  assert.equal(again.code, 0, again.stderr);
+  const asked = JSON.parse(again.stdout);
+  assert.equal(asked.question_id, first.question_id);
+  assert.equal(asked.header, first.header);
+  assert.ok(asked.question.length <= QUESTION_MAX, `${asked.question.length} characters`);
+  assert.ok(asked.question.includes(`The rest of the write-up is in ${asked.brief}: `), asked.question);
+  const storage = set => set.questions.find(question => question.id === 'convergence-decisions-storage');
+  assert.deepEqual(storage(setWritten(run, ['--area=storage'])).subject, { kind: 'role', about: 'data protection' });
+  answeredAreas(run, ['storage', 'access']);
+  const reworked = setWritten(run, ['--area=storage']);
+  assert.deepEqual(reworked.reopened, ['convergence-decisions-storage']);
+  assert.deepEqual(storage(reworked).subject, { kind: 'role', about: 'data protection' }, 'the reopened area keeps its subject');
+});
