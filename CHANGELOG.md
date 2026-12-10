@@ -41,7 +41,9 @@ in flight.
 
 ### Upgrading
 
-- A development run started with `--publish` on 3.0, 3.1 or an earlier beta and resumed after the update warns that its definition changed, and finishes without committing, pushing or opening a pull request, though its plan question said it would. Starting a new run is the clean way on; or take those steps yourself from the run's **Next** list.
+- A development run started with `--publish` on 3.0, 3.1 or an earlier beta and resumed after the update warns that its definition changed, and finishes without committing, pushing or opening a pull request, even if its plan question said it would. Starting a new run is the clean way on; or take those steps yourself from the run's **Next** list.
+- A development run whose plan you had not approved before the update, started with `--publish` or not, warns that its definition changed and still reaches the removed second plan checkpoint, now a question that lists no options. In a terminal, answer that you want to continue and the run goes on to the implementation. A driver gets an empty options list and has no answer to give, so finish a driven run before you update, or start a new one.
+- The `planning-approval-publish` checkpoint is gone from development, and an overlay of development that names it under `needs`, `disable` or `tune` is refused, so development does not start in that project. Under `needs`, name `planning-approval` instead; remove a `disable` or `tune` entry for it.
 - A gate in your own workflow whose continue had `grants:` no longer counts as more than a plain continue: a skip guard on it may now skip it, and an `auto_continue` entry for it in `.maister/config.yml` now continues it. Remove the line, and remove the guard or the entry if you want the gate asked.
 
 ## 3.1.0
