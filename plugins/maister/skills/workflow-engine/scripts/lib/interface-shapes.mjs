@@ -89,6 +89,28 @@ export const REQUEST_SKETCH = {
  */
 export const QUESTION_ADDRESSEES = ['technical'];
 
+/**
+ * What a question is about, when the task's own text names it, for a driver
+ * to route by: `product-scope`, what the product does or who may do it, or
+ * `role`, a choice a named role decides. No list of roles is kept.
+ */
+export const QUESTION_SUBJECT_KINDS = ['product-scope', 'role'];
+
+/** The cap on a subject's `about`: a match key of a few words on one line, never a sentence. */
+export const SUBJECT_ABOUT_WORDS = 4;
+export const SUBJECT_ABOUT_CHARS = 40;
+
+/**
+ * A question's subject: its kind, and `about`, the words the task's story,
+ * spec or prompt uses for it (at most `SUBJECT_ABOUT_WORDS` words and
+ * `SUBJECT_ABOUT_CHARS` characters), required for `role`. Never beside an
+ * addressee; it adds people to ask and removes none.
+ */
+export const QUESTION_SUBJECT = {
+  kind: { type: 'string', required: true, values: QUESTION_SUBJECT_KINDS },
+  about: optionalText,
+};
+
 /** One question of a `kind: question` request's set. */
 export const REQUEST_QUESTION = {
   id: text,
@@ -100,6 +122,7 @@ export const REQUEST_QUESTION = {
   sketches: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_SKETCH } },
   gallery: optionalText,
   addressee: { type: 'string', required: false, values: QUESTION_ADDRESSEES },
+  subject: { type: 'object', required: false, keys: QUESTION_SUBJECT },
 };
 
 /** The request's `context`: the one-line summary, the files to review, and the checkpoint whole. */

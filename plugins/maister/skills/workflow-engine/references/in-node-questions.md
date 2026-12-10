@@ -402,6 +402,25 @@ are; this section says what the mark does.
   question reads it as it would unmarked. A reader's `raise` still lifts the class (*When the
   policy classes a question*).
 
+## A question's subject
+
+A question may say what it is about, for a driver to send it to the person who owns that
+subject as well as to the step's person.
+
+- **Only when the task names it.** Write `subject` on a question, or on a decision area, only
+  when the task's own text — its story, spec or prompt — names what the question is about. Never
+  guess it; in doubt, leave it out.
+- **Two kinds.** `{kind: product-scope}` is a question about what the product does or who may do
+  it. `{kind: role, about: "retention period"}` is a choice a named role decides, `about` in the
+  words the task uses for that role, at most four words and 40 characters: a match key, never a
+  sentence. `about` is required for a role and optional for product scope. The plugin keeps no
+  list of roles.
+- **Never beside `addressee`.** A technical choice is about no product scope and no role; the
+  set is refused with both.
+- **No reader.** A subject adds people to ask and removes none, so the step's word is enough.
+- **Where it shows.** Under a driver it rides on the request's question and on the decision an
+  answer the driver relays records. In session nothing shows it and nothing routes it.
+
 ## Decision areas from the brainstorm
 
 A convergence node asks its decision areas from `area-brief`, which finds the file the brainstorm

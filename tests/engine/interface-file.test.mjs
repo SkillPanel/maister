@@ -616,8 +616,12 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 2.36, eight minor steps over the published 2.28, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key and the git-unavailable refusals', () => {
+test('the file is at interface version 2.36, eight minor steps over the published 2.28, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals and a question\'s subject', () => {
   assert.equal(INTERFACE.interface_version, '2.36');
+  assert.deepEqual(INTERFACE.gate_request.keys.questions.items.keys.subject, {
+    type: 'object', required: false,
+    keys: { kind: { type: 'string', required: true, values: ['product-scope', 'role'] }, about: { type: 'string', required: false } },
+  }, 'a question may say what it is about, for a driver to route by');
   assert.deepEqual(INTERFACE.mockup_studio.manifest.screens.items.keys.restyled, { type: 'boolean', required: false }, 'a carried screen the version stylesheet restyled says so, and is not changed');
   assert.deepEqual(INTERFACE.checkpoint.keys.gate.owed_suite, { type: 'string', required: false }, 'a gate checkpoint may say the full suite is owed to the project\'s CI');
   assert.deepEqual(INTERFACE.state.verification_suite.runs, ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not_run'], 'a run the project\'s rule scoped is a suite result of its own');

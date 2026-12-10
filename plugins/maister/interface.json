@@ -2563,6 +2563,24 @@
               },
               "required": false,
               "type": "array"
+            },
+            "subject": {
+              "keys": {
+                "about": {
+                  "required": false,
+                  "type": "string"
+                },
+                "kind": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "product-scope",
+                    "role"
+                  ]
+                }
+              },
+              "required": false,
+              "type": "object"
             }
           },
           "type": "object"

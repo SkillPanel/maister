@@ -17,7 +17,7 @@
  *
  *     version   the bare number 1
  *     source    {path, sha256}: the markdown, task-relative, and its bytes' SHA-256
- *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, recommendation, alternatives}]
+ *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, subject?, recommendation, alternatives}]
  *               alternatives: [{id, title, description, pros, cons, key_pro, key_con}]
  *               recommendation: {alternative, reason} or null
  *
@@ -70,7 +70,7 @@ import path from 'node:path';
 
 import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, markedLabel, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
 import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
-import { QUESTION_ID, TECHNICAL_NOTE, clipHeader } from './question-set.mjs';
+import { QUESTION_ID, TECHNICAL_NOTE, clipHeader, subjectFault, subjectOf } from './question-set.mjs';
 
 /** The id every area's answer is recorded under, before the area's own id. */
 export const QUESTION_PREFIX = 'convergence-decisions-';
@@ -168,7 +168,7 @@ const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 const ROOT_KEYS = { required: ['version', 'source', 'areas'], optional: [] };
 const SOURCE_KEYS = { required: ['path', 'sha256'], optional: [] };
-const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee'] };
+const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee', 'subject'] };
 const ALTERNATIVE_KEYS = { required: ['id', 'title', 'description', 'pros', 'cons', 'key_pro', 'key_con'], optional: [] };
 const RECOMMENDATION_KEYS = { required: ['alternative', 'reason'], optional: [] };
 
@@ -292,6 +292,8 @@ function checkArea(area, at, ids) {
   if (has(area, 'screen')) line(area.screen, `${at}.screen`);
   // Who the area is for when that is not the step's person: one of the question addressees, or left out.
   if (has(area, 'addressee') && !QUESTION_ADDRESSEES.includes(area.addressee)) throw new Fault(FAULT.wrongType, `${at}.addressee`);
+  // What the area is about, for a driver to route by: a question subject, never beside an addressee.
+  if (has(area, 'subject') && (subjectFault(area.subject) !== null || has(area, 'addressee'))) throw new Fault(FAULT.wrongType, `${at}.subject`);
   list(area.alternatives, `${at}.alternatives`);
   if (area.alternatives.length < 2) throw new Fault(FAULT.tooFew, `${at}.alternatives`);
   const alternatives = new Set();
@@ -715,7 +717,8 @@ export function areaDetails(area, areas, added = null) {
  * carry what was found, and `allow_other` is written out, since what to check,
  * or an approach not listed, comes back as the operator's own words. `why` is
  * the area's own either way. An area's `addressee` is carried as written: the
- * request keeps it only with the second reader's agreement (`addressed`).
+ * request keeps it only with the second reader's agreement (`addressed`). Its
+ * `subject` is carried as written too, and needs no reader.
  */
 export function areaEntry(area, areas, added = null) {
   const recommended = recommendedOf(area);
@@ -728,6 +731,7 @@ export function areaEntry(area, areas, added = null) {
     why,
     ...(added ? { allow_other: true } : {}),
     ...(has(area, 'addressee') ? { addressee: area.addressee } : {}),
+    ...(has(area, 'subject') ? { subject: subjectOf(area.subject) } : {}),
     options: [
       ...ordered(area).map(alternative => (alternative === recommended
         ? { id: alternative.id, label: alternative.title, description: area.recommendation.reason, recommended: true }

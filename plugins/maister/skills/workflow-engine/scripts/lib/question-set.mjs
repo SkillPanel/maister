@@ -24,7 +24,9 @@
  */
 
 import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
-import { CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, canonicalKeys } from './interface-shapes.mjs';
+import {
+  CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, QUESTION_SUBJECT, QUESTION_SUBJECT_KINDS, SUBJECT_ABOUT_CHARS, SUBJECT_ABOUT_WORDS, canonicalKeys,
+} from './interface-shapes.mjs';
 import { fittedHeader } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
@@ -40,8 +42,10 @@ import { FAMILY_NAME } from './policy.mjs';
  * exactly `verdict` and `reason`, checked here and read only by the same write.
  * `addressee` says who the question is for when that is not the step's own
  * person (`QUESTION_ADDRESSEES`); `addressed` decides whether it is kept.
+ * `subject` says what the question is about (`QUESTION_SUBJECT`), for a driver
+ * to route by; checked by `subjectFault` and kept as written, with no reader.
  */
-const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'addressee', 'details', 'evidence', 'cites', 'sketches', 'gallery'];
+const QUESTION_KEYS = ['id', 'header', 'question', 'why', 'multi_select', 'allow_other', 'options', 'default', 'triage', 'family', 'reader', 'addressee', 'subject', 'details', 'evidence', 'cites', 'sketches', 'gallery'];
 
 /**
  * The sentence a question for the technical person carries where one person
@@ -112,6 +116,31 @@ const isText = value => typeof value === 'string' && value.trim() !== '';
 const isLine = value => isText(value) && !/[\r\n]/.test(value);
 
 /**
+ * Why `value` is not a usable question subject, or null when it is: an object
+ * of `QUESTION_SUBJECT`'s keys, `kind` one of `QUESTION_SUBJECT_KINDS`, and
+ * `about`, required for `role`, one line of at most `SUBJECT_ABOUT_WORDS`
+ * words and `SUBJECT_ABOUT_CHARS` characters. Shared with the areas file's check.
+ */
+export function subjectFault(value) {
+  if (!isMap(value)) return 'must be an object with "kind" and, for a role, "about"';
+  const extra = Object.keys(value).filter(key => !Object.hasOwn(QUESTION_SUBJECT, key));
+  if (extra.length) return `takes only "kind" and "about", not ${extra.map(key => `"${key}"`).join(', ')}`;
+  if (!QUESTION_SUBJECT_KINDS.includes(value.kind)) return `"kind" must be ${QUESTION_SUBJECT_KINDS.map(each => `"${each}"`).join(' or ')}`;
+  if (!Object.hasOwn(value, 'about')) return value.kind === 'role' ? '"about" is required for a role: the words the task uses for it' : null;
+  if (!isLine(value.about)) return '"about" must be one line of text';
+  const about = value.about.trim();
+  if (about.split(/\s+/).length > SUBJECT_ABOUT_WORDS || [...about].length > SUBJECT_ABOUT_CHARS) {
+    return `"about" is a match key of at most ${SUBJECT_ABOUT_WORDS} words and ${SUBJECT_ABOUT_CHARS} characters, never a sentence`;
+  }
+  return null;
+}
+
+/** A subject `subjectFault` accepted, `about` trimmed and left out when absent. */
+export function subjectOf(value) {
+  return { kind: value.kind, ...(Object.hasOwn(value, 'about') ? { about: value.about.trim() } : {}) };
+}
+
+/**
  * Check a question set as a node wrote it, and fill what it left out. Returns
  * `{ok: true, set}` with every question normalised — `multi_select` false and
  * `allow_other` true unless said, `header` from the id, `default` the
@@ -173,6 +202,11 @@ export function checkSet(input) {
     if (Object.hasOwn(question, 'addressee') && !QUESTION_ADDRESSEES.includes(question.addressee)) {
       errors.push(`${where}: "addressee" must be ${QUESTION_ADDRESSEES.map(each => `"${each}"`).join(' or ')}; a question for the step's own person carries none`);
     }
+    if (Object.hasOwn(question, 'subject')) {
+      const fault = subjectFault(question.subject);
+      if (fault) errors.push(`${where}: "subject" ${fault}`);
+      else if (Object.hasOwn(question, 'addressee')) errors.push(`${where}: a question marked "addressee" carries no "subject": a technical choice is about no product scope or role`);
+    }
     const multi = question.multi_select === true;
     const options = adoptMarks(checkOptions(question.options, where, errors));
     for (const option of options.filter(each => each.recommended && each.person_act)) {
@@ -210,6 +244,7 @@ export function checkSet(input) {
       ...(Object.hasOwn(question, 'family') ? { family: question.family } : {}),
       ...(Object.hasOwn(question, 'reader') ? { reader: question.reader } : {}),
       ...(Object.hasOwn(question, 'addressee') ? { addressee: question.addressee } : {}),
+      ...(Object.hasOwn(question, 'subject') ? { subject: subjectOf(question.subject) } : {}),
       ...(isText(question.details) ? { details: question.details } : {}),
       ...(Object.hasOwn(question, 'evidence') ? { evidence: question.evidence } : {}),
       ...(Object.hasOwn(question, 'cites') ? { cites: question.cites } : {}),
@@ -607,7 +642,8 @@ function requestOptions(question) {
  * options with their gallery; and `context.checkpoint` carries the
  * set with its context — header, why, default — for a reader that renders it.
  * A question for somebody other than the step's person says so in `addressee`,
- * on the request's entry and the checkpoint's alike, for a driver to route by.
+ * and what a question is about in `subject`, on the request's entry and the
+ * checkpoint's alike, for a driver to route by.
  * Each question the request carries is one flow-safe line (`flowLine`); the
  * checkpoint keeps the node's own text. `rework` (`REQUEST_REWORK`), when the
  * caller passes one, offers one change to the whole set and follows `round`;
@@ -633,6 +669,7 @@ export function questionRequest(checkpoint, round = 1, rework = null) {
       ...citesKey(question.cites),
       ...sketchKeys(question),
       ...(question.addressee ? { addressee: question.addressee } : {}),
+      ...(isMap(question.subject) ? { subject: question.subject } : {}),
     })),
     round,
     ...(rework ? { rework } : {}),
@@ -700,7 +737,8 @@ export function asksForChange(answer) {
  * answer file holds it — as one operator decision per question: what was
  * chosen in the operator's words, the question it answered, what was
  * recommended and whether it was taken, with the block's provenance
- * (`PROVENANCE_KEYS`) on each, and the question's `addressee` when it had one.
+ * (`PROVENANCE_KEYS`) on each, and the question's `addressee` and `subject`
+ * when it had them.
  * The first question falls back to `option` when `answers` does not name it.
  *
  * A block carrying `rework: {note}` (`QUESTION_ANSWER_REWORK`) asks for a
@@ -786,6 +824,7 @@ export function foldAnswer(questions, answer, { node = null, ask = null, round =
       recommended: recommended.length ? recommended.map(option => option.label).join(LABEL_JOIN) : null,
       as_recommended: asRecommended,
       ...(typeof question.addressee === 'string' ? { addressee: question.addressee } : {}),
+      ...(isMap(question.subject) ? { subject: question.subject } : {}),
       ...who,
     };
   });
