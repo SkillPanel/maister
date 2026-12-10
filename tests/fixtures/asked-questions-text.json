@@ -24,7 +24,6 @@
           },
           "fixes": [],
           "gate_kind": "documentation-approval",
-          "grants": {},
           "header": "User docs",
           "headline": "Done.",
           "kind": "gate",
@@ -144,7 +143,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Browser",
           "headline": "Done.",
           "kind": "gate",
@@ -282,7 +280,6 @@
           },
           "fixes": [],
           "gate_kind": "scope-approval",
-          "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
           "kind": "gate",
@@ -413,7 +410,6 @@
           },
           "fixes": [],
           "gate_kind": "code-approval",
-          "grants": {},
           "header": "Implemented",
           "headline": "Done.",
           "kind": "gate",
@@ -539,7 +535,6 @@
           },
           "fixes": [],
           "gate_kind": "design-approval",
-          "grants": {},
           "header": "UI mockups",
           "headline": "Done.",
           "kind": "gate",
@@ -659,7 +654,6 @@
           },
           "fixes": [],
           "gate_kind": "plan-approval",
-          "grants": {},
           "header": "Plan",
           "headline": "Done.",
           "kind": "gate",
@@ -756,131 +750,6 @@
         ],
         "question": "Approve implementation plan?"
       },
-      "planning-approval-publish": {
-        "checkpoint": {
-          "approves": [],
-          "ask": "Plan ready. Build it and push the branch?",
-          "closed": [
-            {
-              "headline": "Done.",
-              "node": "planning",
-              "summary": "Done.",
-              "title": "Implementation planning"
-            }
-          ],
-          "decisions": {
-            "audit": [],
-            "default": [],
-            "operator": {
-              "count": 0,
-              "not_recommended": []
-            },
-            "run": []
-          },
-          "fixes": [],
-          "gate_kind": "plan-approval",
-          "grants": {
-            "continue-to-implementation": [
-              "push",
-              "pr-create"
-            ]
-          },
-          "header": "Plan",
-          "headline": "Done.",
-          "kind": "gate",
-          "next": {
-            "end": false,
-            "node": "implementation",
-            "skipped": [],
-            "title": "Implementation"
-          },
-          "node": "planning-approval-publish",
-          "options": [
-            {
-              "consequence": "Runs implementation next.",
-              "effect": "continue",
-              "id": "continue-to-implementation",
-              "label": "Continue to the implementation",
-              "recommended": true
-            },
-            {
-              "consequence": "Re-runs Implementation planning with your note, then asks this again.",
-              "effect": "revise",
-              "id": "revise-plan",
-              "label": "Revise the plan",
-              "recommended": false,
-              "reruns": [
-                {
-                  "node": "planning",
-                  "title": "Implementation planning"
-                }
-              ],
-              "revision": {
-                "max": 10,
-                "n": 1
-              },
-              "suggestions": []
-            },
-            {
-              "consequence": "Ends the run here.",
-              "effect": "stop",
-              "id": "stop-development",
-              "keeps": [],
-              "label": "Stop here",
-              "not_run": {
-                "next": "Implementation",
-                "remaining": 7
-              },
-              "recommended": false
-            }
-          ],
-          "progress": {
-            "checkpoint": 6,
-            "checkpoints_max": 10,
-            "node": 14,
-            "nodes_total": 25
-          },
-          "recommended": {
-            "option": "continue-to-implementation",
-            "reason": "nothing open blocks implementation"
-          },
-          "review": [],
-          "risks": {
-            "followup": [],
-            "later": [],
-            "open": [],
-            "resolved": [],
-            "stop": [],
-            "tradeoff": []
-          },
-          "truncated": false,
-          "version": 1
-        },
-        "options": [
-          {
-            "description": "Runs implementation next.",
-            "effect": "continue",
-            "id": "continue-to-implementation",
-            "label": "Continue to the implementation",
-            "recommended": true
-          },
-          {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
-            "effect": "revise",
-            "id": "revise-plan",
-            "label": "Revise the plan",
-            "note": true,
-            "suggestions": []
-          },
-          {
-            "description": "Ends the run here.",
-            "effect": "stop",
-            "id": "stop-development",
-            "label": "Stop here"
-          }
-        ],
-        "question": "Plan ready. Build it and push the branch?"
-      },
       "specification-approval": {
         "checkpoint": {
           "approves": [],
@@ -910,7 +779,6 @@
           },
           "fixes": [],
           "gate_kind": "specification",
-          "grants": {},
           "header": "Spec",
           "headline": "Done.",
           "kind": "gate",
@@ -1034,7 +902,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Failing test",
           "headline": "Done.",
           "kind": "gate",
@@ -1172,7 +1039,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Verification",
           "headline": "Done.",
           "kind": "gate",
@@ -1345,7 +1211,6 @@
           },
           "fixes": [],
           "gate_kind": "documentation-approval",
-          "grants": {},
           "header": "User docs",
           "headline": "Done.",
           "kind": "gate",
@@ -1465,7 +1330,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Browser",
           "headline": "Done.",
           "kind": "gate",
@@ -1603,7 +1467,6 @@
           },
           "fixes": [],
           "gate_kind": "scope-approval",
-          "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
           "kind": "gate",
@@ -1734,7 +1597,6 @@
           },
           "fixes": [],
           "gate_kind": "code-approval",
-          "grants": {},
           "header": "Implemented",
           "headline": "Done.",
           "kind": "gate",
@@ -1860,7 +1722,6 @@
           },
           "fixes": [],
           "gate_kind": "design-approval",
-          "grants": {},
           "header": "UI mockups",
           "headline": "Done.",
           "kind": "gate",
@@ -1980,7 +1841,6 @@
           },
           "fixes": [],
           "gate_kind": "plan-approval",
-          "grants": {},
           "header": "Plan",
           "headline": "Done.",
           "kind": "gate",
@@ -2077,131 +1937,6 @@
         ],
         "question": "Approve implementation plan?"
       },
-      "planning-approval-publish": {
-        "checkpoint": {
-          "approves": [],
-          "ask": "Plan ready. Build it and push the branch?",
-          "closed": [
-            {
-              "headline": "Done.",
-              "node": "planning",
-              "summary": "Done.",
-              "title": "Implementation planning"
-            }
-          ],
-          "decisions": {
-            "audit": [],
-            "default": [],
-            "operator": {
-              "count": 0,
-              "not_recommended": []
-            },
-            "run": []
-          },
-          "fixes": [],
-          "gate_kind": "plan-approval",
-          "grants": {
-            "continue-to-implementation": [
-              "push",
-              "pr-create"
-            ]
-          },
-          "header": "Plan",
-          "headline": "Done.",
-          "kind": "gate",
-          "next": {
-            "end": false,
-            "node": "implementation",
-            "skipped": [],
-            "title": "Implementation"
-          },
-          "node": "planning-approval-publish",
-          "options": [
-            {
-              "consequence": "Runs implementation next.",
-              "effect": "continue",
-              "id": "continue-to-implementation",
-              "label": "Continue to the implementation",
-              "recommended": true
-            },
-            {
-              "consequence": "Re-runs Implementation planning with your note, then asks this again.",
-              "effect": "revise",
-              "id": "revise-plan",
-              "label": "Revise the plan",
-              "recommended": false,
-              "reruns": [
-                {
-                  "node": "planning",
-                  "title": "Implementation planning"
-                }
-              ],
-              "revision": {
-                "max": 10,
-                "n": 1
-              },
-              "suggestions": []
-            },
-            {
-              "consequence": "Ends the run here.",
-              "effect": "stop",
-              "id": "stop-development",
-              "keeps": [],
-              "label": "Stop here",
-              "not_run": {
-                "next": "Implementation",
-                "remaining": 7
-              },
-              "recommended": false
-            }
-          ],
-          "progress": {
-            "checkpoint": 6,
-            "checkpoints_max": 10,
-            "node": 14,
-            "nodes_total": 25
-          },
-          "recommended": {
-            "option": "continue-to-implementation",
-            "reason": "nothing open blocks implementation"
-          },
-          "review": [],
-          "risks": {
-            "followup": [],
-            "later": [],
-            "open": [],
-            "resolved": [],
-            "stop": [],
-            "tradeoff": []
-          },
-          "truncated": false,
-          "version": 1
-        },
-        "options": [
-          {
-            "description": "Runs implementation next.",
-            "effect": "continue",
-            "id": "continue-to-implementation",
-            "label": "Continue to the implementation",
-            "recommended": true
-          },
-          {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
-            "effect": "revise",
-            "id": "revise-plan",
-            "label": "Revise the plan",
-            "note": true,
-            "suggestions": []
-          },
-          {
-            "description": "Ends the run here.",
-            "effect": "stop",
-            "id": "stop-development",
-            "label": "Stop here"
-          }
-        ],
-        "question": "Plan ready. Build it and push the branch?"
-      },
       "specification-approval": {
         "checkpoint": {
           "approves": [],
@@ -2231,7 +1966,6 @@
           },
           "fixes": [],
           "gate_kind": "specification",
-          "grants": {},
           "header": "Spec",
           "headline": "Done.",
           "kind": "gate",
@@ -2355,7 +2089,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Failing test",
           "headline": "Done.",
           "kind": "gate",
@@ -2493,7 +2226,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Verification",
           "headline": "Done.",
           "kind": "gate",
@@ -2799,32 +2531,6 @@
         ],
         "question": "Done: Done.\nNext: Implementation\nApprove implementation plan?"
       },
-      "planning-approval-publish": {
-        "header": "Plan",
-        "options": [
-          {
-            "description": "Runs implementation next.",
-            "id": "continue-to-implementation",
-            "label": "Continue to the implementation — also pushes the branch and opens a pull request when the run is set to open one (Recommended)"
-          },
-          {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
-            "id": "revise-plan",
-            "label": "Revise the plan"
-          },
-          {
-            "description": "Ends the run here. Kept: the dashboard. Not run: implementation and 6 later phases.",
-            "id": "stop-development",
-            "label": "Stop here"
-          },
-          {
-            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
-            "id": "more-details",
-            "label": "More details"
-          }
-        ],
-        "question": "Done: Done.\nNext: Implementation\nPlan ready. Build it and push the branch?"
-      },
       "specification-approval": {
         "header": "Spec",
         "options": [
@@ -2937,7 +2643,6 @@
           },
           "fixes": [],
           "gate_kind": "code-approval",
-          "grants": {},
           "header": "Migrated",
           "headline": "Done.",
           "kind": "gate",
@@ -3069,7 +2774,6 @@
           },
           "fixes": [],
           "gate_kind": "scope-approval",
-          "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
           "kind": "gate",
@@ -3189,7 +2893,6 @@
           },
           "fixes": [],
           "gate_kind": "plan-approval",
-          "grants": {},
           "header": "Plan",
           "headline": "Done.",
           "kind": "gate",
@@ -3309,7 +3012,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Fixes",
           "headline": "Done.",
           "kind": "gate",
@@ -3435,7 +3137,6 @@
           },
           "fixes": [],
           "gate_kind": "specification",
-          "grants": {},
           "header": "Spec",
           "headline": "Done.",
           "kind": "gate",
@@ -3555,7 +3256,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Verification",
           "headline": "Done.",
           "kind": "gate",
@@ -3697,7 +3397,6 @@
           },
           "fixes": [],
           "gate_kind": "code-approval",
-          "grants": {},
           "header": "Migrated",
           "headline": "Done.",
           "kind": "gate",
@@ -3829,7 +3528,6 @@
           },
           "fixes": [],
           "gate_kind": "scope-approval",
-          "grants": {},
           "header": "Gap analysis",
           "headline": "Done.",
           "kind": "gate",
@@ -3949,7 +3647,6 @@
           },
           "fixes": [],
           "gate_kind": "plan-approval",
-          "grants": {},
           "header": "Plan",
           "headline": "Done.",
           "kind": "gate",
@@ -4069,7 +3766,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Fixes",
           "headline": "Done.",
           "kind": "gate",
@@ -4195,7 +3891,6 @@
           },
           "fixes": [],
           "gate_kind": "specification",
-          "grants": {},
           "header": "Spec",
           "headline": "Done.",
           "kind": "gate",
@@ -4315,7 +4010,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Verification",
           "headline": "Done.",
           "kind": "gate",
@@ -4648,7 +4342,6 @@
           },
           "fixes": [],
           "gate_kind": "findings-approval",
-          "grants": {},
           "header": "Bottlenecks",
           "headline": "Done.",
           "kind": "gate",
@@ -4768,7 +4461,6 @@
           },
           "fixes": [],
           "gate_kind": "code-approval",
-          "grants": {},
           "header": "Implemented",
           "headline": "Done.",
           "kind": "gate",
@@ -4888,7 +4580,6 @@
           },
           "fixes": [],
           "gate_kind": "plan-approval",
-          "grants": {},
           "header": "Plan",
           "headline": "Done.",
           "kind": "gate",
@@ -5014,7 +4705,6 @@
           },
           "fixes": [],
           "gate_kind": "specification",
-          "grants": {},
           "header": "Spec",
           "headline": "Done.",
           "kind": "gate",
@@ -5144,7 +4834,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Verification",
           "headline": "Done.",
           "kind": "gate",
@@ -5287,7 +4976,6 @@
           },
           "fixes": [],
           "gate_kind": "findings-approval",
-          "grants": {},
           "header": "Bottlenecks",
           "headline": "Done.",
           "kind": "gate",
@@ -5407,7 +5095,6 @@
           },
           "fixes": [],
           "gate_kind": "code-approval",
-          "grants": {},
           "header": "Implemented",
           "headline": "Done.",
           "kind": "gate",
@@ -5527,7 +5214,6 @@
           },
           "fixes": [],
           "gate_kind": "plan-approval",
-          "grants": {},
           "header": "Plan",
           "headline": "Done.",
           "kind": "gate",
@@ -5653,7 +5339,6 @@
           },
           "fixes": [],
           "gate_kind": "specification",
-          "grants": {},
           "header": "Spec",
           "headline": "Done.",
           "kind": "gate",
@@ -5783,7 +5468,6 @@
           },
           "fixes": [],
           "gate_kind": "verification-approval",
-          "grants": {},
           "header": "Verification",
           "headline": "Done.",
           "kind": "gate",
@@ -6070,7 +5754,6 @@
           ],
           "fixes": [],
           "gate_kind": "design-approval",
-          "grants": {},
           "header": "Brief",
           "headline": "Done.",
           "kind": "gate",
@@ -6241,7 +5924,6 @@
           },
           "fixes": [],
           "gate_kind": "direction-approval",
-          "grants": {},
           "header": "Direction",
           "headline": "Done.",
           "kind": "gate",
@@ -6378,7 +6060,6 @@
           },
           "fixes": [],
           "gate_kind": "scope-approval",
-          "grants": {},
           "header": "Scope",
           "headline": "Done.",
           "kind": "gate",
@@ -6583,7 +6264,6 @@
           ],
           "fixes": [],
           "gate_kind": "design-approval",
-          "grants": {},
           "header": "Brief",
           "headline": "Done.",
           "kind": "gate",
@@ -6754,7 +6434,6 @@
           },
           "fixes": [],
           "gate_kind": "direction-approval",
-          "grants": {},
           "header": "Direction",
           "headline": "Done.",
           "kind": "gate",
@@ -6891,7 +6570,6 @@
           },
           "fixes": [],
           "gate_kind": "scope-approval",
-          "grants": {},
           "header": "Scope",
           "headline": "Done.",
           "kind": "gate",
@@ -7174,7 +6852,6 @@
           },
           "fixes": [],
           "gate_kind": "direction-approval",
-          "grants": {},
           "header": "Solutions",
           "headline": "Done.",
           "kind": "gate",
@@ -7331,7 +7008,6 @@
           },
           "fixes": [],
           "gate_kind": "technical-design",
-          "grants": {},
           "header": "Design",
           "headline": "Done.",
           "kind": "gate",
@@ -7451,7 +7127,6 @@
           },
           "fixes": [],
           "gate_kind": "findings-approval",
-          "grants": {},
           "header": "Research",
           "headline": "Done.",
           "kind": "gate",
@@ -7571,7 +7246,6 @@
           },
           "fixes": [],
           "gate_kind": "findings-approval",
-          "grants": {},
           "header": "Research",
           "headline": "Done.",
           "kind": "gate",
@@ -7789,7 +7463,6 @@
           },
           "fixes": [],
           "gate_kind": "direction-approval",
-          "grants": {},
           "header": "Solutions",
           "headline": "Done.",
           "kind": "gate",
@@ -7946,7 +7619,6 @@
           },
           "fixes": [],
           "gate_kind": "technical-design",
-          "grants": {},
           "header": "Design",
           "headline": "Done.",
           "kind": "gate",
@@ -8066,7 +7738,6 @@
           },
           "fixes": [],
           "gate_kind": "findings-approval",
-          "grants": {},
           "header": "Research",
           "headline": "Done.",
           "kind": "gate",
@@ -8186,7 +7857,6 @@
           },
           "fixes": [],
           "gate_kind": "findings-approval",
-          "grants": {},
           "header": "Research",
           "headline": "Done.",
           "kind": "gate",

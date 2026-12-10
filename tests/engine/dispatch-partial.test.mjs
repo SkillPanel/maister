@@ -217,9 +217,22 @@ test('the reference states when a partial close-out is not asked about', () => {
   const text = lines.join(' ').replace(/\s+/g, ' ');
   assert.match(text, /\*\*A held item already resolved is not asked about\.\*\*/);
   assert.match(text, /Never `by: operator`: nobody answered/);
-  assert.match(text, /It asks only while the hold is live: when the dispatch's ledger entry records its pull request in `closeout\.prs`, or its `needs: \[permission\]` follow-up is `resolved`/);
+  assert.match(text, /It asks only while the hold is live: when the dispatch's ledger entry records the publish in `closeout\.prs`, or its `needs: \[permission\]` follow-up is `resolved`/);
+  assert.match(text, /The driver publishes the pull request and records it in its ledger; nothing in the run pushes\./);
   assert.match(text, /A pull request is recorded there as `\{repo, number, url\}`, and the decision names its `url`\./);
   assert.match(text, /`<url>` being the `url` of the pull request's `\{repo, number, url\}` entry/);
+  assert.match(text, /\(the driver's `ledger` verb, op `query`\)/);
+});
+
+test('the held-dispatch paragraphs name the driver, never the umbrella runtime, and never say the run pushes', () => {
+  const lines = fs.readFileSync(path.join(ENGINE_DIR, 'references/in-node-questions.md'), 'utf8').split(/\r?\n/);
+  const start = lines.findIndex(line => line.startsWith('A dispatched node — a `workflow:` node'));
+  const end = lines.findIndex(line => line.startsWith('- **In session** it is asked'));
+  assert.ok(start > 0 && end > start, 'the held-dispatch paragraphs are found');
+  const reworded = lines.slice(start, end).join(' ').replace(/\s+/g, ' ');
+  assert.doesNotMatch(reworded, /umbrella/i, 'no driver product name in the reworded text');
+  const claims = reworded.replace('nothing in the run pushes.', '');
+  assert.doesNotMatch(claims, /\b(the run|the node|the engine) (pushes|pushed|publishes|published)\b/, 'no sentence says the run pushes');
 });
 
 test('the reference maps every close-out grade and fixes the question\'s three options', () => {

@@ -9,12 +9,15 @@ import { ENGINE_DIR, freeze, lastLine, reach, readState, scratch, verb, write } 
 // refuses the completing write when that need is still on the run's path, and
 // records it skipped in the same write when its guard keeps it off; a start is
 // never judged. `run-complete` refuses a record that reached the close another
-// way. The development run here mirrors the defect that made the rule: its
-// implementation completed while the publishing plan gate, guarded on an input
-// that was false, was still pending, and the close took the run for finished.
+// way. The development run here mirrors the defect that made the rule: a step
+// completed while the gate it needs, guarded on a value that was false, was
+// still pending, and the close took the run for finished.
 
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
-const OFF_PATH_NOTE = /^note: recorded planning-approval-publish skipped: it is off the path this run took \(a false guard\), and implementation needs it ended to complete$/m;
+const OFF_PATH_NOTE = /^note: recorded tdd-red, tdd-red-approval, ui-mockups, mockup-approval skipped: they are off the path this run took \(a false guard\), and specification needs them ended to complete$/m;
+
+// The specification delegates its writing, and the writer wants that recorded.
+const SPECIFICATION_DONE = { nodes: { specification: { status: 'completed' } }, node_summaries: { specification: { delegated: ['specification-creator'] } } };
 
 const writeState = (run, patch) => verb(['write-state', `--state=${run.state}`], patch);
 const complete = run => verb(['run-complete', `--state=${run.state}`]);
@@ -28,20 +31,16 @@ function assertRefused(run, result, before) {
 }
 
 /**
- * A development run walked to its plan: every step before the plan gates
- * ended, the guarded stretches recorded skipped by the writer as the walk
- * passes them, and `planning` completed. With `publish` the publishing gate is
- * the one on the path; without it, the plain one.
+ * A development run walked past its gap analysis: the analysis and its gate
+ * ended, with `mockups_needed` as given. The mockup gate, guarded on it, is on
+ * the path when it is true and off it when it is false, and the specification
+ * needs it either way.
  */
-function atPlan(t, { publish = false } = {}) {
+function atSpecification(t, { mockups = false } = {}) {
   const run = scratch(t);
-  freeze(run, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page', ...(publish ? { publish: true } : {}) } });
-  reach(run, { nodes: { 'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false, risk_level: 'low' } } } });
-  reach(run, {
-    nodes: { 'specification-approval': { status: 'completed' } },
-    node_summaries: { 'specification-approval': { decisions: [{ option: 'continue-to-planning' }] } },
-  });
-  reach(run, { nodes: { planning: { status: 'completed' } } });
+  freeze(run, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
+  reach(run, { nodes: { 'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: mockups, risk_level: 'low' } } } });
+  reach(run, { nodes: { 'gap-approval': { status: 'completed' } } });
   return run;
 }
 
@@ -111,29 +110,26 @@ test('a node completed by an earlier write is not judged again', t => {
 // a need off the path is recorded skipped by the completing write
 // ---------------------------------------------------------------------------
 
-test('development: implementation completing past the publishing plan gate, its guard false, records that gate skipped with a note', t => {
-  const run = atPlan(t);
-  write(run, { nodes: { 'planning-approval': { status: 'completed' } } });
-  assert.equal(readState(run).workflow.nodes['planning-approval-publish'].status, 'pending');
+test('development: the specification completing past the mockup gate, its guard false, records that gate skipped with a note', t => {
+  const run = atSpecification(t);
+  assert.equal(readState(run).workflow.nodes['mockup-approval'].status, 'pending');
 
-  const result = writeState(run, { nodes: { implementation: { status: 'completed' } } });
+  const result = writeState(run, SPECIFICATION_DONE);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stderr, OFF_PATH_NOTE);
   const nodes = readState(run).workflow.nodes;
-  assert.equal(nodes.implementation.status, 'completed');
-  assert.equal(nodes['planning-approval-publish'].status, 'skipped');
-  assert.match(String(nodes['planning-approval-publish'].completed), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, 'stamped like any skip');
+  assert.equal(nodes.specification.status, 'completed');
+  assert.equal(nodes['mockup-approval'].status, 'skipped');
+  assert.match(String(nodes['mockup-approval'].completed), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, 'stamped like any skip');
 });
 
-test('development: with publish on, the publishing gate is on the path and refuses the completion instead', t => {
-  const run = atPlan(t, { publish: true });
+test('development: with mockups needed, the mockup gate is on the path and refuses the completion instead', t => {
+  const run = atSpecification(t, { mockups: true });
   const before = fs.readFileSync(run.state, 'utf8');
-  const result = writeState(run, { nodes: { implementation: { status: 'completed' } } });
+  const result = writeState(run, SPECIFICATION_DONE);
   assertRefused(run, result, before);
-  assert.match(result.stderr, /: implementation needs planning-approval-publish\. /);
-  assert.match(result.stderr, /planning-approval-publish is on the path the run takes/);
-  // The plain gate ahead of it is the one off the path now, and is named as such.
-  assert.match(result.stderr, /planning-approval is off the path \(a false guard\) and will be recorded skipped by that write/);
+  assert.match(result.stderr, /: specification needs mockup-approval\. /);
+  assert.match(result.stderr, /ui-mockups, mockup-approval are on the path the run takes/);
   assert.doesNotMatch(result.stderr, /^note:/m);
 });
 
@@ -168,18 +164,17 @@ test('run-complete refuses run-needs-unmet for a need still on the path, naming 
 });
 
 test('development: run-complete refuses run-needs-unmet for an off-path need left pending and gives the skipped patch, which closes the run', t => {
-  const run = atPlan(t);
-  write(run, { nodes: { 'planning-approval': { status: 'completed' } } });
+  const run = atSpecification(t);
   reach(run, { task: { status: 'completed' }, nodes: { finalization: { status: 'completed' } } });
-  assert.equal(readState(run).workflow.nodes['planning-approval-publish'].status, 'skipped');
+  assert.equal(readState(run).workflow.nodes['mockup-approval'].status, 'skipped');
 
-  backToPending(run, 'planning-approval-publish');
+  backToPending(run, 'mockup-approval');
   const result = complete(run);
   assert.equal(result.code, 1);
   assert.equal(result.stdout, 'RUN-FAILED: run-needs-unmet\n');
-  assert.match(result.stderr, /: implementation needs planning-approval-publish\. /);
-  const patch = { nodes: { 'planning-approval-publish': { status: 'skipped' } } };
-  assert.ok(result.stderr.includes(`Record skipped planning-approval-publish, off the path the run took (a false guard): ${JSON.stringify(patch)}`), result.stderr);
+  assert.match(result.stderr, /: specification needs mockup-approval\. /);
+  const patch = { nodes: { 'mockup-approval': { status: 'skipped' } } };
+  assert.ok(result.stderr.includes(`Record skipped mockup-approval, off the path the run took (a false guard): ${JSON.stringify(patch)}`), result.stderr);
 
   // Control: the patch the refusal gives closes the run.
   write(run, patch);

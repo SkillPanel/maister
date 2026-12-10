@@ -211,7 +211,7 @@ const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 // gained theirs, and performance's and migration's again when their later
 // checkpoints gained a revise.
 const BASELINE_HASHES = {
-  development: 'sha256:b44f3f395f4466cfb76f6c457879065951dc4ad70a3512cbadac4b5b5e27966b',
+  development: 'sha256:63830fff377e72b93ae8ebbec45fbf7f7d89ecdcff0a588bc1927665cc974f80',
   research: 'sha256:6d352a1b4abd26a4b844c31bfdfb744c9f3bc7ecdd3510d545e7a34480fa9bc6',
   performance: 'sha256:c878dcb138a33c693eb338f11d9ede9724bdfd1bfad1472d2f5e860424f18f36',
   migration: 'sha256:ee24094a764948a1e7df4e88c7bc14e6f2b9ffa7048e01454fd429c025b2449f',

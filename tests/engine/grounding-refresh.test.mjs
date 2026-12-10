@@ -219,11 +219,11 @@ test('finalization: the re-ground reuses --ground and draws no mockup', t => {
   assert.match(step, /Refreshed the grounding pack \(digest `<first 8>`\): `<touched paths>` changed/);
 });
 
-test('finalization: the refreshed pack goes into the change\'s commit, or the close says to commit it', t => {
+test('finalization: the run makes no commit, so the close says to commit the refreshed pack with the change', t => {
   const { step, all } = finalizationBrief(t);
-  assert.match(step, /whichever commit carries the change carries the pack's files too — step 8's when it publishes/);
+  assert.match(step, /the run makes no commit, so say it plainly where the close names the commit/);
   assert.match(step, /the grounding pack was refreshed and `\.maister\/docs\/design-context\/` is to be committed with the change/);
-  assert.match(all, /8\. \*\*Publish when the plan gate granted it\.\*\*.*the grounding pack step 5 refreshed included/);
+  assert.doesNotMatch(all, /8\. \*\*Publish when the plan gate granted it\./);
 });
 
 test('finalization: a failed re-ground puts the pack back and is an open risk, never a failed run', t => {

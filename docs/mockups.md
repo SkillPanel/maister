@@ -297,8 +297,7 @@ new. It touches no task folder.
 
 **After a development run.** When a development run changes one of the files the pack was built
 from (a theme, the app shell, the strings), its last step rebuilds the pack, so later mockups do
-not show the old look. The refreshed pack belongs to the change: a run that publishes commits it
-with the change, and otherwise the closing message tells you to commit
+not show the old look. The refreshed pack belongs to the change: the closing message tells you to commit
 `.maister/docs/design-context/` with it. If the rebuild fails, the old pack is put back and the run
 still finishes, noting that the pack stays stale until `--ground` is run.
 

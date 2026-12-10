@@ -213,12 +213,19 @@ test('withOptionEffects: an option the definition does not give the gate is left
 
 test('withOptionEffects: an effect already there keeps its place, and nothing but the options changes', t => {
   const run = atStart(t);
-  const request = bare('start', [], { options: [{ effect: 'stop', label: 'Go', id: 'dispatch', recommended: true }], context: { summary: 'One line.', artifacts: [] } });
+  const request = bare('start', [], {
+    options: [{ effect: 'stop', label: 'Go', id: 'dispatch', recommended: true }],
+    context: { summary: 'One line.', artifacts: [] },
+    evidence: ['analysis/plan.md'],
+    ceiling: 'advice',
+    triage: { version: 1, class: 'record' },
+  });
   const filled = withOptionEffects({ state: run.state, request });
   assert.deepEqual(Object.keys(filled.options[0]), ['effect', 'label', 'id', 'recommended']);
   assert.equal(filled.options[0].effect, 'continue');
   assert.deepEqual({ ...filled, options: null }, { ...request, options: null });
   assert.deepEqual(Object.keys(filled), Object.keys(request), 'the request\'s keys keep their order');
+  assert.deepEqual(Object.keys(filled).slice(-3), ['evidence', 'ceiling', 'triage']);
 });
 
 test('withOptionEffects: without a definition to read, a gate\'s revise and value-setting continue are known from what the freeze recorded', t => {

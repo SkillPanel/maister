@@ -312,7 +312,7 @@ test('a built-in\'s kinds are read by its name, and the reference page names eac
   const fresh = runScript(path.join(ROOT, 'tools/workflow-reference.mjs'), ['--check'], undefined, {}, ROOT);
   assert.equal(fresh.code, 0, fresh.stdout + fresh.stderr);
   const page = fs.readFileSync(path.join(ROOT, 'docs/workflow-reference.md'), 'utf8');
-  assert.ok(page.includes('**`planning-approval-publish`** (kind `plan-approval`) asks:'));
+  assert.ok(page.includes('**`planning-approval`** (kind `plan-approval`) asks:'));
   assert.ok(page.includes('**`docs-approval`** (kind `documentation-approval`) asks:'));
 });
 

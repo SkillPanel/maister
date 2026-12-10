@@ -233,28 +233,19 @@ const BUDGET_MAX = 10;
 
 /**
  * An authored gate option in its map form: its effect, for a revise option
- * only the node it sends the run back to, and for a continue option what
- * answering it grants (`OPTION_GRANTS`) and the gate values it sets (`sets`).
+ * only the node it sends the run back to, and for a continue option the gate
+ * values it sets (`sets`). A `grants` key is retired: the graph drops it
+ * before anything reads the option, with one warning (`dropStaleGrants`).
  * The answer is the option id, recorded in state, and the effect is whether the
  * run goes on, ends, or goes back over the stretch the gate closes. A continue
  * option's `sets` is the one way a gate holds a value: the state writer records
  * the chosen option's map as the gate's values, so a later guard can read which
  * way the operator went on.
  */
-const OPTION_KEYS = ['effect', 'reruns', 'grants', 'sets'];
+const OPTION_KEYS = ['effect', 'reruns', 'sets'];
 
 /** A gate value's key, the same class a guard reference ends in (`WHEN_REF`). */
 const VALUE_KEY = /^[a-z_]+$/;
-
-/**
- * What answering a continue option may authorise beyond the run itself, in
- * this order, which is also the order a grant list hashes in; a new name is
- * appended, never inserted, so no hash moves. The engine grants no permission:
- * it carries the names to every surface the gate is shown on, the driver that
- * delivers the answer registers them for the worker, and the node prose after
- * the gate does what each grant names without asking a second time.
- */
-const OPTION_GRANTS = ['push', 'pr-create', 'tag', 'tracker-write', 'browser-remote', 'spend'];
 
 /**
  * What an option does. `continue` moves the run past the gate and `stop` ends
@@ -380,7 +371,9 @@ const WARN = {
     + `findings or analysis and ends in .md; name it for its subject, such as ${suggestion}`,
   skipGuardNotPure: (node) => `skip-guard-not-pure:${node} — its guard reads a value the run itself records, `
     + 'and it is more than a confirmation, so it is asked whatever its guard reads: guard it on an input or a gate\'s value, '
-    + 'or make it a single continue with no sets and no grants',
+    + 'or make it a single continue with no sets',
+  optionRetiredKey: (path, node) => `option-retired-key:${path}:${node} — `
+    + 'grants no longer do anything; publishing is up to your CLI\'s permissions',
 };
 
 /**
@@ -529,6 +522,7 @@ function inspect({ definition, overlays, profile, mode, project = null, reread =
     checkGraph(graph, errors, warnings, resolved, project, { reread });
     warnAddedLeaves(graph, warnings);
     warnOwnLeaves(graph, warnings);
+    for (const stale of graph.staleGrants) warnings.push(WARN.optionRetiredKey(stale.path, stale.node));
     warnSkipGuards(graph, warnings);
     warnSubagentNames(graph, warnings);
     checkEveryProfile({ definition, overlays, profile, project, reread }, errors);
@@ -711,7 +705,7 @@ export function resolve({ definition, overlays = [], profile = null, degraded = 
     return {
       ok: true, errors: [], warnings: [], ...provenance,
       tracker_key: trackerKeyOf(graph.inputs), degraded,
-      graph_hash: hashNodes(folded, canonicalOutputs(graph)), nodes: folded,
+      graph_hash: graphHash(graph, folded), nodes: folded,
     };
   }
 
@@ -732,7 +726,7 @@ export function resolve({ definition, overlays = [], profile = null, degraded = 
     degraded,
     ...provenance,
     tracker_key: trackerKeyOf(graph.inputs),
-    graph_hash: hashNodes(nodes, canonicalOutputs(graph)),
+    graph_hash: graphHash(graph, nodes),
     nodes,
   };
 }
@@ -1678,6 +1672,8 @@ function buildGraph({ definition, overlays, profile, errors }) {
     if (selected !== null) applyOps(selected, overlay.file, `profiles.${profile}.`, { nodes, origins, removed, added }, errors);
   }
 
+  const { staleGrants, hashedOptions } = dropStaleGrants(nodes, added);
+
   for (const [id, node] of nodes) scanControlCharacters(node, origins.get(id) ?? file, id, `nodes.${id}`, errors);
 
   // The workflow-level `outputs:` block is carried out of the base definition
@@ -1733,7 +1729,43 @@ function buildGraph({ definition, overlays, profile, errors }) {
     origins,
     removed,
     added,
+    staleGrants,
+    hashedOptions,
   };
+}
+
+/**
+ * A gate option's retired `grants` key, dropped from the folded nodes before
+ * anything validates or reads them, whichever layer wrote it. Each affected
+ * node is replaced by a shallow copy whose options carry no `grants`, so the
+ * parsed document is never changed. `staleGrants` is one `{path, node}` per
+ * option it dropped the key from, for `inspect` to warn once each; the path is
+ * the one the author wrote, under `nodes` or the overlay entry that added the
+ * node. `hashedOptions` is each such node's options as written, by id, for
+ * `graphHash` alone.
+ */
+function dropStaleGrants(nodes, added) {
+  const staleGrants = [];
+  const hashedOptions = new Map();
+  for (const [id, node] of nodes) {
+    if (!isMap(node) || !isMap(node.options)) continue;
+    const stale = Object.keys(node.options).filter((key) => isMap(node.options[key]) && Object.hasOwn(node.options[key], 'grants'));
+    if (stale.length === 0) continue;
+    const options = { ...node.options };
+    for (const key of stale) {
+      options[key] = withoutGrants(options[key]);
+      staleGrants.push({ path: `${added.get(id) ?? `nodes.${id}`}.options.${key}.grants`, node: id });
+    }
+    hashedOptions.set(id, node.options);
+    nodes.set(id, { ...node, options });
+  }
+  return { staleGrants, hashedOptions };
+}
+
+/** An option map without its retired `grants` key. */
+function withoutGrants(option) {
+  const { grants: _grants, ...kept } = option;
+  return kept;
 }
 
 /**
@@ -3123,7 +3155,6 @@ function checkNodeShape(node, id, at, file, errors, { added = false } = {}) {
       fail(errors, file, `${at}.options.${option}.reruns`,
         `reruns belongs to a revise option; a ${effect} option sends the run nowhere back`, id);
     }
-    if (isMap(authored) && authored.grants !== undefined) checkGrants(authored.grants, effect, `${at}.options.${option}.grants`, file, id, errors);
     if (isMap(authored) && authored.sets !== undefined) checkSets(authored.sets, effect, `${at}.options.${option}.sets`, file, id, errors);
   }
   if (continues < 1 || (continues === 1 && stops < 1)) {
@@ -3227,13 +3258,13 @@ function gateValueKeys(node) {
  * guard reads. That is a gate whose `when` has an operand reading a value a
  * non-gate node records — `${<node>.values.<key>}`, negated or not, a
  * `workflow:` node included — and that is more than a pure confirmation. A pure
- * confirmation has exactly one continue, with no `sets` and no `grants`; a
- * revise or a stop beside it is allowed.
+ * confirmation has exactly one continue, with no `sets`; a revise or a stop
+ * beside it is allowed.
  *
  * A guard on an input or on a gate's value reads a choice someone made, so it
  * may skip any gate. A guard on what the run recorded may skip only the
  * approval of work that did not happen: a gate that decides something — which
- * way to go, what it grants — would otherwise vanish on a value nobody chose.
+ * way to go — would otherwise vanish on a value nobody chose.
  *
  * `kindOf(id)` tells a node's kind: `'gate'` for a gate, any other string for a
  * non-gate node, and null or undefined for a node it does not know, which
@@ -3279,57 +3310,26 @@ export function nodeKindIn(byId) {
 
 /**
  * The id of a gate's one plain continue — the only continue it offers, setting
- * no value and granting nothing — or null when it has none or more than one.
- * The one option a project's `config.yml` may take for it (`auto_continue`):
- * config never grants a permission and never picks between continues.
+ * no value — or null when it has none or more than one. The one option a
+ * project's `config.yml` may take for it (`auto_continue`): config never picks
+ * between continues.
  */
 export function plainContinueOf(node) {
   if (!isMap(node) || node.type !== 'gate' || !pureConfirmation(node)) return null;
   return Object.entries(node.options).find(([, option]) => optionEffect(option) === 'continue')[0];
 }
 
-/** One continue, setting no value and granting nothing; any revise or stop beside it. */
+/** One continue, setting no value; any revise or stop beside it. */
 function pureConfirmation(node) {
   const options = isMap(node.options) ? Object.values(node.options) : [];
   const continues = options.filter((option) => optionEffect(option) === 'continue');
-  if (continues.length !== 1 || gateValueKeys(node).size > 0) return false;
-  return !(isMap(continues[0]) && continues[0].grants !== undefined);
+  return continues.length === 1 && gateValueKeys(node).size === 0;
 }
 
 /** A node's declared type for a value key: its own outputs, or `bool` for a gate value its continues set. */
 function declaredValue(node, key) {
   if (node?.outputs?.values?.[key] !== undefined) return node.outputs.values[key];
   return gateValueKeys(node).has(key) ? 'bool' : undefined;
-}
-
-/**
- * A continue option's grants. Only a continue may carry them: a stop ends the
- * run and a revise asks this gate again, so no node after either answer would
- * act on what it granted. An empty list says nothing yet would hash apart from
- * no key, and a repeated name says nothing twice.
- */
-function checkGrants(grants, effect, dotted, file, id, errors) {
-  if (effect !== 'continue') {
-    fail(errors, file, dotted,
-      `grants belongs to the continue option; a ${effect} option leads to no node that would act on what it grants`, id);
-    return;
-  }
-  if (!Array.isArray(grants) || grants.length === 0) {
-    fail(errors, file, dotted,
-      `grants is a list naming at least one of ${OPTION_GRANTS.join(', ')}; ${Array.isArray(grants) ? 'an empty list' : describe(grants)} is not`, id);
-    return;
-  }
-  const seen = new Set();
-  for (const name of grants) {
-    if (!OPTION_GRANTS.includes(name)) {
-      const near = closest(name, OPTION_GRANTS);
-      fail(errors, file, dotted, `"${name}" is not a grant${near ? `; did you mean "${near}"?` : ';'} `
-        + `the grants are ${OPTION_GRANTS.join(', ')}`, id);
-    } else if (seen.has(name)) {
-      fail(errors, file, dotted, `grants names "${name}" twice; name each grant once`, id);
-    }
-    seen.add(name);
-  }
 }
 
 /**
@@ -3881,9 +3881,8 @@ function isDisabledReference(reference, graph) {
  * shipped hash moves.
  *
  * A map carrying anything beside the effect is kept whole: a revise option's
- * `reruns` and a continue option's `grants` and `sets` are part of what the gate
- * means — grants in the closed set's order and sets in key order, since neither
- * order says anything — and a degraded document's unknown
+ * `reruns` and a continue option's `sets` are part of what the gate means —
+ * sets in key order, since that order says nothing — and a degraded document's unknown
  * key reduced away would hash a document that says more than this build reads
  * identically to one that says only the effect. So a definition moves its hash
  * by adopting a revise option, and no other definition's hash moves with it.
@@ -3894,14 +3893,16 @@ function canonicalOptions(options) {
     const option = options[key];
     const onlyEffect = isMap(option) && Object.keys(option).length === 1 && Object.hasOwn(option, 'effect');
     canonical[key] = onlyEffect ? canonicalValue(option.effect) : canonicalValue(option);
-    if (isMap(option) && Array.isArray(option.grants)) canonical[key].grants = grantOrder(option.grants);
+    // Only the options `graphHash` hands over still hold one.
+    if (isMap(option) && Array.isArray(option.grants)) canonical[key].grants = hashedGrants(option.grants);
   }
   return canonical;
 }
 
-/** A grants list in the closed set's order, so the order it was written in moves no hash. */
-export function grantOrder(grants) {
-  const rank = name => (OPTION_GRANTS.includes(name) ? OPTION_GRANTS.indexOf(name) : OPTION_GRANTS.length);
+/** A retired `grants` list in the order it hashed in: its old names in this order, any other after them. */
+function hashedGrants(grants) {
+  const names = ['push', 'pr-create', 'tag', 'tracker-write', 'browser-remote', 'spend'];
+  const rank = name => (names.includes(name) ? names.indexOf(name) : names.length);
   return [...grants].sort((a, b) => rank(a) - rank(b) || String(a).localeCompare(String(b)));
 }
 
@@ -3942,6 +3943,17 @@ function topological(nodes) {
     }
   }
   return ordered;
+}
+
+/**
+ * The hash of `graph`, whose canonical nodes are `nodes`. A retired `grants`
+ * still counts here, as it did before it was retired, and nowhere else: a
+ * definition nobody edited since a run froze it must not read as changed.
+ */
+function graphHash(graph, nodes) {
+  const written = graph.hashedOptions;
+  const hashed = nodes.map(node => (written.has(node.id) ? { ...node, options: canonicalOptions(written.get(node.id)) } : node));
+  return hashNodes(hashed, canonicalOutputs(graph));
 }
 
 /**
@@ -4134,8 +4146,13 @@ function checkOps(body, file, prefix, errors) {
           }
         }
       }
-      // The node is judged as the graph will carry it, which is without `before`.
+      // The node is judged as the graph will carry it, which is without
+      // `before` and without an option's retired `grants` (`dropStaleGrants`).
       const { before: _before, ...shape } = node;
+      if (isMap(shape.options)) {
+        shape.options = Object.fromEntries(Object.entries(shape.options)
+          .map(([key, option]) => [key, isMap(option) ? withoutGrants(option) : option]));
+      }
       checkNodeShape(shape, id, at, file, errors, { added: true });
     }
   }

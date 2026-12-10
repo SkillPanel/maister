@@ -57,15 +57,6 @@
             ],
             "transport": "gate-request"
           },
-          "planning-approval-publish": {
-            "kind": "gate",
-            "options": [
-              "continue-to-implementation",
-              "revise-plan",
-              "stop-development"
-            ],
-            "transport": "gate-request"
-          },
           "specification-approval": {
             "kind": "gate",
             "options": [
@@ -209,15 +200,6 @@
             ],
             "transport": "gate-request"
           },
-          "planning-approval-publish": {
-            "kind": "gate",
-            "options": [
-              "continue-to-implementation",
-              "revise-plan",
-              "stop-development"
-            ],
-            "transport": "gate-request"
-          },
           "specification-approval": {
             "kind": "gate",
             "options": [
@@ -353,15 +335,6 @@
             "transport": "picker"
           },
           "planning-approval": {
-            "options": [
-              "continue-to-implementation",
-              "revise-plan",
-              "stop-development",
-              "more-details"
-            ],
-            "transport": "picker"
-          },
-          "planning-approval-publish": {
             "options": [
               "continue-to-implementation",
               "revise-plan",

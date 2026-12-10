@@ -50,8 +50,8 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 | 10 | `spec-audit` | Specification audit | step | `agent:spec-auditor` | `specification` | always |
 | 11 | `specification-approval` | Approve specification | checkpoint |  | `spec-audit` | always |
 | 12 | `planning` | Implementation planning | step | `agent:implementation-planner` | `specification-approval` | always |
-| 13 | `planning-approval` | Approve implementation plan | checkpoint |  | `planning` | `!${inputs.publish}` |
-| 14 | `planning-approval-publish` | Approve implementation plan and publish | checkpoint |  | `planning-approval` | `${inputs.publish}` |
+| 13 | `planning-approval` | Approve implementation plan | checkpoint |  | `planning` | always |
+| 14 | `planning-approval-publish` | Plan approval for runs from an earlier version | checkpoint |  | `planning-approval` | `${inputs.publish} && !${inputs.publish}` |
 | 15 | `implementation` | Implementation | step | `skill:implementation-plan-executor` | `planning-approval-publish` | always |
 | 16 | `implementation-approval` | Approve implementation | checkpoint |  | `implementation` | always |
 | 17 | `tdd-green` | Passing test | step | `direct:tdd-green` | `implementation-approval` | `${gap-analysis.values.has_reproducible_defect}` |
@@ -90,15 +90,15 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-development`: stop: ends the run
 
-**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"
+**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 
-**`planning-approval-publish`** (kind `plan-approval`) asks: "Plan ready. Build it and push the branch?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it and push ${inputs.part}'s branch?"
+**`planning-approval-publish`** (kind `plan-approval`) asks: "The plan is ready. Approve it and continue to the implementation?"
 
-- `continue-to-implementation`: continue; grants `push`, `pr-create`
+- `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 

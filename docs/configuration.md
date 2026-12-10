@@ -149,10 +149,8 @@ workflows:
   run takes its continue option, records it as decided by the project's config (`by: config`), and
   goes on.
 
-**Which gates may be listed.** Only a gate with exactly one continue option, one that grants
-nothing. A gate whose continue grants something is never taken for you: for example,
-`planning-approval-publish`, which also allows the push and the pull request. A gate with a choice
-between two ways on, such as `verification-approval`, is not taken for you either. Such a gate, a
+**Which gates may be listed.** Only a gate with exactly one continue option. A gate with a choice
+between two ways on, such as `verification-approval`, is not taken for you. Such a gate, a
 gate the workflow doesn't have and a step that isn't a gate each print a warning, and the gate is
 asked as usual.
 
@@ -162,12 +160,8 @@ asked as usual.
 - the step before the gate recorded a risk that calls for stopping;
 - a choice made earlier in the run is waiting for your approval.
 
-The project's config never stands in for you on any of those. Two more things stay as they are:
-
-- A gate that a choice made at the start skips stays skipped. For example, `planning-approval` is
-  skipped when you asked the run to publish.
-- Questions asked inside a step, such as a scope choice or what to do about a finding, are still
-  asked. `auto_continue` covers gates only.
+The project's config never stands in for you on any of those. Questions asked inside a step, such as a scope choice or what to do about a finding, are still
+asked. `auto_continue` covers gates only.
 
 **What you see.** In the session, one line instead of the question, for example "Implementation
 plan approved by the project's config". On the dashboard, the same line on that gate's phase, with
@@ -180,7 +174,7 @@ records it the same way, as a decision by the project's config.
 
 **When it takes effect.** A run reads the block when it starts and keeps it, so an edit applies to
 the next run, never to one under way or one you resume. A bad entry, such as an unknown workflow,
-step or gate, a gate that grants something, or an explainer entry for a step that writes none, is
+step or gate, or an explainer entry for a step that writes none, is
 a warning naming the file and the key. The entry
 is ignored, and the run still starts. `/maister:run <workflow> --check` and
 `/maister:workflow-author check` show the warnings without starting anything.

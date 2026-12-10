@@ -184,7 +184,6 @@ function effect(spec) {
   else if (s.effect === 'stop') parts.push('stop: ends the run');
   else parts.push(String(s.effect ?? ''));
   if (s.sets) parts.push(`sets ${Object.entries(s.sets).map(([k, v]) => code(`${k}: ${v}`)).join(', ')}`);
-  if (s.grants) parts.push(`grants ${s.grants.map(code).join(', ')}`);
   return parts.join('; ');
 }
 
