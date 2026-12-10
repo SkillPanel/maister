@@ -670,6 +670,19 @@ test('carry-over reads a version\'s pages back when it has no .mockups.json: mar
   assert.deepEqual(carried, { id: 'a', title: 'A', html, css, annotations: [] });
 });
 
+test('carry-over reads back pages checked out with Windows line endings, and refuses none of them', t => {
+  const where = project(t);
+  wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>', css: 'p{}' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });
+  for (const slug of ['a', 'b']) {
+    const page = path.join(where.versions, 'v001', `${slug}.html`);
+    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/\r?\n/g, '\r\n'));
+  }
+  const result = wholeTurn(where, { screens: [{ slug: 'b', title: 'B', html: '<p>b, redrawn</p>' }] });
+  assert.deepEqual(result.changed, ['b'], 'the carried screen is unchanged');
+  const carried = readJson(path.join(where.out, '.mockups.json')).mockups.find(each => each.id === 'a');
+  assert.deepEqual(carried, { id: 'a', title: 'A', html: '<p>a</p>', css: 'p{}', annotations: [] });
+});
+
 test('carry-over reads an older version\'s .mockups.json when it has one, annotations and all', t => {
   const where = project(t);
   wholeTurn(where, { screens: [{ slug: 'a', title: 'A', html: '<p>a</p>', css: 'p{}' }, { slug: 'b', title: 'B', html: '<p>b</p>' }] });

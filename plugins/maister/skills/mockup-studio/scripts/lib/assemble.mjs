@@ -27,8 +27,10 @@
  * id="mockup-content">{html}</div></main>`. The styles are the text after the
  * container's opening and its `<style>` up to the first `</style>`; the markup
  * is the text after the next `\n<div id="mockup-content">` up to the last
- * `</div></main>`. A page without that frame reads as none, so a caller can
- * say which page it could not read rather than carry a screen forward blank.
+ * `</div></main>`; a `\r` before that line break is passed over, since a page
+ * checked out with Windows line endings carries one. A page without that
+ * frame reads as none, so a caller can say which page it could not read
+ * rather than carry a screen forward blank.
  *
  * Pure: no I/O. Zero dependencies, Node >= 20.
  */
@@ -56,7 +58,7 @@ export function readPage(text) {
   const cssStart = open + STYLES_OPEN.length;
   const cssEnd = text.indexOf(STYLES_CLOSE, cssStart);
   if (cssEnd === -1) return null;
-  const afterStyles = cssEnd + STYLES_CLOSE.length;
+  const afterStyles = cssEnd + STYLES_CLOSE.length + (text[cssEnd + STYLES_CLOSE.length] === '\r' ? 1 : 0);
   if (!text.startsWith(CONTENT_OPEN, afterStyles)) return null;
   const htmlStart = afterStyles + CONTENT_OPEN.length;
   const htmlEnd = text.lastIndexOf(CONTENT_CLOSE);
