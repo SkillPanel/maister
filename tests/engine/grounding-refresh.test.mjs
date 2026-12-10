@@ -519,14 +519,14 @@ test('turn: the Ground step names ground-status with its exact flags and full sc
   assert.match(prose('SKILL.md'), /2\. \*\*Ground\.\*\* Run `node <plugin root>\/skills\/mockup-studio\/scripts\/turn\.mjs ground-status --pack=<project root>\/<grounding> --root=<project root>`/);
 });
 
-test('clear: the pack ignores the build marker and the seal input, so an abandoned build leaves nothing for git', t => {
+test('clear: the pack ignores the build marker and the seal inputs, so an abandoned build leaves nothing for git', t => {
   const project = started(t);
   const pack = path.join(project.root, PACK);
   assert.equal(clear(project).code, 0);
   writeSources(pack);
-  assert.equal(fs.readFileSync(path.join(pack, '.gitignore'), 'utf8'), `${MARKER}\n.sources.json\n`);
-  const ignored = git(project.root, ['check-ignore', '--', `${PACK}/${MARKER}`, `${PACK}/.sources.json`]);
-  assert.deepEqual(ignored.trim().split('\n'), [`${PACK}/${MARKER}`, `${PACK}/.sources.json`]);
+  assert.equal(fs.readFileSync(path.join(pack, '.gitignore'), 'utf8'), `${MARKER}\n.sources.json\n.sources/\n`);
+  const ignored = git(project.root, ['check-ignore', '--no-index', '--', `${PACK}/${MARKER}`, `${PACK}/.sources.json`, `${PACK}/.sources/pages-1.json`]);
+  assert.deepEqual(ignored.trim().split('\n'), [`${PACK}/${MARKER}`, `${PACK}/.sources.json`, `${PACK}/.sources/pages-1.json`]);
   assert.equal(ground(project, 'ground-seal').code, 0);
   assert.equal(fs.existsSync(path.join(pack, '.gitignore')), true);
 });
@@ -536,7 +536,7 @@ test('clear: a project\'s own pack .gitignore is kept, only missing lines are ap
   const pack = path.join(project.root, PACK);
   fs.writeFileSync(path.join(pack, '.gitignore'), `*.bak\n${MARKER}`);
   assert.equal(clear(project).code, 0);
-  const expected = `*.bak\n${MARKER}\n.sources.json\n`;
+  const expected = `*.bak\n${MARKER}\n.sources.json\n.sources/\n`;
   assert.equal(fs.readFileSync(path.join(pack, '.gitignore'), 'utf8'), expected);
   assert.equal(clear(project).code, 0);
   assert.equal(fs.readFileSync(path.join(pack, '.gitignore'), 'utf8'), expected);
@@ -556,5 +556,5 @@ test('clear: a .gitignore alone does not make a folder a pack, and does not stop
   const cleared = clear(project);
   assert.equal(cleared.code, 0, cleared.stdout + cleared.stderr);
   assert.equal(cleared.json.cleared, 0);
-  assert.equal(fs.readFileSync(path.join(pack, '.gitignore'), 'utf8'), `*.bak\n${MARKER}\n.sources.json\n`);
+  assert.equal(fs.readFileSync(path.join(pack, '.gitignore'), 'utf8'), `*.bak\n${MARKER}\n.sources.json\n.sources/\n`);
 });

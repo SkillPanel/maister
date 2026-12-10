@@ -616,8 +616,8 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 2.36, eight minor steps over the published 2.28, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals and a question\'s subject', () => {
-  assert.equal(INTERFACE.interface_version, '2.36');
+test('the file is at interface version 2.37, nine minor steps over the published 2.28, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, and the grounding plan and last build', () => {
+  assert.equal(INTERFACE.interface_version, '2.37');
   assert.deepEqual(INTERFACE.gate_request.keys.questions.items.keys.subject, {
     type: 'object', required: false,
     keys: { kind: { type: 'string', required: true, values: ['product-scope', 'role'] }, about: { type: 'string', required: false } },
@@ -637,6 +637,12 @@ test('the file is at interface version 2.36, eight minor steps over the publishe
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
   assert.equal(INTERFACE.mockup_studio.grounding.schema_version, 1, 'the additions raise no schema version');
+  assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.required, false, 'a pack records what its last seal drew, and one sealed before still reads');
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.last_build.keys).sort(), ['added', 'at', 'dropped', 'kept', 'kind', 'redrawn', 'strings', 'why']);
+  const status = INTERFACE.mockup_studio.verbs['ground-status'];
+  assert.deepEqual(status.switches, ['all'], 'ground-status takes --all');
+  assert.deepEqual(Object.keys(status.result.plan.keys).sort(), ['add', 'agents', 'asks', 'frame', 'groups', 'kept', 'kind', 'redraw', 'strings', 'why'], 'ground-status prints what --ground would draw');
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.verbs['ground-ask'].refusals), ['ground-no-question']);
   const screen = INTERFACE.mockup_studio.manifest.screens.items.keys;
   assert.deepEqual([screen.existing, screen.base], [{ required: false, type: 'string' }, { required: false, type: 'string' }], 'a screen may name the screen it changes and its reference');
   assert.equal(INTERFACE.mockup_studio.layout.versions.files.base, 'versions/<version>/base/<reference>.html');
