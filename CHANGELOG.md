@@ -72,6 +72,9 @@ in flight.
 - **The question after the implementation shows what landed.** The user-guide question that
   follows the implementation says what landed, and lists the work log and the test suite results
   beside it, since the implementation approval before it may no longer be asked.
+- **The two test suite results files tell apart.** The results of the implementation's suite run are
+  headed "Implementation test suite results" and those of verification "Verification test suite
+  results", so a list of the run's documents no longer shows two entries named alike.
 
 ### Breaking changes
 
