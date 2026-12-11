@@ -314,7 +314,17 @@ test('refresh: the one question is the --ground entry\'s, before a full rebuild 
   const pack = prose('references/grounding-pack.md');
   assert.match(pack, /\*\*Ask once, before a full rebuild only\.\*\* When the plan's `asks` is true and the call carries no `--yes`, run `turn\.mjs ground-ask`/);
   assert.match(pack, /A refresh never asks, nor does a first build/);
+  assert.match(pack, /\*\*Every asking is a fresh `ground-ask`\*\*, a second one in the same session too: .* never repeat the question from an earlier print or from memory\./);
   assert.match(pack, /A workflow step or a driver that runs `--ground` has already decided and passes `--yes`: the plan is then recorded, in `last_build`, and never asked/);
+});
+
+test('harvest: shell is only the frame around every screen; a router or entry file gets no kind, whatever the old pack recorded', () => {
+  const pack = prose('references/grounding-pack.md');
+  assert.match(pack, /\*\*Shell sources\*\* — only the files that draw the frame around every screen/);
+  assert.match(pack, /a router, a route table or an entry file that only picks or mounts a screen is not one: it gets no kind and is left out of `sources` and of every page's own/);
+  assert.match(pack, /A file that does both is a shell source\./);
+  const builder = fs.readFileSync(path.join(ROOT, 'plugins/maister/agents/grounding-pack-builder.md'), 'utf8');
+  assert.match(builder, /A recorded kind is a lead, not an answer: judge each file again by \*What to harvest\*, so a router recorded as `shell` is left out\./);
 });
 
 // The drawing runs in fresh agents, so nothing the session saw of the old

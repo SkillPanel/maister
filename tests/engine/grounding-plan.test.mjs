@@ -191,7 +191,7 @@ test('refresh: only the stale page is cleared and drawn; every other hash stays 
   part(where, 'pages-1', { references: [{ slug: 'c', title: 'C', sources: ['src/c.tsx'] }] });
   const sealed = ground(where, 'ground-seal');
   assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
-  assert.deepEqual(sealed.json.build, { ...sealed.json.build, kind: 'refresh', why: [], redrawn: [{ slug: 'c', why: 'stale' }], added: [], dropped: [], strings: false, kept: 2 });
+  assert.deepEqual(sealed.json.build, { ...sealed.json.build, kind: 'refresh', why: [], redrawn: [{ slug: 'c', why: 'stale', sources: ['src/c.tsx'] }], added: [], dropped: [], strings: false, kept: 2 });
 
   const after = grounding(where);
   assert.notEqual(after.digest, before.digest);
@@ -283,6 +283,58 @@ test('a full rebuild whose tokens or shell went missing after the clear is finis
   const status = ground(where, 'ground-status');
   assert.deepEqual(status.json.plan.why, ['build-unfinished', 'tokens-changed']);
   assert.equal(status.json.plan.asks, false, 'a pack already cleared is not asked about again');
+});
+
+test('plan: a router sealed as shell asks for one full rebuild; once it is left out, a route redraws nothing and the frame still redraws all', async t => {
+  const where = project(t);
+  const router = path.join(where.root, 'src/routes.tsx');
+  fs.writeFileSync(router, 'a, b\n');
+  const whole = async sources => {
+    const cleared = ground(where, 'ground-clear', ['--plan']);
+    assert.equal(cleared.json.plan.kind, 'full');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    page(where, 'tokens.md', '# Tokens\n');
+    page(where, 'shell.html', '<main></main>\n');
+    page(where, 'reference/a.html', '<p>a</p>\n');
+    part(where, 'frame', { sources, images: [], references: [{ slug: 'a', title: 'A', sources: ['src/a.tsx'] }] });
+    const sealed = ground(where, 'ground-seal');
+    assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  };
+  const plan = () => ground(where, 'ground-status').json.plan;
+  const frame = [{ path: 'src/theme.css', kind: 'theme' }, { path: 'src/layout.tsx', kind: 'shell' }];
+
+  await whole([...frame, { path: 'src/routes.tsx', kind: 'shell' }]);
+  fs.writeFileSync(router, 'a, b, c\n');
+  assert.deepEqual([plan().kind, plan().why, plan().asks], ['full', ['shell-changed'], true], 'a pack already sealed so is rebuilt once');
+
+  await whole(frame);
+  fs.writeFileSync(router, 'a, b, c, d\n');
+  assert.deepEqual([plan().kind, plan().asks], ['none', false], 'the next route draws nothing');
+  fs.writeFileSync(path.join(where.root, 'src/layout.tsx'), 'export const Layout = 2;\n');
+  assert.deepEqual([plan().kind, plan().why], ['full', ['shell-changed']], 'a change to the frame draws the whole pack');
+});
+
+test('last_build: a full rebuild names each page\'s own changed files, and a pack sealed without them still reads', async t => {
+  const where = built(t);
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #933; }\n');
+  fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
+  assert.equal(ground(where, 'ground-clear', ['--plan']).json.plan.kind, 'full');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  page(where, 'tokens.md', '# Tokens\n');
+  page(where, 'shell.html', '<main></main>\n');
+  for (const slug of ['a', 'c']) page(where, `reference/${slug}.html`, `<p>${slug}</p>\n`);
+  part(where, 'frame', {
+    sources: [{ path: 'src/theme.css', kind: 'theme' }, { path: 'src/layout.tsx', kind: 'shell' }],
+    references: ['a', 'c'].map(slug => ({ slug, title: slug.toUpperCase(), sources: [`src/${slug}.tsx`] })),
+  });
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual(sealed.json.build.redrawn, [{ slug: 'a', why: 'full', sources: [] }, { slug: 'c', why: 'full', sources: ['src/c.tsx'] }]);
+
+  const before = grounding(where);
+  for (const each of before.last_build.redrawn) delete each.sources;
+  fs.writeFileSync(path.join(where.pack, 'grounding.json'), JSON.stringify(before));
+  assert.equal(ground(where, 'ground-status').json?.status, 'fresh');
 });
 
 // ------------------------------------------------------------------ the question

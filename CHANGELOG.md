@@ -38,6 +38,21 @@ in flight.
   rebuild of a pack you already have it asks once; `--yes` skips the question, so a driver that runs
   the command passes it. At most four drawing agents work at once, and `grounding.json` records under
   `last_build` what was drawn and why.
+- **A run's commit message carries no attribution line.** A finished run whose
+  `commit-message.txt` ends with a `Co-Authored-By`, "Generated with" or session-link line does not
+  close until the line is gone, unless your project's own instructions ask for one. A line your
+  task gives word for word stays.
+- **A new route no longer redraws the whole grounding pack.** A pack built from now on leaves out a
+  router or entry file that only picks the screen. A pack that already recorded one as part of the
+  app shell asks for one more full rebuild when that file next changes, and leaves it out from then
+  on; `/maister:mockup-studio --ground --all` does it sooner.
+- **Task groups and fixes work in your project's own tree.** A run no longer sends one to a separate
+  git worktree, which cost a second attempt and left the worktree and its branch behind.
+- **The full-rebuild question is worked out afresh each time.** Asked twice in one session, it gives
+  the reasons and the counts of the pack as it is now.
+- **`last_build` names the changed files.** Each page under `redrawn` in `grounding.json` lists, in
+  `sources`, the files of its own that changed. 3.2.0-beta.9 and older cannot read a pack that has
+  them and ask to rebuild it, so update Maister on every machine that shares the pack.
 
 ### Breaking changes
 

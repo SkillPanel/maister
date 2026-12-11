@@ -147,7 +147,9 @@ evidence:
 
 The run does not commit. It
 writes the commit message to `commit-message.txt` in the task directory and names the next steps:
-commit, review the diff, open a pull request, deploy.
+commit, review the diff, open a pull request, deploy. The message carries no attribution line, such
+as `Co-Authored-By`, unless your project's instructions ask for one or your task gives the line
+word for word.
 
 `--part=NAME` names the part a run builds when it is one part of a larger delivery, and the plan checkpoint's question names it.
 

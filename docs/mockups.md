@@ -304,13 +304,14 @@ nothing. When everything is current it says so and draws nothing.
 | `--ground --all` | The whole pack |
 
 The whole pack is also drawn again when your design tokens or your app shell changed, since every
-page shows them. Before any full rebuild of a pack you already have, the command asks you once,
+page shows them. Adding a route is neither, unless the same file also draws the frame around your
+screens. Before any full rebuild of a pack you already have, the command asks you once,
 saying why, how many pages and how many drawing agents; you can have only what changed drawn
 instead, when that is enough, or leave the pack as it is. `--yes` skips the question. At most four
 drawing agents work at once, each on several pages. `--ground` touches no task folder.
 
-`grounding.json` records the last build under `last_build`: which pages were drawn again and why,
-which were added or dropped, and how many were kept.
+`grounding.json` records the last build under `last_build`: which pages were drawn again, why and
+which changed files were behind it, which were added or dropped, and how many were kept.
 
 **After a development run.** When a development run changes one of the files the pack was built
 from (a theme, the app shell, the strings, a screen), its last step refreshes the pack the same way

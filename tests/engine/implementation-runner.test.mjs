@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { reference } from '../../plugins/maister/skills/workflow-engine/scripts/lib/reference.mjs';
-import { freezePatch, readState, ROOT, scratch, variantRoot, verb, write } from '../helpers.mjs';
+import { freezePatch, readState, ROOT, agyRoot, codexRoot, opencodeRoot, scratch, variantRoot, verb, write } from '../helpers.mjs';
 
 // The implementation runner's contract in code: the same two verbs as the
 // verification runner's, under `--runner=implementation`. The runner ends
@@ -420,6 +420,16 @@ test('the runner records every wave through the engine and ends on runner-result
   assert.match(runner, /runner-result --state=<state> --node=<node>\s+--runner=implementation/);
   assert.match(runner, /\*\*Never roll back on your own\.\*\*/);
   assert.doesNotMatch(runner, /AskUserQuestion/, 'the runner never asks: a decision is its result');
+});
+
+test('every task group and fix batch is sent to work in the project\'s own tree, on every host', () => {
+  const trees = { source: PLUGIN, copilot: variantRoot(), codex: codexRoot(), agy: agyRoot(), opencode: opencodeRoot() };
+  for (const [host, root] of Object.entries(trees)) {
+    const agent = name => read(path.join(root, `agents/${name}.md`)).replace(/\s+/g, ' ');
+    const asks = 'the call asks for no isolation, no separate worktree and no copy of the project, since';
+    assert.ok(agent('implementation-runner').includes(`**Every group works in the project's own tree:** ${asks} the next wave and the test suite read the group's edits there.`), host);
+    assert.ok(agent('verification-runner').includes(`Each batch works in the project's own tree: ${asks} the re-check reads the fixes there.`), host);
+  }
 });
 
 for (const workflow of ['development', 'performance', 'migration']) {
