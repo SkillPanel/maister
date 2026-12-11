@@ -45,6 +45,8 @@ in flight.
   router or entry file that only picks the screen. A pack that already recorded one as part of the
   app shell asks for one more full rebuild when that file next changes, and leaves it out from then
   on; `/maister:mockup-studio --ground --all` does it sooner.
+- **Task groups and fixes work in your project's own tree.** A run no longer sends one to a separate
+  git worktree, which cost a second attempt and left the worktree and its branch behind.
 
 ### Breaking changes
 
