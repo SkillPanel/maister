@@ -47,6 +47,8 @@ in flight.
   on; `/maister:mockup-studio --ground --all` does it sooner.
 - **Task groups and fixes work in your project's own tree.** A run no longer sends one to a separate
   git worktree, which cost a second attempt and left the worktree and its branch behind.
+- **The full-rebuild question is worked out afresh each time.** Asked twice in one session, it gives
+  the reasons and the counts of the pack as it is now.
 
 ### Breaking changes
 

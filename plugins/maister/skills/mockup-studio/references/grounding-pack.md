@@ -175,7 +175,9 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
    `--yes`, run `turn.mjs ground-ask` with the same flags and ask what it prints with AskUserQuestion,
    its arguments passed exactly as printed. "Redraw everything" goes on; "Only what changed" drops
    `--all` and goes on with that plan; "Leave the pack as it is" closes, with nothing written. A
-   refresh never asks, nor does a first build. `grounding-malformed` from `ground-status` is a full
+   refresh never asks, nor does a first build. **Every asking is a fresh `ground-ask`**, a second one
+   in the same session too: its reasons and counts are those of the pack as it is now, so never
+   repeat the question from an earlier print or from memory. `grounding-malformed` from `ground-status` is a full
    rebuild: go on from here.
 3. Clear, draw and seal, as above.
 4. Close from the seal's `build`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>

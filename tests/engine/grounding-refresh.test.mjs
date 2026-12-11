@@ -314,6 +314,7 @@ test('refresh: the one question is the --ground entry\'s, before a full rebuild 
   const pack = prose('references/grounding-pack.md');
   assert.match(pack, /\*\*Ask once, before a full rebuild only\.\*\* When the plan's `asks` is true and the call carries no `--yes`, run `turn\.mjs ground-ask`/);
   assert.match(pack, /A refresh never asks, nor does a first build/);
+  assert.match(pack, /\*\*Every asking is a fresh `ground-ask`\*\*, a second one in the same session too: .* never repeat the question from an earlier print or from memory\./);
   assert.match(pack, /A workflow step or a driver that runs `--ground` has already decided and passes `--yes`: the plan is then recorded, in `last_build`, and never asked/);
 });
 
