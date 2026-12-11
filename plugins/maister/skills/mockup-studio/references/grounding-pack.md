@@ -55,7 +55,11 @@ dark theme beside it when the project has one.
 - the theme or component package in the lockfile (a `@chakra-ui`, `@mui`, `@mantine` or shadcn
   setup) — recorded as a lockfile source naming the package.
 
-**Shell sources**, by stack:
+**Shell sources** — only the files that draw the frame around every screen: the header, the
+navigation, the sidebar, the content area. A change to one redraws the whole pack, so a router, a
+route table or an entry file that only picks or mounts a screen is not one: it gets no kind and is
+left out of `sources` and of every page's own, since a new route changes no screen that is there. A
+file that does both is a shell source. Where to look, by stack:
 
 | Stack | Shell sources |
 |---|---|

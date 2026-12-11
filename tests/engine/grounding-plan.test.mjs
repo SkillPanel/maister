@@ -285,6 +285,35 @@ test('a full rebuild whose tokens or shell went missing after the clear is finis
   assert.equal(status.json.plan.asks, false, 'a pack already cleared is not asked about again');
 });
 
+test('plan: a router sealed as shell asks for one full rebuild; once it is left out, a route redraws nothing and the frame still redraws all', async t => {
+  const where = project(t);
+  const router = path.join(where.root, 'src/routes.tsx');
+  fs.writeFileSync(router, 'a, b\n');
+  const whole = async sources => {
+    const cleared = ground(where, 'ground-clear', ['--plan']);
+    assert.equal(cleared.json.plan.kind, 'full');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    page(where, 'tokens.md', '# Tokens\n');
+    page(where, 'shell.html', '<main></main>\n');
+    page(where, 'reference/a.html', '<p>a</p>\n');
+    part(where, 'frame', { sources, images: [], references: [{ slug: 'a', title: 'A', sources: ['src/a.tsx'] }] });
+    const sealed = ground(where, 'ground-seal');
+    assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  };
+  const plan = () => ground(where, 'ground-status').json.plan;
+  const frame = [{ path: 'src/theme.css', kind: 'theme' }, { path: 'src/layout.tsx', kind: 'shell' }];
+
+  await whole([...frame, { path: 'src/routes.tsx', kind: 'shell' }]);
+  fs.writeFileSync(router, 'a, b, c\n');
+  assert.deepEqual([plan().kind, plan().why, plan().asks], ['full', ['shell-changed'], true], 'a pack already sealed so is rebuilt once');
+
+  await whole(frame);
+  fs.writeFileSync(router, 'a, b, c, d\n');
+  assert.deepEqual([plan().kind, plan().asks], ['none', false], 'the next route draws nothing');
+  fs.writeFileSync(path.join(where.root, 'src/layout.tsx'), 'export const Layout = 2;\n');
+  assert.deepEqual([plan().kind, plan().why], ['full', ['shell-changed']], 'a change to the frame draws the whole pack');
+});
+
 // ------------------------------------------------------------------ the question
 
 test('ask: no question for a refresh; before a full rebuild, the call offers to redraw everything or leave the pack', t => {

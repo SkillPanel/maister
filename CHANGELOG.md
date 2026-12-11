@@ -41,6 +41,10 @@ in flight.
 - **A run's commit message carries no attribution line.** A finished run whose
   `commit-message.txt` ends with a `Co-Authored-By`, "Generated with" or session-link line does not
   close until the line is gone, unless your project's own instructions ask for one.
+- **A new route no longer redraws the whole grounding pack.** A pack built from now on leaves out a
+  router or entry file that only picks the screen. A pack that already recorded one as part of the
+  app shell asks for one more full rebuild when that file next changes, and leaves it out from then
+  on; `/maister:mockup-studio --ground --all` does it sooner.
 
 ### Breaking changes
 
