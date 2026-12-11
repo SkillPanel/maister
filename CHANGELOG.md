@@ -53,6 +53,28 @@ in flight.
 - **`last_build` names the changed files.** Each page under `redrawn` in `grounding.json` lists, in
   `sources`, the files of its own that changed. 3.2.0-beta.9 and older cannot read a pack that has
   them and ask to rebuild it, so update Maister on every machine that shares the pack.
+- **A checkpoint your config continues is asked when the step left something for you.** An
+  `auto_continue` entry in `.maister/config.yml` no longer continues a checkpoint whose step left
+  the choice to you, left a risk open or took an answer by default with nobody there to ask: it is
+  asked as usual, with one line saying why.
+- **Development takes its implementation approval by itself when the implementation ended clean.**
+  Every plan step done, none skipped, no risk left open, no answer taken by default and nothing
+  left for you to decide: the run goes on to the next question without asking, and the dashboard
+  shows the approval with the line "Implementation approved: it ended clean" and a *Workflow
+  default* tag. Anything else asks it as before, with one line saying why. To be asked every time,
+  add `ask: [implementation-approval]` under `workflows.development` in `.maister/config.yml`.
+- **For drivers: interface 3.2.** A definition may declare `auto_continue`, the gates it continues
+  by itself on a clean end, listed per built-in under `workflow_declarations`; development lists
+  `implementation-approval`. Such a gate is recorded `by: workflow`, with its reason as the gate's
+  headline, under every driver, and no gate request is written for it; when the end is not clean
+  the gate is requested as before. A run's `orchestrator.options.workflow_config` carries
+  `by_default`, the gates of its `auto_continue` that came from the definition.
+- **The question after the implementation shows what landed.** The user-guide question that
+  follows the implementation says what landed, and lists the work log and the test suite results
+  beside it, since the implementation approval before it may no longer be asked.
+- **The two test suite results files tell apart.** The results of the implementation's suite run are
+  headed "Implementation test suite results" and those of verification "Verification test suite
+  results", so a list of the run's documents no longer shows two entries named alike.
 
 ### Breaking changes
 

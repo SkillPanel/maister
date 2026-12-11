@@ -108,6 +108,8 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 - `revise-implementation`: revise: sends the run back to `implementation`
 - `stop-development`: stop: ends the run
 
+Taken without asking when the step it closes ended clean, recorded `by: workflow`; `workflows.development.ask` in the project's config asks it every time.
+
 **`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"
 
 - `continue-past-verification`: continue; sets `browser_tests_enabled: false`

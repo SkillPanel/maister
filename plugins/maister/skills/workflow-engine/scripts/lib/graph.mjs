@@ -208,7 +208,7 @@ const TUNABLE = ['with', 'provider'];
  * key, so an `id:` written inside a node is refused like any other key outside
  * the set.
  */
-const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code'];
+const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code', 'auto_continue'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result'];
@@ -2890,6 +2890,43 @@ function checkDefinition(definition, errors) {
     fail(errors, file, 'changes_code',
       `changes_code is true or false, saying whether the workflow changes the project's code; ${describe(doc.changes_code)} is not`, null);
   }
+  checkDefaultContinue(doc, file, errors);
+}
+
+/**
+ * `auto_continue:` in a definition: the gates the workflow continues by itself
+ * when the step they close ended clean, each recorded `by: workflow`. A list of
+ * gate ids, each a gate of this definition with one plain continue
+ * (`plainContinueOf`), none twice: the same rule a project's `auto_continue`
+ * is held to. Read by the freeze, outside the hash: a project's config can ask
+ * such a gate again (`ask`), so it is no graph data.
+ */
+function checkDefaultContinue(doc, file, errors) {
+  if (doc.auto_continue === undefined) return;
+  if (!Array.isArray(doc.auto_continue)) {
+    fail(errors, file, 'auto_continue', `auto_continue is a list of gate ids; ${describe(doc.auto_continue)} is not`, null);
+    return;
+  }
+  const nodes = isMap(doc.nodes) ? doc.nodes : {};
+  const seen = new Set();
+  doc.auto_continue.forEach((id, index) => {
+    const at = `auto_continue.${index}`;
+    if (typeof id !== 'string' || id.trim() === '') {
+      fail(errors, file, at, `a gate id is expected, not ${describe(id)}`, null);
+      return;
+    }
+    if (seen.has(id)) {
+      fail(errors, file, at, `${id} is listed twice`, null);
+      return;
+    }
+    seen.add(id);
+    const node = Object.hasOwn(nodes, id) ? nodes[id] : null;
+    if (!isMap(node)) fail(errors, file, at, `no node ${id} is declared`, null);
+    else if (node.type !== 'gate') fail(errors, file, at, `${id} is a step, not a gate; only a gate is continued by itself`, null);
+    else if (plainContinueOf(node) === null) {
+      fail(errors, file, at, `${id} has more than one continue, or a continue that sets a value; only a gate with one plain continue is continued by itself`, null);
+    }
+  });
 }
 
 /**

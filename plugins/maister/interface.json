@@ -2825,7 +2825,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.1",
+  "interface_version": "3.2",
   "mcp": {
     "servers": [],
     "tools": [
@@ -4957,25 +4957,41 @@
   "workflow_declarations": {
     "builtins": {
       "development": {
+        "auto_continue": [
+          "implementation-approval"
+        ],
         "changes_code": true
       },
       "migration": {
+        "auto_continue": [],
         "changes_code": true
       },
       "mockup-studio": {
+        "auto_continue": [],
         "changes_code": false
       },
       "performance": {
+        "auto_continue": [],
         "changes_code": true
       },
       "product-design": {
+        "auto_continue": [],
         "changes_code": false
       },
       "research": {
+        "auto_continue": [],
         "changes_code": false
       }
     },
     "keys": {
+      "auto_continue": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "changes_code": {
         "default": false,
         "required": false,
