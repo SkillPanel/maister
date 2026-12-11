@@ -949,11 +949,11 @@ than retried.
      message, and the pack stays as it is.
    - **Sources touched**: copy the pack folder into the fresh directory
      `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=grounding-pack-backup --state=<task path>/orchestrator-state.yml`
-     makes and prints, inside the run and ignored by git, then load the skill `mockup-studio` with the skill tool, with `--ground` — the
-     pack's one builder, which rebuilds and seals it in place, draws no mockup
-     and touches no task folder. It builds every file afresh from the sources,
-     never by editing the old pack's files, in a fresh agent that never saw the
-     old pack: this session neither reads nor writes the pack's files itself,
+     makes and prints, inside the run and ignored by git, then load the skill `mockup-studio` with the skill tool, with `--ground --yes` — it
+     draws again only the pages whose sources changed, or the whole pack when
+     its tokens or shell did, seals it in place, asks nothing, draws no mockup
+     and touches no task folder. The drawing runs in fresh agents that never saw
+     the old pages: this session neither reads nor writes the pack's files itself,
      and passes on nothing it saw of them. Its commit note does not apply here: this step
      handles the commit. When it succeeds, this node's summary records
      "Refreshed the grounding pack (digest `<first 8>`): `<touched paths>`
@@ -969,9 +969,8 @@ than retried.
      risk naming what failed and that the pack stays stale until
      `/maister:mockup-studio --ground` is run. A failed re-ground never fails
      the run.
-   - **The refreshed pack belongs to the change**: whichever commit carries the
-     change carries the pack's files too — step 8's when it publishes. When the
-     run makes no commit, say it plainly where the close names the commit: the
+   - **The refreshed pack belongs to the change**: the run makes no commit, so
+     say it plainly where the close names the commit: the
      grounding pack was refreshed and `.maister/docs/design-context/` is to be
      committed with the change. Under a dispatch driver the close-out summary
      says the same.
@@ -983,23 +982,6 @@ than retried.
    the task directory** and name the file; never print the message itself. The
    message carries no attribution trailer — no `Co-Authored-By`, no "Generated
    with" line — unless the project's own instructions ask for one.
-8. **Publish when the plan gate granted it.** Only when `planning-approval-publish`
-   completed on its continue — read from state; under the plain plan gate this
-   step does not exist. Commit what the run changed on its own branch if any of
-   it is uncommitted — the grounding pack step 5 refreshed included — with
-   `commit-message.txt` as the message. Never push the
-   repository's default branch: on it, create a branch named for the task first.
-   Push the branch, then publish once per branch — `gh pr view` first, and when a
-   pull request from it is already open the push has updated it, so it is not
-   opened again; otherwise `gh pr create` against the default branch, its body
-   drawn from the executive summary. Merging is never part of this. The pull
-   request goes in the close-out's `prs` as `{repo, number, url}` under a
-   dispatch driver, and its URL under **Done** in a terminal run, where step 7's
-   pull request is then dropped from **Next**. When a dispatch seed's close-out says the member's
-   git host takes no pull request, the push is the whole of the publish: no `gh pr view` or
-   `gh pr create`, and `prs` stays empty. A push or a pull request that is refused or held is not routed
-   around: under a dispatch driver the seed's close-out section says how it is
-   reported; in a terminal run the held command goes under **Needs you**.
 
 **Close for whoever reads the end** (the engine skill's run-end rule).
 **Next** holds every one of step 7's next steps, a line each: commit first, with

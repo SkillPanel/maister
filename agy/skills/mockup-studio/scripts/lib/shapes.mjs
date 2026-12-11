@@ -398,10 +398,65 @@ const GROUNDING_REFERENCE = {
   sources: strings(true),
 };
 
+/** Why a rebuild of the grounding pack is full: every reference page and the frame drawn again. */
+export const FULL_REASONS = ['pack-missing', 'pack-malformed', 'build-unfinished', 'asked', 'tokens-changed', 'shell-changed', 'schema-older'];
+
+/** Why one reference page is drawn: a full rebuild, a source of its own changed or went, or it was named with `--all`. */
+export const PAGE_REASONS = ['full', 'stale', 'asked'];
+
+/**
+ * What `--ground` would draw (`groundPlan` in `lib/grounding.mjs`), as
+ * `ground-status` and `ground-clear --plan` print it. `kind` is `none`,
+ * `refresh` or `full`; `why` the full rebuild's reasons, empty otherwise;
+ * `redraw` the recorded references drawn again, each with the changed or gone
+ * sources of its own; `add` the named screens with no reference; `strings`
+ * the changed i18n sources when a refresh draws the strings again; `kept` the
+ * references left as sealed; `frame` whether the tokens, shell and strings are
+ * drawn first, by one agent; `groups` the pages each drawing agent is given,
+ * at most four, by slug for a redraw and by name for an addition; `agents`
+ * every agent the plan sends, the frame's included; `asks` whether a person
+ * running `--ground` is asked before it.
+ */
+export const GROUND_PLAN = {
+  kind: { type: 'string', required: true, values: ['none', 'refresh', 'full'] },
+  why: { type: 'array', required: true, items: { type: 'string', values: FULL_REASONS } },
+  redraw: {
+    type: 'array',
+    required: true,
+    items: { type: 'object', keys: { slug: text, why: { type: 'string', required: true, values: PAGE_REASONS }, sources: strings(true) } },
+  },
+  add: { type: 'array', required: true, items: { type: 'object', keys: { name: text, why: { type: 'string', required: true, values: ['missing'] } } } },
+  strings: { type: 'object|null', required: true, keys: { why: { type: 'string', required: true, values: ['strings-changed'] }, sources: strings(true) } },
+  kept: count,
+  frame: flag,
+  groups: { type: 'array', required: true, items: { type: 'object', keys: { id: text, pages: strings(true), strings: flag } } },
+  agents: count,
+  asks: flag,
+};
+
+/**
+ * What the last seal drew, kept in `grounding.json`: when, whether it was a
+ * full rebuild or a refresh and why (`FULL_REASONS`, empty for a refresh), the
+ * references drawn again with their reason, the ones added and dropped by
+ * slug, whether the strings were drawn, and how many references were kept as
+ * they were sealed.
+ */
+const LAST_BUILD = {
+  at: text,
+  kind: { type: 'string', required: true, values: ['refresh', 'full'] },
+  why: { type: 'array', required: true, items: { type: 'string', values: FULL_REASONS } },
+  redrawn: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, why: { type: 'string', required: true, values: PAGE_REASONS } } } },
+  added: strings(true),
+  dropped: strings(true),
+  strings: flag,
+  kept: count,
+};
+
 /**
  * `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex.
  * `references` is written by every seal; a pack sealed before the key existed
- * has none, which reads as no reference recorded.
+ * has none, which reads as no reference recorded. `last_build` is written by
+ * every seal from the one that added it on (`LAST_BUILD`).
  */
 export const GROUNDING_KEYS = {
   schema_version: { type: 'integer', required: true },
@@ -409,6 +464,7 @@ export const GROUNDING_KEYS = {
   sources: { type: 'array', required: true, items: { type: 'object', keys: GROUNDING_SOURCE } },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text, hash: text } } },
   references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
+  last_build: { type: 'object', required: false, keys: LAST_BUILD },
   digest: text,
 };
 
@@ -524,6 +580,20 @@ export const SOURCES_FILE = {
   references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
 };
 
+/**
+ * `<pack>/.sources/<group>.json`, one per drawing agent (`frame`, `pages-1`,
+ * …), so agents drawing at once never write the same file: `ground-seal` reads
+ * them with `.sources.json`. A pages agent names the references it drew, the
+ * i18n sources when it drew the strings, and in `dropped` the slugs of
+ * references it was given whose screen the project no longer has.
+ */
+export const SOURCES_PART = {
+  sources: { ...SOURCES_FILE.sources, required: false },
+  images: { ...SOURCES_FILE.images, required: false },
+  references: SOURCES_FILE.references,
+  dropped: strings(false),
+};
+
 /** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
 export const REFERENCE_FILE = GROUNDING_REFERENCE;
 
@@ -558,6 +628,19 @@ const PICTURE = { slug: text, width: count, file: text };
  * mockups folder some turn has published into (`LAYOUT.viewer`), under the
  * folder's lock, and nothing else. In its refusal `<folder>` is the absolute
  * mockups folder.
+ *
+ * `ground-status` reads the grounding pack against the project and writes
+ * nothing: its state, the references with whether each is stale, and the
+ * `plan` (`GROUND_PLAN`) of what `--ground` would draw — scoped to the
+ * screens `--existing` names, and with `--all` a full rebuild, or the named
+ * references whether stale or not. With `--state` it adds the run's `base` and
+ * the sources the run `touched`; with `--existing`, `existing`. A driver reads
+ * the plan before `--ground`, and `grounding.json`'s `last_build` after it.
+ *
+ * `ground-ask` prints the question tool's call a person running `--ground` is
+ * asked before a full rebuild of a pack that is there, built from the same
+ * plan, and refuses when the plan asks nothing. In its refusal `<kind>` is the
+ * plan's kind.
  */
 export const SCRIPT_VERBS = {
   capture: {
@@ -620,6 +703,49 @@ export const SCRIPT_VERBS = {
       latest: nullableText,
       versions: count,
     },
+  },
+  'ground-status': {
+    flags: ['pack', 'root', 'state', 'existing'],
+    switches: ['all'],
+    refusals: {},
+    other_refusals: ['grounding-malformed', 'base-unknown'],
+    result: {
+      ok: flag,
+      status: { type: 'string', required: true, values: ['fresh', 'stale', 'missing'] },
+      pack: text,
+      digest: nullableText,
+      schema_version: { type: 'integer|null', required: true },
+      plugin_schema_version: count,
+      reasons: { type: 'array', required: true, items: { type: 'string', values: ['source-changed', 'source-gone', 'schema-older', 'schema-newer'] } },
+      changed: strings(true),
+      gone: strings(true),
+      references: {
+        type: 'array',
+        required: true,
+        items: { type: 'object', keys: { ...GROUNDING_REFERENCE, stale: flag } },
+      },
+      existing: {
+        type: 'object',
+        required: false,
+        keys: {
+          matched: { type: 'array', required: true, items: { type: 'object', keys: { name: text, reference: text } } },
+          unmatched: strings(true),
+          stale: flag,
+          sources: strings(true),
+        },
+      },
+      base: { type: 'string|null', required: false },
+      touched: strings(false),
+      plan: { type: 'object', required: true, keys: GROUND_PLAN },
+    },
+  },
+  'ground-ask': {
+    flags: ['pack', 'root', 'existing'],
+    switches: ['all'],
+    refusals: {
+      'ground-no-question': 'The plan for this pack is <kind>, and only a full rebuild of a pack that is there asks first. Nothing was written; go on with --ground without asking.',
+    },
+    other_refusals: [],
   },
 };
 

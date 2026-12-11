@@ -150,17 +150,6 @@ const DETAILS_DESCRIPTION = 'Shows the full brief, risks included, then asks thi
 /** More details on the tool with descriptions, where the brief comes back as the question itself. */
 const RICH_DETAILS_DESCRIPTION = 'Asks this again with the full brief in the question. Nothing is recorded.';
 
-/** What each grant an option declares does, in the words a label carries it in. */
-const GRANT_WORDS = {
-  push: 'pushes the branch',
-  'pr-create': 'opens a pull request when the run is set to open one',
-  tag: 'creates and pushes the release tag',
-  'tracker-write': 'writes to the issue tracker',
-  'browser-remote': 'browses named remote hosts',
-  spend: 'spends budget starting and steering runs',
-};
-
-
 /**
  * The rows a panel drawn above the question may fill, and how a line is
  * counted against them. Claude Code holds what an extension draws around its
@@ -196,18 +185,6 @@ const QUESTION_SHARES = { title: 2, questions: 2 };
 // ---------------------------------------------------------------------------
 
 /**
- * What answering an option grants beyond the run, in plain words — "also
- * pushes the branch and opens a pull request when the run is set to open
- * one" — or '' when it grants nothing. Whether a pull request is opened is
- * the run's to say, which a grant cannot know, so the words never promise one
- * outright.
- */
-export function grantsText(names) {
-  const words = (Array.isArray(names) ? names : []).map(name => GRANT_WORDS[name] ?? name);
-  return words.length ? `also ${andList(words)}` : '';
-}
-
-/**
  * What a continue does to the choices held for approval (`checkpoint.held`),
  * as a bare phrase each caller sets in its own sentence: "approves 2 held
  * choices", and for a held question with no choice yet, that it stays held
@@ -227,15 +204,12 @@ export function approvesHeld(held) {
 }
 
 /**
- * An option's label with what answering it grants after a dash, and — on a
- * continue at a checkpoint holding choices for approval — that it approves
- * them (`approvesHeld`).
+ * An option's label as written and — on a continue at a checkpoint holding
+ * choices for approval — that it approves them (`approvesHeld`).
  */
-function grantedLabel(checkpoint, option) {
-  const granted = grantsText(checkpoint.grants?.[option.id]);
-  const labelled = granted ? `${option.label} — ${granted}` : option.label;
+function approvingLabel(checkpoint, option) {
   const approving = option.effect === 'continue' ? approvesHeld(checkpoint.held) : '';
-  return approving ? `${labelled} — ${approving}` : labelled;
+  return approving ? `${option.label} — ${approving}` : option.label;
 }
 
 /** `A`, `A and B`, `A, B and C`. */
@@ -1189,7 +1163,7 @@ function answerFields(option, profile) {
 export function richPicker(checkpoint, { also = '' } = {}) {
   const options = ordered(checkpoint).map(option => ({
     id: option.id,
-    label: markedLabel(grantedLabel(checkpoint, option), option.recommended),
+    label: markedLabel(approvingLabel(checkpoint, option), option.recommended),
     description: describedText(checkpoint, option),
     recommended: option.recommended,
     ...answerFields(option, 'rich'),
@@ -1752,7 +1726,7 @@ function unmarkedAll(value) {
 /** An option's title on a labels-only picker: its label and, after a dash, what it does. */
 function plainTitle(checkpoint, option) {
   if (option.effect === 'continue') {
-    const label = grantedLabel(checkpoint, option);
+    const label = approvingLabel(checkpoint, option);
     return option.reason ? `${label} — ${reasonText(option.reason)}` : label;
   }
   if (option.effect === 'revise') {
@@ -1791,10 +1765,7 @@ function withDetails(profile, question, options) {
  * suggestions; `context.summary` is the one-line form older readers take and
  * must keep getting; `context.artifacts` the files to review; and
  * `context.checkpoint` the object itself, kept with the request so the gate's
- * history shows what was asked. What an option grants travels in the
- * checkpoint alone: the request's options keep their plain labels and their
- * keys, and a cockpit shows the grant from `checkpoint.grants` its own way.
- * `evidence`, when the checkpoint names any, repeats the files its
+ * history shows what was asked. `evidence`, when the checkpoint names any, repeats the files its
  * recommendation rests on, and `gate_kind`, when the definition declares one,
  * the kind of checkpoint the gate is. The writer adds the version, the time asked and
  * the empty answer — a caller that sent them would be refused.

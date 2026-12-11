@@ -588,8 +588,8 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  * the brief prints — `{say}` when the config would continue but the gate's own
  * brief advises against it, so it is asked with the reason first, `{refused}`
  * when the writer refused the continue, and `{}` otherwise. Under every
- * driver: the config is the project's standing answer, it grants nothing, and
- * the record reads the same wherever the run is driven.
+ * driver: the config is the project's standing answer, and the record reads
+ * the same wherever the run is driven.
  *
  * Only a gate that is due now — pending, its needs settled, its guard true,
  * nothing earlier left to run — is continued; a gate its guard skips takes the

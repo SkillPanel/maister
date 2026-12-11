@@ -211,7 +211,7 @@ function noteOf(input) {
  * the fold recorded, else, for an answer given in session, the writer's own
  * default (`answerVia`) — `dispatch` in a dispatched run, `cockpit` under a
  * cockpit driving the run directly, `terminal` otherwise. Provenance: each key the patch file carries, else the folded
- * answer's; `grants` is never copied. An answer given at this terminal is then
+ * answer's; a `grants` an older driver's answer may still carry is dropped. An answer given at this terminal is then
  * credited to the person who gave it, as the writer credits every one.
  */
 function decisionOf({ doc, state, answer, folded, latest, option, attempt, reruns, note }) {

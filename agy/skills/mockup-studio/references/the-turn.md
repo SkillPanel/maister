@@ -21,32 +21,33 @@ does next. A caller's step closes after it, never between the two.
    `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/<grounding> --root=<project root>`,
    `<grounding>` the input above, with `--existing=<names>`, the existing screens the turn changes,
    comma-separated, when step 1 found any; the verb takes no other flag here.
-   - `missing`: build the pack, as `references/grounding-pack.md` says, and use it. The note is
+   - `missing`: build the pack, as `references/grounding-pack.md` § *Building afresh* says, and use it. The note is
      "Built the grounding pack at `<path>`; commit it so later turns and machines reuse it."
      Every entry builds it — node mode, an inline call, a terminal turn — whatever the project
      or the turn looks like: a project with little or no UI yet, a sketch, a small scope or a
      throwaway comparison is no reason to skip the build. The pack then holds what the codebase
      offers, however little, and a reference page for each existing screen the turn changes.
    - `stale`, with `existing.stale` true: the pack is stale for a screen this turn changes, so it
-     is rebuilt before anything is drawn. Dispatch the builder as the `--ground` entry below does,
-     its prompt adding only `screens`: the names of the existing screens the turn changes, each
-     with the source file the caller gave for it. Then run `ground-status` again and use the pack
-     it reports. The note is "Rebuilt the grounding pack at `<path>`, stale for <the screens>
-     (<the changed sources>); commit it so later turns and machines reuse it." A session that
-     cannot dispatch an agent never rebuilds in its own place: it takes the next row, and draws
-     each existing screen a changed source backs as `reference-missing` (step 4).
+     is refreshed for those screens before anything is drawn, as `references/grounding-pack.md`
+     § *Refreshing the pack* says, with the same `--existing` and no question, whatever the plan:
+     only the stale pages are drawn again, and the whole pack only when its tokens or shell
+     changed. Then run `ground-status` again and use the pack it reports. The note is "Refreshed
+     the grounding pack at `<path>` for <the screens> (<the changed sources>); commit it so later
+     turns and machines reuse it." A session that cannot dispatch an agent never refreshes in its
+     own place: it takes the next row, and draws each existing screen a changed source backs as
+     `reference-missing` (step 4).
    - `stale` in any other way: use it as it is, record it stale, and add the note "The grounding
      pack is stale (<reasons>); run /maister:mockup-studio --ground to refresh it." Only the case
-     above rebuilds an existing pack.
+     above draws a recorded page again.
    - `fresh` (also with `schema-newer` alone): use it.
-   - Building or rebuilding was tried and failed, or `grounding-malformed`: draw from the codebase
+   - Building or refreshing was tried and failed, or `grounding-malformed`: draw from the codebase
      alone, with the degraded code `grounding-unavailable` and a null digest; for a malformed
      pack, the note says to run `--ground`.
      A turn that did not try to build a missing pack never records
      `grounding-unavailable`. With no pack there is no reference either: each existing screen the
      turn changes is `reference-missing`, and its source files are still read before it is drawn.
 
-   Then read the pack and the standards by *The per-turn read* in `references/grounding-pack.md`,
+   Then read the pack and the standards by `references/grounding-pack.md` § *The per-turn read*,
    and add one note line naming what the screens were bound to.
 
    **Every existing screen the turn changes gets a reference before it is drawn.** For each name
@@ -56,7 +57,7 @@ does next. A caller's step closes after it, never between the two.
    find the files that produce it in the project and add its page to the pack, as
    `references/grounding-pack.md` § *Adding one reference* says, under a slug made from its name.
    The note is "Added the reference `<slug>` to the grounding pack; commit it." A `source-changed`
-   refusal means the pack is stale for the screen after all: rebuild as above, once. A screen
+   refusal means the pack is stale for the screen after all: refresh as above, once. A screen
    that cannot be found in the project, cannot be harvested, or whose page the pack still refuses
    gets no page and is `reference-missing`. A missing page is never a reason to draw a screen from
    its name alone. The digest the turn records is the pack's last: the one `ground-add` printed,

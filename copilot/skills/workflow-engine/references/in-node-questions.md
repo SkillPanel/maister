@@ -537,7 +537,7 @@ a dispatch the worker never closed. The engine never grades on a worker's behalf
 | Close-out grade | Dispatched node | Run |
 |---|---|---|
 | `success` | `completed` | continues its walk; the declared outputs are exposed |
-| `partial` | unchanged, stays `waiting`; `completed` when the held item is already resolved | asks the held-dispatch question, and its answer decides (below), unless the dispatch's ledger entry records its pull request in `closeout.prs` or its `needs: [permission]` follow-up is `resolved`; then nothing is asked |
+| `partial` | unchanged, stays `waiting`; `completed` when the held item is already resolved | asks the held-dispatch question, and its answer decides (below), unless the dispatch's ledger entry records the publish in `closeout.prs` or its `needs: [permission]` follow-up is `resolved`; then nothing is asked |
 | `failed` | `failed` | ends `RUN-FAILED: dispatch <dispatch-id> failed`, unless a downstream node declares `on: failure` or `on: always` |
 | a stopped dispatch | `stopped` | stops outright, as for a stopped child run |
 | no close-out yet | unchanged, stays `waiting` | nothing is recorded |
@@ -546,9 +546,10 @@ A dispatched node — a `workflow:` node carrying `dir:` — waits while its wor
 member repository. When the dispatch's close-out is graded `partial`, the work was done but
 something is still held, and the node asks one question while still `waiting` (the grade
 table above). It asks only while the hold is live: when the dispatch's ledger entry
-records its pull request in `closeout.prs`, or its `needs: [permission]` follow-up is
+records the publish in `closeout.prs`, or its `needs: [permission]` follow-up is
 `resolved`, the node is recorded `completed` with a `by: run` decision naming what resolved it,
-and nothing below is asked. A pull request is recorded there as `{repo, number, url}`, and the
+and nothing below is asked. The driver publishes the pull request and records it in its ledger;
+nothing in the run pushes. A pull request is recorded there as `{repo, number, url}`, and the
 decision names its `url`. Its shape is fixed; only the `<…>` parts are filled, from the
 close-out — `<what is held>` from its summary or its held-command report, and `why` from its
 summary in one line:
@@ -569,7 +570,7 @@ details is never offered: the question carries what is held in its own text. It 
 through the classing write, so no policy settles it.
 
 **A held item already resolved is not asked about.** Before asking, read the dispatch's ledger
-entry (the umbrella runtime's `ledger` verb, op `query`). When its `closeout.prs` records the
+entry (the driver's `ledger` verb, op `query`). When its `closeout.prs` records the
 dispatch's pull request, or its `needs: [permission]` follow-up is `resolved`, what was held has
 happened: record the node `completed` with one decision naming what resolved it, `by: run`, its
 `rationale` the ledger entry that shows it —

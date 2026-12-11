@@ -23,8 +23,8 @@
  *
  * `auto_continue` lists gates whose one plain continue the run takes without
  * asking, recorded `by: config`. Only a gate with exactly one continue, which
- * sets no value and grants nothing, may be listed: the project's config never
- * grants a permission and never picks between continues.
+ * sets no value, may be listed: the project's config never picks between
+ * continues.
  *
  * Nothing here is graph data. The block is judged against the folded graph —
  * the definition with every overlay and the profile applied — when a run is
@@ -183,11 +183,6 @@ export function judgeWorkflowConfig({ entry, name, folded, file, project }) {
           warn(where, `${id} is a step, not a gate; only a gate may be listed, so the entry is ignored`);
           return;
         }
-        const granting = grantsOf(node);
-        if (granting.length) {
-          warn(where, `${id}'s continue grants ${granting.join(', ')}; the project's config never grants a permission, so the gate is asked as usual`);
-          return;
-        }
         if (plainContinueOf(node) === null) {
           warn(where, `${id} has more than one continue, or a continue that sets a value; only a gate with one plain continue may be listed, so the gate is asked as usual`);
           return;
@@ -257,15 +252,6 @@ export function configContinueLine(title) {
   const match = /^approve\s+(.+)$/i.exec(text);
   if (match) return `${match[1][0].toUpperCase()}${match[1].slice(1)} approved by the project's config`;
   return `"${text}" continued by the project's config`;
-}
-
-function grantsOf(node) {
-  const options = isMap(node.options) ? Object.values(node.options) : [];
-  const names = new Set();
-  for (const option of options) {
-    if (isMap(option) && option.effect === 'continue' && Array.isArray(option.grants)) option.grants.forEach(grant => names.add(String(grant)));
-  }
-  return [...names];
 }
 
 function readFailure(error, project) {

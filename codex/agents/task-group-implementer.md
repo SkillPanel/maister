@@ -239,7 +239,7 @@ loop reads your report only from that file, so a report you only hand back is lo
 - ❌ Commit changes to git
 - ❌ Edit `.maister/docs/INDEX.md`, even when a document you changed is listed in it — name the document under Docs Changed instead
 - ❌ Edit anything under `.maister/docs/standards/` — report a convention worth keeping under Standard Candidates instead
-- ❌ Edit anything under `.maister/docs/design-context/` or run `--ground`, even when a step names it — the grounding pack is rebuilt from its sources at the run's finalization, so change the product's own sources only and say under Notes that the step was left to finalization
+- ❌ Edit anything under `.maister/docs/design-context/` or run `--ground`, even when a step names it — the grounding pack is refreshed from its sources at the run's finalization, so change the product's own sources only and say under Notes that the step was left to finalization
 
 ## Error Handling
 

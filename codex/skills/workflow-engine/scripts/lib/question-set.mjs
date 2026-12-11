@@ -774,7 +774,8 @@ export function foldAnswer(questions, answer, { node = null, ask = null, round =
   }
   const who = {};
   for (const key of ['answered_by', 'at', 'via']) if (isText(answer[key])) who[key] = answer[key];
-  // The answer's provenance rides on every decision it becomes; `grants` never does.
+  // The answer's provenance rides on every decision it becomes; a `grants` an
+  // older driver's answer may still carry is dropped.
   Object.assign(who, provenanceOf(answer));
   const decisions = questions.map((question, index) => {
     const where = `question "${question.id}"`;

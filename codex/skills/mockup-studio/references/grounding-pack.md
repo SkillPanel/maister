@@ -5,12 +5,17 @@ fonts, radii and shadows, its app shell, its real copy. Rediscovering those ever
 drifts from turn to turn, so they are harvested once into a **grounding pack** that every turn reads,
 and that records what it was built from so a turn can tell when it has gone stale.
 
-Two entries build it: `--ground` always rebuilds it from scratch, whatever its status, in a fresh
-`grounding-pack-builder` agent, and a turn builds it when `ground-status` says `missing`. A turn
-rebuilds an existing pack in one case only: the pack is stale for an existing screen the turn
-changes (*Staleness*), so the screen it would start from is no longer the product's. A pack stale
-in any other way is used as it is. A development run whose change touched a recorded source runs
-`--ground` once at its end, at finalization, and commits the refreshed pack with the change.
+**Make sure the pack has current references for the screens you change.** For a screen it has no page
+for, add one (`ground-add`, *Adding one reference*); for pages whose sources changed, refresh it
+(`--ground`, *Refreshing the pack*). Both leave every fresh page alone. The whole pack is drawn again
+only when its tokens or its shell changed, when its schema is older than the plugin's, or when a
+person asks for it with `--all`.
+
+A turn builds the pack when `ground-status` says `missing`. It refreshes an existing pack in one case
+only: the pack is stale for an existing screen the turn changes (*Staleness*), so the screen it would
+start from is no longer the product's. A pack stale in any other way is used as it is. A development
+run whose change touched a recorded source runs `--ground --yes` once at its end, at finalization,
+and commits the refreshed pack with the change.
 
 ---
 
@@ -64,7 +69,7 @@ dark theme beside it when the project has one.
 Read the shell sources and draw `shell.html` as the shell renders: real navigation labels, real
 component structure, the tokens applied. When nothing matches, record no shell source, write a
 minimal `shell.html` — a header and a content frame in the project's tokens — and say in
-`tokens.md` that the shell is heuristic, so a later `--ground` in a project that grew a layout
+`tokens.md` that the shell is heuristic, so a later `--ground --all` in a project that grew a layout
 replaces it.
 
 **Responsive layout** — written in `tokens.md` under a `## Responsive` heading, from the theme and
@@ -93,14 +98,14 @@ gaps.
 
 ## Building afresh
 
-Every build, a first one included, starts from an empty pack and writes every file new.
+A full build, a first one included, starts from an empty pack and writes every file new.
 
 1. **Clear.** `turn.mjs ground-clear --pack=<pack>` deletes everything in the folder but
    `grounding.json` — `tokens.md`, `shell.html`, `strings/`, `reference/`, a stale `.sources.json` —
    and records the build's start in the marker `<pack>/.build-started`. It creates a missing folder,
    so a first build runs it too, and keeps the pack's `.gitignore`, which it makes sure lists the
-   marker and `.sources.json`: a build that fails or is abandoned leaves them, and neither is ever
-   committed.
+   marker, `.sources.json` and `.sources/`: a build that fails or is abandoned leaves them, and none
+   is ever committed.
 2. **Harvest and write.** Harvest each value again from the sources, the recorded ones and whatever
    *What to harvest* finds now, and write each file from what was harvested. Never read the old
    pack, by any route — a backup copy, its git history, an earlier mockup — to diff or patch it: a
@@ -112,15 +117,13 @@ Every build, a first one included, starts from an empty pack and writes every fi
    it removes the marker, which is therefore never committed; the marker is a dot-file, so it is
    in no digest and `ground-status` never reads it.
 
-**`--ground` builds in a fresh agent.** A session that has already read the pack — a mockup turn
-reads it on every call — cannot un-read it, and a rebuild in that session writes partly from
-memory: values carried over unchecked, content dropped that memory did not hold. So `--ground`
-hands the build to the `grounding-pack-builder` agent, which never saw the old pack and is given
-only the pack path, the project root and the plugin root. A turn's build of a `missing` pack stays
-in the turn: there is no old pack to remember. A turn that rebuilds a pack stale for its screens
-hands the build over the same way, the prompt adding only the names of the existing screens the
-turn changes, which the builder covers among its reference pages. A session that cannot dispatch
-an agent does not rebuild in its own place, where the old pack may already have been read.
+**A page is drawn again in a fresh agent.** A session that has already read the pack — a mockup turn
+reads it on every call — cannot un-read it, and a page it drew again would be written partly from
+memory: values carried over unchecked, content dropped that memory did not hold. So a full rebuild
+and a refresh hand the drawing to `grounding-pack-builder` agents (*Refreshing the pack*). A turn's
+build of a `missing` pack stays in the turn: there is no old pack to remember. A session that cannot
+dispatch an agent does not draw a recorded page again in its own place, where the old one may already
+have been read.
 
 **Putting the old pack back.** A caller that needs the old pack on failure copies the whole folder
 before the build, and restores by replacing the folder with that copy — the folder removed, the
@@ -128,9 +131,67 @@ copy put in its place — so no file the build wrote, the marker included, stays
 
 ---
 
+## Refreshing the pack
+
+**The plan is data.** `ground-status` prints `plan`, what would be drawn and why, and writes nothing:
+`kind` (`none`, `refresh` or `full`), `redraw` (each page with the changed sources behind it), `add`
+(each named screen with no page), `strings`, `kept` (how many pages stay as sealed), `groups` (the
+pages of each drawing agent), `agents` (how many are sent in all) and, for a full rebuild, its reasons
+in `why`. `--existing=<names>` scopes it to those screens; a stale page that shares a changed source
+with one of them comes along, since that source is hashed again. `--all` plans a full rebuild, or
+with names those pages whether stale or not. A fresh page is never in a plan without `--all`, unless
+the whole pack is drawn again. A name in `add` that a recorded page pictures under another name is
+given by that page's slug instead, and the plan taken again.
+
+**Who draws what.** The script groups the pages: one drawing agent for up to three pages, another for
+every three more, never more than four at once, the pages with the most sources spread first.
+
+1. **Clear.** `turn.mjs ground-clear --plan --pack=<pack> --root=<project root>`, with the same
+   `--existing` and `--all` the plan was taken with. It works the plan out again, clears only what it
+   draws, keeps it in the build marker and prints it. On `none` there is nothing more to do.
+2. **Draw.** Dispatch `grounding-pack-builder` agents, as the skill's `--ground` row says. When the
+   plan's `frame` is true, one `frame` agent goes first and is waited for, since every page is drawn
+   from its tokens and shell; with no `groups` it also chooses the pages of a first build. Then one
+   `pages` agent for each entry of `groups`, all in one message. Each writes its own input file,
+   `<pack>/.sources/<group id>.json`. A group that failed gets one fresh dispatch.
+3. **Seal** once every agent has returned: `turn.mjs ground-seal --pack=<pack> --root=<project root>`.
+   After a refresh it refuses a planned page nobody drew or dropped (`pack-not-rebuilt`) and a page the
+   plan does not draw (`sources-file-malformed`), takes again only the hashes of the pages drawn, and
+   keeps the rest as sealed. A source other pages share that changed after the clear is refused too:
+   clear with `--plan` again. It prints `build`, which `grounding.json` keeps as `last_build`: what was
+   drawn again and why, what was added and dropped, and how many pages were kept.
+
+A refresh that stops before its seal leaves the pages it cleared missing; running it again finishes it.
+
+### The `--ground` entry
+
+1. Take the plan: `ground-status` with `--existing` from `--screens`, and `--all` when given.
+   `none`: close with "The grounding pack is current: <kept> references, nothing redrawn."
+2. **Ask once, before a full rebuild only.** When the plan's `asks` is true and the call carries no
+   `--yes`, run `turn.mjs ground-ask` with the same flags and ask what it prints with request_user_input,
+   its arguments passed exactly as printed. "Redraw everything" goes on; "Only what changed" drops
+   `--all` and goes on with that plan; "Leave the pack as it is" closes, with nothing written. A
+   refresh never asks, nor does a first build. `grounding-malformed` from `ground-status` is a full
+   rebuild: go on from here.
+3. Clear, draw and seal, as above.
+4. Close from the seal's `build`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
+   (<the changed sources>), added <pages>; <kept> kept as they were." or "Rebuilt the grounding pack
+   (digest `<first 8>`): <why>.", then the commit note. On a failure, the close names it and says the
+   pack may be partly drawn: run `--ground` again, or restore it from version control.
+
+**The question is this entry's alone.** A person typed the command, so a person answers. A turn, under
+any entry, asks nothing and goes straight to the clear. A workflow step or a driver that runs
+`--ground` has already decided and passes `--yes`: the plan is then recorded, in `last_build`, and
+never asked.
+
+---
+
 ## Sealing
 
-The digest and the source hashes are computed by code, never by the model.
+The digest and the source hashes are computed by code, never by the model. The steps below are those
+of a build one session writes whole; drawing agents write `.sources/<group id>.json` instead, in the
+same shape with every key optional, and `dropped`, the slugs of the pages they were given whose
+screen the project no longer has.
 
 1. Clear the pack with `ground-clear`, then write its files afresh (*Building afresh*).
 2. Write `<pack>/.sources.json` with the file tool: `{sources, images, references}`. Each source is
@@ -142,7 +203,8 @@ The digest and the source hashes are computed by code, never by the model.
    entry of their own.
 3. Run `turn.mjs ground-seal --pack=<pack> --root=<project root>`. It hashes every source and image,
    computes the digest over them and the pack's own files, writes `grounding.json` and deletes
-   `.sources.json` and the build marker. It prints the digest and the counts. A refusal keeps the input file; its
+   `.sources.json` and the build marker. It prints the digest, the counts and
+   `build`. A refusal keeps the input file; its
    recovery is in `turn-contract.md` § *Refusals*.
 
 A hash is the file's git blob hash, so it matches what git records. A text file (one with no NUL
@@ -165,7 +227,7 @@ A pack is **stale** when a source's blob hash differs or the source is gone, whe
 recorded for a `package-lock.json` package differs, or when its schema version is below the
 plugin's. A schema version above the plugin's reports `schema-newer` and stays fresh: the pack is
 used and never rebuilt by a turn. There is no time-based expiry, and images never make a pack stale;
-only `--ground` replaces them.
+only a full rebuild replaces them.
 
 **Stale for which screens.** The pack records which sources back which screen: a reference's own
 sources back the screen it pictures, and the `shell`, `theme`, `tokens` and `lockfile` sources back
@@ -188,8 +250,8 @@ base git cannot read is refused as `base-unknown`.
 
 ## Adding one reference
 
-A sealed pack takes one more reference page without a rebuild: the page of an existing screen it
-has none for.
+A sealed pack takes one more reference page with nothing else drawn: the page of an existing screen
+it has none for.
 
 1. Find the files that produce the screen and draw `reference/<slug>.html` from them, as *What to
    harvest* says of a reference page, with the pack's tokens inside its shell.
@@ -202,9 +264,9 @@ has none for.
 What was sealed stays as it was sealed. No recorded hash is taken again, so adding never makes a
 stale pack read fresh. A reference the pack already has is never replaced this way, and a source
 the pack records with other content is refused (`source-changed`): the pack is then stale for this
-screen, which is a rebuild's work, not an addition's. The session that adds may have read the pack:
-there is no old page of this screen to remember. A rebuild keeps what was added, since the builder
-draws every recorded reference again. The refusals and their recoveries are in `turn-contract.md`
+screen, which is a refresh's work, not an addition's. The session that adds may have read the pack:
+there is no old page of this screen to remember. A full rebuild keeps what was added, since
+every recorded reference is drawn again. The refusals and their recoveries are in `turn-contract.md`
 § *Refusals*.
 
 ---
@@ -241,8 +303,8 @@ The scripts return codes only; the turn writes the sentences into `.turn.json`'s
 - with a stale pack: "The grounding pack is stale (<reasons>); run $maister:mockup-studio --ground to
   refresh it." — the reasons in words: which sources changed or went, or that the pack's schema is
   older than the plugin's;
-- after rebuilding a pack stale for the turn's screens: "Rebuilt the grounding pack at `<path>`,
-  stale for <the screens> (<the changed sources>); commit it so later turns and machines reuse it."
+- after refreshing a pack stale for the turn's screens: "Refreshed the grounding pack at `<path>` for
+  <the screens> (<the changed sources>); commit it so later turns and machines reuse it."
 - after adding a reference: "Added the reference `<slug>` to the grounding pack; commit it."
 
 The manifest records the digest and the staleness either way.

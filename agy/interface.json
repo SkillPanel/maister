@@ -1054,10 +1054,6 @@
             "documentation-approval"
           ]
         },
-        "grants": {
-          "required": true,
-          "type": "object"
-        },
         "header": {
           "required": true,
           "type": "string"
@@ -2259,6 +2255,15 @@
       "multiSelect": "multi_select"
     },
     "keys": {
+      "ceiling": {
+        "required": false,
+        "type": "string",
+        "values": [
+          "approve",
+          "advice",
+          "decide"
+        ]
+      },
       "cites": {
         "items": {
           "keys": {
@@ -2813,7 +2818,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "1.5",
+  "interface_version": "2.0",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2894,6 +2899,84 @@
           },
           "required": true,
           "type": "array"
+        },
+        "last_build": {
+          "keys": {
+            "added": {
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "at": {
+              "required": true,
+              "type": "string"
+            },
+            "dropped": {
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "kept": {
+              "required": true,
+              "type": "integer"
+            },
+            "kind": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "refresh",
+                "full"
+              ]
+            },
+            "redrawn": {
+              "items": {
+                "keys": {
+                  "slug": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "why": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "full",
+                      "stale",
+                      "asked"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "strings": {
+              "required": true,
+              "type": "boolean"
+            },
+            "why": {
+              "items": {
+                "type": "string",
+                "values": [
+                  "pack-missing",
+                  "pack-malformed",
+                  "build-unfinished",
+                  "asked",
+                  "tokens-changed",
+                  "shell-changed",
+                  "schema-older"
+                ]
+              },
+              "required": true,
+              "type": "array"
+            }
+          },
+          "required": false,
+          "type": "object"
         },
         "references": {
           "items": {
@@ -3725,6 +3808,314 @@
           "retake",
           "no-browser-tool",
           "browser-refused"
+        ]
+      },
+      "ground-ask": {
+        "flags": [
+          "pack",
+          "root",
+          "existing"
+        ],
+        "other_refusals": [],
+        "refusals": {
+          "ground-no-question": "The plan for this pack is <kind>, and only a full rebuild of a pack that is there asks first. Nothing was written; go on with --ground without asking."
+        },
+        "switches": [
+          "all"
+        ]
+      },
+      "ground-status": {
+        "flags": [
+          "pack",
+          "root",
+          "state",
+          "existing"
+        ],
+        "other_refusals": [
+          "grounding-malformed",
+          "base-unknown"
+        ],
+        "refusals": {},
+        "result": {
+          "base": {
+            "required": false,
+            "type": "string|null"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "digest": {
+            "required": true,
+            "type": "string|null"
+          },
+          "existing": {
+            "keys": {
+              "matched": {
+                "items": {
+                  "keys": {
+                    "name": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "reference": {
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "sources": {
+                "items": {
+                  "type": "string"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "stale": {
+                "required": true,
+                "type": "boolean"
+              },
+              "unmatched": {
+                "items": {
+                  "type": "string"
+                },
+                "required": true,
+                "type": "array"
+              }
+            },
+            "required": false,
+            "type": "object"
+          },
+          "gone": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "pack": {
+            "required": true,
+            "type": "string"
+          },
+          "plan": {
+            "keys": {
+              "add": {
+                "items": {
+                  "keys": {
+                    "name": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "why": {
+                      "required": true,
+                      "type": "string",
+                      "values": [
+                        "missing"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "agents": {
+                "required": true,
+                "type": "integer"
+              },
+              "asks": {
+                "required": true,
+                "type": "boolean"
+              },
+              "frame": {
+                "required": true,
+                "type": "boolean"
+              },
+              "groups": {
+                "items": {
+                  "keys": {
+                    "id": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "pages": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "required": true,
+                      "type": "array"
+                    },
+                    "strings": {
+                      "required": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "kept": {
+                "required": true,
+                "type": "integer"
+              },
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "none",
+                  "refresh",
+                  "full"
+                ]
+              },
+              "redraw": {
+                "items": {
+                  "keys": {
+                    "slug": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "sources": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "required": true,
+                      "type": "array"
+                    },
+                    "why": {
+                      "required": true,
+                      "type": "string",
+                      "values": [
+                        "full",
+                        "stale",
+                        "asked"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "required": true,
+                "type": "array"
+              },
+              "strings": {
+                "keys": {
+                  "sources": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": true,
+                    "type": "array"
+                  },
+                  "why": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "strings-changed"
+                    ]
+                  }
+                },
+                "required": true,
+                "type": "object|null"
+              },
+              "why": {
+                "items": {
+                  "type": "string",
+                  "values": [
+                    "pack-missing",
+                    "pack-malformed",
+                    "build-unfinished",
+                    "asked",
+                    "tokens-changed",
+                    "shell-changed",
+                    "schema-older"
+                  ]
+                },
+                "required": true,
+                "type": "array"
+              }
+            },
+            "required": true,
+            "type": "object"
+          },
+          "plugin_schema_version": {
+            "required": true,
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "values": [
+                "source-changed",
+                "source-gone",
+                "schema-older",
+                "schema-newer"
+              ]
+            },
+            "required": true,
+            "type": "array"
+          },
+          "references": {
+            "items": {
+              "keys": {
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "sources": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "required": true,
+                  "type": "array"
+                },
+                "stale": {
+                  "required": true,
+                  "type": "boolean"
+                },
+                "title": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "schema_version": {
+            "required": true,
+            "type": "integer|null"
+          },
+          "status": {
+            "required": true,
+            "type": "string",
+            "values": [
+              "fresh",
+              "stale",
+              "missing"
+            ]
+          },
+          "touched": {
+            "items": {
+              "type": "string"
+            },
+            "required": false,
+            "type": "array"
+          }
+        },
+        "switches": [
+          "all"
         ]
       },
       "shell": {

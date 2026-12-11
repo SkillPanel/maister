@@ -64,7 +64,9 @@
  *   node <path to this file> ground-clear  --pack=<dir>
  *   node <path to this file> ground-seal   --pack=<dir> [--root=<project root>]
  *   node <path to this file> ground-add    --pack=<dir> [--root=<project root>]
- *   node <path to this file> ground-status --pack=<dir> [--root=<project root>] [--state=<run state>]
+ *   node <path to this file> ground-clear  --pack=<dir> --plan [--root=<project root>] [--existing=<names>] [--all]
+ *   node <path to this file> ground-status --pack=<dir> [--root=<project root>] [--state=<run state>] [--existing=<names>] [--all]
+ *   node <path to this file> ground-ask    --pack=<dir> [--root=<project root>] [--existing=<names>] [--all]
  *                                          [--existing=<name>,<name>]
  *
  * Between `begin` and `finish`, the turn writes its input file, `versions/<vNNN>/.turn.json`
@@ -208,6 +210,23 @@
  * theme, tokens and lockfile sources, which back every screen) and `stale` is
  * whether there is one, or the pack's schema is older than the plugin's.
  *
+ * Every `ground-status` also prints `plan` (`GROUND_PLAN`, worked out by
+ * `groundPlan` in `lib/grounding.mjs`): what `--ground` would draw, scoped to
+ * the `--existing` names, a full rebuild with `--all` and no names. `ground-clear
+ * --plan` works out the same plan and clears only what it draws — everything
+ * for `full`, the pages it redraws (and `strings/` when it draws the strings)
+ * for `refresh`, nothing for `none` — and keeps the plan in the marker. Each
+ * drawing agent then writes its own `<pack>/.sources/<group>.json`
+ * (`SOURCES_PART`), which `ground-seal` reads with `.sources.json`. Under a
+ * refresh plan the seal requires every planned page drawn since the clear or
+ * dropped, refuses a reference the plan does not draw, hashes again only the
+ * sources of the pages drawn (and the i18n sources when the strings were),
+ * and keeps every other hash as sealed. Every seal records `last_build` in
+ * `grounding.json` and prints it as `build`. `ground-ask` prints the question
+ * tool's call for the one question `--ground` asks a person, before a full
+ * rebuild of a pack that is there, and refuses `ground-no-question` when the
+ * plan asks none; it writes nothing.
+ *
  * `ground-add` gives a sealed pack one more reference without a rebuild. It
  * reads `<pack>/.reference.json` (`REFERENCE_FILE`, the input-file rule) for
  * the page the turn wrote at `reference/<slug>.html`, hashes the sources it
@@ -288,6 +307,7 @@
  *   ground-add     reference-file-missing, reference-file-malformed, pack-unsealed,
  *                  source-missing, source-changed, grounding-malformed, folder-unwritable
  *   ground-status  grounding-malformed, base-unknown
+ *   ground-ask     ground-no-question
  *   capture        capture-version-unknown, capture-not-html, capture-undeclared,
  *                  capture-screen-unknown, capture-browser-tool-found, index-malformed,
  *                  folder-unwritable
@@ -303,11 +323,13 @@ import { Refusal, claimLock, commit, stamp } from '../../../lib/canonical.mjs';
 import { anchoredFile, consume, readFileText } from '../../../lib/input-file.mjs';
 import { openFile, optedOut } from '../../../lib/open-file.mjs';
 import { runPlace } from '../../../lib/run-dirs.mjs';
-import { commandPrefix } from '../../../lib/host.mjs';
+import { SHIPPED_HOST, commandPrefix } from '../../../lib/host.mjs';
 import { isTerminalDriver } from '../../workflow-engine/scripts/lib/driver.mjs';
+import { askText, printedAsk } from '../../workflow-engine/scripts/lib/ask-record.mjs';
+import { agyGateForm, callOf, codexGateForm, formOf, markedLabel, opencodeGateForm } from '../../workflow-engine/scripts/lib/checkpoint.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
-  GROUNDING_FILE, compare, digestOf, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
+  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, digestOf, groundPlan, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
   referenceStates, referencesOf, staleFor, touchedSince,
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
@@ -317,7 +339,7 @@ import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, rep
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
-  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, GROUP_FILE, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, TURN_FILE, WORKFLOW_NAME,
+  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, GROUP_FILE, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, SOURCES_PART, TURN_FILE, WORKFLOW_NAME,
   departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
@@ -337,20 +359,23 @@ const DRAW_DIR = '.draw';
 const VERBS = {
   begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing', 'record'], switches: [] },
   finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack'], switches: ['preview'] },
-  'ground-clear': { values: ['pack'], switches: [] },
+  'ground-clear': { values: ['pack', 'root', 'existing'], switches: ['plan', 'all'] },
   'ground-seal': { values: ['pack', 'root'], switches: [] },
   'ground-add': { values: ['pack', 'root'], switches: [] },
-  'ground-status': { values: ['pack', 'root', 'state', 'existing'], switches: [] },
+  'ground-status': { values: SCRIPT_VERBS['ground-status'].flags, switches: SCRIPT_VERBS['ground-status'].switches },
+  'ground-ask': { values: SCRIPT_VERBS['ground-ask'].flags, switches: SCRIPT_VERBS['ground-ask'].switches },
   capture: { values: SCRIPT_VERBS.capture.flags, switches: SCRIPT_VERBS.capture.switches },
   shell: { values: SCRIPT_VERBS.shell.flags, switches: SCRIPT_VERBS.shell.switches },
 };
-const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-add', 'ground-status'];
+const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-add', 'ground-status', 'ground-ask'];
 
 /** The start marker `ground-clear` writes and a successful `ground-seal` removes. */
 const BUILD_MARKER = '.build-started';
 /** The pack's own ignore file: the build's scratch (the marker, the seal's input) is never committed. */
 const PACK_IGNORE = '.gitignore';
-const PACK_IGNORED = [BUILD_MARKER, '.sources.json'];
+const PACK_IGNORED = [BUILD_MARKER, '.sources.json', '.sources/'];
+/** The folder of the drawing agents' input files, one `<group>.json` each (`SOURCES_PART`). */
+const SOURCES_PARTS = '.sources';
 /** The input of `ground-add`, which a refused add leaves behind. */
 const REFERENCE_INPUT = '.reference.json';
 /** Where the pack keeps its reference pages. */
@@ -1629,13 +1654,73 @@ function groundDirs(flags) {
   return { pack: path.resolve(flags.pack), root: path.resolve(flags.root ?? process.cwd()) };
 }
 
+/** The names `--existing` gives, or null without it. */
+const existingOf = flags => (flags.existing === undefined ? null : namesOf(flags.existing));
+
+/** What the build marker holds: `{started, plan?}`, `{}` when it is not JSON, null when there is none. */
+function readMarker(pack) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(pack, BUILD_MARKER), 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    return {};
+  }
+  try {
+    const value = JSON.parse(text);
+    return value !== null && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The files every pack holds; a sealed pack without one was cleared for a full build that never finished. */
+const FRAME_FILES = ['tokens.md', 'shell.html'];
+
 /**
- * Start a build: empty the pack but for `grounding.json`, then record the
- * start. Every build, a first one included, begins here, so the seal can tell
- * a pack written for this build from one carried over or patched.
+ * The plan for this pack and these flags (`groundPlan`). A sealed pack whose
+ * tokens or shell are gone — a full build cleared and never sealed — is
+ * finished in full. With `malformedFull`, a
+ * `grounding.json` that cannot be read plans a full rebuild instead of
+ * refusing.
+ */
+function planFor(flags, pack, root, { malformedFull = false } = {}) {
+  const names = existingOf(flags);
+  const all = flags.all === true;
+  let document;
+  try {
+    document = readGrounding(pack);
+  } catch (err) {
+    if (malformedFull && err instanceof Refusal && err.code === 'grounding-malformed') {
+      return { document: null, moved: { changed: [], gone: [] }, plan: groundPlan(null, {}, { names, all, malformed: true }) };
+    }
+    throw err;
+  }
+  const moved = document === null ? { changed: [], gone: [] } : compare(root, document);
+  const plan = groundPlan(document, moved, {
+    names,
+    all,
+    schemaOlder: document !== null && document.schema_version < GROUNDING_SCHEMA_VERSION,
+    unfinished: document !== null && FRAME_FILES.some(name => !fs.statSync(path.join(pack, name), { throwIfNoEntry: false })?.isFile()),
+  });
+  return { document, moved, plan };
+}
+
+/**
+ * Start a build. Without `--plan`: empty the pack but for `grounding.json`,
+ * then record the start, so the seal can tell a pack written for this build
+ * from one carried over or patched. With `--plan`: work out the plan
+ * (`planFor`) and clear what it draws — all of it for a full rebuild; for a
+ * refresh only the pages it redraws, and `strings/` when it draws the
+ * strings; nothing for `none`, which starts no build — and keep the plan in
+ * the marker, which the seal reads.
  */
 function groundClear(flags) {
-  const { pack } = groundDirs(flags);
+  const { pack, root } = groundDirs(flags);
+  if (flags.plan !== true && (flags.all === true || flags.existing !== undefined)) throw new UsageError('ground-clear takes --all and --existing only with --plan');
+  const planned = flags.plan === true ? planFor(flags, pack, root, { malformedFull: true }).plan : null;
+  if (planned?.kind === 'none') return { ok: true, pack, cleared: 0, started: null, plan: planned };
+  if (planned?.kind === 'refresh') return clearForRefresh(pack, planned);
   let entries;
   try {
     entries = fs.readdirSync(pack);
@@ -1655,9 +1740,15 @@ function groundClear(flags) {
   } catch (err) {
     throw new Refusal('folder-unwritable', `${pack} could not be cleared (${err.message}). Some files may be gone; make the pack folder writable and run ground-clear again.`);
   }
+  const started = markStart(pack, planned);
+  return { ok: true, pack, cleared: doomed.length, started, ...(planned === null ? {} : { plan: planned }) };
+}
+
+/** Write the build marker, with the plan when there is one, and keep the build's scratch out of git. */
+function markStart(pack, plan) {
   const started = stamp();
   try {
-    put(path.join(pack, BUILD_MARKER), json({ started }));
+    put(path.join(pack, BUILD_MARKER), json(plan === null ? { started } : { started, plan }));
     ignoreScratch(pack);
   } catch (err) {
     if (err instanceof Refusal && err.code === 'folder-unwritable') {
@@ -1665,89 +1756,196 @@ function groundClear(flags) {
     }
     throw err;
   }
-  return { ok: true, pack, cleared: doomed.length, started };
+  return started;
 }
 
+/**
+ * Clear for a refresh: the pages it redraws, `strings/` when it draws the
+ * strings, and any agent input a stopped build left. Every other file stays as
+ * it was sealed.
+ */
+function clearForRefresh(pack, plan) {
+  const doomed = [
+    ...plan.redraw.map(each => path.join('reference', `${each.slug}.html`)),
+    ...(plan.strings ? ['strings'] : []),
+    SOURCES_PARTS,
+    '.sources.json',
+  ].filter(rel => fs.existsSync(path.join(pack, rel)));
+  try {
+    for (const rel of doomed) fs.rmSync(path.join(pack, rel), { recursive: true, force: true });
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${pack} could not be cleared (${err.message}). Some files may be gone; make the pack folder writable and run ground-clear again.`);
+  }
+  const started = markStart(pack, plan);
+  return { ok: true, pack, cleared: doomed.filter(rel => rel !== SOURCES_PARTS && rel !== '.sources.json').length, started, plan };
+}
+
+/**
+ * Read the seal's input: `.sources.json`, which one writer writes, and every
+ * `.sources/<group>.json`, which each drawing agent writes for its own group,
+ * merged into one `{sources, images, references, dropped}`. Returns the files
+ * read and the merge; a missing input is `sources-file-missing`.
+ */
+function readSealInput(pack) {
+  const single = path.join(pack, '.sources.json');
+  const partsDir = path.join(pack, SOURCES_PARTS);
+  const inputs = [];
+  try {
+    fs.lstatSync(single);
+    inputs.push({ file: single, name: '.sources.json', shape: SOURCES_FILE });
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new MalformedSources(`${single} could not be read (${err.message})`);
+  }
+  let parts = [];
+  try {
+    if (fs.lstatSync(partsDir).isDirectory()) parts = fs.readdirSync(partsDir).filter(name => name.endsWith('.json')).sort();
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new MalformedSources(`${partsDir} could not be read (${err.message})`);
+  }
+  for (const name of parts) inputs.push({ file: path.join(partsDir, name), name: `${SOURCES_PARTS}/${name}`, shape: SOURCES_PART });
+  if (!inputs.length) {
+    throw new Refusal('sources-file-missing',
+      `${single} does not exist, and ${partsDir} holds no input file. Nothing was written; write the list of sources and images there and run ground-seal again.`);
+  }
+  const merged = { sources: [], images: [], references: [], dropped: [] };
+  const files = [];
+  for (const input of inputs) {
+    const file = anchoredFile({ given: input.file, expected: input.file, noun: `the input file ${input.name}`, beside: 'in the pack folder', Usage: MalformedSources });
+    let document;
+    try {
+      document = JSON.parse(readFileText(file, `the input file ${input.name}`, MalformedSources));
+    } catch (err) {
+      if (err instanceof Refusal) throw err;
+      throw new MalformedSources(`${input.file} is not JSON (${err.message})`);
+    }
+    const found = departures(document, { type: 'object', keys: input.shape }, input.name);
+    if (found.length) throw new MalformedSources(`${input.file} does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
+    for (const key of Object.keys(merged)) merged[key].push(...(document[key] ?? []).map(each => (typeof each === 'object' ? { ...each, from: input.file } : each)));
+    files.push(file);
+  }
+  return { files, merged };
+}
+
+/**
+ * Seal the pack. A build `ground-clear` started without a plan, or with a full
+ * one, is sealed whole: every source and image hashed and every page
+ * recorded. A refresh keeps everything it did not draw as it was sealed.
+ * Either way `last_build` records what was drawn and why.
+ */
 function groundSeal(flags) {
   const { pack, root } = groundDirs(flags);
-  const expected = path.join(pack, '.sources.json');
+  const { files, merged } = readSealInput(pack);
+  const marker = readMarker(pack);
+  let before = null;
   try {
-    fs.lstatSync(expected);
+    before = readGrounding(pack);
+  } catch {
+    before = null;
+  }
+  const sealed = marker?.plan?.kind === 'refresh'
+    ? sealRefresh({ pack, root, merged, plan: marker.plan, before })
+    : sealFull({ pack, root, merged, plan: marker?.plan ?? null, before });
+  try {
+    put(path.join(pack, GROUNDING_FILE), json(sealed.grounding));
   } catch (err) {
-    if (err.code === 'ENOENT') {
-      throw new Refusal('sources-file-missing',
-        `${expected} does not exist. Nothing was written; write the list of sources and images there and run ground-seal again.`);
+    if (err instanceof Refusal && err.code === 'folder-unwritable') {
+      throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. Nothing was written and the input file is kept; make the pack folder writable and run ground-seal again.`);
     }
-    throw new MalformedSources(`${expected} could not be read (${err.message})`);
+    throw err;
   }
-  const file = anchoredFile({ given: expected, expected, noun: 'the input file .sources.json', beside: 'in the pack folder', Usage: MalformedSources });
-  let document;
+  for (const file of files) consume(file);
+  const { digest } = sealed.grounding;
   try {
-    document = JSON.parse(readFileText(file, 'the input file .sources.json', MalformedSources));
+    fs.rmSync(path.join(pack, SOURCES_PARTS), { recursive: true, force: true });
+    unlinkIfPresent(path.join(pack, BUILD_MARKER));
   } catch (err) {
-    if (err instanceof Refusal) throw err;
-    throw new MalformedSources(`${expected} is not JSON (${err.message})`);
+    throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. The pack is sealed (digest ${digest}), but its build marker is left; delete ${BUILD_MARKER} from the pack folder by hand and never commit it.`);
   }
-  const found = departures(document, { type: 'object', keys: SOURCES_FILE }, '.sources.json');
-  if (found.length) throw new MalformedSources(`${expected} does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
+  return { ok: true, digest, sources: sealed.grounding.sources.length, images: sealed.grounding.images.length, build: sealed.grounding.last_build };
+}
 
-  const missing = what => new Refusal('source-missing',
-    `${what}. Nothing was written and the input file is kept; correct the path (relative to ${root}) or drop the entry, and run ground-seal again.`);
-  const relative = each => {
-    const rel = inside(each.path);
-    if (rel === null) throw new MalformedSources(`${expected} names ${each.path}, which is not a path inside the project root`);
-    return rel;
+const sourceMissing = (root, what) => new Refusal('source-missing',
+  `${what}. Nothing was written and the input file is kept; correct the path (relative to ${root}) or drop the entry, and run ground-seal again.`);
+
+/** A project-relative path from an input file, or `sources-file-malformed`. */
+function relativeSource(given, file) {
+  const rel = inside(given);
+  if (rel === null) throw new MalformedSources(`${file} names ${given}, which is not a path inside the project root`);
+  return rel;
+}
+
+/** One source hashed under `root` as `grounding.json` records it, or `source-missing`. */
+function recordSource(root, each, rel) {
+  const hashed = hashSource(root, { ...each, path: rel });
+  if (hashed === null) {
+    throw sourceMissing(root, hashesPackage({ ...each, path: rel }) && fs.existsSync(path.join(root, rel))
+      ? `${rel} does not list the package ${each.package}`
+      : `${rel} is not a file under ${root}`);
+  }
+  return {
+    path: rel,
+    hash: hashed.hash,
+    kind: each.kind,
+    ...(hashed.version === undefined ? {} : { package: each.package, version: hashed.version }),
   };
-  const sources = document.sources.map(each => {
-    const rel = relative(each);
-    const hashed = hashSource(root, { ...each, path: rel });
-    if (hashed === null) {
-      throw missing(hashesPackage({ ...each, path: rel }) && fs.existsSync(path.join(root, rel))
-        ? `${rel} does not list the package ${each.package}`
-        : `${rel} is not a file under ${root}`);
-    }
-    return {
-      path: rel,
-      hash: hashed.hash,
-      kind: each.kind,
-      ...(hashed.version === undefined ? {} : { package: each.package, version: hashed.version }),
-    };
-  });
-  // Each reference names the page it is and the sources behind its screen. A
-  // source no other kind lists is recorded as a screen source, so a change to
-  // it stales the pack for that screen and no other.
+}
+
+/**
+ * The references an input lists, checked and with their sources recorded: a
+ * source `sources` does not hold is hashed as a `screen` source, so a change
+ * to it stales the pack for that screen and no other. `taken` is the slugs
+ * already used.
+ */
+function recordReferences({ pack, root, listed, sources, taken = [], hashAgain = () => false }) {
   const references = [];
-  for (const [at, each] of (document.references ?? []).entries()) {
-    const where = `${expected} lists references[${at}]`;
-    if (!isSlug(each.slug)) throw new MalformedSources(`${where} with the slug ${JSON.stringify(each.slug)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
-    if (references.some(other => other.slug === each.slug)) throw new MalformedSources(`${where} with the slug "${each.slug}", which an earlier reference already has`);
+  for (const each of listed) {
+    const where = `${each.from} lists the reference`;
+    if (!isSlug(each.slug)) throw new MalformedSources(`${where} ${JSON.stringify(each.slug)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
+    if ([...taken, ...references.map(other => other.slug)].includes(each.slug)) throw new MalformedSources(`${where} "${each.slug}", a slug an earlier reference already has`);
     if (!fs.statSync(referencePage(pack, each.slug), { throwIfNoEntry: false })?.isFile()) {
-      throw new MalformedSources(`${where}, "${each.slug}", and the pack holds no reference/${each.slug}.html for it`);
+      throw new MalformedSources(`${where} "${each.slug}", and the pack holds no reference/${each.slug}.html for it`);
     }
-    if (each.sources.length === 0) throw new MalformedSources(`${where}, "${each.slug}", with no source: a reference page is drawn from the files that produce its screen`);
+    if (each.sources.length === 0) throw new MalformedSources(`${where} "${each.slug}" with no source: a reference page is drawn from the files that produce its screen`);
     const backing = [];
     for (const given of each.sources) {
-      const rel = relative({ path: given });
-      if (!sources.some(source => source.path === rel)) {
-        const hashed = hashSource(root, { path: rel, kind: 'screen' });
-        if (hashed === null) throw missing(`${rel} is not a file under ${root}`);
-        sources.push({ path: rel, hash: hashed.hash, kind: 'screen' });
-      }
+      const rel = relativeSource(given, each.from);
+      const at = sources.findIndex(source => source.path === rel);
+      if (at < 0) sources.push(recordSource(root, { kind: 'screen' }, rel));
+      else if (hashAgain(sources[at])) sources[at] = recordSource(root, sources[at], rel);
       if (!backing.includes(rel)) backing.push(rel);
     }
     references.push({ slug: each.slug, title: each.title, sources: backing });
   }
-  const images = document.images.map(each => {
-    const rel = relative(each);
+  return references;
+}
+
+/** The images an input lists, hashed. */
+function recordImages(root, listed) {
+  const images = [];
+  for (const each of listed) {
+    const rel = relativeSource(each.path, each.from);
+    if (images.some(image => image.path === rel)) continue;
     let bytes;
     try {
       bytes = fs.statSync(path.join(root, rel)).isFile() ? fs.readFileSync(path.join(root, rel)) : null;
     } catch {
       bytes = null;
     }
-    if (bytes === null) throw missing(`${rel} is not a file under ${root}`);
-    return { path: rel, hash: blobHash(bytes) };
-  });
+    if (bytes === null) throw sourceMissing(root, `${rel} is not a file under ${root}`);
+    images.push({ path: rel, hash: blobHash(bytes) });
+  }
+  return images;
+}
+
+/** Seal a whole build: the pack must have been cleared for it, and written since. */
+function sealFull({ pack, root, merged, plan, before }) {
+  const sources = [];
+  for (const each of merged.sources) {
+    const rel = relativeSource(each.path, each.from);
+    if (!sources.some(source => source.path === rel)) sources.push(recordSource(root, each, rel));
+  }
+  const references = recordReferences({ pack, root, listed: merged.references, sources });
+  const images = recordImages(root, merged.images);
 
   // A pack sealed before must have been cleared for this build and written
   // since: the marker is the proof, and no file's checkout time is. A file
@@ -1757,35 +1955,135 @@ function groundSeal(flags) {
   const started = markedAt(path.join(pack, BUILD_MARKER));
   if (started === null && fs.existsSync(path.join(pack, GROUNDING_FILE))) {
     throw new Refusal('pack-not-cleared',
-      `${pack} was sealed before and was not cleared for this build: --ground starts every build with ground-clear and writes every file afresh from the sources, never by patching the old pack. Nothing was written and the input file is kept; run ground-clear, build every file again, write .sources.json and run ground-seal again.`);
+      `${pack} was sealed before and was not cleared for this build: a full rebuild starts with ground-clear and writes every file afresh from the sources, never by patching the old pack. Nothing was written and the input file is kept; run ground-clear, build every file again, write .sources.json and run ground-seal again.`);
   }
   if (started !== null) {
     const leftover = packFiles(pack).filter(rel => fs.statSync(path.join(pack, rel)).mtimeMs < started);
     if (leftover.length) {
       throw new Refusal('pack-not-rebuilt',
-        `${leftover.join(', ')} ${leftover.length === 1 ? 'is' : 'are'} older than the pack's clear, so ${leftover.length === 1 ? 'it was' : 'they were'} carried over rather than written for this build: --ground builds every file afresh from the sources, never by patching the old pack. Nothing was written and the input file is kept; rebuild ${leftover.length === 1 ? 'it' : 'them'} from the sources (or delete what the build no longer makes) and run ground-seal again.`);
+        `${leftover.join(', ')} ${leftover.length === 1 ? 'is' : 'are'} older than the pack's clear, so ${leftover.length === 1 ? 'it was' : 'they were'} carried over rather than written for this build: a full rebuild builds every file afresh from the sources, never by patching the old pack. Nothing was written and the input file is kept; rebuild ${leftover.length === 1 ? 'it' : 'them'} from the sources (or delete what the build no longer makes) and run ground-seal again.`);
     }
   }
 
   // The pack folder's files are hashed into the digest as they are now; the
-  // input file is a dot-file and is not among them.
+  // input files are dot-files and are not among them.
   const digest = digestOf({ schema: GROUNDING_SCHEMA_VERSION, sources, images, pack });
-  const grounding = { schema_version: GROUNDING_SCHEMA_VERSION, built: stamp(), sources, images, references, digest };
-  try {
-    put(path.join(pack, GROUNDING_FILE), json(grounding));
-  } catch (err) {
-    if (err instanceof Refusal && err.code === 'folder-unwritable') {
-      throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. Nothing was written and the input file is kept; make the pack folder writable and run ground-seal again.`);
+  const had = referencesOf(before).map(each => each.slug);
+  const now = references.map(each => each.slug);
+  const lastBuild = {
+    at: stamp(),
+    kind: 'full',
+    why: plan?.why ?? [before === null ? 'pack-missing' : 'asked'],
+    redrawn: now.filter(slug => had.includes(slug)).map(slug => ({ slug, why: 'full' })),
+    added: now.filter(slug => !had.includes(slug)),
+    dropped: had.filter(slug => !now.includes(slug)),
+    strings: true,
+    kept: 0,
+  };
+  return { grounding: { schema_version: GROUNDING_SCHEMA_VERSION, built: lastBuild.at, sources, images, references, last_build: lastBuild, digest } };
+}
+
+/**
+ * Seal a refresh. Every page the plan redraws is drawn again since the clear
+ * or dropped by its agent, and an added page is one the pack did not record;
+ * a reference the plan does not draw is refused. Only the sources of the
+ * pages drawn, and the i18n sources when the strings were drawn, are hashed
+ * again; a screen source no reference lists any more goes; every other hash
+ * stays as it was sealed, so a refresh never makes a page it did not draw
+ * read fresh.
+ */
+function sealRefresh({ pack, root, merged, plan, before }) {
+  if (before === null) {
+    throw new Refusal('pack-not-cleared',
+      `${pack} holds no readable ${GROUNDING_FILE}, so there is nothing to refresh. Nothing was written and the input file is kept; run ground-clear --plan again, which plans a full rebuild, and build every file.`);
+  }
+  const started = markedAt(path.join(pack, BUILD_MARKER));
+  const recorded = referencesOf(before);
+  const planned = new Set(plan.redraw.map(each => each.slug));
+  const dropped = [...new Set(merged.dropped)];
+  for (const slug of dropped) {
+    if (!planned.has(slug)) throw new MalformedSources(`An input file drops "${slug}", which this refresh does not redraw`);
+  }
+  for (const each of merged.references) {
+    const known = recorded.some(reference => reference.slug === each.slug);
+    if (known && !planned.has(each.slug)) {
+      throw new MalformedSources(`${each.from} lists the reference "${each.slug}", which this refresh does not redraw: a page left out of the plan stays as it was sealed`);
     }
-    throw err;
+    if (!known && plan.add.length === 0) {
+      throw new MalformedSources(`${each.from} lists the new reference "${each.slug}", and this refresh adds no page`);
+    }
   }
-  consume(file);
-  try {
-    unlinkIfPresent(path.join(pack, BUILD_MARKER));
-  } catch (err) {
-    throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. The pack is sealed (digest ${digest}), but its build marker is left; delete ${BUILD_MARKER} from the pack folder by hand and never commit it.`);
+  const drawn = new Set(merged.references.map(each => each.slug));
+  const undone = [...planned].filter(slug => !drawn.has(slug) && !dropped.includes(slug));
+  const stale = [...drawn].filter(slug => (fs.statSync(referencePage(pack, slug), { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < started)
+    .map(slug => `reference/${slug}.html`);
+  if (plan.strings) {
+    const old = packFiles(pack).filter(rel => rel.startsWith('strings/') && fs.statSync(path.join(pack, rel)).mtimeMs < started);
+    stale.push(...old);
   }
-  return { ok: true, digest, sources: sources.length, images: images.length };
+  if (undone.length || stale.length) {
+    const what = [
+      ...undone.map(slug => `reference/${slug}.html was to be drawn again and was neither drawn nor dropped`),
+      ...(stale.length ? [`${stale.join(', ')} ${stale.length === 1 ? 'is' : 'are'} older than the refresh's clear`] : []),
+    ].join('; ');
+    throw new Refusal('pack-not-rebuilt',
+      `${what}. Nothing was written and the input file is kept; draw ${undone.length + stale.length === 1 ? 'it' : 'them'} from the sources as they are now, list ${undone.length + stale.length === 1 ? 'it' : 'them'} in an input file, and run ground-seal again.`);
+  }
+
+  let sources = before.sources.map(each => ({ ...each }));
+  if (plan.strings) {
+    const i18n = merged.sources.filter(each => each.kind === 'i18n');
+    if (!i18n.length) throw new MalformedSources('This refresh draws the strings again, and no input file lists an i18n source');
+    // A catalogue the strings no longer use stays while a page that is kept lists it.
+    const backed = new Set(recorded.filter(each => !planned.has(each.slug)).flatMap(each => each.sources));
+    const listedAgain = new Set(i18n.map(each => inside(each.path)));
+    sources = sources.filter(each => each.kind !== 'i18n' || (backed.has(each.path) && !listedAgain.has(each.path)));
+    for (const each of i18n) {
+      const rel = relativeSource(each.path, each.from);
+      if (!sources.some(source => source.path === rel)) sources.push(recordSource(root, each, rel));
+    }
+  }
+  const other = merged.sources.filter(each => each.kind !== 'i18n' || !plan.strings);
+  if (other.length) throw new MalformedSources(`${other[0].from} lists the source ${other[0].path}: a refresh records the sources of the pages it draws through those pages, and i18n sources only when it draws the strings`);
+  if (merged.images.length) throw new MalformedSources(`${merged.images[0].from} lists an image: a refresh keeps the images as they were sealed`);
+
+  const fresh = recordReferences({
+    pack, root, listed: merged.references, sources, hashAgain: () => true,
+    taken: recorded.filter(each => !planned.has(each.slug)).map(each => each.slug),
+  });
+  // A source that backs more than what was drawn, and changed since the clear,
+  // would read fresh for pages still drawn from its old content.
+  const sealedHash = new Map(before.sources.map(each => [each.path, each.hash]));
+  const keptSources = new Set(recorded.filter(each => !planned.has(each.slug)).flatMap(each => each.sources));
+  const since = sources.filter(each => sealedHash.has(each.path) && sealedHash.get(each.path) !== each.hash
+    && (PACK_WIDE_KINDS.includes(each.kind) || keptSources.has(each.path) || (each.kind === 'i18n' && !plan.strings))).map(each => each.path);
+  if (since.length) {
+    throw new Refusal('pack-not-rebuilt',
+      `${since.join(', ')} changed after this refresh was planned, and back${since.length === 1 ? 's' : ''} more than the pages it draws. Nothing was written and the input file is kept; run ground-clear --plan again, which plans for the change, and draw what it names.`);
+  }
+  const replaced = new Map(fresh.map(each => [each.slug, each]));
+  const references = [
+    ...recorded.filter(each => !dropped.includes(each.slug)).map(each => replaced.get(each.slug) ?? each),
+    ...fresh.filter(each => !recorded.some(reference => reference.slug === each.slug)),
+  ];
+  const listed = new Set(references.flatMap(each => each.sources));
+  sources = sources.filter(each => each.kind !== 'screen' || listed.has(each.path));
+  for (const slug of dropped) unlinkIfPresent(referencePage(pack, slug));
+
+  const digest = digestOf({ schema: before.schema_version, sources, images: before.images, pack });
+  const why = new Map(plan.redraw.map(each => [each.slug, each.why]));
+  const lastBuild = {
+    at: stamp(),
+    kind: 'refresh',
+    why: [],
+    redrawn: fresh.filter(each => planned.has(each.slug)).map(each => ({ slug: each.slug, why: why.get(each.slug) })),
+    added: fresh.filter(each => !recorded.some(reference => reference.slug === each.slug)).map(each => each.slug),
+    dropped,
+    strings: Boolean(plan.strings),
+    kept: plan.kept,
+  };
+  const { digest: _old, last_build: _last, references: _references, sources: _sources, ...kept } = before;
+  return { grounding: { ...kept, sources, references, last_build: lastBuild, digest } };
 }
 
 /** The input file is not what `ground-add` can add: a link, not a file, not the declared shape, or naming what the pack cannot take. */
@@ -1833,7 +2131,7 @@ function groundAdd(flags) {
   const recorded = referencesOf(document);
   if (!isSlug(added.slug)) throw new MalformedReference(`${expected} names the slug ${JSON.stringify(added.slug)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
   if (recorded.some(each => each.slug === added.slug)) {
-    throw new MalformedReference(`${expected} names the slug "${added.slug}", which the pack already records: a reference the pack holds is replaced only by rebuilding the pack, so name this page otherwise or rebuild`);
+    throw new MalformedReference(`${expected} names the slug "${added.slug}", which the pack already records: a reference the pack holds is drawn again only by --ground, so name this page otherwise or refresh it there`);
   }
   if (!fs.statSync(referencePage(pack, added.slug), { throwIfNoEntry: false })?.isFile()) {
     throw new MalformedReference(`${expected} names "${added.slug}", and the pack holds no reference/${added.slug}.html: write the page first`);
@@ -1855,7 +2153,7 @@ function groundAdd(flags) {
       sources.push({ path: rel, hash: now.hash, kind: 'screen' });
     } else if (now === null || now.hash !== known.hash) {
       throw new Refusal('source-changed',
-        `${rel} is a source the pack already records, and it has changed since the pack was sealed, so the pack is stale for the screen this page pictures. Nothing was written and the input file is kept; rebuild the pack, which draws the page from the sources as they are now.`);
+        `${rel} is a source the pack already records, and it has changed since the pack was sealed, so the pack is stale for the screen this page pictures. Nothing was written and the input file is kept; refresh the pack for this screen with --ground, which draws the page from the sources as they are now.`);
     }
     if (!backing.includes(rel)) backing.push(rel);
   }
@@ -1926,18 +2224,17 @@ function runBase(file) {
 function groundStatus(flags) {
   const { pack, root } = groundDirs(flags);
   const base = flags.state === undefined ? undefined : runBase(flags.state);
-  const names = flags.existing === undefined ? null : flags.existing.split(',').map(name => name.trim()).filter(name => name !== '');
-  const document = readGrounding(pack);
+  const names = existingOf(flags);
+  const { document, moved: { changed, gone }, plan } = planFor(flags, pack, root);
   const since = document === null || !base ? [] : touchedSince(root, document, base);
   const run = base === undefined ? {} : { base, touched: since };
   if (document === null) {
     return {
       ok: true, status: 'missing', pack, digest: null, schema_version: null,
       plugin_schema_version: GROUNDING_SCHEMA_VERSION, reasons: [], changed: [], gone: [], references: [],
-      ...(names === null ? {} : { existing: { matched: [], unmatched: names, stale: false, sources: [] } }), ...run,
+      ...(names === null ? {} : { existing: { matched: [], unmatched: names, stale: false, sources: [] } }), ...run, plan,
     };
   }
-  const { changed, gone } = compare(root, document);
   const reasons = [];
   if (changed.length) reasons.push('source-changed');
   if (gone.length) reasons.push('source-gone');
@@ -1957,7 +2254,72 @@ function groundStatus(flags) {
     references: referenceStates(document, { changed, gone }),
     ...(names === null ? {} : { existing: existingScreens(document, { changed, gone }, reasons, names) }),
     ...run,
+    plan,
   };
+}
+
+/** The words for each reason a rebuild is full, in the question `ground-ask` prints. */
+const FULL_WORDS = {
+  'pack-missing': 'there is no pack yet',
+  'pack-malformed': 'its grounding.json cannot be read',
+  'build-unfinished': 'an earlier rebuild was started and never finished',
+  asked: 'you asked for all of it',
+  'tokens-changed': 'the design tokens changed',
+  'shell-changed': 'the app shell changed',
+  'schema-older': 'it was built by an older version of the plugin',
+};
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The question a person running `--ground` is asked before a full rebuild of
+ * a pack that is there, as the host's question tool takes it, built by the
+ * engine's own form builders so the session passes it as printed. It offers to
+ * redraw everything, to leave the pack as it is, and — when the rebuild is
+ * full only because `--all` asked for it and some pages are stale or missing
+ * — to draw only what changed, which is then recommended. Writes nothing.
+ */
+function groundAsk(flags) {
+  const { pack, root } = groundDirs(flags);
+  const { plan, document, moved } = planFor(flags, pack, root, { malformedFull: true });
+  if (!plan.asks) throw new Refusal('ground-no-question', SCRIPT_VERBS['ground-ask'].refusals['ground-no-question'].replace('<kind>', plan.kind));
+  const pages = plan.redraw.length + plan.add.length;
+  const groups = plan.groups.length;
+  const onlyAsked = plan.why.length === 1 && plan.why[0] === 'asked';
+  const instead = onlyAsked ? planFor({ ...flags, all: undefined }, pack, root).plan : null;
+  // The pack-wide sources that changed or went: what made the rebuild full.
+  const kinds = new Map((document?.sources ?? []).map(each => [each.path, each.kind]));
+  const changed = [...moved.changed, ...moved.gone].filter(source => PACK_WIDE_KINDS.includes(kinds.get(source)));
+  const reasons = plan.why.map(reason => FULL_WORDS[reason]).join(', and ');
+  const question = [
+    `Redraw the whole grounding pack? ${reasons.charAt(0).toUpperCase()}${reasons.slice(1)}${changed.length ? ` (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''})` : ''}.`,
+    `A full rebuild draws the tokens, shell and strings, then ${plural(pages, 'reference page')}: ${plural(groups + 1, 'drawing agent')}, at most ${MAX_DRAWERS} at once.`,
+  ].join(' ');
+  const options = [];
+  if (instead && instead.kind !== 'none') {
+    const parts = [
+      instead.redraw.length ? `redraw ${plural(instead.redraw.length, 'stale page')}` : '',
+      instead.add.length ? `add ${plural(instead.add.length, 'page')}` : '',
+      instead.strings ? 'redraw the strings' : '',
+    ].filter(Boolean).join(', ');
+    options.push({ id: 'changed', label: 'Only what changed', description: `${parts.charAt(0).toUpperCase()}${parts.slice(1)}; the other ${plural(instead.kept, 'page')} stay as sealed`, recommended: true });
+  }
+  options.push({ id: 'all', label: 'Redraw everything', description: `Every page, the tokens, the shell and the strings drawn again from the sources`, recommended: options.length === 0 });
+  options.push({
+    id: 'leave',
+    label: 'Leave the pack as it is',
+    description: onlyAsked ? 'Nothing is drawn; the pack stays as sealed' : 'Nothing is drawn; mockups keep the look the pack recorded until it is redrawn',
+    recommended: false,
+  });
+  const header = 'Grounding';
+  const titled = options.map(option => ({ ...option, label: `${option.label} — ${option.description.charAt(0).toLowerCase()}${option.description.slice(1)}` }));
+  let call;
+  if (SHIPPED_HOST === 'codex') call = codexGateForm({ question, header, options: titled }).call;
+  else if (SHIPPED_HOST === 'agy') call = agyGateForm({ question, options: titled }).call;
+  else if (SHIPPED_HOST === 'opencode') call = opencodeGateForm({ question, header, options: titled }).call;
+  else if (SHIPPED_HOST === 'copilot') call = formOf({ question, header, options: titled.map(option => ({ ...option, label: markedLabel(option.label, option.recommended) })) });
+  else call = callOf({ question, header, options: options.map(option => ({ ...option, label: markedLabel(option.label, option.recommended) })) });
+  return { printed: printedAsk(askText(call), SHIPPED_HOST) };
 }
 
 /**
@@ -2023,13 +2385,14 @@ async function main() {
     parsed = parseArgs(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture|shell --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status --pack=<dir> [flags]\n`);
+    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture|shell --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status|ground-ask --pack=<dir> [flags]\n`);
     return EXIT.INTERNAL;
   }
   try {
-    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, capture, shell };
+    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, 'ground-ask': groundAsk, capture, shell };
     const result = await handlers[parsed.verb](parsed.flags);
-    process.stdout.write(json(result));
+    // `ground-ask` prints the question tool's call as it is passed on, not a result.
+    process.stdout.write(parsed.verb === 'ground-ask' ? result.printed : json(result));
     if (parsed.verb === 'finish') openGallery(parsed.flags, result);
     return EXIT.OK;
   } catch (error) {

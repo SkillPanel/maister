@@ -15,10 +15,7 @@ later guard reads, and may offer no stop when one of them is the way to the end 
 Decide which of the two applies once, when the run starts, from the driver block the state
 file already carries. A gate never changes mode partway through a run.
 
-A continue option may declare `grants` — what answering it authorises beyond the run, such as
-pushing the branch and opening the pull request (grammar § 6). Every picker label and the
-checkpoint's `grants` show it, and the node after the gate acts on it without asking again; the
-engine itself grants nothing and pushes nothing.
+The engine grants nothing and pushes nothing: publishing the work is the CLI's or the driver's.
 
 A continue option may declare `sets` — the gate values its answer records, such as whether an
 optional audit runs next (grammar § 6). This is how a gate decides an optional step in the same
@@ -302,8 +299,8 @@ them prepares no gate, and nothing below happens.
   on every driver, and only for a gate that waits to be asked and whose declared kind the file
   lists: never for a gate the configuration continues or its guard skips, one already answered
   or requested, or `held-approval`.
-- **Preparation decides nothing.** It never changes how a gate is classed, who may answer it or
-  what an option grants, and the engine records nothing about it: what it writes stays in the
+- **Preparation decides nothing.** It never changes how a gate is classed or who may answer it,
+  and the engine records nothing about it: what it writes stays in the
   run folder, the edition's to keep, and running it again is safe. A revise gives the gate a new
   attempt, and that attempt's brief prints the line again.
 - **`--check`** asks the edition to check what the preparation left; a refusal names what to fix
@@ -334,7 +331,7 @@ the panel an editor extension draws above the question. With no form, the brief 
 
 `--checkpoint` prints the **checkpoint**, the one structured object every other form projects
 from, as JSON: `{version, kind, node, gate_kind?, header, ask, headline, progress, next, subject?, review,
-closed, fixes, held?, decisions, risks, recommended, evidence?, options, grants, approves, run,
+closed, fixes, held?, decisions, risks, recommended, evidence?, options, approves, run,
 truncated}` — `gate_kind` present only when the definition declares the gate's kind, `subject` present only when the gate approves a known output, `held` only when a
 choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
@@ -432,7 +429,8 @@ needed for that: it is asked in session.
 {summary, artifacts, checkpoint}, options, multi_select}`, then `evidence` — the files the
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
 disk, logs left out, at most ten, the checkpoint carrying the same list; absent when there is
-none — and ending with `triage` when the applied
+none — then `ceiling`, the run's autonomy ceiling (`approve`, `advice` or `decide`), present only
+when the run has one, and ending with `triage` when the applied
 policy classes the gate and its hash is the run's `policy_hash` (its `family` the one applied,
 its `proposed` the one a closing step's `gate_family` named), each revise suggestion as
 `{label, note, recommended}`; with `--reask=<revise option>` its question opens with a sentence
@@ -530,7 +528,7 @@ offending path and let the operator choose.
 ## A gate the project's config continues
 
 A project lists gates under `workflows.<name>.auto_continue` in `.maister/config.yml`; the
-freeze keeps only gates with one plain continue that sets nothing and grants nothing, and
+freeze keeps only gates with one plain continue that sets nothing, and
 records them in `orchestrator.options.workflow_config`. At such a gate, once it is due,
 `node-brief` records that continue itself, `by: config` with the line as the gate's headline,
 and prints `decided:`, a `say:` line and the next node in place of `ask it:`. Show the `say:`
@@ -675,8 +673,8 @@ an immediate re-validation through the writer.
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,
    write nothing, stay suspended. A line never overrides what is written.
 4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml` —
-   the answer file's `answer` block copied whole, **less `grants`**, which never lands in a
-   request's answer — then `node_summaries.<node>` and the node's `status: completed`, then
+   the answer file's `answer` block copied whole, **less `grants`**, a stray key an older
+   driver's answer may still carry — then `node_summaries.<node>` and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
    the decision was recorded. Every text value typed into the summary is double-quoted, as the
    writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
@@ -721,14 +719,14 @@ its work:
    A request carrying `rework` takes `answer.rework: {note}` and leaves questions unanswered,
    `answer.option` then absent or `rework`. A request without it answered with `rework` →
    `GATE-INVALID: <reason>`, nothing written, still suspended.
-2. **Record, in this order:** the answer block, whole **less `grants`**, in
+2. **Record, in this order:** the answer block, whole **less `grants`** (a stray key from an older driver), in
    `gates/<node>.request.yml`; then the node's `status` back to **`running`** — never
    `completed`; then `gate_pending: null` last. Then the empty-patch re-validation, as in step 5, with `--next`. The node is `running` again, so nothing more is printed.
 3. **Then record the answers through the writer**: send
    `{"node_summaries": {"<node>": {"answer": <the answer block, whole>}}}`, the block copied
    from the answer file as it stands. The writer reads the questions from the node's request
    file and records one `by: operator` decision per question answered, plus one marked
-   `rework: true` for a change, never its `grants`. Compose none
+   `rework: true` for a change, dropping a stray `grants` an older driver sent. Compose none
    of it. Then continue the node from what it wrote to disk before it asked.
 
 A refusal at step 3 is `state-question-answer-invalid` or `state-rework-not-offered` (`references/writing-state.md` § *When a write is refused*).
