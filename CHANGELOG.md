@@ -84,6 +84,9 @@ in flight.
 - **A refused commit message that a commit already used.** When the message ends with an attribution
   line and a commit already carries it, the run no longer commits again: it clears the file, closes,
   and tells you which commit carries the lines, so changing that commit stays your call.
+- **A held dispatch's question no longer passes on the worker's push advice.** When a dispatched
+  step closes out partial, the question names the held branch or pull request and carries no
+  command to run, such as a push the worker suggested; publishing stays with the driver.
 
 ### Breaking changes
 
