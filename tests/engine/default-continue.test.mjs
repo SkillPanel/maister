@@ -1,0 +1,175 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { FIXTURES, freezePatch, readState, scratch, verb, walkTo } from '../helpers.mjs';
+
+// `auto_continue` in a definition: the gates the workflow continues by itself
+// when the step they close ended clean, through the same path a project's
+// `auto_continue` takes (auto-continue.test.mjs), recorded `by: workflow` with
+// the reason as the gate's headline. Where the stretch holds the step that
+// runs the implementation plan, a plan with a step unticked or skipped, or no
+// plan at all, asks the gate. A project's `ask` asks such a gate every time.
+
+const DEFINITION = path.join(FIXTURES, 'definitions', 'default-continue-workflow.yml');
+const LINE = 'Implementation approved: it ended clean';
+const DONE_PLAN = '# Implementation plan\n\n### Task Group 1: Parser\n\n- [x] 1.1 Write the parser tests\n- [x] 1.2 Write the parser\n';
+
+function frozen(t, { config = null, orchestrator = {} } = {}) {
+  const run = scratch(t, { type: 'default-continue-workflow', name: '2026-01-06-default' });
+  if (config !== null) {
+    const file = path.join(run.root, '.maister', 'config.yml');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, config);
+  }
+  const { patch } = freezePatch({ definition: DEFINITION, orchestrator: { ...orchestrator, options: { html_output: false } } });
+  const result = verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(result.code, 0, result.stderr);
+  return { run, result };
+}
+
+const send = (run, patch) => verb(['write-state', `--state=${run.state}`], patch);
+
+/** The plan written as `plan` text, then the build completed with `summary`. */
+function built(run, { plan = DONE_PLAN, summary = {} } = {}) {
+  walkTo(run, ['build']);
+  if (plan !== null) {
+    const file = path.join(run.dir, 'implementation', 'implementation-plan.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, plan);
+  }
+  const written = send(run, { nodes: { build: { status: 'completed' } }, node_summaries: { build: { summary: 'Both groups landed; 12 of 12 tests pass.', ...summary } } });
+  assert.equal(written.code, 0, written.stderr);
+}
+
+function brief(run, node) {
+  const result = verb(['node-brief', `--state=${run.state}`, `--node=${node}`]);
+  assert.equal(result.code, 0, result.stderr);
+  return result.stdout;
+}
+
+const asked = (out, reason) => out.includes(`say: The workflow would continue by itself, but ${reason}; the gate is asked as usual.`);
+
+test('the freeze records the default under auto_continue and by_default', t => {
+  const { run } = frozen(t);
+  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['build-approval'], by_default: ['build-approval'] });
+});
+
+test('a clean end is continued by: workflow, its reason the headline, and nothing is asked', t => {
+  const { run } = frozen(t);
+  built(run);
+  const out = brief(run, 'build-approval');
+  assert.doesNotMatch(out, /^ask it:|^question:/m);
+  assert.ok(out.includes([
+    "decided: build-approval — continue-past-build, by the workflow's default on a clean end (workflows.default-continue-workflow.ask in the project's config asks it); nothing to ask, nothing to write",
+    `say: ${LINE}`,
+    'next: wrap-up (Wrap up) — run node-brief for it',
+  ].join('\n')), out);
+  const state = readState(run);
+  assert.equal(state.workflow.nodes['build-approval'].status, 'completed');
+  assert.equal(state.node_summaries['build-approval'].headline, LINE);
+  assert.deepEqual(state.node_summaries['build-approval'].decisions.map(each => [each.option, each.by]), [['continue-past-build', 'workflow']]);
+});
+
+test('a plan with a step not done, a step skipped, or no plan asks the gate', t => {
+  const cases = [
+    [DONE_PLAN.replace('- [x] 1.2', '- [ ] 1.2'), 'the implementation plan has a step not done'],
+    [DONE_PLAN.replace('- [x] 1.2 Write the parser', '- [~] 1.2 SKIPPED: no harness'), 'the implementation plan has a step skipped'],
+    [null, 'the implementation plan could not be read'],
+  ];
+  for (const [plan, reason] of cases) {
+    const { run } = frozen(t);
+    built(run, { plan });
+    const out = brief(run, 'build-approval');
+    assert.ok(asked(out, reason), out);
+    assert.equal(readState(run).workflow.nodes['build-approval'].status, 'pending');
+  }
+});
+
+test('an open risk on the implementation asks the gate', t => {
+  const { run } = frozen(t);
+  built(run, { summary: { risks: [{ risk: 'The flaky upload test failed once.', tag: 'open', change: 'make the upload test deterministic' }] } });
+  assert.ok(asked(brief(run, 'build-approval'), 'implementation left a risk open'));
+});
+
+test("the project's ask asks the gate every time, and an ask the workflow does not continue is a warning", t => {
+  const { run, result } = frozen(t, { config: 'workflows:\n  default-continue-workflow:\n    ask: [build-approval, wrap-approval]\n' });
+  assert.deepEqual(result.stderr.split('\n').filter(line => line.startsWith('warning: workflows-config:')), [
+    'warning: workflows-config:.maister/config.yml:workflows.default-continue-workflow.ask.1 — default-continue-workflow does not continue wrap-approval by itself, so it is asked already; the entry is ignored',
+  ]);
+  assert.equal(readState(run).orchestrator.options.workflow_config, undefined);
+  built(run);
+  const out = brief(run, 'build-approval');
+  assert.doesNotMatch(out, /^decided:/m);
+  assert.match(out, /^question:/m);
+});
+
+test('a gate listed under both auto_continue and ask is asked, with a warning', t => {
+  const { run, result } = frozen(t, { config: 'workflows:\n  default-continue-workflow:\n    auto_continue: [build-approval, wrap-approval]\n    ask: [build-approval]\n' });
+  assert.ok(result.stderr.includes('warning: workflows-config:.maister/config.yml:workflows.default-continue-workflow.auto_continue — build-approval is listed under both auto_continue and ask; it is asked'), result.stderr);
+  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['wrap-approval'] });
+});
+
+test("a gate the project lists itself is the config's, recorded by: config", t => {
+  const { run } = frozen(t, { config: 'workflows:\n  default-continue-workflow:\n    auto_continue: [build-approval]\n' });
+  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['build-approval'] });
+  built(run);
+  assert.match(brief(run, 'build-approval'), /^decided: build-approval — continue-past-build, by the project's config/m);
+  assert.equal(readState(run).node_summaries['build-approval'].decisions[0].by, 'config');
+});
+
+test('a driven run continues the same way and writes no gate request', t => {
+  const { run } = frozen(t, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+  built(run);
+  assert.match(brief(run, 'build-approval'), /^decided: build-approval/m);
+  assert.equal(readState(run).node_summaries['build-approval'].decisions[0].by, 'workflow');
+  assert.equal(fs.existsSync(path.join(run.dir, 'gates', 'build-approval.request.yml')), false);
+});
+
+test('once continued, the gate is refused by gate-brief and its decision kept by the writer', t => {
+  const { run } = frozen(t);
+  built(run);
+  brief(run, 'build-approval');
+  const refused = verb(['gate-brief', `--state=${run.state}`, '--node=build-approval', '--ask']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^gate-brief-already-answered: --node=build-approval was continued by the workflow's default on a clean end: Implementation approved: it ended clean\./);
+  const replaced = send(run, { nodes: { 'build-approval': { status: 'completed' } }, node_summaries: { 'build-approval': { decisions: [{ option: 'continue-past-build' }] } } });
+  assert.equal(replaced.code, 1);
+  assert.match(replaced.stderr, /^state-gate-config-continued: build-approval was continued by the workflow's default on a clean end/);
+});
+
+test('only the engine records by: workflow, and only at a gate the default continues', t => {
+  const { run } = frozen(t);
+  built(run);
+  const onStep = send(run, { node_summaries: { build: { decisions: [{ decision: 'Use the old parser', by: 'workflow' }] } } });
+  assert.equal(onStep.code, 1);
+  assert.match(onStep.stderr, /state-config-decision-invalid[\s\S]*build is not a gate/);
+  const asConfig = send(run, {
+    nodes: { 'build-approval': { status: 'completed' } },
+    node_summaries: { 'build-approval': { decisions: [{ option: 'continue-past-build', by: 'config' }] } },
+  });
+  assert.equal(asConfig.code, 1);
+  assert.match(asConfig.stderr, /state-config-decision-invalid[\s\S]*continued by the workflow's default, not the project's config/);
+});
+
+test('a definition whose auto_continue names a step, no node, or a gate twice is refused', t => {
+  const dir = path.join(scratch(t, { type: 'default-continue-workflow', name: '2026-01-06-bad' }).root, 'defs');
+  fs.mkdirSync(dir, { recursive: true });
+  const text = fs.readFileSync(DEFINITION, 'utf8').replace('auto_continue: [build-approval]', 'auto_continue: [build, nonesuch, build-approval, build-approval]');
+  fs.writeFileSync(path.join(dir, 'default-continue-workflow.yml'), text);
+  fs.copyFileSync(DEFINITION.replace(/\.yml$/, '.md'), path.join(dir, 'default-continue-workflow.md'));
+  const result = verb(['validate', `--definition=${path.join(dir, 'default-continue-workflow.yml')}`]);
+  assert.equal(result.code, 1);
+  const messages = JSON.parse(result.stdout).errors.map(error => `${error.path}: ${error.message}`);
+  assert.deepEqual(messages, [
+    'auto_continue.0: build is a step, not a gate; only a gate is continued by itself',
+    'auto_continue.1: no node nonesuch is declared',
+    'auto_continue.3: build-approval is listed twice',
+  ]);
+});
+
+test("development continues its implementation approval by default", () => {
+  const text = fs.readFileSync(path.join(FIXTURES, '..', '..', 'plugins', 'maister', 'skills', 'workflow-engine', 'workflows', 'development.yml'), 'utf8');
+  assert.match(text, /^auto_continue: \[implementation-approval\]$/m);
+});

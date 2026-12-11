@@ -179,7 +179,7 @@ import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkip
 import { gateKindOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
-import { autoContinued, configContinueLine } from './workflow-config.mjs';
+import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -188,7 +188,7 @@ import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './drive
 import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
@@ -597,7 +597,13 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  * stop, a recommendation the closing node withheld, a stop risk or an open
  * risk a closing node recorded, an answer it took by default with nobody
  * asked, or a choice held for a person's approval asks it, since config never
- * stands for a person.
+ * stands for a person. Where the stretch holds the step that runs the
+ * implementation plan, a plan with a step unticked or skipped, or one that
+ * cannot be read, asks it too.
+ *
+ * The same holds for a gate the workflow's own definition continues by itself
+ * on a clean end (`by_default`), recorded `by: workflow` with the reason as
+ * its headline; the project's config may ask such a gate again (`ask`).
  */
 function continueDecision({ state, node, doc, resolved, nodes, context, title }) {
   if (!autoContinued(workflowConfigOf(doc)).includes(node)) return {};
@@ -614,14 +620,16 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
           : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
             : verdict.open > 0 ? `${closing} left ${verdict.open === 1 ? 'a risk' : `${verdict.open} risks`} open`
               : verdict.defaulted > 0 ? `${closing} took ${verdict.defaulted === 1 ? 'an answer' : `${verdict.defaulted} answers`} by default, with nobody asked`
-                : null;
-  if (against !== null) return { say: `say: The project's config would continue, but ${against}; the gate is asked as usual.` };
-  const line = configContinueLine(title);
+                : planShort(verdict.plan);
+  const byDefault = continuedByDefault(workflowConfigOf(doc)).includes(node);
+  const who = byDefault ? 'The workflow would continue by itself' : "The project's config would continue";
+  if (against !== null) return { say: `say: ${who}, but ${against}; the gate is asked as usual.` };
+  const line = byDefault ? defaultContinueLine(title) : configContinueLine(title);
   const written = writeState({
     state,
     patch: {
       nodes: { [node]: { status: 'completed' } },
-      node_summaries: { [node]: { headline: line, decisions: [{ option, by: BY_CONFIG }] } },
+      node_summaries: { [node]: { headline: line, decisions: [{ option, by: byDefault ? BY_WORKFLOW : BY_CONFIG }] } },
     },
   });
   if (!written.ok) return { refused: written.errors.map(error => error.code).join(', ') };
@@ -632,11 +640,22 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
         : [`next: ${written.next.id} (${written.next.title}) — run node-brief for it`];
   return {
     lines: [
-      `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
+      byDefault
+        ? `decided: ${node} — ${option}, by the workflow's default on a clean end (workflows.${name}.ask in the project's config asks it); nothing to ask, nothing to write`
+        : `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
       `say: ${line}`,
     ],
     next,
   };
+}
+
+/** Why the implementation plan keeps a gate from continuing by itself, or null when it is done. */
+function planShort(plan) {
+  if (plan === null || plan === undefined) return null;
+  if (plan.unreadable) return 'the implementation plan could not be read';
+  if (plan.open > 0) return `the implementation plan has ${plan.open === 1 ? 'a step' : `${plan.open} steps`} not done`;
+  if (plan.skipped > 0) return `the implementation plan has ${plan.skipped === 1 ? 'a step' : `${plan.skipped} steps`} skipped`;
+  return null;
 }
 
 /** A title as it reads mid-sentence: its first letter lowered. */

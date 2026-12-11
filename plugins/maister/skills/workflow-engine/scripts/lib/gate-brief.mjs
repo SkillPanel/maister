@@ -145,8 +145,9 @@ import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, de
 import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
-import { configContinueLine } from './workflow-config.mjs';
+import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
+import { configContinueLine, defaultContinueLine } from './workflow-config.mjs';
+import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
 import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
 import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
@@ -468,6 +469,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         stop: closing.risks.some(isStopRisk),
         open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
         defaulted: closing.decisions.filter(item => decisionOf(item)?.by === 'default').length,
+        plan: closing.entries.some(entry => !entry.skipped && byId.get(entry.id)?.uses === EXECUTOR_USES) ? planLeft(runDir) : null,
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,
@@ -1932,6 +1934,12 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
   const next = due === null ? ''
     : due.id === null ? ' — next: none — write the closing patch with task.status, then run run-complete'
       : ` — next: ${due.id} (${due.title}) — run node-brief for it`;
+  if (answer?.by === BY_WORKFLOW) {
+    const line = typeof summary.headline === 'string' && summary.headline.trim() !== '' ? summary.headline.trim().replace(/\.$/, '') : defaultContinueLine(titleOf(titles, node));
+    return refuse('gate-brief-already-answered',
+      `--node=${node} was continued by the workflow's default on a clean end: ${line}. `
+      + `There is nothing to ask and nothing to write. Show that line and go on${next}`);
+  }
   if (answer?.by === BY_CONFIG) {
     const line = typeof summary.headline === 'string' && summary.headline.trim() !== '' ? summary.headline.trim().replace(/\.$/, '') : configContinueLine(titleOf(titles, node));
     return refuse('gate-brief-already-answered',
@@ -3527,6 +3535,29 @@ const NO_RECOMMENDATION = 'none';
 
 /** The verifier the built-in workflows run their verification loop under. */
 const VERIFIER_USES = 'skill:implementation-verifier';
+
+/** The skill the built-in workflows run their implementation plan under. */
+const EXECUTOR_USES = 'skill:implementation-plan-executor';
+
+/** The plan the executor ticks, where every reader of the run finds it. */
+const PLAN_FILE = path.join('implementation', 'implementation-plan.md');
+
+/**
+ * What the run's implementation plan leaves undone, `{open, skipped,
+ * unreadable}`: its steps still unticked, its steps marked skipped, and
+ * whether the plan could not be read, which a gate continued by itself reads
+ * as not done.
+ */
+function planLeft(runDir) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(runDir, PLAN_FILE), 'utf8');
+  } catch {
+    return { open: 0, skipped: 0, unreadable: true };
+  }
+  const marks = [...text.matchAll(CHECKBOX)].map(match => match[1]);
+  return { open: marks.filter(mark => mark === ' ').length, skipped: marks.filter(mark => mark === '~').length, unreadable: false };
+}
 
 /**
  * Why no continue is recommended at this gate, `{reason}`, or null when the

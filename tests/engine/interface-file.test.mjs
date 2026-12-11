@@ -240,14 +240,17 @@ test('a removed verb steps the major version; a removed state key is refused unt
 
 test('each tree\'s file carries what a definition may declare and what each built-in says, with the name list left as it was', () => {
   const expected = {
-    keys: { changes_code: { default: false, required: false, type: 'boolean' } },
+    keys: {
+      auto_continue: { default: [], items: { type: 'string' }, required: false, type: 'array' },
+      changes_code: { default: false, required: false, type: 'boolean' },
+    },
     builtins: {
-      development: { changes_code: true },
-      migration: { changes_code: true },
-      'mockup-studio': { changes_code: false },
-      performance: { changes_code: true },
-      'product-design': { changes_code: false },
-      research: { changes_code: false },
+      development: { auto_continue: ['implementation-approval'], changes_code: true },
+      migration: { auto_continue: [], changes_code: true },
+      'mockup-studio': { auto_continue: [], changes_code: false },
+      performance: { auto_continue: [], changes_code: true },
+      'product-design': { auto_continue: [], changes_code: false },
+      research: { auto_continue: [], changes_code: false },
     },
   };
   for (const root of [SOURCE, VARIANT]) {
@@ -616,8 +619,9 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.1, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, and the commit message check at a run\'s close', () => {
-  assert.equal(INTERFACE.interface_version, '3.1');
+test('the file is at interface version 3.2, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, and the commit message check at a run\'s close, and the gates a definition continues by itself', () => {
+  assert.equal(INTERFACE.interface_version, '3.2');
+  assert.deepEqual(INTERFACE.workflow_declarations.builtins.development.auto_continue, ['implementation-approval'], 'development continues its implementation approval by itself on a clean end');
   assert.ok(INTERFACE.engine.verbs['run-complete'].refusals.includes('commit-message-attribution'), 'a run whose commit message carries an attribution line does not close');
   assert.ok(INTERFACE.engine.verbs['run-complete'].flags.includes('attribution-asked-by'), 'unless the project file that asks for it is named');
   assert.deepEqual(INTERFACE.gate_request.keys.ceiling, { type: 'string', required: false, values: ['approve', 'advice', 'decide'] }, 'a gate request may carry the run\'s ceiling');

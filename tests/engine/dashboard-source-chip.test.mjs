@@ -33,6 +33,7 @@ test('source chip: a host answer reads "Copilot" in a host chip, an unknown host
   assert.equal(chip({ by: 'operator', answered_by: 'lee' }), '<span class="src operator">lee</span>');
   assert.equal(chip({ by: 'operator' }), '<span class="src operator">You</span>');
   assert.equal(chip({ by: 'run' }), '<span class="src run">Analysis</span>');
+  assert.equal(chip({ by: 'workflow' }), '<span class="src workflow">Workflow default</span>');
   assert.equal(chip({ by: 'run', actor: { kind: 'person', id: 'lee' } }), '<span class="src run">Analysis</span>');
 });
 

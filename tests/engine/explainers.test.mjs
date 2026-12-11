@@ -125,7 +125,7 @@ test('run-context: with HTML output off every explainer is off, with that reason
 test('the config turns one explainer off and leaves the others; a step with only a drawn page reads html off', t => {
   const { run: runDir, result } = frozen(t, { text: 'workflows:\n  development:\n    explainers:\n      spec-audit: false\n      finalization: true\n' });
   assert.equal(result.stderr, '');
-  assert.deepEqual(readState(runDir).orchestrator.options.workflow_config, { explainers: { 'spec-audit': false, finalization: true } });
+  assert.deepEqual(readState(runDir).orchestrator.options.workflow_config, { explainers: { 'spec-audit': false, finalization: true }, auto_continue: ['implementation-approval'], by_default: ['implementation-approval'] });
   const audit = context(runDir, 'spec-audit');
   assert.equal(line(audit, 'explainer'), "explainer: off — The project's config turns this explainer off.");
   assert.equal(line(audit, 'html'), 'html: off', 'the audit owes no other page');
@@ -184,7 +184,7 @@ test('the freeze drops each bad explainers entry with a warning naming file and 
     '      finalization: false',
     '',
   ].join('\n') });
-  assert.deepEqual(readState(runDir).orchestrator.options.workflow_config, { explainers: { finalization: false } });
+  assert.deepEqual(readState(runDir).orchestrator.options.workflow_config, { explainers: { finalization: false }, auto_continue: ['implementation-approval'], by_default: ['implementation-approval'] });
   const at = 'workflows-config:.maister/config.yml:workflows.development.explainers';
   assert.deepEqual(configWarnings(result.stderr), [
     `${at}.spec-audit — true or false is expected, not "maybe"; the entry is ignored`,
@@ -197,7 +197,8 @@ test('the freeze drops each bad explainers entry with a warning naming file and 
 
 test('an explainers value that is not a mapping is ignored whole, and every explainer stays on', t => {
   const { run: runDir, result } = frozen(t, { text: 'workflows:\n  development:\n    explainers: false\n' });
-  assert.equal(readState(runDir).orchestrator.options.workflow_config, undefined);
+  // Only development's own default is left: its implementation approval, continued on a clean end.
+  assert.deepEqual(readState(runDir).orchestrator.options.workflow_config, { auto_continue: ['implementation-approval'], by_default: ['implementation-approval'] });
   assert.deepEqual(configWarnings(result.stderr), [
     'workflows-config:.maister/config.yml:workflows.development.explainers — a mapping of step id to true or false is expected, not false; it is ignored, and every explainer is written',
   ]);

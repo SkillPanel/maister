@@ -290,6 +290,7 @@
 .fam .src.host { background:var(--warn-soft); color:var(--warn); }
 .fam .src.audit { background:var(--info-soft); color:var(--info); }
 .fam .src.config { background:var(--info-soft); color:var(--info); }
+.fam .src.workflow { background:var(--info-soft); color:var(--info); }
 .fam .src.approved { background:var(--ok-soft); color:var(--ok); }
 .fam .src.held { background:var(--warn-soft); color:var(--warn); }
 .fam .src.cls { background:transparent; border:1px solid var(--border); }

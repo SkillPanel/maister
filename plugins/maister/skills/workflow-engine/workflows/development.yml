@@ -96,6 +96,15 @@ inputs:
   # is one part of a larger delivery. The plan checkpoint then names it.
   part: {type: string, required: false}
 
+# The gates this workflow continues by itself when the step they close ended
+# clean: its recommendation a continue, no open or stop risk, no answer taken
+# by default, no choice held, and every step of the plan done. Anything else
+# asks the gate as usual. A project asks it every time with
+# `workflows.development.ask: [implementation-approval]` in its config. Read
+# by the freeze, outside the hashed envelope: listing a gate moves no
+# `graph_hash`.
+auto_continue: [implementation-approval]
+
 # What a run exposes by name to whoever reads its outputs. Every entry names an
 # output some node already declares, so a key that stops resolving fails
 # validation rather than a run. The last two belong to the browser checks, which

@@ -130,6 +130,7 @@ workflows:
     explainers:
       spec-audit: false                # no specification explainer
     auto_continue: [planning-approval] # take the gate's continue option without asking
+    ask: [implementation-approval]     # ask a gate the workflow continues by itself
 ```
 
 - **`html_companions`** says which documents of a step Maister draws an HTML page for. It works
@@ -148,6 +149,10 @@ workflows:
 - **`auto_continue`** lists approvals (gates) the run takes without asking. At a listed gate the
   run takes its continue option, records it as decided by the project's config (`by: config`), and
   goes on.
+- **`ask`** lists approvals the workflow takes by itself that you want asked every time. Development
+  takes its implementation approval by itself when the implementation ended clean (see below);
+  `ask: [implementation-approval]` asks it on every run. A gate the workflow does not take by
+  itself is a warning, and a gate listed under both `auto_continue` and `ask` is asked.
 
 **Which gates may be listed.** Only a gate with exactly one continue option. A gate with a choice
 between two ways on, such as `verification-approval`, is not taken for you. Such a gate, a
@@ -156,8 +161,9 @@ asked as usual.
 
 **When a listed gate is still asked.** The run asks as usual, and says why in one line, when:
 
-- the step before the gate recommends revising or stopping;
-- the step before the gate recorded a risk that calls for stopping;
+- the step before the gate recommends revising or stopping, or leaves the choice to you;
+- the step before the gate recorded a risk that calls for stopping, or left a risk open;
+- the step before the gate took an answer by default, with nobody there to ask;
 - a choice made earlier in the run is waiting for your approval.
 
 The project's config never stands in for you on any of those. Questions asked inside a step, such as a scope choice or what to do about a finding, are still
@@ -171,6 +177,14 @@ turned off, has no page to open: the dashboard lists the document under its phas
 
 **Under every driver.** A run driven from another tool takes a listed gate the same way, and
 records it the same way, as a decision by the project's config.
+
+**Approvals a workflow takes by itself.** Development's implementation approval is taken without
+asking when the implementation ended clean: the same checks as above all pass, and every step of
+the implementation plan is done, none skipped. It is recorded as decided by the workflow's default
+(`by: workflow`), with the line "Implementation approved: it ended clean", shown on the dashboard
+with a *Workflow default* tag; under a driver no request is sent for it. Otherwise it is asked as
+usual, with one line saying why. `ask: [implementation-approval]` under `workflows.development`
+asks it every time.
 
 **When it takes effect.** A run reads the block when it starts and keeps it, so an edit applies to
 the next run, never to one under way or one you resume. A bad entry, such as an unknown workflow,

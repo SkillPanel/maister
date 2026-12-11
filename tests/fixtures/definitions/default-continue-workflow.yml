@@ -1,0 +1,52 @@
+# The default-continue definition: a plan, the step that runs it through the
+# plan executor, and the approval after it, which the definition continues by
+# itself on a clean end (`auto_continue`); a plain approval no default names,
+# and a gate offering two continues, which no default may name.
+name: default-continue-workflow
+version: 1
+
+display:
+  titles:
+    build: "Implementation"
+    build-approval: "Approve implementation"
+    wrap-approval: "Approve the wrap-up"
+
+auto_continue: [build-approval]
+
+nodes:
+  plan:
+    uses: direct:plan
+    needs: []
+    outputs:
+      artifacts:
+        plan: implementation/implementation-plan.md
+
+  build:
+    uses: skill:implementation-plan-executor
+    needs: [plan]
+    with:
+      plan: "${plan.artifacts.plan}"
+    outputs:
+      artifacts:
+        work_log: implementation/work-log.md
+
+  build-approval:
+    type: gate
+    needs: [build]
+    ask: "Implementation complete. Continue?"
+    options:
+      continue-past-build: continue
+      revise-build: {effect: revise, reruns: build}
+      stop-here: stop
+
+  wrap-up:
+    uses: direct:wrap-up
+    needs: [build-approval]
+
+  wrap-approval:
+    type: gate
+    needs: [wrap-up]
+    ask: "Wrap-up complete. Continue?"
+    options:
+      continue-past-wrap: continue
+      stop-here: stop

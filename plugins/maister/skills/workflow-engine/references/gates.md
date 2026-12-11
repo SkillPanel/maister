@@ -761,7 +761,11 @@ offending path and let the operator choose.
 
 A project lists gates under `workflows.<name>.auto_continue` in `.maister/config.yml`; the
 freeze keeps only gates with one plain continue that sets nothing, and
-records them in `orchestrator.options.workflow_config`. At such a gate, once it is due,
+records them in `orchestrator.options.workflow_config`. A definition may list gates of its own
+under `auto_continue` (development lists `implementation-approval`): the freeze adds them,
+under `by_default` too, unless the project's `workflows.<name>.ask` names them. Such a gate takes
+the same path, recorded `by: workflow`, its headline the reason ("Implementation approved: it
+ended clean"), and its `say:` lines open "The workflow would continue by itself". At such a gate, once it is due,
 `node-brief` records that continue itself, `by: config` with the line as the gate's headline,
 and prints `decided:`, a `say:` line and the next node in place of `ask it:`. Show the `say:`
 line and brief the next node; write nothing for the gate. It does so under every driver, and
@@ -770,9 +774,11 @@ no gate request is written.
 The gate is asked as usual, a `say:` line naming why above its question (`ask it:` where the question is not printed), when its brief
 recommends a revise or a stop, a step it closes left the choice to the person (`recommends` with no
 option), recorded a stop risk, left a risk `open` or took an answer by default with nobody asked,
-or a choice is held for approval: config never stands for a person. A gate its guard skips keeps the usual skip.
-Only the engine records `by: config`; the writer refuses it anywhere else
-(`state-config-decision-invalid`).
+or a choice is held for approval: config never stands for a person. Where the stretch holds the
+step that runs the implementation plan, a plan step left unticked or skipped, or a plan that cannot
+be read, asks it too. A gate its guard skips keeps the usual skip.
+Only the engine records `by: config` and `by: workflow`; the writer refuses either anywhere else,
+and each at a gate the other source continues (`state-config-decision-invalid`).
 Once the gate is continued, `gate-brief` and `gate-request` refuse it in every form,
 `gate-brief-already-answered`, with the line and the node due next — as they refuse any gate
 already answered — and the writer refuses a decision or a status change over the config's
