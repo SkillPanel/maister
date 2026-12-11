@@ -911,9 +911,9 @@ an immediate re-validation through the writer.
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,
    write nothing, stay suspended. A line never overrides what is written.
-4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml` —
-   the answer file's `answer` block copied whole, **less `grants`**, a stray key an older
-   driver's answer may still carry — then `node_summaries.<node>` and the node's `status: completed`, then
+4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml`,
+   **in place of its `answer: null` line**, never beside it — the answer file's `answer` block
+   copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>` and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
    the decision was recorded. Every text value typed into the summary is double-quoted, as the
    writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
@@ -958,8 +958,8 @@ its work:
    A request carrying `rework` takes `answer.rework: {note}` and leaves questions unanswered,
    `answer.option` then absent or `rework`. A request without it answered with `rework` →
    `GATE-INVALID: <reason>`, nothing written, still suspended.
-2. **Record, in this order:** the answer block, whole **less `grants`** (a stray key from an older driver), in
-   `gates/<node>.request.yml`; then the node's `status` back to **`running`** — never
+2. **Record, in this order:** the answer block, whole **less `grants`**, in
+   `gates/<node>.request.yml` in place of its `answer: null`; then the node's `status` back to **`running`** — never
    `completed`; then `gate_pending: null` last. Then the empty-patch re-validation, as in step 5, with `--next`. The node is `running` again, so nothing more is printed.
 3. **Then record the answers through the writer**: send
    `{"node_summaries": {"<node>": {"answer": <the answer block, whole>}}}`, the block copied
@@ -1187,7 +1187,7 @@ decision carries `answered_by` from the line as usual.
 **A driven revise with no note is asked again.** When the option offered no suggestion and the
 answer file carries no note, or a blank one, there is nothing to send back with, and no note is
 invented. The request was still answered, so fold it as one, minus the decision: record the
-`answer:` block in the request file, then set the gate's `status: pending` and raise its `attempt`
+`answer:` block in the request file in place of its `answer: null` line, as *Driver-suspended mode — resume* step 4 says, then set the gate's `status: pending` and raise its `attempt`
 by one — the same count a revise's reset raises — then write `gate_pending: null` last and run the
 empty-patch re-validation. Write no `node_summaries` entry, no `completed` and no `gate-revise`:
 nothing is recorded as a revise and nothing is reset. Then ask the same gate again by the driven

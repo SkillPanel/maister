@@ -75,6 +75,15 @@ in flight.
 - **The two test suite results files tell apart.** The results of the implementation's suite run are
   headed "Implementation test suite results" and those of verification "Verification test suite
   results", so a list of the run's documents no longer shows two entries named alike.
+- **For drivers: a driven answer replaces the request's `answer: null` line.** The gate reference
+  now says the answer block copied into `gates/<node>.request.yml` goes in place of that line, so
+  the file holds one `answer` key that any YAML reader accepts.
+- **A stale `answer: null` no longer holds a gate open.** A request reads as waiting only while its
+  `answer` holds no value, so one that holds the answer next to a leftover `answer: null` line reads
+  answered, and the gate index no longer lists it as pending.
+- **A refused commit message that a commit already used.** When the message ends with an attribution
+  line and a commit already carries it, the run no longer commits again: it clears the file, closes,
+  and tells you which commit carries the lines, so changing that commit stays your call.
 
 ### Breaking changes
 

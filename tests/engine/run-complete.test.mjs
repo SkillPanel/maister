@@ -912,6 +912,7 @@ test('commit message: each attribution form is refused with the line quoted, and
     assert.equal(result.stdout, 'RUN-FAILED: commit-message-attribution\n', line);
     assert.ok(result.stderr.includes(JSON.stringify(line)), result.stderr);
     assert.match(result.stderr, /commit-message\.txt ends with an attribution line .* Delete that line from the file/);
+    assert.match(result.stderr, /If a commit already carries this message, do not commit again or change that commit: .* tell the person which commit carries the lines/);
     fs.writeFileSync(path.join(run.dir, 'commit-message.txt'), MESSAGE);
     assert.equal(complete(run).stdout, 'RUN-COMPLETE\n', 'nothing but the file had to change');
   }
