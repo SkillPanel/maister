@@ -365,7 +365,7 @@ const VERBS = {
   // dispatch's, not the run's, and the worker already holds both — its seed
   // hands them over under exactly these two spellings for the outbox verb it
   // publishes with.
-  'run-complete': { module: 'complete.mjs', flags: ['state', 'outbox', 'dispatch-id'] },
+  'run-complete': { module: 'complete.mjs', flags: ['state', 'outbox', 'dispatch-id', 'attribution-asked-by'] },
   // One of the two verbs that read a run and write nothing. One flag, for
   // `write-state`'s reason: the summaries it renders are found inside the
   // state file, so there is nothing else a caller could name
@@ -499,7 +499,7 @@ const USAGE = {
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
   'update-branch-result': '[--state=<orchestrator-state.yml>] [--result=<result file>], at least one of them, [--checks=<findings file>] [--patch-file=<target dir>/.update-branch-draft.json | the draft as JSON on stdin]',
-  'run-complete': '--state=<orchestrator-state.yml> [--outbox=<outbox root> --dispatch-id=<dispatch id>, in a dispatched run]',
+  'run-complete': '--state=<orchestrator-state.yml> [--outbox=<outbox root> --dispatch-id=<dispatch id>, in a dispatched run] [--attribution-asked-by=<project file>, when the project\'s own instructions ask for the attribution its commit message carries]',
   'prior-context': '--state=<orchestrator-state.yml> [--background] [--node=<node>]',
   'run-context': '--state=<orchestrator-state.yml> --node=<node about to delegate>',
   'node-brief': '--state=<orchestrator-state.yml> --node=<node about to run>',
@@ -1544,7 +1544,7 @@ async function runRunComplete(flags) {
   if (!flags.state) throw new UsageError('run-complete needs --state');
   const module = await loadModule(VERBS['run-complete'].module);
   const judge = entryOf(module, 'runComplete', VERBS['run-complete'].module);
-  const result = judge({ state: flags.state, outbox: flags.outbox, dispatch_id: flags['dispatch-id'] });
+  const result = judge({ state: flags.state, outbox: flags.outbox, dispatch_id: flags['dispatch-id'], attribution_asked_by: flags['attribution-asked-by'] });
   if (!result.ok) {
     for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
     // A failed run's `run-failed` is its ending, echoed as it is, so there is

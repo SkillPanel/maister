@@ -103,6 +103,20 @@
  * dispatched run whose driver could not ask the checkpoint ends on this marker
  * whether or not its outbox holds a close-out. Only `completed` is judged.
  *
+ * WHAT ITS COMMIT MESSAGE MAY NOT CARRY. The message a run leaves in
+ * `commit-message.txt` is the project's, so it names no tool or co-author
+ * unless the person's task or the project's own instructions ask for one. A
+ * session can write such a trailer against its step's prose, notice it, and
+ * still only mention it, so a completed run whose message carries one is
+ * refused `commit-message-attribution` until the lines are deleted. Only the
+ * message's closing block is read, so a sentence about a trailer is never one.
+ * A line the recorded task holds whole, case and spacing aside, is the
+ * person's own and is not refused. The other exception is the session's word,
+ * `--attribution-asked-by` naming the project file that asks: a search cannot
+ * tell an instruction that asks for a trailer from one that forbids it. Judged
+ * before the close-out check, so a dispatched run corrects its message before
+ * it says it is over.
+ *
  * WHAT IS MISSING FROM DISK. Every ending the verb judges also reconciles what
  * the run declared against what is there: one `missing-artifact: <node> <path>`
  * line, above the marker and above a stop's notice, for each artifact a
@@ -139,8 +153,8 @@
  * nothing is checked and a warning says so rather than guessing.
  *
  * The codes this module raises: `state-missing`, `state-unreadable`,
- * `run-not-ended`, `run-needs-unmet`, `run-nodes-unfinished`, `run-held-unapproved` and
- * `closeout-unpublished`. The
+ * `run-not-ended`, `run-needs-unmet`, `run-nodes-unfinished`, `run-held-unapproved`,
+ * `commit-message-attribution` and `closeout-unpublished`. The
  * failed ending's `run-failed` rides beside its marker and is not a refusal.
  */
 
@@ -165,6 +179,15 @@ const FAILED = 'RUN-FAILED';
 /** The type a close-out message carries in its filename. */
 const CLOSEOUT = 'closeout';
 
+/** The commit message a run leaves for the person, in its task directory. */
+const COMMIT_MESSAGE = 'commit-message.txt';
+
+/** The lines that credit a tool or a co-author: the co-author trailer, a "Generated with" line, a link to a session. */
+const ATTRIBUTION = [/^co-authored-by:/i, /^[^\p{L}\p{N}]*generated (with|by)\b/iu, /^[\w-]*session:\s*<?https?:/i];
+
+/** A line the message's closing block may hold: a trailer, a bare link, or one with no letter (blank, a rule, a fence). */
+const CLOSING = [/^[A-Za-z][\w-]*:\s/, /^<?https?:\S+$/, /^\P{L}*$/u];
+
 /** The statuses that end a run; any other one has not recorded its ending. */
 const ENDINGS = new Set(['completed', 'failed', 'stopped']);
 
@@ -177,7 +200,7 @@ const ENDINGS = new Set(['completed', 'failed', 'stopped']);
  * onto the exit code. `ok` is true exactly when the marker is `RUN-COMPLETE`.
  * A refusal carries neither list. Only a genuine internal fault escapes.
  */
-export function runComplete({ state, outbox, dispatch_id: dispatchId }) {
+export function runComplete({ state, outbox, dispatch_id: dispatchId, attribution_asked_by: askedBy }) {
   try {
     const { doc } = readRun(state);
     const task = isPlainObject(doc.task) ? doc.task : {};
@@ -199,6 +222,10 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId }) {
     if (status === 'completed') {
       const waiting = outstandingHeld(doc);
       if (waiting.length) throw new Refusal('run-held-unapproved', unapproved(state, waiting));
+      const credited = attributionIn(runDir).filter(line => !plain(task.description).includes(plain(line)));
+      if (credited.length && !isProjectFile(projectRootOf(runDir), askedBy)) {
+        throw new Refusal('commit-message-attribution', attributed(path.join(path.dirname(state), COMMIT_MESSAGE), credited, askedBy));
+      }
     }
 
     if (isDispatchedRun(doc)) {
@@ -313,6 +340,48 @@ function unapproved(state, waiting) {
     + `Ask ${HELD_APPROVAL} (gate-brief --node=${HELD_APPROVAL}) and record its answer, then run this verb again; a continue approves them`
     + `${waiting.some(each => isOpenHeld(each.item)) ? ', and a question with no choice yet is settled by its revise of that step, with the choice in your note' : ''}. `
     + `Under a driver whose request writer refused that checkpoint, this marker is the run's ending: echo it.`;
+}
+
+/**
+ * The attribution lines that close the run's commit message, in order; empty
+ * when it wrote none. Read up from the end and stopped at the first line of
+ * prose, so a sentence in the body never counts.
+ */
+function attributionIn(runDir) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(runDir, COMMIT_MESSAGE), 'utf8');
+  } catch {
+    return [];
+  }
+  const found = [];
+  for (const line of text.split(/\r?\n/).map(each => each.trim()).reverse()) {
+    if (ATTRIBUTION.some(each => each.test(line))) found.unshift(line);
+    else if (!CLOSING.some(each => each.test(line))) break;
+  }
+  return found;
+}
+
+/** A text for comparing: lower case, each run of white space one space; empty for anything but a string. */
+function plain(text) {
+  return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().toLowerCase() : '';
+}
+
+/** Whether `file`, read from the project root, is a file inside the project. */
+function isProjectFile(root, file) {
+  if (typeof file !== 'string' || file === '') return false;
+  const rel = path.relative(root, path.resolve(root, file));
+  if (rel === '' || rel.split(path.sep)[0] === '..' || path.isAbsolute(rel)) return false;
+  return fs.statSync(path.join(root, rel), { throwIfNoEntry: false })?.isFile() === true;
+}
+
+/** The attribution refusal: the lines, how to clear them, and the exception a session can claim. */
+function attributed(file, lines, askedBy) {
+  const one = lines.length === 1;
+  return `${file} ends with ${one ? 'an attribution line' : 'attribution lines'} neither the task nor the project asked for: ${lines.map(line => JSON.stringify(line)).join(', ')}. `
+    + `Delete ${one ? 'that line' : 'those lines'} from the file, leave the rest of the message as it is, and run this verb again; nothing else in the run is written again. `
+    + 'Only when the project\'s own instructions ask for such a line, keep it and run this verb again with --attribution-asked-by=<the project file that asks for it>.'
+    + (askedBy === undefined ? '' : ` --attribution-asked-by was given ${JSON.stringify(askedBy)}, which is not a file in the project.`);
 }
 
 /** A run that cannot show its close-out, with the recovery in the message. */

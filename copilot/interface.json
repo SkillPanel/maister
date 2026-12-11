@@ -1937,12 +1937,14 @@
       },
       "run-complete": {
         "flags": [
+          "attribution-asked-by",
           "dispatch-id",
           "outbox",
           "state"
         ],
         "refusals": [
           "closeout-unpublished",
+          "commit-message-attribution",
           "gate-brief-value-missing",
           "outbox-message-invalid",
           "outbox-unreadable",
@@ -2827,7 +2829,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.0",
+  "interface_version": "3.1",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2948,6 +2950,13 @@
                   "slug": {
                     "required": true,
                     "type": "string"
+                  },
+                  "sources": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": false,
+                    "type": "array"
                   },
                   "why": {
                     "required": true,

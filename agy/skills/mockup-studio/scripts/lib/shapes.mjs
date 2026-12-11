@@ -437,7 +437,8 @@ export const GROUND_PLAN = {
 /**
  * What the last seal drew, kept in `grounding.json`: when, whether it was a
  * full rebuild or a refresh and why (`FULL_REASONS`, empty for a refresh), the
- * references drawn again with their reason, the ones added and dropped by
+ * references drawn again with their reason and the changed or gone sources of
+ * their own (absent in a pack sealed before they were kept), the ones added and dropped by
  * slug, whether the strings were drawn, and how many references were kept as
  * they were sealed.
  */
@@ -445,7 +446,7 @@ const LAST_BUILD = {
   at: text,
   kind: { type: 'string', required: true, values: ['refresh', 'full'] },
   why: { type: 'array', required: true, items: { type: 'string', values: FULL_REASONS } },
-  redrawn: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, why: { type: 'string', required: true, values: PAGE_REASONS } } } },
+  redrawn: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, why: { type: 'string', required: true, values: PAGE_REASONS }, sources: strings(false) } } },
   added: strings(true),
   dropped: strings(true),
   strings: flag,

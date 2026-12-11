@@ -148,7 +148,9 @@ before each wave's fan-out (`<plugin_root>/skills/workflow-engine/references/ver
    `report_path` in the prompt, with the instruction to write its report there before it hands
    back. Never send one, wait, then send the next:
    that is serial execution in a wave's clothing, and the wave takes the sum of its groups
-   instead of the longest. A wave of one is one call.
+   instead of the longest. A wave of one is one call. **Every group works in the project's own
+   tree:** the call asks for no isolation, no separate worktree and no copy of the project, since
+   the next wave and the test suite read the group's edits there.
 5. **A host that runs them in the background anyway** returns each call at once with an agent
    id. Attach the ids — `in-flight … --runner=implementation --agents=group-<A>:<id>,…` — and
    wait for the completion notices. When the host makes you hand back before every member is

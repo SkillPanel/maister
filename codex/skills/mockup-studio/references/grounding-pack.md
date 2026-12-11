@@ -55,7 +55,11 @@ dark theme beside it when the project has one.
 - the theme or component package in the lockfile (a `@chakra-ui`, `@mui`, `@mantine` or shadcn
   setup) — recorded as a lockfile source naming the package.
 
-**Shell sources**, by stack:
+**Shell sources** — only the files that draw the frame around every screen: the header, the
+navigation, the sidebar, the content area. A change to one redraws the whole pack, so a router, a
+route table or an entry file that only picks or mounts a screen is not one: it gets no kind and is
+left out of `sources` and of every page's own, since a new route changes no screen that is there. A
+file that does both is a shell source. Where to look, by stack:
 
 | Stack | Shell sources |
 |---|---|
@@ -159,11 +163,11 @@ every three more, never more than four at once, the pages with the most sources 
    plan does not draw (`sources-file-malformed`), takes again only the hashes of the pages drawn, and
    keeps the rest as sealed. A source other pages share that changed after the clear is refused too:
    clear with `--plan` again. It prints `build`, which `grounding.json` keeps as `last_build`: what was
-   drawn again and why, what was added and dropped, and how many pages were kept.
+   drawn again, why and from which changed files, what was added and dropped, and how many pages were kept.
 
 A refresh that stops before its seal leaves the pages it cleared missing; running it again finishes it.
 
-### The `--ground` entry
+### The ground entry
 
 1. Take the plan: `ground-status` with `--existing` from `--screens`, and `--all` when given.
    `none`: close with "The grounding pack is current: <kept> references, nothing redrawn."
@@ -171,10 +175,12 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
    `--yes`, run `turn.mjs ground-ask` with the same flags and ask what it prints with request_user_input,
    its arguments passed exactly as printed. "Redraw everything" goes on; "Only what changed" drops
    `--all` and goes on with that plan; "Leave the pack as it is" closes, with nothing written. A
-   refresh never asks, nor does a first build. `grounding-malformed` from `ground-status` is a full
+   refresh never asks, nor does a first build. **Every asking is a fresh `ground-ask`**, a second one
+   in the same session too: its reasons and counts are those of the pack as it is now, so never
+   repeat the question from an earlier print or from memory. `grounding-malformed` from `ground-status` is a full
    rebuild: go on from here.
 3. Clear, draw and seal, as above.
-4. Close from the seal's `build`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
+4. Close from the seal's `build`, each redrawn page's changed files its `sources`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
    (<the changed sources>), added <pages>; <kept> kept as they were." or "Rebuilt the grounding pack
    (digest `<first 8>`): <why>.", then the commit note. On a failure, the close names it and says the
    pack may be partly drawn: run `--ground` again, or restore it from version control.

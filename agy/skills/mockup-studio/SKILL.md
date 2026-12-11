@@ -21,7 +21,7 @@ One call is one **turn**: it takes a note and a version to build on, writes exac
 and returns. It asks nothing — not which format, not whether the screens are right. Whoever wants
 another round runs another turn; a caller's own gate is where a person approves or revises. The one
 question in this skill belongs to a person's own `--ground` command, before a full rebuild
-(`references/grounding-pack.md` § *The `--ground` entry*), never to a turn.
+(`references/grounding-pack.md` § *The ground entry*), never to a turn.
 
 The bookkeeping is code. The model writes the turn's input, `vNNN/.turn.json` (and, for an HTML
 sketch, the version stylesheet and a file per screen; for a prototype, `vNNN/prototype.html`); the scripts allocate the version, render the pages and the

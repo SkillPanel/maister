@@ -236,6 +236,8 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   report to `report_path` before you hand back, and report each fix as `{finding, change}`". Their `model` (opencode takes no effort field) are what `node
   <plugin_root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model
   --agent=maister:task-group-implementer --host=opencode --state=<state> --node=<node>` prints.
+  Each batch works in the project's own tree: the call asks for no isolation, no separate worktree
+  and no copy of the project, since the re-check reads the fixes there.
   A finding whose category is in `hold` is never fixed.
 - **A change a person gave** for the whole set is a fix they chose: it goes into the same fix
   pass as `fix-findings`, a risky one included. The re-check is the narrow one that follows any
