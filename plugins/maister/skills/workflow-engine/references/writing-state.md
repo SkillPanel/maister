@@ -577,7 +577,8 @@ rather than a refusal: echo it, there is nothing to recover.
   `failed` run is not judged.
 - `commit-message-attribution` — `task.status` is `completed`, but the run's `commit-message.txt`
   ends with a line that credits a tool or a co-author: `Co-Authored-By`, "Generated with", a
-  session link. Delete the lines the message quotes, keep the rest, and run the verb again; do not
+  session link. A line the person's task (`task.description`) holds word for word is theirs and is
+  not refused. Delete the lines the message quotes, keep the rest, and run the verb again; do not
   hand them to the person to delete. Only when the project's own instructions ask for such a line,
   keep it and name the file that asks: `--attribution-asked-by=<file>`, from the project root.
 

@@ -105,15 +105,17 @@
  *
  * WHAT ITS COMMIT MESSAGE MAY NOT CARRY. The message a run leaves in
  * `commit-message.txt` is the project's, so it names no tool or co-author
- * unless the project's own instructions ask for one. A session can write such
- * a trailer against its step's prose, notice it, and still only mention it, so
- * a completed run whose message carries one is refused
- * `commit-message-attribution` until the lines are deleted. Only the message's
- * closing block is read, so a sentence about a trailer is never one. The
- * exception is the session's word, `--attribution-asked-by` naming the project
- * file that asks: a search cannot tell an instruction that asks for a trailer
- * from one that forbids it. Judged before the close-out check, so a dispatched
- * run corrects its message before it says it is over.
+ * unless the person's task or the project's own instructions ask for one. A
+ * session can write such a trailer against its step's prose, notice it, and
+ * still only mention it, so a completed run whose message carries one is
+ * refused `commit-message-attribution` until the lines are deleted. Only the
+ * message's closing block is read, so a sentence about a trailer is never one.
+ * A line the recorded task holds whole, case and spacing aside, is the
+ * person's own and is not refused. The other exception is the session's word,
+ * `--attribution-asked-by` naming the project file that asks: a search cannot
+ * tell an instruction that asks for a trailer from one that forbids it. Judged
+ * before the close-out check, so a dispatched run corrects its message before
+ * it says it is over.
  *
  * WHAT IS MISSING FROM DISK. Every ending the verb judges also reconciles what
  * the run declared against what is there: one `missing-artifact: <node> <path>`
@@ -220,7 +222,7 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     if (status === 'completed') {
       const waiting = outstandingHeld(doc);
       if (waiting.length) throw new Refusal('run-held-unapproved', unapproved(state, waiting));
-      const credited = attributionIn(runDir);
+      const credited = attributionIn(runDir).filter(line => !plain(task.description).includes(plain(line)));
       if (credited.length && !isProjectFile(projectRootOf(runDir), askedBy)) {
         throw new Refusal('commit-message-attribution', attributed(path.join(path.dirname(state), COMMIT_MESSAGE), credited, askedBy));
       }
@@ -360,6 +362,11 @@ function attributionIn(runDir) {
   return found;
 }
 
+/** A text for comparing: lower case, each run of white space one space; empty for anything but a string. */
+function plain(text) {
+  return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().toLowerCase() : '';
+}
+
 /** Whether `file`, read from the project root, is a file inside the project. */
 function isProjectFile(root, file) {
   if (typeof file !== 'string' || file === '') return false;
@@ -368,10 +375,10 @@ function isProjectFile(root, file) {
   return fs.statSync(path.join(root, rel), { throwIfNoEntry: false })?.isFile() === true;
 }
 
-/** The attribution refusal: the lines, how to clear them, and the one exception. */
+/** The attribution refusal: the lines, how to clear them, and the exception a session can claim. */
 function attributed(file, lines, askedBy) {
   const one = lines.length === 1;
-  return `${file} ends with ${one ? 'an attribution line' : 'attribution lines'} the project did not ask for: ${lines.map(line => JSON.stringify(line)).join(', ')}. `
+  return `${file} ends with ${one ? 'an attribution line' : 'attribution lines'} neither the task nor the project asked for: ${lines.map(line => JSON.stringify(line)).join(', ')}. `
     + `Delete ${one ? 'that line' : 'those lines'} from the file, leave the rest of the message as it is, and run this verb again; nothing else in the run is written again. `
     + 'Only when the project\'s own instructions ask for such a line, keep it and run this verb again with --attribution-asked-by=<the project file that asks for it>.'
     + (askedBy === undefined ? '' : ` --attribution-asked-by was given ${JSON.stringify(askedBy)}, which is not a file in the project.`);

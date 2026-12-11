@@ -25,9 +25,9 @@ function complete(run, extra = []) {
  * declares is on disk unless `report` is false, so a test about the marker
  * reads the marker alone.
  */
-function ended(t, patch, { orchestrator = {}, fixture = null, report = true } = {}) {
+function ended(t, patch, { orchestrator = {}, task = {}, fixture = null, report = true } = {}) {
   const run = scratch(t, { fixture });
-  freeze(run, { orchestrator });
+  freeze(run, { orchestrator, task });
   if (report) put(run.dir, 'analysis/report.md');
   write(run, patch);
   return run;
@@ -946,6 +946,17 @@ test('commit message: --attribution-asked-by keeps the line when it names a file
     assert.ok(result.stderr.includes(`was given ${JSON.stringify(file)}, which is not a file in the project`), result.stderr);
   }
   assert.equal(complete(run, ['--attribution-asked-by=CONTRIBUTING.md']).stdout, 'RUN-COMPLETE\n');
+});
+
+test('commit message: a line the task holds word for word is the person\'s own; any other is still refused', t => {
+  const asked = 'Co-Authored-By: Jo Kim <jo@example.com>';
+  const description = `Show the status on the book page. End the commit message with the line ${asked}`;
+  const withTask = text => endedWithMessage(t, text, undefined, { task: { description } });
+  assert.equal(complete(withTask(`${MESSAGE}\n${asked}\n`)).stdout, 'RUN-COMPLETE\n');
+  assert.equal(complete(withTask(`${MESSAGE}\nCo-authored-by:  Jo Kim <jo@example.com>\n`)).stdout, 'RUN-COMPLETE\n', 'case and spacing aside');
+  const result = complete(withTask(`${MESSAGE}\n${asked}\nCo-Authored-By: Some Tool <noreply@example.com>\n`));
+  assert.equal(result.stdout, 'RUN-FAILED: commit-message-attribution\n');
+  assert.match(result.stderr, /ends with an attribution line neither the task nor the project asked for: "Co-Authored-By: Some Tool <noreply@example\.com>"\. Delete that line/);
 });
 
 test('commit message: only a completed run is judged, and before its close-out', t => {

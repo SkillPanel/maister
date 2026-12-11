@@ -981,8 +981,9 @@ than retried.
    whatever comes next. **Write the commit message to `commit-message.txt` in
    the task directory** and name the file; never print the message itself. The
    message carries no attribution trailer — no `Co-Authored-By`, no "Generated
-   with" line — unless the project's own instructions ask for one.
-   `run-complete` refuses a message that carries one.
+   with" line — unless the person's task or the project's own instructions ask
+   for one; a line the task gives goes in word for word. `run-complete` refuses
+   a message that carries any other.
 
 **Close for whoever reads the end** (the engine skill's run-end rule).
 **Next** holds every one of step 7's next steps, a line each: commit first, with
