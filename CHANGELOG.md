@@ -69,6 +69,9 @@ in flight.
   headline, under every driver, and no gate request is written for it; when the end is not clean
   the gate is requested as before. A run's `orchestrator.options.workflow_config` carries
   `by_default`, the gates of its `auto_continue` that came from the definition.
+- **The question after the implementation shows what landed.** The user-guide question that
+  follows the implementation says what landed, and lists the work log and the test suite results
+  beside it, since the implementation approval before it may no longer be asked.
 
 ### Breaking changes
 

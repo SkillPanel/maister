@@ -579,7 +579,11 @@ the groups completed, the files changed and the incremental test results.
 four task groups landed; 40 of 40 tests pass"). In `summary`, the task groups
 completed, the files changed, the incremental test results and the executor's
 model tally ("light 2, standard 2, escalations 1"). In `decisions`,
-each choice the executor made where the plan left room, `by: run`.
+each choice the executor made where the plan left room, `by: run`. In
+`risks`, each line of the closing entry's *Known open problems*, tagged
+`open`, its `change` what would settle it; `none` adds none. The approval
+after this step reads them: with none open, every plan step done and nothing
+else left to the operator, it is taken without asking.
 
 **Re-run.** The note asks for a change to the code the groups wrote. Make it
 as one more task group: before invoking the skill, append to
@@ -633,7 +637,13 @@ suite runs: it already passed during implementation, so the first verification
 pass runs only the other checks, and the suite runs again on every pass after a
 fix changes code — "Test suite: passed in implementation (40 of 40); runs again
 after any fix". One line says the browser checks are decided when verification
-is approved. The recommended option is the seed `gap-analysis` wrote to
+is approved, and one line, from the implementation's headline, what landed
+("All four task groups landed"): the implementation approval before this
+question may have been taken without asking, so this is where the operator
+first sees the result. The question's `evidence` lists
+`implementation/work-log.md` and, when it is on disk,
+`implementation/test-suite-results.md`, never in its text. The recommended
+option is the seed `gap-analysis` wrote to
 `orchestrator.options.user_docs_enabled` — on when it is true, off when it is
 false or absent — and carries `recommended: true`, its description giving the
 reason ("The change adds public API, so a usage guide helps"). Its answer is this node's
