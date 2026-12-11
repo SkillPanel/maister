@@ -56,6 +56,9 @@ in flight.
 - **For drivers: a driven answer replaces the request's `answer: null` line.** The gate reference
   now says the answer block copied into `gates/<node>.request.yml` goes in place of that line, so
   the file holds one `answer` key that any YAML reader accepts.
+- **A stale `answer: null` no longer holds a gate open.** A request reads as waiting only while its
+  `answer` holds no value, so one that holds the answer next to a leftover `answer: null` line reads
+  answered, and the gate index no longer lists it as pending.
 
 ### Breaking changes
 

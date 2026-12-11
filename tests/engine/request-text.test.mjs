@@ -239,3 +239,23 @@ test('a request whose question, why, labels and descriptions hold braces, bracke
   ]);
   assert.deepEqual(decisions.map(item => item.question), set.questions.map(entry => entry.question), 'each decision holds the question as the node wrote it');
 });
+
+test('a request is open by the value of its top-level answer: a block beside a stale answer: null line reads answered', t => {
+  const run = scratch(t);
+  const gates = path.join(run.dir, 'gates');
+  fs.mkdirSync(gates, { recursive: true });
+  const head = 'version: 1\nnode: NODE\nkind: approval\nasked_at: "2026-01-05T09:00:00Z"\n';
+  const block = 'answer:\n  option: continue\n  answered_by: dana\n  at: "2026-01-05T09:05:00Z"\n';
+  const requests = {
+    'stale-after': `${head}${block}answer: null\n`,
+    'stale-before': `${head}answer: null\n${block}`,
+    'flow-and-stale': `${head}answer: {option: continue, answered_by: dana}\r\nanswer: null\r\n`,
+    'inner-null': `${head}answer:\n  option: continue\n  answer: null\n`,
+    'no-answer-key': head,
+    bare: `${head}answer: null\n`,
+    tilde: `${head}answer: ~ # not yet\n`,
+    empty: `${head}answer:\n\nnext: 1\n`,
+  };
+  for (const [node, text] of Object.entries(requests)) fs.writeFileSync(path.join(gates, `${node}.request.yml`), text.replace('NODE', node));
+  assert.deepEqual(unansweredRequests(run.dir).sort(), ['bare', 'empty', 'tilde']);
+});
