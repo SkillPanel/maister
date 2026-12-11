@@ -579,8 +579,11 @@ rather than a refusal: echo it, there is nothing to recover.
   ends with a line that credits a tool or a co-author: `Co-Authored-By`, "Generated with", a
   session link. A line the person's task (`task.description`) holds word for word is theirs and is
   not refused. Delete the lines the message quotes, keep the rest, and run the verb again; do not
-  hand them to the person to delete. Only when the project's own instructions ask for such a line,
-  keep it and name the file that asks: `--attribution-asked-by=<file>`, from the project root.
+  hand them to the person to delete. When a commit already carries the message, do not commit again
+  or change that commit: clear the file, run the verb again, and tell the person which commit carries
+  the lines, since changing a commit is theirs to decide. Only when the project's own instructions
+  ask for such a line, keep it and name the file that asks: `--attribution-asked-by=<file>`, from the
+  project root.
 
 `closeout-unpublished` says the run is dispatch-driven and
 its outbox holds no close-out for this dispatch, or that the outbox root and the dispatch id

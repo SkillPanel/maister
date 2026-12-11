@@ -59,6 +59,9 @@ in flight.
 - **A stale `answer: null` no longer holds a gate open.** A request reads as waiting only while its
   `answer` holds no value, so one that holds the answer next to a leftover `answer: null` line reads
   answered, and the gate index no longer lists it as pending.
+- **A refused commit message that a commit already used.** When the message ends with an attribution
+  line and a commit already carries it, the run no longer commits again: it clears the file, closes,
+  and tells you which commit carries the lines, so changing that commit stays your call.
 
 ### Breaking changes
 
