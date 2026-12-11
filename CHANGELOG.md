@@ -53,6 +53,9 @@ in flight.
 - **`last_build` names the changed files.** Each page under `redrawn` in `grounding.json` lists, in
   `sources`, the files of its own that changed. 3.2.0-beta.9 and older cannot read a pack that has
   them and ask to rebuild it, so update Maister on every machine that shares the pack.
+- **For drivers: a driven answer replaces the request's `answer: null` line.** The gate reference
+  now says the answer block copied into `gates/<node>.request.yml` goes in place of that line, so
+  the file holds one `answer` key that any YAML reader accepts.
 
 ### Breaking changes
 
