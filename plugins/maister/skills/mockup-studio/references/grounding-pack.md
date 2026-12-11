@@ -167,7 +167,7 @@ every three more, never more than four at once, the pages with the most sources 
 
 A refresh that stops before its seal leaves the pages it cleared missing; running it again finishes it.
 
-### The `--ground` entry
+### The ground entry
 
 1. Take the plan: `ground-status` with `--existing` from `--screens`, and `--all` when given.
    `none`: close with "The grounding pack is current: <kept> references, nothing redrawn."
