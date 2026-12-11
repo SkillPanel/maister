@@ -1970,11 +1970,12 @@ function sealFull({ pack, root, merged, plan, before }) {
   const digest = digestOf({ schema: GROUNDING_SCHEMA_VERSION, sources, images, pack });
   const had = referencesOf(before).map(each => each.slug);
   const now = references.map(each => each.slug);
+  const behind = new Map((plan?.redraw ?? []).map(each => [each.slug, each.sources]));
   const lastBuild = {
     at: stamp(),
     kind: 'full',
     why: plan?.why ?? [before === null ? 'pack-missing' : 'asked'],
-    redrawn: now.filter(slug => had.includes(slug)).map(slug => ({ slug, why: 'full' })),
+    redrawn: now.filter(slug => had.includes(slug)).map(slug => ({ slug, why: 'full', sources: behind.get(slug) ?? [] })),
     added: now.filter(slug => !had.includes(slug)),
     dropped: had.filter(slug => !now.includes(slug)),
     strings: true,
@@ -2071,12 +2072,12 @@ function sealRefresh({ pack, root, merged, plan, before }) {
   for (const slug of dropped) unlinkIfPresent(referencePage(pack, slug));
 
   const digest = digestOf({ schema: before.schema_version, sources, images: before.images, pack });
-  const why = new Map(plan.redraw.map(each => [each.slug, each.why]));
+  const planOf = new Map(plan.redraw.map(each => [each.slug, each]));
   const lastBuild = {
     at: stamp(),
     kind: 'refresh',
     why: [],
-    redrawn: fresh.filter(each => planned.has(each.slug)).map(each => ({ slug: each.slug, why: why.get(each.slug) })),
+    redrawn: fresh.filter(each => planned.has(each.slug)).map(({ slug }) => ({ slug, why: planOf.get(slug).why, sources: planOf.get(slug).sources })),
     added: fresh.filter(each => !recorded.some(reference => reference.slug === each.slug)).map(each => each.slug),
     dropped,
     strings: Boolean(plan.strings),

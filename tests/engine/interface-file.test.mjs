@@ -643,6 +643,7 @@ test('the file is at interface version 3.1, the gate checkpoint\'s grants remove
   assert.equal(INTERFACE.mockup_studio.grounding.schema_version, 1, 'the additions raise no schema version');
   assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.required, false, 'a pack records what its last seal drew, and one sealed before still reads');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.last_build.keys).sort(), ['added', 'at', 'dropped', 'kept', 'kind', 'redrawn', 'strings', 'why']);
+  assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.keys.redrawn.items.keys.sources.required, false, 'a redrawn page names its changed files, and a pack sealed before still reads');
   const status = INTERFACE.mockup_studio.verbs['ground-status'];
   assert.deepEqual(status.switches, ['all'], 'ground-status takes --all');
   assert.deepEqual(Object.keys(status.result.plan.keys).sort(), ['add', 'agents', 'asks', 'frame', 'groups', 'kept', 'kind', 'redraw', 'strings', 'why'], 'ground-status prints what --ground would draw');

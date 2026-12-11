@@ -49,6 +49,9 @@ in flight.
   git worktree, which cost a second attempt and left the worktree and its branch behind.
 - **The full-rebuild question is worked out afresh each time.** Asked twice in one session, it gives
   the reasons and the counts of the pack as it is now.
+- **`last_build` names the changed files.** Each page under `redrawn` in `grounding.json` lists, in
+  `sources`, the files of its own that changed. 3.2.0-beta.9 and older cannot read a pack that has
+  them and ask to rebuild it, so update Maister on every machine that shares the pack.
 
 ### Breaking changes
 

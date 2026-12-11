@@ -310,8 +310,8 @@ saying why, how many pages and how many drawing agents; you can have only what c
 instead, when that is enough, or leave the pack as it is. `--yes` skips the question. At most four
 drawing agents work at once, each on several pages. `--ground` touches no task folder.
 
-`grounding.json` records the last build under `last_build`: which pages were drawn again and why,
-which were added or dropped, and how many were kept.
+`grounding.json` records the last build under `last_build`: which pages were drawn again, why and
+which changed files were behind it, which were added or dropped, and how many were kept.
 
 **After a development run.** When a development run changes one of the files the pack was built
 from (a theme, the app shell, the strings, a screen), its last step refreshes the pack the same way

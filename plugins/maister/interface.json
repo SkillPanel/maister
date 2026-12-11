@@ -2946,6 +2946,13 @@
                     "required": true,
                     "type": "string"
                   },
+                  "sources": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": false,
+                    "type": "array"
+                  },
                   "why": {
                     "required": true,
                     "type": "string",

@@ -163,7 +163,7 @@ every three more, never more than four at once, the pages with the most sources 
    plan does not draw (`sources-file-malformed`), takes again only the hashes of the pages drawn, and
    keeps the rest as sealed. A source other pages share that changed after the clear is refused too:
    clear with `--plan` again. It prints `build`, which `grounding.json` keeps as `last_build`: what was
-   drawn again and why, what was added and dropped, and how many pages were kept.
+   drawn again, why and from which changed files, what was added and dropped, and how many pages were kept.
 
 A refresh that stops before its seal leaves the pages it cleared missing; running it again finishes it.
 
@@ -180,7 +180,7 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
    repeat the question from an earlier print or from memory. `grounding-malformed` from `ground-status` is a full
    rebuild: go on from here.
 3. Clear, draw and seal, as above.
-4. Close from the seal's `build`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
+4. Close from the seal's `build`, each redrawn page's changed files its `sources`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
    (<the changed sources>), added <pages>; <kept> kept as they were." or "Rebuilt the grounding pack
    (digest `<first 8>`): <why>.", then the commit note. On a failure, the close names it and says the
    pack may be partly drawn: run `--ground` again, or restore it from version control.
