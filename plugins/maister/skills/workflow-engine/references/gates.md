@@ -768,8 +768,9 @@ line and brief the next node; write nothing for the gate. It does so under every
 no gate request is written.
 
 The gate is asked as usual, a `say:` line naming why above its question (`ask it:` where the question is not printed), when its brief
-recommends a revise or a stop, a step it closes recorded a stop risk, or a choice is held for
-approval: config never stands for a person. A gate its guard skips keeps the usual skip.
+recommends a revise or a stop, a step it closes left the choice to the person (`recommends` with no
+option), recorded a stop risk, left a risk `open` or took an answer by default with nobody asked,
+or a choice is held for approval: config never stands for a person. A gate its guard skips keeps the usual skip.
 Only the engine records `by: config`; the writer refuses it anywhere else
 (`state-config-decision-invalid`).
 Once the gate is continued, `gate-brief` and `gate-request` refuse it in every form,

@@ -593,9 +593,11 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  *
  * Only a gate that is due now — pending, its needs settled, its guard true,
  * nothing earlier left to run — is continued; a gate its guard skips takes the
- * usual skip. Its brief must recommend the continue or nothing: a recommended
- * revise or stop, a stop risk a closing node recorded, or a choice held for a
- * person's approval asks it, since config never stands for a person.
+ * usual skip. Its brief must recommend the continue: a recommended revise or
+ * stop, a recommendation the closing node withheld, a stop risk or an open
+ * risk a closing node recorded, an answer it took by default with nobody
+ * asked, or a choice held for a person's approval asks it, since config never
+ * stands for a person.
  */
 function continueDecision({ state, node, doc, resolved, nodes, context, title }) {
   if (!autoContinued(workflowConfigOf(doc)).includes(node)) return {};
@@ -608,8 +610,11 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
   const against = verdict.stop ? `${closing} recorded a risk that recommends stopping`
     : verdict.effect === 'revise' ? `${closing} recommends revising`
       : verdict.effect === 'stop' ? `${closing} recommends stopping`
-        : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
-          : null;
+        : verdict.withheld ? `${closing} left the choice to you`
+          : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
+            : verdict.open > 0 ? `${closing} left ${verdict.open === 1 ? 'a risk' : `${verdict.open} risks`} open`
+              : verdict.defaulted > 0 ? `${closing} took ${verdict.defaulted === 1 ? 'an answer' : `${verdict.defaulted} answers`} by default, with nobody asked`
+                : null;
   if (against !== null) return { say: `say: The project's config would continue, but ${against}; the gate is asked as usual.` };
   const line = configContinueLine(title);
   const written = writeState({

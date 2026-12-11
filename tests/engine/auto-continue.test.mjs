@@ -111,6 +111,39 @@ test('a gate whose step recorded a stop risk is asked, the reason first', t => {
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 
+test('a gate whose step withheld its recommendation is asked, the reason first', t => {
+  const { run } = frozen(t);
+  planned(run, { recommends: { option: null, reason: 'Whether the plan covers the export is for you to judge.' } });
+  const out = brief(run, 'plan-approval');
+  assert.ok(out.includes(`say: The project's config would continue, but plan left the choice to you; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
+});
+
+test('a gate whose step left a risk open is asked, the reason first', t => {
+  const { run } = frozen(t);
+  planned(run, { risks: [{ risk: 'The import is not covered by a test.', tag: 'open', change: 'add a test for the import' }] });
+  const out = brief(run, 'plan-approval');
+  assert.ok(out.includes(`say: The project's config would continue, but plan left a risk open; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
+});
+
+test('a gate whose step took an answer by default is asked, the reason first', t => {
+  const { run } = frozen(t);
+  planned(run, { decisions: [{ decision: 'Keep the old endpoint', by: 'default', question_id: 'endpoint', reason: 'Nobody was there to ask.' }] });
+  const out = brief(run, 'plan-approval');
+  assert.ok(out.includes(`say: The project's config would continue, but plan took an answer by default, with nobody asked; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
+});
+
+test('a step whose risks are all handled, and whose decisions are its own, is still continued', t => {
+  const { run } = frozen(t);
+  planned(run, {
+    risks: [{ risk: 'The cache is cold after deploy.', tag: 'followup' }],
+    decisions: [{ decision: 'Split the plan into two groups', by: 'run' }],
+  });
+  assert.match(brief(run, 'plan-approval'), /^decided: plan-approval — continue-to-build/m);
+});
+
 test('a gate whose continue carries a stale grants line is continued like any plain continue', t => {
   const { run, result } = frozen(t, { config: 'workflows:\n  config-workflow:\n    auto_continue: [plan-approval, plan-approval-publish]\n', inputs: { publish: true } });
   assert.doesNotMatch(result.stderr, /grants/);

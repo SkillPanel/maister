@@ -451,10 +451,12 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const withheld = withheldContinue(doc, recorded, byId, closing);
   const owed = owedSuite(doc, recorded, byId, closing);
   const recommended = settling?.option ?? recommend(options, closing.risks, preferred, advised, withheld);
-  // What a gate the project's config would continue reads before it is
+  // What a gate the run would continue by itself reads before it is
   // continued (node-brief): the option recommended and its effect, whether a
-  // closing node recorded a stop risk, how many choices are held for a
-  // person, and whether the definition still proves.
+  // closing node withheld its recommendation or recorded a stop risk, how many
+  // risks it left open and answers it took by default with nobody asked, how
+  // many choices are held for a person, and whether the definition still
+  // proves.
   if (form === 'verdict') {
     const chosen = recommended !== null && options !== null && Object.hasOwn(options, recommended) ? options[recommended] : null;
     return {
@@ -462,7 +464,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       verdict: {
         recommended,
         effect: chosen === null ? null : isPlainObject(chosen) ? chosen.effect : chosen,
+        withheld: withheld !== null && recommended === null,
         stop: closing.risks.some(isStopRisk),
+        open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
+        defaulted: closing.decisions.filter(item => decisionOf(item)?.by === 'default').length,
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,

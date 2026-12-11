@@ -53,6 +53,10 @@ in flight.
 - **`last_build` names the changed files.** Each page under `redrawn` in `grounding.json` lists, in
   `sources`, the files of its own that changed. 3.2.0-beta.9 and older cannot read a pack that has
   them and ask to rebuild it, so update Maister on every machine that shares the pack.
+- **A checkpoint your config continues is asked when the step left something for you.** An
+  `auto_continue` entry in `.maister/config.yml` no longer continues a checkpoint whose step left
+  the choice to you, left a risk open or took an answer by default with nobody there to ask: it is
+  asked as usual, with one line saying why.
 
 ### Breaking changes
 
