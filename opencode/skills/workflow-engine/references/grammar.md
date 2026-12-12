@@ -83,6 +83,7 @@ judges nothing else — so a newer definition in a mixed fleet is a diagnostic, 
 | `brief` | no | Node id → the data a node's brief prints beside its prose (§ 3.3) |
 | `chain_only` | no | `true` for a workflow that runs only as a step of a chain (§ 1); default `false`. Outside the recorded identity |
 | `changes_code` | no | `true` for a workflow that changes the project's code; default `false`. Omitting it reads as `false`. It tells a reader what the workflow does: no run reads it, and the engine does not verify it. Outside the recorded identity. An overlay may raise it (§ 12); `locate --name` reports the folded value |
+| `auto_continue` | no | The gates the workflow continues by itself when the step they close ended clean, each a gate of this definition with one plain continue, none twice; recorded `by: workflow`. A project's `ask` asks such a gate every time (`references/gates.md` § *A gate the project's config continues*). Outside the recorded identity |
 
 `profiles:` is not a definition key: profiles belong to an overlay, and a definition's own are
 refused rather than silently ignored. Nor is there a `title:` key: a workflow's title is its

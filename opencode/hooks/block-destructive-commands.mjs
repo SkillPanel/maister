@@ -17,8 +17,10 @@
  *
  * Hook input (stdin): JSON with agent_type, tool_input.command, etc.
  * Hook output: a deny in the host's PreToolUse shape to block, or exit 0 with no
- * output to allow. Input that is not JSON cannot be judged, so it is denied with
- * exit 2, the reason on stderr as well (fail closed — never fail open).
+ * output to allow. The guard fails closed where it can: input that is not a JSON
+ * object, and an error in the judgement itself, are denied with exit 2, the
+ * reason on stderr as well. Node missing from PATH, or a run past the timeout,
+ * never reaches this code, and what happens to the call then is the host's rule.
  *
  * The deny goes out in the host's PreToolUse output shape: Claude Code reads it
  * under hookSpecificOutput, GitHub Copilot CLI as a top-level permissionDecision.
@@ -38,10 +40,17 @@
  * no agent either: a subagent is a payload whose `conversationId` and
  * `rootConversationId` are both set and differ, and every subagent is guarded
  * with no exemption. The command is `toolCall.args.CommandLine` of a
- * `run_command` call; any other call is let through. Every answer carries an
+ * `run_command` call, or the text a `manage_task` call types into a running
+ * command (`Input`, when `Action` is `send_input`), judged by the same rules;
+ * any other call is let through. Each call is judged alone, so a command typed
+ * in pieces over several calls is not seen. Every answer carries an
  * explicit decision, `{"decision":"allow"}` or `{"decision":"deny","reason"}`,
- * and input that is not JSON is denied with exit 0, since only the decision on
- * stdout was seen to act there.
+ * and whatever the guard denies, unreadable input and its own error included,
+ * it denies with exit 0: that CLI logs a hook that exits with another code,
+ * prints no valid decision, cannot start or runs out of time, and lets the call
+ * through. A plugin has no setting that changes this, so with Node missing, or
+ * past the timeout in hooks.json, a subagent's command runs unchecked. A
+ * subagent's call whose payload names no tool or holds no command is denied.
  *
  * On opencode (HOOK_SHAPE opencode) the guard is treated as on Codex: the
  * plugin module starts it for a subagent's shell call with the payload the
@@ -225,53 +234,89 @@ function denyJson(reason) {
   return JSON.stringify(HOOK_SHAPE === 'copilot' ? decision : { hookSpecificOutput: { hookEventName: 'PreToolUse', ...decision } });
 }
 
-let input;
-try {
-  input = JSON.parse(fs.readFileSync(0, 'utf8'));
-} catch {
-  // The deny on stdout is what the model reads; the reason also goes to stderr,
-  // which is the only channel the operator watching the terminal sees.
-  process.stdout.write(`${denyJson('maister guard: unreadable hook input')}\n`);
-  process.stderr.write('maister guard: the hook input is not JSON, so the call cannot be judged and is denied.\n');
+/**
+ * Deny a call the guard cannot judge, and end. The deny on stdout is what the
+ * model reads; the reason also goes to stderr, which is the only channel the
+ * operator watching the terminal sees.
+ */
+function refuse(reason, detail) {
+  process.stdout.write(`${denyJson(`maister guard: ${reason}`)}\n`);
+  process.stderr.write(`maister guard: ${detail}, so the call cannot be judged and is denied.\n`);
   process.exit(HOOK_SHAPE === 'agy' ? 0 : 2);
 }
 
 /** On the Antigravity CLI: the subagent's conversation, or '' for the main session. */
 function agySubagentId(payload) {
-  const own = payload?.conversationId;
-  const root = payload?.rootConversationId;
+  const own = payload.conversationId;
+  const root = payload.rootConversationId;
   return typeof own === 'string' && own !== '' && typeof root === 'string' && root !== '' && own !== root ? own : '';
 }
 
-/** On the Antigravity CLI: a `run_command` call's command line, or '' for any other call. */
+/**
+ * On the Antigravity CLI: a `run_command` call's command line or the text a
+ * `manage_task` call types into a running command, '' for any other action or
+ * named tool, or null when the payload names no tool or holds no such text.
+ */
 function agyCommand(payload) {
-  const toolCall = payload?.toolCall;
-  return toolCall?.name === 'run_command' && typeof toolCall?.args?.CommandLine === 'string' ? toolCall.args.CommandLine : '';
+  const name = payload.toolCall?.name;
+  if (typeof name !== 'string' || name === '') return null;
+  const args = payload.toolCall.args;
+  let text = '';
+  if (name === 'run_command') text = args?.CommandLine;
+  else if (name === 'manage_task' && args?.Action === 'send_input') text = args.Input;
+  return typeof text === 'string' ? text : null;
 }
 
 const agy = HOOK_SHAPE === 'agy';
-const agentType = typeof input?.agent_type === 'string' ? input.agent_type : '';
-const command = agy ? agyCommand(input) : typeof input?.tool_input?.command === 'string' ? input.tool_input.command : '';
-const agentName = agentType.startsWith(OWN_PREFIX) ? agentType.slice(OWN_PREFIX.length) : agentType;
-const agentId = agy ? agySubagentId(input) : typeof input?.agent_id === 'string' ? input.agent_id : '';
 const codex = HOOK_SHAPE === 'codex' || HOOK_SHAPE === 'opencode';
-const subagent = codex || agy ? agentId !== '' : agentType !== '';
-const exempt = !codex && !agy && WHITELIST.includes(agentName);
 
-/** The folder the call runs in, as the payload names it, else this hook's own. */
+/**
+ * The folder the call runs in, as the payload names it, else this hook's own.
+ * On the Antigravity CLI the call's own `Cwd` comes before the agent's `cwd`;
+ * typed input carries only the latter.
+ */
 function callDir(payload) {
-  const named = agy ? payload?.toolCall?.args?.Cwd : payload?.cwd;
-  return typeof named === 'string' && named !== '' ? named : process.cwd();
+  const named = [agy ? payload.toolCall?.args?.Cwd : undefined, payload.cwd];
+  return named.find(dir => typeof dir === 'string' && dir !== '') ?? process.cwd();
 }
 
-const judged = subagent && !exempt;
-const destructive = judged && DESTRUCTIVE.test(command);
-const discards = judged && !destructive && discardsFiles(command, callDir(input));
+/** The reason to deny the call with, or null to let it through. */
+function verdict(input) {
+  const agentType = typeof input.agent_type === 'string' ? input.agent_type : '';
+  const agentName = agentType.startsWith(OWN_PREFIX) ? agentType.slice(OWN_PREFIX.length) : agentType;
+  const agentId = agy ? agySubagentId(input) : typeof input.agent_id === 'string' ? input.agent_id : '';
+  const subagent = codex || agy ? agentId !== '' : agentType !== '';
+  const exempt = !codex && !agy && WHITELIST.includes(agentName);
+  if (!subagent || exempt) return null;
 
-if (destructive || discards) {
-  const shown = Array.from(command).slice(0, 80).join('');
   const who = codex || agy ? `subagent '${agentId}'` : `agent '${agentType}'`;
-  process.stdout.write(`${denyJson(`Destructive command blocked for ${who}: ${shown}${discards ? DISCARD_HINT : ''}`)}\n`);
+  const command = agy ? agyCommand(input) : typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
+  if (command === null) return `maister guard: the hook input names no command to judge for ${who}`;
+  const destructive = DESTRUCTIVE.test(command);
+  if (!destructive && !discardsFiles(command, callDir(input))) return null;
+  const shown = Array.from(command).slice(0, 80).join('');
+  return `Destructive command blocked for ${who}: ${shown}${destructive ? '' : DISCARD_HINT}`;
+}
+
+let input;
+try {
+  input = JSON.parse(fs.readFileSync(0, 'utf8'));
+} catch {
+  refuse('unreadable hook input', 'the hook input is not JSON');
+}
+if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+  refuse('unreadable hook input', 'the hook input is not a JSON object');
+}
+
+let reason;
+try {
+  reason = verdict(input);
+} catch (error) {
+  refuse('the guard failed', `the guard failed (${error?.message ?? error})`);
+}
+
+if (reason !== null) {
+  process.stdout.write(`${denyJson(reason)}\n`);
 } else if (agy) {
   // The Antigravity CLI is answered with an explicit decision every time.
   process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);

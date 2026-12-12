@@ -51,14 +51,23 @@ export const DECISION_BY = ['operator', 'run', 'audit', 'default'];
  */
 export const BY_CONFIG = 'config';
 
-/** Every source a reader knows a decision by: a step's four and the config's. */
-export const DECISION_SOURCES = [...DECISION_BY, BY_CONFIG];
+/**
+ * A gate continued by its workflow's own default (`auto_continue` in the
+ * definition) on a clean end: recorded by the run, like the config's.
+ */
+export const BY_WORKFLOW = 'workflow';
+
+/** The sources of a gate's continue the run records itself, never a step or a person. */
+export const CONTINUE_SOURCES = [BY_CONFIG, BY_WORKFLOW];
+
+/** Every source a reader knows a decision by: a step's four, the config's and the workflow default's. */
+export const DECISION_SOURCES = [...DECISION_BY, ...CONTINUE_SOURCES];
 
 /**
  * The words a reader sees for who made a decision, by the record's `by`. The dashboard keeps a static copy
  * of this map, which a test holds equal; `operator` reads as the person's name where the record holds one.
  */
-export const SOURCE_LABELS = { run: 'Analysis', audit: 'Audit', default: 'Default', operator: 'You', config: 'Project config' };
+export const SOURCE_LABELS = { run: 'Analysis', audit: 'Audit', default: 'Default', operator: 'You', config: 'Project config', workflow: 'Workflow default' };
 
 /** What a host calls itself in an answer's `actor.id`, as a reader names it. */
 export const HOST_LABELS = { copilot: 'Copilot' };

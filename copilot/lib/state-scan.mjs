@@ -1,7 +1,7 @@
 /**
  * The state reader: the parts of `orchestrator-state.yml` that live in the
  * frozen one-line form, and the gate request files beside it that are still
- * open.
+ * open, judged by the value of each request's top-level `answer`.
  *
  * Zero dependencies, `node:` builtins only, Node >= 20. It sits at the plugin
  * root rather than in a skill because more than one reader shares it: the
@@ -198,10 +198,49 @@ function unquote(text) {
 // open requests
 // ---------------------------------------------------------------------------
 
-const UNANSWERED = /^answer:\s*null\s*$/m;
 const REQUEST_SUFFIX = '.request.yml';
+const NULL_VALUES = new Set(['', 'null', 'Null', 'NULL', '~']);
 
-/** The node ids of every request file beside the state that still reads `answer: null`. */
+/**
+ * Whether a request still waits on its answer, judged by the value of its
+ * top-level `answer` key, never by an `answer: null` line found anywhere in
+ * the file. A value is null when the key's own line holds `null`, `~` or
+ * nothing, an end-of-line comment aside, and no indented line follows it; any
+ * other value is an answer. The request is open while it has a top-level
+ * `answer` and none of them holds a value, so an answer block left beside a
+ * stale `answer: null` line, above or below it, reads answered: a run must not
+ * refuse every write over a request that holds its answer.
+ *
+ * A request this cannot judge, one with no top-level `answer` key, is not
+ * open. Calling it open would refuse every write to the run over a file the
+ * session may not be able to repair, and whether the run waits is the state's
+ * `gate_pending` to say, not this reader's.
+ */
+function requestOpen(text) {
+  const lines = text.split(/\r\n?|\n/);
+  let seen = false;
+  for (let i = 0; i < lines.length; i++) {
+    const match = /^answer:(.*)$/.exec(lines[i]);
+    if (match === null) continue;
+    seen = true;
+    const inline = match[1].replace(/(^|\s)#.*$/, '').trim();
+    if (!NULL_VALUES.has(inline)) return false;
+    if (inline === '' && blockFollows(lines, i)) return false;
+  }
+  return seen;
+}
+
+/** Whether the line after a top-level key, blanks and comments aside, is indented or a list item: its block value. */
+function blockFollows(lines, at) {
+  for (let i = at + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() === '' || /^\s*#/.test(line)) continue;
+    return /^\s/.test(line) || line.startsWith('- ');
+  }
+  return false;
+}
+
+/** The node ids of every request file beside the state whose `answer` holds no value (`requestOpen`). */
 export function unansweredRequests(runDir) {
   const gates = path.join(runDir, 'gates');
   const nodes = [];
@@ -219,7 +258,7 @@ export function unansweredRequests(runDir) {
     } catch (err) {
       throw new Error(`${path.join(gates, name)}: cannot be read: ${err.message}`);
     }
-    if (UNANSWERED.test(text)) nodes.push(name.slice(0, -REQUEST_SUFFIX.length));
+    if (requestOpen(text)) nodes.push(name.slice(0, -REQUEST_SUFFIX.length));
   }
   return nodes;
 }

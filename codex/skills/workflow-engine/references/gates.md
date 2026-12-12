@@ -539,17 +539,27 @@ offending path and let the operator choose.
 
 A project lists gates under `workflows.<name>.auto_continue` in `.maister/config.yml`; the
 freeze keeps only gates with one plain continue that sets nothing, and
-records them in `orchestrator.options.workflow_config`. At such a gate, once it is due,
+records them in `orchestrator.options.workflow_config`. A definition may list gates of its own
+under `auto_continue` (development lists `implementation-approval`): the freeze adds them,
+under `by_default` too, unless the project's `workflows.<name>.ask` names them. Such a gate takes
+the same path, recorded `by: workflow`, its headline the reason ("Implementation approved: it
+ended clean"), and the reason it gives when it is asked after all opens "The workflow would continue by itself". At such a gate, once it is due,
 `node-brief` records that continue itself, `by: config` with the line as the gate's headline,
-and prints `decided:`, a `say:` line and the next node in place of `ask it:`. Show the `say:`
-line and brief the next node; write nothing for the gate. It does so under every driver, and
+and prints `decided:`, one `say:` line and the next node in place of
+`ask it:`. Write what that line gives to the person, copied as printed, as text before the next tool
+call, then go on to the next node: nobody was asked, so this is where the person learns the gate was
+taken. It holds the reason and, when the closed steps left files to open, the `Review:` files the
+question would have named. Write nothing to the state for the gate. It does so under every driver, and
 no gate request is written.
 
-The gate is asked as usual, a `say:` line naming why above its question (`ask it:` where the question is not printed), when its brief
-recommends a revise or a stop, a step it closes recorded a stop risk, or a choice is held for
-approval: config never stands for a person. A gate its guard skips keeps the usual skip.
-Only the engine records `by: config`; the writer refuses it anywhere else
-(`state-config-decision-invalid`).
+The gate is asked as usual, one `say:` line naming why above its question (`ask it:` where the question is not printed), written to the person the same way, when its brief
+recommends a revise or a stop, a step it closes left the choice to the person (`recommends` with no
+option), recorded a stop risk, left a risk `open` or took an answer by default with nobody asked,
+or a choice is held for approval: config never stands for a person. Where the stretch holds the
+step that runs the implementation plan, a plan step left unticked or skipped, or a plan that cannot
+be read, asks it too. A gate its guard skips keeps the usual skip.
+Only the engine records `by: config` and `by: workflow`; the writer refuses either anywhere else,
+and each at a gate the other source continues (`state-config-decision-invalid`).
 Once the gate is continued, `gate-brief` and `gate-request` refuse it in every form,
 `gate-brief-already-answered`, with the line and the node due next — as they refuse any gate
 already answered — and the writer refuses a decision or a status change over the config's
@@ -682,9 +692,9 @@ an immediate re-validation through the writer.
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,
    write nothing, stay suspended. A line never overrides what is written.
-4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml` —
-   the answer file's `answer` block copied whole, **less `grants`**, a stray key an older
-   driver's answer may still carry — then `node_summaries.<node>` and the node's `status: completed`, then
+4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml`,
+   **in place of its `answer: null` line**, never beside it — the answer file's `answer` block
+   copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>` and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
    the decision was recorded. Every text value typed into the summary is double-quoted, as the
    writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
@@ -729,8 +739,8 @@ its work:
    A request carrying `rework` takes `answer.rework: {note}` and leaves questions unanswered,
    `answer.option` then absent or `rework`. A request without it answered with `rework` →
    `GATE-INVALID: <reason>`, nothing written, still suspended.
-2. **Record, in this order:** the answer block, whole **less `grants`** (a stray key from an older driver), in
-   `gates/<node>.request.yml`; then the node's `status` back to **`running`** — never
+2. **Record, in this order:** the answer block, whole **less `grants`**, in
+   `gates/<node>.request.yml` in place of its `answer: null`; then the node's `status` back to **`running`** — never
    `completed`; then `gate_pending: null` last. Then the empty-patch re-validation, as in step 5, with `--next`. The node is `running` again, so nothing more is printed.
 3. **Then record the answers through the writer**: send
    `{"node_summaries": {"<node>": {"answer": <the answer block, whole>}}}`, the block copied
@@ -915,7 +925,7 @@ decision carries `answered_by` from the line as usual.
 **A driven revise with no note is asked again.** When the option offered no suggestion and the
 answer file carries no note, or a blank one, there is nothing to send back with, and no note is
 invented. The request was still answered, so fold it as one, minus the decision: record the
-`answer:` block in the request file, then set the gate's `status: pending` and raise its `attempt`
+`answer:` block in the request file in place of its `answer: null` line, as *Driver-suspended mode — resume* step 4 says, then set the gate's `status: pending` and raise its `attempt`
 by one — the same count a revise's reset raises — then write `gate_pending: null` last and run the
 empty-patch re-validation. Write no `node_summaries` entry, no `completed` and no `gate-revise`:
 nothing is recorded as a revise and nothing is reset. Then ask the same gate again by the driven

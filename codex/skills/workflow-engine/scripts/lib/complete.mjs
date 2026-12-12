@@ -380,6 +380,7 @@ function attributed(file, lines, askedBy) {
   const one = lines.length === 1;
   return `${file} ends with ${one ? 'an attribution line' : 'attribution lines'} neither the task nor the project asked for: ${lines.map(line => JSON.stringify(line)).join(', ')}. `
     + `Delete ${one ? 'that line' : 'those lines'} from the file, leave the rest of the message as it is, and run this verb again; nothing else in the run is written again. `
+    + 'If a commit already carries this message, do not commit again or change that commit: clear the file and run this verb again as above, then tell the person which commit carries the lines, since changing a commit is theirs to decide. '
     + 'Only when the project\'s own instructions ask for such a line, keep it and run this verb again with --attribution-asked-by=<the project file that asks for it>.'
     + (askedBy === undefined ? '' : ` --attribution-asked-by was given ${JSON.stringify(askedBy)}, which is not a file in the project.`);
 }

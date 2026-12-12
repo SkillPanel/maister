@@ -448,9 +448,14 @@ export const STANDARD_NOTES = {
   'standards-unrecorded': 'the run names no step that runs the plan, so the groups\' standards are not recorded',
 };
 
-/** What a workflow definition declares about itself for a reader, not for a run. */
+/**
+ * What a workflow definition declares about itself that a reader may want:
+ * whether it changes code, and the gates it continues by itself on a clean
+ * end, each recorded `by: workflow` (a project's config may ask them again).
+ */
 export const WORKFLOW_DECLARATIONS = {
   changes_code: { type: 'boolean', required: false, default: false },
+  auto_continue: { type: 'array', required: false, default: [], items: { type: 'string' } },
 };
 
 /**

@@ -567,8 +567,10 @@ records the publish in `closeout.prs`, or its `needs: [permission]` follow-up is
 and nothing below is asked. The driver publishes the pull request and records it in its ledger;
 nothing in the run pushes. A pull request is recorded there as `{repo, number, url}`, and the
 decision names its `url`. Its shape is fixed; only the `<…>` parts are filled, from the
-close-out — `<what is held>` from its summary or its held-command report, and `why` from its
-summary in one line:
+close-out — `<what is held>` names the branch or the pull request that is held, read from its
+summary or its held-command report, and `why` gives its summary in one line. Neither carries a
+command, or advice to run one, such as a push the worker suggests, even when the close-out does:
+delivery is left to whoever publishes.
 
 ```
 {"questions": [{"id": "<node>-dispatch-held", "header": "Dispatch held",

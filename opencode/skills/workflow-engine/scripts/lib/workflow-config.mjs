@@ -10,6 +10,7 @@
  *       explainers:
  *         spec-audit: false                # no explainer page for the spec
  *       auto_continue: [planning-approval] # take the gate's continue
+ *       ask: [implementation-approval]     # ask a gate the workflow continues by itself
  *
  * `html_companions` has the shape and meaning of a definition's block: a
  * step's list replaces the one the definition, its overlays and the profile
@@ -25,6 +26,11 @@
  * asking, recorded `by: config`. Only a gate with exactly one continue, which
  * sets no value, may be listed: the project's config never picks between
  * continues.
+ *
+ * `ask` lists gates the workflow's definition continues by itself on a clean
+ * end (its own `auto_continue`, recorded `by: workflow`) that the project
+ * wants asked. A gate the definition does not continue is a warning, and a
+ * gate listed under both keys is asked.
  *
  * Nothing here is graph data. The block is judged against the folded graph —
  * the definition with every overlay and the profile applied — when a run is
@@ -47,7 +53,7 @@ import { EXPLAINER_SUFFIX, explainerOf, isCompanionList } from './companions.mjs
 const CONFIG = path.join('.maister', 'config.yml');
 
 /** The keys one workflow's entry takes. */
-export const WORKFLOW_CONFIG_KEYS = ['html_companions', 'explainers', 'auto_continue'];
+export const WORKFLOW_CONFIG_KEYS = ['html_companions', 'explainers', 'auto_continue', 'ask'];
 
 /**
  * The `workflows` block of a project's `config.yml`: `{file, block, errors}`,
@@ -83,7 +89,7 @@ export function readWorkflowsBlock(root) {
  * warnings}`, `config` the `{html_companions?, auto_continue?}` that survives —
  * null when nothing does — and one warning per entry dropped.
  */
-export function judgeWorkflowConfig({ entry, name, folded, file, project }) {
+export function judgeWorkflowConfig({ entry, name, folded, file, project, defaults = [] }) {
   const warnings = [];
   const at = `workflows.${name}`;
   const warn = (where, message) => warnings.push(`workflows-config:${shownFile(file, project)}:${where} — ${message}`);
@@ -196,7 +202,72 @@ export function judgeWorkflowConfig({ entry, name, folded, file, project }) {
       if (kept.length) config.auto_continue = kept;
     }
   }
+
+  if (Object.hasOwn(entry, 'ask')) {
+    const list = entry.ask;
+    if (!Array.isArray(list)) {
+      warn(`${at}.ask`, `a list of gate ids is expected, not ${describe(list)}; it is ignored`);
+    } else {
+      const kept = [];
+      list.forEach((id, index) => {
+        const where = `${at}.ask.${index}`;
+        if (typeof id !== 'string' || id.trim() === '') {
+          warn(where, `a gate id is expected, not ${describe(id)}; the entry is ignored`);
+          return;
+        }
+        if (!defaults.includes(id)) {
+          warn(where, `${name} does not continue ${id} by itself, so it is asked already; the entry is ignored`);
+          return;
+        }
+        if (kept.includes(id)) {
+          warn(where, `${id} is listed twice; the repeat is ignored`);
+          return;
+        }
+        kept.push(id);
+      });
+      const both = (config.auto_continue ?? []).filter(id => kept.includes(id));
+      for (const id of both) warn(`${at}.auto_continue`, `${id} is listed under both auto_continue and ask; it is asked`);
+      if (both.length) {
+        config.auto_continue = config.auto_continue.filter(id => !both.includes(id));
+        if (!config.auto_continue.length) delete config.auto_continue;
+      }
+      if (kept.length) config.ask = kept;
+    }
+  }
   return { config: Object.keys(config).length ? config : null, warnings };
+}
+
+/**
+ * The gates a definition continues by itself on a clean end (its own
+ * `auto_continue`), as the folded graph still holds them: a gate an overlay
+ * disabled, or one no longer a gate with one plain continue, is left out. The
+ * definition's own validation has already refused a bad list.
+ */
+export function defaultContinues(definition, folded) {
+  const list = definition?.doc?.auto_continue;
+  if (!Array.isArray(list)) return [];
+  const nodes = isMap(folded?.nodes) ? folded.nodes : {};
+  return [...new Set(list.filter(id => typeof id === 'string' && isMap(nodes[id]) && nodes[id].type === 'gate' && plainContinueOf(nodes[id]) !== null))];
+}
+
+/**
+ * What a freeze records once the definition's defaults are laid under the
+ * project's entry: `auto_continue` every gate the run continues by itself —
+ * the project's own first, then each default the project does not ask —
+ * and `by_default` those of them the definition's default continues, which
+ * are recorded `by: workflow`. The project's `ask` is applied here and not
+ * recorded. Null when nothing is left.
+ */
+function withDefaults(judged, defaults) {
+  const config = judged ?? {};
+  const asked = Array.isArray(config.ask) ? config.ask : [];
+  const listed = Array.isArray(config.auto_continue) ? config.auto_continue : [];
+  const byDefault = defaults.filter(id => !asked.includes(id) && !listed.includes(id));
+  const { ask: _ask, auto_continue: _listed, ...rest } = config;
+  const out = { ...rest };
+  if (listed.length || byDefault.length) out.auto_continue = [...listed, ...byDefault];
+  if (byDefault.length) out.by_default = byDefault;
+  return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -205,13 +276,15 @@ export function judgeWorkflowConfig({ entry, name, folded, file, project }) {
  * A block the reader refuses is one warning and records nothing.
  */
 export function frozenWorkflowConfig({ project, name, definition, overlays = [], profile = null }) {
-  const read = readWorkflowsBlock(project);
-  if (read.errors.length) return { config: null, warnings: read.errors.map(error => readFailure(error, project)) };
-  if (read.block === null || typeof name !== 'string') return { config: null, warnings: [] };
-  if (!isMap(read.block)) return { config: null, warnings: [notAMap(read, project)] };
-  if (!Object.hasOwn(read.block, name)) return { config: null, warnings: [] };
   const folded = foldDefinition({ definition, overlays, profile });
-  return judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project });
+  const defaults = defaultContinues(definition, folded);
+  const read = readWorkflowsBlock(project);
+  if (read.errors.length) return { config: withDefaults(null, defaults), warnings: read.errors.map(error => readFailure(error, project)) };
+  if (read.block === null || typeof name !== 'string') return { config: withDefaults(null, defaults), warnings: [] };
+  if (!isMap(read.block)) return { config: withDefaults(null, defaults), warnings: [notAMap(read, project)] };
+  if (!Object.hasOwn(read.block, name)) return { config: withDefaults(null, defaults), warnings: [] };
+  const judged = judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project, defaults });
+  return { config: withDefaults(judged.config, defaults), warnings: judged.warnings };
 }
 
 /**
@@ -231,7 +304,8 @@ export function workflowsWarnings({ project, name, definition, overlays = [], pr
   }
   if (typeof name === 'string' && Object.hasOwn(read.block, name)) {
     const folded = foldDefinition({ definition, overlays, profile });
-    warnings.push(...judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project }).warnings);
+    const defaults = defaultContinues(definition, folded);
+    warnings.push(...judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project, defaults }).warnings);
   }
   return warnings;
 }
@@ -239,6 +313,23 @@ export function workflowsWarnings({ project, name, definition, overlays = [], pr
 /** The gate ids a recorded entry continues without asking: always a list. */
 export function autoContinued(config) {
   return isMap(config) && Array.isArray(config.auto_continue) ? config.auto_continue.filter(id => typeof id === 'string') : [];
+}
+
+/** Those of them the workflow's own default continues, recorded `by: workflow`: always a list. */
+export function continuedByDefault(config) {
+  return isMap(config) && Array.isArray(config.by_default) ? config.by_default.filter(id => typeof id === 'string') : [];
+}
+
+/**
+ * The line a gate the workflow continued by itself prints in the session and
+ * keeps as its headline: "Implementation approved: it ended clean" for a title
+ * reading "Approve implementation", else the title quoted, continued.
+ */
+export function defaultContinueLine(title) {
+  const text = typeof title === 'string' ? title.trim() : '';
+  const match = /^approve\s+(.+)$/i.exec(text);
+  if (match) return `${match[1][0].toUpperCase()}${match[1].slice(1)} approved: it ended clean`;
+  return `"${text}" continued: it ended clean`;
 }
 
 /**

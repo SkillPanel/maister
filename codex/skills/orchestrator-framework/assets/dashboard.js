@@ -500,7 +500,7 @@ function isResolvedRisk(r) { return riskOf(r).tag === "resolved"; }
 const TAG_ORDER = ["stop", "open", "later", "tradeoff", "followup", "resolved"];
 const TAG_LABEL = { stop: "stop", open: "open", later: "later", tradeoff: "trade-off", followup: "follow-up", resolved: "resolved" };
 const TAG_TONE = { stop: "crit", open: "warn", later: "info", resolved: "ok" };
-const SOURCE_LABEL = { run: "Analysis", audit: "Audit", default: "Default", operator: "You", config: "Project config" };
+const SOURCE_LABEL = { run: "Analysis", audit: "Audit", default: "Default", operator: "You", config: "Project config", workflow: "Workflow default" };
 /* A question a host answered while nobody was there: the host's own name, by its actor id. */
 const HOST_LABEL = { copilot: "Copilot" };
 /* A triage class as a reader names it, by the policy's class id; an unknown id reads as itself. */
