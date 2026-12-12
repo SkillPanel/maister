@@ -75,7 +75,10 @@
  *   `rules:` line in its place, since the same write would be refused again.
  * - `waiting:` on a node recorded `waiting`, which is never run again.
  * - `say:` on an `agent:` step and a step with `delegates:`: the one line the
- *   session prints while the delegate runs.
+ *   session prints while the delegate runs, with when to write it.
+ * - `say:` with the notice of a gate continued without asking, or with why a
+ *   gate that would have been is asked, on one line (`sayOnOneLine`). Every `say:` tells the
+ *   session to write its lines as text: one printed bare never reached the person.
  * - `say:` over the start banner's lines, first, on a top-level run's brief
  *   of its first node while no node has started: the freeze's banner, which sessions kept in
  *   their thinking, as a printed step.
@@ -179,7 +182,7 @@ import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkip
 import { gateKindOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
-import { autoContinued, configContinueLine } from './workflow-config.mjs';
+import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -188,7 +191,7 @@ import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './drive
 import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
@@ -311,7 +314,7 @@ const MISSING = Symbol('not recorded');
  * conventions section of the skill beside this module stands in without one.
  * `continueOutcome` is what `configContinue` already returned for this gate,
  * handed in by a caller that attempted it (the closing walk): the brief prints
- * it — its `say:` line above `ask it:`, or the refusal's warning — and never
+ * it — its `say:` lines above `ask it:`, or the refusal's warning — and never
  * attempts the continue again. Left out, a gate's brief attempts it itself.
  *
  * Returns `{ok, text, errors, warnings}`; `text` ends with a newline.
@@ -411,7 +414,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
-      if (auto.say) lines.push(auto.say);
+      if (auto.say) lines.push(...auto.say);
       // An edition that prepares this kind of gate has its step run first, on every driver,
       // while the gate waits to be asked: one answered or already requested is not prepared again.
       const prepare = context.status.get(node) === 'pending'
@@ -443,6 +446,15 @@ const STARTED = 'started: recorded running by this brief — the start needs no 
 
 /** The line over the start banner a run's first brief repeats. */
 const BANNER_SAY = 'say: the run\'s start — write these lines, each copied as printed, as text before your next tool call in this same turn, unless your last reply showed them; never a reply of their own:';
+
+/**
+ * The `say:` step of a gate that has something to tell the person: how to write
+ * it and the text itself, all on one line, as a delegate's `say:` is. A notice
+ * printed on lines of its own below a heading did not reach the person whole.
+ */
+function sayOnOneLine(text) {
+  return `say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ${text}`;
+}
 
 /**
  * Is this the first brief of a top-level run — its first node, with no node
@@ -585,7 +597,8 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  * `config.yml`), continued here instead of asked: `{lines, next}` when its
  * plain continue was recorded `by: config` — the decision and the line to show,
  * and apart from them the `next:` line naming the node due next, which only
- * the brief prints — `{say}` when the config would continue but the gate's own
+ * the brief prints, the gate's `Review:` line among the shown ones when it has
+ * files to open — `{say}` when the config would continue but the gate's own
  * brief advises against it, so it is asked with the reason first, `{refused}`
  * when the writer refused the continue, and `{}` otherwise. Under every
  * driver: the config is the project's standing answer, and the record reads
@@ -593,9 +606,17 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  *
  * Only a gate that is due now — pending, its needs settled, its guard true,
  * nothing earlier left to run — is continued; a gate its guard skips takes the
- * usual skip. Its brief must recommend the continue or nothing: a recommended
- * revise or stop, a stop risk a closing node recorded, or a choice held for a
- * person's approval asks it, since config never stands for a person.
+ * usual skip. Its brief must recommend the continue: a recommended revise or
+ * stop, a recommendation the closing node withheld, a stop risk or an open
+ * risk a closing node recorded, an answer it took by default with nobody
+ * asked, or a choice held for a person's approval asks it, since config never
+ * stands for a person. Where the stretch holds the step that runs the
+ * implementation plan, a plan with a step unticked or skipped, or one that
+ * cannot be read, asks it too.
+ *
+ * The same holds for a gate the workflow's own definition continues by itself
+ * on a clean end (`by_default`), recorded `by: workflow` with the reason as
+ * its headline; the project's config may ask such a gate again (`ask`).
  */
 function continueDecision({ state, node, doc, resolved, nodes, context, title }) {
   if (!autoContinued(workflowConfigOf(doc)).includes(node)) return {};
@@ -608,15 +629,20 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
   const against = verdict.stop ? `${closing} recorded a risk that recommends stopping`
     : verdict.effect === 'revise' ? `${closing} recommends revising`
       : verdict.effect === 'stop' ? `${closing} recommends stopping`
-        : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
-          : null;
-  if (against !== null) return { say: `say: The project's config would continue, but ${against}; the gate is asked as usual.` };
-  const line = configContinueLine(title);
+        : verdict.withheld ? `${closing} left the choice to you`
+          : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
+            : verdict.open > 0 ? `${closing} left ${verdict.open === 1 ? 'a risk' : `${verdict.open} risks`} open`
+              : verdict.defaulted > 0 ? `${closing} took ${verdict.defaulted === 1 ? 'an answer' : `${verdict.defaulted} answers`} by default, with nobody asked`
+                : planShort(verdict.plan);
+  const byDefault = continuedByDefault(workflowConfigOf(doc)).includes(node);
+  const who = byDefault ? 'The workflow would continue by itself' : "The project's config would continue";
+  if (against !== null) return { say: [sayOnOneLine(`${who}, but ${against}; the gate is asked as usual.`)] };
+  const line = byDefault ? defaultContinueLine(title) : configContinueLine(title);
   const written = writeState({
     state,
     patch: {
       nodes: { [node]: { status: 'completed' } },
-      node_summaries: { [node]: { headline: line, decisions: [{ option, by: BY_CONFIG }] } },
+      node_summaries: { [node]: { headline: line, decisions: [{ option, by: byDefault ? BY_WORKFLOW : BY_CONFIG }] } },
     },
   });
   if (!written.ok) return { refused: written.errors.map(error => error.code).join(', ') };
@@ -627,11 +653,23 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
         : [`next: ${written.next.id} (${written.next.title}) — run node-brief for it`];
   return {
     lines: [
-      `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
-      `say: ${line}`,
+      byDefault
+        ? `decided: ${node} — ${option}, by the workflow's default on a clean end (workflows.${name}.ask in the project's config asks it); nothing to ask, nothing to write`
+        : `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
+      // Nobody is asked, so the files the question would have named are shown here.
+      sayOnOneLine(`${line}, so you were not asked.${verdict.review ? ` ${verdict.review}` : ''}`),
     ],
     next,
   };
+}
+
+/** Why the implementation plan keeps a gate from continuing by itself, or null when it is done. */
+function planShort(plan) {
+  if (plan === null || plan === undefined) return null;
+  if (plan.unreadable) return 'the implementation plan could not be read';
+  if (plan.open > 0) return `the implementation plan has ${plan.open === 1 ? 'a step' : `${plan.open} steps`} not done`;
+  if (plan.skipped > 0) return `the implementation plan has ${plan.skipped === 1 ? 'a step' : `${plan.skipped} steps`} skipped`;
+  return null;
 }
 
 /** A title as it reads mid-sentence: its first letter lowered. */
@@ -963,7 +1001,7 @@ const WAITING = 'waiting: its child run or dispatch has not ended — do not run
 
 /** The line a session prints, in the user's words, once it has launched the step's delegate. */
 function sayLine(title) {
-  return `say: "${title} is running. Nothing needed from you; I'll continue when it finishes."`;
+  return `say: right after launching, write this line, copied as printed, as text before any other tool call: "${title} is running. Nothing needed from you; I'll continue when it finishes."`;
 }
 
 /**

@@ -118,14 +118,14 @@ You answer with one of three kinds of option:
 - **Stop.** The run ends there. Stop is recommended, with its reason, when a step found a reason to
   stop.
 
-In a development run, these checkpoints are always asked:
+In a development run, these checkpoints come up every time:
 
 | Checkpoint | What you approve | Options |
 |---|---|---|
 | Gap analysis | What has to change, and the decisions it needed | Continue, revise the gap analysis, stop |
 | Specification | `implementation/spec.md`, after its audit fixed what it could and asked you the rest | Continue to the implementation plan, revise the specification, stop |
 | Implementation plan | `implementation/implementation-plan.md` | Continue to the implementation, revise the plan, stop |
-| Implementation | The code the task groups wrote | Continue, revise the implementation, stop |
+| Implementation | The code the task groups wrote; taken without asking when it ended clean | Continue, revise the implementation, stop |
 | Verification | The verification report | Continue to the browser checks, or without them; fix the findings first; stop |
 
 Steps that ran only for this task, such as the failing test of a bug fix or the UI mockups, add a

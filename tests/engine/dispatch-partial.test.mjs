@@ -235,6 +235,12 @@ test('the held-dispatch paragraphs name the driver, never the umbrella runtime, 
   assert.doesNotMatch(claims, /\b(the run|the node|the engine) (pushes|pushed|publishes|published)\b/, 'no sentence says the run pushes');
 });
 
+test('the held-dispatch question names what is held and carries no command or advice to run one', () => {
+  const text = fs.readFileSync(path.join(ENGINE_DIR, 'references/in-node-questions.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(text, /`<what is held>` names the branch or the pull request that is held, read from its summary or its held-command report, and `why` gives its summary in one line\./);
+  assert.match(text, /Neither carries a command, or advice to run one, such as a push the worker suggests, even when the close-out does: delivery is left to whoever publishes\./);
+});
+
 test('the reference maps every close-out grade and fixes the question\'s three options', () => {
   const reference = fs.readFileSync(path.join(ENGINE_DIR, 'references/in-node-questions.md'), 'utf8').split(/\r?\n/);
   for (const grade of ['success', 'partial', 'failed']) {

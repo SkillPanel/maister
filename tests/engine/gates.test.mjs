@@ -75,6 +75,17 @@ test('the index mirrors the request file, not the patch: cleared before the answ
   assert.match(fs.readFileSync(path.join(run.dir, 'gates/index.yml'), 'utf8'), /status: pending\}$/m);
 });
 
+test('a stale answer: null left beside the recorded answer: the write goes through and the index reads answered', t => {
+  const run = suspended(t);
+  const request = path.join(run.dir, 'gates/approval.request.yml');
+  fs.writeFileSync(request, `${fs.readFileSync(path.join(FIXTURES, 'gates/approval.answered.yml'), 'utf8')}answer: null\n`);
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^ {2}gate_pending: .*$/m, '  gate_pending: null'));
+
+  const result = write(run, {});
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(fs.readFileSync(path.join(run.dir, 'gates/index.yml'), 'utf8'), /status: answered\}$/m);
+});
+
 test('the documented fold: an answer recorded by editor, then the empty patch, closes the index row', t => {
   const run = suspended(t);
   fs.copyFileSync(path.join(FIXTURES, 'gates/approval.answered.yml'), path.join(run.dir, 'gates/approval.request.yml'));

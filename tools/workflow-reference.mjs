@@ -148,6 +148,9 @@ function section(name, doc, graph) {
       for (const [option, spec] of Object.entries(gate.options ?? {})) {
         lines.push(`- ${code(option)}: ${effect(spec)}`);
       }
+      if (Array.isArray(doc.auto_continue) && doc.auto_continue.includes(gate.id)) {
+        lines.push('', `Taken without asking when the step it closes ended clean, recorded \`by: workflow\`; ${code(`workflows.${name}.ask`)} in the project's config asks it every time.`);
+      }
       lines.push('');
     }
   }

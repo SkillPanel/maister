@@ -101,11 +101,11 @@ import { companionsOf, explainerOf, explainerOff, owedCompanions } from './compa
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
 import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
-import { autoContinued, frozenWorkflowConfig } from './workflow-config.mjs';
+import { autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
 import { STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
@@ -3147,9 +3147,9 @@ function typeMismatch(type, value) {
   return null;
 }
 
-/** Whether a decisions item says the project's config settled it. */
+/** Whether a decisions item says the run continued the gate itself: by the project's config, or by the workflow's default. */
 function isConfigDecision(item) {
-  return isPlainObject(item) && item.by === BY_CONFIG;
+  return isPlainObject(item) && CONTINUE_SOURCES.includes(item.by);
 }
 
 /**
@@ -3174,7 +3174,8 @@ function assertConfigContinueKept(doc, patch, regress) {
     const entry = Object.hasOwn(recorded, id) && isPlainObject(recorded[id]) ? recorded[id] : {};
     if (entry.kind !== 'gate' || entry.status !== 'completed') continue;
     const held = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id] : {};
-    if (gateAnswer(held.decisions)?.by !== BY_CONFIG) continue;
+    const by = gateAnswer(held.decisions)?.by;
+    if (!CONTINUE_SOURCES.includes(by)) continue;
     const summary = Object.hasOwn(sent, id) && isPlainObject(sent[id]) ? sent[id] : {};
     const node = Object.hasOwn(nodes, id) && isPlainObject(nodes[id]) ? nodes[id] : {};
     const sends = Array.isArray(summary.decisions) && summary.decisions.length > 0 ? 'it sends decisions for the gate'
@@ -3183,32 +3184,36 @@ function assertConfigContinueKept(doc, patch, regress) {
           : null;
     if (sends === null) continue;
     const name = typeof typed.workflow?.name === 'string' && typed.workflow.name !== '' ? typed.workflow.name : '<workflow>';
+    const who = by === BY_WORKFLOW ? `the workflow's default on a clean end (${name} auto_continue)` : `the project's config (workflows.${name}.auto_continue)`;
     throw new Refusal('state-gate-config-continued',
-      `${id} was continued by the project's config (workflows.${name}.auto_continue), recorded by: config, and this write would replace `
-      + `that decision: ${sends}. Nothing was written. A gate the config continued is not asked or answered again; go on with the node due next`);
+      `${id} was continued by ${who}, recorded by: ${by}, and this write would replace `
+      + `that decision: ${sends}. Nothing was written. A gate the run continued by itself is not asked or answered again; go on with the node due next`);
   }
 }
 
 /**
- * A decision recorded `by: config`, held to the one thing the project's
- * config may settle: the plain continue of a gate the run froze in its
- * `workflow_config.auto_continue`, proven against the definition. Anything
- * else — a step's decision, a gate not listed, another option, a definition
- * the run cannot prove — is refused `state-config-decision-invalid`: a config
- * decision never grants a permission, picks between continues or stands for a
- * person.
+ * A decision recorded `by: config` or `by: workflow`, held to the one thing
+ * the run may settle by itself: the plain continue of a gate the run froze in
+ * its `workflow_config.auto_continue` — under `by_default` for `by: workflow`,
+ * outside it for `by: config` — proven against the definition. Anything else —
+ * a step's decision, a gate not listed, another option, a definition the run
+ * cannot prove — is refused `state-config-decision-invalid`: such a decision
+ * never grants a permission, picks between continues or stands for a person.
  */
-function assertConfigDecisions(id, decisions, { gate, resolved, listed }) {
+function assertConfigDecisions(id, decisions, { gate, resolved, listed, byDefault = [] }) {
   decisions.forEach((decision, index) => {
     if (!isConfigDecision(decision)) return;
     const at = `node_summaries.${id}.decisions[${index}]`;
+    const by = decision.by;
     const refuse = why => {
       throw new Refusal('state-config-decision-invalid',
-        `${at} is recorded by: config, but ${why}. Nothing was written. Only the engine records a decision by the project's config, `
-        + 'at a gate the run froze in its workflow_config.auto_continue; record a person\'s answer, or the step\'s own decision, without by: config');
+        `${at} is recorded by: ${by}, but ${why}. Nothing was written. Only the engine records a decision by the project's config or the workflow's default, `
+        + `at a gate the run froze in its workflow_config.auto_continue; record a person's answer, or the step's own decision, without by: ${by}`);
     };
     if (!gate) refuse(`${id} is not a gate`);
     if (!listed.includes(id)) refuse(`the run froze no auto_continue for ${id}`);
+    if (by === BY_WORKFLOW && !byDefault.includes(id)) refuse(`${id} is continued by the project's config, not the workflow's default`);
+    if (by === BY_CONFIG && byDefault.includes(id)) refuse(`${id} is continued by the workflow's default, not the project's config`);
     const plain = plainContinueOf(resolved);
     if (plain === null) refuse(`${id}'s plain continue cannot be proven against the definition the run froze`);
     if (decision.option !== plain) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not ${id}'s plain continue, ${plain}`);
@@ -4610,6 +4615,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         gate: isGateSummary(recorded, key),
         resolved: graphOf === null ? null : resolvedNode(graphOf(), key),
         listed: autoContinued(workflowConfigOf(typedNow())),
+        byDefault: continuedByDefault(workflowConfigOf(typedNow())),
       });
     }
     if (Array.isArray(entry.decisions)) {
@@ -4822,7 +4828,7 @@ function assertItems(at, entry) {
   if (Array.isArray(entry.decisions)) {
     entry.decisions.forEach((decision, index) => {
       if (!isPlainObject(decision)) return;
-      if (Object.hasOwn(decision, 'by') && !DECISION_BY.includes(decision.by) && decision.by !== BY_CONFIG) {
+      if (Object.hasOwn(decision, 'by') && !DECISION_BY.includes(decision.by) && !CONTINUE_SOURCES.includes(decision.by)) {
         refuse(`decisions[${index}].by`, decision.by, `one of ${DECISION_BY.join(', ')}`);
       }
       if (Object.hasOwn(decision, 'as_recommended') && decision.as_recommended !== null && typeof decision.as_recommended !== 'boolean') {
@@ -5591,7 +5597,7 @@ function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, re
     if (entry.status === 'completed' && !answered.includes(id)) {
       // A continue the project's config took was held to the run's frozen
       // auto_continue before this check: no person is asked for it.
-      if (currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.by === BY_CONFIG) continue;
+      if (CONTINUE_SOURCES.includes(currentAnswer(isPlainObject(summaries[id]) ? summaries[id].decisions : null)?.by)) continue;
       // A person answered, but the write carries no answer item to hold it:
       // the shape is wrong, not the answer, so the refusal names the shape.
       // An earlier attempt's revise still held there is no answer to this ask.

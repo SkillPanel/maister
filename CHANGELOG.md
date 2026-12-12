@@ -53,6 +53,57 @@ in flight.
 - **`last_build` names the changed files.** Each page under `redrawn` in `grounding.json` lists, in
   `sources`, the files of its own that changed. 3.2.0-beta.9 and older cannot read a pack that has
   them and ask to rebuild it, so update Maister on every machine that shares the pack.
+- **A checkpoint your config continues is asked when the step left something for you.** An
+  `auto_continue` entry in `.maister/config.yml` no longer continues a checkpoint whose step left
+  the choice to you, left a risk open or took an answer by default with nobody there to ask: it is
+  asked as usual, with one line saying why.
+- **Development takes its implementation approval by itself when the implementation ended clean.**
+  Every plan step done, none skipped, no risk left open, no answer taken by default and nothing
+  left for you to decide: the run goes on to the next question without asking, and the dashboard
+  shows the approval with the line "Implementation approved: it ended clean" and a *Workflow
+  default* tag. Anything else asks it as before, with one line saying why. To be asked every time,
+  add `ask: [implementation-approval]` under `workflows.development` in `.maister/config.yml`.
+  A project whose rules leave the full test suite to its CI can end clean too: the run owed to CI
+  is listed as a follow-up, not as a risk left open.
+- **You are told when an approval is taken without asking.** When the workflow or your project's
+  config takes a checkpoint for you, the session now writes the line saying so, such as
+  "Implementation approved: it ended clean, so you were not asked.", before it goes on. The line
+  saying why such a checkpoint is asked after all, and the one saying a step is running, are shown
+  the same way.
+- **An approval taken without asking says where to look.** The same line ends with "Review:" and the
+  files the question would have named: for development's implementation, the work log and the test
+  suite results. Known issue: Claude Code may show the session's message shortened, without the
+  files. They are in the task folder's `implementation/` folder, and on the dashboard.
+- **For drivers: interface 3.2.** A definition may declare `auto_continue`, the gates it continues
+  by itself on a clean end, listed per built-in under `workflow_declarations`; development lists
+  `implementation-approval`. Such a gate is recorded `by: workflow`, with its reason as the gate's
+  headline, under every driver, and no gate request is written for it; when the end is not clean
+  the gate is requested as before. A run's `orchestrator.options.workflow_config` carries
+  `by_default`, the gates of its `auto_continue` that came from the definition.
+- **The question after the implementation shows what landed.** The user-guide question that
+  follows the implementation says what landed, and lists the work log and the test suite results
+  beside it, since the implementation approval before it may no longer be asked.
+- **The two test suite results files tell apart.** The results of the implementation's suite run are
+  headed "Implementation test suite results" and those of verification "Verification test suite
+  results", so a list of the run's documents no longer shows two entries named alike.
+- **For drivers: a driven answer replaces the request's `answer: null` line.** The gate reference
+  now says the answer block copied into `gates/<node>.request.yml` goes in place of that line, so
+  the file holds one `answer` key that any YAML reader accepts.
+- **A stale `answer: null` no longer holds a gate open.** A request reads as waiting only while its
+  `answer` holds no value, so one that holds the answer next to a leftover `answer: null` line reads
+  answered, and the gate index no longer lists it as pending.
+- **A refused commit message that a commit already used.** When the message ends with an attribution
+  line and a commit already carries it, the run no longer commits again: it clears the file, closes,
+  and tells you which commit carries the lines, so changing that commit stays your call.
+- **A held dispatch's question no longer passes on the worker's push advice.** When a dispatched
+  step closes out partial, the question names the held branch or pull request and carries no
+  command to run, such as a push the worker suggested; publishing stays with the driver.
+- **The destructive-command guard denies when it fails itself.** An error inside the guard now
+  blocks the subagent's command on every CLI instead of letting it run. On the Antigravity CLI a
+  command still runs unchecked when Node is missing or the guard runs out of time, since that CLI
+  lets a call through when a hook cannot run; the guard has 30 seconds there now.
+- **The guard reads typed input on the Antigravity CLI.** A subagent can no longer get a blocked
+  command past the guard by typing it into a command that is already running.
 
 ### Breaking changes
 

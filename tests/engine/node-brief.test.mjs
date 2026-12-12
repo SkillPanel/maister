@@ -106,7 +106,7 @@ test('node-brief: a step of a fresh development run — the lines that always pr
     ...OPENING,
     '## Node: gap-analysis — Gap analysis',
     'runs: agent:gap-analyzer — Task tool as maister:gap-analyzer, model omit, effort omit (source: shipped default)',
-    'say: "Gap analysis is running. Nothing needed from you; I\'ll continue when it finishes."',
+    'say: right after launching, write this line, copied as printed, as text before any other tool call: "Gap analysis is running. Nothing needed from you; I\'ll continue when it finishes."',
     'with:',
     `- analysis: ${RUN_PATH}/analysis/codebase-analysis.md`,
     `- clarifications: ${RUN_PATH}/analysis/clarifications.md`,
@@ -1002,7 +1002,7 @@ test('node-brief: a waiting node says it is not run again; an agent step and a s
 
   // A step run inline, with no delegate, says nothing of the kind.
   // (The run's first brief carries the start banner's say: line, which is no delegate's.)
-  assert.ok(!nodeBrief(scratchRun(t).state, 'scope').stdout.includes('\nsay: "'));
+  assert.ok(!nodeBrief(scratchRun(t).state, 'scope').stdout.includes('\nsay: right after launching'));
 });
 
 test('node-brief: a gate a held choice asks says how many wait, and the closing node of a dispatched or classing run names its close-out', t => {
@@ -1121,7 +1121,9 @@ async function configContinueOf(tree) {
 }
 
 const CONFIG_DECIDED = "decided: plan-approval — continue-to-build, by the project's config (workflows.config-workflow.auto_continue); nothing to ask, nothing to write";
-const CONFIG_SAY = "say: Implementation plan approved by the project's config";
+const CONFIG_SAY = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
+const CONFIG_WHY = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
+const CONFIG_LINE = "Implementation plan approved by the project's config";
 
 for (const [name, treeOf] of CONTINUE_TREES) {
   test(`node-brief (${name}): the exported configContinue returns {lines}, {say} or {}, and node-brief alone keeps the inner next: line`, async t => {
@@ -1129,13 +1131,13 @@ for (const [name, treeOf] of CONTINUE_TREES) {
     const engine = path.join(treeOf(), 'skills', 'workflow-engine', 'scripts', 'workflow.mjs');
 
     const continued = plannedRun(t);
-    assert.deepEqual(configContinue({ state: continued.state, node: 'plan-approval' }), { lines: [CONFIG_DECIDED, CONFIG_SAY] });
+    assert.deepEqual(configContinue({ state: continued.state, node: 'plan-approval' }), { lines: [CONFIG_DECIDED, `${CONFIG_SAY}${CONFIG_LINE}, so you were not asked.`] });
     assert.equal(readState(continued).workflow.nodes['plan-approval'].status, 'completed');
     assert.equal(readState(continued).node_summaries['plan-approval'].decisions[0].by, 'config');
 
     const advised = plannedRun(t, { summary: { recommends: { option: 'revise-plan', reason: 'The plan misses the migration.' } } });
     assert.deepEqual(configContinue({ state: advised.state, node: 'plan-approval' }),
-      { say: "say: The project's config would continue, but plan recommends revising; the gate is asked as usual." });
+      { say: [`${CONFIG_WHY}The project's config would continue, but plan recommends revising; the gate is asked as usual.`] });
     assert.equal(readState(advised).workflow.nodes['plan-approval'].status, 'pending');
 
     const unlisted = plannedRun(t, { config: 'html_output: false\n' });
@@ -1147,7 +1149,7 @@ for (const [name, treeOf] of CONTINUE_TREES) {
     const briefed = plannedRun(t);
     const result = nodeBrief(briefed.state, 'plan-approval', engine);
     assert.equal(result.code, 0, result.stderr);
-    assert.ok(result.stdout.endsWith(`\n${CONFIG_DECIDED}\n${CONFIG_SAY}\nnext: plan-approval-publish (Approve implementation plan and publish) — run node-brief for it\n`), result.stdout);
+    assert.ok(result.stdout.endsWith(`\n${CONFIG_DECIDED}\n${CONFIG_SAY}${CONFIG_LINE}, so you were not asked.\nnext: plan-approval-publish (Approve implementation plan and publish) — run node-brief for it\n`), result.stdout);
     assert.equal(result.stderr, '');
   });
 

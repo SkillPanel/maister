@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { FIXTURES, ROOT, bashPath, codexRoot, freeze, run, scratch, variantRoot, write } from '../helpers.mjs';
+import { FIXTURES, GUARD_FAILS, ROOT, bashPath, codexRoot, freeze, run, scratch, variantRoot, write } from '../helpers.mjs';
 
 // The hooks each host runs, in the output shape each host reads. Claude Code
 // reads a SessionStart's context and a PreToolUse's decision under
@@ -24,9 +24,9 @@ function hook(dir, script, input, env = {}) {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr, json: result.stdout.trim() ? JSON.parse(result.stdout) : null };
 }
 
-const guard = (dir, agent, command) => hook(dir, 'block-destructive-commands.mjs', {
+const guard = (dir, agent, command, env) => hook(dir, 'block-destructive-commands.mjs', {
   hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, ...(agent ? { agent_type: agent } : {}),
-});
+}, env);
 
 // The engine-call rule, in the same words in both reminders and the engine skill.
 const ENGINE_CALL_RULE = 'Run each engine call alone: one `workflow.mjs <verb>` per shell call, never piped, sliced, chained or wrapped in another command, its output never redirected and read whole, as printed. A cut output drops lines that must be fetched again, and a compound line can stop the run for a permission prompt that one plain command does not raise.';
@@ -318,6 +318,19 @@ for (const [tree, dir, decisionOf] of [
     assert.equal(result.code, 2);
     assert.equal(decisionOf(result.json), 'deny');
     assert.match(result.stderr, /cannot be judged/);
+    const list = hook(dir, 'block-destructive-commands.mjs', '[]');
+    assert.deepEqual([list.code, decisionOf(list.json)], [2, 'deny'], 'JSON that is no object is refused too');
+  });
+
+  test(`guard (${tree}): an error inside the guard denies a subagent with exit 2; the main agent and the whitelisted runner are let through`, () => {
+    const denied = guard(dir, 'task-group-implementer', 'ls', GUARD_FAILS);
+    assert.equal(denied.code, 2);
+    assert.equal(decisionOf(denied.json), 'deny');
+    assert.match(denied.stderr, /the guard failed \(forced\)/);
+    for (const agent of [null, 'maister:test-suite-runner']) {
+      const passed = guard(dir, agent, 'ls', GUARD_FAILS);
+      assert.deepEqual([passed.code, passed.stdout], [0, ''], String(agent));
+    }
   });
 }
 

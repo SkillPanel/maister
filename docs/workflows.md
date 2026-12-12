@@ -94,7 +94,7 @@ Without a description, the task is taken from your conversation.
 
 ### Checkpoints
 
-Always asked:
+On every run:
 
 - **Gap analysis** — continue, revise the gap analysis, or stop.
 - **Specification**, after its audit — continue to the implementation plan, revise the
@@ -102,7 +102,10 @@ Always asked:
   open and the stories nobody confirmed.
 - **Implementation plan** — continue to the implementation, revise the plan, or stop.
 - **Implementation** — continue, revise the implementation (the change you name lands as one more
-  task group; the finished groups do not run again), or stop.
+  task group; the finished groups do not run again), or stop. Taken without asking when the
+  implementation ended clean: every plan step done, no risk left open, nothing left for you to
+  decide. The next question then lists the work log and the test suite results. `ask:
+  [implementation-approval]` in [the project's config](configuration.md) asks it every time.
 - **Verification** — *Continue to the browser checks* or *Continue without browser checks*;
   *Fix the findings first*, which sends the run back to fix what you name and verify the change
   again; or stop. `--e2e` / `--no-e2e` set which continue is recommended.
