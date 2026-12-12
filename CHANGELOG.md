@@ -67,6 +67,9 @@ in flight.
   config takes a checkpoint for you, the session now writes the line saying so, such as
   "Implementation approved: it ended clean", before it goes on. The line saying why such a
   checkpoint is asked after all, and the one saying a step is running, are shown the same way.
+- **An approval taken without asking says where to look.** Below that line a "Review:" line names the
+  files the question would have named: for development's implementation, the work log and the test
+  suite results.
 - **For drivers: interface 3.2.** A definition may declare `auto_continue`, the gates it continues
   by itself on a clean end, listed per built-in under `workflow_declarations`; development lists
   `implementation-approval`. Such a gate is recorded `by: workflow`, with its reason as the gate's

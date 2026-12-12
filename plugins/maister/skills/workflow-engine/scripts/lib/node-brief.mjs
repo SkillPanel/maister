@@ -600,7 +600,8 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  * `config.yml`), continued here instead of asked: `{lines, next}` when its
  * plain continue was recorded `by: config` — the decision and the line to show,
  * and apart from them the `next:` line naming the node due next, which only
- * the brief prints — `{say}` when the config would continue but the gate's own
+ * the brief prints, the gate's `Review:` line among the shown ones when it has
+ * files to open — `{say}` when the config would continue but the gate's own
  * brief advises against it, so it is asked with the reason first, `{refused}`
  * when the writer refused the continue, and `{}` otherwise. Under every
  * driver: the config is the project's standing answer, and the record reads
@@ -658,7 +659,8 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
       byDefault
         ? `decided: ${node} — ${option}, by the workflow's default on a clean end (workflows.${name}.ask in the project's config asks it); nothing to ask, nothing to write`
         : `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
-      ...sayBelow('the gate taken without asking', [line]),
+      // Nobody is asked, so the files the question would have named are shown here.
+      ...sayBelow('the gate taken without asking', [line, ...(verdict.review ? [verdict.review] : [])]),
     ],
     next,
   };

@@ -770,7 +770,8 @@ ended clean"), and the reason it gives when it is asked after all opens "The wor
 and prints `decided:`, a `say:` heading with its lines below it and the next node in place of
 `ask it:`. Write those lines to the person, each copied as printed, as text before the next tool
 call, then go on to the next node: nobody was asked, so this is where the person learns the gate was
-taken. Write nothing to the state for the gate. It does so under every driver, and
+taken. They are the reason and, when the closed steps left files to open, the `Review:` line the
+question would have carried. Write nothing to the state for the gate. It does so under every driver, and
 no gate request is written.
 
 The gate is asked as usual, a `say:` heading and the line naming why above its question (`ask it:` where the question is not printed), that line written to the person the same way, when its brief

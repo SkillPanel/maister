@@ -452,12 +452,13 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const withheld = withheldContinue(doc, recorded, byId, closing);
   const owed = owedSuite(doc, recorded, byId, closing);
   const recommended = settling?.option ?? recommend(options, closing.risks, preferred, advised, withheld);
+  const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
   // What a gate the run would continue by itself reads before it is
   // continued (node-brief): the option recommended and its effect, whether a
   // closing node withheld its recommendation or recorded a stop risk, how many
   // risks it left open and answers it took by default with nobody asked, how
-  // many choices are held for a person, and whether the definition still
-  // proves.
+  // many choices are held for a person, whether the definition still proves,
+  // and the `Review:` line the gate would have shown, null without one.
   if (form === 'verdict') {
     const chosen = recommended !== null && options !== null && Object.hasOwn(options, recommended) ? options[recommended] : null;
     return {
@@ -473,6 +474,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,
+        review: reviewLine(doc, runDir, ids, byId),
         titles: current.display.titles,
       },
       errors: [],
@@ -514,7 +516,6 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // classes is written only when it is the policy the run recorded at freeze.
   let reading = null;
   const policyOf = () => (reading ??= policyReading(doc, policyWorkflowOf(doc, runDir), node, options));
-  const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
   // A page the checkpoint names that is older than its markdown and does not
   // show it as it stands, on every form: the labels-only call a session passes
   // on carries no Review line, so the warning is what tells it to regenerate
