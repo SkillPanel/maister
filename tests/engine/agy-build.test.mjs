@@ -21,7 +21,7 @@ const WAITING = { 'test-suite-runner': ['manage_task', 'schedule'] };
 const SEND_MESSAGE = 'On this host your reply is not passed back: send your final message\'s text to the agent that started you with `send_message`, then end.';
 const HOOKS = {
   'maister-session-start': { event: 'SessionStart', matcher: null, script: 'skill-invocation-reminder', timeout: 10 },
-  'maister-guard': { event: 'PreToolUse', matcher: 'run_command', script: 'block-destructive-commands', timeout: 5 },
+  'maister-guard': { event: 'PreToolUse', matcher: 'run_command', script: 'block-destructive-commands', timeout: 30 },
   'maister-question-hand-over': { event: 'PreToolUse', matcher: 'ask_question', script: 'hand-over-question', timeout: 5 },
   'maister-question-outcome': { event: 'PostToolUse', matcher: 'ask_question', script: 'record-question-outcome', timeout: 5 },
 };

@@ -87,6 +87,10 @@ in flight.
 - **A held dispatch's question no longer passes on the worker's push advice.** When a dispatched
   step closes out partial, the question names the held branch or pull request and carries no
   command to run, such as a push the worker suggested; publishing stays with the driver.
+- **The destructive-command guard denies when it fails itself.** An error inside the guard now
+  blocks the subagent's command on every CLI instead of letting it run. On the Antigravity CLI a
+  command still runs unchecked when Node is missing or the guard runs out of time, since that CLI
+  lets a call through when a hook cannot run; the guard has 30 seconds there now.
 
 ### Breaking changes
 

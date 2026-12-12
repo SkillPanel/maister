@@ -16,7 +16,7 @@
           {
             "type": "command",
             "command": "node ./hooks/block-destructive-commands.mjs",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       }

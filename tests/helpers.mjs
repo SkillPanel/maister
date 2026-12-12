@@ -260,6 +260,14 @@ export function publishOutbox(outbox, dispatchId, type, fields = {}) {
 
 const CHILD_TIMEOUT_MS = 60_000;
 
+/**
+ * An environment that makes the destructive-command guard fail while it judges
+ * a command: a module loaded before the script makes every `RegExp` test throw.
+ */
+export const GUARD_FAILS = {
+  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent("RegExp.prototype.test = () => { throw new Error('forced'); };").replaceAll("'", '%27')}`,
+};
+
 /** Run a Node script as a child with the isolated environment: the hooks' tests use it too. */
 export function run(script, args, stdin, env = {}, cwd = undefined) {
   const input = stdin === undefined ? '' : typeof stdin === 'string' ? stdin : JSON.stringify(stdin);
