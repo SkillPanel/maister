@@ -221,6 +221,20 @@ test('a definition whose auto_continue names a step, no node, or a gate twice is
   ]);
 });
 
+test('a full suite owed to the project\'s CI is a follow-up, so the gate is still continued', t => {
+  const { run } = frozen(t);
+  built(run, { summary: { risks: [{ risk: "The full suite was not run locally by the project's rule (.maister/docs/standards/testing.md).", tag: 'followup', change: "the full run in the project's CI on the pushed head" }] } });
+  const out = brief(run, 'build-approval');
+  assert.doesNotMatch(out, /^ask it:|^question:/m);
+  assert.equal(readState(run).node_summaries['build-approval'].headline, LINE);
+});
+
+test("development records the full suite owed to the project's CI as a follow-up, every other known open problem as open", () => {
+  const text = fs.readFileSync(path.join(FIXTURES, '..', '..', 'plugins', 'maister', 'skills', 'workflow-engine', 'workflows', 'development.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(text, /each line of the closing entry's \*Known open problems\*, tagged `open`/);
+  assert.match(text, /The full suite not run locally by the project's rule is the one exception: the project chose to leave it to its CI, so it is a `followup`/);
+});
+
 test("development continues its implementation approval by default", () => {
   const text = fs.readFileSync(path.join(FIXTURES, '..', '..', 'plugins', 'maister', 'skills', 'workflow-engine', 'workflows', 'development.yml'), 'utf8');
   assert.match(text, /^auto_continue: \[implementation-approval\]$/m);

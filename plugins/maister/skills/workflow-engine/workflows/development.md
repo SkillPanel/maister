@@ -584,7 +584,10 @@ model tally ("light 2, standard 2, escalations 1"). The artifacts are
 this step names them, asked or not. In `decisions`,
 each choice the executor made where the plan left room, `by: run`. In
 `risks`, each line of the closing entry's *Known open problems*, tagged
-`open`, its `change` what would settle it; `none` adds none. The approval
+`open`, its `change` what would settle it; `none` adds none. The full suite
+not run locally by the project's rule is the one exception: the project chose
+to leave it to its CI, so it is a `followup`, its `change` the full run in the
+project's CI on the pushed head. The approval
 after this step reads them: with none open, every plan step done and nothing
 else left to the operator, it is taken without asking.
 
