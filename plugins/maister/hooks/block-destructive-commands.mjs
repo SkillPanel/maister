@@ -40,7 +40,10 @@
  * no agent either: a subagent is a payload whose `conversationId` and
  * `rootConversationId` are both set and differ, and every subagent is guarded
  * with no exemption. The command is `toolCall.args.CommandLine` of a
- * `run_command` call; any other call is let through. Every answer carries an
+ * `run_command` call, or the text a `manage_task` call types into a running
+ * command (`Input`, when `Action` is `send_input`), judged by the same rules;
+ * any other call is let through. Each call is judged alone, so a command typed
+ * in pieces over several calls is not seen. Every answer carries an
  * explicit decision, `{"decision":"allow"}` or `{"decision":"deny","reason"}`,
  * and whatever the guard denies, unreadable input and its own error included,
  * it denies with exit 0: that CLI logs a hook that exits with another code,
@@ -250,24 +253,31 @@ function agySubagentId(payload) {
 }
 
 /**
- * On the Antigravity CLI: a `run_command` call's command line, '' for any other
- * named tool, or null when the payload names no tool or holds no command line.
+ * On the Antigravity CLI: a `run_command` call's command line or the text a
+ * `manage_task` call types into a running command, '' for any other action or
+ * named tool, or null when the payload names no tool or holds no such text.
  */
 function agyCommand(payload) {
   const name = payload.toolCall?.name;
   if (typeof name !== 'string' || name === '') return null;
-  if (name !== 'run_command') return '';
-  const line = payload.toolCall.args?.CommandLine;
-  return typeof line === 'string' ? line : null;
+  const args = payload.toolCall.args;
+  let text = '';
+  if (name === 'run_command') text = args?.CommandLine;
+  else if (name === 'manage_task' && args?.Action === 'send_input') text = args.Input;
+  return typeof text === 'string' ? text : null;
 }
 
 const agy = HOOK_SHAPE === 'agy';
 const codex = HOOK_SHAPE === 'codex' || HOOK_SHAPE === 'opencode';
 
-/** The folder the call runs in, as the payload names it, else this hook's own. */
+/**
+ * The folder the call runs in, as the payload names it, else this hook's own.
+ * On the Antigravity CLI the call's own `Cwd` comes before the agent's `cwd`;
+ * typed input carries only the latter.
+ */
 function callDir(payload) {
-  const named = agy ? payload.toolCall?.args?.Cwd : payload.cwd;
-  return typeof named === 'string' && named !== '' ? named : process.cwd();
+  const named = [agy ? payload.toolCall?.args?.Cwd : undefined, payload.cwd];
+  return named.find(dir => typeof dir === 'string' && dir !== '') ?? process.cwd();
 }
 
 /** The reason to deny the call with, or null to let it through. */

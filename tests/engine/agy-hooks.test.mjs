@@ -120,6 +120,30 @@ test('guard: input that is no JSON object, and a subagent\'s call naming no tool
   }
 });
 
+test('guard: a blocked command a subagent types into a running command is denied by the rules of a command line; the main session, harmless input and the other manage_task actions are allowed', t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-agy-input-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(cwd, 'docs'));
+  const task = (args, who = SUBAGENT) => hook('block-destructive-commands.mjs', {
+    hookEventName: 'PreToolUse', ...who, cwd, toolCall: { name: 'manage_task', args: { TaskId: 'task-1', ...args } },
+  });
+  const type = (text, who) => task({ Action: 'send_input', Input: text }, who);
+  assert.deepEqual(type('rm -rf build\n').json, { decision: 'deny', reason: "Destructive command blocked for subagent 'conv-sub': rm -rf build\n" });
+  // `docs` is a path only by the agent's own folder, which the payload's `cwd` names.
+  for (const text of ['git stash\n', 'cd app && git reset --hard\n', 'git restore README.md\n', 'git checkout docs\n']) {
+    const denied = type(text);
+    assert.deepEqual([denied.code, denied.json?.decision], [0, 'deny'], text);
+    assert.deepEqual(type(text, MAIN).json, { decision: 'allow' }, `the main session types ${text}`);
+  }
+  for (const text of ['', 'y\n', 'npm test\n', 'git checkout main\n', 'git stash list\n']) {
+    assert.deepEqual(type(text).json, { decision: 'allow' }, JSON.stringify(text));
+  }
+  // What the test suite runner waits on and stops a suite with: no input, so nothing to judge.
+  for (const Action of ['status', 'kill', 'list']) assert.deepEqual(task({ Action }).json, { decision: 'allow' }, Action);
+  // Input the guard cannot read is denied.
+  assert.equal(task({ Action: 'send_input' }).json.decision, 'deny');
+});
+
 test('guard: an error inside the guard denies a subagent\'s call with exit 0 and lets the main session through', () => {
   const broken = who => hook('block-destructive-commands.mjs', { ...who, toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }, GUARD_FAILS);
   const denied = broken(SUBAGENT);

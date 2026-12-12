@@ -20,10 +20,10 @@ const RUNNERS = ['implementation-runner', 'verification-runner'];
 const WAITING = { 'test-suite-runner': ['manage_task', 'schedule'] };
 const SEND_MESSAGE = 'On this host your reply is not passed back: send your final message\'s text to the agent that started you with `send_message`, then end.';
 const HOOKS = {
-  'maister-session-start': { event: 'SessionStart', matcher: null, script: 'skill-invocation-reminder', timeout: 10 },
-  'maister-guard': { event: 'PreToolUse', matcher: 'run_command', script: 'block-destructive-commands', timeout: 30 },
-  'maister-question-hand-over': { event: 'PreToolUse', matcher: 'ask_question', script: 'hand-over-question', timeout: 5 },
-  'maister-question-outcome': { event: 'PostToolUse', matcher: 'ask_question', script: 'record-question-outcome', timeout: 5 },
+  'maister-session-start': { event: 'SessionStart', matchers: [null], script: 'skill-invocation-reminder', timeout: 10 },
+  'maister-guard': { event: 'PreToolUse', matchers: ['run_command', 'manage_task'], script: 'block-destructive-commands', timeout: 30 },
+  'maister-question-hand-over': { event: 'PreToolUse', matchers: ['ask_question'], script: 'hand-over-question', timeout: 5 },
+  'maister-question-outcome': { event: 'PostToolUse', matchers: ['ask_question'], script: 'record-question-outcome', timeout: 5 },
 };
 
 /** A path with forward slashes, the form Git Bash takes on Windows too. */
@@ -98,19 +98,17 @@ test('the agy tree has a root plugin.json of the six keys the CLI reads, no Clau
   const hooks = JSON.parse(read(agy, 'hooks.json'));
   assert.equal(read(agy, 'hooks.json'), read(ROOT, 'platforms/agy/hooks.json'));
   assert.deepEqual(Object.keys(hooks).sort(), Object.keys(HOOKS).sort());
-  for (const [name, { event, matcher, script, timeout }] of Object.entries(HOOKS)) {
+  for (const [name, { event, matchers, script, timeout }] of Object.entries(HOOKS)) {
     assert.deepEqual(Object.keys(hooks[name]), [event], `${name} registers ${event} alone`);
     const command = `node ./hooks/${script}.mjs`;
     const entries = hooks[name][event];
-    assert.equal(entries.length, 1, name);
-    const entry = matcher === null ? entries[0] : entries[0].hooks[0];
-    if (matcher !== null) assert.equal(entries[0].matcher, matcher, name);
-    assert.deepEqual(entry, { type: 'command', command, timeout }, name);
+    const entry = { type: 'command', command, timeout };
+    assert.deepEqual(entries, matchers.map(matcher => (matcher === null ? entry : { matcher, hooks: [entry] })), name);
     assert.equal(fs.existsSync(path.join(agy, `hooks/${script}.mjs`)), true, `${script}.mjs ships`);
   }
   // The tree's own interface file reads the named hooks.
   const face = JSON.parse(read(agy, 'interface.json'));
-  assert.deepEqual(face.hooks, { events: { PostToolUse: ['ask_question'], PreToolUse: ['ask_question', 'run_command'], SessionStart: ['*'] }, modules: [] });
+  assert.deepEqual(face.hooks, { events: { PostToolUse: ['ask_question'], PreToolUse: ['ask_question', 'manage_task', 'run_command'], SessionStart: ['*'] }, modules: [] });
   assert.deepEqual(face.commands, []);
   // The variant's own install surface.
   const readme = read(agy, 'README.md');

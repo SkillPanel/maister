@@ -91,6 +91,8 @@ in flight.
   blocks the subagent's command on every CLI instead of letting it run. On the Antigravity CLI a
   command still runs unchecked when Node is missing or the guard runs out of time, since that CLI
   lets a call through when a hook cannot run; the guard has 30 seconds there now.
+- **The guard reads typed input on the Antigravity CLI.** A subagent can no longer get a blocked
+  command past the guard by typing it into a command that is already running.
 
 ### Breaking changes
 

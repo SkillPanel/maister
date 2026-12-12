@@ -227,7 +227,7 @@ in [Extending Maister](extending.md).
 
 **Symptom.** A subagent reports `Destructive command blocked for agent '<agent>': <command>`. On
 Copilot CLI it shows as "Denied by preToolUse hook", on Codex as a command blocked by a
-PreToolUse hook, on the Antigravity CLI as a denied `run_command` call, and on opencode as a
+PreToolUse hook, on the Antigravity CLI as a denied `run_command` or `manage_task` call, and on opencode as a
 blocked shell call with the same message.
 
 **Cause.** A hook stops subagents from running commands that throw work away: `git stash` (apart
