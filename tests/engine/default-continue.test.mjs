@@ -49,16 +49,16 @@ function brief(run, node) {
   return result.stdout;
 }
 
-/** The headings over a continued gate's line and over why a gate is asked: each says how the person is shown it. */
-const SAY_TAKEN_REVIEW = 'say: the gate taken without asking — write the 2 lines below, each copied as printed, as text before your next tool call in this same turn; never a reply of their own:';
-const SAY_WHY = 'say: why the gate is asked — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
+/** How the `say:` line of a continued gate, and of one asked after all, opens: the text for the person follows on the same line. */
+const SAY_TAKEN = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
+const SAY_WHY = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
 
 const WORK_LOG = '.maister/tasks/default-continue-workflow/2026-01-06-default/implementation/work-log.md';
 const SUITE = WORK_LOG.replace('work-log', 'test-suite-results');
 // No checkpoint parts the plan from the build here, so the gate closes both and names the plan too.
 const PLAN = WORK_LOG.replace('work-log', 'implementation-plan');
 
-const asked = (out, reason) => out.includes(`${SAY_WHY}\nThe workflow would continue by itself, but ${reason}; the gate is asked as usual.`);
+const asked = (out, reason) => out.includes(`${SAY_WHY}The workflow would continue by itself, but ${reason}; the gate is asked as usual.`);
 
 test('the freeze records the default under auto_continue and by_default', t => {
   const { run } = frozen(t);
@@ -72,9 +72,7 @@ test('a clean end is continued by: workflow, its reason the headline, and nothin
   assert.doesNotMatch(out, /^ask it:|^question:/m);
   assert.ok(out.includes([
     "decided: build-approval — continue-past-build, by the workflow's default on a clean end (workflows.default-continue-workflow.ask in the project's config asks it); nothing to ask, nothing to write",
-    SAY_TAKEN_REVIEW,
-    LINE,
-    `Review: ${PLAN}`,
+    `${SAY_TAKEN}${LINE}, so you were not asked. Review: ${PLAN}`,
     'next: wrap-up (Wrap up) — run node-brief for it',
   ].join('\n')), out);
   const state = readState(run);
@@ -96,13 +94,13 @@ test('a continued gate shows the Review line its question would have carried: wh
   const { run: declared } = frozen(t);
   files(declared, ['work-log.md', 'test-suite-results.md']);
   built(declared);
-  assert.ok(brief(declared, 'build-approval').includes([SAY_TAKEN_REVIEW, LINE, `Review: ${WORK_LOG}, ${PLAN}`, 'next: '].join('\n')));
+  assert.ok(brief(declared, 'build-approval').includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${WORK_LOG}, ${PLAN}`, 'next: '].join('\n')));
   assert.equal(readState(declared).node_summaries['build-approval'].headline, LINE, 'the recorded headline names no file');
 
   const { run: registered } = frozen(t);
   files(registered, ['work-log.md', 'test-suite-results.md']);
   built(registered, { summary: { artifacts: [{ path: 'implementation/work-log.md', role: 'primary' }, { path: 'implementation/test-suite-results.md', role: 'review' }] } });
-  assert.ok(brief(registered, 'build-approval').includes([SAY_TAKEN_REVIEW, LINE, `Review: ${WORK_LOG}, ${SUITE}, ${PLAN}`, 'next: '].join('\n')));
+  assert.ok(brief(registered, 'build-approval').includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${WORK_LOG}, ${SUITE}, ${PLAN}`, 'next: '].join('\n')));
 });
 
 test("a gate the project's config continues shows its Review line too, and write-state --next prints the same lines", t => {
@@ -112,7 +110,7 @@ test("a gate the project's config continues shows its Review line too, and write
   fs.writeFileSync(path.join(run.dir, 'implementation', 'implementation-plan.md'), DONE_PLAN);
   const result = verb(['write-state', `--state=${run.state}`, '--next'], { nodes: { build: { status: 'completed' } }, node_summaries: { build: { summary: 'Both groups landed.' } } });
   assert.equal(result.code, 0, result.stderr);
-  assert.ok(result.stdout.includes([SAY_TAKEN_REVIEW, "Implementation approved by the project's config", `Review: ${WORK_LOG}, ${PLAN}`, 'next: '].join('\n')), result.stdout);
+  assert.ok(result.stdout.includes([`${SAY_TAKEN}Implementation approved by the project's config, so you were not asked. Review: ${WORK_LOG}, ${PLAN}`, 'next: '].join('\n')), result.stdout);
 });
 
 test('a gate asked after all carries no second Review line above its question', t => {
@@ -121,7 +119,7 @@ test('a gate asked after all carries no second Review line above its question', 
   built(run, { plan: DONE_PLAN.replace('- [x] 1.2', '- [ ] 1.2') });
   const out = brief(run, 'build-approval');
   assert.ok(asked(out, 'the implementation plan has a step not done'), out);
-  assert.doesNotMatch(out, /^Review: /m);
+  assert.doesNotMatch(out, /^say: .*Review: /m);
 });
 
 test('a plan with a step not done, a step skipped, or no plan asks the gate', t => {
@@ -263,6 +261,6 @@ test('a development run whose implementation ended clean shows the work log and 
   });
   assert.equal(result.code, 0, result.stderr);
   const folder = `${path.relative(run.root, run.dir).split(path.sep).join('/')}/implementation`;
-  assert.ok(result.stdout.includes([SAY_TAKEN_REVIEW, LINE, `Review: ${folder}/work-log.md, ${folder}/test-suite-results.md`].join('\n')), result.stdout);
+  assert.ok(result.stdout.includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${folder}/work-log.md, ${folder}/test-suite-results.md`].join('\n')), result.stdout);
   assert.match(result.stdout, /^next: verification-options \(Choosing the checks\) — its brief follows$/m);
 });

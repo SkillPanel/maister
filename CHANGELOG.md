@@ -67,9 +67,10 @@ in flight.
   is listed as a follow-up, not as a risk left open.
 - **You are told when an approval is taken without asking.** When the workflow or your project's
   config takes a checkpoint for you, the session now writes the line saying so, such as
-  "Implementation approved: it ended clean", before it goes on. The line saying why such a
-  checkpoint is asked after all, and the one saying a step is running, are shown the same way.
-- **An approval taken without asking says where to look.** Below that line a "Review:" line names the
+  "Implementation approved: it ended clean, so you were not asked.", before it goes on. The line
+  saying why such a checkpoint is asked after all, and the one saying a step is running, are shown
+  the same way.
+- **An approval taken without asking says where to look.** The same line ends with "Review:" and the
   files the question would have named: for development's implementation, the work log and the test
   suite results.
 - **For drivers: interface 3.2.** A definition may declare `auto_continue`, the gates it continues

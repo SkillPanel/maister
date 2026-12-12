@@ -76,8 +76,8 @@
  * - `waiting:` on a node recorded `waiting`, which is never run again.
  * - `say:` on an `agent:` step and a step with `delegates:`: the one line the
  *   session prints while the delegate runs, with when to write it.
- * - `say:` over the lines of a gate continued without asking, and over why a
- *   gate that would have been is asked (`sayBelow`). Every `say:` tells the
+ * - `say:` with the notice of a gate continued without asking, or with why a
+ *   gate that would have been is asked, on one line (`sayOnOneLine`). Every `say:` tells the
  *   session to write its lines as text: one printed bare never reached the person.
  * - `say:` over the start banner's lines, first, on a top-level run's brief
  *   of its first node while no node has started: the freeze's banner, which sessions kept in
@@ -448,15 +448,12 @@ const STARTED = 'started: recorded running by this brief — the start needs no 
 const BANNER_SAY = 'say: the run\'s start — write these lines, each copied as printed, as text before your next tool call in this same turn, unless your last reply showed them; never a reply of their own:';
 
 /**
- * A `say:` step over the lines a gate has for the person: its heading, opening
- * with `what` they tell and saying how to write them, then the lines as they
- * are to be copied.
+ * The `say:` step of a gate that has something to tell the person: how to write
+ * it and the text itself, all on one line, as a delegate's `say:` is. A notice
+ * printed on lines of its own below a heading did not reach the person whole.
  */
-function sayBelow(what, lines) {
-  const [which, reply] = lines.length === 1
-    ? ['the line below, copied as printed', 'a reply of its own']
-    : [`the ${lines.length} lines below, each copied as printed`, 'a reply of their own'];
-  return [`say: ${what} — write ${which}, as text before your next tool call in this same turn; never ${reply}:`, ...lines];
+function sayOnOneLine(text) {
+  return `say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ${text}`;
 }
 
 /**
@@ -639,7 +636,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
                 : planShort(verdict.plan);
   const byDefault = continuedByDefault(workflowConfigOf(doc)).includes(node);
   const who = byDefault ? 'The workflow would continue by itself' : "The project's config would continue";
-  if (against !== null) return { say: sayBelow('why the gate is asked', [`${who}, but ${against}; the gate is asked as usual.`]) };
+  if (against !== null) return { say: [sayOnOneLine(`${who}, but ${against}; the gate is asked as usual.`)] };
   const line = byDefault ? defaultContinueLine(title) : configContinueLine(title);
   const written = writeState({
     state,
@@ -660,7 +657,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
         ? `decided: ${node} — ${option}, by the workflow's default on a clean end (workflows.${name}.ask in the project's config asks it); nothing to ask, nothing to write`
         : `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
       // Nobody is asked, so the files the question would have named are shown here.
-      ...sayBelow('the gate taken without asking', [line, ...(verdict.review ? [verdict.review] : [])]),
+      sayOnOneLine(`${line}, so you were not asked.${verdict.review ? ` ${verdict.review}` : ''}`),
     ],
     next,
   };

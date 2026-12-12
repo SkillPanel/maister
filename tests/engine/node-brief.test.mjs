@@ -1121,8 +1121,8 @@ async function configContinueOf(tree) {
 }
 
 const CONFIG_DECIDED = "decided: plan-approval — continue-to-build, by the project's config (workflows.config-workflow.auto_continue); nothing to ask, nothing to write";
-const CONFIG_SAY = 'say: the gate taken without asking — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
-const CONFIG_WHY = 'say: why the gate is asked — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
+const CONFIG_SAY = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
+const CONFIG_WHY = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
 const CONFIG_LINE = "Implementation plan approved by the project's config";
 
 for (const [name, treeOf] of CONTINUE_TREES) {
@@ -1131,13 +1131,13 @@ for (const [name, treeOf] of CONTINUE_TREES) {
     const engine = path.join(treeOf(), 'skills', 'workflow-engine', 'scripts', 'workflow.mjs');
 
     const continued = plannedRun(t);
-    assert.deepEqual(configContinue({ state: continued.state, node: 'plan-approval' }), { lines: [CONFIG_DECIDED, CONFIG_SAY, CONFIG_LINE] });
+    assert.deepEqual(configContinue({ state: continued.state, node: 'plan-approval' }), { lines: [CONFIG_DECIDED, `${CONFIG_SAY}${CONFIG_LINE}, so you were not asked.`] });
     assert.equal(readState(continued).workflow.nodes['plan-approval'].status, 'completed');
     assert.equal(readState(continued).node_summaries['plan-approval'].decisions[0].by, 'config');
 
     const advised = plannedRun(t, { summary: { recommends: { option: 'revise-plan', reason: 'The plan misses the migration.' } } });
     assert.deepEqual(configContinue({ state: advised.state, node: 'plan-approval' }),
-      { say: [CONFIG_WHY, "The project's config would continue, but plan recommends revising; the gate is asked as usual."] });
+      { say: [`${CONFIG_WHY}The project's config would continue, but plan recommends revising; the gate is asked as usual.`] });
     assert.equal(readState(advised).workflow.nodes['plan-approval'].status, 'pending');
 
     const unlisted = plannedRun(t, { config: 'html_output: false\n' });
@@ -1149,7 +1149,7 @@ for (const [name, treeOf] of CONTINUE_TREES) {
     const briefed = plannedRun(t);
     const result = nodeBrief(briefed.state, 'plan-approval', engine);
     assert.equal(result.code, 0, result.stderr);
-    assert.ok(result.stdout.endsWith(`\n${CONFIG_DECIDED}\n${CONFIG_SAY}\n${CONFIG_LINE}\nnext: plan-approval-publish (Approve implementation plan and publish) — run node-brief for it\n`), result.stdout);
+    assert.ok(result.stdout.endsWith(`\n${CONFIG_DECIDED}\n${CONFIG_SAY}${CONFIG_LINE}, so you were not asked.\nnext: plan-approval-publish (Approve implementation plan and publish) — run node-brief for it\n`), result.stdout);
     assert.equal(result.stderr, '');
   });
 

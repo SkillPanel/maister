@@ -767,14 +767,14 @@ under `by_default` too, unless the project's `workflows.<name>.ask` names them. 
 the same path, recorded `by: workflow`, its headline the reason ("Implementation approved: it
 ended clean"), and the reason it gives when it is asked after all opens "The workflow would continue by itself". At such a gate, once it is due,
 `node-brief` records that continue itself, `by: config` with the line as the gate's headline,
-and prints `decided:`, a `say:` heading with its lines below it and the next node in place of
-`ask it:`. Write those lines to the person, each copied as printed, as text before the next tool
+and prints `decided:`, one `say:` line and the next node in place of
+`ask it:`. Write what that line gives to the person, copied as printed, as text before the next tool
 call, then go on to the next node: nobody was asked, so this is where the person learns the gate was
-taken. They are the reason and, when the closed steps left files to open, the `Review:` line the
-question would have carried. Write nothing to the state for the gate. It does so under every driver, and
+taken. It holds the reason and, when the closed steps left files to open, the `Review:` files the
+question would have named. Write nothing to the state for the gate. It does so under every driver, and
 no gate request is written.
 
-The gate is asked as usual, a `say:` heading and the line naming why above its question (`ask it:` where the question is not printed), that line written to the person the same way, when its brief
+The gate is asked as usual, one `say:` line naming why above its question (`ask it:` where the question is not printed), written to the person the same way, when its brief
 recommends a revise or a stop, a step it closes left the choice to the person (`recommends` with no
 option), recorded a stop risk, left a risk `open` or took an answer by default with nobody asked,
 or a choice is held for approval: config never stands for a person. Where the stretch holds the

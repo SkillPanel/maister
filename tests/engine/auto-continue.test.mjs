@@ -50,8 +50,8 @@ function brief(run, node, engine = undefined) {
 
 const LINE = "Implementation plan approved by the project's config";
 /** The headings over a continued gate's line and over why a gate is asked: each says how the person is shown it. */
-const SAY_TAKEN = 'say: the gate taken without asking — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
-const SAY_WHY = 'say: why the gate is asked — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
+const SAY_TAKEN = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
+const SAY_WHY = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
 // A due gate's question is folded into its brief: this line, a line for what
 // each answer means, then `ask again:` and `details:`, and the question
 // printed last below them.
@@ -66,8 +66,7 @@ test("a listed gate is recorded by: config with the line as its headline, and th
   assert.doesNotMatch(out, /^ask it:/m);
   assert.ok(out.includes([
     "decided: plan-approval — continue-to-build, by the project's config (workflows.config-workflow.auto_continue); nothing to ask, nothing to write",
-    SAY_TAKEN,
-    LINE,
+    `${SAY_TAKEN}${LINE}, so you were not asked.`,
     // The publishing twin is due next: its own brief takes the usual skip.
     'next: plan-approval-publish (Approve implementation plan and publish) — run node-brief for it',
   ].join('\n')), out);
@@ -100,7 +99,7 @@ test('a gate whose step recommends revising is asked, the reason first', t => {
   planned(run, { recommends: { option: 'revise-plan', reason: 'The plan misses the migration.' } });
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^ask it:/m);
-  assert.ok(out.includes(`${SAY_WHY}\nThe project's config would continue, but plan recommends revising; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.ok(out.includes(`${SAY_WHY}The project's config would continue, but plan recommends revising; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
   assert.match(out, ASKED);
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
@@ -110,7 +109,7 @@ test('a gate whose step recorded a stop risk is asked, the reason first', t => {
   planned(run, { risks: [{ risk: 'The plan deletes production data.', tag: 'stop' }] });
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^ask it:/m);
-  assert.ok(out.includes(`${SAY_WHY}\nThe project's config would continue, but plan recorded a risk that recommends stopping; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.ok(out.includes(`${SAY_WHY}The project's config would continue, but plan recorded a risk that recommends stopping; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
   assert.match(out, ASKED);
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
@@ -119,7 +118,7 @@ test('a gate whose step withheld its recommendation is asked, the reason first',
   const { run } = frozen(t);
   planned(run, { recommends: { option: null, reason: 'Whether the plan covers the export is for you to judge.' } });
   const out = brief(run, 'plan-approval');
-  assert.ok(out.includes(`${SAY_WHY}\nThe project's config would continue, but plan left the choice to you; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.ok(out.includes(`${SAY_WHY}The project's config would continue, but plan left the choice to you; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 
@@ -127,7 +126,7 @@ test('a gate whose step left a risk open is asked, the reason first', t => {
   const { run } = frozen(t);
   planned(run, { risks: [{ risk: 'The import is not covered by a test.', tag: 'open', change: 'add a test for the import' }] });
   const out = brief(run, 'plan-approval');
-  assert.ok(out.includes(`${SAY_WHY}\nThe project's config would continue, but plan left a risk open; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.ok(out.includes(`${SAY_WHY}The project's config would continue, but plan left a risk open; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 
@@ -135,7 +134,7 @@ test('a gate whose step took an answer by default is asked, the reason first', t
   const { run } = frozen(t);
   planned(run, { decisions: [{ decision: 'Keep the old endpoint', by: 'default', question_id: 'endpoint', reason: 'Nobody was there to ask.' }] });
   const out = brief(run, 'plan-approval');
-  assert.ok(out.includes(`${SAY_WHY}\nThe project's config would continue, but plan took an answer by default, with nobody asked; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+  assert.ok(out.includes(`${SAY_WHY}The project's config would continue, but plan took an answer by default, with nobody asked; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 

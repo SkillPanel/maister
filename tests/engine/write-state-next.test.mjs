@@ -496,8 +496,8 @@ display:
 
 const AUTO = 'workflows:\n  walk-config:\n    auto_continue: [approve]\n';
 /** The headings over a continued gate's line and over why a gate is asked: each says how the person is shown it. */
-const SAY_TAKEN = 'say: the gate taken without asking — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
-const SAY_WHY = 'say: why the gate is asked — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
+const SAY_TAKEN = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
+const SAY_WHY = 'say: before your next tool call, write this line, copied as printed, as text, never only in your thinking: ';
 const DECIDED = "decided: approve — go-on, by the project's config (workflows.walk-config.auto_continue); nothing to ask, nothing to write";
 const ANSWER_APPROVE = {
   nodes: { approve: { status: 'completed' } },
@@ -572,10 +572,9 @@ for (const [name, treeOf] of TREES) {
     assert.equal(result.code, 0, result.stderr);
     const report = writeState(tree, separate, workDone({ deep: false }));
     const gate = briefOf(tree, separate, 'approve').trimEnd().split('\n');
-    const [decided, say, line, inner] = gate.slice(-4);
+    const [decided, say, inner] = gate.slice(-3);
     assert.equal(decided, DECIDED);
-    assert.equal(say, SAY_TAKEN);
-    assert.equal(line, `"Approve" continued by the project's config`);
+    assert.equal(say, `${SAY_TAKEN}"Approve" continued by the project's config, so you were not asked.`);
     assert.equal(inner, 'next: audit (Audit) — run node-brief for it', 'node-brief alone keeps its inner next: line');
     for (const id of ['audit', 'recover']) assert.equal(writeState(tree, separate, { nodes: { [id]: { status: 'skipped' } } }).code, 0);
     const brief = briefOf(tree, separate, 'review');
@@ -583,7 +582,7 @@ for (const [name, treeOf] of TREES) {
     assert.equal(rooted(result.stdout, walked), rooted(withoutNext(report.stdout, 'next: approve (Approve) — run node-brief for it'), separate)
       + '\n'
       + `${decided}\n`
-      + `${say}\n${line}\n`
+      + `${say}\n`
       + `skipped: audit (Audit) — its guard ${GUARD} reads false\n`
       + 'skipped: recover (Recover) — it runs only on a failure, and nothing failed\n'
       + 'next: review (Review) — its brief follows\n'
@@ -604,7 +603,7 @@ for (const [name, treeOf] of TREES) {
     assert.equal(withNext.code, 0, withNext.stderr);
     const brief = rooted(briefOf(tree, plain, 'approve'), plain);
     assert.equal(withNext.stdout, `${withoutNext(without.stdout, 'next: approve (Approve) — run node-brief for it')}\nnext: approve (Approve) — its brief follows\n\n${brief}`);
-    assert.ok(withNext.stdout.includes(`${SAY_WHY}\nThe project's config would continue, but work recommends revising; the gate is asked as usual.\n${QUESTION_LINES[name]}\n`), withNext.stdout);
+    assert.ok(withNext.stdout.includes(`${SAY_WHY}The project's config would continue, but work recommends revising; the gate is asked as usual.\n${QUESTION_LINES[name]}\n`), withNext.stdout);
     assert.doesNotMatch(withNext.stdout, /^decided:/m);
     assert.equal(withNext.stderr, '');
     assert.equal(statusOf(walked, 'approve'), 'pending');
