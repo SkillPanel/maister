@@ -72,7 +72,8 @@ in flight.
   the same way.
 - **An approval taken without asking says where to look.** The same line ends with "Review:" and the
   files the question would have named: for development's implementation, the work log and the test
-  suite results.
+  suite results. Known issue: Claude Code may show the session's message shortened, without the
+  files. They are in the task folder's `implementation/` folder, and on the dashboard.
 - **For drivers: interface 3.2.** A definition may declare `auto_continue`, the gates it continues
   by itself on a clean end, listed per built-in under `workflow_declarations`; development lists
   `implementation-approval`. Such a gate is recorded `by: workflow`, with its reason as the gate's
