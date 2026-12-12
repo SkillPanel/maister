@@ -57,7 +57,7 @@ test('the brief of a step with delegates names them on its runs line and prints 
   assert.deepEqual(lines.slice(at + 1, at + 1 + DELEGATES.length),
     DELEGATES.map(agent => `- maister:${agent}: model omit, effort omit (source: shipped default)`));
   // The line the session says once it has launched them follows the list.
-  assert.equal(lines[at + 1 + DELEGATES.length], 'say: "Research foundation is running. Nothing needed from you; I\'ll continue when it finishes."');
+  assert.equal(lines[at + 1 + DELEGATES.length], 'say: right after launching, write this line, copied as printed, as text before any other tool call: "Research foundation is running. Nothing needed from you; I\'ll continue when it finishes."');
   const patch = lines.find(line => line.startsWith('closing patch'));
   assert.ok(patch.includes(`"delegated": [${DELEGATES.map(agent => `"${agent}"`).join(', ')}]`), patch);
 });
