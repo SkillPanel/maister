@@ -170,12 +170,18 @@ The guard judges subagents only, and only commands that lose data. It is not a g
 session, and not on outward actions such as a commit, a push or a pull request, which your settings
 and you decide.
 
+The guard also reads what a subagent types into a command that is already running, and denies it by
+the same rules. It judges each piece of input alone, so a command typed in pieces is not seen.
+
 The guard covers every subagent with no exemption, the test-suite runner included: the CLI does not
 tell a hook which of Maister's agents made a call. So a project check command that holds one of
 these phrases, for example a test script that runs `git clean`, cannot run inside a verification on
 this CLI. Run it yourself, or change the script.
 
-The guard is a hook, so it runs only where the CLI runs the plugin's hooks.
+The guard is a hook, so it runs only where the CLI runs the plugin's hooks. When the guard itself
+fails on a subagent's command, it denies the command. But the CLI lets a call through when a hook
+cannot start or runs out of time, and a plugin cannot change that: without Node on `PATH`, a
+subagent's command runs unchecked.
 
 ## Models
 

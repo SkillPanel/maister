@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { agyRoot, maskRoot, run } from '../helpers.mjs';
+import { agyRoot, GUARD_FAILS, maskRoot, run } from '../helpers.mjs';
 
 // The hooks the Antigravity CLI build ships, run from the built tree the way
 // the CLI starts them: `node ./hooks/<script>.mjs` with the plugin folder as
@@ -20,8 +20,8 @@ const MAIN = { conversationId: 'conv-main', rootConversationId: 'conv-main' };
 const SUBAGENT = { conversationId: 'conv-sub', rootConversationId: 'conv-main' };
 
 /** One hook run as the CLI runs it, from the built tree. */
-function hook(script, input) {
-  const result = run(`./hooks/${script}`, [], input, {}, agyRoot());
+function hook(script, input, env = {}) {
+  const result = run(`./hooks/${script}`, [], input, env, agyRoot());
   return { ...result, json: result.stdout.trim() ? JSON.parse(result.stdout) : null };
 }
 
@@ -105,6 +105,52 @@ test('guard: a subagent\'s checkout of files and restore of the working tree are
     assert.deepEqual(guard(command).json, { decision: 'allow' }, command);
   }
   assert.deepEqual(guard('git restore README.md', MAIN).json, { decision: 'allow' }, 'the main session runs it');
+});
+
+test('guard: input that is no JSON object, and a subagent\'s call naming no tool or no command line, are denied; the main session\'s is allowed', () => {
+  for (const input of ['null', '[]', '"run_command"', '']) {
+    const refused = hook('block-destructive-commands.mjs', input);
+    assert.deepEqual([refused.code, refused.json?.decision], [0, 'deny'], JSON.stringify(input));
+  }
+  for (const broken of [{}, { toolCall: null }, { toolCall: { args: {} } }, { toolCall: { name: 'run_command' } }, { toolCall: { name: 'run_command', args: { CommandLine: ['rm', '-rf'] } } }]) {
+    const denied = hook('block-destructive-commands.mjs', { ...SUBAGENT, ...broken });
+    assert.deepEqual([denied.code, denied.json?.decision], [0, 'deny'], JSON.stringify(broken));
+    assert.match(denied.json.reason, /names no command to judge for subagent 'conv-sub'/);
+    assert.deepEqual(hook('block-destructive-commands.mjs', { ...MAIN, ...broken }).json, { decision: 'allow' }, JSON.stringify(broken));
+  }
+});
+
+test('guard: a blocked command a subagent types into a running command is denied by the rules of a command line; the main session, harmless input and the other manage_task actions are allowed', t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-agy-input-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(cwd, 'docs'));
+  const task = (args, who = SUBAGENT) => hook('block-destructive-commands.mjs', {
+    hookEventName: 'PreToolUse', ...who, cwd, toolCall: { name: 'manage_task', args: { TaskId: 'task-1', ...args } },
+  });
+  const type = (text, who) => task({ Action: 'send_input', Input: text }, who);
+  assert.deepEqual(type('rm -rf build\n').json, { decision: 'deny', reason: "Destructive command blocked for subagent 'conv-sub': rm -rf build\n" });
+  // `docs` is a path only by the agent's own folder, which the payload's `cwd` names.
+  for (const text of ['git stash\n', 'cd app && git reset --hard\n', 'git restore README.md\n', 'git checkout docs\n']) {
+    const denied = type(text);
+    assert.deepEqual([denied.code, denied.json?.decision], [0, 'deny'], text);
+    assert.deepEqual(type(text, MAIN).json, { decision: 'allow' }, `the main session types ${text}`);
+  }
+  for (const text of ['', 'y\n', 'npm test\n', 'git checkout main\n', 'git stash list\n']) {
+    assert.deepEqual(type(text).json, { decision: 'allow' }, JSON.stringify(text));
+  }
+  // What the test suite runner waits on and stops a suite with: no input, so nothing to judge.
+  for (const Action of ['status', 'kill', 'list']) assert.deepEqual(task({ Action }).json, { decision: 'allow' }, Action);
+  // Input the guard cannot read is denied.
+  assert.equal(task({ Action: 'send_input' }).json.decision, 'deny');
+});
+
+test('guard: an error inside the guard denies a subagent\'s call with exit 0 and lets the main session through', () => {
+  const broken = who => hook('block-destructive-commands.mjs', { ...who, toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }, GUARD_FAILS);
+  const denied = broken(SUBAGENT);
+  assert.equal(denied.code, 0, 'the CLI lets a call through when a hook exits with another code');
+  assert.deepEqual(denied.json, { decision: 'deny', reason: 'maister guard: the guard failed' });
+  assert.match(denied.stderr, /the guard failed \(forced\)/);
+  assert.deepEqual(broken(MAIN).json, { decision: 'allow' });
 });
 
 // ---------------------------------------------------------------------------

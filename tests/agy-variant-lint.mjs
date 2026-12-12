@@ -80,12 +80,12 @@ const RUNNERS = ['implementation-runner', 'verification-runner'];
 const WAITING = { 'test-suite-runner': ['manage_task', 'schedule'] };
 const MANIFEST_KEYS = ['author', 'description', 'homepage', 'name', 'repository', 'version'];
 
-/** The four hooks the agy build registers: name, event, matcher and script. */
+/** The four hooks the agy build registers: name, event, the matcher of each of its groups and script. */
 const HOOKS = {
-  'maister-session-start': { event: 'SessionStart', matcher: null, script: 'skill-invocation-reminder' },
-  'maister-guard': { event: 'PreToolUse', matcher: 'run_command', script: 'block-destructive-commands' },
-  'maister-question-hand-over': { event: 'PreToolUse', matcher: 'ask_question', script: 'hand-over-question' },
-  'maister-question-outcome': { event: 'PostToolUse', matcher: 'ask_question', script: 'record-question-outcome' },
+  'maister-session-start': { event: 'SessionStart', matchers: [null], script: 'skill-invocation-reminder' },
+  'maister-guard': { event: 'PreToolUse', matchers: ['run_command', 'manage_task'], script: 'block-destructive-commands' },
+  'maister-question-hand-over': { event: 'PreToolUse', matchers: ['ask_question'], script: 'hand-over-question' },
+  'maister-question-outcome': { event: 'PostToolUse', matchers: ['ask_question'], script: 'record-question-outcome' },
 };
 const ABSENT_HOOKS = ['display.mjs', 'post-compact-reminder.mjs', 'edition-check.mjs'];
 const HOOK_COMMAND = /^node \.\/hooks\/([A-Za-z0-9_.-]+)\.mjs$/;
@@ -173,14 +173,14 @@ function lintHooks(variant, fail) {
         fail(file, 0, `${name} is not a lone ${want.event} entry`);
         continue;
       }
+      const matchers = groups.map(group => group?.matcher ?? null);
+      if (JSON.stringify(matchers) !== JSON.stringify(want.matchers)) fail(file, 0, `${name} matches ${JSON.stringify(matchers)}, not ${JSON.stringify(want.matchers)}`);
       const entries = [];
       for (const group of groups) {
-        if (group && Array.isArray(group.hooks)) {
-          if ((group.matcher ?? null) !== want.matcher) fail(file, 0, `${name} matches ${JSON.stringify(group.matcher ?? null)}, not ${JSON.stringify(want.matcher)}`);
-          entries.push(...group.hooks);
-        } else entries.push(group);
+        const held = group && Array.isArray(group.hooks) ? group.hooks : [group];
+        if (held.length !== 1) fail(file, 0, `${name} holds ${held.length} entries under one matcher, not one`);
+        entries.push(...held);
       }
-      if (entries.length !== 1) fail(file, 0, `${name} holds ${entries.length} entries, not one`);
       for (const entry of entries) {
         const script = HOOK_COMMAND.exec(entry?.command ?? '')?.[1];
         if (entry?.type !== 'command' || entry.args !== undefined || entry.exec !== undefined || !script) {

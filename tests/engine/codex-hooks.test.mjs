@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { codexRoot, maskRoot } from '../helpers.mjs';
+import { codexRoot, GUARD_FAILS, maskRoot } from '../helpers.mjs';
 import { lintRoot as codexLint } from '../codex-variant-lint.mjs';
 
 // The hooks the Codex build ships, run from the built tree the way Codex starts
@@ -21,9 +21,9 @@ const LABELS = '.ask.labels.json';
 const NOTE = '.ask.result.json';
 const GATE_TAIL = 'ask at every gate; **pro edition, driven sessions**: when `orchestrator.driver.kind` is `cockpit` or `dispatch`, suspend with one `gate-request` call — see the workflow engine\'s `references/gates.md`, *Driver-suspended mode*.';
 
-function hook(script, input) {
+function hook(script, input, env = {}) {
   const result = spawnSync(process.execPath, [path.join(HOOKS(), script)], {
-    input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8',
+    input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env: { ...process.env, ...env },
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr, json: result.stdout.trim() ? JSON.parse(result.stdout) : null };
 }
@@ -97,6 +97,16 @@ test('guard: a payload with agent_id is a subagent, its git clean and rm -rf den
   assert.equal(guard('git clean -fd', { agent_id: 'a1', agent_type: 'maister:test-suite-runner' }).json?.hookSpecificOutput?.permissionDecision, 'deny');
   assert.equal(guard('git clean -fd', { agent_type: 'default' }).stdout, '');
   assert.equal(guard('git status', subagent).stdout, '', 'an ordinary command goes through');
+});
+
+test('guard: an error inside the guard denies a subagent\'s call with exit 2 and lets the main session through', () => {
+  const broken = extra => hook('block-destructive-commands.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, ...extra }, GUARD_FAILS);
+  const denied = broken({ agent_id: 'a1', agent_type: 'default' });
+  assert.equal(denied.code, 2);
+  assert.equal(denied.json?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.match(denied.stderr, /the guard failed \(forced\)/);
+  const main = broken({});
+  assert.deepEqual([main.code, main.stdout], [0, '']);
 });
 
 test('guard: a subagent\'s checkout of files and restore of the working tree are denied in Claude Code\'s shape; a branch switch goes through', () => {

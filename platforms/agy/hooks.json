@@ -16,7 +16,17 @@
           {
             "type": "command",
             "command": "node ./hooks/block-destructive-commands.mjs",
-            "timeout": 5
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "manage_task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/block-destructive-commands.mjs",
+            "timeout": 30
           }
         ]
       }
