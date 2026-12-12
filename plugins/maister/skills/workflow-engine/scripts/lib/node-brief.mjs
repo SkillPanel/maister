@@ -75,7 +75,10 @@
  *   `rules:` line in its place, since the same write would be refused again.
  * - `waiting:` on a node recorded `waiting`, which is never run again.
  * - `say:` on an `agent:` step and a step with `delegates:`: the one line the
- *   session prints while the delegate runs.
+ *   session prints while the delegate runs, with when to write it.
+ * - `say:` over the lines of a gate continued without asking, and over why a
+ *   gate that would have been is asked (`sayBelow`). Every `say:` tells the
+ *   session to write its lines as text: one printed bare never reached the person.
  * - `say:` over the start banner's lines, first, on a top-level run's brief
  *   of its first node while no node has started: the freeze's banner, which sessions kept in
  *   their thinking, as a printed step.
@@ -311,7 +314,7 @@ const MISSING = Symbol('not recorded');
  * conventions section of the skill beside this module stands in without one.
  * `continueOutcome` is what `configContinue` already returned for this gate,
  * handed in by a caller that attempted it (the closing walk): the brief prints
- * it — its `say:` line above `ask it:`, or the refusal's warning — and never
+ * it — its `say:` lines above `ask it:`, or the refusal's warning — and never
  * attempts the continue again. Left out, a gate's brief attempts it itself.
  *
  * Returns `{ok, text, errors, warnings}`; `text` ends with a newline.
@@ -411,7 +414,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
-      if (auto.say) lines.push(auto.say);
+      if (auto.say) lines.push(...auto.say);
       // An edition that prepares this kind of gate has its step run first, on every driver,
       // while the gate waits to be asked: one answered or already requested is not prepared again.
       const prepare = context.status.get(node) === 'pending'
@@ -443,6 +446,18 @@ const STARTED = 'started: recorded running by this brief — the start needs no 
 
 /** The line over the start banner a run's first brief repeats. */
 const BANNER_SAY = 'say: the run\'s start — write these lines, each copied as printed, as text before your next tool call in this same turn, unless your last reply showed them; never a reply of their own:';
+
+/**
+ * A `say:` step over the lines a gate has for the person: its heading, opening
+ * with `what` they tell and saying how to write them, then the lines as they
+ * are to be copied.
+ */
+function sayBelow(what, lines) {
+  const [which, reply] = lines.length === 1
+    ? ['the line below, copied as printed', 'a reply of its own']
+    : [`the ${lines.length} lines below, each copied as printed`, 'a reply of their own'];
+  return [`say: ${what} — write ${which}, as text before your next tool call in this same turn; never ${reply}:`, ...lines];
+}
 
 /**
  * Is this the first brief of a top-level run — its first node, with no node
@@ -623,7 +638,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
                 : planShort(verdict.plan);
   const byDefault = continuedByDefault(workflowConfigOf(doc)).includes(node);
   const who = byDefault ? 'The workflow would continue by itself' : "The project's config would continue";
-  if (against !== null) return { say: `say: ${who}, but ${against}; the gate is asked as usual.` };
+  if (against !== null) return { say: sayBelow('why the gate is asked', [`${who}, but ${against}; the gate is asked as usual.`]) };
   const line = byDefault ? defaultContinueLine(title) : configContinueLine(title);
   const written = writeState({
     state,
@@ -643,7 +658,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
       byDefault
         ? `decided: ${node} — ${option}, by the workflow's default on a clean end (workflows.${name}.ask in the project's config asks it); nothing to ask, nothing to write`
         : `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
-      `say: ${line}`,
+      ...sayBelow('the gate taken without asking', [line]),
     ],
     next,
   };
@@ -987,7 +1002,7 @@ const WAITING = 'waiting: its child run or dispatch has not ended — do not run
 
 /** The line a session prints, in the user's words, once it has launched the step's delegate. */
 function sayLine(title) {
-  return `say: "${title} is running. Nothing needed from you; I'll continue when it finishes."`;
+  return `say: right after launching, write this line, copied as printed, as text before any other tool call: "${title} is running. Nothing needed from you; I'll continue when it finishes."`;
 }
 
 /**

@@ -49,7 +49,11 @@ function brief(run, node) {
   return result.stdout;
 }
 
-const asked = (out, reason) => out.includes(`say: The workflow would continue by itself, but ${reason}; the gate is asked as usual.`);
+/** The headings over a continued gate's line and over why a gate is asked: each says how the person is shown it. */
+const SAY_TAKEN = 'say: the gate taken without asking — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
+const SAY_WHY = 'say: why the gate is asked — write the line below, copied as printed, as text before your next tool call in this same turn; never a reply of its own:';
+
+const asked = (out, reason) => out.includes(`${SAY_WHY}\nThe workflow would continue by itself, but ${reason}; the gate is asked as usual.`);
 
 test('the freeze records the default under auto_continue and by_default', t => {
   const { run } = frozen(t);
@@ -63,7 +67,8 @@ test('a clean end is continued by: workflow, its reason the headline, and nothin
   assert.doesNotMatch(out, /^ask it:|^question:/m);
   assert.ok(out.includes([
     "decided: build-approval — continue-past-build, by the workflow's default on a clean end (workflows.default-continue-workflow.ask in the project's config asks it); nothing to ask, nothing to write",
-    `say: ${LINE}`,
+    SAY_TAKEN,
+    LINE,
     'next: wrap-up (Wrap up) — run node-brief for it',
   ].join('\n')), out);
   const state = readState(run);

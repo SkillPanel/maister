@@ -63,6 +63,10 @@ in flight.
   shows the approval with the line "Implementation approved: it ended clean" and a *Workflow
   default* tag. Anything else asks it as before, with one line saying why. To be asked every time,
   add `ask: [implementation-approval]` under `workflows.development` in `.maister/config.yml`.
+- **You are told when an approval is taken without asking.** When the workflow or your project's
+  config takes a checkpoint for you, the session now writes the line saying so, such as
+  "Implementation approved: it ended clean", before it goes on. The line saying why such a
+  checkpoint is asked after all, and the one saying a step is running, are shown the same way.
 - **For drivers: interface 3.2.** A definition may declare `auto_continue`, the gates it continues
   by itself on a clean end, listed per built-in under `workflow_declarations`; development lists
   `implementation-approval`. Such a gate is recorded `by: workflow`, with its reason as the gate's
