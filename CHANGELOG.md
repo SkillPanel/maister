@@ -63,6 +63,8 @@ in flight.
   shows the approval with the line "Implementation approved: it ended clean" and a *Workflow
   default* tag. Anything else asks it as before, with one line saying why. To be asked every time,
   add `ask: [implementation-approval]` under `workflows.development` in `.maister/config.yml`.
+  A project whose rules leave the full test suite to its CI can end clean too: the run owed to CI
+  is listed as a follow-up, not as a risk left open.
 - **You are told when an approval is taken without asking.** When the workflow or your project's
   config takes a checkpoint for you, the session now writes the line saying so, such as
   "Implementation approved: it ended clean", before it goes on. The line saying why such a
