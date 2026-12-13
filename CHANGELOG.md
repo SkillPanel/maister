@@ -104,6 +104,11 @@ in flight.
   lets a call through when a hook cannot run; the guard has 30 seconds there now.
 - **The guard reads typed input on the Antigravity CLI.** A subagent can no longer get a blocked
   command past the guard by typing it into a command that is already running.
+- **Hyphenated requirement ids.** A specification's requirement ids and a plan's Serves lines may
+  put a hyphen between the letters and the number, such as `FR-1` or `NFR-2.1`. The plan's shape
+  check accepts them, a `Requirement FR-1` section opens under its row on the specification's
+  page, and the plan's page links them into it. A hyphen with no letters before it, such as `-1`,
+  is still refused.
 
 ### Breaking changes
 

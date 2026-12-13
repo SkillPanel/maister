@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, scratchTree, verb } from '../helpers.mjs';
-import { SHAPE_KINDS, shapeOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
+import { ID, SHAPE_KINDS, readSpecification, shapeOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
 import { readMarkdown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/markdown.mjs';
 
 // The shape check reports how a document departs from its kind's fixed shape.
@@ -148,4 +148,23 @@ test('each rule of the implementation plan prints "Task Group <id>" and the word
   assert.ok(result.stdout.split('\n').includes(lineOf(file, { heading: 'Task Group 3', expected: TIER })));
   assert.equal(result.stdout.split('\n').filter(line => line.startsWith('shape-departure: ')).length, 10);
   assert.deepEqual(fs.readFileSync(file), bytes, 'the document is unchanged');
+});
+
+test('a requirement id may put one hyphen between its letters and its number, and every form accepted before still is', () => {
+  for (const id of ['7', 'R10.1', 'AB10.2.1', 'FR1', 'FR-1', 'NFR-2.1', 'r-3']) assert.ok(ID.test(id), `${id} is an id`);
+  for (const id of ['-1', 'FR--1', 'ABCD-1', 'ABCD1', 'FR-', 'FR-1-2', 'FR-1.', 'FR 1', '1-2', '']) assert.ok(!ID.test(id), `${id} is not an id`);
+
+  const spec = read('spec.md').replace('| 2 |', '| FR-2 |').replace('### Requirement 2', '### Requirement FR-2').replace('| R3.1 |', '| NFR-3.1 |');
+  assert.deepEqual(shapeOf('spec', readMarkdown(spec)), [], 'a specification with hyphenated ids departs from nothing');
+  const requirements = readSpecification('spec', readMarkdown(spec)).requirements;
+  assert.deepEqual(requirements.rows.map(row => row.id), ['1', 'FR-2', 'NFR-3.1']);
+  assert.deepEqual(requirements.sections.map(section => section.id), ['FR-2'], 'the Requirement FR-2 section is read as its row\'s');
+
+  const SERVES = '"Serves" as requirement ids separated by commas, or "None"';
+  const plan = fs.readFileSync(path.join(FIXTURES, 'pages/plan/implementation-plan.md'), 'utf8');
+  const serving = list => shapeOf('implementation-plan', readMarkdown(plan.replace('**Serves:** 9, 10', `**Serves:** ${list}`)));
+  assert.deepEqual(serving('FR-9, NFR-10.1'), [], 'a plan serving hyphenated ids departs from nothing');
+  for (const list of ['-9', 'FR--9', 'ABCD-9', 'FR-9, FR-']) {
+    assert.deepEqual(serving(list).map(each => each.expected), [SERVES], `${list} is refused`);
+  }
 });
