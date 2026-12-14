@@ -115,6 +115,11 @@ in flight.
   check accepts them, a `Requirement FR-1` section opens under its row on the specification's
   page, and the plan's page links them into it. A hyphen with no letters before it, such as `-1`,
   is still refused.
+- **A fix loop asks you again instead of reusing your earlier answer.** When a fix you chose in
+  verification made no progress, the next stop sent the same fix again without asking, because it
+  read your earlier answer as this stop's. Now each answer counts only for the stop it was given
+  at, so the next stop asks you; the same holds for the implementation's questions about a failed
+  group. Runs already on disk read the same way.
 
 ### Breaking changes
 

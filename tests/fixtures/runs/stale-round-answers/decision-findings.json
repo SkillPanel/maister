@@ -1,0 +1,16 @@
+{
+  "findings": [
+    {
+      "id": "composition-flaky",
+      "severity": "critical",
+      "title": "An unrelated command-wiring test fails on some runs",
+      "evidence": "packages/daemon/test/cli-composition.test.ts:2598 fails on some runs, on the unchanged default branch as well",
+      "options": [
+        { "label": "Treat as a flaky test and file it", "description": "Leave the test as it is and file the flake for its own change" },
+        { "label": "Fix the flake in this change", "description": "Make the test wait for the stored part before asserting" }
+      ],
+      "recommended": 0,
+      "reason": "The failure predates this change"
+    }
+  ]
+}

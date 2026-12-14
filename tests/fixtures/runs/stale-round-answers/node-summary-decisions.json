@@ -1,0 +1,13 @@
+[
+  {
+    "decision": "Fix the intermittent command-wiring test in this change: it waits for the stored part to be read again after the configuration sync before asserting.",
+    "by": "operator",
+    "question_id": "verification-findings-composition-flaky",
+    "question": "An unrelated command-wiring test fails on some runs. How should it be settled?",
+    "answer": "Fix the flake in this change",
+    "chosen": ["option-2"],
+    "recommended": "Treat as a flaky test and file it (Recommended)",
+    "as_recommended": false,
+    "via": "terminal"
+  }
+]
