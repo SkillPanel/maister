@@ -2825,7 +2825,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.2",
+  "interface_version": "3.3",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2890,6 +2890,24 @@
           "required": true,
           "type": "string"
         },
+        "frame": {
+          "keys": {
+            "hash": {
+              "required": true,
+              "type": "string"
+            },
+            "shell": {
+              "required": true,
+              "type": "integer"
+            },
+            "values": {
+              "required": true,
+              "type": "integer"
+            }
+          },
+          "required": false,
+          "type": "object"
+        },
         "images": {
           "items": {
             "keys": {
@@ -2927,6 +2945,14 @@
               "required": true,
               "type": "array"
             },
+            "frame": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "same",
+                "changed"
+              ]
+            },
             "kept": {
               "required": true,
               "type": "integer"
@@ -2938,6 +2964,13 @@
                 "refresh",
                 "full"
               ]
+            },
+            "left_stale": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
             },
             "redrawn": {
               "items": {
@@ -2959,7 +2992,8 @@
                     "values": [
                       "full",
                       "stale",
-                      "asked"
+                      "asked",
+                      "frame"
                     ]
                   }
                 },
@@ -2995,6 +3029,10 @@
         "references": {
           "items": {
             "keys": {
+              "frame_stale": {
+                "required": false,
+                "type": "boolean"
+              },
               "slug": {
                 "required": true,
                 "type": "string"
@@ -3956,6 +3994,10 @@
                 "required": true,
                 "type": "boolean"
               },
+              "frame_check": {
+                "required": true,
+                "type": "boolean"
+              },
               "groups": {
                 "items": {
                   "keys": {
@@ -3980,6 +4022,20 @@
                 "required": true,
                 "type": "array"
               },
+              "if_frame_differs": {
+                "keys": {
+                  "agents": {
+                    "required": true,
+                    "type": "integer"
+                  },
+                  "pages": {
+                    "required": true,
+                    "type": "integer"
+                  }
+                },
+                "required": true,
+                "type": "object|null"
+              },
               "kept": {
                 "required": true,
                 "type": "integer"
@@ -3992,6 +4048,10 @@
                   "refresh",
                   "full"
                 ]
+              },
+              "narrow": {
+                "required": true,
+                "type": "boolean"
               },
               "redraw": {
                 "items": {
@@ -4013,7 +4073,8 @@
                       "values": [
                         "full",
                         "stale",
-                        "asked"
+                        "asked",
+                        "frame"
                       ]
                     }
                   },
@@ -4073,7 +4134,8 @@
                 "source-changed",
                 "source-gone",
                 "schema-older",
-                "schema-newer"
+                "schema-newer",
+                "frame-stale"
               ]
             },
             "required": true,
