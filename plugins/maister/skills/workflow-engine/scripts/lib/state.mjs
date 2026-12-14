@@ -1675,8 +1675,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A top-level run is frozen only in a run folder, or not at all.
   if (Boolean(patch.workflow) && !doc.has('workflow')) {
     assertRunFolder(doc, patch, runDir);
-    const undated = undatedRunFolder(doc, patch, runDir);
-    if (undated !== null) writeWarnings.push(undated);
+    assertRunFolderDated(doc, patch, runDir);
   }
 
   // `updated` is this write's own stamp, set last below; a patch value for it
@@ -4048,18 +4047,29 @@ function assertRunFolder(doc, patch, runDir) {
 }
 
 /**
- * The warning a top-level task run frozen in a folder whose name does not open
- * with its date gets, or null: `.maister/tasks/<type>/<YYYY-MM-DD-slug>/` is
- * the convention every run folder follows. Warned, never refused: the folder
- * is a legal run folder, and a run already frozen is never held to it on resume.
+ * A top-level task run is frozen only in a folder whose name opens with its
+ * date, `.maister/tasks/<type>/<YYYY-MM-DD-slug>/`: a driver, and every reader
+ * that finds a task run by its folder's name, looks for that shape, so a run
+ * frozen under another name is one they never find. Refused
+ * `state-run-folder-undated`, nothing written, naming the dated folder to use:
+ * today's UTC date, as `subrun-path`'s `childName` takes it, before the name
+ * given. Judged at the freeze only, so a resume, a later write of a run
+ * already frozen, a child run (`assertSubrunPath`) and an umbrella run's
+ * folders are never held to it.
  */
-function undatedRunFolder(doc, patch, runDir) {
-  if (runDir === null) return null;
+function assertRunFolderDated(doc, patch, runDir) {
+  if (runDir === null) return;
   const sent = isPlainObject(patch.orchestrator) && Object.hasOwn(patch.orchestrator, 'parent');
-  if (sent || hasParentLink(doc.text()) || runPlace(runDir).shape !== 'task') return null;
-  const own = path.basename(path.resolve(runDir));
-  if (/^\d{4}-\d{2}-\d{2}-/.test(own)) return null;
-  return `run-folder-undated: ${own} does not open with YYYY-MM-DD-; run folders are .maister/tasks/<type>/<YYYY-MM-DD-slug>/, so name the next run's folder by its date`;
+  if (sent || hasParentLink(doc.text()) || runPlace(runDir).shape !== 'task') return;
+  const resolved = path.resolve(runDir);
+  const own = path.basename(resolved);
+  if (/^\d{4}-\d{2}-\d{2}-/.test(own)) return;
+  const type = path.basename(path.dirname(resolved));
+  const today = new Date().toISOString().slice(0, 10);
+  throw new Refusal('state-run-folder-undated',
+    `${own} does not open with YYYY-MM-DD-: a task run's folder is .maister/tasks/<type>/<YYYY-MM-DD-slug>/, `
+    + 'and a run under any other name is one a driver never finds. Nothing was written. '
+    + `Freeze it in .maister/tasks/${type}/${today}-${own}/; the freeze creates the folder`);
 }
 
 /**

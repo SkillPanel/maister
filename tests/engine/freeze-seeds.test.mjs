@@ -214,21 +214,64 @@ test('E13: a top-level run with a node named parent gets the relay banner, and i
   assert.equal(fs.existsSync(state), false);
 });
 
-test('a top-level task run frozen in a folder not named by its date is warned run-folder-undated, and written all the same; a dated one is not', t => {
+test('a top-level task run frozen in a folder not named by its date is refused state-run-folder-undated, naming the dated folder; nothing is left behind', t => {
   const root = scratch(t).root;
-  const freezeIn = name => {
-    const dir = path.join(root, '.maister', 'tasks', 'development', name);
-    fs.mkdirSync(dir, { recursive: true });
+  const tasks = path.join(root, '.maister', 'tasks', 'development');
+  const today = new Date().toISOString().slice(0, 10);
+  const freezeIn = (name, made) => {
+    const dir = path.join(tasks, name);
+    if (made) fs.mkdirSync(dir, { recursive: true });
     const state = path.join(dir, 'orchestrator-state.yml');
-    const result = verb(['write-state', `--state=${state}`], freezePatch().patch);
-    assert.equal(result.code, 0, result.stderr);
-    assert.ok(fs.existsSync(state), 'the run is frozen');
-    return { state, result };
+    return { dir, state, result: verb(['write-state', `--state=${state}`], freezePatch().patch) };
   };
-  const undated = freezeIn('shelf-book-tracker');
-  assert.match(undated.result.stderr, /^warning: run-folder-undated: shelf-book-tracker does not open with YYYY-MM-DD-; run folders are \.maister\/tasks\/<type>\/<YYYY-MM-DD-slug>\//m);
-  assert.doesNotMatch(freezeIn('2026-01-05-shelf').result.stderr, /run-folder-undated/);
-  // A later write of the same run is never warned again.
-  const later = verb(['write-state', `--state=${undated.state}`], JSON.stringify({ orchestrator: { completed_phases: [] } }));
+
+  // The freeze makes no folder of its own for a run it refuses.
+  const fresh = freezeIn('shelf-book-tracker', false);
+  assert.equal(fresh.result.code, 1, `${fresh.result.stdout}${fresh.result.stderr}`);
+  assert.match(fresh.result.stderr, /^state-run-folder-undated: shelf-book-tracker does not open with YYYY-MM-DD-/m);
+  assert.ok(fresh.result.stderr.includes(`.maister/tasks/development/${today}-shelf-book-tracker/`), fresh.result.stderr);
+  assert.equal(fs.existsSync(fresh.dir), false, 'no folder is left behind');
+
+  // A folder the session made itself is kept, and nothing is written into it.
+  const made = freezeIn('reading-list', true);
+  assert.equal(made.result.code, 1, made.result.stderr);
+  assert.match(made.result.stderr, /^state-run-folder-undated: /m);
+  assert.equal(fs.existsSync(made.state), false, 'nothing is written');
+  assert.deepEqual(fs.readdirSync(made.dir), []);
+
+  // A dated folder is frozen as before.
+  const dated = freezeIn('2026-01-05-shelf', false);
+  assert.equal(dated.result.code, 0, dated.result.stderr);
+  assert.ok(fs.existsSync(dated.state), 'the run is frozen');
+  assert.doesNotMatch(dated.result.stderr, /run-folder-undated/);
+});
+
+test('a run already frozen in an undated folder is written and resumed as before', t => {
+  const run = scratch(t);
+  assert.equal(freezeOf(run, freezePatch().patch).code, 0);
+  // A run started before the refusal: its folder carries no date.
+  const undated = path.join(path.dirname(run.dir), 'shelf-book-tracker');
+  fs.renameSync(run.dir, undated);
+  const state = path.join(undated, 'orchestrator-state.yml');
+  const later = verb(['write-state', `--state=${state}`], JSON.stringify({ orchestrator: { completed_phases: [] } }));
+  assert.equal(later.code, 0, later.stderr);
   assert.doesNotMatch(later.stderr, /run-folder-undated/);
+  const resumed = verb(['resume-check', `--state=${state}`, '--no-open'], undefined, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(resumed.code, 0, `${resumed.stdout}${resumed.stderr}`);
+  assert.doesNotMatch(`${resumed.stdout}${resumed.stderr}`, /run-folder-undated/);
+});
+
+test('a child run is held to the sub-run rule, never refused as undated', t => {
+  const parent = scratch(t);
+  assert.equal(freezeOf(parent, freezePatch().patch).code, 0);
+  const child = path.join(parent.root, '.maister', 'tasks', 'research', 'open-questions');
+  const { patch } = freezePatch({
+    definition: RESEARCH,
+    task: { title: 'Open questions' },
+    inputs: { question: 'What is open?', embedded: true },
+    orchestrator: { driver: { kind: 'terminal' }, parent: { run: parent.path, node: 'research' } },
+  });
+  const result = verb(['write-state', `--state=${path.join(child, 'orchestrator-state.yml')}`], patch);
+  assert.doesNotMatch(result.stderr, /state-run-folder-undated/);
+  assert.equal(result.code, 0, result.stderr);
 });
