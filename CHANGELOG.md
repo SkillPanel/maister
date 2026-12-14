@@ -8,6 +8,12 @@ in flight.
 
 ### What's new
 
+- **A new run starts only in a folder named by its date.** A workflow run frozen in
+  `.maister/tasks/<type>/<name>/` whose name does not open with `YYYY-MM-DD-` is refused
+  (`state-run-folder-undated`) before anything is written, and the refusal names the dated folder
+  to use, such as `.maister/tasks/small-change/2026-12-14-small-change/`. Until now it was only a
+  warning, and a run that went on there was one a driver never found. Runs already started in an
+  undated folder resume as before.
 - **For drivers: a change to a whole question set.** A question set's answer block may carry
   `rework: {note}` beside or in place of the picked option, and a gate request carries an optional
   `rework: {kind}` (`questions`, `decision-areas` or `findings`) when its step takes a change.

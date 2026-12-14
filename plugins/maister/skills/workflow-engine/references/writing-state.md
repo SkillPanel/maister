@@ -264,7 +264,8 @@ or removing a recorded one, is dropped with a `note:` line, and the rest of the 
 gives, and derives the project root from that depth. Do not make it yourself: the freeze creates
 it, with the state file inside. A top-level run whose folder is not
 `.maister/tasks/<type>/<name>/` or an umbrella run's `.maister/umbrella/runs/<id>/` (a chain's own
-run in its `runs/<child>/`) is refused `state-run-folder-misplaced`. **It records
+run in its `runs/<child>/`) is refused `state-run-folder-misplaced`, and a top-level task run whose
+folder name does not open with its date is refused `state-run-folder-undated`. **It records
 `orchestrator.task_path`**, the run's folder relative to the project root, from where the state
 file is; a value the freeze patch sends is dropped with a `note:` line, and a later write of the
 key lands as sent. A child run's directory is the one `subrun-path` prints
@@ -435,7 +436,7 @@ freeze leaves a child whose second call cannot land.
 
 Exit `1` means **nothing was published** — no rename happened and the file on disk is
 byte-for-byte what it was. The first token on stderr is the refusal code. The writer has
-forty-six, each with its response below; two of them, `gate-unwritable` and `gate-temp-exists`,
+forty-seven, each with its response below; two of them, `gate-unwritable` and `gate-temp-exists`,
 come from the gate index a write regenerates, and `gate-request` raises them too. Two more are
 raised before the writer runs, `edition-collision` and `gate-request-unavailable`, and three are
 `gate-request`'s own: `gate-request-invalid`, `gate-request-exists` and `gate-request-pending`.
@@ -455,6 +456,7 @@ Exit `2` carries no code at all and has the table's last rows:
 | `state-freeze-nodes-mismatch` | The freeze's nodes are not exactly the nodes `resolve` printed — one added, one left out, or one recorded under a kind its node cannot have; the message names each. Nothing was written. Send one entry per resolved node with the kind the message names, and freeze again. |
 | `state-freeze-chain-only` | The definition declares `chain_only: true`, or a node carries `dir:`, and the freeze, as it leaves the state, has no driver or a `terminal` one. Nothing was written, and no dashboard was opened. Relay the message to the operator as the run's end, with the next step — start the chain from maister cockpit — and stop: no node runs and nothing is retried. A run a chain dispatches records its driver in this same freeze; one that sent it separately sends the freeze again with the driver beside the block. |
 | `state-run-folder-misplaced` | A top-level freeze — no parent link — whose state file is not in a run folder: `.maister/tasks/<type>/<name>/`, `.maister/umbrella/runs/<id>/`, or a chain's own run at `.maister/umbrella/runs/<id>/runs/<child>/`, under the project root. Nothing was written. Every reader that lists runs looks only there, and a folder at another depth would read another folder's configuration. Freeze again at the path the message names; the freeze creates the folder. A child run is held to `state-subrun-path-mismatch` instead. |
+| `state-run-folder-undated` | A top-level task run frozen in a folder whose name does not open with its date: a task run's folder is `.maister/tasks/<type>/<YYYY-MM-DD-slug>/`. Nothing was written, and the freeze made no folder. A driver, and every reader that finds a task run by its folder's name, looks for that shape, so a run under any other name is one they never find. Freeze again in the dated folder the message names, today's date before the name given; the freeze creates it. Only the freeze is judged: a resume or a later write of a run already frozen, a child run and an umbrella run are not held to it. |
 | `state-freeze-input-missing` | The definition requires an input the freeze records no value for. Nothing was written. Add the value the run was started with under `orchestrator.options.inputs` in the same freeze and send it again. When the invocation never carried one, ask the operator for it in a terminal run; a driven run stops with `RUN-FAILED: state-freeze-input-missing`, because an invented input is a defect. |
 | `state-node-status-unknown` | A node was sent with a status outside the eight (engine § *Recording an outcome*). The message lists them. Nothing was written. Map the outcome onto one of the eight and send the write again. `in_progress` belongs to the summary vocabulary, and `running` is the node status that means the same. |
 | `state-node-needs-unmet` | The write records a node `completed` while a node it needs, or a node behind that one, has not ended and is still on the path the run takes. A need the same write records `completed` or `skipped` counts as ended. Nothing was written. Run or ask each node the message names, then send the write again. A need off the path (its guard reads false) never refuses: the writer records it `skipped` in the same write and says so in a `note:` line. Never record a node `completed` or `skipped` to get past this. |

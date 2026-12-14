@@ -877,7 +877,7 @@ test('gate-brief --oneline: when the closing lines nearly fill the budget the br
   const fixed = 'Next: Implementation\nRecommended: continue\n'.length + 1;
   const dirLength = Math.floor((BUDGET - 20 - fixed - runLineLength(0)) / 2);
   const left = dirLength - rootLength - '/.maister/tasks/development/'.length;
-  const name = 'n'.repeat(Math.min(200, left));
+  const name = `2026-01-05-${'n'.repeat(Math.min(200, left) - 11)}`;
   const upperLength = left - name.length - 1;
   const segments = [];
   for (let rest = upperLength; rest > 0; rest -= 201) segments.push('p'.repeat(Math.min(200, rest)));

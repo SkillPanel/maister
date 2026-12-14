@@ -116,8 +116,12 @@ test('subrun-path: only the slug is normalised, an undated parent takes today, a
   freeze(odd);
   assert.equal(subrunPath(odd).report.task_path, '.maister/tasks/research/2026-02-03-fix-the-login-flow-research');
 
-  const undated = scratch(t, { name: 'loose-notes' });
-  freeze(undated);
+  // A parent run frozen before undated folders were refused: frozen dated, then its folder renamed.
+  const before = scratch(t, { name: '2026-01-05-loose-notes' });
+  freeze(before);
+  const undated = { root: before.root, dir: path.join(path.dirname(before.dir), 'loose-notes') };
+  fs.renameSync(before.dir, undated.dir);
+  undated.state = path.join(undated.dir, 'orchestrator-state.yml');
   assert.match(subrunPath(undated).report.run_id, /^\d{4}-\d\d-\d\d-loose-notes-research$/, 'the date is the day it ran');
 
   const words = Array.from({ length: 30 }, (_, i) => `word${i}`).join('-');
