@@ -102,9 +102,6 @@ export function gateRevise({ state, node, option, input }) {
   }
   const reruns = targets[option];
 
-  const { answer, note, refusal } = noteOf(input);
-  if (refusal) return refusal;
-
   const decisions = decisionsOf(doc, node);
   const latest = gateAnswer(decisions);
   // The driven fold records the answer as any answer is recorded — the gate
@@ -113,6 +110,9 @@ export function gateRevise({ state, node, option, input }) {
   // option with no attempt yet.
   const folded = gate.status === 'completed' && isPlainObject(latest) && latest.option === option
     && !Object.hasOwn(latest, 'attempt');
+
+  const { answer, note, refusal } = noteOf(input, folded ? latest.note : null);
+  if (refusal) return refusal;
   const why = notCurrent(doc, recorded, entry, node, gate, folded);
   if (why) {
     return refuse('revise-gate-not-current',
@@ -140,6 +140,7 @@ export function gateRevise({ state, node, option, input }) {
   const decision = decisionOf({ doc, state, answer, folded, latest, option, attempt, reruns, note });
   const summary = summaryOf(doc, node);
   delete summary.status;
+  withoutHeldAnswer(summary);
   // The revise decision takes the folded answer's place; anything recorded
   // after that answer stays.
   summary.decisions = [...(folded ? decisions.filter(item => item !== latest) : decisions), decision];
@@ -171,6 +172,18 @@ function notCurrent(doc, recorded, entry, node, gate, folded) {
   return `it is recorded ${status}`;
 }
 
+/**
+ * `summary` without the answer a session wrote on it rather than as a decision —
+ * the flat `answer` with who answered beside it, or the answer file's block —
+ * once a decision records it: re-sent, the writer would fold it into a second
+ * decision beside the revise.
+ */
+function withoutHeldAnswer(summary) {
+  if (!Object.hasOwn(summary, 'answer')) return;
+  if (typeof summary.answer === 'string') for (const key of ['answered_by', 'at', 'via']) delete summary[key];
+  delete summary.answer;
+}
+
 /** The gate's recorded decisions, in order. */
 function decisionsOf(doc, node) {
   const summary = summaryOf(doc, node);
@@ -186,10 +199,13 @@ function summaryOf(doc, node) {
 /**
  * The patch file's answer and its note, flattened to one line, or the
  * `revise-note-missing` refusal when the note is missing or `at` is no stamp.
+ * With no note in the patch file, the note the driven fold kept on the answer
+ * (`fallback`, the answer file's own) is taken.
  */
-function noteOf(input) {
+function noteOf(input, fallback = null) {
   const answer = isPlainObject(input) ? input : {};
-  const note = typeof answer.note === 'string' ? answer.note.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+  const flat = text => (typeof text === 'string' ? text.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '');
+  const note = flat(answer.note) || flat(fallback);
   if (note === '') {
     return { refusal: refuse('revise-note-missing',
       'the patch file carries no note. Nothing was written. Send {"note": "<what should change>"} — the suggestions the '
@@ -271,13 +287,13 @@ function heldApprovalRevise({ state, option, input }) {
   }
   const reruns = option.slice(REVISE_PREFIX.length);
 
-  const { answer, note, refusal } = noteOf(input);
-  if (refusal) return refusal;
-
   const decisions = decisionsOf(doc, HELD_APPROVAL);
   const latest = gateAnswer(decisions);
   // The driven fold of this option: read off the summary, never a node status.
   const folded = heldApprovalFolded(doc) && latest.option === option;
+
+  const { answer, note, refusal } = noteOf(input, folded ? latest.note : null);
+  if (refusal) return refusal;
   const pending = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.gate_pending) ? doc.orchestrator.gate_pending : null;
   const runDir = path.dirname(path.resolve(state));
   const { owed } = atClose({ doc, runDir });
@@ -313,6 +329,7 @@ function heldApprovalRevise({ state, option, input }) {
   const decision = decisionOf({ doc, state, answer, folded, latest, option, attempt: revision, reruns, note });
   const summary = summaryOf(doc, HELD_APPROVAL);
   delete summary.status;
+  withoutHeldAnswer(summary);
   summary.decisions = [...(folded ? decisions.filter(item => item !== latest) : decisions), decision];
 
   const resets = Object.hasOwn(recorded, HELD_APPROVAL) ? [...stretch, HELD_APPROVAL] : stretch;
@@ -347,7 +364,8 @@ export function openRevision(doc) {
   const open = [];
   for (const [gate, entry] of Object.entries(recorded)) {
     if (!isPlainObject(entry) || entry.kind !== 'gate') continue;
-    const latest = gateAnswer(decisionsOf(doc, gate));
+    const unfolded = entry.status === 'completed' ? unfoldedOf(doc, gate) : null;
+    const latest = unfolded ?? gateAnswer(decisionsOf(doc, gate));
     if (!isPlainObject(latest)) continue;
     const applied = Object.hasOwn(latest, 'attempt');
     // A held-choice revise: applied, its decision names what it re-ran; folded
@@ -381,8 +399,8 @@ export function openRevision(doc) {
  * the reset has stamped one. Read off its summary alone; it has no `reruns`.
  */
 function heldRevision(doc) {
-  const decisions = decisionsOf(doc, HELD_APPROVAL);
-  const latest = gateAnswer(decisions);
+  const unfolded = unfoldedOf(doc, HELD_APPROVAL);
+  const latest = unfolded ?? gateAnswer(decisionsOf(doc, HELD_APPROVAL));
   if (!isPlainObject(latest) || !latest.option.startsWith(REVISE_PREFIX) || latest.option === REVISE_PREFIX) return null;
   const applied = Object.hasOwn(latest, 'attempt');
   return {
@@ -390,9 +408,50 @@ function heldRevision(doc) {
     option: latest.option,
     reruns: latest.option.slice(REVISE_PREFIX.length),
     // Unapplied, the latest answer is itself the one revise counted last.
-    revision: applied ? attemptOf(latest) : heldRevisions(doc),
+    revision: applied ? attemptOf(latest) : heldRevisions(doc) + (unfolded ? 1 : 0),
     applied,
     note: typeof latest.note === 'string' ? latest.note : null,
     at: typeof latest.at === 'string' ? latest.at : '',
   };
+}
+
+/**
+ * The answer a gate's summary holds on its `answer` key that no decision
+ * records, as `{option, note, at}`, or null. The writer folds such an answer
+ * into the decisions (flat, or the answer file's block copied whole); a state
+ * written before it folded the block kept it there, the gate completed with no
+ * decision. An answer some decision already records — the same option, at the
+ * same stamp when the answer carries one — is not unfolded: a later flat write
+ * recorded it and the block merely stayed beside it.
+ */
+function unfoldedOf(doc, gate) {
+  const summary = summaryOf(doc, gate);
+  if (!Object.hasOwn(summary, 'answer')) return null;
+  const held = summary.answer;
+  const block = isPlainObject(held) ? held : summary;
+  const raw = isPlainObject(held) ? held.option : held;
+  if (typeof raw !== 'string' || raw.trim() === '') return null;
+  const option = raw.trim();
+  const at = typeof block.at === 'string' ? block.at : null;
+  const recorded = decisionsOf(doc, gate)
+    .some(item => isPlainObject(item) && item.option === option && (at === null || item.at === at));
+  if (recorded) return null;
+  return { option, ...(typeof block.note === 'string' ? { note: block.note } : {}), ...(at === null ? {} : { at }) };
+}
+
+/**
+ * The first gate whose answer sits unfolded on its summary (`unfoldedOf`), as
+ * `{gate, option}`, or null — a gate recorded `completed`, or the reserved
+ * closing checkpoint. Read-only, for `resume-check`: the run must not walk on
+ * until the answer is written flat and, for a revise, `gate-revise` has run.
+ */
+export function unfoldedAnswer(doc) {
+  const recorded = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+  for (const [gate, entry] of Object.entries(recorded)) {
+    if (!isPlainObject(entry) || entry.kind !== 'gate' || entry.status !== 'completed') continue;
+    const unfolded = unfoldedOf(doc, gate);
+    if (unfolded) return { gate, option: unfolded.option };
+  }
+  const held = unfoldedOf(doc, HELD_APPROVAL);
+  return held ? { gate: HELD_APPROVAL, option: held.option } : null;
 }

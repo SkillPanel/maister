@@ -174,3 +174,14 @@ test('the page is complete with no script, the same whenever it is drawn, and na
   }
   assert.ok(html.indexOf('data-section="goal"') < html.indexOf('data-section="tldr"'), 'the goal has its own entry at the top');
 });
+
+test('hyphenated requirement ids anchor their rows, open their Requirement section and take the audit mark', () => {
+  const markdown = read('spec.md').replace('| 2 |', '| FR-2 |').replace('### Requirement 2', '### Requirement FR-2').replace('| R3.1 |', '| NFR-3.1 |');
+  const html = body(pageText({ file: 'spec.md', markdown, run: { ...RUN, audit: { completed: true, requirements: ['FR-2'] } } }));
+  assert.match(html, /id="sp-req-FR-2">[^]*?<span class="pill info">changed by the audit<\/span>/);
+  assert.equal((html.match(/changed by the audit/g) ?? []).length, 1);
+  assert.ok(html.includes('id="sp-req-NFR-3.1"'));
+  assert.match(html, /<summary class="over"><span class="caret">▸<\/span> Requirement <code>FR-2<\/code>, in full<\/summary>/);
+  assert.ok(html.includes('<div class="t-meta sp-served"><span>Served by requirements</span> <a href="#sp-req-1">1</a> <a href="#sp-req-FR-2">FR-2</a> <a href="#sp-req-NFR-3.1">NFR-3.1</a></div>'));
+  assert.ok(html.includes('settles <a href="#sp-req-1">1</a> <a href="#sp-req-NFR-3.1">NFR-3.1</a>'));
+});

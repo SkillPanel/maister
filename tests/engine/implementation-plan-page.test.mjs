@@ -155,3 +155,9 @@ test('the page is picked by file name and reads the work log beside the plan; wi
   assert.match(css, /@media print \{[\s\S]*?\.fam details::details-content \{ content-visibility:visible; display:block; \}[\s\S]*?\.fam \.tg-fold > summary \{ display:none; \}/, 'printed, every group is open');
   assert.match(css, /@media \(max-width:900px\) \{[\s\S]*?\.fam \.wv-g \{ flex-basis:100%; \}[\s\S]*?\.fam \.tg-two \{ grid-template-columns:minmax\(0,1fr\); \}/, 'under 900 px a wave\'s groups stack and the files go under the steps');
 });
+
+test('a group serving hyphenated requirement ids links each into the specification\'s page', () => {
+  const markdown = read('implementation-plan.md').replace('**Serves:** 9, 10', '**Serves:** FR-9, NFR-10.1');
+  const shown = body(drawPage({ file: 'implementation-plan.md', markdown, run: RUN, template: implementationPlanTemplate({ log: () => read('work-log-before.md') }) }));
+  assert.ok(shown.includes('serves requirements <span class="fam-link" data-kind="page" data-href="spec.html#sp-req-FR-9">FR-9</span> <span class="fam-link" data-kind="page" data-href="spec.html#sp-req-NFR-10.1">NFR-10.1</span>'));
+});

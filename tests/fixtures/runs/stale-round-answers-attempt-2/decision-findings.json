@@ -1,0 +1,16 @@
+{
+  "findings": [
+    {
+      "id": "removed-id-record",
+      "severity": "warning",
+      "title": "How should the list remember the ids of removed items?",
+      "evidence": "The first fix keeps the highest id in a per-item record in src/items.mjs, and an item copied outside that module loses it",
+      "options": [
+        { "label": "Use one module counter", "description": "Replace the per-item record with one module-level last id" },
+        { "label": "Let the list carry it", "description": "Store the counter with the list, which changes the list shape" }
+      ],
+      "recommended": 0,
+      "reason": "Less code, and copied items can no longer lose the record"
+    }
+  ]
+}

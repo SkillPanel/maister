@@ -1,0 +1,14 @@
+{
+  "node": "verification",
+  "attempt": 1,
+  "cycle": 2,
+  "kind": "findings",
+  "answers": [
+    {
+      "id": "composition-flaky",
+      "answer": "Fix the flake in this change",
+      "by": "operator"
+    }
+  ],
+  "stop": "continue"
+}

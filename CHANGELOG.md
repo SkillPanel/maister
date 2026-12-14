@@ -8,6 +8,12 @@ in flight.
 
 ### What's new
 
+- **A new run starts only in a folder named by its date.** A workflow run frozen in
+  `.maister/tasks/<type>/<name>/` whose name does not open with `YYYY-MM-DD-` is refused
+  (`state-run-folder-undated`) before anything is written, and the refusal names the dated folder
+  to use, such as `.maister/tasks/small-change/2026-12-14-small-change/`. Until now it was only a
+  warning, and a run that went on there was one a driver never found. Runs already started in an
+  undated folder resume as before.
 - **For drivers: a change to a whole question set.** A question set's answer block may carry
   `rework: {note}` beside or in place of the picked option, and a gate request carries an optional
   `rework: {kind}` (`questions`, `decision-areas` or `findings`) when its step takes a change.
@@ -104,6 +110,23 @@ in flight.
   lets a call through when a hook cannot run; the guard has 30 seconds there now.
 - **The guard reads typed input on the Antigravity CLI.** A subagent can no longer get a blocked
   command past the guard by typing it into a command that is already running.
+- **Hyphenated requirement ids.** A specification's requirement ids and a plan's Serves lines may
+  put a hyphen between the letters and the number, such as `FR-1` or `NFR-2.1`. The plan's shape
+  check accepts them, a `Requirement FR-1` section opens under its row on the specification's
+  page, and the plan's page links them into it. A hyphen with no letters before it, such as `-1`,
+  is still refused.
+- **A fix loop asks you again instead of reusing your earlier answer.** When a fix you chose in
+  verification made no progress, the next stop sent the same fix again without asking, because it
+  read your earlier answer as this stop's. Now each answer counts only for the stop it was given
+  at, so the next stop asks you, also in a step run again from its gate; the same holds for the
+  implementation's questions about a failed group. Runs already on disk read the same way.
+- **A driven gate answer copied as the answer file's block is recorded.** When a session records
+  a driver's gate answer by copying the answer file's `answer` block onto the gate's summary, the
+  state writer now turns it into the gate's decision, its note kept for the revise that follows,
+  so a revise is no longer lost and the run no longer stops at the gate. A block that is not a
+  gate's answer is refused (`state-gate-answer-invalid`), naming the flat form. On resume, a run
+  whose gate holds such an answer unrecorded is reported (`unfolded_answer`), with the write that
+  records it, before it moves on.
 
 ### Breaking changes
 

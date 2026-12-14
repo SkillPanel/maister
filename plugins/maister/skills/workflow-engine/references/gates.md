@@ -916,7 +916,7 @@ an immediate re-validation through the writer.
    write nothing, stay suspended. A line never overrides what is written.
 4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml`,
    **in place of its `answer: null` line**, never beside it — the answer file's `answer` block
-   copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>` and the node's `status: completed`, then
+   copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>`, its answer flat (`answer: "<option id>"`), never that block, and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
    the decision was recorded. Every text value typed into the summary is double-quoted, as the
    writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
@@ -980,7 +980,6 @@ running node is never in the ready set, so do not take the ready set first:
   with the closing node at its close-out step (*Ending a dispatched run*);
 - after a revise, run `gate-revise --node=held-approval` with the note, as *Revising at a gate*
   says; it resets the stretch, the closing node included, and then the ready set is taken.
-  `resume-check` reports such a revise `applied: false` until it has run.
 
 **A first line from a person.** Someone opens a session in the run's checkout, or resumes one, and
 says "carry on", or names the run with a command. No line is stamped, so the session reports where the
@@ -1184,7 +1183,7 @@ request — `gates/<node>.answer.<operator>.yml`, under `answer.note`. Read it w
 tools, fold the answer exactly as *Driver-suspended mode — resume* says, run the empty-patch
 re-validation, then write `{"note", "answered_by", "at"}` — `at` the `GATE-ANSWER` stamp — to the
 patch file and run `gate-revise`. It recognises the answer the fold recorded and completes it in
-place. With no note on the answer file, the note is the first suggestion's, and the
+place. A note the fold kept on the decision is taken when the patch file carries none. With no note on the answer file, the note is the first suggestion's, and the
 decision carries `answered_by` from the line as usual.
 
 **A driven revise with no note is asked again.** When the option offered no suggestion and the
@@ -1222,7 +1221,9 @@ the brief stops offering the option, leaving continue and stop; the verb refuses
 decision a revise option without an `attempt` — is found by `resume-check`, whose `revision`
 field says `applied: false`. Run `gate-revise` for it before anything else, with the note from the
 answer file; do not walk the ready set first, or the run moves past the gate as if the answer
-had been continue.
+had been continue. A gate `completed` whose summary still holds an `answer` no decision records —
+the answer file's block, kept as it was copied — is reported under `unfolded_answer`, and its `next`
+leads with the flat write that records it; for a revise option `gate-revise` follows, with the note.
 
 **For a held choice.** While choices are held for approval, a frozen gate offers, beside its own
 options, one `revise-<node>` for each node holding a choice that sits behind it (in its needs

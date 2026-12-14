@@ -290,8 +290,8 @@ definition, stop with `RUN-FAILED:` and its first error; relay its warnings
 
 **The run directory** is `.maister/tasks/<type>/<YYYY-MM-DD-slug>/`: `<type>` is the workflow's
 name (migration's `migrations/`), the slug 3–5 key words of the description in kebab-case, with
-`-2`, `-3` … when taken. Never make it yourself: the freeze creates it, and a resume keeps the one
-it has.
+`-2`, `-3` … when taken. Never make it yourself: the freeze creates it, refuses an undated one, and a
+resume keeps the one it has.
 
 **The freeze patch carries, and nothing else:**
 - `workflow`: `source`, `overlays`, `profile`, `graph_hash` and `name` exactly as `resolve`

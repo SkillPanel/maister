@@ -237,13 +237,14 @@ test('in session a decision is asked, then the recorded answer becomes the decis
   openLog(run);
   const questions = placeQuestions(run);
   assert.equal(record(run, needs(questions)).code, 0);
-  assert.deepEqual(stepOf(run), { next: 'ask', pass: 1, kind: 'groups', questions_file: questions, asking: 'session', classes_questions: false });
+  assert.deepEqual(stepOf(run), { next: 'ask', pass: 1, kind: 'groups', questions_file: questions, asking: 'session', round: 1, classes_questions: false });
   write(run, { node_summaries: { [NODE]: { decisions: [answer('Retry the group')] } } });
   const answered = step(run, ['--answered']);
   assert.equal(answered.code, 0, answered.stderr);
   assert.deepEqual(JSON.parse(answered.stdout), { next: 'dispatch', resume: { pass: 1, decisions_file: 'implementation/decisions-1.json' } });
   assert.deepEqual(JSON.parse(read(path.join(run.impl, 'decisions-1.json'))), {
     node: NODE, attempt: 1, pass: 1, kind: 'groups', answers: [{ id: `${NODE}-group-3`, answer: 'Retry the group', by: 'operator' }],
+    rounds_seen: 1,
   });
   // The next decision of the attempt is pass 2.
   assert.equal(record(run, needs(questions)).code, 0);
@@ -295,6 +296,44 @@ test('under a cockpit with question sets each decision suspends while a round is
   assert.equal(record(run, needs(questions)).code, 0);
   assert.deepEqual(stepOf(run), { next: 'dispatch', resume: { pass: 4, decisions_file: 'implementation/decisions-4.json' } });
   assert.equal(fileOf(4).answers[0].by, 'default');
+});
+
+test('in session a later pass asks again, and never reuses the earlier pass\'s answer', t => {
+  const run = implementing(t);
+  openLog(run);
+  const questions = placeQuestions(run);
+  assert.equal(record(run, needs(questions)).code, 0);
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('Retry the group')] } } });
+  stepOf(run, ['--answered']);
+
+  // The retry failed again: the same question at pass 2.
+  assert.equal(record(run, needs(questions)).code, 0);
+  assert.equal(stepOf(run).round, 2);
+  const again = step(run, ['--answered']);
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(JSON.parse(again.stdout).next, 'ask');
+  assert.match(again.stderr, /runner-answers-not-this-round: /);
+  assert.equal(fs.existsSync(path.join(run.impl, 'decisions-2.json')), false);
+
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('Retry the group'), answer('Stop', { round: 2 })] } } });
+  assert.deepEqual(stepOf(run, ['--answered']), { next: 'dispatch', resume: { pass: 2, decisions_file: 'implementation/decisions-2.json' } });
+  assert.deepEqual(JSON.parse(read(path.join(run.impl, 'decisions-2.json'))).answers, [{ id: `${NODE}-group-3`, answer: 'Stop', by: 'operator' }]);
+});
+
+test('under question sets a later pass never takes an earlier round\'s answer as its own', t => {
+  const run = implementing(t, { orchestrator: COCKPIT });
+  openLog(run);
+  const questions = placeQuestions(run);
+  assert.equal(record(run, needs(questions)).code, 0);
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('Retry the group', { via: 'cockpit' })] } } });
+  stepOf(run);
+  assert.equal(record(run, needs(questions)).code, 0);
+  assert.equal(stepOf(run).asking, 'suspend');
+  const other = { decision: 'Later', by: 'operator', via: 'cockpit', question_id: `${NODE}-other`, question: 'Q', answer: 'Later', round: 2 };
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('Retry the group', { via: 'cockpit' }), other] } } });
+  // Round 2 answered nothing of this set: it is asked again, never answered with round 1's retry.
+  assert.equal(stepOf(run).asking, 'suspend');
+  assert.equal(fs.existsSync(path.join(run.impl, 'decisions-2.json')), false);
 });
 
 test('a run nobody can ask takes the defaults at once, or the classing write when it classes', t => {
@@ -474,4 +513,36 @@ test('runner-step dispatches on a nested Codex record, and keeps the waves inlin
   const reason = 'The runner had no agent tool in this session';
   write(run, { orchestrator: { options: { delegation: { mode: 'inline', reason } } } });
   assert.deepEqual(stepOf(run), { next: 'inline', reason });
+});
+
+test('past the node\'s first attempt a later pass asks again, and never reuses an earlier pass\'s answer', t => {
+  const run = implementing(t);
+  openLog(run);
+  const questions = placeQuestions(run);
+  // The first attempt's answer, then a gate sends the node back.
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('Retry the group', { round: 1 })] } } });
+  const text = fs.readFileSync(run.state, 'utf8');
+  const moved = text.replace(/^( {4}implementation: \{kind: [a-z]+, status: running)/m, '$1, attempt: 2');
+  assert.notEqual(moved, text);
+  fs.writeFileSync(run.state, moved);
+
+  assert.equal(record(run, needs(questions)).code, 0);
+  const asked = stepOf(run);
+  assert.equal(asked.round, 1);
+  assert.equal(asked.attempt, 2);
+  // Recorded with no attempt: the writer stamps it with the node's.
+  write(run, { node_summaries: { [NODE]: { decisions: [answer('Skip the group', { round: 1 })] } } });
+  assert.deepEqual(readState(run).node_summaries[NODE].decisions.map(item => [item.answer, item.attempt]),
+    [['Retry the group', undefined], ['Skip the group', 2]]);
+  stepOf(run, ['--answered']);
+  const first = JSON.parse(read(path.join(run.impl, 'decisions-1.json')));
+  assert.deepEqual(first.answers, [{ id: `${NODE}-group-3`, answer: 'Skip the group', by: 'operator' }]);
+  assert.equal(first.rounds_seen, 1);
+
+  assert.equal(record(run, needs(questions)).code, 0);
+  assert.equal(stepOf(run).round, 2);
+  const again = step(run, ['--answered']);
+  assert.equal(JSON.parse(again.stdout).next, 'ask');
+  assert.match(again.stderr, /runner-answers-not-this-round: .*round: 2 and attempt: 2/);
+  assert.equal(fs.existsSync(path.join(run.impl, 'decisions-2.json')), false);
 });
