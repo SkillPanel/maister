@@ -120,6 +120,13 @@ in flight.
   read your earlier answer as this stop's. Now each answer counts only for the stop it was given
   at, so the next stop asks you, also in a step run again from its gate; the same holds for the
   implementation's questions about a failed group. Runs already on disk read the same way.
+- **A driven gate answer copied as the answer file's block is recorded.** When a session records
+  a driver's gate answer by copying the answer file's `answer` block onto the gate's summary, the
+  state writer now turns it into the gate's decision, its note kept for the revise that follows,
+  so a revise is no longer lost and the run no longer stops at the gate. A block that is not a
+  gate's answer is refused (`state-gate-answer-invalid`), naming the flat form. On resume, a run
+  whose gate holds such an answer unrecorded is reported (`unfolded_answer`), with the write that
+  records it, before it moves on.
 
 ### Breaking changes
 
