@@ -958,3 +958,99 @@ test('a change from an earlier round is not sent again with a later round\'s pla
   assert.equal(Object.hasOwn(later, 'change'), false, 'the round-1 change was applied with round 1');
   assert.ok(later.answers.every(item => item.by === 'operator'));
 });
+
+// ---------------------------------------------------------------------------
+// an answer counts in the attempt it was given in
+// ---------------------------------------------------------------------------
+
+/** The node sent back by a gate's re-run: it is on `attempt`, the way the writer records it. */
+function toAttempt(run, attempt) {
+  const text = fs.readFileSync(run.state, 'utf8');
+  const moved = text.replace(/^( {4}review: \{kind: [a-z]+, status: running)/m, `$1, attempt: ${attempt}`);
+  assert.notEqual(moved, text);
+  fs.writeFileSync(run.state, moved);
+}
+const summaryOf = run => readState(run).node_summaries[NODE].decisions;
+const withRound = (item, round) => ({ ...item, round });
+
+test('past a node\'s first attempt an answer counts in its own attempt, and a stop with no new answer asks again', t => {
+  const run = verifying(t);
+  // The first attempt's answer, recorded before a gate sent the node back.
+  write(run, { node_summaries: { [NODE]: { decisions: [withRound(answer('empty-upload', 'Guard the empty body'), 1)] } } });
+  toAttempt(run, 2);
+  cycleEntry(run, 1);
+  placeFindings(run);
+  assert.equal(record(run, needs(1)).code, 0);
+  const asked = stepOf(run);
+  assert.equal(asked.round, 1, 'the first attempt\'s round is not this attempt\'s');
+  assert.equal(asked.attempt, 2);
+
+  // One answer recorded as printed, one with no attempt: the writer stamps it.
+  write(run, { node_summaries: { [NODE]: { decisions: [
+    { ...withRound(answer('empty-upload', 'Guard the empty body'), 1), attempt: 2 },
+    withRound(answer('public-route', 'Require a session'), 1),
+  ] } } });
+  const items = summaryOf(run);
+  assert.deepEqual(items.map(item => [item.question_id, item.attempt]), [
+    [qid('empty-upload'), undefined], [qid('empty-upload'), 2], [qid('public-route'), 2],
+  ], 'the first attempt\'s answer stays as history');
+  assert.equal(stepOf(run, ['--answered']).next, 'dispatch');
+  assert.deepEqual(decisionsOf(run, 1).answers, [
+    { id: 'empty-upload', answer: 'Guard the empty body', by: 'operator' },
+    { id: 'public-route', answer: 'Require a session', by: 'operator' },
+  ]);
+  assert.equal(decisionsOf(run, 1).rounds_seen, 1);
+  assert.equal(decisionsOf(run, 1).attempt, 2);
+
+  // The fix made no progress: the next stop is round 2, and the round-1 answers are not its own.
+  cycleEntry(run, 2);
+  assert.equal(record(run, stopping(2, { critical: 1, warning: 0 }, 'no_progress')).code, 0);
+  assert.equal(stepOf(run).round, 2);
+  const again = step(run, ['--answered']);
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(JSON.parse(again.stdout).next, 'ask');
+  assert.match(again.stderr, /runner-answers-not-this-round: .*round: 2 and attempt: 2/);
+  assert.equal(fs.existsSync(path.join(run.verification, 'decisions-2.json')), false);
+});
+
+test('an attempt-2 answer an earlier engine wrote with no attempt is history, and its decisions file took round 1', t => {
+  const STALE2 = path.join(FIXTURES, 'runs/stale-round-answers-attempt-2');
+  const fixture = name => JSON.parse(fs.readFileSync(path.join(STALE2, name), 'utf8'));
+  const run = verifying(t);
+  // The state as the earlier engine left it: the answer without `attempt`, the node on attempt 2.
+  write(run, { node_summaries: { [NODE]: { decisions: fixture('node-summary-decisions.json').map(asNode) } } });
+  toAttempt(run, 2);
+  fs.mkdirSync(run.verification, { recursive: true });
+  fs.copyFileSync(path.join(STALE2, 'decision-findings.json'), path.join(run.verification, 'decision-findings.json'));
+  fs.writeFileSync(path.join(run.verification, 'decisions-3.json'), JSON.stringify({ ...fixture('decisions-3.json'), node: NODE }));
+  cycleEntry(run, 5);
+  assert.equal(record(run, stopping(5, { critical: 0, warning: 1 }, 'no_progress')).code, 0);
+  const result = JSON.parse(fs.readFileSync(path.join(run.verification, 'runner-result.json'), 'utf8'));
+  result.decision.findings_file = 'verification/decision-findings.json';
+  fs.writeFileSync(path.join(run.verification, 'runner-result.json'), JSON.stringify(result));
+
+  const asked = stepOf(run);
+  assert.equal(asked.round, 2);
+  assert.equal(asked.attempt, 2);
+  const again = step(run, ['--answered']);
+  assert.equal(JSON.parse(again.stdout).next, 'ask');
+  assert.match(again.stderr, /runner-answers-not-this-round/);
+  assert.equal(fs.existsSync(path.join(run.verification, 'decisions-5.json')), false, 'the earlier stop\'s answer is not taken again');
+});
+
+test('the writer keeps a re-sent answer\'s attempt and stamps a new one with the node\'s', t => {
+  const run = verifying(t);
+  const first = withRound(answer('empty-upload', 'Guard the empty body'), 1);
+  write(run, { node_summaries: { [NODE]: { decisions: [first] } } });
+  toAttempt(run, 2);
+  // The first attempt's answer sent again stays its history, with no copy in attempt 2.
+  write(run, { node_summaries: { [NODE]: { decisions: [first] } } });
+  assert.deepEqual(summaryOf(run).map(item => item.attempt), [undefined]);
+  // A different answer to the same question is attempt 2's; sent again, it keeps attempt 2.
+  const second = withRound(answer('empty-upload', 'Accept the risk and list it'), 1);
+  write(run, { node_summaries: { [NODE]: { decisions: [second] } } });
+  write(run, { node_summaries: { [NODE]: { decisions: [second] } } });
+  assert.deepEqual(summaryOf(run).map(item => [item.answer, item.attempt]), [
+    ['Guard the empty body', undefined], ['Accept the risk and list it', 2],
+  ]);
+});

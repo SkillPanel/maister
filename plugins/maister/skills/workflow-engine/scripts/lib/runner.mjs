@@ -82,7 +82,8 @@
  *                                     `session` or `suspend`, or `none` when
  *                                     only the run's policy can settle it;
  *                                     round is the round its answers are
- *                                     recorded with.
+ *                                     recorded with, and attempt, past the
+ *                                     node's first, the attempt they are.
  *                                     Verification adds cycle, kind,
  *                                     findings_file and stop_question, and
  *                                     open, {critical, warning}, when the
@@ -208,7 +209,7 @@ import { VERIFICATION, readJson, writeJson } from './review-brief.mjs';
 import { ACCEPT_OPTION } from './finding-brief.mjs';
 import { ROUNDS_MAX, checkSet, roundsAsked } from './question-set.mjs';
 import { isClassedItem } from './question-triage.mjs';
-import { isChangeRecord } from './items.mjs';
+import { attemptNumber, isChangeRecord } from './items.mjs';
 import { hostSession } from './display-files.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -516,7 +517,7 @@ function verificationStep({ run, node, answered, warnings, ok }) {
     },
     ask: (asking, round) => ok({
       next: 'ask', cycle, kind, findings_file: findingsFile, stop_question: stopQuestion, asking, round,
-      classes_questions: classes, ...(stopQuestion ? { open: open() } : {}),
+      ...pastFirst(attempt), classes_questions: classes, ...(stopQuestion ? { open: open() } : {}),
       ...(stopQuestion && classes && kind === 'budget' && !selfMore ? { stop_triage: PERSON_ONLY } : {}),
     }),
   });
@@ -591,7 +592,7 @@ function implementationStep({ run, node, answered, warnings, ok }) {
     },
     ask: (asking, round) => ok({
       next: 'ask', pass, kind, questions_file: questionsFile, asking, round,
-      classes_questions: doc.orchestrator?.classes_questions === true,
+      ...pastFirst(attempt), classes_questions: doc.orchestrator?.classes_questions === true,
     }),
   });
 }
@@ -621,7 +622,8 @@ function decide({ run, node, dir, answered, collect, defaults, write, ask, warni
       // In session a person answers every decision: none of a later round
       // means the answers on the summary are an earlier decision's.
       if (canAsk(doc) && !classes && taken > 0 && rounds <= taken) {
-        warnings.push(`runner-answers-not-this-round: no answer of round ${next} is recorded, and the answers of round ${taken} and before were an earlier decision's; ask this decision and record each answer with round: ${next}`);
+        const at = attempt > 1 ? ` and attempt: ${attempt}` : '';
+        warnings.push(`runner-answers-not-this-round: no answer of round ${next} is recorded, and the answers of round ${taken} and before were an earlier decision's; ask this decision and record each answer with round: ${next}${at}`);
         return asking('session');
       }
       return stamped(collect(round).body);
@@ -637,6 +639,14 @@ function decide({ run, node, dir, answered, collect, defaults, write, ask, warni
     if (collected.back) return stamped(collected.body);
   }
   return rounds >= ROUNDS_MAX ? stamped(defaults()) : asking('suspend');
+}
+
+/**
+ * The attempt an ask prints beside its round: none in a node's first attempt,
+ * where an answer with no `attempt` is already read as the first's.
+ */
+function pastFirst(attempt) {
+  return attempt > 1 ? { attempt } : {};
 }
 
 /** How many stops of this attempt were a round the run granted itself. */
@@ -662,7 +672,11 @@ function roundsSeen(dir, node, attempt) {
 /**
  * The latest round an earlier decisions file of this attempt took: its
  * `rounds_seen`, or for a file written without one, its place among the
- * attempt's files by number (the first took round 1). Zero with no file.
+ * attempt's files by number (the first took round 1). Zero with no file. A
+ * file that records a person's answer took a round even when its
+ * `rounds_seen` says none: an earlier engine read an answer recorded with no
+ * `attempt` in a later attempt as the first attempt's, counted no round, and
+ * still took the answer.
  */
 function roundsTaken(dir, node, attempt) {
   const files = attemptDecisions(dir, node, attempt)
@@ -671,9 +685,14 @@ function roundsTaken(dir, node, attempt) {
   let taken = 0;
   files.forEach(({ doc }, index) => {
     const seen = doc.rounds_seen;
-    taken = Math.max(taken, Number.isInteger(seen) && seen >= 0 ? seen : index + 1);
+    taken = Math.max(taken, Number.isInteger(seen) && seen >= 0 ? seen : index + 1, answeredBy(doc) ? 1 : 0);
   });
   return taken;
+}
+
+/** Whether a decisions file records an answer or a stop a person gave. */
+function answeredBy(doc) {
+  return doc.stop_by === 'operator' || (Array.isArray(doc.answers) && doc.answers.some(item => isPlainObject(item) && item.by === 'operator'));
 }
 
 /** Why a run keeps its loop in the main session, in one line. */
@@ -801,12 +820,17 @@ function optionLabel(question, answer) {
   return option === undefined ? answer : option.label;
 }
 
-/** The node summary's decisions of this attempt that name their question. */
+/**
+ * The node summary's decisions of this attempt that name their question: an
+ * item with no `attempt` is the first attempt's, as every reader of the state
+ * reads it. The state writer stamps an answer given past a node's first
+ * attempt, so an earlier attempt's answer is history here.
+ */
 function attemptAnswers(doc, node, attempt) {
   const summary = isPlainObject(doc.node_summaries?.[node]) ? doc.node_summaries[node] : {};
   return (Array.isArray(summary.decisions) ? summary.decisions : [])
     .filter(item => isPlainObject(item) && typeof item.question_id === 'string')
-    .filter(item => !Object.hasOwn(item, 'attempt') || Number(item.attempt) === attempt);
+    .filter(item => (Object.hasOwn(item, 'attempt') ? attemptNumber(item) : 1) === attempt);
 }
 
 /**

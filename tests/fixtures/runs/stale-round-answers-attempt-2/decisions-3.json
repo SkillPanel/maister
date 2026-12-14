@@ -1,0 +1,15 @@
+{
+  "node": "verification",
+  "attempt": 2,
+  "cycle": 3,
+  "kind": "findings",
+  "answers": [
+    {
+      "id": "removed-id-record",
+      "answer": "Use one module counter",
+      "by": "operator"
+    }
+  ],
+  "stop": null,
+  "rounds_seen": 0
+}

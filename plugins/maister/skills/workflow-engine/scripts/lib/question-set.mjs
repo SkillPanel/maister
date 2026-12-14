@@ -683,7 +683,9 @@ export function questionRequest(checkpoint, round = 1, rework = null) {
 /**
  * How many question requests of this node attempt have been answered: the
  * highest `round` among the operator and host answers folded into `decisions` for
- * `attempt`, an answer that carries none counting as the first round. Zero
+ * `attempt` (one with no `attempt` is the first attempt's: the state writer
+ * stamps an answer given past it), an answer that carries no round counting as
+ * the first round. Zero
  * when none was answered. The highest, not a count, so a follow-up answering
  * an id again still counts its round.
  */
