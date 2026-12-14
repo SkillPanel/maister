@@ -4650,7 +4650,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
             evidence,
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
           });
-        entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled))), runDir, via);
+        entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null)))), runDir, via);
         if (classing !== null && classes()) {
           const asked = Object.hasOwn(entry, 'asked_triage') ? entry.asked_triage : heldOf(key)?.asked_triage;
           entry.decisions = withAskedTriage(prior, entry.decisions, asked, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null));
@@ -6049,20 +6049,38 @@ function clearClassed(doc, regress, changed) {
 }
 
 /**
- * `decisions` with each answer that comes back without its `attempt` given the
- * one the held answer to the same question carries — a closing write re-sending
- * the current answers as they were asked. Without it the re-sent answer read as
- * a first attempt's, and the earlier attempt's answer it replaced the history
- * of read as current again.
+ * `decisions` with each answer that comes back without its `attempt` given
+ * the attempt it was given in. One the node already holds — the same answer to
+ * the same question, in the same round when the write names one — is a write
+ * re-sending the current answers as they were asked: it keeps the held
+ * answer's attempt, or none when the held answer carries none, so an earlier
+ * attempt's answer sent again stays that attempt's history. Any other is a new
+ * answer of the attempt the node is on (`attempt`), stamped with it past the
+ * first: every reader reads an answer with no `attempt` as the first
+ * attempt's, so unstamped, an answer given in a later attempt read as history
+ * and its own round went uncounted.
  */
-function keepAttempts(prior, decisions) {
-  if (!Array.isArray(prior)) return decisions;
+function keepAttempts(prior, decisions, attempt = 1) {
+  const held = Array.isArray(prior) ? prior : [];
   return decisions.map(item => {
     if (!isPlainObject(item) || Object.hasOwn(item, 'attempt') || typeof item.question_id !== 'string') return item;
-    const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id
-      && attemptNumber(other) !== null && !isEarlierAnswer(other, prior));
-    return held ? { ...item, attempt: attemptNumber(held) } : item;
+    if (decisionOf(item)?.by !== 'operator' && !isHostAnswer(item)) return item;
+    const round = roundOf(item);
+    const same = held.find(other => isPlainObject(other) && other.question_id === item.question_id
+      && !isEarlierAnswer(other, held) && sameAnswer(other, item) && (round === null || (roundOf(other) ?? 1) === round));
+    if (same !== undefined) {
+      const given = attemptNumber(same);
+      return given === null ? item : { ...item, attempt: given };
+    }
+    return attempt > 1 ? { ...item, attempt } : item;
   });
+}
+
+/** A decision's `round`: null when it carries none, else a positive whole number, 1 for one that is not. */
+function roundOf(item) {
+  if (!Object.hasOwn(item, 'round')) return null;
+  const value = Number(item.round);
+  return Number.isInteger(value) && value > 0 ? value : 1;
 }
 
 /**

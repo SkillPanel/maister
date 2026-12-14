@@ -83,7 +83,7 @@ or `inline`:
     recommended option is its default;
   - `session` — ask in session (paged as the engine's in-node questions say), record the answers
     on the node summary as the node records any answer, each with the `round` `runner-step`
-    printed, then `runner-step --answered`. An answer counts only for the round it carries, so an
+    printed and its `attempt` when it prints one, then `runner-step --answered`. An answer counts only for the round it carries, so an
     earlier stop's answer is never this one's; when `runner-step --answered` prints `ask` again
     with `runner-answers-not-this-round`, no answer carries the round it prints: ask this stop if it
     was not asked, and record its answers with that round;

@@ -63,8 +63,8 @@ or `inline`:
   - `session` — ask in session with AskUserQuestion, a question per entry, four to a page and
     further pages in the same turn: each its `question`, its options' labels and descriptions,
     the recommended one marked "(Recommended)". Record each answer on the node summary as the node records any
-    answer, under the question's `id` and with the `round` `runner-step` printed, then
-    `runner-step --answered`. An answer counts only for the round it carries, so an earlier
+    answer, under the question's `id` and with the `round` `runner-step` printed and its
+    `attempt` when it prints one, then `runner-step --answered`. An answer counts only for the round it carries, so an earlier
     decision's answer is never this one's; when `runner-step --answered` prints `ask` again with
     `runner-answers-not-this-round`, no answer carries the round it prints: ask this decision if it was
     not asked, and record its answers with that round;

@@ -1,0 +1,13 @@
+[
+  {
+    "decision": "Remember removed ids with one module counter",
+    "by": "operator",
+    "question_id": "verification-findings-removed-id-record",
+    "question": "How should the list remember the ids of removed items?",
+    "answer": "Use one module counter",
+    "recommended": "Use one module counter",
+    "round": 1,
+    "as_recommended": true,
+    "via": "terminal"
+  }
+]
