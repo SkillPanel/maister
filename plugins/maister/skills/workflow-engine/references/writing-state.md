@@ -436,7 +436,7 @@ freeze leaves a child whose second call cannot land.
 
 Exit `1` means **nothing was published** — no rename happened and the file on disk is
 byte-for-byte what it was. The first token on stderr is the refusal code. The writer has
-forty-seven, each with its response below; two of them, `gate-unwritable` and `gate-temp-exists`,
+forty-eight, each with its response below; two of them, `gate-unwritable` and `gate-temp-exists`,
 come from the gate index a write regenerates, and `gate-request` raises them too. Two more are
 raised before the writer runs, `edition-collision` and `gate-request-unavailable`, and three are
 `gate-request`'s own: `gate-request-invalid`, `gate-request-exists` and `gate-request-pending`.
