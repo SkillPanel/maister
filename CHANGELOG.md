@@ -104,6 +104,13 @@ in flight.
   lets a call through when a hook cannot run; the guard has 30 seconds there now.
 - **The guard reads typed input on the Antigravity CLI.** A subagent can no longer get a blocked
   command past the guard by typing it into a command that is already running.
+- **A driven gate answer copied as the answer file's block is recorded.** When a session records
+  a driver's gate answer by copying the answer file's `answer` block onto the gate's summary, the
+  state writer now turns it into the gate's decision, its note kept for the revise that follows,
+  so a revise is no longer lost and the run no longer stops at the gate. A block that is not a
+  gate's answer is refused (`state-gate-answer-invalid`), naming the flat form. On resume, a run
+  whose gate holds such an answer unrecorded is reported (`unfolded_answer`), with the write that
+  records it, before it moves on.
 
 ### Breaking changes
 
