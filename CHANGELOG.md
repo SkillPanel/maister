@@ -104,6 +104,11 @@ in flight.
   lets a call through when a hook cannot run; the guard has 30 seconds there now.
 - **The guard reads typed input on the Antigravity CLI.** A subagent can no longer get a blocked
   command past the guard by typing it into a command that is already running.
+- **A fix loop asks you again instead of reusing your earlier answer.** When a fix you chose in
+  verification made no progress, the next stop sent the same fix again without asking, because it
+  read your earlier answer as this stop's. Now each answer counts only for the stop it was given
+  at, so the next stop asks you; the same holds for the implementation's questions about a failed
+  group. Runs already on disk read the same way.
 
 ### Breaking changes
 

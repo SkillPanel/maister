@@ -82,7 +82,11 @@ or `inline`:
     it may, so a person answers. The stopping question names no `default` of its own: its
     recommended option is its default;
   - `session` — ask in session (paged as the engine's in-node questions say), record the answers
-    on the node summary as the node records any answer, then `runner-step --answered`;
+    on the node summary as the node records any answer, each with the `round` `runner-step`
+    printed, then `runner-step --answered`. An answer counts only for the round it carries, so an
+    earlier stop's answer is never this one's; when `runner-step --answered` prints `ask` again
+    with `runner-answers-not-this-round`, no answer carries the round it prints: ask this stop if it
+    was not asked, and record its answers with that round;
   - `suspend` — a request of the node's attempt, its first or a follow-up round (`runner-step`
     asks only while a round is left; `gate-request --node --patch-file`), which suspends. On the answer the run comes back here, and `runner-step` finds the answers itself;
   - `none` — nobody can be asked and the run's policy classes questions: send the set in the

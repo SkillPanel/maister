@@ -77,10 +77,12 @@
  *                                     the runner has moved past), or the
  *                                     answered decision — {cycle,
  *                                     decisions_file} or {pass, decisions_file}
- *   {next: ask, …, asking, classes_questions}
+ *   {next: ask, …, asking, round, classes_questions}
  *                                     a decision the node asks; asking is
  *                                     `session` or `suspend`, or `none` when
- *                                     only the run's policy can settle it.
+ *                                     only the run's policy can settle it;
+ *                                     round is the round its answers are
+ *                                     recorded with.
  *                                     Verification adds cycle, kind,
  *                                     findings_file and stop_question, and
  *                                     open, {critical, warning}, when the
@@ -112,14 +114,21 @@
  * A decision is answered into `<folder>/decisions-<cycle or pass>.json`, the
  * one file this verb writes: `{node, attempt, cycle | pass, kind, answers:
  * [{id, answer, by}], stop, stop_by, rounds_seen}` (`stop` and `stop_by`
- * verification's only, `rounds_seen` only under a driver that carries question sets). Each answer is the
+ * verification's only). `rounds_seen` is the rounds of the attempt answered
+ * when the file was written. Each answer is the
  * option label the person (or the policy) chose, read off the node summary's
- * decisions in this attempt — verification's under `<node>-findings-<id>`,
+ * decisions of the round being decided — an answer's `round`, none read as
+ * the first; the round being decided is the newest round answered when it is
+ * past every round an earlier file of the attempt took, else the one after
+ * them (a file without `rounds_seen` took the round of its place among the
+ * attempt's files), so an answer an earlier decision took is never taken
+ * again; an item the classing write recorded is read whatever its round —
+ * verification's under `<node>-findings-<id>`,
  * implementation's under each question's own id — an answer recorded by its
  * option id (`option-2`, `accept-risk`, `retry`) read as that option's label,
  * or, when nothing answered it, null for a finding and the question's default
  * for an implementation question. `stop` is the stopping question's answer
- * (`more`, `continue`, `stop` or `undecided`, the attempt's latest answer
+ * (`more`, `continue`, `stop` or `undecided`, the round's latest answer
  * under `verification-fix-loop` or `verification-go-on`), null when none was
  * put. When nobody answered it — no readable answer, or one recorded by
  * default or by the run without the policy classing it — the stop is
@@ -137,7 +146,12 @@
  * When the file is written:
  *
  *   --answered    the node has recorded the answers it just took in session,
- *                 or the classing write's; the file is built from them
+ *                 or the classing write's; the file is built from them. In
+ *                 session, in a run that classes nothing, once an earlier
+ *                 file of the attempt took a round and no person's answer
+ *                 of a later round is recorded, the decision is asked again
+ *                 with a `runner-answers-not-this-round` warning, and
+ *                 nothing is written
  *   suspended     under a driver that carries question sets a node sends at
  *                 most `ROUNDS_MAX` requests in one attempt, and each file
  *                 written there records `rounds_seen`, the rounds answered
@@ -482,10 +496,10 @@ function verificationStep({ run, node, answered, warnings, ok }) {
   // Nobody answered the stopping question: undecided while a warning or critical is open.
   const fallback = () => (open().critical + open().warning > 0 ? 'undecided' : 'continue');
   return decide({
-    run, node, dir, answered,
-    collect: () => {
-      const { answers, stop, stopBy, stopAnswered } = answersOf(doc, node, attempt, findings, stopQuestion ? { fallback, classes, selfMore } : null, warnings);
-      const change = changeOf(doc, node, attempt);
+    run, node, dir, answered, warnings,
+    collect: round => {
+      const { answers, stop, stopBy, stopAnswered } = answersOf(doc, node, attempt, round, findings, stopQuestion ? { fallback, classes, selfMore } : null, warnings);
+      const change = changeOf(doc, node, attempt, round);
       return {
         body: { answers, stop, ...(stopQuestion ? { stop_by: stopBy } : {}), ...(change === null ? {} : { change }) },
         back: stopAnswered || change !== null || answers.some(item => item.answer !== null),
@@ -500,8 +514,8 @@ function verificationStep({ run, node, answered, warnings, ok }) {
       writeJson(decisionsFile, { node, attempt, cycle, kind, ...body });
       return ok({ next: 'dispatch', resume }, { file: resume.decisions_file });
     },
-    ask: asking => ok({
-      next: 'ask', cycle, kind, findings_file: findingsFile, stop_question: stopQuestion, asking,
+    ask: (asking, round) => ok({
+      next: 'ask', cycle, kind, findings_file: findingsFile, stop_question: stopQuestion, asking, round,
       classes_questions: classes, ...(stopQuestion ? { open: open() } : {}),
       ...(stopQuestion && classes && kind === 'budget' && !selfMore ? { stop_triage: PERSON_ONLY } : {}),
     }),
@@ -565,9 +579,9 @@ function implementationStep({ run, node, answered, warnings, ok }) {
   const { kind, questions_file: questionsFile } = result.decision;
   const questions = questionsOf(questionsFile, runDir) ?? [];
   return decide({
-    run, node, dir, answered,
-    collect: () => {
-      const answers = questionAnswers(doc, node, attempt, questions);
+    run, node, dir, answered, warnings,
+    collect: round => {
+      const answers = questionAnswers(doc, node, attempt, round, questions);
       return { body: { answers }, back: answers.some(item => item.by !== 'default') };
     },
     defaults: () => ({ answers: questions.map(question => ({ id: question.id, answer: defaultLabel(question), by: 'default' })) }),
@@ -575,8 +589,8 @@ function implementationStep({ run, node, answered, warnings, ok }) {
       writeJson(decisionsFile, { node, attempt, pass, kind, ...body });
       return ok({ next: 'dispatch', resume }, { file: resume.decisions_file });
     },
-    ask: asking => ok({
-      next: 'ask', pass, kind, questions_file: questionsFile, asking,
+    ask: (asking, round) => ok({
+      next: 'ask', pass, kind, questions_file: questionsFile, asking, round,
       classes_questions: doc.orchestrator?.classes_questions === true,
     }),
   });
@@ -589,24 +603,40 @@ function implementationStep({ run, node, answered, warnings, ok }) {
  * person; where nobody can be asked, the policy's classing write, else the
  * defaults at once.
  */
-function decide({ run, node, dir, answered, collect, defaults, write, ask }) {
+function decide({ run, node, dir, answered, collect, defaults, write, ask, warnings }) {
   const { doc, attempt } = run;
-  if (!questionSets(doc)) {
-    if (answered) return write(collect().body);
-    if (canAsk(doc)) return ask('session');
-    return doc.orchestrator?.classes_questions === true ? ask('none') : write(defaults());
-  }
   const summary = isPlainObject(doc.node_summaries?.[node]) ? doc.node_summaries[node] : {};
   const rounds = roundsAsked(summary.decisions, attempt);
+  // The round whose answers this decision takes: the newest answered, when no
+  // earlier decision of the attempt took it, else the one after theirs.
+  const taken = roundsTaken(dir, node, attempt);
+  const round = rounds > taken ? rounds : taken + 1;
+  // The round a decision asked now is answered in: past every one answered or taken.
+  const next = Math.max(rounds, taken) + 1;
   const stamped = body => write({ ...body, rounds_seen: rounds });
-  if (answered) return stamped(collect().body);
+  const asking = form => ask(form, next);
+  if (!questionSets(doc)) {
+    const classes = doc.orchestrator?.classes_questions === true;
+    if (answered) {
+      // In session a person answers every decision: none of a later round
+      // means the answers on the summary are an earlier decision's.
+      if (canAsk(doc) && !classes && taken > 0 && rounds <= taken) {
+        warnings.push(`runner-answers-not-this-round: no answer of round ${next} is recorded, and the answers of round ${taken} and before were an earlier decision's; ask this decision and record each answer with round: ${next}`);
+        return asking('session');
+      }
+      return stamped(collect(round).body);
+    }
+    if (canAsk(doc)) return asking('session');
+    return classes ? asking('none') : stamped(defaults());
+  }
+  if (answered) return stamped(collect(round).body);
   const seen = roundsSeen(dir, node, attempt);
   if (seen === null) return stamped(defaults());
   if (rounds > seen) {
-    const collected = collect();
+    const collected = collect(rounds);
     if (collected.back) return stamped(collected.body);
   }
-  return rounds >= ROUNDS_MAX ? stamped(defaults()) : ask('suspend');
+  return rounds >= ROUNDS_MAX ? stamped(defaults()) : asking('suspend');
 }
 
 /** How many stops of this attempt were a round the run granted itself. */
@@ -627,6 +657,23 @@ function roundsSeen(dir, node, attempt) {
     seen = Math.max(seen, value);
   }
   return seen;
+}
+
+/**
+ * The latest round an earlier decisions file of this attempt took: its
+ * `rounds_seen`, or for a file written without one, its place among the
+ * attempt's files by number (the first took round 1). Zero with no file.
+ */
+function roundsTaken(dir, node, attempt) {
+  const files = attemptDecisions(dir, node, attempt)
+    .map(({ name, doc }) => ({ number: Number(DECISIONS_NAME.exec(name)[1]), doc }))
+    .sort((a, b) => a.number - b.number);
+  let taken = 0;
+  files.forEach(({ doc }, index) => {
+    const seen = doc.rounds_seen;
+    taken = Math.max(taken, Number.isInteger(seen) && seen >= 0 ? seen : index + 1);
+  });
+  return taken;
 }
 
 /** Why a run keeps its loop in the main session, in one line. */
@@ -684,19 +731,19 @@ function labelFor(finding, answer) {
 }
 
 /**
- * The attempt's answers to the decision's questions, from the node summary.
- * `stopping` is null when no stopping question was put, else `{fallback,
+ * The answers of the round being decided to the decision's questions, from
+ * the node summary. `stopping` is null when no stopping question was put, else `{fallback,
  * classes, selfMore}`: the stop when nobody answered it, whether the run's
  * policy classes questions, and whether the run may still grant itself a
- * round. The stop is the attempt's latest answer under either stopping id,
+ * round. The stop is the round's latest answer under either stopping id,
  * read by its label when a person gave it (or it names no `by`), or when the
  * writer classed it in a run that classes questions; an answer recorded by
  * default, or by the run without that classing, is nobody's and takes the
  * fallback, and so is a run's "One more round" once `selfMore` is false.
  * `stopBy` is who the stop is from: the answer's `by`, or `default`.
  */
-function answersOf(doc, node, attempt, findings, stopping, warnings) {
-  const decisions = attemptAnswers(doc, node, attempt);
+function answersOf(doc, node, attempt, round, findings, stopping, warnings) {
+  const decisions = roundAnswers(doc, node, attempt, round);
   const latest = id => decisions.filter(item => item.question_id === id).at(-1) ?? null;
   const answers = findings.map(finding => {
     const item = latest(`${node}${FINDINGS_SUFFIX}-${finding.id}`);
@@ -727,12 +774,12 @@ function answersOf(doc, node, attempt, findings, stopping, warnings) {
 }
 
 /**
- * The attempt's answers to an implementation decision's questions, from the
- * node summary under each question's own id; a question nobody answered takes
- * its default.
+ * The answers of the round being decided to an implementation decision's
+ * questions, from the node summary under each question's own id; a question
+ * nobody answered in that round takes its default.
  */
-function questionAnswers(doc, node, attempt, questions) {
-  const decisions = attemptAnswers(doc, node, attempt);
+function questionAnswers(doc, node, attempt, round, questions) {
+  const decisions = roundAnswers(doc, node, attempt, round);
   return questions.map(question => {
     const item = decisions.filter(entry => entry.question_id === question.id).at(-1) ?? null;
     const label = item === null ? null : labelOf(item);
@@ -768,13 +815,24 @@ function attemptAnswers(doc, node, attempt) {
  * record of an earlier round of the attempt was handed over with that round's
  * decisions and applied already, so it is never sent again.
  */
-function changeOf(doc, node, attempt) {
-  const summary = isPlainObject(doc.node_summaries?.[node]) ? doc.node_summaries[node] : {};
-  const current = roundsAsked(summary.decisions, attempt);
-  const roundOf = item => (Number.isInteger(Number(item.round)) && Number(item.round) > 0 ? Number(item.round) : 1);
+function changeOf(doc, node, attempt, round) {
   const record = attemptAnswers(doc, node, attempt)
-    .filter(item => isChangeRecord(item) && roundOf(item) === current).at(-1) ?? null;
+    .filter(item => isChangeRecord(item) && roundOf(item) === round).at(-1) ?? null;
   return record === null ? null : labelOf(record);
+}
+
+/** The round an answer was given in: its `round`, none read as the first. */
+function roundOf(item) {
+  const round = Number(item.round);
+  return Number.isInteger(round) && round > 0 ? round : 1;
+}
+
+/**
+ * The attempt's answers of `round`, and every item the classing write
+ * recorded: it records the set the node sends at each stop afresh.
+ */
+function roundAnswers(doc, node, attempt, round) {
+  return attemptAnswers(doc, node, attempt).filter(item => isClassedItem(item) || roundOf(item) === round);
 }
 
 /** The label a decision records as its answer. */
