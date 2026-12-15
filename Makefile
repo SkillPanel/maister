@@ -165,6 +165,8 @@ validate:
 	@node tests/engine-call-lint.mjs --variant="$(CODEX_VARIANT)"
 	@node tests/engine-call-lint.mjs --variant="$(AGY_VARIANT)"
 	@node tests/engine-call-lint.mjs --variant="$(OPENCODE_VARIANT)"
+	@echo "Checking the Copilot build sends every engine call's JSON in a file, never in the command..."
+	@node tests/json-by-file-lint.mjs --variant="$(VARIANT)"
 	@echo "Checking no prose lists the old four standards folders without the groups added beside them..."
 	@node tests/group-list-lint.mjs
 	@echo "Checking commands are flat (no subdirectories)..."

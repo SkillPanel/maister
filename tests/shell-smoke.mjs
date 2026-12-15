@@ -201,6 +201,18 @@ try {
   check('write-state freezes the run', frozen.code === 0 && fs.existsSync(statePath), show(frozen));
   check('the freeze deletes the patch file', !fs.existsSync(patchPath));
 
+  // --- a freeze from a scratch folder, before the run folder exists ----------
+  const scratched = call('scratch-dir', ['--for=freeze']);
+  const firstPatch = path.join(scratched.stdout.trim(), '.state-patch.json');
+  const secondState = path.join(path.dirname(path.dirname(statePath)), `${path.basename(path.dirname(statePath))}-2`, 'orchestrator-state.yml');
+  check('scratch-dir makes the first write\'s folder', scratched.code === 0 && fs.existsSync(path.dirname(firstPatch)), show(scratched));
+  fs.writeFileSync(firstPatch, JSON.stringify({
+    task: { title: 'Shell smoke, first write by file' },
+    workflow: { source: graph.source ?? definition, overlays: graph.overlays, profile: graph.profile, graph_hash: graph.graph_hash, grammar_version: 1, name: graph.name },
+  }));
+  const first = call('write-state', [flag('state', secondState), flag('patch-file', firstPatch), '--no-open']);
+  check('the freeze lands from the scratch folder and deletes its patch', first.code === 0 && fs.existsSync(secondState) && !fs.existsSync(firstPatch), show(first));
+
   // --- run-context ----------------------------------------------------------
   const context = call('run-context', [flag('state', statePath), '--node=analysis']);
   const taskLine = context.stdout.split('\n').find(line => line.startsWith('task_path: ')) ?? '';
