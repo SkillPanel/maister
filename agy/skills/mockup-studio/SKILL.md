@@ -56,7 +56,7 @@ by name; a terminal entry builds them from its flags.
 | `task_path` | The target root. Absent: the task directory `run-context` names. Required when there is no `run-context` |
 | `output_subdir` | Relative to `task_path`. Default `analysis/mockups` |
 | `note` | The person's words for this turn. On a caller's re-run, the revise note from `prior-context` |
-| `against` | The `vNNN` to build on. Absent: the latest, or none on a first turn |
+| `against` | The `vNNN` to build on. Absent: the latest, which is never a clickable version, or none on a first turn |
 | `scope` | Comma-separated slugs to change or add; the rest carry over. Absent: decided from the note. Ignored for a written turn, which has no screens |
 | `fidelity` | `sketch` or `prototype`. Absent: the fidelity of the version the turn builds on, which `begin` prints as `against_fidelity`; `sketch` on a first turn |
 | `format` | `html`, `ascii` or `scope` (a written scope); *Format and fidelity* below |
@@ -65,6 +65,7 @@ by name; a terminal entry builds them from its flags.
 | `grounding` | The pack directory, relative to the project root. Default `.maister/docs/design-context` |
 | `areas` | A decision areas file (`<plugin root>/skills/workflow-engine/references/decision-areas.md`). A relative `areas` is read from the project root; a caller's relative `decision_areas`, which is read as `areas` when `areas` is absent, from the task path. Absent: the screens are listed ungrouped. The turn groups the screens it draws under the file's areas and options (step 4) |
 | `context` | A folder of source material for the screens; a relative path is read from the project root. It is read as context, images and PDFs included, and never changed. A folder that is not there is skipped, and the notes say "The context folder `<path>` was not found, so the turn read no source material from it." That is not degradation and adds no degraded code |
+| `clickable` | `<area id>/<option id>`: the option of `against` a prototype turn makes clickable, an option of `against`'s manifest `areas`. It needs `fidelity: prototype` and `against`. Absent: the turn draws a version of its own (step 4, *prototype*) |
 | `emit_index_rows` | Default `false`. When true, `finish` writes the screen and component rows to `<task_path>/analysis/design-context/INDEX.md` |
 | `record` | The path of a `turn-result.json` to write. Only the `mockup-studio` workflow's node passes it |
 
@@ -107,7 +108,7 @@ This section is in its own file because this host loads at most 24,000 bytes of 
 ## Running the scripts
 
 The scripts are `<plugin root>/skills/mockup-studio/scripts/turn.mjs` (`begin`, `finish`,
-`ground-status`, `ground-clear`, `ground-seal`, `ground-add`, `capture`, `shell`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
+`ground-status`, `ground-clear`, `ground-frame`, `ground-seal`, `ground-add`, `capture`, `shell`), `<plugin root>/skills/mockup-studio/scripts/frames.mjs` (`export`)
 and `<plugin root>/skills/mockup-studio/server/index.mjs` (`start`, `stop`). The plugin root is
 this plugin's own directory — the directory holding `plugin.json` at its root, two levels above the base directory the loader shows for this skill. Run each script by that absolute path, never
 through an environment variable a host may leave unset; a path holding a space goes in single

@@ -72,10 +72,11 @@ export const QUESTION_LINE = {
 export const REST_NOTE = 'left out: the question\'s line "The rest of the … is in <file>: …" is the person\'s way to what did not fit — pass it as printed, with nothing written before the question, and write none of what it names out yourself';
 
 /**
- * On Codex, the Antigravity CLI and opencode, the lines above a question the
- * question tool cannot ask, printed after the call: `check`, a decision area's
- * what-to-check, asked only when "Investigate first" is chosen; `property`,
- * a free-text question a node's own section names beside a set. Each says the reply is taken on the session's
+ * The lines above a question asked as words, printed after the call: `check`,
+ * a decision area's what-to-check, asked only when "Investigate first" is
+ * chosen, on every host but Claude Code; `property`, on Codex, the Antigravity
+ * CLI and opencode, whose tools cannot ask it, a free-text question a node's
+ * own section names beside a set. Each says the reply is taken on the session's
  * word, since no note says who typed it.
  */
 export const TYPED_LINE = {

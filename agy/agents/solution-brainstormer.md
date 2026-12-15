@@ -81,6 +81,8 @@ Optional, and exact when given:
 | `output_path` | `outputs/solution-exploration.md` | Where the exploration markdown goes (product design passes `analysis/alternatives.md`) |
 | `areas_output_path` | `decision-areas.json` beside `output_path` | Where the decision areas file goes |
 | `visual_marks` | absent | True: mark the areas whose alternatives differ in what a person sees, and return `visual_areas`. Absent: write no `visual` key and return no `visual_areas` |
+| `directions` | absent | True: write the direction area first, as Directions mode says. Absent: write no `directions` or `moves` key |
+| `first_look` | absent | `decide`, `few` or `wide`: how many directions the direction area holds. Read only with `directions`; anything else is read as `decide` |
 
 Product design's inputs, in place of the research paths:
 
@@ -141,6 +143,17 @@ Always group by decision area. For each area:
 - **The areas come from the scope**: two to five. One only when the scope names one, and then say so in `warnings`
 - **`visual_marks`**: mark `visual: true` on each area whose alternatives differ in what a person sees; an area they do not differ in carries no `visual` key
 - **`screen`**: each area marked `visual: true` also names the screen its alternatives change: `screen` is the name the product shows for a screen it already has, or `new` when the alternatives draw a screen the product does not have yet. A sketch of an existing screen is drawn from that screen as it is, so take the name from the research and the codebase, never from a guess: an area whose screen you cannot place carries no `screen` key
+
+### Directions mode
+
+Only when `directions` is true. Absent, every rule here is left out and the areas are written as above.
+
+- **The direction area first.** Write it before every other area with `directions: true`. Its alternatives are the directions still open, one to ten, each described whole: what a person sees across the screens, not a single screen. Mark `moves: true` on a direction where motion or live state decides it, so a picture alone cannot show it. Record the recommended direction with its reason, or leave it open as Phase 5 says.
+- **Brainstorm only where a direction is open.** When the scope leaves one direction open, write one proposed direction and no rival; never invent rivals to fill the size.
+- **The size, from `first_look`.** `decide`: as many as are really open. `few`: two or three. `wide`: eight to ten small directions, each a distinct idea.
+- **Fold dependent areas into the directions.** Two areas that cannot be decided apart become part of each direction's description, not areas of their own.
+- **Other areas only for rules no picture decides.** Each has two or three options, and its alternatives carry no `moves` key.
+- **A re-run whose note asks for more directions.** Keep every earlier direction as it stands, same id, title and description, and add two or three unlike them after the earlier ones. Rewrite the file whole and the markdown to match.
 
 ### Phase 3: Trade-Off Analysis
 
@@ -307,6 +320,7 @@ warnings: ["any non-critical observations, including why the decision areas file
 - NEVER recommend an alternative that narrows a stated requirement or acceptance criterion
 - NEVER write a decision areas file with a guessed hash; return `areas_path: null` with the reason instead
 - NEVER write a `visual` key or return `visual_areas` unless `visual_marks` was passed
+- NEVER write a `directions` or `moves` key unless `directions` was passed
 - NEVER write a `screen` key on an area that is not marked `visual: true`, and never name a screen you did not find in the research or the codebase
 - NEVER expand problem scope beyond the research question
 - NEVER ask user questions - work from the research evidence

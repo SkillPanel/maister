@@ -967,7 +967,7 @@ than retried.
      `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=grounding-pack-backup --state=<task path>/orchestrator-state.yml`
      makes and prints, inside the run and ignored by git, then read `<plugin root>/skills/mockup-studio/SKILL.md` and follow it (the skill `maister:mockup-studio`), with `--ground --yes` — it
      draws again only the pages whose sources changed, or the whole pack when
-     its tokens or shell did, seals it in place, asks nothing, draws no mockup
+     its tokens or shell did and the frame drawn again differs, seals it in place, asks nothing, draws no mockup
      and touches no task folder. The drawing runs in fresh agents that never saw
      the old pages: this session neither reads nor writes the pack's files itself,
      and passes on nothing it saw of them. Its commit note does not apply here: this step

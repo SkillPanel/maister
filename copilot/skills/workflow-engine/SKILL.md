@@ -26,13 +26,14 @@ rule that says *a dispatched run* or *under dispatch* means this one.
 Five things no verb tells you. Everything else a moment needs, the verb that runs at it names.
 
 **The invocation.** Run each engine call alone: one `workflow.mjs <verb>` per shell call, never piped, sliced, chained or wrapped in another command, its output never redirected and read whole, as printed.
-Each call starts with the engine path as an absolute directory, its JSON a here-string in single
-quotes at the end (*The invocation contract* has apostrophes, Windows and the patch file):
+Each call starts with the engine path as an absolute directory. **Its JSON goes in a file, never in
+the command**, which this host can refuse. Write it with the file tool to
+`<run>/.state-patch.json`, then run the call that names it (a run's first write: *Step 4*):
 
 ```
-node <plugin root>/skills/workflow-engine/scripts/workflow.mjs write-state --state=<run>/orchestrator-state.yml <<< '<json>'
-node <plugin root>/skills/workflow-engine/scripts/workflow.mjs gate-request --state=<run>/orchestrator-state.yml <<< '<json>'
-node <plugin root>/skills/workflow-engine/scripts/workflow.mjs gate-revise --state=<run>/orchestrator-state.yml --node=<gate> --option=<revise option> <<< '<json>'
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs write-state --state=<run>/orchestrator-state.yml --patch-file=<run>/.state-patch.json
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs gate-request --state=<run>/orchestrator-state.yml --patch-file=<run>/.state-patch.json
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs gate-revise --state=<run>/orchestrator-state.yml --node=<gate> --option=<revise option> --patch-file=<run>/.state-patch.json
 ```
 
 Calls where one needs the other's result never share a message; calls that only read may.
@@ -120,27 +121,15 @@ section — reads `${MAISTER_PLUGIN_ROOT}`, put the directory in its place, as a
 rule or hook matches only the literal path. A root holding a space goes in single quotes.
 
 **The invocation is the whole command.** No `cd` in front of it, no `set -e`, no variable
-assigned first and used in it, no redirection other than the here-string, no heredoc (a host's
-shell-safety check refuses one holding a JSON object). Flag values are bare; a path holding a
+assigned first and used in it, no redirection, and no JSON in the command. Flag values are bare; a path holding a
 space goes in single quotes, never double quotes or a backslash. Every other command
 a run issues follows the same rule: one command per line, never several chained with `&&`, `;`
 or `|`, because a permission rule matches a single command and a chained line is offered only a
 dismissal.
 
-**The here-string** (*Before anything else*) is single-quoted, so nothing in it is expanded. An apostrophe inside the JSON is `'\''` — close the quote, an escaped quote, open
-it again: `{"summary":"the operator'\''s note"}`.
-Never the JSON escape `\u0027`, which a tool call decodes into a bare quote that ends the string early.
-The typographic `’` may stand for an apostrophe only in a prose text value, never in code, a
-command, a path or an identifier.
-
-**bash and zsh take the here-string; on Windows every shell takes the patch file** — PowerShell
-and cmd have no here-string, and Git Bash can lose a JSON escape's backslashes. Any shell takes it
-for a large document (a Windows command line holds about 32 KB). Write the JSON with the file-writing tool to `.state-patch.json` beside `orchestrator-state.yml`
-— the one name and place a verb reads a document from — and name it on the call:
-
-```
-node <plugin root>/skills/workflow-engine/scripts/workflow.mjs write-state --state=<run>/orchestrator-state.yml --patch-file=<run>/.state-patch.json
-```
+**The patch file** (*Before anything else*) is the one name and place a verb reads a document from
+once the run exists, an empty `{}` included. It holds plain JSON: no shell quoting. The verb
+deletes it once the write lands; a refused one stays, so correct it in place and run the call again.
 
 Every verb's flags, output and refusals are a row each in `references/verbs.md` (*The verbs every run calls*, *The verbs some steps call*, *Refusals*); read a row only for a call no step here spells.
 
@@ -258,8 +247,8 @@ validation gets no second `locate` or `validate`.
 
 ### Step 4: Freeze the graph before executing anything
 
-Three calls: `validate --short --definition=<path> [--overlay=<path>…] [--profile=<name>]` and
-`resolve --short` with the same flags in one message, then the freeze's `write-state`. Pass `--profile` only when the
+Four calls: `validate --short --definition=<path> [--overlay=<path>…] [--profile=<name>]` and
+`resolve --short` with the same flags in one message, then `scratch-dir` and the freeze's `write-state`, below. Pass `--profile` only when the
 invocation or `locate` names one; otherwise leave it out. If `validate` rejects the
 definition, stop with `RUN-FAILED:` and its first error; relay its warnings
 (`references/grammar.md` § 14).
@@ -269,9 +258,19 @@ name (migration's `migrations/`), the slug 3–5 key words of the description in
 `-2`, `-3` … when taken. Never make it yourself: the freeze creates it, refuses an undated one, and a
 resume keeps the one it has.
 
+**The freeze patch goes in a scratch folder of its own**, since the run has none yet:
+
+```
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=freeze
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs write-state --state=<run>/orchestrator-state.yml --patch-file=<printed folder>/.state-patch.json
+```
+
+The first makes a new folder, which git ignores, and prints its path. Write the patch there with the
+file tool as `.state-patch.json`, then run the second. Each run makes its own folder.
+
 **The freeze patch carries, and nothing else:**
 - `workflow`: `source`, `overlays`, `profile`, `graph_hash` and `name` exactly as `resolve`
-  printed them, `grammar_version: 1`, no `nodes`; one here-string, never scripted from a file;
+  printed them, `grammar_version: 1`, no `nodes`; written whole with the file tool, never by a script;
 - `task.title` and `task.description`, the description copied whole from the person's own words,
   each line break a `\n` in the JSON;
 - `orchestrator.options.inputs`, the run's inputs; with none, no key;

@@ -96,7 +96,7 @@ import * as dashboard from './dashboard.mjs';
 // while the code tested one, and a second copy of that resolution rule here would
 // make a workspace eject invisible to the projection and decisive at run time.
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
-import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
+import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -105,10 +105,11 @@ import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, 
 import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
-import { autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
+import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { GATE_MARK, MARK_PIN, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
 import { pathFromRoot } from '../../../../lib/standards-shapes.mjs';
@@ -1725,7 +1726,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     orchestrator = seedFeatures(orchestrator, parentNow, writeWarnings);
     orchestrator = seedSubagents(orchestrator, patch.workflow, runDir, writeWarnings);
     orchestrator = seedProject(orchestrator, runDir, writeWarnings);
-    orchestrator = seedWorkflowConfig(orchestrator, patch.workflow, runDir, writeWarnings);
+    orchestrator = seedWorkflowConfig(orchestrator, patch.workflow, runDir, writeWarnings, driverKindAt(doc, orchestrator));
     orchestrator = seedConfigOptions(orchestrator, runDir, writeWarnings);
     orchestrator = seedDelegation(orchestrator, host);
     orchestrator = seedTaskPath(orchestrator, runDir, notes);
@@ -1791,14 +1792,14 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     applyContext(doc, block, patch.context, changed);
   }
   if (patch.node_summaries) {
-    applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out }, shown);
+    applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     intended.add('node_summaries');
   }
   // After the patch's own summaries, so a group return lands on the entry as
   // this write leaves it.
   const groups = taskGroups === null || runDir === null ? null : taskGroupsOf(doc, taskGroups, runDir, writeWarnings);
   if (groups !== null) {
-    applySummaries(doc, groups, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out }, shown);
+    applySummaries(doc, groups, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     intended.add('node_summaries');
   }
   if (patch.nodes) mirrorOntoRecorded(doc, patch.nodes, patch.node_summaries, changed);
@@ -1818,6 +1819,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     out.noteUse = assertPersonAnswered({ typed: typedNow(), prior, patch, evidence: out.evidence, judged, fresh, regress, before: out.before, runDir });
   }
   if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed)) typed = null;
+  if (runDir !== null && copyDrivenMarks(doc, typedNow(), closing, runDir, graphOf, changed)) typed = null;
+  if (runDir !== null && settleMarks(doc, typedNow(), marksJudged(patch, judged, fresh), runDir, graphOf, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
@@ -3092,6 +3095,20 @@ function warnSkippedAsked(nodes, graphOf, writeWarnings, holding = () => false) 
   }
 }
 
+/**
+ * The gates the definition a run froze always asks (`always_ask`), read from
+ * the definition itself, since the resolved graph carries no definition-level
+ * list: an empty list when it cannot be read.
+ */
+export function frozenAlwaysAsk(workflow, runDir) {
+  if (runDir === null || !isPlainObject(workflow)) return [];
+  try {
+    return alwaysAskOf(sourcesOf(workflow, runDir)?.definition ?? null);
+  } catch {
+    return [];
+  }
+}
+
 /** A node of a resolved graph by id, or null. */
 function resolvedNode(graph, id) {
   return graph ? graph.nodes.find(node => node.id === id) ?? null : null;
@@ -3192,14 +3209,17 @@ function assertConfigContinueKept(doc, patch, regress) {
 
 /**
  * A decision recorded `by: config` or `by: workflow`, held to the one thing
- * the run may settle by itself: the plain continue of a gate the run froze in
- * its `workflow_config.auto_continue` — under `by_default` for `by: workflow`,
- * outside it for `by: config` — proven against the definition. Anything else —
- * a step's decision, a gate not listed, another option, a definition the run
- * cannot prove — is refused `state-config-decision-invalid`: such a decision
- * never grants a permission, picks between continues or stands for a person.
+ * the run may settle by itself: a continue of a gate the run froze in its
+ * `workflow_config.auto_continue` — under `by_default` for `by: workflow`,
+ * outside it for `by: config` — proven against the definition: the gate's
+ * plain continue, or for a gate whose continues set its values any of them
+ * (the engine takes only the one a closing step recommended). Anything else —
+ * a step's decision, a gate not listed, a gate whose continue takes a mark, a
+ * gate the definition always asks (`alwaysAsk`), another option, a definition
+ * the run cannot prove — is refused `state-config-decision-invalid`: such a
+ * decision never grants a permission or stands for a person.
  */
-function assertConfigDecisions(id, decisions, { gate, resolved, listed, byDefault = [] }) {
+function assertConfigDecisions(id, decisions, { gate, resolved, listed, byDefault = [], alwaysAsk = () => [] }) {
   decisions.forEach((decision, index) => {
     if (!isConfigDecision(decision)) return;
     const at = `node_summaries.${id}.decisions[${index}]`;
@@ -3210,12 +3230,16 @@ function assertConfigDecisions(id, decisions, { gate, resolved, listed, byDefaul
         + `at a gate the run froze in its workflow_config.auto_continue; record a person's answer, or the step's own decision, without by: ${by}`);
     };
     if (!gate) refuse(`${id} is not a gate`);
+    if (markingContinueOf(resolved) !== null) refuse(`${id} has a continue that takes a mark, which only a person or a driver gives`);
+    if (alwaysAsk().includes(id)) refuse(`the workflow always asks ${id} (always_ask)`);
     if (!listed.includes(id)) refuse(`the run froze no auto_continue for ${id}`);
     if (by === BY_WORKFLOW && !byDefault.includes(id)) refuse(`${id} is continued by the project's config, not the workflow's default`);
     if (by === BY_CONFIG && byDefault.includes(id)) refuse(`${id} is continued by the workflow's default, not the project's config`);
+    if (!listableGate(resolved, { id })) refuse(`${id}'s continue cannot be proven against the definition the run froze`);
     const plain = plainContinueOf(resolved);
-    if (plain === null) refuse(`${id}'s plain continue cannot be proven against the definition the run froze`);
-    if (decision.option !== plain) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not ${id}'s plain continue, ${plain}`);
+    if (plain !== null && decision.option !== plain) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not ${id}'s plain continue, ${plain}`);
+    const continues = Object.entries(resolved.options).filter(([, option]) => (isPlainObject(option) ? option.effect : option) === 'continue').map(([key]) => key);
+    if (!continues.includes(decision.option)) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not one of ${id}'s continues, ${continues.join(', ')}`);
   });
 }
 
@@ -3888,9 +3912,11 @@ function dropProject(orchestrator, notes) {
  * Written only when something survives the judgement, so a project with no
  * block freezes exactly the keys it always did; each entry dropped is one
  * warning. Readers take this copy, never the file, so an edit reaches the next
- * run and a resumed run keeps what it started with.
+ * run and a resumed run keeps what it started with. `driver` is the run's
+ * driver kind: under one that suspends, the definition's
+ * `driven_auto_continue` joins the gates the run continues by itself.
  */
-function seedWorkflowConfig(orchestrator, workflow, runDir, writeWarnings) {
+function seedWorkflowConfig(orchestrator, workflow, runDir, writeWarnings, driver = null) {
   if (runDir === null || !isPlainObject(workflow) || typeof workflow.name !== 'string') return orchestrator;
   let sources = null;
   try {
@@ -3905,12 +3931,23 @@ function seedWorkflowConfig(orchestrator, workflow, runDir, writeWarnings) {
     definition: sources.definition,
     overlays: sources.overlays.filter(overlay => overlay.doc !== null),
     profile: sources.profile ?? null,
+    driver,
   });
   writeWarnings.push(...warnings);
   if (config === null) return orchestrator;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
   const options = isPlainObject(base.options) ? base.options : {};
   return { ...base, options: { ...options, workflow_config: config } };
+}
+
+/**
+ * The driver kind a freeze runs under: the patch's own, else the one an
+ * earlier write recorded, else null (a terminal).
+ */
+function driverKindAt(doc, orchestrator) {
+  if (isPlainObject(orchestrator) && isPlainObject(orchestrator.driver) && typeof orchestrator.driver.kind === 'string') return orchestrator.driver.kind;
+  const recorded = typedOf(doc).orchestrator;
+  return isPlainObject(recorded) && isPlainObject(recorded.driver) && typeof recorded.driver.kind === 'string' ? recorded.driver.kind : null;
 }
 
 /**
@@ -4571,6 +4608,14 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     // An older driver's answer may still carry `grants`: the key is dropped from every decision.
     if (Array.isArray(entry.decisions)) entry.decisions = entry.decisions.map(withoutGrants);
+    // A remark is held to an open marking gate and stamped as the person's,
+    // whatever summary it is sent on, before any pass reads the decisions.
+    if (Array.isArray(entry.decisions) && entry.decisions.some(isRemarkItem)) {
+      recorded ??= recordedNodes(doc);
+      entry.decisions = sentRemarks(key, entry.decisions, {
+        recorded, graph: graphOf === null ? null : graphOf(), held: heldOf(key)?.decisions, at: classing?.now ?? null,
+      });
+    }
     if (graphOf !== null && Object.hasOwn(entry, 'decisions')) {
       const gate = resolvedNode(graphOf(), key);
       if (gate?.type === 'gate') assertOptions(key, entry.decisions, gate, heldRevisesOf(typedNow(), key, gate));
@@ -4626,6 +4671,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         resolved: graphOf === null ? null : resolvedNode(graphOf(), key),
         listed: autoContinued(workflowConfigOf(typedNow())),
         byDefault: continuedByDefault(workflowConfigOf(typedNow())),
+        alwaysAsk: () => frozenAlwaysAsk(typedNow().workflow, runDir),
       });
     }
     if (Array.isArray(entry.decisions)) {
@@ -4636,7 +4682,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         entry.decisions = stampAnswers(foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key)), runDir, via);
         // An approval carrying its attempt is kept once, as an approval, not as an earlier revision.
         const revisions = earlierRevisions(doc, key, entry.decisions).filter(item => !isApproval(item));
-        entry.decisions = [...revisions, ...entry.decisions, ...keptApprovals(heldOf(key)?.decisions, entry.decisions)];
+        entry.decisions = [...revisions, ...keptRemarks(heldOf(key)?.decisions, entry.decisions), ...entry.decisions, ...keptApprovals(heldOf(key)?.decisions, entry.decisions)];
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
@@ -5069,10 +5115,11 @@ const FLAT_ANSWER = ['answer', 'answered_by', 'at', 'via'];
 
 /**
  * The keys a gate's answer block may hold — the answer file's `answer` block:
- * the option, the person's note, who answered and when, and its provenance
+ * the option, the person's note, the mark a marking continue takes
+ * (`settleMarks`), who answered and when, and its provenance
  * (`PROVENANCE_KEYS`). `grants`, a stray key an older driver wrote, is dropped.
  */
-const ANSWER_BLOCK = ['option', 'note', 'answered_by', 'at', 'via', 'grants', ...PROVENANCE_KEYS];
+const ANSWER_BLOCK = ['option', 'note', 'mark', 'answered_by', 'at', 'via', 'grants', ...PROVENANCE_KEYS];
 
 /**
  * A gate summary with its answer written on the summary rather than as a
@@ -5124,7 +5171,8 @@ function foldAnswerBlock(entry, gate) {
     && typeof answer.at === 'string' && item.at === answer.at;
   if (Array.isArray(entry.decisions) && entry.decisions.some(applied)) return rest;
   const gainNote = item => (typeof answer.note === 'string' && !Object.hasOwn(item, 'note') ? { ...item, note: answer.note } : item);
-  return withAnswer(rest, entry.decisions, answer, item => gainNote(withProvenance(item, answer)));
+  const gainMark = item => (Object.hasOwn(answer, 'mark') && !Object.hasOwn(item, 'mark') ? { ...item, mark: answer.mark } : item);
+  return withAnswer(rest, entry.decisions, answer, item => gainMark(gainNote(withProvenance(item, answer))));
 }
 
 /**
@@ -5500,9 +5548,10 @@ function emptyAnswer(answers) {
  * Does `evidence` (`answerEvidence`) make `answer` a person's? `answer` is
  * one of three kinds:
  *
- * - `{kind: 'checkpoint', option}` — a gate's or `held-approval`'s answer:
- *   covered by a note that is not bound, that asked the checkpoint form's
- *   property (FORM_PROPERTY), and whose chosen value is `option` (`chose`).
+ * - `{kind: 'checkpoint', option, mark?}` — a gate's or `held-approval`'s
+ *   answer, with the mark a marking continue carries: covered by a note that
+ *   is not bound, that asked the checkpoint form's property (FORM_PROPERTY),
+ *   and whose chosen value is `option` (`chose`).
  * - `{kind: 'send-back', option}` — the answer a revise reset carries: as a
  *   checkpoint answer, or by a note that is not bound and asked the revise
  *   note's property (NOTE_PROPERTY).
@@ -5516,7 +5565,7 @@ export function answerCovered(evidence, answer) {
   const { questions, bound } = evidence;
   if (answer.kind === 'step') return !bound || questions.includes(answer.questionId);
   if (bound) return false;
-  const checkpoint = questions.includes(FORM_PROPERTY) && chose(evidence, answer.option);
+  const checkpoint = questions.includes(FORM_PROPERTY) && chose(evidence, answer.option, answer.mark);
   return answer.kind === 'send-back' ? checkpoint || questions.includes(NOTE_PROPERTY) : checkpoint;
 }
 
@@ -5527,12 +5576,25 @@ export function answerCovered(evidence, answer) {
  * entry for a map — is `option`, or is the person's own words (`typed`: the
  * session maps them to an option). A value that is missing or blank is no
  * answer, typed or not, and covers no option.
+ *
+ * A form row may stand for one option among several rows of it — a direction
+ * or a direction made clickable — and its value is then `<option>/<suffix>`:
+ * read as `option` when the part before the slash is `option`, so as an
+ * option the gate offers. When the answer carries a `mark` (the marking
+ * continue), the suffix must also be the marked direction, so the note proves
+ * the direction picked as well as the option. A value whose part before the
+ * slash is another option is read as any other value, and covers nothing.
  */
-function chose({ answers, typed }, option) {
+function chose({ answers, typed }, option, mark = undefined) {
   if (answers === undefined || answers === null) return true;
   const value = isPlainObject(answers) ? answers[FORM_PROPERTY] : answers;
   if (typeof value !== 'string' || value.trim() === '') return false;
-  return typed.includes(FORM_PROPERTY) || (typeof option === 'string' && value === option);
+  if (typed.includes(FORM_PROPERTY)) return true;
+  if (typeof option !== 'string') return false;
+  if (value === option) return true;
+  if (!value.startsWith(`${option}/`)) return false;
+  const suffix = value.slice(option.length + 1);
+  return suffix !== '' && (!isPlainObject(mark) || mark.direction === suffix);
 }
 
 /**
@@ -5644,7 +5706,7 @@ function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, re
   const answered = [...(sendBack ? judged : fresh)].filter(isGate);
   for (const id of answered) {
     const answer = gateAnswer(Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].decisions : null);
-    if (!answerCovered(evidence, { kind, option: answer?.option })) throw needsPerson(`an answer at ${id}`);
+    if (!answerCovered(evidence, { kind, option: answer?.option, mark: answer?.mark })) throw needsPerson(`an answer at ${id}`);
   }
   if (sendBack && answered.length === 0 && !answerCovered(evidence, { kind, option: null })) {
     throw needsPerson(`an answer at ${[...regress].find(isGate) ?? 'the checkpoint'}`);
@@ -6884,12 +6946,7 @@ function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings
     const answer = currentAnswer(decisions);
     if (answer === null) continue;
     const file = path.join('gates', `${id}${REQUEST_SUFFIX}`);
-    let given;
-    try {
-      given = parseState(fs.readFileSync(path.join(runDir, file), 'utf8')).answer;
-    } catch {
-      continue;
-    }
+    const given = requestAnswer(runDir, id);
     if (!sameDrivenAnswer(given, answer)) continue;
     // Only the keys the decision lacks go to `usableProvenance`, so its
     // warning names a value this write would have copied — never one the
@@ -6906,6 +6963,169 @@ function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings
     wrote = true;
   }
   return wrote;
+}
+
+/** The `answer` a gate's request file holds, or null when the file cannot be read or holds none. */
+function requestAnswer(runDir, id) {
+  try {
+    return parseState(fs.readFileSync(path.join(runDir, 'gates', `${id}${REQUEST_SUFFIX}`), 'utf8')).answer ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A driven answer's mark, copied by the writer. A driven resume records the
+ * answer flat on the gate's summary, so the mark the driver sent, with its pins
+ * and remarks, stayed in the request file's answer block. On the write that
+ * closes the gate's index row (`closingRows`), a marking continue recorded with
+ * no mark takes the one that block holds, when the block holds this same answer
+ * (`sameDrivenAnswer`). A mark the decision carries is never replaced, and a
+ * block with no mark copies nothing: `settleMarks`, which runs next, refuses
+ * the missing mark and holds a copied one to the gate's directions. The shape
+ * is held here, since a mark out of shape may not be writable at all. Returns
+ * whether it wrote.
+ */
+function copyDrivenMarks(doc, typed, closing, runDir, graphOf, changed) {
+  if (closing.length === 0 || graphOf === null || graphOf() === null) return false;
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  let wrote = false;
+  for (const id of closing) {
+    const node = id === HELD_APPROVAL ? null : resolvedNode(graphOf(), id);
+    if (node?.type !== 'gate' || !Object.hasOwn(summaries, id) || !isPlainObject(summaries[id])) continue;
+    const marking = markingContinueOf(node);
+    const decisions = Array.isArray(summaries[id].decisions) ? summaries[id].decisions : [];
+    const answer = currentAnswer(decisions);
+    if (marking === null || answer?.option !== marking || Object.hasOwn(answer, 'mark')) continue;
+    const given = requestAnswer(runDir, id);
+    if (!sameDrivenAnswer(given, answer) || !Object.hasOwn(given, 'mark')) continue;
+    assertMarkShape(`node_summaries.${id}.decisions[${decisions.indexOf(answer)}]`, given.mark);
+    const summary = { ...summaries[id], decisions: decisions.map(item => (item === answer ? { ...item, mark: given.mark } : item)) };
+    doc.set(['node_summaries', id], block(id, summary, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/**
+ * The mark of each gate answer this write judges (`judgedGates`), held to the
+ * gate and to the directions it offers, and the answer's text written from it.
+ * A gate's continue that takes a mark (`marks: direction`) is answered with
+ * one: `{version, direction, pins?, remarks?}`, the version the direction was
+ * seen in (null when nothing was drawn), the direction's id, pins on its
+ * screens and one-line remarks — and no other key, so no caller writes who
+ * marked: that is the answer's provenance, stamped as any person's answer is.
+ *
+ * - The marking continue recorded with no mark: `state-mark-missing`.
+ * - A mark out of that shape, or on an option that takes none:
+ *   `state-mark-invalid`.
+ * - On an answer this write newly records (`fresh`), a direction the gate's
+ *   directions (`directionsOf`) do not list, a version that is not the one
+ *   they were drawn in (null when nothing was drawn), a pin on a screen that
+ *   version did not draw, or directions that cannot be read:
+ *   `state-mark-unknown`. The answer's text then becomes the direction's
+ *   title and its version ("Calm list, v002"; the title alone when nothing
+ *   was drawn).
+ *
+ * Judged only while the frozen block proves against the definition, as every
+ * definition-backed check here is. Returns whether it wrote.
+ */
+function settleMarks(doc, typed, { judged, fresh }, runDir, graphOf, changed) {
+  if (judged.size === 0 || graphOf === null || graphOf() === null) return false;
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  let wrote = false;
+  for (const id of judged) {
+    const node = id === HELD_APPROVAL ? null : resolvedNode(graphOf(), id);
+    if (node?.type !== 'gate' || !Object.hasOwn(summaries, id) || !isPlainObject(summaries[id])) continue;
+    const decisions = Array.isArray(summaries[id].decisions) ? summaries[id].decisions : [];
+    const marking = markingContinueOf(node);
+    const at = index => `node_summaries.${id}.decisions[${index}]`;
+    decisions.forEach((item, index) => {
+      if (!isPlainObject(item) || Object.hasOwn(item, 'attempt') || !Object.hasOwn(item, 'mark') || item.option === marking) return;
+      throw markInvalid(at(index), `the option ${JSON.stringify(item.option ?? null)} takes no mark; `
+        + (marking === null ? `${id} has no continue that takes one` : `only ${marking} does`));
+    });
+    const answer = currentAnswer(decisions);
+    if (marking === null || answer?.option !== marking) continue;
+    const index = decisions.indexOf(answer);
+    if (!Object.hasOwn(answer, 'mark')) {
+      throw new Refusal('state-mark-missing',
+        `${at(index)} records ${marking}, the continue that takes a mark, with no mark. Nothing was written. `
+        + `Send the direction the person chose with it: {"option": "${marking}", "mark": {"version": <the version the directions were drawn in, or null when nothing was drawn>, "direction": <the direction's id>}}, `
+        + 'as the gate\'s answer line prints it');
+    }
+    assertMarkShape(at(index), answer.mark);
+    if (!fresh.has(id)) continue;
+    const found = directionsOf({ doc: typed, runDir, gate: id, graph: graphOf() });
+    const unknown = why => new Refusal('state-mark-unknown',
+      `${at(index)}.mark ${why}. Nothing was written. Mark one of the directions the gate's brief lists, in the version it names, `
+      + 'and pin only a screen that version drew; send the write again');
+    if (!found.ok) throw unknown(`cannot be checked: the gate's directions cannot be read (${found.warning}); run its area-brief check, and the step that writes the directions again if it fails`);
+    const { mark } = answer;
+    const direction = found.list.find(each => each.id === mark.direction);
+    if (direction === undefined) throw unknown(`names the direction ${JSON.stringify(mark.direction)}, which the gate does not list; it lists ${found.list.map(each => each.id).join(', ')}`);
+    if (mark.version !== found.version) {
+      throw unknown(found.version === null
+        ? `names the version ${JSON.stringify(mark.version)}, but nothing was drawn: the version is null`
+        : `names the version ${JSON.stringify(mark.version)}, but the directions were drawn in ${found.version}`);
+    }
+    const drawn = new Set(found.list.flatMap(each => (each.screens ?? []).map(screen => screen.slug)));
+    for (const pin of mark.pins ?? []) {
+      if (!drawn.has(pin.screen)) throw unknown(`pins the screen ${JSON.stringify(pin.screen)}, which ${found.version ?? 'no version'} did not draw`);
+    }
+    const text = found.version === null ? direction.title : `${direction.title}, ${found.version}`;
+    if (answer.decision === text) continue;
+    const summary = { ...summaries[id], decisions: decisions.map(item => (item === answer ? { ...item, decision: text } : item)) };
+    doc.set(['node_summaries', id], block(id, summary, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/**
+ * The gates whose mark `settleMarks` judges: those `judgedGates` judges, and
+ * each a patch sends an answer block for (`answer: {option, mark, …}`, the
+ * answer file's block copied), which `recordsAnswer` does not count — newly
+ * recorded, as a block is only ever copied to record the answer it holds.
+ */
+function marksJudged(patch, judged, fresh) {
+  const summaries = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
+  const blocks = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && isPlainObject(summaries[id].answer));
+  if (blocks.length === 0) return { judged, fresh };
+  return { judged: new Set([...judged, ...blocks]), fresh: new Set([...fresh, ...blocks]) };
+}
+
+/** The refusal for a mark out of shape at `at`, for `why`. */
+function markInvalid(at, why) {
+  return new Refusal('state-mark-invalid',
+    `${at}.mark is not a mark: ${why}. Nothing was written. A mark is {"version": <a version, or null when nothing was drawn>, "direction": <an id>} `
+    + 'with optional "pins" (each {"screen", "words", "spot"?}, one line each) and "remarks" (one-line strings), and no other key: '
+    + 'who marked is the answer\'s provenance, which the writer stamps. It goes only on the continue that takes it');
+}
+
+/** A mark held to its declared shape (`GATE_MARK`, `MARK_PIN`), or refused `state-mark-invalid`. */
+function assertMarkShape(at, mark) {
+  const line = value => typeof value === 'string' && value.trim() !== '' && !/[\r\n]/.test(value);
+  if (!isPlainObject(mark)) throw markInvalid(at, `it is ${JSON.stringify(mark)}, not a map`);
+  const extra = Object.keys(mark).filter(key => !keysOf(GATE_MARK).includes(key));
+  if (extra.length) throw markInvalid(at, `it carries ${extra.join(', ')}`);
+  if (!Object.hasOwn(mark, 'version') || (mark.version !== null && !line(mark.version))) throw markInvalid(at, 'its version is neither a version nor null');
+  if (!line(mark.direction)) throw markInvalid(at, 'its direction is not an id');
+  if (Object.hasOwn(mark, 'pins')) {
+    if (!Array.isArray(mark.pins)) throw markInvalid(at, 'its pins are not a list');
+    mark.pins.forEach((pin, index) => {
+      if (!isPlainObject(pin)) throw markInvalid(at, `pins[${index}] is not a map`);
+      const others = Object.keys(pin).filter(key => !keysOf(MARK_PIN).includes(key));
+      if (others.length) throw markInvalid(at, `pins[${index}] carries ${others.join(', ')}`);
+      if (!line(pin.screen) || !line(pin.words)) throw markInvalid(at, `pins[${index}] needs a screen and words, one line each`);
+      if (Object.hasOwn(pin, 'spot') && !line(pin.spot)) throw markInvalid(at, `pins[${index}].spot is not one line`);
+    });
+  }
+  if (Object.hasOwn(mark, 'remarks') && (!Array.isArray(mark.remarks) || !mark.remarks.every(line))) {
+    throw markInvalid(at, 'its remarks are not one-line strings');
+  }
 }
 
 /**
@@ -7326,6 +7546,71 @@ function keptApprovals(prior, decisions) {
   const keyOf = item => approvalKey(item.node, item);
   const sent = new Set(decisions.filter(isApproval).map(keyOf));
   return prior.filter(item => isApproval(item) && !sent.has(keyOf(item)));
+}
+
+/** Does a summary's decision item claim to be a remark: a map carrying the `remark` key? */
+function isRemarkItem(item) {
+  return isPlainObject(item) && Object.hasOwn(item, 'remark');
+}
+
+/** A remark item's words, trimmed, or '' with none. */
+function remarkWords(item) {
+  return typeof item.decision === 'string' ? item.decision.trim() : '';
+}
+
+/**
+ * A summary's sent decisions with each remark held and stamped. A remark is
+ * the person's words at a marking gate that is still open, kept while the gate
+ * is asked again: one item `{decision: <the words>, remark: true}` with no
+ * `option`, so `gateAnswer` and every reader of a gate's answer pass over it.
+ * The writer stamps it as a person's answer in session — `by: operator` here,
+ * `at` the write's stamp when it carries none, then `answered_by`, `via` and
+ * the person `actor` (`stampAnswers`). A remark the summary already holds with
+ * the same words is that remark sent again: the held one stands, unjudged.
+ *
+ * A new remark on a node that is not a gate with a marking continue, on such a
+ * gate already completed, skipped, failed or stopped, or one with no words,
+ * a `remark` that is not true or an `option` beside it is refused
+ * `state-remark-invalid`; so is one on a run whose definition cannot be
+ * proven, which shows no marking continue.
+ */
+function sentRemarks(key, decisions, { recorded, graph, held, at }) {
+  const heldRemarks = Array.isArray(held) ? held.filter(item => isRemarkItem(item) && item.remark === true) : [];
+  return decisions.map((item, index) => {
+    if (!isRemarkItem(item)) return item;
+    const words = remarkWords(item);
+    const kept = heldRemarks.find(each => remarkWords(each) === words && words !== '');
+    if (kept !== undefined && item.remark === true && !Object.hasOwn(item, 'option')) return kept;
+    const refuse = why => {
+      throw new Refusal('state-remark-invalid',
+        `node_summaries.${key}.decisions[${index}] is a remark, but ${why}. Nothing was written. A remark is the person's words at a direction step `
+        + 'that is still open, sent as one item {"decision": <the words>, "remark": true} with no option and no status change; '
+        + 'words sent with a mark go in the mark\'s remarks, and an answer is the option the person chose');
+    };
+    if (item.remark !== true) refuse(`its remark is ${JSON.stringify(item.remark)}, not true`);
+    if (Object.hasOwn(item, 'option')) refuse('it carries an option, which would make it an answer');
+    if (words === '') refuse('it carries no words');
+    const entry = Object.hasOwn(recorded, key) ? recorded[key] : null;
+    if (key === HELD_APPROVAL || entry?.kind !== 'gate') refuse(`${key} is not a gate`);
+    if (graph === null) refuse(`the run's definition cannot be proven, so ${key} shows no continue that takes a mark`);
+    if (markingContinueOf(resolvedNode(graph, key)) === null) refuse(`${key} has no continue that takes a mark`);
+    if (CLOSED_STATUSES.includes(entry.status)) refuse(`${key} is ${entry.status}, no longer asked`);
+    return { ...item, decision: words, remark: true, by: 'operator', ...(typeof item.at === 'string' && item.at !== '' ? {} : at === null ? {} : { at }) };
+  });
+}
+
+/** The statuses of a node no longer asked: a remark is taken only before them. */
+const CLOSED_STATUSES = ['completed', 'skipped', 'failed', 'stopped'];
+
+/**
+ * The remarks a gate's summary already holds that a write of its `decisions`
+ * leaves out: the person's words at the open gate, kept before what the write
+ * sent, across later answers and attempts, as earlier revises are.
+ */
+function keptRemarks(prior, decisions) {
+  if (!Array.isArray(prior)) return [];
+  const sent = new Set(decisions.filter(isRemarkItem).map(remarkWords));
+  return prior.filter(item => isRemarkItem(item) && !sent.has(remarkWords(item)));
 }
 
 /** One settlement item: a classified value the answer's option sets, credited as the answer is. */

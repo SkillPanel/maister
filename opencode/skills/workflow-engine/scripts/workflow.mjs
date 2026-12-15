@@ -277,7 +277,9 @@
  * constraint that shapes the invocation form. A driver writes the file with its
  * own file tool and names it with `--patch-file`; stdin stays for scripts, tests
  * and hosts with no file tool. A JSON heredoc is the form the shell-safety checks
- * of an agent host refuse, and a file needs no quoting in any shell.
+ * of an agent host refuse, and a file needs no quoting in any shell. A run's
+ * first patch, sent before the run directory exists, may come from a directory
+ * `scratch-dir --for=freeze` made (`freezePatchPlace`).
  *
  * This file owns argument parsing, the exit-code table and the unknown-version
  * degradation. Everything else lives in `lib/`, one module per concern, loaded
@@ -694,9 +696,18 @@ class UsageError extends Error {}
  */
 let askedVerb = null;
 
-/** The verb's whole usage line, or null when the invocation named no known verb. */
+/** A usage line's document on stdin, beside the file that carries the same one: alone in brackets with it, or among other forms. */
+const STDIN_CHOICE = /\[(--patch-file=(?:<[^<>]*>|[^\s|\]<])+) \| the [a-z-]+ as JSON on stdin\]/g;
+const STDIN_FORM = / \| the [a-z-]+ as JSON on stdin/g;
+
+/**
+ * The verb's whole usage line, or null when the invocation named no known verb.
+ * On a host told of the file route alone (`FILE_ONLY`) it names only the file.
+ */
 function usageLine(verb) {
-  return verb !== null && Object.hasOwn(USAGE, verb) ? `usage: workflow.mjs ${verb} ${USAGE[verb]}` : null;
+  if (verb === null || !Object.hasOwn(USAGE, verb)) return null;
+  const flags = FILE_ONLY ? USAGE[verb].replace(STDIN_CHOICE, '$1').replace(STDIN_FORM, '') : USAGE[verb];
+  return `usage: workflow.mjs ${verb} ${flags}`;
 }
 
 function checkFlags(verb, flags) {
@@ -1008,7 +1019,8 @@ async function runWriteState(flags) {
   // here refuses both a start and a resume — including a driven one, where the
   // session-start warning is never read. Before stdin, so nothing is written.
   if (refusedForEditions(module, flags)) return EXIT.REJECTED;
-  const input = await readInput(flags, 'the patch');
+  const freezePlace = await freezePatchPlace(flags);
+  const input = await readInput(flags, 'the patch', freezePlace);
   const result = write({ state: flags.state, patch: input.document, host: flags.host ?? null });
   // Only the freeze prints a banner, and a retried freeze prints none, so the
   // dashboard opens once per run start and never on a later write. It opens
@@ -1433,6 +1445,55 @@ async function runGatePrepare(flags) {
 const PATCH_FILE = '.state-patch.json';
 
 /**
+ * Whether this copy's host is told of the file route alone. Copilot CLI can refuse
+ * a shell command that carries a long JSON document holding paths, so nothing
+ * this copy prints offers one. Stdin is still read when a document comes on it.
+ */
+const FILE_ONLY = SHIPPED_HOST === 'copilot';
+
+/** The label of the scratch directory a run's first patch is written in, and the name one made for it has. */
+const FREEZE_LABEL = 'freeze';
+const FREEZE_DIR = /^freeze-[A-Za-z0-9]+$/;
+
+/**
+ * Where `write-state` takes its patch file from, as `readInput`'s options.
+ *
+ * A run's first write has no run directory yet, and the freeze alone makes one,
+ * so until the state file exists the patch may also sit in a directory
+ * `scratch-dir --for=freeze` made: inside the project, ignored by git, and new
+ * at every call, so two runs starting at once never share it. The rule stays
+ * one fixed name in a place the verb can derive, so a patch is still read from,
+ * and deleted from, nowhere else. Once the state file exists the run's own
+ * place is the only one: a first patch named then belongs to another run that
+ * picked the same directory, and landing it would patch this one.
+ */
+async function freezePatchPlace(flags) {
+  const started = fs.existsSync(path.resolve(flags.state));
+  const given = flags['patch-file'];
+  if (given !== undefined) {
+    const graph = await loadModule(VERBS.validate.module);
+    const { SCRATCH_DIR } = await loadModule(VERBS['scratch-dir'].module);
+    const scratch = path.join(path.resolve(entryOf(graph, 'projectRoot', VERBS.validate.module)()), '.maister', SCRATCH_DIR);
+    const resolved = path.resolve(given);
+    const dir = path.dirname(resolved);
+    if (path.basename(resolved) === PATCH_FILE && path.dirname(dir) === scratch && FREEZE_DIR.test(path.basename(dir))) {
+      if (started) {
+        throw new UsageError(`the patch file ${resolved} is a first write's, and ${flags.state} already holds a run. `
+          + `Nothing was written: to start a new run, take the next free directory name in --state; a later write of this run goes in ${path.join(path.dirname(path.resolve(flags.state)), PATCH_FILE)}`);
+      }
+      return {
+        fileOf: () => anchoredFile({ given, expected: resolved, noun: 'the patch file', beside: 'in the directory scratch-dir made', Usage: UsageError }),
+      };
+    }
+  }
+  if (started) return {};
+  return {
+    fileOf: each => patchFileOf(each, { beside: `beside the state file it patches, or, for a run's first write, in the directory scratch-dir --for=${FREEZE_LABEL} prints` }),
+    ...(FILE_ONLY ? { place: PATCH_FILE, how: ` in the directory scratch-dir --for=${FREEZE_LABEL} prints` } : {}),
+  };
+}
+
+/**
  * A structured input: `{document, file}`, from the patch file when
  * `--patch-file` names one, else read whole from stdin. Unreadable or non-JSON
  * never ran.
@@ -1449,8 +1510,10 @@ const PATCH_FILE = '.state-patch.json';
  *
  * `fileOf` anchors the file and `place` names it in the stdin message: the
  * run's patch file by default, another fixed place for a verb with no run.
+ * `how` says where `place` is when its name alone does not. On a host told of
+ * the file route alone (`FILE_ONLY`) every stdin message names only that route.
  */
-async function readInput(flags, what, { fileOf = patchFileOf, place = `<run>/${PATCH_FILE}` } = {}) {
+async function readInput(flags, what, { fileOf = patchFileOf, place = `<run>/${PATCH_FILE}`, how = '' } = {}) {
   if (flags['patch-file'] === undefined) {
     let read;
     try {
@@ -1458,13 +1521,15 @@ async function readInput(flags, what, { fileOf = patchFileOf, place = `<run>/${P
     } catch (err) {
       throw new UsageError(`${what} could not be read from stdin: ${err.message}`);
     }
-    const routes = `Send it by here-string (<<< '<json>') or name it with --patch-file=${place}`;
+    const routes = FILE_ONLY
+      ? `Write it with your file tool to ${place}${how}, then name that file with --patch-file`
+      : `Send it by here-string (<<< '<json>') or name it with --patch-file=${place}`;
     if (read.refused === 'tty') throw new UsageError(`${what} was not given: stdin is a terminal. ${routes}`);
     if (read.refused === 'idle') {
       throw new UsageError(`${what} on stdin never ended (${read.bytes} bytes received, no end of input within`
         + ` ${STDIN_IDLE_MS} ms), so nothing was written. ${routes}`);
     }
-    return { document: parseDocument(read.text, `${what} on stdin`), file: null };
+    return { document: parseDocument(read.text, `${what} on stdin`, FILE_ONLY ? `. ${routes}` : ''), file: null };
   }
   const file = fileOf(flags);
   const text = readFileText(file, what, UsageError);
@@ -1489,28 +1554,29 @@ function profileFileOf(root) {
   });
 }
 
-function parseDocument(text, where) {
-  if (text.trim() === '') throw new UsageError(`${where} is empty`);
+function parseDocument(text, where, hint = '') {
+  if (text.trim() === '') throw new UsageError(`${where} is empty${hint}`);
   try {
     return JSON.parse(text);
   } catch (err) {
-    throw new UsageError(`${where} is not JSON: ${err.message}`);
+    throw new UsageError(`${where} is not JSON: ${err.message}${hint}`);
   }
 }
 
 /**
  * The patch file, once it is known to be the one place a patch is read from:
  * `.state-patch.json` in the directory of `--state`, a regular file, not a link.
- * The run directory is the only place, so a patch can never be read from — or,
- * on success, deleted from — anywhere else. Why the name is fixed and what is
+ * The run directory is the only place, a run's first write aside
+ * (`freezePatchPlace`), so a patch can never be read from — or, on success,
+ * deleted from — anywhere else. Why the name is fixed and what is
  * refused: `lib/input-file.mjs`.
  */
-function patchFileOf(flags, { absentOk = false } = {}) {
+function patchFileOf(flags, { absentOk = false, beside = 'beside the state file it patches' } = {}) {
   return anchoredFile({
     given: flags['patch-file'],
     expected: path.join(path.dirname(path.resolve(flags.state)), PATCH_FILE),
     noun: 'the patch file',
-    beside: 'beside the state file it patches',
+    beside,
     Usage: UsageError,
     absentOk,
   });
@@ -1966,13 +2032,13 @@ function refuseNote(flags, result) {
  * On Copilot the call is printed below the `question:` line a gate's brief
  * carries: a session handed the JSON alone left `type` and `required` out of
  * its first call. On Codex, the Antigravity CLI and opencode the label map
- * `labels` is written before the record, `lines` go between the `question:` line and the
- * call, and `after` follows the call, apart by a blank line. The record holds the call alone.
+ * `labels` is written before the record, and `lines` go between the `question:` line and the
+ * call. `after` follows the call, apart by a blank line, on every host but Claude Code. The record holds the call alone.
  */
 function printCall(flags, call, { labels = null, lines = [], after = [] } = {}) {
   const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call, labels });
   process.stdout.write(printedAsk(text, SHIPPED_HOST, lines));
-  if ((SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'agy' || SHIPPED_HOST === 'opencode') && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
+  if (SHIPPED_HOST !== 'claude' && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
   return EXIT.OK;
 }
 
@@ -2056,7 +2122,11 @@ async function runAreaBrief(flags) {
       // opencode's tool takes what to check as words after the call, as Codex's does.
       const { call, labels, check } = entryOf(module, 'opencodeAreaForm', VERBS['area-brief'].module)(result);
       return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
-    } else return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result));
+    } else {
+      // Copilot's form carries the choice alone: what to check follows it as words, as on the other hosts.
+      const check = entryOf(module, 'checkOf', VERBS['area-brief'].module)(result);
+      return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result), { after: check === null ? [] : [TYPED_LINE.check, check] });
+    }
     return EXIT.OK;
   }
   if (form === 'picker') {

@@ -1027,6 +1027,92 @@
           "required": true,
           "type": "object"
         },
+        "directions": {
+          "keys": {
+            "gallery": {
+              "required": false,
+              "type": "string"
+            },
+            "list": {
+              "items": {
+                "keys": {
+                  "clickable": {
+                    "keys": {
+                      "page": {
+                        "required": true,
+                        "type": "string"
+                      },
+                      "version": {
+                        "required": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": false,
+                    "type": "object"
+                  },
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "line": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "moves": {
+                    "required": false,
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "recommended": {
+                    "required": false,
+                    "type": "boolean"
+                  },
+                  "screens": {
+                    "items": {
+                      "keys": {
+                        "page": {
+                          "required": true,
+                          "type": "string"
+                        },
+                        "slug": {
+                          "required": true,
+                          "type": "string"
+                        },
+                        "title": {
+                          "required": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "required": false,
+                    "type": "array"
+                  },
+                  "title": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "roles": {
+              "required": true,
+              "type": "object"
+            },
+            "version": {
+              "required": true,
+              "type": "string|null"
+            }
+          },
+          "required": false,
+          "type": "object"
+        },
         "evidence": {
           "items": {
             "type": "string"
@@ -1447,6 +1533,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -1456,6 +1545,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -1492,6 +1582,7 @@
         "refusals": [
           "delivery-scope-invalid",
           "gate-brief-already-answered",
+          "gate-brief-no-directions",
           "gate-brief-no-graph",
           "gate-brief-no-summary",
           "gate-brief-not-a-gate",
@@ -1536,6 +1627,7 @@
         "refusals": [
           "delivery-scope-invalid",
           "gate-brief-already-answered",
+          "gate-brief-no-directions",
           "gate-brief-no-graph",
           "gate-brief-no-summary",
           "gate-brief-not-a-gate",
@@ -1595,6 +1687,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -1604,6 +1699,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -1666,6 +1762,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -1675,6 +1774,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -1772,6 +1872,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -1781,6 +1884,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -1835,6 +1939,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -1844,6 +1951,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -2043,6 +2151,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -2052,6 +2163,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -2171,6 +2283,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -2180,6 +2295,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -2239,6 +2355,9 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
           "state-node-needs-unmet",
           "state-node-regressed",
           "state-node-status-unknown",
@@ -2248,6 +2367,7 @@
           "state-patch-invalid",
           "state-patch-unknown-key",
           "state-question-answer-invalid",
+          "state-remark-invalid",
           "state-rework-not-offered",
           "state-run-folder-misplaced",
           "state-run-folder-undated",
@@ -2265,6 +2385,60 @@
           "state-workflow-without-task",
           "value-not-flow-safe"
         ]
+      }
+    }
+  },
+  "gate_answer": {
+    "keys": {
+      "mark": {
+        "keys": {
+          "direction": {
+            "required": true,
+            "type": "string"
+          },
+          "pins": {
+            "items": {
+              "keys": {
+                "screen": {
+                  "required": true,
+                  "type": "string"
+                },
+                "spot": {
+                  "required": false,
+                  "type": "string"
+                },
+                "words": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": false,
+            "type": "array"
+          },
+          "remarks": {
+            "items": {
+              "type": "string"
+            },
+            "required": false,
+            "type": "array"
+          },
+          "version": {
+            "required": true,
+            "type": "string|null"
+          }
+        },
+        "required": false,
+        "type": "object"
+      },
+      "note": {
+        "required": false,
+        "type": "string"
+      },
+      "option": {
+        "required": true,
+        "type": "string"
       }
     }
   },
@@ -2333,6 +2507,92 @@
           }
         },
         "required": true,
+        "type": "object"
+      },
+      "directions": {
+        "keys": {
+          "gallery": {
+            "required": false,
+            "type": "string"
+          },
+          "list": {
+            "items": {
+              "keys": {
+                "clickable": {
+                  "keys": {
+                    "page": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "version": {
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": false,
+                  "type": "object"
+                },
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "line": {
+                  "required": true,
+                  "type": "string"
+                },
+                "moves": {
+                  "required": false,
+                  "type": "boolean"
+                },
+                "reason": {
+                  "required": false,
+                  "type": "string"
+                },
+                "recommended": {
+                  "required": false,
+                  "type": "boolean"
+                },
+                "screens": {
+                  "items": {
+                    "keys": {
+                      "page": {
+                        "required": true,
+                        "type": "string"
+                      },
+                      "slug": {
+                        "required": true,
+                        "type": "string"
+                      },
+                      "title": {
+                        "required": true,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "required": false,
+                  "type": "array"
+                },
+                "title": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "roles": {
+            "required": true,
+            "type": "object"
+          },
+          "version": {
+            "required": true,
+            "type": "string|null"
+          }
+        },
+        "required": false,
         "type": "object"
       },
       "evidence": {
@@ -2837,7 +3097,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.3",
+  "interface_version": "2.4",
   "mcp": {
     "servers": [],
     "tools": [
@@ -2902,6 +3162,24 @@
           "required": true,
           "type": "string"
         },
+        "frame": {
+          "keys": {
+            "hash": {
+              "required": true,
+              "type": "string"
+            },
+            "shell": {
+              "required": true,
+              "type": "integer"
+            },
+            "values": {
+              "required": true,
+              "type": "integer"
+            }
+          },
+          "required": false,
+          "type": "object"
+        },
         "images": {
           "items": {
             "keys": {
@@ -2939,6 +3217,14 @@
               "required": true,
               "type": "array"
             },
+            "frame": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "same",
+                "changed"
+              ]
+            },
             "kept": {
               "required": true,
               "type": "integer"
@@ -2950,6 +3236,13 @@
                 "refresh",
                 "full"
               ]
+            },
+            "left_stale": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
             },
             "redrawn": {
               "items": {
@@ -2971,7 +3264,8 @@
                     "values": [
                       "full",
                       "stale",
-                      "asked"
+                      "asked",
+                      "frame"
                     ]
                   }
                 },
@@ -3007,6 +3301,10 @@
         "references": {
           "items": {
             "keys": {
+              "frame_stale": {
+                "required": false,
+                "type": "boolean"
+              },
               "slug": {
                 "required": true,
                 "type": "string"
@@ -3089,6 +3387,12 @@
       "brief": {
         "input_type": "string",
         "maps_to": "brief",
+        "required": false,
+        "type": "string|null"
+      },
+      "clickable": {
+        "input_type": "string",
+        "maps_to": "turn.clickable",
         "required": false,
         "type": "string|null"
       },
@@ -3239,6 +3543,24 @@
         },
         "required": false,
         "type": "array"
+      },
+      "clickable": {
+        "keys": {
+          "area": {
+            "required": true,
+            "type": "string"
+          },
+          "option": {
+            "required": true,
+            "type": "string"
+          },
+          "version": {
+            "required": true,
+            "type": "string"
+          }
+        },
+        "required": false,
+        "type": "object"
       },
       "created": {
         "required": true,
@@ -3450,6 +3772,10 @@
       }
     },
     "next_turn": {
+      "after_clickable": {
+        "against": "latest in versions/index.json, which a clickable version never becomes; with no latest, the last entry of versions that has no clickable",
+        "fidelity": "the fidelity in versions/<against>/manifest.json, not the previous run's values.fidelity, unless the new turn names one"
+      },
       "binds": [
         "values.version",
         "values.against"
@@ -3968,6 +4294,10 @@
                 "required": true,
                 "type": "boolean"
               },
+              "frame_check": {
+                "required": true,
+                "type": "boolean"
+              },
               "groups": {
                 "items": {
                   "keys": {
@@ -3992,6 +4322,20 @@
                 "required": true,
                 "type": "array"
               },
+              "if_frame_differs": {
+                "keys": {
+                  "agents": {
+                    "required": true,
+                    "type": "integer"
+                  },
+                  "pages": {
+                    "required": true,
+                    "type": "integer"
+                  }
+                },
+                "required": true,
+                "type": "object|null"
+              },
               "kept": {
                 "required": true,
                 "type": "integer"
@@ -4004,6 +4348,10 @@
                   "refresh",
                   "full"
                 ]
+              },
+              "narrow": {
+                "required": true,
+                "type": "boolean"
               },
               "redraw": {
                 "items": {
@@ -4025,7 +4373,8 @@
                       "values": [
                         "full",
                         "stale",
-                        "asked"
+                        "asked",
+                        "frame"
                       ]
                     }
                   },
@@ -4085,7 +4434,8 @@
                 "source-changed",
                 "source-gone",
                 "schema-older",
-                "schema-newer"
+                "schema-newer",
+                "frame-stale"
               ]
             },
             "required": true,
@@ -4204,6 +4554,24 @@
               },
               "required": true,
               "type": "array"
+            },
+            "clickable": {
+              "keys": {
+                "area": {
+                  "required": true,
+                  "type": "string"
+                },
+                "option": {
+                  "required": true,
+                  "type": "string"
+                },
+                "version": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "required": false,
+              "type": "object"
             },
             "created": {
               "required": true,
@@ -4974,33 +5342,57 @@
   "workflow_declarations": {
     "builtins": {
       "development": {
+        "always_ask": [],
         "auto_continue": [
           "implementation-approval"
         ],
-        "changes_code": true
+        "changes_code": true,
+        "driven_auto_continue": []
       },
       "migration": {
+        "always_ask": [],
         "auto_continue": [],
-        "changes_code": true
+        "changes_code": true,
+        "driven_auto_continue": []
       },
       "mockup-studio": {
+        "always_ask": [],
         "auto_continue": [],
-        "changes_code": false
+        "changes_code": false,
+        "driven_auto_continue": []
       },
       "performance": {
+        "always_ask": [],
         "auto_continue": [],
-        "changes_code": true
+        "changes_code": true,
+        "driven_auto_continue": []
       },
       "product-design": {
+        "always_ask": [
+          "brief-approval"
+        ],
         "auto_continue": [],
-        "changes_code": false
+        "changes_code": false,
+        "driven_auto_continue": [
+          "problem-approval"
+        ]
       },
       "research": {
+        "always_ask": [],
         "auto_continue": [],
-        "changes_code": false
+        "changes_code": false,
+        "driven_auto_continue": []
       }
     },
     "keys": {
+      "always_ask": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "auto_continue": {
         "default": [],
         "items": {
@@ -5013,6 +5405,14 @@
         "default": false,
         "required": false,
         "type": "boolean"
+      },
+      "driven_auto_continue": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
       }
     }
   },

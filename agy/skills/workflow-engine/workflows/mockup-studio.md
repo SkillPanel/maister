@@ -23,6 +23,11 @@ root. The turn reads it for what the screens show and say, images and PDFs
 included, and changes nothing in it. A folder that does not exist is skipped,
 and the turn's notes say so in the skill's own sentence (its *Turn inputs*,
 the `context` row); the version is drawn all the same.
+**`clickable` makes a direction clickable.** It is the `<area id>/<option id>` a prototype turn
+links its version to, and `against` names the version that option is drawn in; the run passes
+`fidelity: prototype` with it. The skill writes it into the version's `.turn.json`, and the
+version it draws is shown only beside that option: it never becomes the latest, and the next turn
+builds on `latest` unless it names another. Absent, the turn draws a version of its own as before.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.

@@ -2,42 +2,55 @@
 #
 # Six steps and three gates, in twelve nodes: explore and propose the scope
 # (`intake`); the problem and the personas (`problem`), closed by
-# `problem-approval`; the brainstorm (`alternatives`); sketch and converge
-# (`sketches`, `convergence`), closed by `direction-approval`; specify, draw the
-# final screens and write the brief (`specification`, `screens`, `brief`), closed
-# by `brief-approval`; and `completion`. Gates serialize the run, so a wider
-# fan-in would buy nothing.
+# `problem-approval`; brainstorm whole directions and the rules no picture
+# decides (`alternatives`) and draw the directions whole (`sketches`), closed by
+# `direction-approval`, the version checkpoint whose continue records a mark:
+# the version and the direction within it; the rule cards (`convergence`);
+# specify, draw the final screens and write the brief (`specification`,
+# `screens`, `brief`), closed by `brief-approval`; and `completion`. Gates
+# serialize the run, so a wider fan-in would buy nothing.
 #
-# Four bools steer the route:
+# Three bools steer the route, and one recorded value sizes the first look:
 # - The `specification` input: a parent or a driver asks for the specification
 #   outcome up front. It guards `specification`, joined by `||` to the next one.
 # - `with_spec`: what `problem-approval`'s two ways on set. It guards
 #   `specification`.
 # - `draws`: the intake records whether the design has anything a person sees. It
-#   guards `screens` and, joined by `&&` to the next one, `sketches`.
-# - `visual_areas`: the brainstorm records whether any decision area is marked
-#   visual. It guards `sketches`.
+#   guards `sketches` and `screens`. With it false the directions are written
+#   whole as text, and the same checkpoint marks one.
+# - `first_look`: the width of version 1 (`decide`, `few`, `wide`), the input
+#   when one is given, else asked in a terminal or let to decide. The brainstorm
+#   and the drawing read it; it guards nothing.
+# `visual_areas` is still recorded by the brainstorm, and nothing reads it.
 #
 # `completion` is guarded on `embedded` as well: it exists only to tell an
 # operator the run is over, and a parent has its own ending.
 #
-# Guards sit on task nodes only, and all three gates are always asked. Each gate
-# closes a document written on every path: the problem, the decisions, the brief.
-# Two of the four bools are the run's own findings, which nobody chose, so a gate
-# guarded by one would be asked anyway unless it only confirmed; and
-# `problem-approval` decides the route, so it could not be skipped.
+# Guards sit on task nodes only, and all three gates are always asked unless a
+# list below lets one pass by itself. `problem-approval` decides the route, so
+# it could not be skipped.
+#
+# Who may pass a gate by itself. `driven_auto_continue` lets the scope pass
+# under a driver when nothing is open, on the continue `problem` recommends; a
+# terminal run passes it only when the project's config lists it under
+# `auto_continue`, and a project keeps it asked under a driver by listing it
+# under `ask`. `direction-approval` never passes by itself, because its
+# continue takes a mark only a person or a driver gives, and `always_ask` keeps
+# `brief-approval` asked.
 #
 # Nothing a guarded node writes is interpolated into a node that still runs, since
-# a skipped node wrote nothing. `convergence` names the sketch folder as a literal,
-# and the outputs of `sketches`, `specification` and `screens` are read from disk,
-# and only when the state records their node completed.
+# a skipped node wrote nothing. `convergence` names the drawing folder as a
+# literal, and the outputs of `sketches`, `specification` and `screens` are read
+# from disk, and only when the state records their node completed.
 #
 # `problem-approval` needs `intake` as well as `problem`, because the gate brief
 # renders the summary of a node the gate needs and the scope proposal is the
 # intake's. `brief-approval` needs `screens` beside `brief` for the same reason.
-# `convergence` needs `alternatives` directly, beside `sketches`, because
-# `area-brief` finds the areas file only through a direct need; a skipped
-# `sketches` still satisfies its need.
+# `direction-approval` needs `alternatives` directly, beside `sketches`: its
+# directions are the areas file's direction area, found through the one direct
+# need that declares that file, and a skipped `sketches` still satisfies its
+# need. `convergence` needs `alternatives` directly too, because `area-brief`
+# finds the areas file only through a direct need.
 #
 # No node carries `on:`. Under the default, a `needs` entry is satisfied by a
 # completed or a skipped predecessor but never by a stopped one, which is what
@@ -48,18 +61,21 @@
 # approval loop of its own. A gate is the one checkpoint that reaches the operator
 # in a terminal run and under a driver alike, and the revise note is the
 # correction. `correct-scope` re-runs the intake, which records `draws` afresh, so
-# a corrected scope switches the drawing on or off.
+# a corrected scope switches the drawing on or off. At the direction checkpoint
+# `more-directions` re-runs the brainstorm and the drawing for two or three new
+# directions in the same list; `make-clickable` and `comment-on-screen` re-run
+# the drawing only, since nothing after the gate re-runs.
 #
-# `brief-approval`'s `change-screens-and-brief` revises from `specification` on
-# every path, including one where that node is skipped: the revise resets the
-# stretch, the ready set skips `specification` again when its guard still reads
-# false, and `screens` and `brief` run again behind it. One target serves both
-# routes, so a specification that was written can never be left behind the screens
-# drawn from it.
+# `brief-approval`'s `change-screens-and-brief` revises from `convergence` on
+# every path: without question sets the rule cards stay proposed until the brief
+# checkpoint, and a revise there must be able to reopen them. The revise resets
+# the stretch, the ready set skips `specification` again when its guard still
+# reads false, and `screens` and `brief` run again behind it; the recorded mark
+# stays, since the direction checkpoint is not in the stretch.
 #
 # The exposed outputs sit on `brief` and `screens`, because those write what a
 # parent reads: the brief with its delivery scope, and the final screens. `sketches`
-# draws into the same folder, but only for the convergence to ask from, and the
+# draws into the same folder, but only for the checkpoint to choose from, and the
 # final screens replace its pages in the folder's flat view.
 #
 # Target names are bare on purpose. Resolution is rooted at the plugin root and
@@ -74,7 +90,7 @@
 # engine never consults.
 name: product-design
 version: 1
-description: "Turns a fuzzy product or feature idea into a brief to build from: it explores the project, proposes the scope, decides each choice with sketches, and writes a brief with the final screens for the development workflow. Use it to decide what to build before building it."
+description: "Turns a fuzzy product or feature idea into a brief to build from: it explores the project, proposes the scope, draws whole directions to choose from, and writes a brief with the final screens for the development workflow. Use it to decide what to build before building it."
 inputs:
   task_description: {type: string, required: true}
   # The path of a completed research task whose findings inform the design.
@@ -90,6 +106,16 @@ inputs:
   # freeze; an operator never types it. Its only effect here is the guard on
   # `completion`, which a parent has no use for.
   embedded: {type: bool, required: false, default: false}
+  # How wide the first look is: `decide` (as many directions as are really
+  # open), `few` (two or three) or `wide` (eight to ten small directions). No
+  # default, so an absent value means not given, and the intake asks or decides.
+  first_look: {type: string, required: false}
+
+# The scope checkpoint passes by itself under a driver when nothing is open.
+# Read at the freeze only when the driver is not terminal.
+driven_auto_continue: [problem-approval]
+# Never passed by itself, whatever a project's config lists.
+always_ask: [brief-approval]
 
 # What a parent or a chain step may bind. Every entry names an output some node already
 # declares, so a key that stops resolving fails validation rather than a run.
@@ -122,8 +148,8 @@ display:
     problem-approval:   analysis
     alternatives:       plan
     sketches:           plan
-    convergence:        plan
     direction-approval: plan
+    convergence:        plan
     specification:      spec
     screens:            spec
     brief:              docs
@@ -134,9 +160,9 @@ display:
     problem:            "Problem and personas"
     problem-approval:   "Approve the problem and choose the outcome"
     alternatives:       "Brainstorm alternatives"
-    sketches:           "Sketches"
-    convergence:        "Converge on a direction"
-    direction-approval: "Approve the design direction"
+    sketches:           "Draw the directions"
+    direction-approval: "Choose the direction"
+    convergence:        "Decide the rules no picture shows"
     specification:      "Feature specification"
     screens:            "Final screens"
     brief:              "Product brief and delivery scope"
@@ -149,12 +175,11 @@ display:
       correct-scope: "Correct the scope"
       revise-problem: "Revise the problem"
       use-quick-design: "Use quick-design instead"
-    # A continue label reading "Continue" alone is completed from the walk: the
-    # guards decide whether the specification, the screens or the brief comes
-    # next, so the gate brief names the step that runs.
     direction-approval:
-      approve-direction: "Continue"
-      revise-direction: "Revise the direction"
+      choose-direction: "Choose this direction"
+      more-directions: "Show me other directions"
+      make-clickable: "Make it clickable"
+      comment-on-screen: "Comment on a screen"
       stop-design: "Stop here"
     brief-approval:
       approve-brief: "Approve the brief"
@@ -187,7 +212,8 @@ html_companions:
 # its flag recommends `brief-with-spec`; with it false the brief prints "the section
 # decides", and the section's summary always names the option. Left to itself the
 # engine would recommend the continue that turns on the most steps, which is the
-# specification whatever the signals say.
+# specification whatever the signals say, and the scope passes by itself only on
+# a continue a step's recommendation names.
 brief:
   intake:
     absent:
@@ -201,8 +227,6 @@ brief:
       specification:
         "true": brief-with-spec
   alternatives:
-    absent:
-      decision_areas: "The brainstormer returned no areas file; the convergence asks from the markdown."
     budget: 2
   sketches:
     budget: 2
@@ -225,6 +249,7 @@ nodes:
       task_description: "${inputs.task_description}"
       research: "${inputs.research}"
       context: "${inputs.context}"
+      first_look: "${inputs.first_look}"
     outputs:
       artifacts:
         # Written only when the invocation named a research task; the absence
@@ -237,6 +262,8 @@ nodes:
         # Whether the design has anything a person sees. Recorded afresh when
         # `correct-scope` re-runs the intake.
         draws: bool
+        # The first look's width: the input, the person's answer, or `decide`.
+        first_look: {enum: [decide, few, wide]}
 
   problem:
     uses: direct:problem
@@ -276,18 +303,20 @@ nodes:
       personas: "${problem.artifacts.personas}"
       work_context: "${intake.artifacts.work_context}"
       visual_marks: true
+      directions: true
+      first_look: "${intake.values.first_look}"
     outputs:
       artifacts:
         alternatives: analysis/alternatives.md
         decision_areas: analysis/decision-areas.json
       values:
-        # Whether any decision area is marked visual.
+        # Whether any decision area is marked visual. Recorded; nothing reads it.
         visual_areas: bool
 
   sketches:
     uses: skill:mockup-studio
     needs: [alternatives]
-    when: "${intake.values.draws} && ${alternatives.values.visual_areas}"
+    when: "${intake.values.draws}"
     with:
       output_subdir: analysis/mockups
       fidelity: sketch
@@ -295,13 +324,25 @@ nodes:
       alternatives: "${alternatives.artifacts.alternatives}"
       personas: "${problem.artifacts.personas}"
       work_context: "${intake.artifacts.work_context}"
+      first_look: "${intake.values.first_look}"
     outputs:
       artifacts:
         mockups: analysis/mockups
 
+  direction-approval:
+    type: gate
+    needs: [alternatives, sketches]
+    ask: "Which direction should the brief build on?"
+    options:
+      choose-direction: {effect: continue, marks: direction}
+      more-directions: {effect: revise, reruns: alternatives, turn: more}
+      make-clickable: {effect: revise, reruns: sketches, turn: clickable}
+      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      stop-design: stop
+
   convergence:
     uses: direct:convergence
-    needs: [alternatives, sketches]
+    needs: [direction-approval, alternatives]
     with:
       alternatives: "${alternatives.artifacts.alternatives}"
       decision_areas: "${alternatives.artifacts.decision_areas}"
@@ -313,18 +354,9 @@ nodes:
       artifacts:
         decisions: analysis/design-decisions.md
 
-  direction-approval:
-    type: gate
-    needs: [convergence]
-    ask: "Design direction ready. Continue?"
-    options:
-      approve-direction: continue
-      revise-direction: {effect: revise, reruns: convergence}
-      stop-design: stop
-
   specification:
     uses: direct:specification
-    needs: [direction-approval]
+    needs: [convergence]
     when: "${inputs.specification} || ${problem-approval.values.with_spec}"
     with:
       problem_statement: "${problem.artifacts.problem_statement}"
@@ -372,7 +404,7 @@ nodes:
     ask: "The brief and the screens are ready. Continue?"
     options:
       approve-brief: continue
-      change-screens-and-brief: {effect: revise, reruns: specification}
+      change-screens-and-brief: {effect: revise, reruns: convergence}
       change-brief: {effect: revise, reruns: brief}
       stop-design: stop
 

@@ -2,8 +2,9 @@
 #
 # One node and no gate: a run draws one new version of a set of UI mockups from
 # a note and asks nothing. The next version is a fresh run over the same folder
-# with the previous version named in `against`; the folder holds one version
-# list however many runs wrote it. Each turn's run keeps its own record folder,
+# with the version it builds on named in `against`, by default the last that is
+# not a clickable one; the folder holds one version list however many runs
+# wrote it. Each turn's run keeps its own record folder,
 # whose `task_path` names the folder the versions live in.
 #
 # `task_path` is a path input the engine records as given, so it may name the
@@ -41,6 +42,10 @@ inputs:
   areas: {type: path, required: false}
   # A folder of source material the turn reads and never changes.
   context: {type: path, required: false}
+  # `<area id>/<option id>`: the option of `against` a prototype turn makes
+  # clickable. The version it draws is linked to that option and never
+  # becomes the latest.
+  clickable: {type: string, required: false}
 
 outputs:
   artifacts:
@@ -81,6 +86,7 @@ nodes:
       grounding: "${inputs.grounding}"
       areas: "${inputs.areas}"
       context: "${inputs.context}"
+      clickable: "${inputs.clickable}"
     outputs:
       artifacts:
         turn_result: turn-result.json

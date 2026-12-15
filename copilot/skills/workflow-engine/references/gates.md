@@ -242,11 +242,18 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   `write-state` — one `followup` risk on the gate's own summary, in the operator's words. This is
   the one gate a driven session composes its request for, from those two fields alone: each option
   is its `id` and a `label`, and `gate-request` adds what choosing it does.
+- **`gate-brief-no-directions`**: the gate's continue takes a mark, and its decision areas file
+  is missing, stale or invalid, or holds no area marked `directions`. Nothing is written and
+  nothing is asked, in any form. When a revise of this run re-runs the step that writes the file,
+  the message names it: run that `gate-revise` first. The step checks the file while it re-runs,
+  with `area-brief --check`, which is refused at the gate. When none does, as in a run frozen
+  before its definition declared directions, finish the run on the plugin version that started it,
+  or start a new run from its documents: the person chooses.
 - **A `gate-brief-graph-drift` warning** means the definition changed since the freeze. Relay
   the warning as it is. The brief still renders, *Next* says the next node is unknown, and the
-  gate is still asked. A `gate-brief-needs-unknown` warning beside it says the summary is the
-  nearest recorded one, because what the gate closes is unknown; relay it too. The run keeps
-  the graph it froze; the ways on are in `writing-state.md` § *When a write is refused*,
+  gate is still asked, unless refused as above. A `gate-brief-needs-unknown` warning beside it
+  says the summary is the nearest recorded one, because what the gate closes is unknown; relay it
+  too. The run keeps the graph it froze; the ways on are in `writing-state.md` § *When a write is refused*,
   *A changed definition never re-freezes an open run*.
 
 **The checkpoint covers the whole stretch the gate closes**: every node the gate needs and every
@@ -364,19 +371,20 @@ run, never from its kind, so a gate with any kind is classed as the same gate wi
 reader that decides who may answer treats the kind as the label it is. The closing checkpoint
 `held-approval` is no gate of a definition and carries none.
 
-**A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
-`review` list, and so the request's `context.artifacts` and every `Review:` line, holds one
-entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the
-three-file cap: the alternative the step's `decision_areas` records for the area, the page drawn
-for an approach asked for midway, and every sketch of an area with no choice yet, since that
-choice is still to make. An approach asked for midway is named by its screen's title in the
-mockup manifest, and by the step's own words for it only when the manifest names no such screen.
-A chosen sketch whose screen names a phone version there is followed by that page, labelled
-`<area>: <alternative> (phone)`. The areas are read from the step's summary, or from its node
-entry when a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
-drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
-holds the sketches nobody chose too. When the areas file does not load, the step recorded no
-areas or no such page is on disk, the list and the subject stay as the steps registered them.
+**A gate after a step that asked decision areas with sketches names the sketches chosen.** The
+step is one of any definition, a project's own included, whose `with:` names `decision_areas` and a
+literal `sketches` folder. The gate's `review` list, and so the request's `context.artifacts` and
+every `Review:` line, holds one entry per chosen sketch after the documents, labelled
+`<area>: <alternative>` and outside the three-file cap: the alternative the step's `decision_areas`
+records for the area, the page drawn for an approach asked for midway (named by its screen's title
+in the mockup manifest, else by the step's own words), and every sketch of an area with no choice
+yet. A chosen sketch whose screen names a phone version there is followed by that page, labelled
+`<area>: <alternative> (phone)`. Sketches in one ASCII document share one entry. The folder they
+were drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
+holds the sketches nobody chose too. When the areas file does not load, the step recorded no areas,
+no such page is on disk, or a later step the same gate closes drew into that folder, the list and
+the subject stay as the steps registered them. So it is at the built-in product design's
+`brief-approval`, which closes its rule step and the final screens drawn after it.
 
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
 options[{id, label, description, recommended}], details, more_details, errors,
@@ -384,7 +392,7 @@ warnings}`. The recommended option comes first, its label already marked `(Recom
 profiles' question is the glance followed by the ask. The `rich` profile's, held to 1,800
 characters, is what Claude Code asks with: it shows no option preview, so each option's
 `description` says what choosing it does, the recommended one's reason included, and no option
-carries a `preview`. The `plain` profile's header is the title of the step the gate closes,
+carries a `preview`. The `plain` profile's header is the gate's own title,
 and its option labels carry their consequence; it also returns `form`, right after
 `picker` — `{message, requestedSchema}`, that question and those options as the arguments of a
 message-and-form question tool, one property `decision` whose value is the chosen id. Both end with the More details
@@ -509,17 +517,44 @@ a write may be refused naming a different, abandoned run. The operator clears it
 its request file and pending marker). Do neither on the operator's behalf: report the
 offending path and let the operator choose.
 
+## A gate answered with a mark
+
+A gate whose continue takes a mark (`marks: direction`, `references/grammar.md` § 6) is asked
+from its directions: `gate-brief` lists one row a direction in place of the bare continue, and its
+request carries the declared `directions` block — the drawn version, its gallery, the option ids
+by role and the directions. A direction row's answer line records the gate `completed` with one
+decision, the marking option and its `mark` (`version`, `direction`); the `more` and clickable
+rows go through `gate-revise` with the note their line gives, and no note is asked; one
+`answer typed:` line says how words typed in place of a row are read. A person's answer is
+recorded by the writer's provenance, never by a key of the mark.
+
+**The engine never answers this gate.** No list passes it by itself and no default stands for it:
+the mark is a person's choice. Under a driver the request waits for the driver's answer; a person
+the driver names may give it, and that is the driver's own answer at the gate, folded as any other.
+At the revise ceiling the request's roles hold the mark alone and the picker closes on the
+ceiling line: a direction or the stop is all that is left.
+
 ## A gate the project's config continues
 
 A project lists gates under `workflows.<name>.auto_continue` in `.maister/config.yml`; the
-freeze keeps only gates with one plain continue that sets nothing, and
-records them in `orchestrator.options.workflow_config`. A definition may list gates of its own
-under `auto_continue` (development lists `implementation-approval`): the freeze adds them,
-under `by_default` too, unless the project's `workflows.<name>.ask` names them. Such a gate takes
+freeze records them in `orchestrator.options.workflow_config`. A gate with one plain continue
+takes it. A gate with several continues, each setting the gate's values, takes the one a step
+it closes names under `recommends`, and is asked when no step names one: the engine's own
+fallback, the continue that turns on the most steps, never counts. The freeze ignores, with a
+warning, a gate whose continue takes a mark, which only a person or a driver gives, and a gate
+the definition lists under `always_ask`: no list ever passes either. A definition may list
+gates of its own under `auto_continue` (development lists `implementation-approval`), and
+under `driven_auto_continue` gates it passes only under a driver that suspends (`cockpit` or
+`dispatch`): the freeze adds them, under `by_default` too, unless the project's
+`workflows.<name>.ask` names them. An `ask` entry naming a gate of `driven_auto_continue` draws
+no warning in a terminal run, which asks that gate already; under a driver it keeps the gate
+asked. A step that directly closes a gate the run froze to pass by itself reads
+`passes by itself: <gate>` in its brief: the gate was frozen to pass, not that it will. Such a gate takes
 the same path, recorded `by: workflow`, its headline the reason ("Implementation approved: it
 ended clean"), and the reason it gives when it is asked after all opens "The workflow would continue by itself". At such a gate, once it is due,
-`node-brief` records that continue itself, `by: config` with the line as the gate's headline,
-and prints `decided:`, one `say:` line and the next node in place of
+`node-brief` records that continue itself, `by: config` with the line as the gate's headline
+(for a gate with several continues the line names the one taken: "The scope checkpoint passed
+by itself: <its label>, recommended with nothing open"), and prints `decided:`, one `say:` line and the next node in place of
 `ask it:`. Write what that line gives to the person, copied as printed, as text before the next tool
 call, then go on to the next node: nobody was asked, so this is where the person learns the gate was
 taken. It holds the reason and, when the closed steps left files to open, the `Review:` files the
@@ -529,7 +564,8 @@ no gate request is written.
 The gate is asked as usual, one `say:` line naming why above its question (`ask it:` where the question is not printed), written to the person the same way, when its brief
 recommends a revise or a stop, a step it closes left the choice to the person (`recommends` with no
 option), recorded a stop risk, left a risk `open` or took an answer by default with nobody asked,
-or a choice is held for approval: config never stands for a person. Where the stretch holds the
+or a choice is held for approval: config never stands for a person. A gate with several
+continues is asked too when no step it closes recommended one of them. Where the stretch holds the
 step that runs the implementation plan, a plan step left unticked or skipped, or a plan that cannot
 be read, asks it too. A gate its guard skips keeps the usual skip.
 Only the engine records `by: config` and `by: workflow`; the writer refuses either anywhere else,
@@ -553,8 +589,8 @@ order, and the order is the contract:
    `suspended` through the state writer — one invocation, three writes, in that order. **Call it
    with `--node=<gate>`: it builds the request exactly as `gate-brief --request` prints it**; a
    refusal of that brief is handled as above. The one exception is a gate refused
-   `gate-brief-no-graph` (above): its request is sent as JSON, by here-string or in the patch file.
-   **There is no second call here, and there must not be**: the run is pending from the moment
+   `gate-brief-no-graph` (above): its request is sent as JSON in the patch file.
+   **There is no second call here**: the run is pending from the moment
    the request file lands, and while the gate is pending a host may deny the engine's shell calls.
    **When `gate-request` answers `gate-request-unavailable`, this edition carries no gate
    module and the run cannot suspend:** stop with `RUN-FAILED: gate-request-unavailable` —
@@ -575,7 +611,7 @@ suspended the moment step 2's marker publishes. **The commit point is `gate_pend
 
 **A sub-run suspends on the same shape**: the child freeze (W2) and the parent's record of the
 link (W3) both complete **before** the write that projects the dashboard and before
-`WAITING-SUBRUN` is printed (`references/sub-runs.md` § *Walk one* and § *Walk two* carry both walks).
+`WAITING-SUBRUN` is printed (`references/sub-runs.md` § *Walk one* and § *Walk two* carry both).
 
 **The `gate-request` verb** derives everything from `--state` — the run directory, the `gates/`
 directory and the frozen graph the node id is checked against. A document sent in place of
@@ -584,7 +620,7 @@ flag read under the question tool's own spelling too, on the request and on each
 `note:` line, and written under the request's — and the
 verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. It also
 sets each option's `effect` — `continue`, `revise` or `stop` — from the frozen definition, for a
-gate, the closing checkpoint and a node's question set alike, so that a reader of the request finds
+gate, the closing checkpoint and a node's question set alike, so a reader of the request finds
 what every option does without the definition: a document need not state it, and one that states
 another is corrected. An option the definition does not give the gate is left as sent. `since` is the
 request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
@@ -602,8 +638,8 @@ it is cleared with the marker when the answer is folded. It never writes, and is
 `gate-request-unavailable`, `gate-request-invalid`, `gate-request-exists`, `gate-request-pending`,
 `gate-unwritable` and `gate-temp-exists` — each have a row in `references/writing-state.md`
 § *When a write is refused*, which says what it means and what to do; print one with
-` § <the code>` after that section. Because the marker rides along, the
-verb may also return any refusal `write-state` names, verbatim and with its own code.
+` § <the code>` after that section. The verb may also return any refusal
+`write-state` names, verbatim.
 
 **A refusal leaves the run unsuspended.** If anything after the request file refuses, the
 request file this call published is removed and the index regenerated without it, so the same
@@ -661,7 +697,8 @@ an immediate re-validation through the writer.
 1. Read the request file and the state with read-only tools; those are answered before any
    state is read.
 2. Validate the answer against the request's own option ids. Not one of them → print
-   `GATE-INVALID: <reason>`, write nothing, stay suspended.
+   `GATE-INVALID: <reason>`, write nothing, stay suspended. So is the `directions.roles.mark`
+   option with no `mark` block beside it: the reason says the mark is missing.
 3. `gate_pending` already `null` → print `GATE-ALREADY-ANSWERED`, write nothing. A gate is
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,
@@ -679,12 +716,13 @@ an immediate re-validation through the writer.
    re-validating the recorded answer. It is not a no-op: the writer reads
    back the file the editor tools wrote, self-checks it and re-publishes it, recording what the
    answer implies — a person's answer its `by: operator` and label, the gate's values, the
-   provenance keys copied from the request's answer block, and under a classifying policy the
-   triage and settlement items — and regenerating `gates/index.yml`. It also re-emits, quoted, a
-   summary entry holding a plain value a YAML parser would misread, with a note. None of that is drift.
-   What follows the `next:` line is acted on as the engine skill says. After a continue the walk
-   briefs the next step; after a stop it prints the stop line read from disk; after a revise at
-   `held-approval` it prints nothing more, because `gate-revise` comes first. Note that a continue or a stop at
+   provenance keys and a direction's mark copied from the request's answer block, and under a
+   classifying policy the triage and settlement items — and regenerating `gates/index.yml`. It also
+   re-emits, quoted, a summary entry holding a plain value a YAML parser would misread, with a note.
+   None of that is drift.
+   Act on what follows the `next:` line as the engine skill says. After a continue the walk
+   briefs the next step; after a stop it prints the stop line from disk; after a revise at
+   `held-approval` it prints nothing more, because `gate-revise` comes first; a continue or a stop at
    `held-approval` prints nothing more, and the session carries on at the closing node's close-out step.
 6. A refusal at step 5 is `RUN-FAILED: <code>`, reported verbatim, and the run stops there:
    the operator repairs the directory or starts a new task. **Never repair the state file to get

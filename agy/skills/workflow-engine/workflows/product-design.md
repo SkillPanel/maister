@@ -106,14 +106,37 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    is written as an assumption to check, as the *Without* line below does. When
    nothing in the project is on screen, never offer an API, a response or an
    endpoint as the thing to design: the design is the behaviour.
-5. **Write `analysis/scope.md`** in plain words, from the replies, the answers, any
+5. **Settle the first look's width**, the value `first_look`, which sizes the
+   brainstorm's directions and the first version drawn: `decide`, as many
+   directions as are really open (one proposed direction when only one is);
+   `few`, two or three; `wide`, eight to ten small directions, then narrow. It is
+   the `first_look` this step is handed, when that names one of the three. An
+   unknown value is read as `decide`, with one note in the summary saying so.
+   - **Asked** only when no width was handed over, the run is in a terminal
+     (`orchestrator.driver.kind` absent or `terminal`), and the brief carries no
+     `passes by itself: problem-approval` line. Ask it on its own, outside the gap
+     page and its set, with question id `first-look`: "How wide should the first
+     look be?", its options "Let it decide" (recommended, its reason naming what
+     the request leaves open), "Two or three directions" and "Explore widely"
+     (eight to ten small directions, then narrow to the few worth drawing whole).
+     The answer is an operator decision under `first-look`.
+   - **Otherwise nothing is asked**: under any driver, with a width handed over, or
+     with the `passes by itself: problem-approval` line, which says the scope was
+     frozen to pass by itself and not that it will. The value is the one handed
+     over, or `decide`, recorded as a `by: run` fact whose `rationale` names what
+     settles it: the width the run was started with, or no width given, so it is
+     left to decide. It carries no `question_id`, and it is never a `by: default`
+     answer, which would keep the scope from ever passing by itself. A driven run
+     whose project keeps the scope asked through `ask` takes the width the same way.
+6. **Write `analysis/scope.md`** in plain words, from the replies, the answers, any
    imported research and any context pack: the problem in a sentence; who it is for; what exists
    today; the two to five decisions; what there is to draw; the recommended
    outcome and its reason from the signals — the task's length, the screens it
-   names, the decisions it implies, greenfield or not; what the person gets; what
-   they are still asked — one question for each decision area the brainstorm sets
-   out (without question sets, the areas are chosen at the direction checkpoint
-   instead), then the direction checkpoint and the brief checkpoint, never the
+   names, the decisions it implies, greenfield or not; the first look's width and
+   why it was taken; what the person gets; what they are still asked — the
+   direction checkpoint, where they choose one direction drawn whole, then one
+   question for each rule no picture decides (without question sets, the rules
+   stay proposed until the brief checkpoint), then the brief checkpoint, never the
    checkpoints alone; and what is left out. When the signals say
    one bounded question, it says so and recommends quick-design, recording
    `design_context.quick_design_question`. Record `design_context.scope_areas`,
@@ -129,7 +152,8 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
 is asked only when it is a choice by the fact-or-choice test (engine
 `references/in-node-questions.md`, *A fact is what no answer would change*);
 what the explore or a context pack answers is recorded with its source, never
-asked.
+asked. The first look's width is its own question, `first-look`, asked only in a
+terminal as step 5 says, never part of the gap page or its set.
 
 **With question sets** (clarification, rework, `scope-questions`): every gap question in this node's
 first request. A follow-up round only for a question an answer raised, at most
@@ -140,13 +164,19 @@ written into `analysis/scope.md` as an assumption to check, and recorded as an
 `open` risk whose `change` is the answer that settles it, so `correct-scope`
 offers it.
 
+**Without question sets** (`first-look`): no width is asked under any driver,
+with question sets or without. The width handed over, or `decide`, stands as the
+`by: run` fact step 5 names, with no `question_id`.
+
 **Writes.** `analysis/scope.md` and `analysis/explore/`, and
 `analysis/work-context/` when a context pack was imported. The explore briefs go
 on the summary's artifacts with `role: evidence`.
 
 **Summary.** A `headline` with the recommended outcome in plain words. `summary`
 is the scope proposal condensed: the problem, the users, what exists, the
-decisions, what is drawn and what is still asked, the area questions and the checkpoints. `delegated` lists
+decisions, what is drawn, the first look's width and why it was taken (asked, the
+width the run was started with, or none given, so it is left to decide), and what
+is still asked, the checkpoints and the rule questions. `delegated` lists
 `Explore` as the brief prints it. In `risks`, each assumption as `open`. The
 summary carries no `recommends`: that is `problem`'s.
 
@@ -155,7 +185,11 @@ the explore briefs, and dispatch one `Explore` agent on what the note corrects,
 its brief added beside them, with the `Model` the brief's `- Explore:`
 line prints, as in step 3: a declared delegate is dispatched on every attempt.
 Apply the note to `analysis/scope.md`, and record `draws` afresh. A risk the note
-settles is written `tag: resolved`.
+settles is written `tag: resolved`. A note that names a width — two or three
+directions, exploring widely, or letting it decide — sets `first_look` to `few`,
+`wide` or `decide`, recorded `by: operator` with the note as its `rationale`: this is
+how a person corrects the width a scope frozen to pass by itself kept from being
+asked. A note that names none keeps the width the attempt before took.
 
 **Budget.** A failed `Explore` agent is dispatched once more with a narrower
 question; after that, its gap becomes a question or an assumption.
@@ -220,13 +254,17 @@ development command.
 **Does.** **Deliberately non-interactive**: alternatives generated outside the
 conversation are not anchored on its first idea. Hand the brainstormer:
 
-- the scope, whose two to five decisions are its areas;
+- the scope, whose two to five decisions are what it brainstorms;
 - the explore briefs, the problem statement and the personas;
 - `work_context`, when that folder exists: the context pack, background it reads in
   full, images and PDFs included, and changes nothing in;
 - the depth sentence: "options differ in what the person sees and does, never in
   schema or API; with nothing on screen, they differ in behaviour, rules and
   wording";
+- `directions` and `first_look` from `with:`, so it writes the direction area
+  first: the open directions, each described whole, sized by the width, the
+  recommended one with its reason, and `moves` where motion or live state decides;
+  then the other areas only for the rules no picture decides;
 - `visual_marks`, so it marks each area whose alternatives differ in what a person
   sees;
 - the instruction to read its inputs in full and to group the alternatives by
@@ -239,11 +277,13 @@ conversation are not anchored on its first idea. Hand the brainstormer:
 Record `visual_areas` from the agent's return. When the return carries none, it is
 true exactly when the areas file marks any area `visual: true`.
 
-When the return names an areas file, check it against the markdown before completing:
+The areas file is required here: the direction checkpoint asks from its direction
+area. Check it against the markdown before completing:
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<task path>/orchestrator-state.yml --node=alternatives --check`.
-A fallback warning re-delegates the brainstormer once, to rebuild the areas file from
-`analysis/alternatives.md` as it stands; a second goes in the summary, and the
-convergence composes from the markdown.
+A missing file, a fallback warning or a file with no direction area re-delegates the
+brainstormer once, to write the areas file whole from `analysis/alternatives.md` as
+it stands; after a second failure the node is recorded `failed`, its cause in the
+summary.
 
 A return without alternatives in `analysis/alternatives.md` is re-invoked with
 corrected context. After a second failure, ask *"The brainstorm failed twice:
@@ -261,20 +301,26 @@ the default below is taken.
 `failed`; inline alternatives are exactly the anchoring this node avoids, and a
 re-drive is the operator's route back in.
 
-**Writes.** A missing `analysis/decision-areas.json` (`areas_path: null`, the
-reason in the agent's warnings) is never re-driven for. A written one goes on
-the summary's artifacts with `role: evidence`.
+**Writes.** `analysis/decision-areas.json` goes on the summary's artifacts with
+`role: evidence`.
 
-**Summary.** The number of decision areas (from the areas file when there is
-one), of visual areas and of alternatives, and each area's recommendation, in
-`summary` and **never in `decisions`**: a recommendation is not a decision. The
-node entry adds `alternatives_count`.
+**Summary.** The number of directions and the recommended one with its reason, the
+number of rule areas and each one's recommendation, in `summary` and **never in
+`decisions`**: a recommendation is not a decision. That no direction is chosen yet
+is what the checkpoint asks, so it is never a risk. The node entry adds
+`alternatives_count`.
 
 **Re-run.** Hand the brainstormer everything the first run hands it, with
 `output_path` and `areas_output_path`, plus the note and the existing
-`analysis/alternatives.md`, to revise in place with fresh alternatives, listing
-the ones already explored as considered, and to rewrite the areas file whole from
-the revised markdown. Then check the pair as above.
+`analysis/alternatives.md`, to revise in place and to rewrite the areas file whole
+from the revised markdown. After `more-directions` (prior context's `Option:` line),
+the note asks for two or three directions unlike the ones listed: every earlier
+direction is kept as it stands, the new ones join the same direction area after
+them, and the rule areas stay as they are. The `headline` and `summary` speak of the
+new directions and the recommendation, and never say the earlier ones are unchanged:
+this step does not know what a comment has had drawn again. After any other revise, fresh alternatives replace the
+ones the note reaches, the ones already explored listed as considered. Then check
+the pair as above.
 
 ---
 
@@ -284,34 +330,40 @@ the revised markdown. Then check the pair as above.
 more dispatches one `maister:mockup-screen-drawer` agent per group through `invoke_subagent`, as the
 skill's step 4 says; this session never draws those groups itself. One turn of the studio into `analysis/mockups/`, asking nothing. The
 format comes from `options.mockup_format`, with the studio's own ASCII fallback.
-Pass it:
+Every direction of the areas file's direction area is drawn whole: a screen for each
+part a person passes through, so two directions are compared as whole products, never
+as a control swapped on one screen. Pass it:
 
-- `scope`: the slugs of every option of every area marked visual, plus
-  `who-this-is-for`. Every sketch slug is `<area id>-<option id>`, in this node
-  and in a midway draw alike, because `area-brief` finds a sketch by that name and
-  `screens` drops it by that name;
-- `brief`: one small screen per such option, and a first screen, "Who this is
-  for", from the persona cards; the other areas stay text;
-- `existing`: for each area marked visual whose `screen` names a screen the
-  product has, that name with the slugs of the area's options, so each of those
-  sketches is the current screen with only the option's change. An area whose
-  `screen` is `new` adds nothing, and one with no `screen` leaves the turn to tell
-  from the brief. The list is a minimum, as the studio's step 1 says: an option whose
-  text also changes another screen the product has gets that screen passed too, and
-  the turn reads for any the list misses;
+- `scope`: every direction's screens, each slug `<direction id>-<screen>`, plus
+  `who-this-is-for`; `area-brief` and the checkpoint find a direction's screens by
+  its id, and `screens` drops them by it;
+- `brief`: each direction's title and one line from the areas file and the screens
+  it is drawn as, a direction marked `moves` drawn so its motion or live state shows,
+  and a first screen, "Who this is for", from the persona cards; with `first_look`
+  `wide`, each direction is small, one or two screens; the rule areas stay text;
+- `decision_areas`, as `with:` hands it, so the version's manifest lists each
+  direction under the direction area;
+- `existing`: each screen the product has that a direction changes, with the slugs
+  that draw it, so each of those screens is the current one with only the
+  direction's change. The list is a minimum, as the studio's step 1 says: an option whose text also changes another screen the product has gets that screen passed too, and the
+  turn reads for any the list misses;
 - `work_context`, when that folder exists: the context pack, images and PDFs
   included, read for what the screens show and say, and never changed;
-- `note`: on a re-run, the revise note from `prior-context`.
+- `note`: on a re-run, as below.
 
-The turn's version is the sketch version, `v001` on a fresh folder.
+The turn's version is the directions version, `v001` on a fresh folder. The step
+writes no `recommends`: the checkpoint recommends its continue.
 
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.
 
 **Summary.** The `headline` names the version and what it holds, then the page to
-open, the gallery or the ASCII document ("v001 of the sketches, one page per option;
-open analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
-returned is an `open` risk. The node entry adds `mockup_references`, the flat pages
+open, the gallery or the ASCII document ("v001, three directions drawn whole;
+open analysis/mockups/versions/v001/index.html"). `summary` says what this turn drew
+and what changed on it, since the question asked again shows it: each screen drawn
+again for the person's words and what they changed, by its title and direction. Each
+`degraded` reason the turn returned is an `open` risk; that no direction is chosen
+yet is none. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
 `capture --check` has printed for that version: `summary` carries the check's
@@ -319,30 +371,87 @@ When the turn published an HTML version, the step closes only after the turn's
 `followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
 to take the pictures. No other reason is given for a missing picture.
 
-**Re-run.** One more turn against the folder's latest version.
+**Re-run.** The revise that sent the run back is prior context's `Option:` line, and
+`against` is always the directions version: `latest` in
+`analysis/mockups/versions/index.json`, which a clickable version never moves.
+- **`more-directions`**: the brainstorm ran again first. `scope` the new directions'
+  screens, and any earlier direction's screen the person's note also comments on;
+  the rest carry, so the version lists every direction.
+- **`make-clickable`**: the note reads `Make <title> clickable: direction <id>`.
+  `fidelity: prototype`, `clickable` `<direction area id>/<direction id>`, `scope`
+  that direction's screens. The clickable version sits beside its direction and is
+  never a new set of directions. An ASCII version never gets this round: a clickable
+  page is HTML.
+- **`comment-on-screen`**: `scope` the screens the person's words name, `note` the
+  words as they were given.
+- **Any other re-run** (an earlier checkpoint's revise): one more turn against the
+  folder's latest version, the note as given.
 
 **Budget.** Retry the turn once.
 
 ---
 
+## `direction-approval`
+
+**Exception.** This is the version checkpoint: its continue, "Choose this
+direction", records a mark — the version and the direction chosen within it — and
+nothing after it re-runs from here. It never passes by itself, under any driver or
+config: a mark is given by the person, or by a person a driver names, and never by
+the engine. With nothing drawn, the directions are the areas file's titles and
+lines, the version is null, and no clickable or comment round is offered. With the
+directions drawn as ASCII, no clickable round is offered, as a row or for typed
+words: a clickable page is HTML.
+
+Each row's answer line prints the write that records it. A direction is the mark,
+written `completed` with one decision of the marking continue and `mark: {version,
+direction}`; "Show me other directions" is `gate-revise` with the fixed note and no
+note asked; "Make <title> clickable" is `gate-revise` for `make-clickable` with the
+note naming that direction. The `answer typed:` line reads typed words: a
+direction's name records its mark; the word clickable with a direction's name is
+its clickable round; a direction's name with words naming one of its screens is the
+mark with one pin, the person's words on it; words naming a screen alone are the
+comment round, the words its note; anything else is a remark.
+
+A remark is evidence, never an answer: one decision item on this gate whose
+`decision` is the person's words and `remark: true`, with no `option` and no status,
+written while the gate stays open; then ask again from `ask again:`. Words given
+together with a mark go in the mark's `remarks` instead, since a remark in the write
+that completes the gate is refused. The writer stamps who marked and who remarked,
+as for any answer; nothing names them in the mark.
+
+The answer lines above are printed with the question, the reading of typed words
+appended to the `answer Write-in:` line: follow the one the person's answer
+matches.
+
+Once the gate has spent its revises, it offers the directions and the stop only,
+and says in one line that no drawing rounds are left; remarks are still taken.
+Under a driver the request carries the directions, and the answer carries the mark
+beside the option.
+
+---
+
 ## `convergence`
 
-**Does.** Print the convergence mode of the interaction patterns first if this
-session has not:
+**Does.** It runs after the mark: the brief's `mark:`, `pin:`, `remark:` and
+`clickable:` lines say which direction was chosen, in which version, by whom, and
+what was said about it; every rule card carries the chosen direction. Print the
+convergence mode of the interaction patterns first if this session has not:
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/product-design/references/interaction-patterns.md § Convergence Mode" --at="skills/product-design/references/interaction-patterns.md § Convergence Mode Options"`. When the `work_context` folder exists, read it as well, images
 and PDFs opened with the session's own file tool: it is background, never a
 specification, and nothing in it is changed. Each decision is recorded as what a person sees and does, or,
 with nothing on screen, as behaviour, a rule or a message's words — never as a field,
-an endpoint or a status code. Ask one area per call through `area-brief`, as engine
-`references/in-node-questions.md` § *Decision areas from the brainstorm* says. With
-this node's `with: sketches`, each area offers "Investigate first" as a choice and a
-visual area carries its sketches (each option's page, and the gallery) as data, never
-in the question's text; how each picker carries them, and the warnings to relay in the
-summary, are in that section.
+an endpoint or a status code. Ask one rule area per call through `area-brief`, as engine
+`references/in-node-questions.md` § *Decision areas from the brainstorm* says; it
+never asks the direction area. With no rule area, nothing is asked. With
+this node's `with: sketches`, each area offers "Investigate first" as a choice, and an
+area with a picture carries it as data, never in the question's text; how each picker
+carries them, and the warnings to relay in the summary, are in that section.
 
-Read each answer one of three ways, in session and under a driver:
+Read each answer one of four ways, in session and under a driver:
 
-- **An alternative's id or title** is the choice.
+- **An alternative's id or title** is the choice. An answer re-delegates the areas
+  whose `depends_on` names the answered area, as a correction below does, before they
+  are asked.
 - **"Investigate first", or own words asking for something to be looked at,** is an
   investigation, recorded under the area's question id as given. It is told by what
   it asks, never by its first word. Check what the words name, or, when none are
@@ -354,40 +463,36 @@ Read each answer one of three ways, in session and under a driver:
   fold would stamp it. Under a driver the follow-up request carries the round and is
   worded the same, so the fold replaces the investigation's answer and the line in the
   area's record is what stays. The later round's answer is the one in effect.
+- **Own words asking for more options** on the area are a correction: the
+  brainstormer adds two or three, as below.
 - **Own words naming an approach not in the list** are an option asked for midway.
-  In session, confirm it in one line before anything is drawn, which also catches an
-  answer that meant a check. Under a driver the node spends no follow-up round on a
-  confirmation: it takes it as the choice and says so in its summary. Either way it is
-  recorded as the chosen approach outside the file's list, and:
-  - **when the intake recorded `draws` true**, whatever the area's mark, draw it by reading `<plugin root>/skills/mockup-studio/SKILL.md` and following it once, inline (the skill `maister:mockup-studio`), on
-    the same folder: `task_path` the run's directory, `output_subdir: analysis/mockups`,
-    no `record`, `note` the approach in the person's own words, `scope` its slug,
-    `<area id>-<the approach's name in kebab case>`, and `existing` the area's `screen`
-    with that slug when it names a screen the product has, and any other screen the
-    product has that the approach changes: a minimum, as in `sketches`, and `areas` the
-    run's `analysis/decision-areas.json` as an absolute path (a relative `areas` is read
-    from the project root), the file the `sketches` step hands over as `decision_areas`,
-    so the option is listed under its area. Record `{area, slug, version}` in
-    `design_context.midway_options`;
-  - **only when `draws` is false** is it recorded as text and not drawn: nothing else
-    would drop the page from the flat view, and development imports that view as
-    binding.
+  In session, confirm it in one line, which also catches an answer that meant a
+  check. Under a driver the node spends no follow-up round on a confirmation: it
+  takes it as the choice and says so in its summary. Either way it is recorded as the
+  chosen approach outside the file's list. Only when the person asks to see it and
+  the intake recorded `draws` true is it drawn, by reading `<plugin root>/skills/mockup-studio/SKILL.md` and following it once, inline (the skill `maister:mockup-studio`), on the same folder:
+  `task_path` the run's directory, `output_subdir: analysis/mockups`, no `record`,
+  `against` the mark's version, `note` the approach in the person's own words,
+  `scope` its slug, `<area id>-<the approach's name in kebab case>`, `existing` the
+  area's `screen` with that slug when it names a screen the product has, and any other screen the product has that the approach changes: a minimum, as in `sketches`, and `areas` the run's
+  `analysis/decision-areas.json` as an absolute path (a relative `areas` is read from
+  the project root), so the option is listed under its area. Record `{area, slug,
+  version}` in `design_context.midway_options`. A rule area is drawn on request the
+  same way, never by default.
 
-An alternative with `check` text beside it is an investigation too, so that
-alternative is not yet the choice. An option asked for midway comes through the list's
-Other (type your answer). `check` text naming an approach, not something to look at, is
-read as one too, confirmed in one line as above.
+What to check is asked in a message of its own once "Investigate first" is chosen. An
+option asked for midway comes through the list's Other (type your answer). A reply naming
+an approach, not something to look at, is read as one too, confirmed in one line as above.
 
-On a `decision-areas-*` warning, compose every area from
+On a `decision-areas-*` warning, compose every rule area from
 `analysis/alternatives.md`, recording each answer as
-`convergence-decisions-<the area's name as a slug>`. Then summarise the chosen
-direction across the areas, naming the sketches, for `direction-approval`.
+`convergence-decisions-<the area's name as a slug>`.
 
-A correction to the alternatives — an answer or a `revise-direction` note that
-says an alternative in `analysis/alternatives.md` is wrong, missing or misdescribed —
-is not edited here. Re-delegate the brainstormer as the `alternatives` node's
-re-run says, with the correction as the note, as engine
-`references/decision-areas.md` § *A correction* says; then run
+A correction to the alternatives — an answer that asks for more options, or says an
+alternative in `analysis/alternatives.md` is wrong, missing or misdescribed — is not
+edited here. Re-delegate the brainstormer as the `alternatives` node's re-run says,
+with the correction as the note, as engine `references/decision-areas.md` §
+*A correction* says, its direction area kept as it stands; then run
 `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs area-brief --state=<task path>/orchestrator-state.yml --node=convergence --check`,
 re-delegating once on a fallback, and ask again the areas the correction changed,
 keeping the other answers. A change note a driver sends for the whole set is read
@@ -395,34 +500,33 @@ as such a correction.
 
 **Asks.**
 
-**With question sets** (rework, `convergence-decisions`): every decision area in this
+**With question sets** (rework, `convergence-decisions`): every rule area in this
 node's first request, one question per area, its `why` naming any other area its
 choice depends on. Before it suspends, `analysis/alternatives.md` and the
 drafted decision sheet in `analysis/design-decisions.md` are on disk. After the
-answers, record each as an operator decision and the chosen direction exactly as
-a terminal run does. Two chosen alternatives that conflict are an `open` risk
-whose `change` names the switch that resolves it. The areas a check was asked for
-are asked again in one follow-up round, under the same question ids (`area-brief
---patch-file` with `--area` repeated), and the later round's answer supersedes the
-investigation. Once the rounds are spent, the area stays open for
-`direction-approval` with the finding in its risk: its last investigation answer stays
-recorded as given and is counted, and the area's `open` risk, with `decision_areas`
-holding its `chosen_approach` unset, is what says it is undecided.
+answers, record each as an operator decision exactly as a terminal run does. Two
+chosen alternatives that conflict are an `open` risk whose `change` names the switch
+that resolves it. The areas a check was asked for are asked again in one follow-up
+round, under the same question ids (`area-brief --patch-file` with `--area`
+repeated), and the later round's answer supersedes the investigation. Once the
+rounds are spent, the area stays open for `brief-approval` with the finding in its
+risk: its last investigation answer stays recorded as given and is counted, and the
+area's `open` risk, with `decision_areas` holding its `chosen_approach` unset, is what
+says it is undecided.
 
-**Without question sets** (`convergence-decisions`): **not defaulted — the
-decision is left for `direction-approval`**, because everything after it is
-built on it. This node does every part of the convergence except the choice:
-- every area is still worked in full — alternatives, pros and cons, the
+**Without question sets** (`convergence-decisions`): **not defaulted — the rules
+stay proposed until `brief-approval`**, whose "Change the screens and brief" re-runs
+this step. This node does every part of the convergence except the choice:
+- every rule area is still worked in full — alternatives, pros and cons, the
   recommendation and its strongest rival — and written into
-  `analysis/design-decisions.md` as a **decision sheet**, which opens by saying
-  the direction is proposed, not chosen, and that continuing at the direction
-  gate adopts every recommendation in it;
+  `analysis/design-decisions.md` as a **decision sheet**, which says the rules are
+  proposed, not chosen, and that approving the brief adopts every recommendation in
+  it;
 - `decisions` carries no item for an area: a recommendation is not a decision,
   and nobody has chosen yet (engine `references/in-node-questions.md`, *A
   recommendation settles nothing*);
 - `risks` carries one item per area, most consequential first,
-  `{risk: "<area>: <recommended alternative> is adopted if you continue", tag: open, change: "take <strongest rival> instead"}`,
-  so each revise suggestion at the gate is a concrete switch;
+  `{risk: "<area>: <recommended alternative> is adopted if you approve the brief", tag: open, change: "take <strongest rival> instead"}`;
 - `decision_areas` records every area with `recommended` set and
   `chosen_approach` unset, and `selected_approach` stays unset;
 - an area with no recommendation is recorded the same way, its risk naming the
@@ -430,31 +534,30 @@ built on it. This node does every part of the convergence except the choice:
   ("<area>: you have not yet chosen between <A> and <B>"), never naming a role
   as the one who decides (the engine's *Speaking to the user*).
 
-**Writes.** `analysis/design-decisions.md`: the chosen approach and its
-rationale, the key decision per area, the trade-offs accepted, and the
-alternatives considered in brief, pointing at `analysis/alternatives.md` for
-the detail. Each chosen sketch — on a decision sheet, each recommended one — is
-named by its version page, `analysis/mockups/versions/<version>/<slug>.html`, or
-`analysis/mockups/versions/<version>/ascii-mockups.md#<slug>` for ASCII, the
-version from `design_resources` or `midway_options`: the final screens remove every
-flat sketch page, since no final screen keeps a sketch's slug.
+**Writes.** `analysis/design-decisions.md`: the chosen direction, then the key
+decision per rule area, the trade-offs accepted, and the alternatives considered in
+brief, pointing at `analysis/alternatives.md` for the detail. A rule area drawn on
+request is named by its version page, `analysis/mockups/versions/<version>/<slug>.html`,
+or `analysis/mockups/versions/<version>/ascii-mockups.md#<slug>` for ASCII, the
+version from `midway_options`: the final screens remove every flat page that is not
+a final screen.
 
-The chosen direction is written under a second-level heading named "The chosen direction", and its picture, when you draw one, is a fenced block there; the engine draws the page's ledger and one record per area from the areas file and the run's record, so the document holds no table of the areas. Where you write a decision item yourself, as a terminal run does, add `chosen`, a list of the chosen options' ids (one id for a single choice), beside `answer`, and leave it out when the answer is the person's own words; a folded answer carries it already. Once the document is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/design-decisions.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
+The chosen direction is written under a second-level heading named "The chosen direction", from the `mark:` lines: the direction and its version, who chose it, its clickable page when the brief prints one, the pins sent with it and the remarks, and its picture, when you draw one, is a fenced block there; the engine draws that section from the run's record when a mark is recorded. The engine draws the page's ledger and one record per rule area from the areas file and the run's record, so the document holds no table of the areas. Where you write a decision item yourself, as a terminal run does, add `chosen`, a list of the chosen options' ids (one id for a single choice), beside `answer`, and leave it out when the answer is the person's own words; a folded answer carries it already. Once the document is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/design-decisions.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
 
-**Summary.** With a choice made: a `headline` naming the direction, the
-direction across the areas in `summary`, and the trade-offs it accepts in
-`risks`, each `tag: tradeoff`. Without question sets: the items above, and a
-`headline` and `summary` saying the direction is proposed and how many areas
-await a choice. Risks are written after the answers: one the person's choice
+**Summary.** With the rules chosen: a `headline` naming the chosen direction and the
+rules, the rules in `summary`, and the trade-offs they accept in `risks`, each
+`tag: tradeoff`. With no rule area: a `headline` saying the direction stands with no
+rule to settle. Without question sets: the items above, and a `headline` and
+`summary` saying the rules are proposed and how many areas await a choice at the
+brief checkpoint. Risks are written after the answers: one the person's choice
 settled is not carried (a recommendation they took is no longer "not yet chosen"),
-and each open question is one risk, worded once. The summary carries three more keys,
+and each open question is one risk, worded once. An earlier step's risk that the mark
+or an answer settled is retagged `resolved` on that step's own entry. The summary carries three more keys,
 beside `summary` and never on the node's entry under `nodes`: `selected_approach`,
 `trade_offs_accepted` and `decision_areas` — each element `area`,
-`alternatives_count`, `recommended` and `chosen_approach`. Every area is in
-`decision_areas`; a dropped area is a defect to resolve before completing.
-Where `summary` speaks of the sketches it names them by the options they draw, as
-engine `references/node-summaries.md` § *In the reader's words* has every thing
-named; the page to open is in `artifacts`.
+`alternatives_count`, `recommended` and `chosen_approach`, one per rule area. Every
+rule area is in `decision_areas`; a dropped area is a defect to resolve before
+completing. Where `summary` speaks of the sketches it names them by the options they draw, as engine `references/node-summaries.md` § *In the reader's words* has every thing named; the page to open is in `artifacts`.
 
 A midway draw is a turn like any other, and this step is the one that closes after it.
 When the turn published an HTML version, the step closes only after the turn's
@@ -463,54 +566,26 @@ When the turn published an HTML version, the step closes only after the turn's
 `followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
 to take the pictures. No other reason is given for a missing picture.
 
-Last, say what `direction-approval` is asked for. The direction only records the
-answers when all five of these hold: every `decision_areas` entry has its
-`chosen_approach`; every area's decision is `by: operator`; no risk is `open` or
-`stop`; no decision is `by: run`; and nothing recommends `revise-direction`.
-
-- **All five hold.** Write `recommends: {option: approve-direction, reason}` and no
-  `gate_family`: the gate confirms what the person already chose. The reason is one
-  line saying whose answers the direction is, the person's as they gave them ("The
-  direction takes your answers to the four areas as you gave them"), and it names an
-  approach asked for midway when one of them is one ("…, one of them an approach you
-  asked for midway"). It never says the answers are unchanged or as recommended: how
-  many differ from the recommendation is the checkpoint's own line, counted from the
-  recorded answers, and the two are read side by side.
-- **Any one fails.** The direction adds to what was answered or changes it — an
-  area left for the gate, a choice the run made where nobody could be asked, two
-  answers still in conflict. Write `gate_family`, the stricter family of the brief's
-  `gate families (direction-approval):` line, as engine `references/gates.md` §
-  *Before every gate — the gate brief* says; with no such line, write neither key.
-
-**Re-run.** After `revise-direction`: with a choice made, re-ask only the areas
-the note reopens and keep the other choices; without question sets, take the
-alternative the note names for each area it names, recorded as
-`{decision: "<area>: <alternative> — chosen at the direction gate", by: operator}`
-with who answered, and leave the rest open. An approach the note names outside the
-list is read as an option asked for midway. Say again what the gate is asked for,
-from where the areas now stand: the reason is written again, never kept from the
-attempt before, and `gate_family: null` withdraws a proposal the direction no
-longer needs.
+**Re-run.** After `brief-approval`'s "Change the screens and brief": the mark stays
+as recorded. With choices made, re-ask only the rule areas the note reopens and keep
+the other answers; without question sets, take the alternative the note names for
+each area it names, recorded as
+`{decision: "<area>: <alternative> — chosen at the brief checkpoint", by: operator}`
+with who answered, and leave the rest proposed. An approach the note names outside
+the list is read as an option asked for midway.
 
 **Budget.** Re-read the alternatives and re-ask the areas.
 
 ---
 
-## `direction-approval`
-
-**Exception.** Its continue option means more under a driver. When
-`convergence` left the areas open, continuing is the operator adopting
-every recommendation on the decision sheet; the gate's recorded answer, with who
-gave it, is that choice. Nothing is written back into the sheet.
-
----
-
 ## `specification`
 
-**Does.** Inline, with no agent and no question. Read
-`analysis/design-decisions.md` first; for a decision sheet with areas left open, a
-continue recorded at `direction-approval` means every recommendation was adopted,
-and the specification says so, naming who answered. When the `work_context` folder
+**Does.** Inline, with no agent and no question. Read the brief's `mark:`, `pin:`
+and `remark:` lines and `analysis/design-decisions.md` first: the specification is
+the chosen direction's, each pin sent with the mark is a decided change to the
+screen it names, and the remarks are evidence, never requirements. A decision sheet
+with rule areas left open is written from its recommendations, each named as
+proposed until the brief checkpoint. When the `work_context` folder
 exists, read it as well, images and PDFs opened with the session's own file tool: it
 is background, never a specification, and nothing in it is changed.
 
@@ -554,29 +629,30 @@ whose `change` brings it back into scope, beside the open answers, each
 
 **Does.** The groups are drawn by agents: a turn that sends four screens or more in two groups or
 more dispatches one `maister:mockup-screen-drawer` agent per group through `invoke_subagent`, as the
-skill's step 4 says; this session never draws those groups itself. One turn of the studio on `analysis/mockups/`, built on the folder's latest
-version: read `latest` from `analysis/mockups/versions/index.json` and pass it as
-`against`, since the convergence may have added turns; with no index yet, this turn
-is the first. The format comes from `options.mockup_format`.
+skill's step 4 says; this session never draws those groups itself. One turn of the studio on `analysis/mockups/`, built on the marked version: pass the
+version the brief's `mark:` line names as `against`. The format comes from
+`options.mockup_format`.
 
-It draws the final screens from `analysis/design-decisions.md`, the problem statement
-and the personas, and from `analysis/feature-spec.md` **only when the state records
-`specification` completed**. A decision sheet with areas left open reads as every
-recommendation adopted once `direction-approval` continued. When the `work_context`
-folder exists, the turn is passed it: the context pack, images and PDFs included,
-read for what the screens show and say, and never changed.
+The final screens are the chosen direction's screens with the decided changes, and
+nothing is drawn twice. Pass `drop` every other direction's screens (`<direction
+id>-<screen>` for each direction not chosen), every page drawn for a rule area on
+request, and `who-this-is-for`, so the flat view is the final screens alone. Pass
+`scope` only the chosen direction's screens a decided change touches: a rule
+answer in `analysis/design-decisions.md`, a pin sent with the mark (`pin:` lines,
+the person's words as the change), a screen that shows a note on the design as its
+own text (read each carried page for one: where focus goes, what a key does, what
+happens next), and, when the state records `specification`
+completed, what `analysis/feature-spec.md` changes. With no such change, `scope` is
+empty: the turn carries and drops only, and the chosen direction's screens are the
+final screens. A decision sheet with rule areas left open is drawn from its
+recommendations. When the `work_context` folder exists, the turn is passed it: the
+context pack, images and PDFs included, read for what the screens show and say, and
+never changed.
 
-Its note lists the final screens, each by a slug of its own (a screen name, free and
-never prefixed), and tells the turn to `drop` every slug of `against` that is not a
-final screen: the sketches and midway options (`<area id>-<option id>`), chosen or
-not, and `who-this-is-for`. The flat view is then the final screens alone. Pass as
-`existing` each screen the product has that a final screen changes, by the name its
-area's `screen` gives in `analysis/decision-areas.json`, with that final screen's
-slug, so it is drawn from the current screen as the sketch was. The note also
-says to draw only the fields the decisions, the specification and the data model
-name, and to list any other field a screen needs as an assumption. That list is a
-minimum too: a final screen that changes a screen no area names, one a chosen option
-also reaches, is passed by the name the product shows for it.
+Pass as `existing` each screen the product has that a changed screen draws, with its
+slug, so it is drawn from the current screen as the direction was. The note says to
+draw only the fields the decisions, the specification and the data model name, and
+to list any other field a screen needs as an assumption. That list is a minimum too: a final screen that changes a screen no area names, one a chosen option also reaches, is passed by the name the product shows for it.
 
 **Writes.** Add the turn to `design_context.design_resources` from the version's
 manifest.
@@ -594,8 +670,8 @@ When the turn published an HTML version, the step closes only after the turn's
 `followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
 to take the pictures. No other reason is given for a missing picture.
 
-**Re-run.** One more turn on the latest version, with the note. The earlier versions
-stay in the folder.
+**Re-run.** One more turn on the version the last attempt drew, with the note and
+the same `drop`. The earlier versions stay in the folder.
 
 **Budget.** Retry the turn once.
 
@@ -604,8 +680,9 @@ stay in the folder.
 ## `brief`
 
 **Does.** Runs on every path, because a parent reads what it writes
-(*Embedded mode*). A decision sheet with areas left open reads as every recommendation
-adopted once `direction-approval` continued.
+(*Embedded mode*). It reads the brief's `mark:`, `pin:`, `remark:` and `clickable:`
+lines. A decision sheet with rule areas left open is written from its
+recommendations, which approving the brief adopts.
 
 1. **Assemble the layered `outputs/product-brief.md`** from the documents on disk,
    pointing at them rather than repeating them:
@@ -613,11 +690,15 @@ adopted once `direction-approval` continued.
      acceptance criteria, condensed; and the user stories, each by its id and whole —
      never condensed;
    - **Persona cards**;
-   - **Design decisions** per area, pointing at the decision record and the
-     alternatives, and naming each chosen sketch by its version page,
+   - **The chosen direction**: its title, the version it was chosen in or that it
+     was written as text, who chose it, the pins sent with it as decided changes,
+     its clickable page as the interaction reference when the brief prints one, and
+     the remarks as evidence;
+   - **Design decisions** per rule area, pointing at the decision record and the
+     alternatives, and naming each page drawn on request by its version page,
      `analysis/mockups/versions/<version>/<slug>.html`, or
      `analysis/mockups/versions/<version>/ascii-mockups.md#<slug>` for ASCII, the
-     version from `design_resources` or `midway_options`;
+     version from `midway_options`;
    - **What changes, per screen**: when the state records `specification` completed,
      `analysis/feature-spec.md` carried in full instead. Otherwise this node writes it,
      from the decisions and the final screens: each screen's title, notes line
@@ -628,7 +709,11 @@ adopted once `direction-approval` continued.
      HTML, or
      `analysis/mockups/ascii-mockups.md` for ASCII; when `screens` was skipped, per
      step or flow from the decisions alone, as behaviour, rules and wording, never
-     fields, endpoints, verbs, status codes or response nesting;
+     fields, endpoints, verbs, status codes or response nesting. With screens drawn,
+     open each final page beside its text and describe what that page shows, no more:
+     which controls stand on which rows, in which state, in the page's own words. A
+     decided behaviour no final page shows is written as a rule, saying it is not
+     drawn; a decision a page contradicts is an `open` risk, never smoothed over;
    - **Mockup references**, only when the state records `screens` completed: links to
      the flat pages under `analysis/mockups/` and the gallery, or the ASCII inline;
    - **Delivery scope**, always: each member in scope under its title, as one plain
@@ -667,7 +752,8 @@ adopted once `direction-approval` continued.
 6. **Write the product explainer**, `outputs/product-explainer.html`, the page that
    goes to stakeholders, as the `writes an explainer` row says, when the brief's
    `explainer:` line names it: one page answering "What are we building, what did
-   we decide, and why?", `stage: convergence`, `decisions` the chosen approach per
+   we decide, and why?", `stage: convergence`, `decisions` the chosen direction with
+   who chose it and each remark in the person's words, the chosen approach per rule
    area and the ideas deferred, as `analysis/design-decisions.md` records them.
    Sources: `analysis/scope.md`, `analysis/design-decisions.md`, the final screens
    — the latest version folder under `analysis/mockups/versions/`, or
@@ -686,7 +772,8 @@ touches, `api` before `web`, written from what the design agreed; `mobile` is le
 and the check's result, how many agreed points the scope carries and each one still
 missing. When the state records `screens` skipped,
 `summary` also says no screens were drawn, so both revises read as rewriting the brief,
-with `change-screens-and-brief` rewriting the specification first when one was written.
+with `change-screens-and-brief` reopening the rules, and rewriting the specification
+when one was written, first.
 `recommends` the `change-brief` revise when the check found a point missing, the reason
 naming it. A point still missing at approval stays an `open` risk. `risks` holds only
 what this step found: the gate lists the specification's and the screens' risks from

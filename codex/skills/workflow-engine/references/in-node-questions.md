@@ -334,6 +334,13 @@ wrote through the node's `with: decision_areas` and renders each area from it. T
 its check and the few labels the verb adds are in `references/decision-areas.md`. The area ids,
 and the order they are asked in, are the file's.
 
+**A direction area is not asked here.** When the file opens with an area carrying
+`directions: true`, that area belongs to the gate whose continue marks a direction: the verb never
+lists, asks or checks it, and an `--area` naming it is refused as unknown. Once that gate's answer
+carries a mark, every area the verb renders carries the line `Chosen direction: <direction
+title>` in its question and write-up, so each rule is decided for the direction already chosen.
+Nothing is added to answer: the line is a fact the run recorded, never an option.
+
 **In session, one area per call**, in the file's order, each from its picker, with the plugin
 root written as its absolute path rather than the variable (the invocation contract in this
 skill's `SKILL.md` says why):

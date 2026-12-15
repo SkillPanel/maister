@@ -8,8 +8,10 @@ and that records what it was built from so a turn can tell when it has gone stal
 **Make sure the pack has current references for the screens you change.** For a screen it has no page
 for, add one (`ground-add`, *Adding one reference*); for pages whose sources changed, refresh it
 (`--ground`, *Refreshing the pack*). Both leave every fresh page alone. The whole pack is drawn again
-only when its tokens or its shell changed, when its schema is older than the plugin's, or when a
-person asks for it with `--all`.
+only when its tokens or its shell really changed — the frame is drawn again first and compared with
+the sealed one — when its schema is older than the plugin's, or when a person asks for it with
+`--all`. A mockup turn never draws every page for a frame change: it draws the frame and its own
+pages, and leaves the others marked stale.
 
 A turn builds the pack when `ground-status` says `missing`. It refreshes an existing pack in one case
 only: the pack is stale for an existing screen the turn changes (*Staleness*), so the screen it would
@@ -56,7 +58,7 @@ dark theme beside it when the project has one.
   setup) — recorded as a lockfile source naming the package.
 
 **Shell sources** — only the files that draw the frame around every screen: the header, the
-navigation, the sidebar, the content area. A change to one redraws the whole pack, so a router, a
+navigation, the sidebar, the content area. A change to one draws the frame again, so a router, a
 route table or an entry file that only picks or mounts a screen is not one: it gets no kind and is
 left out of `sources` and of every page's own, since a new route changes no screen that is there. A
 file that does both is a shell source. Where to look, by stack:
@@ -75,6 +77,24 @@ component structure, the tokens applied. When nothing matches, record no shell s
 minimal `shell.html` — a header and a content frame in the project's tokens — and say in
 `tokens.md` that the shell is heuristic, so a later `--ground --all` in a project that grew a layout
 replaces it.
+
+**Frame sources are the frame alone.** The theme, tokens and lockfile sources are the stylesheets
+and config that define colours, type, spacing, radii and shadows — the token css, a Tailwind or
+theme config, a theme module — and the lockfile's theme package. The shell sources are the app's own
+frame layout files: the shell, its top bar, the global navigation. **A component the pages use is
+never a frame source**, however many pages use it — a chip, a list box, a menu, a width hook, the
+toasts: it is a source of each page that uses it, listed in that page's own `sources`. A frame
+source that changed costs a frame check (*Refreshing the pack*); a component that changed costs the
+pages that list it. The engine does not judge a file's role, so a component a pack recorded as a
+frame source costs one frame agent and a comparison, never a full rebuild by itself, and the next
+frame drawn records its sources under this rule.
+
+**The frame's facts** — what the frame holds, recorded beside its sources as `frame`: `values`,
+every token name the theme and token sources declare with the value it resolves to (the default
+theme; a dark value as `<name>@dark`), and `shell`, the shell's regions and global navigation
+labels in the order the screen shows them. They are the frame's content, not its wording: a frame
+drawn again from sources whose values did not change records the same facts, however `tokens.md`
+is written, and the seal keeps their hash to compare with.
 
 **Responsive layout** — written in `tokens.md` under a `## Responsive` heading, from the theme and
 shell sources: the breakpoints by name and width, and what the shell does under the narrowest one
@@ -141,7 +161,10 @@ copy put in its place — so no file the build wrote, the marker included, stays
 `kind` (`none`, `refresh` or `full`), `redraw` (each page with the changed sources behind it), `add`
 (each named screen with no page), `strings`, `kept` (how many pages stay as sealed), `groups` (the
 pages of each drawing agent), `agents` (how many are sent in all) and, for a full rebuild, its reasons
-in `why`. `--existing=<names>` scopes it to those screens; a stale page that shares a changed source
+in `why`. When a frame source changed and nothing else makes the rebuild full, the plan is a
+refresh with `frame_check`: the frame is drawn first and compared, and `if_frame_differs` names the
+pages and agents a full rebuild would take if it differs — the count is known before anything is
+drawn. `--existing=<names>` scopes it to those screens; a stale page that shares a changed source
 with one of them comes along, since that source is hashed again. `--all` plans a full rebuild, or
 with names those pages whether stale or not. A fresh page is never in a plan without `--all`, unless
 the whole pack is drawn again. A name in `add` that a recorded page pictures under another name is
@@ -151,17 +174,29 @@ given by that page's slug instead, and the plan taken again.
 every three more, never more than four at once, the pages with the most sources spread first.
 
 1. **Clear.** `turn.mjs ground-clear --plan --pack=<pack> --root=<project root>`, with the same
-   `--existing` and `--all` the plan was taken with. It works the plan out again, clears only what it
+   `--existing` and `--all` the plan was taken with, and `--narrow` for a plan that must not widen
+   (a mockup turn's, or the person's choice of only the stale pages). It works the plan out again, clears only what it
    draws, keeps it in the build marker and prints it. On `none` there is nothing more to do.
 2. **Draw.** Dispatch `grounding-pack-builder` agents, as the skill's `--ground` row says. When the
    plan's `frame` is true, one `frame` agent goes first and is waited for, since every page is drawn
-   from its tokens and shell; with no `groups` it also chooses the pages of a first build. Then one
-   `pages` agent for each entry of `groups`, all in one message. Each writes its own input file,
+   from its tokens and shell; with no `groups` it also chooses the pages of a first build.
+   **The frame first.** When the plan's `frame_check` is true, the frame agent is given `check`: it
+   draws `tokens.md` and `shell.html` and records the frame's sources and facts, nothing else. Once it
+   returns, run `turn.mjs ground-frame --pack=<pack> --root=<project root>` and go on with the plan
+   it prints. `same`: the refresh goes on as planned. `changed`, a plan that is not `narrow`: the
+   plan is now a full rebuild — every page and the strings cleared, the frame just drawn kept — and
+   before its agents are sent the caller says so in one line: "The tokens or shell changed
+   (<the changed frame sources>): redrawing all <pages> reference pages with <agents> drawing
+   agents." `changed`, a `narrow` plan: it goes on as planned, and the seal marks every page it
+   keeps as drawn under the old frame (`frame_stale`), stale until a later `--ground` draws it.
+   Then one `pages` agent for each entry of `groups`, all in one message. Each writes its own input file,
    `<pack>/.sources/<group id>.json`. A group that failed gets one fresh dispatch.
 3. **Seal** once every agent has returned: `turn.mjs ground-seal --pack=<pack> --root=<project root>`.
    After a refresh it refuses a planned page nobody drew or dropped (`pack-not-rebuilt`) and a page the
    plan does not draw (`sources-file-malformed`), takes again only the hashes of the pages drawn, and
-   keeps the rest as sealed. A source other pages share that changed after the clear is refused too:
+   keeps the rest as sealed. After a frame check it records the frame's sources as the frame agent
+   listed them: one the pack recorded as a frame source and the agent no longer lists stays, as a
+   `screen` source with its sealed hash, while a page lists it. A source other pages share that changed after the clear is refused too:
    clear with `--plan` again. It prints `build`, which `grounding.json` keeps as `last_build`: what was
    drawn again, why and from which changed files, what was added and dropped, and how many pages were kept.
 
@@ -175,14 +210,19 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
    `--yes`, run `turn.mjs ground-ask` with the same flags and ask what it prints with ask_user,
    its arguments passed exactly as printed. "Redraw everything" goes on; "Only what changed" drops
    `--all` and goes on with that plan; "Leave the pack as it is" closes, with nothing written. A
-   refresh never asks, nor does a first build. **Every asking is a fresh `ground-ask`**, a second one
+   frame check counts as a full rebuild here, since it may turn into one: "Every page if the frame
+   differs" goes on with the plan; "Only the stale pages" goes on with `--narrow` added to the clear.
+   `--yes` takes the frame check as planned. A refresh never asks, nor does a first build. **Every asking is a fresh `ground-ask`**, a second one
    in the same session too: its reasons and counts are those of the pack as it is now, so never
    repeat the question from an earlier print or from memory. `grounding-malformed` from `ground-status` is a full
    rebuild: go on from here.
 3. Clear, draw and seal, as above.
 4. Close from the seal's `build`, each redrawn page's changed files its `sources`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
    (<the changed sources>), added <pages>; <kept> kept as they were." or "Rebuilt the grounding pack
-   (digest `<first 8>`): <why>.", then the commit note. On a failure, the close names it and says the
+   (digest `<first 8>`): <why>.", then the commit note. After a frame check the close adds "The
+   tokens and shell were drawn again and match the sealed ones." when its `frame` is `same`, and
+   "<n> pages were drawn under the old tokens or shell and are marked stale." after a narrow one
+   that found them changed. On a failure, the close names it and says the
    pack may be partly drawn: run `--ground` again, or restore it from version control.
 
 **The question is this entry's alone.** A person typed the command, so a person answers. A turn, under
@@ -202,7 +242,9 @@ screen the project no longer has.
 1. Clear the pack with `ground-clear`, then write its files afresh (*Building afresh*).
 2. Write `<pack>/.sources.json` with the file tool: `{sources, images, references}`. Each source is
    `{path, kind, package?}`, `kind` one of `theme`, `tokens`, `lockfile`, `shell` or `i18n`, the path
-   relative to the project root; a `package-lock.json` source names its `package`. Each image is
+   relative to the project root; a `package-lock.json` source names its `package`. `frame` holds
+   the frame's facts (*What to harvest*): without them the seal keeps no frame hash, and the next
+   frame check counts the frame as changed. Each image is
    `{path}`. Each reference is `{slug, title, sources}`: the page `reference/<slug>.html`, the name
    the product shows for the screen, and the paths of the files that produce it. A reference's
    source that `sources` does not list is recorded with the kind `screen`, so those files need no
@@ -244,6 +286,11 @@ reference, the `unmatched` ones, and `stale` with the `sources` responsible — 
 sources that back a matched screen. A name matches a reference by its slug, by its title or as one
 of its source paths. A changed string catalogue alone, or a source only other screens' references
 list, is stale for none of them.
+
+**Drawn under an older frame.** A page a narrow build kept while the frame changed carries
+`frame_stale` in `grounding.json`: `ground-status` reports `frame-stale` among its reasons and the
+page as stale, a turn that changes its screen draws it again, and the next plan redraws it with the
+reason `frame`, with no source of its own behind it.
 
 **What a run changed** is a separate question. With `--state=<run's orchestrator-state.yml>`,
 `ground-status` also prints `base`, the run's current base commit (`task.base_commit`: the commit the run started from, moved by `move-base` after a merge; null when
@@ -310,7 +357,9 @@ The scripts return codes only; the turn writes the sentences into `.turn.json`'s
   refresh it." — the reasons in words: which sources changed or went, or that the pack's schema is
   older than the plugin's;
 - after refreshing a pack stale for the turn's screens: "Refreshed the grounding pack at `<path>` for
-  <the screens> (<the changed sources>); commit it so later turns and machines reuse it."
+  <the screens> (<the changed sources>); commit it so later turns and machines reuse it." When its
+  frame check found the frame changed, the note adds "<n> other pages were drawn under the old
+  tokens or shell and are marked stale; run /maister:mockup-studio --ground to redraw them."
 - after adding a reference: "Added the reference `<slug>` to the grounding pack; commit it."
 
 The manifest records the digest and the staleness either way.

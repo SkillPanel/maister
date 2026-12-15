@@ -47,7 +47,7 @@ The turn reads the project's grounding pack and standards before dispatching you
 
 - **Tokens and recipes** (the pack's `tokens.md`): name each element by the real component, class or token the code uses. Do not invent a visual language when one exists.
 - **The app shell** (the pack's `shell.html`, or its description): draw every screen inside the real shell — its navigation labels, header and frame.
-- **Strings**: use the product's real copy, not placeholder text.
+- **Strings**: use the product's real copy, not placeholder text. A note on the design (where focus moves, what a key does, what happens after a click) is an annotation beside the screen, never text inside it.
 - **Standards** (resolved file paths): READ every standard file you are given (frontend, design, accessibility). Honor their rules in the mockups.
 - **Fields**: A screen shows only the fields — the values, columns, labels and per-item details — that the note, the context, the decision areas, the design or specification documents the turn was given, the data model they name, or the grounding pack's reference pages and strings name; a field the design rules out is never drawn, even where the product's other screens show one. A field a screen cannot be read without that none of them names is drawn and returned in `assumed` (below), never drawn as if it were decided. A column, an action column and a setting are fields too, and whether a field is named is read in those sources, never in what your prompt says of it: a field or a value the prompt adds that none of them names is returned in `assumed` all the same.
 

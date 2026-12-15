@@ -83,7 +83,12 @@ judges nothing else — so a newer definition in a mixed fleet is a diagnostic, 
 | `brief` | no | Node id → the data a node's brief prints beside its prose (§ 3.3) |
 | `chain_only` | no | `true` for a workflow that runs only as a step of a chain (§ 1); default `false`. Outside the recorded identity |
 | `changes_code` | no | `true` for a workflow that changes the project's code; default `false`. Omitting it reads as `false`. It tells a reader what the workflow does: no run reads it, and the engine does not verify it. Outside the recorded identity. An overlay may raise it (§ 12); `locate --name` reports the folded value |
-| `auto_continue` | no | The gates the workflow continues by itself when the step they close ended clean, each a gate of this definition with one plain continue, none twice; recorded `by: workflow`. A project's `ask` asks such a gate every time (`references/gates.md` § *A gate the project's config continues*). Outside the recorded identity |
+| `auto_continue` | no | The gates the workflow continues by itself when the step they close ended clean, each a gate of this definition, none twice; recorded `by: workflow`. A gate with one plain continue takes it; a gate with several continues takes the one a closing step recommends, and is asked when none does. A project's `ask` asks such a gate every time (`references/gates.md` § *A gate the project's config continues*). Outside the recorded identity |
+| `driven_auto_continue` | no | The gates the workflow continues by itself only under a driver, by the same rule as `auto_continue`; a terminal run asks them. A gate is in this list or in `auto_continue`, never both. Outside the recorded identity |
+| `always_ask` | no | The gates the workflow always asks: no list of the definition's and no project config continues them. Each a gate of this definition, none twice. Outside the recorded identity |
+
+No continue list may name a gate in `always_ask`, or a gate whose continue takes a mark (§ 6):
+only a person or a driver gives a mark.
 
 `profiles:` is not a definition key: profiles belong to an overlay, and a definition's own are
 refused rather than silently ignored. Nor is there a `title:` key: a workflow's title is its
@@ -337,6 +342,8 @@ revise option only `reruns`, and on a continue option only `sets`;
 | `effect` | what the option does — one of the effects below |
 | `reruns` | a revise option's target: the task node the run is sent back to |
 | `sets` | a continue option's gate values: a map of value key to `true` or `false`, recorded on the gate when it is the answer |
+| `marks` | a continue option answered with a mark: `direction`, the direction chosen and the version it was seen in. At most one per gate |
+| `turn` | a revise option of a gate with a marking continue: the drawing round it starts, `more`, `clickable` or `comment`, each once per gate |
 
 <!-- vocabulary: OPTION_EFFECTS -->
 | Effect | What the answer does |
@@ -395,6 +402,23 @@ it records the answer, a skipped gate records every key false, and a revise that
 clears them. The brief walks each continue on its own answer, so each option names where it leads,
 and the closing node may say which one it recommends and why (`references/gates.md` § *Before every gate — the gate brief*). `sets` is part of
 the graph's identity, its keys in sorted order, so adopting it moves the definition's hash.
+
+**A marking gate is answered with a mark.** Its continue carries `marks: direction`: the answer
+names the direction chosen and the version it was seen in, with any pins and remarks, so only a
+person or a driver gives it, and no continue list names the gate (§ 3). The directions come from
+the decision areas file one of its needs writes: the gate needs exactly one direct need whose
+`outputs.artifacts` declares `decision_areas`. Its revises may each carry a `turn`, the drawing
+round the answer starts — `more` directions, one made `clickable`, or a `comment` on a screen —
+each at most once. Both keys are part of the graph's identity.
+
+```yaml
+    options:
+      choose-direction:  {effect: continue, marks: direction}
+      more-directions:   {effect: revise, reruns: alternatives, turn: more}
+      make-clickable:    {effect: revise, reruns: sketches, turn: clickable}
+      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      stop-design: stop
+```
 
 A question is shown as written, so a value from earlier in the run does not go into `ask`; a node the gate needs names it in its summary. The one value a question may carry is the name of the part the run builds, through the gate's part ask (§ 3.1). The
 gate brief — the closing node's summary, decisions, risks and a recommended option — is rendered

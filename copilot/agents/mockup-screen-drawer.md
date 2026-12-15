@@ -95,6 +95,9 @@ no shell command: everything you need is read and written with the file tools.
   folder and in the flat copy alike. Never a script, never a `data-screen` attribute of your own.
 - **Screens are user-facing**: the product's real copy from the strings files, never requirements,
   architecture or data-flow diagrams, and never placeholder text where the product has words.
+- **A note on the design is never screen text.** Where focus moves, what a key does, what happens
+  after a click, why something is laid out as it is: the person using the product never reads
+  that. It goes in the entry's `notes`, and the screen shows only what the product would say there.
 - **The pack's shell frames every screen**: its header, navigation and page width, as
   `shell.html` draws them, inside your markup. The page around it adds only its container.
 - **Tokens go by their real names**, and every class and custom property you use comes from

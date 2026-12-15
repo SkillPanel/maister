@@ -10,9 +10,11 @@
  * cannot report that it failed to load: the screens whose page was not there,
  * whether the working prototype was not there, the references kept under
  * `base/`, and the changed screens the version built on does not list. Another
- * format names its own document. A manifest that cannot be read never refuses:
- * an html version is listed as unreadable, and every other read that fails
- * reads as nothing found.
+ * format names its own document. A clickable version carries the link its
+ * index entry holds, which the shell reads to keep it out of the version
+ * picker and to show it beside the option it makes clickable. A manifest
+ * that cannot be read never refuses: an html version is listed as
+ * unreadable, and every other read that fails reads as nothing found.
  *
  * It holds manifests only, no markup, no style and no picture data, and is
  * written without indentation, so it stays small with many screens.
@@ -76,7 +78,11 @@ function documentOf(versionDir, version, format) {
   return isFile(path.join(versionDir, 'index.html')) ? `versions/${version}/index.html` : `versions/${version}/scope.md`;
 }
 
-/** One entry of the data for one index entry. */
+/** A clickable version's link as its index entry holds it, `{version, area, option}`; false for anything else. */
+const clickableLink = link => link !== null && typeof link === 'object'
+  && ['version', 'area', 'option'].every(key => typeof link[key] === 'string');
+
+/** One entry of the data for one index entry; a clickable version carries its link. */
 function entryOf(where, item) {
   const versionDir = where.dir(item.version);
   const manifest = manifestOf(versionDir);
@@ -88,6 +94,7 @@ function entryOf(where, item) {
     parent: typeof item.parent === 'string' ? item.parent : null,
     format,
     readable: format !== 'html' || manifest !== null,
+    ...(clickableLink(item.clickable) ? { clickable: item.clickable } : {}),
   };
   if (format !== 'html') return { ...entry, document: documentOf(versionDir, item.version, format) };
   if (manifest === null) return entry;

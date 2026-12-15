@@ -110,6 +110,14 @@
  * refusal and this module's is a degradation, and one shared helper would have to
  * carry both meanings.
  *
+ * A marking gate. A gate whose continue takes a mark (`marks: direction`) is
+ * asked from its directions (`directionsOf`): the checkpoint and the request
+ * carry the declared directions block, and each picker lists the directions
+ * in place of the bare continue (`directionPicker`). A gate whose areas file is
+ * missing, stale or invalid, or holds no direction area, is refused in every
+ * form but the verdict, `gate-brief-no-directions`, naming the revise that
+ * writes it or, when the run froze none that does, the ways on without one.
+ *
  * Held choices. A choice the writer held for a person's approval
  * (`outstandingHeld`) is listed on every form right after the summary, ahead
  * of the risks and the decisions, and is the last thing the budget trims — to
@@ -139,17 +147,19 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
-import { MORE_DETAILS_ID, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, nodeKindIn, resolve, reviseStretch, skipGuardAsks } from './graph.mjs';
+import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
-import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, formOf, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, directionPicker, formOf, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
-import { areasProducer, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
+import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE, areasProducer, clickableRow, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
+import { directionsOf, lastRoundOf, markedChoice } from './directions.mjs';
+import { gateTarget } from './ask-record.mjs';
 import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -465,6 +475,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       ok: true,
       verdict: {
         recommended,
+        // Whether the recommended continue is the one a closing step's
+        // `recommends` named, never the engine's most-steps fallback: a gate
+        // with several continues passes by itself only on such a continue.
+        recommendedByStep: preferred?.byStep === true && preferred.option === recommended,
         effect: chosen === null ? null : isPlainObject(chosen) ? chosen.effect : chosen,
         withheld: withheld !== null && recommended === null,
         stop: closing.risks.some(isStopRisk),
@@ -481,6 +495,20 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       warnings,
     };
   }
+  // A gate whose continue takes a mark is asked from its directions, and from
+  // nothing else: a file that holds none is refused here, in every form, and
+  // nothing is asked from it.
+  let directions = null;
+  if (markingContinueOf(gateNode) !== null) {
+    const found = directionsOf({ doc, runDir, gate: node, graph: current.drift ? null : graph });
+    if (!found.ok) return refuse('gate-brief-no-directions', noDirections({ state, node, gateNode, byId, warning: found.warning, stretches: reviseStretches(doc, recorded, byId, node, null), drift: current.drift }), warnings);
+    directions = found;
+    // Asked again after a drawing round, the gate opens on what that round produced.
+    const round = lastRoundOf({ doc, runDir, gate: node, found, graph: current.drift ? null : graph });
+    if (round !== null) closing = ledByRound(closing, round, current.display.titles);
+  }
+  const drawn = directionPages(directions, runDir);
+
   // The recommended continue walked first, as the pickers list it, so every
   // form's per-continue Next lines read in the options' order.
   const continues = continuesOf(options).sort(([a], [b]) => (b === recommended) - (a === recommended));
@@ -520,22 +548,22 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // show it as it stands, on every form: the labels-only call a session passes
   // on carries no Review line, so the warning is what tells it to regenerate
   // the page before asking.
-  for (const { file, html } of reviewFiles(doc, runDir, ids, byId).filter(each => each.stale)) {
+  for (const { file, html } of reviewFiles(doc, runDir, ids, byId, drawn).filter(each => each.stale)) {
     const shown = path.relative(projectRootOf(runDir), html).split(path.sep).join('/');
     warnings.push({ code: 'companion-stale', message: `companion-stale: ${shown} is older than ${path.basename(file)}; regenerate the page before asking` });
   }
   let built = null;
-  const checkpointOf = () => (built ??= buildCheckpoint({
-    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld, owed, unreported,
+  const checkpointOf = () => (built ??= withDirections(buildCheckpoint({
+    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld, owed, unreported, drawn,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
-  }));
+  }), directions, gateNode));
   // Every form carries the panel an editor extension draws above the question,
   // whichever form was asked for: a gate may be asked from any of them. The
   // panel is display only, so one that cannot be built costs the brief nothing.
   let panel = null;
   try {
-    panel = panelFor(node, checkpointOf(), runDir);
+    panel = panelFor(node, checkpointOf(), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null);
   } catch {
     panel = null;
   }
@@ -550,7 +578,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         : [readableNext(walked, titles, gateId)];
     const spent = revisions.spent && revisions.options.length ? CEILING_REACHED : '';
     next[next.length - 1] = `${next.at(-1)}${spent}`;
-    const review = reviewLine(doc, runDir, ids, byId);
+    const review = reviewLine(doc, runDir, ids, byId, drawn);
     const text = fit(closing, READABLE, [...next, ...owedLine, ...(review ? [review] : [])], placeOf(doc, runDir), held);
     return { ok: true, text, panel, errors: [], warnings };
   }
@@ -578,11 +606,15 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     }
     return { ok: true, request, panel, errors: [], warnings };
   }
-  const shaped = picker === 'plain' ? plainPicker(checkpoint) : richHeldPicker(checkpoint, options);
+  const shaped = checkpoint.directions ? directionPicker(checkpoint, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent))
+    : picker === 'plain' ? plainPicker(checkpoint) : richHeldPicker(checkpoint, options);
   // The plain profile's header titles a form property, which has no length
-  // limit and shows a cut word as written: it takes the closing node's own
-  // title, where the rich profile's chip takes the short header.
-  const header = picker === 'plain' ? titleOf(titles, closing.id) : checkpoint.header;
+  // limit and shows a cut word as written: it takes the gate's own title, what
+  // the question decides, never a step before it (the closing step's where the
+  // definition titles no gate). A host whose header is a few words, as the
+  // rich profile's chip is, takes the short header.
+  const short = picker !== 'plain' || SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'opencode';
+  const header = short ? checkpoint.header : titleOf(titles, Object.hasOwn(titles ?? {}, node) ? node : closing.id);
   return {
     ok: true,
     picker: pickerWith(picker, shaped, header),
@@ -1070,6 +1102,142 @@ function pickerWith(picker, shaped, header) {
 const RICH_SLOTS = 4;
 
 /**
+ * The note a clickable round sends for one direction: its title and its id,
+ * so the drawing step knows which direction to make clickable.
+ */
+function clickableNote(direction) {
+  return `${clickableRow(direction.title)}: direction ${direction.id}`;
+}
+
+/** The fixed words a direction picker adds, from the areas module, and whether the gate's revises are spent. */
+function directionTexts(spent) {
+  return {
+    more_note: MORE_NOTE,
+    clickable_line: CLICKABLE_LINE,
+    clickable_other_line: CLICKABLE_OTHER_LINE,
+    comment_line: COMMENT_LINE,
+    ceiling_line: CEILING_LINE,
+    clickable: clickableRow,
+    clickable_note: clickableNote,
+    spent,
+  };
+}
+
+/**
+ * The checkpoint of a marking gate with its directions (`directionsOf`): the
+ * declared block, its `roles` holding only the rounds this checkpoint still
+ * offers — `mark` alone at the revise ceiling — and each drawing round's
+ * suggestions: the `more` round its fixed note, so a driver's answer with no
+ * note takes it; the clickable round one note a drawn direction that has no
+ * clickable page yet, up to `SUGGESTIONS_MAX`; the comment round none, its
+ * note the person's words. A clickable or comment round with nothing drawn is
+ * no option, nor is a clickable round once every drawn direction has its page.
+ * Any other checkpoint as it is.
+ */
+function withDirections(checkpoint, found, gateNode) {
+  if (found === null) return checkpoint;
+  const turns = turnOptionsOf(gateNode);
+  const offered = new Set(checkpoint.options.map(option => option.id));
+  const drawn = found.list.filter(direction => direction.screens);
+  const still = drawn.filter(direction => !direction.clickable);
+  const roles = Object.fromEntries(Object.entries(found.roles).filter(([role, id]) => role === 'mark' || (offered.has(id) && (role !== 'clickable' || still.length > 0))));
+  const unoffered = new Set([turns.clickable, turns.comment].filter(id => id && !Object.values(roles).includes(id)));
+  const options = checkpoint.options.filter(option => !unoffered.has(option.id)).map(option => {
+    if (option.id === roles.more) return { ...option, suggestions: [{ label: MORE_NOTE, description: MORE_NOTE, note: MORE_NOTE, recommended: false }] };
+    if (option.id === roles.clickable) {
+      return { ...option, suggestions: still.slice(0, SUGGESTIONS_MAX).map(direction => ({ label: clickableRow(direction.title), description: direction.line, note: clickableNote(direction), recommended: false })) };
+    }
+    if (option.id === roles.comment) return { ...option, suggestions: [] };
+    return option;
+  });
+  const block = { ...found.block, roles };
+  // The block goes after `approves`, where the checkpoint's declared keys place it.
+  return Object.fromEntries(Object.entries({ ...checkpoint, options }).flatMap(([key, value]) => (key === 'approves' ? [[key, value], ['directions', block]] : [[key, value]])));
+}
+
+/** The most redrawn screens a *Done* sentence names before it counts the rest. */
+const REDRAWN_NAMED = 2;
+
+/** What the gate's last drawing round produced (`lastRoundOf`), as the *Done* sentence of the question asked again. */
+function roundHeadline({ clickable, added, redrawn }) {
+  const said = [];
+  if (clickable !== null) said.push(`${clickable.title} is now a page you can click through: open ${clickable.page}`);
+  if (added.length) said.push(`${added.length === 1 ? 'A new direction joins' : `${added.length} new directions join`} the list: ${andList(added)}`);
+  if (redrawn.length) {
+    const named = redrawn.slice(0, REDRAWN_NAMED).map(each => `${each.screen} in ${each.direction}`);
+    const rest = redrawn.length - named.length;
+    said.push(`Drawn again for your comment: ${andList(rest > 0 ? [...named, `${rest} more`] : named)}`);
+  }
+  return said.map(each => `${each}.`).join(' ');
+}
+
+/**
+ * The stretch of a gate asked again after a drawing round, led by the step
+ * that drew it: its entry first, headed by what the round produced
+ * (`roundHeadline`), so every form opens on it and the summary under it is the
+ * drawing's. The step before it wrote its own words for an earlier asking, or
+ * before the drawing, and reads after. The drawing step's entry is always
+ * there: the gate is not asked until the step completed with its summary.
+ */
+function ledByRound(closing, round, titles) {
+  const lead = closing.entries.find(entry => entry.id === round.drawer && !entry.skipped);
+  if (lead === undefined) return closing;
+  const headline = roundHeadline(round);
+  const entries = [{ ...lead, headline }, ...closing.entries.filter(entry => entry !== lead)];
+  const text = entry => (entry.id === lead.id ? `${headline} ${entry.summary}` : entry.summary);
+  return {
+    ...closing,
+    id: lead.id,
+    entries,
+    sections: entries.map(entry => ({ title: entries.length === 1 ? null : titleOf(titles, entry.id), text: text(entry) })),
+  };
+}
+
+/**
+ * The drawn pages a marking gate is asked about, as `reviewFiles` takes them
+ * in place of the files its drawing step registered: `{folder, entries}`, the
+ * gallery of the version the directions are marked in, or an ASCII version's
+ * document, then each direction's clickable page. The folder holds every
+ * earlier version too, so naming it, or all of them, says nothing. Null when
+ * nothing was drawn or no such page is on disk.
+ */
+function directionPages(found, runDir) {
+  if (found === null || found.version === null) return null;
+  const root = projectRootOf(runDir);
+  const entry = (page, label) => ({ file: path.resolve(root, page), html: null, label, role: 'review' });
+  const first = found.gallery ?? found.list.flatMap(each => each.screens ?? []).map(each => each.page.split('#')).find(parts => parts.length > 1)?.[0] ?? null;
+  const entries = [
+    ...(first === null ? [] : [entry(first, `The directions, ${found.version}`)]),
+    ...found.list.filter(each => each.clickable).map(each => entry(each.clickable.page, `Clickable page: ${each.title}`)),
+  ].filter(each => fs.existsSync(each.file));
+  return entries.length ? { folder: found.folder, entries } : null;
+}
+
+/**
+ * The `gate-brief-no-directions` message: the gate's areas file is missing,
+ * stale or invalid, or holds no direction area. The way on is a revise that
+ * re-runs the step writing the file, which checks it while it runs. `stretches`
+ * holds only the revises the run froze and still offers (`reviseStretches`): a
+ * run frozen before its definition declared directions has none that reaches
+ * that step, so the ways on are then the ones outside this run's graph.
+ */
+function noDirections({ state, node, gateNode, byId, warning, stretches, drift }) {
+  const producer = areasNeedOf(gateNode, byId) ?? 'the step that writes the decision areas';
+  const { more } = turnOptionsOf(gateNode);
+  const reaching = [...stretches].filter(([, stretch]) => stretch.has(producer)).map(([id]) => id);
+  const revise = reaching.includes(more) ? more : reaching[0] ?? null;
+  const anew = 'start a new run from its documents';
+  const way = revise !== null
+    ? `Run gate-revise ${gateTarget(state, node)} --option=${revise} first, its note asking for the direction area: it re-runs ${producer}, `
+      + `which checks the file with area-brief --node=${producer} --check before it completes. That check answers only while ${producer} runs, never at this gate`
+    : `No revise this run can take here re-runs ${producer}, so the file cannot gain its directions in this run. `
+      + (drift ? `The definition changed since the run froze it: finish the run on the plugin version that started it, or ${anew}` : `To go on, ${anew}`);
+  return `${warning} — the gate ${node} is asked from the directions its decision areas file holds, `
+    + 'and the file is missing, stale or invalid, or holds no area marked directions. Nothing was written and nothing is asked. '
+    + way;
+}
+
+/**
  * The rich picker of a frozen gate. Its four slots take the gate's own options
  * first; the revises offered for held choices fill the room left, nearest the
  * end, the recommended one always among them, and the question names the rest,
@@ -1135,8 +1303,8 @@ const REVIEW_MAX = 3;
  * `/`, when none of its files is named on its own; a folder holding one file
  * is named as that file.
  */
-function reviewLine(doc, runDir, ids, byId) {
-  const files = reviewFiles(doc, runDir, ids, byId);
+function reviewLine(doc, runDir, ids, byId, drawn = null) {
+  const files = reviewFiles(doc, runDir, ids, byId, drawn);
   if (!files.length) return null;
   const root = projectRootOf(runDir);
   // Written with `/` on every platform, as every other path the brief names.
@@ -1175,9 +1343,11 @@ function reviewLine(doc, runDir, ids, byId) {
  * A gate that closes a step which asked decision areas with sketches names the
  * sketches chosen (`chosenSketches`), never the folder they were drawn in: the
  * folder and its gallery give way, and one entry per chosen page follows the
- * documents, outside the cap, labelled with its area and alternative.
+ * documents, outside the cap, labelled with its area and alternative. A
+ * marking gate names its directions' pages the same way, `drawn`
+ * (`directionPages`).
  */
-function reviewFiles(doc, runDir, ids, byId) {
+function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
   const isFile = file => {
     try {
       return fs.statSync(file).isFile();
@@ -1245,7 +1415,7 @@ function reviewFiles(doc, runDir, ids, byId) {
   // folding below names the folder again when its files outnumber the list.
   const inside = (folder, file) => file.startsWith(`${folder}${path.sep}`);
   // The sketch folder gives way to the sketches chosen from it.
-  const chosen = chosenSketches(doc, runDir, ids, byId);
+  const chosen = drawnDirections ?? chosenSketches(doc, runDir, ids, byId);
   const documents = chosen === null ? files : files.filter(each => each.file !== chosen.folder && !inside(chosen.folder, each.file));
   const named = documents.filter(each => !each.folder || !documents.some(other => !other.folder && inside(each.file, other.file)));
   // A folder left holding one document is that document, as a file alone in
@@ -1298,8 +1468,14 @@ const PHONE_LABEL = ' (phone)';
  * followed by that page, labelled as the sketch is with `PHONE_LABEL` after
  * it. Sketches in the flat ASCII document share one entry, its label their names.
  * Null — the review list then stays as the files registered — when the areas
- * file does not load, the step recorded no `decision_areas`, or no such page
- * is on disk.
+ * file does not load, the step recorded no `decision_areas`, no such page is on
+ * disk, or a later step the same gate closes drew into that folder
+ * (`drawnLater`): what it drew is then what the gate asks about.
+ *
+ * What reaches it: any definition with such a step before a gate, a project's
+ * own or its eject of a built-in. The built-in product design's
+ * `brief-approval` closes one too, its `convergence`, and reads null there
+ * whenever the final screens were drawn after it.
  */
 function chosenSketches(doc, runDir, ids, byId) {
   const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -1312,7 +1488,7 @@ function chosenSketches(doc, runDir, ids, byId) {
     const areasFile = isPlainObject(declared) ? declared.decision_areas : undefined;
     if (typeof areasFile !== 'string' || areasFile.includes('${') || !relativePath(areasFile)) continue;
     const recorded = recordedAreas(doc, id);
-    if (!recorded.length) continue;
+    if (!recorded.length || drawnLater(doc, ids, byId, id, sketches)) continue;
     const sources = Object.entries(declared).filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string').map(([, value]) => value.split(/[\\/]/).join('/'));
     const { areas } = loadAreas({ file: path.join(runDir, ...areasFile.split(/[\\/]/)), taskDir: runDir, sources });
     if (!areas) continue;
@@ -1358,6 +1534,21 @@ function chosenSketches(doc, runDir, ids, byId) {
     return { folder, entries };
   }
   return null;
+}
+
+/**
+ * Whether a step of `ids` behind which `asking` lies completed and declares an
+ * artifact that is the folder `sketches` or inside it. A skipped one drew
+ * nothing, so it leaves the chosen sketches what the gate asks about.
+ */
+function drawnLater(doc, ids, byId, asking, sketches) {
+  const later = downstreamOf([...byId.values()], asking);
+  const folder = path.posix.normalize(sketches).replace(/\/$/, '');
+  return ids.some(id => {
+    const declared = byId.get(id)?.outputs?.artifacts;
+    if (!later.has(id) || !isPlainObject(declared) || entryOf(doc.workflow?.nodes ?? {}, id).status !== 'completed') return false;
+    return Object.values(declared).some(value => typeof value === 'string' && `${path.posix.normalize(value)}/`.startsWith(`${folder}/`));
+  });
 }
 
 /**
@@ -2094,10 +2285,12 @@ const KEEPS_MAX = 3;
  * options, then the reserved and run-level fields. Fixes, decisions and risks
  * cover the whole stretch the gate closes, each tagged with the node that
  * recorded it, an item two nodes recorded kept once; the user's own choices are
- * counted rather than listed. A fix is kept apart from the decisions: the run
+ * counted rather than listed, each question once, by its answer in effect,
+ * the direction marked at the gate before the stretch among them
+ * (`marksBefore`). A fix is kept apart from the decisions: the run
  * changed it without asking, and settled nothing by it.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, owed = null, unreported = false, graph = null, defaults = {}, parent = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, owed = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -2131,7 +2324,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   };
   const next = nextOf(walked);
 
-  const reviewed = reviewFiles(doc, runDir, ids, byId);
+  const reviewed = reviewFiles(doc, runDir, ids, byId, drawn);
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
   // A subject that is the folder the chosen sketches came from is not named:
   // the review list names what is asked about, and the folder holds the rest too.
@@ -2153,6 +2346,25 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     return true;
   };
   let asRecommended = true;
+  const choose = (decision, node) => {
+    // Who answered, by kind: the provenance an answer carries, `unknown` without one.
+    const actorKind = typeof decision.actor?.kind === 'string' ? decision.actor.kind : 'unknown';
+    decisions.operator.count++;
+    decisions.operator.actors[actorKind] = (decisions.operator.actors[actorKind] ?? 0) + 1;
+    if (decision.as_recommended === false) {
+      decisions.operator.not_recommended.push(compact({
+        decision: decision.decision,
+        question: decision.question,
+        answer: decision.answer,
+        recommended: decision.recommended ?? undefined,
+        answered_by: decision.answered_by,
+        on_behalf_of: decision.on_behalf_of,
+        actor_kind: actorKind,
+        node,
+      }));
+    } else if (decision.as_recommended !== true) asRecommended = false;
+  };
+  for (const { gate, choice } of marksBefore({ doc, runDir, ids, recorded, byId, graph })) choose(choice, gate);
   for (const entry of closing.entries) {
     for (const item of entry.fixes ?? []) {
       const fix = fixOf(item);
@@ -2163,24 +2375,14 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       // A held choice is listed under `held`, never counted as a default.
       if (isHeld(item)) continue;
       const decision = decisionOf(item);
-      if (!decision || !once('decision', decision.decision)) continue;
+      if (!decision) continue;
+      // Two questions answered in the same words are two choices, so an answer
+      // that names its question is told apart by it, never by its words alone.
+      const asked = decision.by === 'operator' && typeof decision.question_id === 'string' && decision.question_id !== '' ? decision.question_id : null;
+      const unsaid = once('decision', decision.decision);
+      if (asked === null ? !unsaid : !once('choice', `${asked}: ${decision.decision}`)) continue;
       if (decision.by === 'operator') {
-        // Who answered, by kind: the provenance an answer carries, `unknown` without one.
-        const actorKind = typeof decision.actor?.kind === 'string' ? decision.actor.kind : 'unknown';
-        decisions.operator.count++;
-        decisions.operator.actors[actorKind] = (decisions.operator.actors[actorKind] ?? 0) + 1;
-        if (decision.as_recommended === false) {
-          decisions.operator.not_recommended.push(compact({
-            decision: decision.decision,
-            question: decision.question,
-            answer: decision.answer,
-            recommended: decision.recommended,
-            answered_by: decision.answered_by,
-            on_behalf_of: decision.on_behalf_of,
-            actor_kind: actorKind,
-            node: entry.id,
-          }));
-        } else if (decision.as_recommended !== true) asRecommended = false;
+        choose(decision, entry.id);
         continue;
       }
       if (isHostAnswer(item)) {
@@ -2354,6 +2556,18 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
 }
 
 /**
+ * The directions marked at the gates the stretch `ids` starts from, each
+ * `{gate, choice}` with `choice` the person's answer (`markedChoice`). A mark
+ * is recorded on a gate, not on a step a gate closes, so the stretch holds
+ * none of it; the first checkpoint after it is where it is counted.
+ */
+function marksBefore({ doc, runDir, ids, recorded, byId, graph }) {
+  const gates = [...new Set(ids.flatMap(id => needsOf(recorded, byId, id)))].filter(id => markingContinueOf(byId.get(id)) !== null);
+  return gates.map(gate => ({ gate, choice: markedChoice({ doc, runDir, gate, graph }) }))
+    .filter(({ choice }) => choice !== null && choice.by === 'operator');
+}
+
+/**
  * The run's outstanding held choices (`outstandingHeld`), in frozen order, as
  * the checkpoint lists them: `{node, step, question_id, question, decision,
  * class, floor?, rationale?, no_choice?}` — `step` the owning node's title,
@@ -2414,10 +2628,11 @@ function policyReading(doc, workflowName, node, options) {
 /**
  * The panel `display/next.json` holds: the gate, its header and `panelOf`'s
  * glance and parts, with the run directory and each review file's `file://`
- * URL, so a reader links a file without resolving a path of its own.
+ * URL, so a reader links a file without resolving a path of its own. `title`
+ * is the gate's own, null when the definition gives it none.
  */
-function panelFor(node, checkpoint, runDir) {
-  const panel = panelOf(checkpoint);
+function panelFor(node, checkpoint, runDir, title = null) {
+  const panel = panelOf(checkpoint, title);
   const parts = panel.parts.map(part => (part.key !== 'review' ? part : {
     ...part,
     files: part.files.map(file => ({ ...file, href: pathToFileURL(path.join(runDir, file.path)).href })),
@@ -3653,10 +3868,11 @@ function advisedRevise(doc, options, closing) {
 }
 
 /**
- * The continue this gate leans to, `{option, reason}`, or null without a
- * continue: the one a closing node's summary names under `recommends` when it
- * is a continue of this gate — the lead closing node first — with its reason,
- * else the continue that turns the most steps on, with none. The resolved graph
+ * The continue this gate leans to, `{option, reason, byStep}`, or null without
+ * a continue: the one a closing node's summary names under `recommends` when it
+ * is a continue of this gate — the lead closing node first — with its reason
+ * and `byStep` true, else the continue that turns the most steps on, with none
+ * and `byStep` false. The resolved graph
  * holds a gate's options in key order, not as written, so the fallback reads
  * what each continue sets rather than where it stands; a tie, and a gate whose
  * continues set nothing, falls to the first in that order.
@@ -3670,11 +3886,11 @@ function preferredContinue(doc, options, closing) {
     const named = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].recommends : null;
     if (!isPlainObject(named) || !continues.includes(named.option)) continue;
     const reason = typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : null;
-    return { option: named.option, reason };
+    return { option: named.option, reason, byStep: true };
   }
   const on = id => Object.values(setsOf(options[id]) ?? {}).filter(value => value === true).length;
   const most = continues.reduce((best, id) => (on(id) > on(best) ? id : best), continues[0]);
-  return { option: most, reason: null };
+  return { option: most, reason: null, byStep: false };
 }
 
 /** A gate's continue options as `[id, option]`, in the graph's order. */

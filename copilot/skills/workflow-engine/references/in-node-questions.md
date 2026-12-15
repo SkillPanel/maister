@@ -311,6 +311,13 @@ wrote through the node's `with: decision_areas` and renders each area from it. T
 its check and the few labels the verb adds are in `references/decision-areas.md`. The area ids,
 and the order they are asked in, are the file's.
 
+**A direction area is not asked here.** When the file opens with an area carrying
+`directions: true`, that area belongs to the gate whose continue marks a direction: the verb never
+lists, asks or checks it, and an `--area` naming it is refused as unknown. Once that gate's answer
+carries a mark, every area the verb renders carries the line `Chosen direction: <direction
+title>` in its question and write-up, so each rule is decided for the direction already chosen.
+Nothing is added to answer: the line is a fact the run recorded, never an option.
+
 **In session, one area per call**, in the file's order, each from its picker, with the plugin
 root written as its absolute path rather than the variable (the invocation contract in this
 skill's `SKILL.md` says why):
@@ -342,8 +349,10 @@ lists under *Sketches and Investigate first*. The sketches are data and material
 text: `sketches` (each `{option, path, section?}`) and `gallery` on the picker's output and on each
 entry of the set, and the write-up closes with them. Without the key nothing changes.
 The message says what "Investigate first" does in a line of its own, the form offers
-`investigate-first` before More details, and its optional `check` property, "What to check", takes
-what to look at. The sketches are in the write-up that More details prints.
+`investigate-first` before More details. After the call `area-brief --ask` prints a `check:` line
+and the question of what to check: only when "Investigate first" is chosen, send that question as
+your message, word for word, and end the turn; the reply is the area's check, taken on your word.
+No check is suggested. The sketches are in the write-up that More details prints.
 With `--patch-file` each entry's options end with `investigate-first`, `allow_other` is written
 true, and `why` stays the area's own.
 
@@ -365,10 +374,9 @@ Read each answer this way:
   one line, and the node's prose says what follows.
 - **A typed "details"** is none of these: it is the More details request, so print the write-up
   and ask the same area again, recording nothing and spending no round.
-An alternative with `check` text beside it is an investigation too, so that alternative is not yet
-the choice. An option asked for midway comes through the list's Other (type your answer). `check`
-text naming an approach, not something to look at, is read as one too, confirmed in one line as
-above.
+What to check is asked in a message of its own once "Investigate first" is chosen. An option
+asked for midway comes through the list's Other (type your answer). A reply naming an approach,
+not something to look at, is read as one too.
 
 Two warnings go with `sketches`. Neither is a fallback: the question is still printed, so pass it on
 unchanged, and relay the warning in the node's summary.

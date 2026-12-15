@@ -137,11 +137,29 @@ question for the mockups.
   with `Sketches side by side: <path>`, once — the `gallery` the turn returned, from the project
   root, or the ASCII file. Nothing about the sketches rests on a message written before the call:
   it is not always drawn before the question.
-  The call is one form with one property per question, each `"type": "string"` — the question tool refuses a
-  property without its type — and a choice of its options: `oneOf` entries of `const` (the option's id) and `title` (its label, the recommended one's ending
-  "(Recommended)"), never a bare `enum` of ids — with the recommended option as its default, and
-  each option's description and the recommendation's reason as lines of the property's
-  description, since the form shows labels only; the form shows each property on a tab of its own.
+  A call takes three questions at most, and a question three options of its own. Each question's id is
+  the area's id and its header the area in a word or two, at most 12 characters; the mockup
+  question's are `mockups` and "Mockups". The recommended option's label ends with "(Recommended)".
+  One or two areas and the mockup question are one call. Three areas and the mockup question are
+  four questions, so two calls: the three area questions first, then the mockup question alone.
+  When an answer in the first call asks for another drawing (other options, a clickable option or a
+  comment), draw it and ask the set again before the mockup question.
+  An area with sketches lists two options, the recommended one first, and "Show me other options"
+  as its last row, three rows at most. An area without sketches lists at most three options, the
+  recommended one first. The options past those are named in the question text by the not-listed
+  line, `Also offered, not listed: <option titles>; name one to choose it.` The question text of
+  each area with sketches ends with the two lines, after its own text: "Any option can be made
+  clickable: name it with the word clickable." and "Words that name a screen go to the next drawing
+  as a comment on it." The person types an option's name or such words in the note of None of the
+  above, which the host adds itself; the note is the decision for that area, unless it is a
+  clickable request or a comment, which the paragraphs after this step take.
+
+**"Show me other options"** runs one more sketch turn for that area: read `<plugin root>/skills/mockup-studio/SKILL.md` and follow it (the skill `maister:mockup-studio`), once, with the inputs of step 3, `against` the version the last sketch turn wrote, `scope` the slugs of the new options, `areas` the decision areas file, and `brief` the new options and what each changes on screen. The round draws two or three options the earlier ones do not cover, each one screen with its slug `<area id>-<option id>`. Then the round rewrites `decision.md` (Options considered, with the new options) and `decision-areas.json`, as step 6 writes them, and asks the same question set again, its recommendation as step 4 gives it, with "Show me other options" still in the last row. No run record is kept.
+
+**A typed clickable request.** When the person types the word clickable with an option's name, that option is made clickable: read `<plugin root>/skills/mockup-studio/SKILL.md` and follow it (the skill `maister:mockup-studio`) once more, a prototype turn with `fidelity: prototype`, `clickable: <area id>/<option id>`, `against` the version that holds the option, `format: html`, and the step 3 inputs for `task_path`, `output_subdir`, `emit_index_rows`, `areas` and `brief`. The turn's version holds that option's prototype, `mockups/versions/<version>/prototype.html`, linked from that option alone; the sketches stay as they are. The same question set is asked again.
+
+**A typed comment.** Words that name a screen, with no option's name to make clickable, are a comment: they are the note of the next sketch turn, run for that area as the round above is, and the same question set is asked again. A comment carries no decision.
+
 
 **"Show me mockups first"** makes the sketches as in step 3, its two files first, and asks the area
 questions once more, each option naming its sketch as above, with the answers just given marked

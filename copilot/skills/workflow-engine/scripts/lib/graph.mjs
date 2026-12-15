@@ -208,7 +208,7 @@ const TUNABLE = ['with', 'provider'];
  * key, so an `id:` written inside a node is refused like any other key outside
  * the set.
  */
-const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code', 'auto_continue'];
+const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result'];
@@ -234,7 +234,8 @@ const BUDGET_MAX = 10;
 /**
  * An authored gate option in its map form: its effect, for a revise option
  * only the node it sends the run back to, and for a continue option the gate
- * values it sets (`sets`). A `grants` key is retired: the graph drops it
+ * values it sets (`sets`). A continue may say it takes a mark (`marks`), and a
+ * revise of a gate with such a continue which drawing round it starts (`turn`). A `grants` key is retired: the graph drops it
  * before anything reads the option, with one warning (`dropStaleGrants`).
  * The answer is the option id, recorded in state, and the effect is whether the
  * run goes on, ends, or goes back over the stretch the gate closes. A continue
@@ -242,7 +243,21 @@ const BUDGET_MAX = 10;
  * the chosen option's map as the gate's values, so a later guard can read which
  * way the operator went on.
  */
-const OPTION_KEYS = ['effect', 'reruns', 'sets'];
+const OPTION_KEYS = ['effect', 'reruns', 'sets', 'marks', 'turn'];
+
+/**
+ * What a marking continue marks: a `marks: direction` continue is answered with
+ * the direction chosen and the version it was seen in, so only a person or a
+ * driver answers it, and no list of gates a run continues by itself may name
+ * its gate. A gate has at most one.
+ */
+export const MARK_VALUES = ['direction'];
+
+/**
+ * The drawing rounds a revise of a marking gate may start, each offered once:
+ * more directions, one direction made clickable, and a comment on a screen.
+ */
+export const TURN_ROLES = ['more', 'clickable', 'comment'];
 
 /** A gate value's key, the same class a guard reference ends in (`WHEN_REF`). */
 const VALUE_KEY = /^[a-z_]+$/;
@@ -2894,39 +2909,58 @@ function checkDefinition(definition, errors) {
 }
 
 /**
- * `auto_continue:` in a definition: the gates the workflow continues by itself
- * when the step they close ended clean, each recorded `by: workflow`. A list of
- * gate ids, each a gate of this definition with one plain continue
- * (`plainContinueOf`), none twice: the same rule a project's `auto_continue`
- * is held to. Read by the freeze, outside the hash: a project's config can ask
- * such a gate again (`ask`), so it is no graph data.
+ * The definition's lists of gates. `auto_continue` holds the gates the
+ * workflow continues by itself when the step they close ended clean, each
+ * recorded `by: workflow`; `driven_auto_continue` the same, under a driver only;
+ * `always_ask` the gates no list may continue, a project's config included.
+ * Each entry is a gate of this definition, none twice. A gate of either
+ * continue list is in neither the other nor `always_ask`, and has no marking
+ * continue (`listableGate`); a gate with several continues is taken only on a
+ * closing step's recommendation (`listedContinueOf`). Read by the freeze,
+ * outside the hash: a project's config can ask such a gate again (`ask`), so
+ * it is no graph data.
  */
 function checkDefaultContinue(doc, file, errors) {
-  if (doc.auto_continue === undefined) return;
-  if (!Array.isArray(doc.auto_continue)) {
-    fail(errors, file, 'auto_continue', `auto_continue is a list of gate ids; ${describe(doc.auto_continue)} is not`, null);
-    return;
-  }
   const nodes = isMap(doc.nodes) ? doc.nodes : {};
-  const seen = new Set();
-  doc.auto_continue.forEach((id, index) => {
-    const at = `auto_continue.${index}`;
-    if (typeof id !== 'string' || id.trim() === '') {
-      fail(errors, file, at, `a gate id is expected, not ${describe(id)}`, null);
-      return;
+  const lists = {};
+  for (const key of ['auto_continue', 'driven_auto_continue', 'always_ask']) {
+    if (doc[key] === undefined) continue;
+    if (!Array.isArray(doc[key])) {
+      fail(errors, file, key, `${key} is a list of gate ids; ${describe(doc[key])} is not`, null);
+      continue;
     }
-    if (seen.has(id)) {
-      fail(errors, file, at, `${id} is listed twice`, null);
-      return;
+    lists[key] = new Map();
+    const seen = new Set();
+    doc[key].forEach((id, index) => {
+      const at = `${key}.${index}`;
+      if (typeof id !== 'string' || id.trim() === '') {
+        fail(errors, file, at, `a gate id is expected, not ${describe(id)}`, null);
+        return;
+      }
+      if (seen.has(id)) {
+        fail(errors, file, at, `${id} is listed twice`, null);
+        return;
+      }
+      seen.add(id);
+      const node = Object.hasOwn(nodes, id) ? nodes[id] : null;
+      if (!isMap(node)) fail(errors, file, at, `no node ${id} is declared`, null);
+      else if (node.type !== 'gate') {
+        fail(errors, file, at, `${id} is a step, not a gate; only a gate is ${key === 'always_ask' ? 'asked' : 'continued by itself'}`, null);
+      } else lists[key].set(id, at);
+    });
+  }
+  const alwaysAsk = [...(lists.always_ask?.keys() ?? [])];
+  for (const key of ['auto_continue', 'driven_auto_continue']) {
+    for (const [id, at] of lists[key] ?? []) {
+      if (key === 'driven_auto_continue' && lists.auto_continue?.has(id)) {
+        fail(errors, file, at, `${id} is listed under both auto_continue and driven_auto_continue; list it once`, null);
+      } else if (alwaysAsk.includes(id)) {
+        fail(errors, file, at, `${id} is in always_ask, so the workflow always asks it; it is never continued by itself`, null);
+      } else if (markingContinueOf(nodes[id]) !== null) {
+        fail(errors, file, at, `${id} has a continue that takes a mark, which only a person or a driver gives; it is never continued by itself`, null);
+      }
     }
-    seen.add(id);
-    const node = Object.hasOwn(nodes, id) ? nodes[id] : null;
-    if (!isMap(node)) fail(errors, file, at, `no node ${id} is declared`, null);
-    else if (node.type !== 'gate') fail(errors, file, at, `${id} is a step, not a gate; only a gate is continued by itself`, null);
-    else if (plainContinueOf(node) === null) {
-      fail(errors, file, at, `${id} has more than one continue, or a continue that sets a value; only a gate with one plain continue is continued by itself`, null);
-    }
-  });
+  }
 }
 
 /**
@@ -3007,6 +3041,7 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
     checkInterpolations(node, id, `nodes.${id}`, origin, errors, { inputs, nodes, closure: closures.get(id) });
     if (!reread) checkAskReference(node, id, `nodes.${id}`, origin, errors);
     checkRevise(node, id, `nodes.${id}`, origin, errors, { nodes, closures });
+    checkAreasNeed(node, id, `nodes.${id}`, origin, errors, nodes);
   }
 
   checkCycle(nodes, file, errors);
@@ -3194,6 +3229,7 @@ function checkNodeShape(node, id, at, file, errors, { added = false } = {}) {
     }
     if (isMap(authored) && authored.sets !== undefined) checkSets(authored.sets, effect, `${at}.options.${option}.sets`, file, id, errors);
   }
+  checkMarking(node.options, id, at, file, errors);
   if (continues < 1 || (continues === 1 && stops < 1)) {
     fail(
       errors,
@@ -3233,6 +3269,63 @@ function checkSets(sets, effect, dotted, file, id, errors) {
       fail(errors, file, `${dotted}.${key}`, `a gate value is true or false; ${describe(value)} is not`, id);
     }
   }
+}
+
+/**
+ * A gate's marking keys. `marks` goes on a continue, names a value of
+ * `MARK_VALUES`, and on one continue of the gate at most; `turn` goes on a
+ * revise of a gate that has a marking continue, names a role of `TURN_ROLES`,
+ * and each role is taken once. Whether the gate can find its directions is a
+ * graph check (`checkAreasNeed`).
+ */
+function checkMarking(options, id, at, file, errors) {
+  let marking = null;
+  const turns = new Map();
+  for (const [option, authored] of Object.entries(options)) {
+    if (!isMap(authored) || authored.marks === undefined) continue;
+    const effect = optionEffect(authored);
+    const dotted = `${at}.options.${option}.marks`;
+    if (effect !== 'continue') {
+      fail(errors, file, dotted, `marks belongs to a continue option; a ${effect} option is never answered with a mark`, id);
+    } else if (!MARK_VALUES.includes(authored.marks)) {
+      fail(errors, file, dotted, `marks is one of ${MARK_VALUES.join(', ')}; ${describe(authored.marks)} is not`, id);
+    } else if (marking !== null) {
+      fail(errors, file, dotted, `"${marking}" already marks this gate; a gate has at most one marking continue`, id);
+    } else {
+      marking = option;
+    }
+  }
+  for (const [option, authored] of Object.entries(options)) {
+    if (!isMap(authored) || authored.turn === undefined) continue;
+    const effect = optionEffect(authored);
+    const dotted = `${at}.options.${option}.turn`;
+    if (effect !== 'revise') {
+      fail(errors, file, dotted, `turn belongs to a revise option; a ${effect} option starts no drawing round`, id);
+    } else if (!TURN_ROLES.includes(authored.turn)) {
+      fail(errors, file, dotted, `turn is one of ${TURN_ROLES.join(', ')}; ${describe(authored.turn)} is not`, id);
+    } else if (marking === null) {
+      fail(errors, file, dotted, 'turn belongs to a gate with a marking continue; this gate has none, so no drawing round is offered', id);
+    } else if (turns.has(authored.turn)) {
+      fail(errors, file, dotted, `"${turns.get(authored.turn)}" already takes the ${authored.turn} turn; each turn is offered once`, id);
+    } else {
+      turns.set(authored.turn, option);
+    }
+  }
+}
+
+/**
+ * A marking gate reads its directions from the decision areas one of its
+ * needs writes. A gate carries no `with:`, so the need is found by what it
+ * declares: exactly one direct need whose `outputs.artifacts` names
+ * `decision_areas` (`areasNeedsOf`).
+ */
+function checkAreasNeed(node, id, at, file, errors, nodes) {
+  if (markingContinueOf(node) === null) return;
+  const found = areasNeedsOf(node, nodes);
+  if (found.length === 1) return;
+  fail(errors, file, `${at}.needs`,
+    'a marking gate reads its directions from the one direct need that declares decision_areas in outputs.artifacts; '
+    + `this gate has ${found.length === 0 ? 'none' : `${found.length}: ${found.join(', ')}`}`, id);
 }
 
 /**
@@ -3354,6 +3447,86 @@ export function nodeKindIn(byId) {
 export function plainContinueOf(node) {
   if (!isMap(node) || node.type !== 'gate' || !pureConfirmation(node)) return null;
   return Object.entries(node.options).find(([, option]) => optionEffect(option) === 'continue')[0];
+}
+
+/**
+ * The static half of `listedContinueOf`: whether a list of gates the run
+ * continues by itself may name `node` at all, with no verdict read. It may when
+ * it is a gate with no marking continue (only a person or a driver gives a
+ * mark) that `alwaysAsk` — the definition's `always_ask` ids — does not name.
+ * The config checks and the freeze filter by this.
+ */
+export function listableGate(node, { alwaysAsk = [], id = node?.id } = {}) {
+  if (!isMap(node) || node.type !== 'gate' || !isMap(node.options)) return false;
+  if (!Object.values(node.options).some((option) => optionEffect(option) === 'continue')) return false;
+  if (markingContinueOf(node) !== null) return false;
+  return !(Array.isArray(alwaysAsk) && alwaysAsk.includes(id));
+}
+
+/**
+ * The continue a listed gate is taken with, or null when it is asked as usual.
+ * A gate with one plain continue takes it whatever the verdict. A gate whose
+ * continues set values takes the one the verdict recommends, and only when a
+ * closing step's `recommends` named it (`verdict.recommendedByStep`): the
+ * engine's own fallback, the continue turning on the most steps, never counts.
+ * Null for a gate `listableGate` refuses.
+ */
+export function listedContinueOf(node, verdict = null, { alwaysAsk = [], id = node?.id } = {}) {
+  if (!listableGate(node, { alwaysAsk, id })) return null;
+  const plain = plainContinueOf(node);
+  if (plain !== null) return plain;
+  if (!isMap(verdict) || verdict.recommendedByStep !== true || typeof verdict.recommended !== 'string') return null;
+  const chosen = Object.hasOwn(node.options, verdict.recommended) ? node.options[verdict.recommended] : undefined;
+  return optionEffect(chosen) === 'continue' ? verdict.recommended : null;
+}
+
+/** The id of a gate's marking continue — the one carrying `marks` — or null. */
+export function markingContinueOf(node) {
+  if (!isMap(node) || node.type !== 'gate' || !isMap(node.options)) return null;
+  const found = Object.entries(node.options)
+    .find(([, option]) => optionEffect(option) === 'continue' && isMap(option) && MARK_VALUES.includes(option.marks));
+  return found ? found[0] : null;
+}
+
+/**
+ * A marking gate's revise options by `turn` role, `{more, clickable, comment}`,
+ * each the option id or null when the gate offers no such round.
+ */
+export function turnOptionsOf(node) {
+  const roles = Object.fromEntries(TURN_ROLES.map((role) => [role, null]));
+  if (!isMap(node) || node.type !== 'gate' || !isMap(node.options)) return roles;
+  for (const [option, authored] of Object.entries(node.options)) {
+    if (optionEffect(authored) !== 'revise' || !isMap(authored) || !TURN_ROLES.includes(authored.turn)) continue;
+    roles[authored.turn] ??= option;
+  }
+  return roles;
+}
+
+/**
+ * The direct needs of `node` whose `outputs.artifacts` declares
+ * `decision_areas`, in `needs` order. `nodes` is a Map of id to node, a map
+ * object, or a list of nodes carrying `id`. Found by outputs, never by `with:`,
+ * since a gate carries none.
+ */
+export function areasNeedsOf(node, nodes) {
+  const lookup = nodeLookup(nodes);
+  return needsOf(node).filter((need) => {
+    const artifacts = lookup(need)?.outputs?.artifacts;
+    return isMap(artifacts) && Object.hasOwn(artifacts, 'decision_areas');
+  });
+}
+
+/** The one areas-producing need of a marking gate, or null when it has none or several. */
+export function areasNeedOf(node, nodes) {
+  const found = areasNeedsOf(node, nodes);
+  return found.length === 1 ? found[0] : null;
+}
+
+function nodeLookup(nodes) {
+  if (nodes instanceof Map) return (id) => nodes.get(id);
+  if (Array.isArray(nodes)) return (id) => nodes.find((each) => each?.id === id);
+  if (isMap(nodes)) return (id) => (Object.hasOwn(nodes, id) ? nodes[id] : undefined);
+  return () => undefined;
 }
 
 /** One continue, setting no value; any revise or stop beside it. */

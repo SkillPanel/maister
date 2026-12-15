@@ -18,6 +18,8 @@ flat pages, INDEX rows — so a prototype version reads like any other.
 - **Every visible control works.** A button, tab, link or form either changes the state and
   re-renders, or is visibly disabled. A control that does nothing reads as a bug in the design.
 - **Grounded like any screen.** The pack's tokens by name, its shell around the content.
+- **Only the product's words on it.** What a control does is a scene's `behaviour` line, never a
+  sentence on the page.
 
 ---
 
@@ -63,7 +65,9 @@ A conceptual outline:
 page's `<style>` elements in document order as the CSS every screen shares, runs the script with no
 DOM and a two-second limit, calls `render(scene.state)` for each scene, and writes `.frames.json`:
 one screen per scene, each rendered as a bare page that holds its motion still at `#still`. The page's runtime script never runs there. `finish` then reads those screens
-as the version's own, carried over and changed by slug like any other.
+as the version's own, carried over and changed by slug like any other. A still whose slug the
+version built on holds keeps that screen's `existing`, `base` and `phone`, which a scene cannot
+name: its phone screen stays linked to it, as that version drew it.
 
 The manifest records `fidelity: prototype`, `prototype: prototype.html`, and on each screen
 `live: prototype.html#<slug>`; behaviour lines go to the manifest and, with INDEX rows, to the

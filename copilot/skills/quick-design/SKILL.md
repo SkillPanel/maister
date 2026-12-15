@@ -144,6 +144,14 @@ question for the mockups.
   "(Recommended)"), never a bare `enum` of ids — with the recommended option as its default, and
   each option's description and the recommendation's reason as lines of the property's
   description, since the form shows labels only; the form shows each property on a tab of its own.
+  An area with sketches takes at most three option rows, as `oneOf` entries, the recommended one first, and "Show me other options" as its last oneOf entry (its `const` `show-more`); an area without sketches takes all its options, as before. The options past the three go in the property's description with the not-listed line, `Also offered, not listed: <option titles>; name one to choose it.`, which a typed choice through the form's Other answers. The property's description ends with the two lines, one to a line: "Any option can be made clickable: name it with the word clickable." and "Words that name a screen go to the next drawing as a comment on it."
+
+**"Show me other options"** runs one more sketch turn for that area: run the `mockup-studio` skill through the Skill tool, once, with the inputs of step 3, `against` the version the last sketch turn wrote, `scope` the slugs of the new options, `areas` the decision areas file, and `brief` the new options and what each changes on screen. The round draws two or three options the earlier ones do not cover, each one screen with its slug `<area id>-<option id>`. Then the round rewrites `decision.md` (Options considered, with the new options) and `decision-areas.json`, as step 6 writes them, and asks the same question set again, its recommendation as step 4 gives it, with "Show me other options" still in the last row. No run record is kept.
+
+**A typed clickable request.** When the person types the word clickable with an option's name, that option is made clickable: run the `mockup-studio` skill through the Skill tool once more, a prototype turn with `fidelity: prototype`, `clickable: <area id>/<option id>`, `against` the version that holds the option, `format: html`, and the step 3 inputs for `task_path`, `output_subdir`, `emit_index_rows`, `areas` and `brief`. The turn's version holds that option's prototype, `mockups/versions/<version>/prototype.html`, linked from that option alone; the sketches stay as they are. The same question set is asked again.
+
+**A typed comment.** Words that name a screen, with no option's name to make clickable, are a comment: they are the note of the next sketch turn, run for that area as the round above is, and the same question set is asked again. A comment carries no decision.
+
 
 **"Show me mockups first"** makes the sketches as in step 3, its two files first, and asks the area
 questions once more, each option naming its sketch as above, with the answers just given marked

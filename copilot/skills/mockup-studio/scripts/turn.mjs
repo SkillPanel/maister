@@ -16,7 +16,7 @@
  * `versions/` folders and the index entries, so an abandoned `begin` leaves a
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
- * to the index's `latest` (null on a first turn). It prints
+ * to the index's `latest` (null on a first turn), never a clickable version. It prints
  * `{ok, version, version_dir, against, against_scope, against_fidelity, first, screens: [{slug, title, existing?, base?, phone?, notes?}],
  * reuse, references, unreferenced, shell_browser}`,
  * the screens being `against`'s (none for a written version) and `reuse` the
@@ -64,7 +64,8 @@
  *   node <path to this file> ground-clear  --pack=<dir>
  *   node <path to this file> ground-seal   --pack=<dir> [--root=<project root>]
  *   node <path to this file> ground-add    --pack=<dir> [--root=<project root>]
- *   node <path to this file> ground-clear  --pack=<dir> --plan [--root=<project root>] [--existing=<names>] [--all]
+ *   node <path to this file> ground-clear  --pack=<dir> --plan [--root=<project root>] [--existing=<names>] [--all] [--narrow]
+ *   node <path to this file> ground-frame  --pack=<dir> [--root=<project root>]
  *   node <path to this file> ground-status --pack=<dir> [--root=<project root>] [--state=<run state>] [--existing=<names>] [--all]
  *   node <path to this file> ground-ask    --pack=<dir> [--root=<project root>] [--existing=<names>] [--all]
  *                                          [--existing=<name>,<name>]
@@ -145,10 +146,20 @@
  * phone width for a screen another names as `phone`, else the desktop width);
  * a screen's `notes`, folded to one line, is carried with an unchanged
  * screen. A version's `reuse` is the list `.turn.json` sends, else the one of
- * the version built on; its `areas` are the ones `.turn.json` sends, never
+ * the version built on; its `areas` are the ones `.turn.json` sends, or on a
+ * clickable version that sends none those of the version it links to, never
  * carried, and `finish` refuses `turn-file-malformed` an area that names a
  * screen the version does not hold, a phone version or a screen twice, or an
  * id that is not a slug or is repeated.
+ *
+ * A prototype turn may make one option of the version it builds on clickable:
+ * `clickable` in `.turn.json`, `<area id>/<option id>`, needs `fidelity:
+ * prototype` in the html format and `against`, and names an option of
+ * `against`'s manifest `areas`; any other is refused `turn-file-malformed`.
+ * `finish` writes the link to the manifest and the index entry as
+ * `{version, area, option}`. A clickable version leaves the index's `latest`
+ * where it was and writes no flat view and no INDEX rows, and `begin`'s
+ * default `against` is the latest version that is not a clickable one.
  *
  * For a written version `finish` reads `scope.md`, ignores `screens`, `drop`
  * and `scope` in `.turn.json`, and checks the scope's marks against
@@ -302,6 +313,7 @@
  *           screens-empty, phone-unknown, scope-empty, scope-marks-invalid,
  *           index-locked, index-malformed, folder-unwritable
  *   ground-clear   not-a-pack, folder-unwritable
+ *   ground-frame   frame-not-planned, folder-unwritable
  *   ground-seal    sources-file-missing, sources-file-malformed, source-missing,
  *                  pack-not-cleared, pack-not-rebuilt, folder-unwritable
  *   ground-add     reference-file-missing, reference-file-malformed, pack-unsealed,
@@ -329,7 +341,7 @@ import { askText, printedAsk } from '../../workflow-engine/scripts/lib/ask-recor
 import { agyGateForm, callOf, codexGateForm, formOf, markedLabel, opencodeGateForm } from '../../workflow-engine/scripts/lib/checkpoint.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
-  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, digestOf, groundPlan, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
+  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, digestOf, frameHash, frameRecord, frameStaleOf, groundPlan, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
   referenceStates, referencesOf, staleFor, touchedSince,
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
@@ -344,7 +356,8 @@ import {
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
-  isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText, stylesheetSeed, utf8, versionNumber,
+  buildableLatest, isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText, stylesheetSeed, utf8,
+  versionNumber, withEntry,
 } from './lib/versions.mjs';
 import { checkScope, parseScope } from './lib/written-scope.mjs';
 
@@ -359,7 +372,8 @@ const DRAW_DIR = '.draw';
 const VERBS = {
   begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing', 'record'], switches: [] },
   finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack'], switches: ['preview'] },
-  'ground-clear': { values: ['pack', 'root', 'existing'], switches: ['plan', 'all'] },
+  'ground-clear': { values: ['pack', 'root', 'existing'], switches: ['plan', 'all', 'narrow'] },
+  'ground-frame': { values: ['pack', 'root'], switches: [] },
   'ground-seal': { values: ['pack', 'root'], switches: [] },
   'ground-add': { values: ['pack', 'root'], switches: [] },
   'ground-status': { values: SCRIPT_VERBS['ground-status'].flags, switches: SCRIPT_VERBS['ground-status'].switches },
@@ -367,7 +381,7 @@ const VERBS = {
   capture: { values: SCRIPT_VERBS.capture.flags, switches: SCRIPT_VERBS.capture.switches },
   shell: { values: SCRIPT_VERBS.shell.flags, switches: SCRIPT_VERBS.shell.switches },
 };
-const GROUND_VERBS = ['ground-clear', 'ground-seal', 'ground-add', 'ground-status', 'ground-ask'];
+const GROUND_VERBS = ['ground-clear', 'ground-frame', 'ground-seal', 'ground-add', 'ground-status', 'ground-ask'];
 
 /** The start marker `ground-clear` writes and a successful `ground-seal` removes. */
 const BUILD_MARKER = '.build-started';
@@ -490,7 +504,7 @@ async function begin(flags) {
     throw new Refusal('against-unknown',
       `${flags.against} is not a published version of ${where.root} (versions/index.json lists ${index.versions.map(each => each.version).join(', ') || 'none'}). Nothing was written; begin again with one of those, or without --against to build on the latest.`);
   }
-  const against = flags.against ?? index.latest;
+  const against = flags.against ?? buildableLatest(index);
   const manifest = against === null ? null : readManifest(where.dir(against));
   const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base, phone, notes }) => ({
     slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}), ...(phone ? { phone } : {}), ...(notes ? { notes } : {}),
@@ -605,10 +619,11 @@ function plan(flags, where, subdir, index, version) {
   if (fidelity === 'prototype' && format === 'ascii') {
     throw new MalformedInput(`${turnInput.file} asks for prototype fidelity in the ${format} format; a prototype is html`);
   }
-  const against = turnFile.against === undefined ? index.latest : turnFile.against;
+  const against = turnFile.against === undefined ? buildableLatest(index) : turnFile.against;
   if (against !== null && !published(index, against)) {
     throw new MalformedInput(`${turnInput.file} builds on ${against}, which is not a published version of this folder`);
   }
+  const clickable = clickableOf(turnFile, turnInput.file, where);
   const htmlSketch = format === 'html' && fidelity === 'sketch';
   if (Object.hasOwn(turnFile, 'groups') && !htmlSketch) {
     throw new MalformedInput(`${turnInput.file} lists groups, which only an html sketch takes, and this turn is ${format === 'scope' ? 'a written scope' : `${format} at ${fidelity} fidelity`}; leave groups out`);
@@ -617,10 +632,12 @@ function plan(flags, where, subdir, index, version) {
 
   let sent;
   let drawing = null;
+  let live = false;
   if (fidelity === 'prototype') {
     const frames = readInput(versionDir, '.frames.json', FRAMES_FILE);
     inputs.push(frames.file);
     sent = frames.document.screens.map(scene => ({ ...scene, live: `prototype.html#${scene.slug}` }));
+    live = true;
   } else if (htmlSketch) {
     if (Object.hasOwn(turnFile, 'screens')) {
       throw new MalformedInput(`${turnInput.file} holds a screens list, and an html sketch's screens go in group files under .draw/: list the groups in groups, each group's screens in .draw/<group>.json and each screen's markup in .draw/<slug>.html`);
@@ -672,6 +689,11 @@ function plan(flags, where, subdir, index, version) {
     throw new Refusal('screens-empty',
       `${version} would hold no screens once ${against ?? 'nothing'} is carried over, drop is applied and the sent screens are added. Nothing was written and the input file is kept; send at least one screen, or drop fewer, and run finish again.`);
   }
+  // A scene names no reference and no phone version, so a screen exported from
+  // a prototype keeps the ones it had in the version built on: its phone
+  // screen, carried, stays linked to it and pictured at a phone's width.
+  if (live) for (const screen of sentScreens) keepLinks(screen, before.get(screen.slug), resolved);
+
   // 2. Every phone held to a screen the version has.
   phoneScreens(version, sent, slugs, resolved, labels);
   const phones = new Set(resolved.map(screen => screen.phone).filter(Boolean));
@@ -705,7 +727,9 @@ function plan(flags, where, subdir, index, version) {
   // 6. The references kept, the areas and the warnings.
   const pack = packOf(flags);
   const kept = baseCopies(pack, where, against, turnInput.file, sent, resolved, labels);
-  const grouped = areasOf(turnFile, turnInput.file, version, resolved);
+  const grouped = clickable && turnFile.areas === undefined
+    ? linkedAreas(previous.manifest, resolved)
+    : areasOf(turnFile, turnInput.file, version, resolved);
 
   // A screen that changes an existing screen and names no reference was not
   // drawn from the current screen. The version says so whatever the turn
@@ -748,6 +772,7 @@ function plan(flags, where, subdir, index, version) {
     ...(degraded.length ? { degraded } : {}),
     ...grouped,
     ...reuseOf(turnFile, previous.manifest),
+    ...(clickable ? { clickable } : {}),
   };
 
   const { result, values } = outcome(flags, subdir, { ...turnFile, degraded }, {
@@ -795,13 +820,78 @@ function reuseOf(turnFile, parentManifest) {
 }
 
 /**
+ * The link `clickable` in the turn file names, as `{version, area, option}`,
+ * or null when the turn file has none. It is `<area id>/<option id>`, and the
+ * turn must be an html prototype naming `against`, whose manifest `areas`
+ * hold that option; anything else is refused `turn-file-malformed`, naming
+ * the fix.
+ */
+function clickableOf(turnFile, file, where) {
+  if (turnFile.clickable === undefined) return null;
+  const named = turnFile.clickable;
+  if (turnFile.fidelity !== 'prototype' || turnFile.format !== 'html') {
+    throw new MalformedInput(`${file} names clickable ${JSON.stringify(named)} on a turn at ${turnFile.format === 'html' ? `${turnFile.fidelity} fidelity` : `the ${turnFile.format} format`}, and a clickable version is an html prototype: set fidelity to prototype with the html format, or leave clickable out`);
+  }
+  if (typeof turnFile.against !== 'string') {
+    throw new MalformedInput(`${file} names clickable ${JSON.stringify(named)} with no against, and a clickable version links to an option of the version it builds on: set against to the version that draws that option`);
+  }
+  const parts = named.split('/');
+  if (parts.length !== 2 || !isSlug(parts[0]) || !isSlug(parts[1])) {
+    throw new MalformedInput(`${file} names clickable ${JSON.stringify(named)}, which is not <area id>/<option id>: write the area's id and the option's id joined by one slash`);
+  }
+  const [area, option] = parts;
+  let areas = [];
+  try {
+    areas = readManifest(where.dir(turnFile.against)).areas ?? [];
+  } catch {
+    areas = [];
+  }
+  const held = (Array.isArray(areas) ? areas : []).filter(each => each && Array.isArray(each.options))
+    .flatMap(each => each.options.filter(choice => choice && typeof choice.id === 'string').map(choice => `${each.id}/${choice.id}`));
+  if (!held.includes(named)) {
+    throw new MalformedInput(`${file} names clickable "${named}", which is no option of ${turnFile.against}'s areas (it holds ${held.join(', ') || 'no area'}): name one of those, or build on the version that draws it`);
+  }
+  return { version: turnFile.against, area, option };
+}
+
+/**
+ * Gives an exported screen the `existing`, `base` and `phone` of `prior`, the
+ * same screen in the version built on, each only when the screen names none;
+ * a phone screen this version no longer holds is left out.
+ */
+function keepLinks(screen, prior, resolved) {
+  if (prior === undefined) return;
+  if (screen.existing === undefined && prior.existing) {
+    screen.existing = prior.existing;
+    if (prior.base) Object.assign(screen, { base: prior.base, baseKept: true });
+  }
+  if (screen.phone === undefined && prior.phone && resolved.some(each => each.slug === prior.phone)) screen.phone = prior.phone;
+}
+
+/**
+ * The areas of a clickable version whose turn sent none, as manifest keys: the
+ * ones of the version it links to, each option with the screens this version
+ * holds. It carries every direction's screens, so its gallery groups them as
+ * the version beside it does.
+ */
+function linkedAreas(manifest, resolved) {
+  const held = new Set(resolved.map(screen => screen.slug));
+  const areas = (manifest?.areas ?? []).map(area => ({
+    ...area,
+    options: area.options.map(option => ({ ...option, screens: option.screens.filter(slug => held.has(slug)) })).filter(option => option.screens.length),
+  })).filter(area => area.options.length);
+  return areas.length ? { areas } : {};
+}
+
+/**
  * The decision areas the turn sent, as manifest keys, held to the version:
  * each area and option id a slug, an area id once and an option id once in its
  * area, and each screen one the resolved version holds, not a phone version
  * (a slug another screen names as `phone`), and named once across the list.
  * Any other is refused `turn-file-malformed`. An option with no screen, and an
  * area left with no option, are left out; a list that ends empty, or none
- * sent, writes no key. Areas are never carried from the version built on.
+ * sent, writes no key. Areas are never carried from the version built on,
+ * but for a clickable version's (`linkedAreas`).
  */
 function areasOf(turnFile, file, version, resolved) {
   if (turnFile.areas === undefined) return {};
@@ -902,7 +992,7 @@ function phoneScreens(version, sent, slugs, resolved, labels) {
  * reference a screen names as its `base`, `from` the file it is copied from
  * and `name` the existing screen it pictures. A sent screen's reference is
  * taken from the pack, where it must be recorded with its page; a carried
- * screen's from `against`'s own copy, which a version drawn before copies
+ * screen's, and one an exported screen keeps (`keepLinks`), from `against`'s own copy, which a version drawn before copies
  * were kept does not have. With no `--pack` nothing is checked, and a sent
  * screen's reference is not copied.
  */
@@ -923,7 +1013,7 @@ function baseCopies(pack, where, against, turnFile, sent, resolved, labels) {
   const kept = [];
   for (const screen of resolved) {
     if (!screen.base || kept.some(each => each.base === screen.base)) continue;
-    const from = screen.carried
+    const from = screen.carried || screen.baseKept
       ? (against === null ? null : path.join(where.dir(against), 'base', `${screen.base}.html`))
       : (pack === null ? null : referencePage(pack.dir, screen.base));
     if (from !== null && fs.statSync(from, { throwIfNoEntry: false })?.isFile()) kept.push({ base: screen.base, name: screen.existing ?? screen.base, from });
@@ -1429,10 +1519,12 @@ function publish(flags, where, subdir, work) {
       version, created: work.created, note: work.manifest.note, parent: work.manifest.parent, changed: work.result.changed,
       ...(work.result.restyled ? { restyled: work.result.restyled } : {}),
       format: work.manifest.format,
+      ...(work.manifest.clickable ? { clickable: work.manifest.clickable } : {}),
     };
-    put(where.index, json({ ...index, latest: version, versions: [...index.versions, entry] }));
+    const clickable = entry.clickable !== undefined;
+    put(where.index, json(withEntry(index, entry)));
     indexLanded = true;
-    landed.push(`the index entry, with ${version} as latest`);
+    landed.push(clickable ? `the index entry, with ${index.latest} kept as latest` : `the index entry, with ${version} as latest`);
 
     // The version stylesheet: an html sketch keeps the one it was drawn with,
     // its groups' additions joined in; any other version keeps none.
@@ -1445,28 +1537,31 @@ function publish(flags, where, subdir, work) {
       landed.push(`the removal of the version's ${STYLESHEET}, which only an html sketch keeps`);
     }
 
-    const before = previousSlugs(where, index.latest);
+    // A clickable version is never the latest: the flat view and the INDEX rows stay the latest's.
+    const before = clickable ? [] : previousSlugs(where, index.latest);
     const now = new Set(work.result.screens);
-    for (const slug of before) if (!now.has(slug)) unlinkIfPresent(path.join(where.root, `${slug}.html`));
-    if (work.manifest.format === 'scope') {
-      unlinkIfPresent(path.join(where.root, '.mockups.json'));
-      unlinkIfPresent(path.join(where.root, 'ascii-mockups.md'));
-      put(path.join(where.root, 'scope.md'), fs.readFileSync(path.join(versionDir, 'scope.md'), 'utf8'));
-    } else {
-      for (const [slug, text] of pages) put(path.join(where.root, `${slug}.html`), text);
-      put(path.join(where.root, '.mockups.json'), json(mockupsJson(work.resolved)));
-      if (work.manifest.format === 'ascii') {
-        put(path.join(where.root, 'ascii-mockups.md'), fs.readFileSync(path.join(versionDir, 'ascii-mockups.md'), 'utf8'));
+    if (!clickable) {
+      for (const slug of before) if (!now.has(slug)) unlinkIfPresent(path.join(where.root, `${slug}.html`));
+      if (work.manifest.format === 'scope') {
+        unlinkIfPresent(path.join(where.root, '.mockups.json'));
+        unlinkIfPresent(path.join(where.root, 'ascii-mockups.md'));
+        put(path.join(where.root, 'scope.md'), fs.readFileSync(path.join(versionDir, 'scope.md'), 'utf8'));
+      } else {
+        for (const [slug, text] of pages) put(path.join(where.root, `${slug}.html`), text);
+        put(path.join(where.root, '.mockups.json'), json(mockupsJson(work.resolved)));
+        if (work.manifest.format === 'ascii') {
+          put(path.join(where.root, 'ascii-mockups.md'), fs.readFileSync(path.join(versionDir, 'ascii-mockups.md'), 'utf8'));
+        }
+        unlinkIfPresent(path.join(where.root, 'scope.md'));
       }
-      unlinkIfPresent(path.join(where.root, 'scope.md'));
+      landed.push('the flat latest view');
     }
-    landed.push('the flat latest view');
 
     writeViewer(flags, where, () => landed.push('the viewer data'));
     landed.pop();
     landed.push('the shell and its data');
 
-    if (flags.index !== undefined) {
+    if (flags.index !== undefined && !clickable) {
       const file = path.resolve(flags['task-path'], relativeInside(flags.index, 'index'));
       let existing = null;
       try {
@@ -1700,6 +1795,7 @@ function planFor(flags, pack, root, { malformedFull = false } = {}) {
   const plan = groundPlan(document, moved, {
     names,
     all,
+    narrow: flags.narrow === true,
     schemaOlder: document !== null && document.schema_version < GROUNDING_SCHEMA_VERSION,
     unfinished: document !== null && FRAME_FILES.some(name => !fs.statSync(path.join(pack, name), { throwIfNoEntry: false })?.isFile()),
   });
@@ -1717,7 +1813,9 @@ function planFor(flags, pack, root, { malformedFull = false } = {}) {
  */
 function groundClear(flags) {
   const { pack, root } = groundDirs(flags);
-  if (flags.plan !== true && (flags.all === true || flags.existing !== undefined)) throw new UsageError('ground-clear takes --all and --existing only with --plan');
+  if (flags.plan !== true && (flags.all === true || flags.existing !== undefined || flags.narrow === true)) {
+    throw new UsageError('ground-clear takes --all, --existing and --narrow only with --plan');
+  }
   const planned = flags.plan === true ? planFor(flags, pack, root, { malformedFull: true }).plan : null;
   if (planned?.kind === 'none') return { ok: true, pack, cleared: 0, started: null, plan: planned };
   if (planned?.kind === 'refresh') return clearForRefresh(pack, planned);
@@ -1761,11 +1859,12 @@ function markStart(pack, plan) {
 
 /**
  * Clear for a refresh: the pages it redraws, `strings/` when it draws the
- * strings, and any agent input a stopped build left. Every other file stays as
- * it was sealed.
+ * strings, the tokens and the shell when it checks the frame, and any agent
+ * input a stopped build left. Every other file stays as it was sealed.
  */
 function clearForRefresh(pack, plan) {
   const doomed = [
+    ...(plan.frame_check ? FRAME_FILES : []),
     ...plan.redraw.map(each => path.join('reference', `${each.slug}.html`)),
     ...(plan.strings ? ['strings'] : []),
     SOURCES_PARTS,
@@ -1778,6 +1877,76 @@ function clearForRefresh(pack, plan) {
   }
   const started = markStart(pack, plan);
   return { ok: true, pack, cleared: doomed.filter(rel => rel !== SOURCES_PARTS && rel !== '.sources.json').length, started, plan };
+}
+
+/** The facts the frame agent recorded in `.sources/frame.json`, or null when it recorded none or the file cannot be read. */
+function frameFacts(pack) {
+  try {
+    const document = JSON.parse(fs.readFileSync(path.join(pack, SOURCES_PARTS, 'frame.json'), 'utf8'));
+    if (departures(document, { type: 'object', keys: SOURCES_PART }, 'frame.json').length) return null;
+    return document.frame ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decide a frame check once its frame agent has returned. The facts it
+ * recorded are hashed and compared with the hash the seal kept; a pack with
+ * none, or a frame that recorded none, counts as changed. The same frame
+ * leaves the plan as it was: the refresh goes on. A changed frame widens it
+ * to a full rebuild — every page and the strings cleared, the frame just
+ * drawn and its input kept, the marker's start kept — unless the plan is
+ * narrow, which goes on as planned and has the seal mark every page it keeps
+ * as drawn under an older frame. The outcome is kept in the marker, so a
+ * second call prints it again and the seal reads it.
+ */
+function groundFrame(flags) {
+  const { pack, root } = groundDirs(flags);
+  const marker = readMarker(pack);
+  const plan = marker?.plan;
+  if (marker?.frame === undefined && !plan?.frame_check) {
+    throw new Refusal('frame-not-planned',
+      `${pack} has no build under way whose plan checks the frame: ground-frame decides the check that ground-clear --plan started, once its frame agent has returned. Nothing was written; take the plan with ground-status, and run ground-frame only after clearing for a plan whose frame_check is true.`);
+  }
+  const keep = plan => plan.redraw.map(each => each.slug);
+  const leftStale = (document, plan) => referencesOf(document).map(each => each.slug).filter(slug => !keep(plan).includes(slug));
+  if (marker.frame !== undefined) {
+    const document = readGrounding(pack);
+    return { ok: true, pack, frame: marker.frame, plan, ...(marker.frame === 'changed' && plan.narrow ? { left_stale: leftStale(document, plan) } : {}) };
+  }
+  const before = readGrounding(pack);
+  const facts = frameFacts(pack);
+  const frame = facts !== null && before?.frame?.hash === frameHash(facts) ? 'same' : 'changed';
+  // The marker's time is the build's start, which the seal holds every file
+  // drawn to: the decision is written into it with that time kept.
+  const markerFile = path.join(pack, BUILD_MARKER);
+  const startedAt = fs.statSync(markerFile).mtime;
+  const write = value => {
+    try {
+      put(markerFile, json(value));
+      fs.utimesSync(markerFile, startedAt, startedAt);
+    } catch (err) {
+      if (err instanceof Refusal && err.code === 'folder-unwritable') {
+        throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. Nothing was decided; make the pack folder writable and run ground-frame again.`);
+      }
+      throw err;
+    }
+  };
+  if (frame === 'same' || plan.narrow) {
+    write({ ...marker, frame });
+    return { ok: true, pack, frame, plan, ...(frame === 'changed' ? { left_stale: leftStale(before, plan) } : {}) };
+  }
+  const widened = groundPlan(before, compare(root, before), {
+    names: plan.add.length ? plan.add.map(each => each.name) : null, frameChanged: true, frameDrawn: true,
+  });
+  try {
+    for (const rel of ['reference', 'strings']) fs.rmSync(path.join(pack, rel), { recursive: true, force: true });
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${pack} could not be cleared (${err.message}). Some pages may be gone; make the pack folder writable and run ground-frame again.`);
+  }
+  write({ ...marker, plan: widened, frame });
+  return { ok: true, pack, frame, plan: widened };
 }
 
 /**
@@ -1808,6 +1977,7 @@ function readSealInput(pack) {
       `${single} does not exist, and ${partsDir} holds no input file. Nothing was written; write the list of sources and images there and run ground-seal again.`);
   }
   const merged = { sources: [], images: [], references: [], dropped: [] };
+  let frame = null;
   const files = [];
   for (const input of inputs) {
     const file = anchoredFile({ given: input.file, expected: input.file, noun: `the input file ${input.name}`, beside: 'in the pack folder', Usage: MalformedSources });
@@ -1821,9 +1991,13 @@ function readSealInput(pack) {
     const found = departures(document, { type: 'object', keys: input.shape }, input.name);
     if (found.length) throw new MalformedSources(`${input.file} does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
     for (const key of Object.keys(merged)) merged[key].push(...(document[key] ?? []).map(each => (typeof each === 'object' ? { ...each, from: input.file } : each)));
+    if (document.frame !== undefined) {
+      if (frame !== null) throw new MalformedSources(`${input.file} records the frame's facts, and another input file already does: one frame agent draws the frame`);
+      frame = document.frame;
+    }
     files.push(file);
   }
-  return { files, merged };
+  return { files, merged: { ...merged, frame } };
 }
 
 /**
@@ -1842,9 +2016,10 @@ function groundSeal(flags) {
   } catch {
     before = null;
   }
+  const check = marker?.frame;
   const sealed = marker?.plan?.kind === 'refresh'
-    ? sealRefresh({ pack, root, merged, plan: marker.plan, before })
-    : sealFull({ pack, root, merged, plan: marker?.plan ?? null, before });
+    ? sealRefresh({ pack, root, merged, plan: marker.plan, before, check })
+    : sealFull({ pack, root, merged, plan: marker?.plan ?? null, before, check });
   try {
     put(path.join(pack, GROUNDING_FILE), json(sealed.grounding));
   } catch (err) {
@@ -1938,7 +2113,7 @@ function recordImages(root, listed) {
 }
 
 /** Seal a whole build: the pack must have been cleared for it, and written since. */
-function sealFull({ pack, root, merged, plan, before }) {
+function sealFull({ pack, root, merged, plan, before, check }) {
   const sources = [];
   for (const each of merged.sources) {
     const rel = relativeSource(each.path, each.from);
@@ -1980,8 +2155,14 @@ function sealFull({ pack, root, merged, plan, before }) {
     dropped: had.filter(slug => !now.includes(slug)),
     strings: true,
     kept: 0,
+    ...(check === undefined ? {} : { frame: check }),
   };
-  return { grounding: { schema_version: GROUNDING_SCHEMA_VERSION, built: lastBuild.at, sources, images, references, last_build: lastBuild, digest } };
+  return {
+    grounding: {
+      schema_version: GROUNDING_SCHEMA_VERSION, built: lastBuild.at, sources, images, references, last_build: lastBuild, digest,
+      ...(merged.frame === null ? {} : { frame: frameRecord(merged.frame) }),
+    },
+  };
 }
 
 /**
@@ -1993,7 +2174,7 @@ function sealFull({ pack, root, merged, plan, before }) {
  * stays as it was sealed, so a refresh never makes a page it did not draw
  * read fresh.
  */
-function sealRefresh({ pack, root, merged, plan, before }) {
+function sealRefresh({ pack, root, merged, plan, before, check }) {
   if (before === null) {
     throw new Refusal('pack-not-cleared',
       `${pack} holds no readable ${GROUNDING_FILE}, so there is nothing to refresh. Nothing was written and the input file is kept; run ground-clear --plan again, which plans a full rebuild, and build every file.`);
@@ -2022,6 +2203,9 @@ function sealRefresh({ pack, root, merged, plan, before }) {
     const old = packFiles(pack).filter(rel => rel.startsWith('strings/') && fs.statSync(path.join(pack, rel)).mtimeMs < started);
     stale.push(...old);
   }
+  if (plan.frame_check) {
+    stale.push(...FRAME_FILES.filter(rel => (fs.statSync(path.join(pack, rel), { throwIfNoEntry: false })?.mtimeMs ?? -Infinity) < started));
+  }
   if (undone.length || stale.length) {
     const what = [
       ...undone.map(slug => `reference/${slug}.html was to be drawn again and was neither drawn nor dropped`),
@@ -2032,6 +2216,25 @@ function sealRefresh({ pack, root, merged, plan, before }) {
   }
 
   let sources = before.sources.map(each => ({ ...each }));
+  let images = before.images;
+  if (plan.frame_check) {
+    // The frame agent lists the frame's sources afresh. One the pack recorded
+    // as pack-wide and the frame no longer lists stays, as a screen source with
+    // its sealed hash, while a page lists it, and goes otherwise.
+    const framed = merged.sources.filter(each => PACK_WIDE_KINDS.includes(each.kind));
+    const listedNow = new Set(framed.map(each => relativeSource(each.path, each.from)));
+    const paged = new Set(recorded.flatMap(each => each.sources));
+    sources = sources.flatMap(each => {
+      if (listedNow.has(each.path)) return [];
+      if (!PACK_WIDE_KINDS.includes(each.kind)) return [each];
+      return paged.has(each.path) ? [{ path: each.path, hash: each.hash, kind: 'screen' }] : [];
+    });
+    for (const each of framed) {
+      const rel = relativeSource(each.path, each.from);
+      if (!sources.some(source => source.path === rel)) sources.push(recordSource(root, each, rel));
+    }
+    if (merged.images.length) images = recordImages(root, merged.images);
+  }
   if (plan.strings) {
     const i18n = merged.sources.filter(each => each.kind === 'i18n');
     if (!i18n.length) throw new MalformedSources('This refresh draws the strings again, and no input file lists an i18n source');
@@ -2044,9 +2247,10 @@ function sealRefresh({ pack, root, merged, plan, before }) {
       if (!sources.some(source => source.path === rel)) sources.push(recordSource(root, each, rel));
     }
   }
-  const other = merged.sources.filter(each => each.kind !== 'i18n' || !plan.strings);
-  if (other.length) throw new MalformedSources(`${other[0].from} lists the source ${other[0].path}: a refresh records the sources of the pages it draws through those pages, and i18n sources only when it draws the strings`);
-  if (merged.images.length) throw new MalformedSources(`${merged.images[0].from} lists an image: a refresh keeps the images as they were sealed`);
+  const other = merged.sources.filter(each => !((each.kind === 'i18n' && plan.strings) || (plan.frame_check && PACK_WIDE_KINDS.includes(each.kind))));
+  if (other.length) throw new MalformedSources(`${other[0].from} lists the source ${other[0].path}: a refresh records the sources of the pages it draws through those pages, i18n sources only when it draws the strings, and the frame's sources only when it draws the frame`);
+  if (merged.images.length && !plan.frame_check) throw new MalformedSources(`${merged.images[0].from} lists an image: a refresh that does not draw the frame keeps the images as they were sealed`);
+  if (merged.frame !== null && !plan.frame_check) throw new MalformedSources('An input file records the frame\'s facts, and this refresh does not draw the frame');
 
   const fresh = recordReferences({
     pack, root, listed: merged.references, sources, hashAgain: () => true,
@@ -2056,22 +2260,26 @@ function sealRefresh({ pack, root, merged, plan, before }) {
   // would read fresh for pages still drawn from its old content.
   const sealedHash = new Map(before.sources.map(each => [each.path, each.hash]));
   const keptSources = new Set(recorded.filter(each => !planned.has(each.slug)).flatMap(each => each.sources));
+  // A frame drawn again has its sources hashed now, which is the point.
   const since = sources.filter(each => sealedHash.has(each.path) && sealedHash.get(each.path) !== each.hash
+    && !(plan.frame_check && PACK_WIDE_KINDS.includes(each.kind))
     && (PACK_WIDE_KINDS.includes(each.kind) || keptSources.has(each.path) || (each.kind === 'i18n' && !plan.strings))).map(each => each.path);
   if (since.length) {
     throw new Refusal('pack-not-rebuilt',
       `${since.join(', ')} changed after this refresh was planned, and back${since.length === 1 ? 's' : ''} more than the pages it draws. Nothing was written and the input file is kept; run ground-clear --plan again, which plans for the change, and draw what it names.`);
   }
   const replaced = new Map(fresh.map(each => [each.slug, each]));
+  // Under a changed frame, a page this narrow build keeps was drawn under the old one.
+  const underOld = check === 'changed';
   const references = [
-    ...recorded.filter(each => !dropped.includes(each.slug)).map(each => replaced.get(each.slug) ?? each),
+    ...recorded.filter(each => !dropped.includes(each.slug)).map(each => replaced.get(each.slug) ?? (underOld ? { ...each, frame_stale: true } : each)),
     ...fresh.filter(each => !recorded.some(reference => reference.slug === each.slug)),
   ];
   const listed = new Set(references.flatMap(each => each.sources));
   sources = sources.filter(each => each.kind !== 'screen' || listed.has(each.path));
   for (const slug of dropped) unlinkIfPresent(referencePage(pack, slug));
 
-  const digest = digestOf({ schema: before.schema_version, sources, images: before.images, pack });
+  const digest = digestOf({ schema: before.schema_version, sources, images, pack });
   const planOf = new Map(plan.redraw.map(each => [each.slug, each]));
   const lastBuild = {
     at: stamp(),
@@ -2082,9 +2290,12 @@ function sealRefresh({ pack, root, merged, plan, before }) {
     dropped,
     strings: Boolean(plan.strings),
     kept: plan.kept,
+    ...(plan.frame_check ? { frame: check ?? 'changed', left_stale: underOld ? references.filter(each => each.frame_stale === true).map(each => each.slug) : [] } : {}),
   };
-  const { digest: _old, last_build: _last, references: _references, sources: _sources, ...kept } = before;
-  return { grounding: { ...kept, sources, references, last_build: lastBuild, digest } };
+  const { digest: _old, last_build: _last, references: _references, sources: _sources, images: _images, frame: _frame, ...kept } = before;
+  // A frame drawn again records its facts, or none when it recorded none; a refresh that left the frame keeps its record.
+  const frame = plan.frame_check ? (merged.frame === null ? null : frameRecord(merged.frame)) : (before.frame ?? null);
+  return { grounding: { ...kept, sources, images, references, last_build: lastBuild, digest, ...(frame === null ? {} : { frame }) } };
 }
 
 /** The input file is not what `ground-add` can add: a link, not a file, not the declared shape, or naming what the pack cannot take. */
@@ -2241,6 +2452,7 @@ function groundStatus(flags) {
   if (gone.length) reasons.push('source-gone');
   if (document.schema_version < GROUNDING_SCHEMA_VERSION) reasons.push('schema-older');
   if (document.schema_version > GROUNDING_SCHEMA_VERSION) reasons.push('schema-newer');
+  if (frameStaleOf(document).length) reasons.push('frame-stale');
   const stale = reasons.some(reason => reason !== 'schema-newer');
   return {
     ok: true,
@@ -2291,12 +2503,27 @@ function groundAsk(flags) {
   // The pack-wide sources that changed or went: what made the rebuild full.
   const kinds = new Map((document?.sources ?? []).map(each => [each.path, each.kind]));
   const changed = [...moved.changed, ...moved.gone].filter(source => PACK_WIDE_KINDS.includes(kinds.get(source)));
-  const reasons = plan.why.map(reason => FULL_WORDS[reason]).join(', and ');
-  const question = [
-    `Redraw the whole grounding pack? ${reasons.charAt(0).toUpperCase()}${reasons.slice(1)}${changed.length ? ` (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''})` : ''}.`,
-    `A full rebuild draws the tokens, shell and strings, then ${plural(pages, 'reference page')}: ${plural(groups + 1, 'drawing agent')}, at most ${MAX_DRAWERS} at once.`,
-  ].join(' ');
+  const named = changed.length ? ` (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''})` : '';
   const options = [];
+  let question;
+  if (plan.frame_check) {
+    // The rebuild is full only if the frame drawn again differs: the person
+    // picks, before anything is drawn, what a difference is to cost.
+    const differs = plan.if_frame_differs;
+    const own = plan.redraw.length + plan.add.length;
+    question = [
+      `The design tokens or the app shell changed${named}. The tokens and shell are drawn again first and compared with the sealed ones.`,
+      `If they differ, redraw all ${plural(differs.pages, 'reference page')} too (${plural(differs.agents, 'more drawing agent')}, at most ${MAX_DRAWERS} at once)?`,
+    ].join(' ');
+    options.push({ id: 'check', label: 'Every page if the frame differs', description: `Redraw all ${plural(differs.pages, 'page')} when the tokens or shell differ, only the ${plural(own, 'stale page')} when they match`, recommended: true });
+    options.push({ id: 'narrow', label: 'Only the stale pages', description: `Redraw the frame and ${plural(own, 'stale page')}; when the frame differs, the other pages stay marked stale for a later --ground`, recommended: false });
+  } else {
+    const reasons = plan.why.map(reason => FULL_WORDS[reason]).join(', and ');
+    question = [
+      `Redraw the whole grounding pack? ${reasons.charAt(0).toUpperCase()}${reasons.slice(1)}${named}.`,
+      `A full rebuild draws the tokens, shell and strings, then ${plural(pages, 'reference page')}: ${plural(groups + 1, 'drawing agent')}, at most ${MAX_DRAWERS} at once.`,
+    ].join(' ');
+  }
   if (instead && instead.kind !== 'none') {
     const parts = [
       instead.redraw.length ? `redraw ${plural(instead.redraw.length, 'stale page')}` : '',
@@ -2305,7 +2532,7 @@ function groundAsk(flags) {
     ].filter(Boolean).join(', ');
     options.push({ id: 'changed', label: 'Only what changed', description: `${parts.charAt(0).toUpperCase()}${parts.slice(1)}; the other ${plural(instead.kept, 'page')} stay as sealed`, recommended: true });
   }
-  options.push({ id: 'all', label: 'Redraw everything', description: `Every page, the tokens, the shell and the strings drawn again from the sources`, recommended: options.length === 0 });
+  if (!plan.frame_check) options.push({ id: 'all', label: 'Redraw everything', description: `Every page, the tokens, the shell and the strings drawn again from the sources`, recommended: options.length === 0 });
   options.push({
     id: 'leave',
     label: 'Leave the pack as it is',
@@ -2330,7 +2557,9 @@ function groundAsk(flags) {
 function existingScreens(document, moved, reasons, names) {
   const { matched, unmatched } = matchReferences(document, names);
   const sources = names.length ? staleFor(document, moved, matched.map(each => each.reference)) : [];
-  return { matched, unmatched, stale: sources.length > 0 || (names.length > 0 && reasons.includes('schema-older')), sources };
+  const underOld = new Set(frameStaleOf(document));
+  const frameStale = matched.some(each => underOld.has(each.reference));
+  return { matched, unmatched, stale: sources.length > 0 || frameStale || (names.length > 0 && reasons.includes('schema-older')), sources };
 }
 
 // ---------------------------------------------------------------- capture
@@ -2390,7 +2619,7 @@ async function main() {
     return EXIT.INTERNAL;
   }
   try {
-    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, 'ground-ask': groundAsk, capture, shell };
+    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-frame': groundFrame, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, 'ground-ask': groundAsk, capture, shell };
     const result = await handlers[parsed.verb](parsed.flags);
     // `ground-ask` prints the question tool's call as it is passed on, not a result.
     process.stdout.write(parsed.verb === 'ground-ask' ? result.printed : json(result));

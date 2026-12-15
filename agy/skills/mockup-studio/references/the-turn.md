@@ -29,9 +29,13 @@ does next. A caller's step closes after it, never between the two.
      offers, however little, and a reference page for each existing screen the turn changes.
    - `stale`, with `existing.stale` true: the pack is stale for a screen this turn changes, so it
      is refreshed for those screens before anything is drawn, as `references/grounding-pack.md`
-     § *Refreshing the pack* says, with the same `--existing` and no question, whatever the plan:
-     only the stale pages are drawn again, and the whole pack only when its tokens or shell
-     changed. Then run `ground-status` again and use the pack it reports. The note is "Refreshed
+     § *Refreshing the pack* says, with the same `--existing`, `--narrow` and no question: only
+     the stale pages of those screens are drawn again, after the frame and its `ground-frame`
+     check when a frame source changed. A turn never draws every page for a frame change: a page
+     it does not draw stays marked stale for a later `--ground`. A plan that is `full` for another
+     reason (an older schema, an unfinished build) is said in one line before it starts:
+     "Redrawing the whole grounding pack (<why>): <pages> reference pages with <agents> drawing
+     agents." Then run `ground-status` again and use the pack it reports. The note is "Refreshed
      the grounding pack at `<path>` for <the screens> (<the changed sources>); commit it so later
      turns and machines reuse it." A session that cannot dispatch an agent never refreshes in its
      own place: it takes the next row, and draws each existing screen a changed source backs as
@@ -120,6 +124,8 @@ does next. A caller's step closes after it, never between the two.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
      screens whose markup changes or that are new. Remove a screen only by listing its slug in `drop`.
+     A turn that only drops screens and carries the rest publishes a version with nothing drawn:
+     `groups` is `[]`, and the version holds the carried screens.
    - **A change to the shared style alone sends no screen and starts no drawer:** edit
      `style.css` and run `finish`; every carried screen takes the new stylesheet and is marked
      restyled, never changed. No drawer is ever pointed at an earlier version's `.draw/`, which
@@ -143,7 +149,15 @@ does next. A caller's step closes after it, never between the two.
        phone version is never listed; it is the Phone side of the screen that names it. The
        file's `recommendation` is never copied, and nothing marks an option as recommended or
        chosen. A turn handed no file writes no `areas`, also when the version it builds on has
-       them. The script checks the list at `finish`; do not repeat its checks here.
+       them; `finish` gives a clickable version that sends none its `against`'s. The script checks the list at `finish`; do not repeat its checks here.
+     - **A drawn direction is an option of the areas file's direction area drawn as several
+       screens**: the area that carries `directions: true`, each of its alternatives a direction.
+       A direction is drawn whole, a screen for each part the brief names, its slugs
+       `<direction id>-<screen>`, so the matching rule above reads a direction's slugs by its
+       direction id alone. Its option takes the alternative's `title`; its one line stays in the
+       file, where the reader of the directions takes it from. A next version's `areas` are made
+       from the areas file the turn is handed, the carried directions with the new ones, so a
+       version drawn for more directions lists every direction of the file handed in.
      - **A file that is not there** writes no `areas` and no note: a caller may pass the path of
        a file its run recorded as absent. **A file that is there but cannot be read** writes no
        `areas`, and the turn's notes say "The decision areas file `<path>` could not be read: the
@@ -177,6 +191,18 @@ does next. A caller's step closes after it, never between the two.
      to `render-failed`), write sketch screens drawn from the same scenes as `style.css` and
      `.draw/` files, with `groups` in `.turn.json`, set `fidelity: sketch`, delete any
      `.frames.json` left in the folder, and keep `prototype.html`.
+     **A prototype turn that makes a direction clickable** — given `clickable` — writes `clickable`
+     into `.turn.json` beside `fidelity: prototype` and `against`, the two exactly as the input
+     and `begin` give them: `<area id>/<option id>`, an option of `against`'s manifest `areas`.
+     The working page draws that option alone. `finish` links the version to the option, as
+     `{version, area, option}` in its manifest and its index entry, and refuses
+     `turn-file-malformed` a link with no prototype, no `against` or no such option. The exported
+     screens keep their slugs from `against`, and with them their phone screens; a turn that sends
+     no `areas` keeps `against`'s groups. A clickable
+     version never moves the index's `latest` and refreshes no flat view: the shell shows it only
+     beside its option, and the next turn builds on `latest` unless it names another. A
+     clickable turn that falls back to a sketch leaves `clickable` out of `.turn.json`, and its
+     notes say the direction could not be made clickable.
    - **ascii:** dispatch the `maister:ascii-mockup-generator` agent through `invoke_subagent`, with the
      model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:ascii-mockup-generator --host=agy`
      prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
@@ -198,7 +224,10 @@ does next. A caller's step closes after it, never between the two.
      `mockup-content`**: the page holds the first and the renderer adds the other two.
    - Screens are **user-facing**: one per view the note and context imply, each titled for what it
      shows ("Add allergy form", never "Dashboard") — never requirements, and never architecture,
-     data-flow or entity diagrams. The pack's tokens are used by their real names, and each
+     data-flow or entity diagrams. **A note on the design is never drawn as text on a screen**:
+     where focus moves, what a key does or what happens after a click goes in the screen's
+     `notes`, or a scene's `behaviour`. Before `finish`, read the visible text of each screen this
+     turn sends or carries from a version of this run, and redraw one that shows such a note. The pack's tokens are used by their real names, and each
      screen's html carries the pack's shell around its content: the renderer adds only the page's
      container, never the app's header or page width. With no pack, pick a plain visual
      direction that fits the product: no cream or off-white background, italic accent words in

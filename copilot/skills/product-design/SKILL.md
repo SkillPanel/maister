@@ -1,6 +1,6 @@
 ---
 name: product-design
-description: Turns a fuzzy product or feature idea into a brief to build from — explores the project, proposes the scope, decides each choice with sketches, and writes the brief with the final screens for development. Use it to decide what to build.
+description: Turns a fuzzy product or feature idea into a brief to build from — explores the project, proposes the scope, draws whole directions to choose from, and writes the brief with the final screens for development. Use it to decide what to build.
 user-invocable: true
 ---
 
@@ -10,7 +10,7 @@ user-invocable: true
 
 # Product Design
 
-From a fuzzy idea to a brief to build from. The run explores the project, proposes the scope, decides each choice with sketches, and writes the brief, which feeds the development workflow.
+From a fuzzy idea to a brief to build from. The run explores the project, proposes the scope, draws whole directions to choose from, and writes the brief, which feeds the development workflow.
 
 ## Entry Point
 
@@ -33,7 +33,9 @@ before the next call, check that you did (engine Step 4).
 
 - **Each flag is an input of the definition**: `--research=PATH` is `research`, a finished
   research task to start from; `--context=PATH` is `context`, a context pack — a file or a
-  directory of source material — the intake copies in. There is no flag for the specification outcome: it is chosen at the
+  directory of source material — the intake copies in; `--first-look=WIDTH` is `first_look`, how wide
+  the first look is: `decide`, `few` (two or three directions) or `wide` (eight to ten small
+  ones), asked at the scope step in a terminal when not given. There is no flag for the specification outcome: it is chosen at the
   first checkpoint. An invocation with no description takes it from the
   conversation, as the design brief the operator has been describing.
   Any other flag, apart from the two resume flags below, is not an input of this workflow: name

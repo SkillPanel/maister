@@ -45,12 +45,14 @@ alternatives in the same order and the same recommendations, so the two never di
 | `areas[].screen` | Optional, one line, on a `visual` area: the screen its alternatives change, by the name the product shows for it, or `new` when they draw a screen the product does not have yet. A sketch of an alternative then starts from that screen as it is. It is data for the step that draws the sketches, and no question shows it |
 | `areas[].addressee` | Optional, `technical` and nothing else: every alternative is a way to build the same product and no project standard or existing code already decides between them, so the area is for the step's technical person (`references/in-node-questions.md` § *A technical choice*). Left out, the area is for the step's own person |
 | `areas[].subject` | Optional, never beside `addressee`: what the area is about, `{kind: product-scope}` or `{kind: role, about: <the task's words for the role>}`, written only when the task's own text names it (`references/in-node-questions.md` § *A question's subject*). Carried onto the driven question; no question shows it |
-| `areas[].alternatives` | At least 2, in the brainstormer's rank order, strongest first |
+| `areas[].directions` | Optional bool, on the first area only and on at most one: the area's alternatives are whole directions, each what a person sees across the screens. A gate whose continue marks a direction asks this area (`references/grammar.md` § 6); no rule card asks it. Left out, every area is a rule card, as before the key existed |
+| `areas[].alternatives` | At least 2, in the brainstormer's rank order, strongest first; one to ten on the direction area |
 | `alternatives[].id` | A slug, unique in its area; `other`, `more-details` and `investigate-first` are reserved |
 | `alternatives[].title` | One line |
 | `alternatives[].description` | Text, two to three sentences (guidance, not checked) |
 | `alternatives[].pros` / `cons` | Non-empty lists of text, strongest first |
 | `alternatives[].key_pro` / `key_con` | One line each: the short forms an option's description shows |
+| `alternatives[].moves` | Optional bool, on a direction only: motion or live state decides the direction, so a picture alone cannot show it, and the direction step offers to make it clickable first. Anywhere else the key is unknown |
 | `areas[].recommendation` | A required key: `{alternative, reason}`, or `null` when the area is left open |
 | `recommendation.alternative` | An alternative id of this area |
 | `recommendation.reason` | One line |
@@ -100,6 +102,12 @@ by guessing a path — and judges the file whole before it renders any area of i
 a file that is valid and fresh, or the warning below. Under `--check` the brainstorm node may name
 itself, while it runs, to check the file it declares.
 
+The direction area is read by the engine for the gate whose continue marks a direction, never by
+the rule cards: `area-brief` lists, asks and checks every other area, and an `--area` naming the
+direction area is refused as unknown. The gate's directions, the version drawn of them and its
+recorded mark come from one reader in the engine, so the picker, a driver's request, the state
+writer and every step after the gate read the same directions.
+
 ## The check
 
 The check reads the whole file and reports the **first** fault as one line,
@@ -110,20 +118,20 @@ is refused whole: no area is ever rendered from it. The reasons are a closed set
 | Reason | Meaning |
 |---|---|
 | `not-json` | The bytes do not parse as JSON |
-| `wrong-type` | A value has the wrong type — a list where text belongs, text where an object belongs |
+| `wrong-type` | A value has the wrong type — a list where text belongs, text where an object belongs — or a direction area holds more than ten directions |
 | `version` | `version` is not the bare number `1` |
 | `missing-key` | A required key is absent |
-| `unknown-key` | A key the shape does not name |
+| `unknown-key` | A key the shape does not name, `moves` on an alternative of any area but the direction area among them |
 | `empty` | A string, list or object that must hold something is empty |
 | `not-one-line` | A one-line value holds a line break |
 | `bad-id` | An area or alternative id is not a slug |
 | `id-too-long` | An area id is past 19 characters, so its question id would break the question id rule |
-| `duplicate` | An id repeats where it must be unique, or `depends_on` names an area twice |
-| `too-few` | An area has fewer than two alternatives |
+| `duplicate` | An id repeats where it must be unique, `depends_on` names an area twice, or a second area carries `directions: true` |
+| `too-few` | An area has fewer than two alternatives, or the direction area none |
 | `reserved-id` | An alternative is named `other`, `more-details` or `investigate-first` |
 | `unknown-alternative` | `recommendation.alternative` names no alternative of its area |
 | `unknown-area` | `depends_on` names an area id the file does not hold |
-| `depends-order` | `depends_on` names the area itself or an area listed after it |
+| `depends-order` | `depends_on` names the area itself or an area listed after it, or the direction area is not listed first |
 | `bad-path` | `source.path` is absolute, holds `..`, or is not `/`-separated |
 | `bad-digest` | `source.sha256` is not 64 lowercase hex digits |
 
@@ -149,6 +157,7 @@ node composes every area from the markdown:
 | `decision-areas-invalid:<path>:<fault>` | The file fails the check; the detail is its first fault |
 | `decision-areas-stale:<path>:<source>[:<detail>]` | The markdown's bytes no longer match the stamp; `:source-unreadable` when the markdown cannot be read, `:source-not-declared` when `source.path` is not the markdown the brainstorm declares |
 | `decision-areas-unwritable:<patch path>:<code>` | The driven question set could not be written to the patch file; nothing was written and no temp is left |
+| `decision-areas-no-direction-area:<path>` | Only when a brainstorm whose areas a marking gate asks checks its own file: no area carries `directions: true` |
 
 ## What the verb adds
 
@@ -203,8 +212,9 @@ description:
 Checks what you name, or what is least certain here, in the code and the docs, then asks this again.
 
 - In the plain profile it is an option before More details, the question says what it does in
-  the line `Investigate first — <description>` before `Recommended:`, and the form the `--ask`
-  call carries gains an optional text property titled `What to check`.
+  the line `Investigate first — <description>` before `Recommended:`. The form the `--ask` call
+  carries holds the choice alone: what to check is asked after it, as a message, only when the
+  option is chosen.
 - In the `rich` profile it is the last option, always, after at most three alternatives, with
   that description. It takes the slot More details has without it, so that form
   lists no More details: the question's last line is `Type "details" for the full context.`,
@@ -224,6 +234,24 @@ repository, so it opens as written. No option names one. They are carried two wa
   `versions/index.json`, when that page exists and the area has a sketch;
 - in the write-up, as a closing block of their own: `Sketches:` followed by each as
   `<title> — <path>`, the separator ` · ` between them, then `Gallery:` and its path.
+
+**The direction step.** These fixed texts belong to the gate whose continue marks a direction,
+and to the rule cards after it. `<direction title>` stands for a direction's title from the file.
+
+- The clickable row's label: `Make <direction title> clickable`.
+- The line naming the clickable round when the row does not:
+  Any direction can be made clickable: name it with the word clickable.
+- The same line once a direction has its clickable page, which no row offers to make again:
+  Any other direction can be made clickable: name it with the word clickable.
+- The line naming the comment round, shown, like the two above, only when the directions were
+  drawn: Words that name a screen go to the next drawing as a comment on it.
+- The line closing the question once the gate has spent its revises:
+  No drawing rounds are left at this checkpoint: choose a direction, or stop.
+- The note a round of more directions takes when none is given:
+  Draw two or three directions unlike the ones listed
+- Once a direction is marked, every rule card's question and write-up carry the line
+  `Chosen direction: <direction title>` after `Why it matters:` and any `Depends on:` line; a
+  driven entry's `why` ends with it.
 
 **Question ids.** Each area is asked and recorded as `convergence-decisions-<area id>`, in every
 mode, so a re-ask after a revise lands on the same id.
