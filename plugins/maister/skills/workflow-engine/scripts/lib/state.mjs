@@ -1819,6 +1819,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     out.noteUse = assertPersonAnswered({ typed: typedNow(), prior, patch, evidence: out.evidence, judged, fresh, regress, before: out.before, runDir });
   }
   if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed)) typed = null;
+  if (runDir !== null && copyDrivenMarks(doc, typedNow(), closing, runDir, graphOf, changed)) typed = null;
   if (runDir !== null && settleMarks(doc, typedNow(), marksJudged(patch, judged, fresh), runDir, graphOf, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
@@ -6945,12 +6946,7 @@ function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings
     const answer = currentAnswer(decisions);
     if (answer === null) continue;
     const file = path.join('gates', `${id}${REQUEST_SUFFIX}`);
-    let given;
-    try {
-      given = parseState(fs.readFileSync(path.join(runDir, file), 'utf8')).answer;
-    } catch {
-      continue;
-    }
+    const given = requestAnswer(runDir, id);
     if (!sameDrivenAnswer(given, answer)) continue;
     // Only the keys the decision lacks go to `usableProvenance`, so its
     // warning names a value this write would have copied — never one the
@@ -6962,6 +6958,49 @@ function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings
     const copied = withProvenance(answer, usableProvenance(lacking, id, file, judged.has(id) ? writeWarnings : []));
     if (copied === answer) continue;
     const summary = { ...summaries[id], decisions: decisions.map(item => (item === answer ? copied : item)) };
+    doc.set(['node_summaries', id], block(id, summary, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/** The `answer` a gate's request file holds, or null when the file cannot be read or holds none. */
+function requestAnswer(runDir, id) {
+  try {
+    return parseState(fs.readFileSync(path.join(runDir, 'gates', `${id}${REQUEST_SUFFIX}`), 'utf8')).answer ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A driven answer's mark, copied by the writer. A driven resume records the
+ * answer flat on the gate's summary, so the mark the driver sent, with its pins
+ * and remarks, stayed in the request file's answer block. On the write that
+ * closes the gate's index row (`closingRows`), a marking continue recorded with
+ * no mark takes the one that block holds, when the block holds this same answer
+ * (`sameDrivenAnswer`). A mark the decision carries is never replaced, and a
+ * block with no mark copies nothing: `settleMarks`, which runs next, refuses
+ * the missing mark and holds a copied one to the gate's directions. The shape
+ * is held here, since a mark out of shape may not be writable at all. Returns
+ * whether it wrote.
+ */
+function copyDrivenMarks(doc, typed, closing, runDir, graphOf, changed) {
+  if (closing.length === 0 || graphOf === null || graphOf() === null) return false;
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  let wrote = false;
+  for (const id of closing) {
+    const node = id === HELD_APPROVAL ? null : resolvedNode(graphOf(), id);
+    if (node?.type !== 'gate' || !Object.hasOwn(summaries, id) || !isPlainObject(summaries[id])) continue;
+    const marking = markingContinueOf(node);
+    const decisions = Array.isArray(summaries[id].decisions) ? summaries[id].decisions : [];
+    const answer = currentAnswer(decisions);
+    if (marking === null || answer?.option !== marking || Object.hasOwn(answer, 'mark')) continue;
+    const given = requestAnswer(runDir, id);
+    if (!sameDrivenAnswer(given, answer) || !Object.hasOwn(given, 'mark')) continue;
+    assertMarkShape(`node_summaries.${id}.decisions[${decisions.indexOf(answer)}]`, given.mark);
+    const summary = { ...summaries[id], decisions: decisions.map(item => (item === answer ? { ...item, mark: given.mark } : item)) };
     doc.set(['node_summaries', id], block(id, summary, 2));
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     wrote = true;

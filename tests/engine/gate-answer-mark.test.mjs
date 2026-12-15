@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 import { OPERATOR, freezePatch, readState, scratch, verb } from '../helpers.mjs';
+import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 import { markOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/directions.mjs';
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
@@ -174,6 +175,91 @@ test('a mark through the driver\'s answer block is folded onto the decision, its
   assert.equal(answer.answered_by, 'dana');
   assert.equal(answer.on_behalf_of, 'dana');
   assert.equal(readState(run).node_summaries[GATE].answer, undefined, 'the block is gone');
+});
+
+/**
+ * The driven resume as its procedure records an answer, with editor tools while
+ * the shell is closed: the gate suspended on its request, then the answer block
+ * whole into the request file, the summary's answer flat, the gate completed
+ * and the marker null. `given` are the block's lines beside `at` and `via`; the
+ * summary names `option` and `who`.
+ */
+function drivenFold(run, given, { option = 'choose-direction', who = 'dana' } = {}) {
+  const gates = path.join(run.dir, 'gates');
+  fs.mkdirSync(gates, { recursive: true });
+  const request = path.join(gates, `${GATE}.request.yml`);
+  const head = [
+    'version: 1',
+    `node: ${GATE}`,
+    'question: "Which direction should the brief build on?"',
+    'options:',
+    '  - {id: choose-direction, label: "Choose this direction"}',
+    '  - {id: stop-design, label: "Stop here"}',
+    'asked_at: "2026-12-15T11:00:00Z"',
+  ].join('\n');
+  fs.writeFileSync(request, `${head}\nanswer: null\n`);
+  refreshIndex(run.dir);
+  const suspended = send(run, {
+    orchestrator: { gate_pending: { node: GATE, request: `gates/${GATE}.request.yml`, since: '2026-12-15T11:00:00Z' } },
+    nodes: { [GATE]: { status: 'suspended' } },
+  });
+  assert.equal(suspended.code, 0, suspended.stderr);
+  const stamp = ['at: "2026-12-15T12:00:00Z"', 'via: dispatch'];
+  fs.writeFileSync(request, `${head}\nanswer:\n${[...given, ...stamp].map(line => `  ${line}\n`).join('')}`);
+  const summary = [`answer: "${option}"`, `answered_by: ${who}`, ...stamp].map(line => `    ${line}\n`).join('');
+  const before = fs.readFileSync(run.state, 'utf8');
+  const text = before
+    .replace(/^ {2}gate_pending: .*$/m, '  gate_pending: null')
+    .replace(new RegExp(`^( {4}${GATE}: \\{kind: gate, status: )suspended`, 'm'), '$1completed');
+  assert.notEqual(text, before);
+  assert.doesNotMatch(text, /^node_summaries:/m, 'this run holds no summary yet');
+  fs.writeFileSync(run.state, `${text.trimEnd()}\nnode_summaries:\n  ${GATE}:\n${summary}`);
+}
+
+const DRIVEN = { driver: { kind: 'dispatch', cwd: '/work' } };
+
+test('a driven answer recorded flat takes its mark, pins and remarks from the request\'s answer block on the empty patch', t => {
+  const run = atDirections(t, DRIVEN);
+  drivenFold(run, [
+    'option: choose-direction',
+    'mark: {version: v002, direction: bold, pins: [{screen: bold-board, words: "Fewer tiles"}], remarks: ["Keep it quiet"]}',
+    'answered_by: dana',
+    'on_behalf_of: dana',
+  ]);
+  const result = send(run, {});
+  assert.equal(result.code, 0, result.stderr);
+  const answer = answerOf(run);
+  assert.deepEqual(answer.mark, { version: 'v002', direction: 'bold', pins: [{ screen: 'bold-board', words: 'Fewer tiles' }], remarks: ['Keep it quiet'] });
+  assert.equal(answer.decision, 'Bold board, v002');
+  assert.equal(answer.by, 'operator');
+  assert.equal(answer.answered_by, 'dana');
+  assert.equal(answer.on_behalf_of, 'dana');
+  assert.equal(readState(run).node_summaries[GATE].decisions.length, 1);
+  assert.deepEqual(markOf({ doc: readState(run), gate: GATE }).remarks, ['Keep it quiet']);
+  const again = send(run, {});
+  assert.equal(again.code, 0, again.stderr);
+  assert.deepEqual(answerOf(run), answer, 'a later write leaves the answer as it is');
+});
+
+test('a driven answer recorded flat is still refused with no mark in the request, another answer\'s mark, or one the gate does not take', t => {
+  const mark = 'mark: {version: v002, direction: bold}';
+  const cases = [
+    ['no mark', ['option: choose-direction', 'answered_by: dana'], 'state-mark-missing'],
+    ['another person\'s answer', ['option: choose-direction', mark, 'answered_by: robin'], 'state-mark-missing'],
+    ['another option', ['option: stop-design', mark, 'answered_by: dana'], 'state-mark-missing'],
+    ['a direction not listed', ['option: choose-direction', 'mark: {version: v002, direction: zigzag}', 'answered_by: dana'], 'state-mark-unknown'],
+    ['a version not the drawn one', ['option: choose-direction', 'mark: {version: v001, direction: bold}', 'answered_by: dana'], 'state-mark-unknown'],
+    ['a key of its own', ['option: choose-direction', 'mark: {version: v002, direction: bold, "marked by": dana}', 'answered_by: dana'], 'state-mark-invalid'],
+  ];
+  for (const [name, given, code] of cases) {
+    const run = atDirections(t, DRIVEN);
+    drivenFold(run, given);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const result = send(run, {});
+    assert.equal(result.code, 1, name);
+    assert.match(result.stderr, new RegExp(`^${code}: `, 'm'), name);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before, `${name}: nothing written`);
+  }
 });
 
 test('the marking continue without a mark is refused state-mark-missing, and nothing is written', t => {
