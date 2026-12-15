@@ -465,6 +465,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       ok: true,
       verdict: {
         recommended,
+        // Whether the recommended continue is the one a closing step's
+        // `recommends` named, never the engine's most-steps fallback: a gate
+        // with several continues passes by itself only on such a continue.
+        recommendedByStep: preferred?.byStep === true && preferred.option === recommended,
         effect: chosen === null ? null : isPlainObject(chosen) ? chosen.effect : chosen,
         withheld: withheld !== null && recommended === null,
         stop: closing.risks.some(isStopRisk),
@@ -3653,10 +3657,11 @@ function advisedRevise(doc, options, closing) {
 }
 
 /**
- * The continue this gate leans to, `{option, reason}`, or null without a
- * continue: the one a closing node's summary names under `recommends` when it
- * is a continue of this gate — the lead closing node first — with its reason,
- * else the continue that turns the most steps on, with none. The resolved graph
+ * The continue this gate leans to, `{option, reason, byStep}`, or null without
+ * a continue: the one a closing node's summary names under `recommends` when it
+ * is a continue of this gate — the lead closing node first — with its reason
+ * and `byStep` true, else the continue that turns the most steps on, with none
+ * and `byStep` false. The resolved graph
  * holds a gate's options in key order, not as written, so the fallback reads
  * what each continue sets rather than where it stands; a tie, and a gate whose
  * continues set nothing, falls to the first in that order.
@@ -3670,11 +3675,11 @@ function preferredContinue(doc, options, closing) {
     const named = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].recommends : null;
     if (!isPlainObject(named) || !continues.includes(named.option)) continue;
     const reason = typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : null;
-    return { option: named.option, reason };
+    return { option: named.option, reason, byStep: true };
   }
   const on = id => Object.values(setsOf(options[id]) ?? {}).filter(value => value === true).length;
   const most = continues.reduce((best, id) => (on(id) > on(best) ? id : best), continues[0]);
-  return { option: most, reason: null };
+  return { option: most, reason: null, byStep: false };
 }
 
 /** A gate's continue options as `[id, option]`, in the graph's order. */

@@ -96,7 +96,7 @@ import * as dashboard from './dashboard.mjs';
 // while the code tested one, and a second copy of that resolution rule here would
 // make a workspace eject invisible to the projection and decisive at run time.
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
-import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, locateWorkflow, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
+import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -105,7 +105,7 @@ import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, 
 import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
-import { autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
+import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
 import { STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
@@ -1725,7 +1725,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     orchestrator = seedFeatures(orchestrator, parentNow, writeWarnings);
     orchestrator = seedSubagents(orchestrator, patch.workflow, runDir, writeWarnings);
     orchestrator = seedProject(orchestrator, runDir, writeWarnings);
-    orchestrator = seedWorkflowConfig(orchestrator, patch.workflow, runDir, writeWarnings);
+    orchestrator = seedWorkflowConfig(orchestrator, patch.workflow, runDir, writeWarnings, driverKindAt(doc, orchestrator));
     orchestrator = seedConfigOptions(orchestrator, runDir, writeWarnings);
     orchestrator = seedDelegation(orchestrator, host);
     orchestrator = seedTaskPath(orchestrator, runDir, notes);
@@ -3092,6 +3092,20 @@ function warnSkippedAsked(nodes, graphOf, writeWarnings, holding = () => false) 
   }
 }
 
+/**
+ * The gates the definition a run froze always asks (`always_ask`), read from
+ * the definition itself, since the resolved graph carries no definition-level
+ * list: an empty list when it cannot be read.
+ */
+export function frozenAlwaysAsk(workflow, runDir) {
+  if (runDir === null || !isPlainObject(workflow)) return [];
+  try {
+    return alwaysAskOf(sourcesOf(workflow, runDir)?.definition ?? null);
+  } catch {
+    return [];
+  }
+}
+
 /** A node of a resolved graph by id, or null. */
 function resolvedNode(graph, id) {
   return graph ? graph.nodes.find(node => node.id === id) ?? null : null;
@@ -3192,14 +3206,17 @@ function assertConfigContinueKept(doc, patch, regress) {
 
 /**
  * A decision recorded `by: config` or `by: workflow`, held to the one thing
- * the run may settle by itself: the plain continue of a gate the run froze in
- * its `workflow_config.auto_continue` — under `by_default` for `by: workflow`,
- * outside it for `by: config` — proven against the definition. Anything else —
- * a step's decision, a gate not listed, another option, a definition the run
- * cannot prove — is refused `state-config-decision-invalid`: such a decision
- * never grants a permission, picks between continues or stands for a person.
+ * the run may settle by itself: a continue of a gate the run froze in its
+ * `workflow_config.auto_continue` — under `by_default` for `by: workflow`,
+ * outside it for `by: config` — proven against the definition: the gate's
+ * plain continue, or for a gate whose continues set its values any of them
+ * (the engine takes only the one a closing step recommended). Anything else —
+ * a step's decision, a gate not listed, a gate whose continue takes a mark, a
+ * gate the definition always asks (`alwaysAsk`), another option, a definition
+ * the run cannot prove — is refused `state-config-decision-invalid`: such a
+ * decision never grants a permission or stands for a person.
  */
-function assertConfigDecisions(id, decisions, { gate, resolved, listed, byDefault = [] }) {
+function assertConfigDecisions(id, decisions, { gate, resolved, listed, byDefault = [], alwaysAsk = () => [] }) {
   decisions.forEach((decision, index) => {
     if (!isConfigDecision(decision)) return;
     const at = `node_summaries.${id}.decisions[${index}]`;
@@ -3210,12 +3227,16 @@ function assertConfigDecisions(id, decisions, { gate, resolved, listed, byDefaul
         + `at a gate the run froze in its workflow_config.auto_continue; record a person's answer, or the step's own decision, without by: ${by}`);
     };
     if (!gate) refuse(`${id} is not a gate`);
+    if (markingContinueOf(resolved) !== null) refuse(`${id} has a continue that takes a mark, which only a person or a driver gives`);
+    if (alwaysAsk().includes(id)) refuse(`the workflow always asks ${id} (always_ask)`);
     if (!listed.includes(id)) refuse(`the run froze no auto_continue for ${id}`);
     if (by === BY_WORKFLOW && !byDefault.includes(id)) refuse(`${id} is continued by the project's config, not the workflow's default`);
     if (by === BY_CONFIG && byDefault.includes(id)) refuse(`${id} is continued by the workflow's default, not the project's config`);
+    if (!listableGate(resolved, { id })) refuse(`${id}'s continue cannot be proven against the definition the run froze`);
     const plain = plainContinueOf(resolved);
-    if (plain === null) refuse(`${id}'s plain continue cannot be proven against the definition the run froze`);
-    if (decision.option !== plain) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not ${id}'s plain continue, ${plain}`);
+    if (plain !== null && decision.option !== plain) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not ${id}'s plain continue, ${plain}`);
+    const continues = Object.entries(resolved.options).filter(([, option]) => (isPlainObject(option) ? option.effect : option) === 'continue').map(([key]) => key);
+    if (!continues.includes(decision.option)) refuse(`the option ${JSON.stringify(decision.option ?? null)} is not one of ${id}'s continues, ${continues.join(', ')}`);
   });
 }
 
@@ -3888,9 +3909,11 @@ function dropProject(orchestrator, notes) {
  * Written only when something survives the judgement, so a project with no
  * block freezes exactly the keys it always did; each entry dropped is one
  * warning. Readers take this copy, never the file, so an edit reaches the next
- * run and a resumed run keeps what it started with.
+ * run and a resumed run keeps what it started with. `driver` is the run's
+ * driver kind: under one that suspends, the definition's
+ * `driven_auto_continue` joins the gates the run continues by itself.
  */
-function seedWorkflowConfig(orchestrator, workflow, runDir, writeWarnings) {
+function seedWorkflowConfig(orchestrator, workflow, runDir, writeWarnings, driver = null) {
   if (runDir === null || !isPlainObject(workflow) || typeof workflow.name !== 'string') return orchestrator;
   let sources = null;
   try {
@@ -3905,12 +3928,23 @@ function seedWorkflowConfig(orchestrator, workflow, runDir, writeWarnings) {
     definition: sources.definition,
     overlays: sources.overlays.filter(overlay => overlay.doc !== null),
     profile: sources.profile ?? null,
+    driver,
   });
   writeWarnings.push(...warnings);
   if (config === null) return orchestrator;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
   const options = isPlainObject(base.options) ? base.options : {};
   return { ...base, options: { ...options, workflow_config: config } };
+}
+
+/**
+ * The driver kind a freeze runs under: the patch's own, else the one an
+ * earlier write recorded, else null (a terminal).
+ */
+function driverKindAt(doc, orchestrator) {
+  if (isPlainObject(orchestrator) && isPlainObject(orchestrator.driver) && typeof orchestrator.driver.kind === 'string') return orchestrator.driver.kind;
+  const recorded = typedOf(doc).orchestrator;
+  return isPlainObject(recorded) && isPlainObject(recorded.driver) && typeof recorded.driver.kind === 'string' ? recorded.driver.kind : null;
 }
 
 /**
@@ -4626,6 +4660,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         resolved: graphOf === null ? null : resolvedNode(graphOf(), key),
         listed: autoContinued(workflowConfigOf(typedNow())),
         byDefault: continuedByDefault(workflowConfigOf(typedNow())),
+        alwaysAsk: () => frozenAlwaysAsk(typedNow().workflow, runDir),
       });
     }
     if (Array.isArray(entry.decisions)) {

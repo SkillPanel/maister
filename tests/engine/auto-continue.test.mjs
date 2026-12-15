@@ -163,14 +163,14 @@ test('a gate whose continue carries a stale grants line is continued like any pl
   assert.equal(readState(run).node_summaries['plan-approval-publish'].decisions[0].by, 'config');
 });
 
-test('an unknown gate and a gate with two continues are reported at the freeze; nothing is continued', t => {
+test('an unknown gate is reported at the freeze, and a gate with two continues is kept; nothing else is continued', t => {
   const { run, result } = frozen(t, { config: 'workflows:\n  config-workflow:\n    auto_continue: [nonesuch, route]\n' });
   const warnings = result.stderr.split('\n').filter(line => line.startsWith('warning: workflows-config:'));
   assert.deepEqual(warnings, [
     'warning: workflows-config:.maister/config.yml:workflows.config-workflow.auto_continue.0 — config-workflow has no gate nonesuch; the entry is ignored',
-    'warning: workflows-config:.maister/config.yml:workflows.config-workflow.auto_continue.1 — route has more than one continue, or a continue that sets a value; only a gate with one plain continue may be listed, so the gate is asked as usual',
   ]);
-  assert.equal(readState(run).orchestrator.options.workflow_config, undefined);
+  // A gate whose continues set its values is listed: it passes only on the continue a step recommends.
+  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['route'] });
   planned(run);
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^ask it:/m);
@@ -345,4 +345,169 @@ test('on the Copilot build, a person\'s answer still does not replace the config
   assert.equal(written.code, 1);
   assert.match(written.stderr, /^state-gate-config-continued:/);
   assert.equal(bytes(run), before);
+});
+
+// A gate with several continues, each setting the gate's values, passes by
+// itself only on the continue a closing step's `recommends` names, never the
+// engine's own fallback. The definition's `driven_auto_continue` lists it for
+// a run under a driver that suspends, recorded `by: workflow`; in a terminal
+// only the project's `auto_continue` passes it, recorded `by: config`. A
+// marking gate and an `always_ask` gate never pass by themselves.
+
+const LISTED = [
+  'name: listed-workflow',
+  'version: 1',
+  'display:',
+  '  titles:',
+  '    problem: "Frame the problem"',
+  '    problem-approval: "Approve the scope"',
+  '  headers:',
+  '    problem-approval: "Scope"',
+  '  option_labels:',
+  '    problem-approval:',
+  '      start-small: "Start with the core"',
+  '      start-wide: "Take the whole scope"',
+  'driven_auto_continue: [problem-approval]',
+  'always_ask: [brief-approval]',
+  'nodes:',
+  '  problem:',
+  '    uses: direct:problem',
+  '    needs: []',
+  '  problem-approval:',
+  '    type: gate',
+  '    needs: [problem]',
+  '    ask: "Which scope should the work take?"',
+  '    options:',
+  '      start-small: {effect: continue, sets: {wide: false}}',
+  '      start-wide: {effect: continue, sets: {wide: true}}',
+  '      correct-scope: {effect: revise, reruns: problem}',
+  '      stop-here: stop',
+  '  alternatives:',
+  '    uses: direct:alternatives',
+  '    needs: [problem-approval]',
+  '    outputs:',
+  '      artifacts: {decision_areas: analysis/decision-areas.json}',
+  '  sketches:',
+  '    uses: direct:sketches',
+  '    needs: [alternatives]',
+  '  direction-approval:',
+  '    type: gate',
+  '    needs: [alternatives, sketches]',
+  '    ask: "Which direction should the brief build on?"',
+  '    options:',
+  '      choose-direction: {effect: continue, marks: direction}',
+  '      more-directions: {effect: revise, reruns: alternatives, turn: more}',
+  '      stop-design: stop',
+  '  brief:',
+  '    uses: direct:brief',
+  '    needs: [direction-approval]',
+  '  brief-approval:',
+  '    type: gate',
+  '    needs: [brief]',
+  '    ask: "Brief written. Hand it on?"',
+  '    options:',
+  '      hand-on: continue',
+  '      change-brief: {effect: revise, reruns: brief}',
+  '      stop-here: stop',
+  '',
+].join('\n');
+
+const LISTED_PROSE = '# Listed workflow — node prose\n\n## `problem`\n\nFrame it.\n\n## `alternatives`\n\nWrite the areas.\n\n## `sketches`\n\nDraw them.\n\n## `brief`\n\nWrite it.\n';
+
+const DISPATCH = { kind: 'dispatch', cwd: '/work' };
+
+/** The listed workflow frozen into a scratch run, its definition beside the project's config. */
+function listed(t, { config = null, orchestrator = {} } = {}) {
+  const run = scratch(t, { type: 'listed-workflow', name: '2026-01-07-listed' });
+  const dir = path.join(run.root, 'defs');
+  fs.mkdirSync(dir, { recursive: true });
+  const definition = path.join(dir, 'listed-workflow.yml');
+  fs.writeFileSync(definition, LISTED);
+  fs.writeFileSync(path.join(dir, 'listed-workflow.md'), LISTED_PROSE);
+  if (config !== null) {
+    fs.mkdirSync(path.join(run.root, '.maister'), { recursive: true });
+    fs.writeFileSync(path.join(run.root, '.maister', 'config.yml'), config);
+  }
+  const { patch } = freezePatch({ definition, orchestrator: { ...orchestrator, options: { html_output: false } } });
+  const result = call(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(result.code, 0, result.stderr);
+  return { run, result };
+}
+
+/** The problem step completed with `summary`. */
+function framed(run, summary = {}) {
+  const written = send(run, { nodes: { problem: { status: 'completed' } }, node_summaries: { problem: { summary: 'Framed.', ...summary } } });
+  assert.equal(written.code, 0, written.stderr);
+}
+
+const NAMED = { recommends: { option: 'start-small', reason: 'The request names one screen.' } };
+const SCOPE_LINE = 'The scope checkpoint passed by itself: Start with the core, recommended with nothing open';
+
+test('under a dispatch driver, a listed gate with several continues takes the continue a step recommends, by: workflow, its values stamped', t => {
+  const { run } = listed(t, { orchestrator: { driver: DISPATCH } });
+  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['problem-approval'], by_default: ['problem-approval'] });
+  framed(run, NAMED);
+  const out = brief(run, 'problem-approval');
+  assert.doesNotMatch(out, /^ask it:/m);
+  assert.match(out, /^decided: problem-approval — start-small, by the workflow's default on a clean end/m);
+  assert.ok(out.includes(`${SAY_TAKEN}${SCOPE_LINE}, so you were not asked.`), out);
+  const state = readState(run);
+  assert.equal(state.workflow.nodes['problem-approval'].status, 'completed');
+  assert.deepEqual(state.workflow.nodes['problem-approval'].values, { wide: false });
+  assert.equal(state.node_summaries['problem-approval'].headline, SCOPE_LINE);
+  assert.deepEqual(state.node_summaries['problem-approval'].decisions.map(each => [each.option, each.by]), [['start-small', 'workflow']]);
+  assert.equal(fs.existsSync(path.join(run.dir, 'gates', 'problem-approval.request.yml')), false);
+});
+
+test('under a dispatch driver, the listed gate is asked when a risk is open', t => {
+  const { run } = listed(t, { orchestrator: { driver: DISPATCH } });
+  framed(run, { ...NAMED, risks: [{ risk: 'Who signs off is not known.', tag: 'open', change: 'name the approver' }] });
+  const out = brief(run, 'problem-approval');
+  assert.doesNotMatch(out, /^decided:/m);
+  assert.ok(out.includes(`${SAY_WHY}The workflow would continue by itself, but frame the problem left a risk open; the gate is asked as usual.`), out);
+  assert.equal(readState(run).workflow.nodes['problem-approval'].status, 'pending');
+});
+
+test('under a dispatch driver, the listed gate is asked, with its reason, when no step recommends a continue', t => {
+  const { run } = listed(t, { orchestrator: { driver: DISPATCH } });
+  framed(run);
+  const out = brief(run, 'problem-approval');
+  assert.doesNotMatch(out, /^decided:/m);
+  assert.ok(out.includes(`${SAY_WHY}The workflow would continue by itself, but no step recommended an outcome; the gate is asked as usual.`), out);
+  assert.equal(readState(run).workflow.nodes['problem-approval'].status, 'pending');
+});
+
+test('in a terminal the listed gate is asked without config, and taken by: config with it', t => {
+  const { run } = listed(t);
+  assert.equal(readState(run).orchestrator.options.workflow_config, undefined);
+  framed(run, NAMED);
+  const asked = brief(run, 'problem-approval');
+  assert.doesNotMatch(asked, /^decided:/m);
+  assert.match(asked, ASKED);
+
+  const { run: configured } = listed(t, { config: 'workflows:\n  listed-workflow:\n    auto_continue: [problem-approval]\n' });
+  assert.deepEqual(readState(configured).orchestrator.options.workflow_config, { auto_continue: ['problem-approval'] });
+  framed(configured, NAMED);
+  const out = brief(configured, 'problem-approval');
+  assert.match(out, /^decided: problem-approval — start-small, by the project's config \(workflows\.listed-workflow\.auto_continue\)/m);
+  assert.ok(out.includes(`${SAY_TAKEN}${SCOPE_LINE}, so you were not asked.`), out);
+  const state = readState(configured);
+  assert.deepEqual(state.workflow.nodes['problem-approval'].values, { wide: false });
+  assert.equal(state.node_summaries['problem-approval'].decisions[0].by, 'config');
+});
+
+test("a project's ask keeps the driven gate asked under a driver; a resumed run keeps what it froze", t => {
+  const { run, result } = listed(t, { config: 'workflows:\n  listed-workflow:\n    ask: [problem-approval]\n', orchestrator: { driver: DISPATCH } });
+  assert.doesNotMatch(result.stderr, /workflows-config/);
+  assert.equal(readState(run).orchestrator.options.workflow_config, undefined);
+  framed(run, NAMED);
+  assert.doesNotMatch(brief(run, 'problem-approval'), /^decided:/m);
+
+  const { run: kept } = listed(t, { orchestrator: { driver: DISPATCH } });
+  fs.mkdirSync(path.join(kept.root, '.maister'), { recursive: true });
+  fs.writeFileSync(path.join(kept.root, '.maister', 'config.yml'), 'workflows:\n  listed-workflow:\n    ask: [problem-approval]\n');
+  const resumed = verb(['resume-check', `--state=${kept.state}`], undefined, { CLAUDE_PROJECT_DIR: kept.root });
+  assert.equal(resumed.code, 0, resumed.stderr);
+  framed(kept, NAMED);
+  assert.match(brief(kept, 'problem-approval'), /^decided: problem-approval — start-small/m);
 });

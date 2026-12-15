@@ -1777,3 +1777,44 @@ test('node-brief (codex tree): a question reader with no definition file prints 
   assert.deepEqual(result.stderr.split('\n').filter(each => each.includes('node-brief-agent-undefined')),
     [`warning: node-brief-agent-undefined: question-reader ${UNDEFINED}; on Codex an agent is dispatched by its definition`]);
 });
+
+// A step that directly closes a gate the run froze to pass by itself (its
+// `workflow_config.auto_continue`) is told so in one line per such gate, so it
+// can leave unasked what the pass would settle. The line says the gate was
+// frozen to pass, never that it will.
+
+function configRun(t, text) {
+  const configured = scratch(t, { type: 'config-workflow', name: '2026-01-05-config' });
+  if (text !== null) {
+    fs.mkdirSync(path.join(configured.root, '.maister'), { recursive: true });
+    fs.writeFileSync(path.join(configured.root, '.maister', 'config.yml'), text);
+  }
+  const { patch } = freezePatch({ definition: CONFIG_WORKFLOW, orchestrator: { options: { inputs: { publish: false }, html_output: false } } });
+  const result = verb(['write-state', `--state=${configured.state}`], patch, { CLAUDE_PROJECT_DIR: configured.root });
+  assert.equal(result.code, 0, result.stderr);
+  return configured;
+}
+
+const passesLines = stdout => stdout.split('\n').filter(line => line.startsWith('passes by itself:'));
+
+test('node-brief: a step closing a gate frozen to pass by itself says so, one line per gate; others print none', t => {
+  const listed = configRun(t, 'workflows:\n  config-workflow:\n    auto_continue: [plan-approval]\n');
+  const plan = nodeBrief(listed.state, 'plan');
+  assert.equal(plan.code, 0, plan.stderr);
+  assert.deepEqual(passesLines(plan.stdout), ['passes by itself: plan-approval']);
+  // The line follows the gate's feeds line.
+  const lines = plan.stdout.split('\n');
+  assert.ok(lines[lines.indexOf('passes by itself: plan-approval') - 1].startsWith('feeds: plan-approval'), plan.stdout);
+  // A step that closes no listed gate prints none.
+  assert.deepEqual(passesLines(nodeBrief(listed.state, 'spec').stdout), []);
+
+  const unlisted = configRun(t, null);
+  assert.deepEqual(passesLines(nodeBrief(unlisted.state, 'plan').stdout), []);
+});
+
+test("node-brief: development's implementation step prints that its approval passes by itself", t => {
+  const dev = scratch(t);
+  freeze(dev, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
+  assert.deepEqual(passesLines(nodeBrief(dev.state, 'implementation').stdout), ['passes by itself: implementation-approval']);
+  assert.deepEqual(passesLines(nodeBrief(dev.state, 'planning').stdout), []);
+});

@@ -177,11 +177,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
-import { gateKindOf, titleOf } from './display.mjs';
+import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
-import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
@@ -410,7 +410,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     // A gate the project's config continues is recorded here and asks nothing;
     // one it would continue but its brief advises against is asked, the reason first.
     // An outcome handed in was attempted already: it is printed, never attempted twice.
-    const auto = continueOutcome ?? continueDecision({ state, node, doc, resolved, nodes, context, title });
+    const auto = continueOutcome ?? continueDecision({ state, node, doc, resolved, nodes, context, title, display: current.display });
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
@@ -567,7 +567,7 @@ export function configContinue({ state, node }) {
   const resolved = byId.get(node) ?? null;
   if (resolved?.type !== 'gate') return {};
   const context = contextOf({ doc, state, runDir, recorded, byId, current });
-  const { next: _next, ...outcome } = continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node) });
+  const { next: _next, ...outcome } = continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node), display: current.display });
   return outcome;
 }
 
@@ -617,11 +617,18 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  * The same holds for a gate the workflow's own definition continues by itself
  * on a clean end (`by_default`), recorded `by: workflow` with the reason as
  * its headline; the project's config may ask such a gate again (`ask`).
+ *
+ * A gate with one plain continue takes it. A gate whose continues set its
+ * values takes the one a closing step's `recommends` named
+ * (`listedContinueOf`), its values stamped as for any answer, and is asked
+ * when no step named one: the engine's own fallback never counts. A gate
+ * whose continue takes a mark, or one the definition always asks, is never
+ * taken.
  */
-function continueDecision({ state, node, doc, resolved, nodes, context, title }) {
+function continueDecision({ state, node, doc, resolved, nodes, context, title, display = {} }) {
   if (!autoContinued(workflowConfigOf(doc)).includes(node)) return {};
-  const option = plainContinueOf(resolved);
-  if (option === null || !readyToStart(node, resolved, nodes, context)) return {};
+  const alwaysAsk = frozenAlwaysAsk(doc.workflow, context.runDir);
+  if (!listableGate(resolved, { alwaysAsk, id: node }) || !readyToStart(node, resolved, nodes, context)) return {};
   const brief = gateBrief({ state, node, form: 'verdict', doc });
   if (!brief.ok || brief.verdict.drift) return {};
   const { verdict } = brief;
@@ -637,7 +644,12 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
   const byDefault = continuedByDefault(workflowConfigOf(doc)).includes(node);
   const who = byDefault ? 'The workflow would continue by itself' : "The project's config would continue";
   if (against !== null) return { say: [sayOnOneLine(`${who}, but ${against}; the gate is asked as usual.`)] };
-  const line = byDefault ? defaultContinueLine(title) : configContinueLine(title);
+  const option = listedContinueOf(resolved, verdict, { alwaysAsk, id: node });
+  if (option === null) return { say: [sayOnOneLine(`${who}, but no step recommended an outcome; the gate is asked as usual.`)] };
+  // A gate with several continues names the one taken, by its label.
+  const line = plainContinueOf(resolved) === null
+    ? `The ${lowered(headerOf(display, node, verdict.closing))} checkpoint passed by itself: ${labelOf(display.option_labels, node, option)}, recommended with nothing open`
+    : byDefault ? defaultContinueLine(title) : configContinueLine(title);
   const written = writeState({
     state,
     patch: {
@@ -953,7 +965,15 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const fed = gatesFed(node, context);
   const proposable = gateFamilyLines(context, fed);
   if (fed.length) {
-    lines.push(...fed.flatMap(each => [feedLine(each), ...(proposable.get(each.id) ?? [])]));
+    // A gate the run froze to pass by itself is named once more: the step may
+    // leave unasked what that pass settles. It says the gate was frozen to
+    // pass, never that it will.
+    const passing = autoContinued(workflowConfigOf(context.doc));
+    lines.push(...fed.flatMap(each => [
+      feedLine(each),
+      ...(proposable.get(each.id) ?? []),
+      ...(passing.includes(each.id) ? [`passes by itself: ${each.id}`] : []),
+    ]));
     keys.push('feeds a checkpoint');
   }
 

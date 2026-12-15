@@ -760,14 +760,24 @@ offending path and let the operator choose.
 ## A gate the project's config continues
 
 A project lists gates under `workflows.<name>.auto_continue` in `.maister/config.yml`; the
-freeze keeps only gates with one plain continue that sets nothing, and
-records them in `orchestrator.options.workflow_config`. A definition may list gates of its own
-under `auto_continue` (development lists `implementation-approval`): the freeze adds them,
-under `by_default` too, unless the project's `workflows.<name>.ask` names them. Such a gate takes
+freeze records them in `orchestrator.options.workflow_config`. A gate with one plain continue
+takes it. A gate with several continues, each setting the gate's values, takes the one a step
+it closes names under `recommends`, and is asked when no step names one: the engine's own
+fallback, the continue that turns on the most steps, never counts. The freeze ignores, with a
+warning, a gate whose continue takes a mark, which only a person or a driver gives, and a gate
+the definition lists under `always_ask`: no list ever passes either. A definition may list
+gates of its own under `auto_continue` (development lists `implementation-approval`), and
+under `driven_auto_continue` gates it passes only under a driver that suspends (`cockpit` or
+`dispatch`): the freeze adds them, under `by_default` too, unless the project's
+`workflows.<name>.ask` names them. An `ask` entry naming a gate of `driven_auto_continue` draws
+no warning in a terminal run, which asks that gate already; under a driver it keeps the gate
+asked. A step that directly closes a gate the run froze to pass by itself reads
+`passes by itself: <gate>` in its brief: the gate was frozen to pass, not that it will. Such a gate takes
 the same path, recorded `by: workflow`, its headline the reason ("Implementation approved: it
 ended clean"), and the reason it gives when it is asked after all opens "The workflow would continue by itself". At such a gate, once it is due,
-`node-brief` records that continue itself, `by: config` with the line as the gate's headline,
-and prints `decided:`, one `say:` line and the next node in place of
+`node-brief` records that continue itself, `by: config` with the line as the gate's headline
+(for a gate with several continues the line names the one taken: "The scope checkpoint passed
+by itself: <its label>, recommended with nothing open"), and prints `decided:`, one `say:` line and the next node in place of
 `ask it:`. Write what that line gives to the person, copied as printed, as text before the next tool
 call, then go on to the next node: nobody was asked, so this is where the person learns the gate was
 taken. It holds the reason and, when the closed steps left files to open, the `Review:` files the
@@ -777,7 +787,8 @@ no gate request is written.
 The gate is asked as usual, one `say:` line naming why above its question (`ask it:` where the question is not printed), written to the person the same way, when its brief
 recommends a revise or a stop, a step it closes left the choice to the person (`recommends` with no
 option), recorded a stop risk, left a risk `open` or took an answer by default with nobody asked,
-or a choice is held for approval: config never stands for a person. Where the stretch holds the
+or a choice is held for approval: config never stands for a person. A gate with several
+continues is asked too when no step it closes recommended one of them. Where the stretch holds the
 step that runs the implementation plan, a plan step left unticked or skipped, or a plan that cannot
 be read, asks it too. A gate its guard skips keeps the usual skip.
 Only the engine records `by: config` and `by: workflow`; the writer refuses either anywhere else,
