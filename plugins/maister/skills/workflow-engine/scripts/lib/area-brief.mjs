@@ -94,6 +94,14 @@
  * is not in the file: `area-brief-unknown-area`, judged only after the file
  * passed, whose message lists the file's ids in order.
  *
+ * The direction area. A file whose first area carries `directions: true`
+ * holds the directions a marking gate asks, never a rule card: every form
+ * here lists, asks and checks the other areas only, and `--area` naming it is
+ * refused as unknown. When one of the asking node's needs is a gate with a
+ * marking continue and its answer carries a mark (`markOf`), every rule card's
+ * question and write-up gain the line `Chosen direction: <title>`, the title
+ * the areas file gives the marked direction.
+ *
  * Reads only: no state write and no `display/next.json` — the set form's patch
  * file is its one write, and the re-ask's brief file, which the entry point
  * writes, the other. Pure apart from those reads; returns `{ok, …, errors,
@@ -111,8 +119,9 @@ import { roundsAsked } from './question-set.mjs';
 import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, opencodeQuestion, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
-  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, sketchFolder,
+  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, ruleAreas, sketchFolder,
 } from './decision-areas.mjs';
+import { directionTitle, markOf, markingNeedOf } from './directions.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
 import { attemptOf, policyWorkflowOf, projectRootOf } from './state.mjs';
 
@@ -255,7 +264,9 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
   const loaded = loadAreas({ file: located.file, taskDir: runDir, sources: located.sources });
   if (loaded.warning) return fallback(loaded.warning);
 
-  const all = loaded.areas;
+  const all = ruleAreas(loaded.areas);
+  const mark = located.marking === null ? null : markOf({ doc, gate: located.marking });
+  const chosen = mark === null ? null : directionTitle(loaded.areas, mark.direction);
   if (form === 'check') {
     return { ok: true, file: located.relative, source: loaded.source, areas: all.map(area => area.id), errors: [], warnings: [] };
   }
@@ -271,42 +282,43 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
     ? (ids.length ? all.filter(area => ids.includes(area.id)) : all)
     : all.filter(area => area.id === ids[0]);
   const { found, warnings } = sketched(located.sketches, asked, runDir);
-  if (form === 'set') return driven({ doc, workflow, node, entry, named: ids.length > 0, all, asked, found, sketchWarnings: warnings, runDir, patchFile, sources: located.sources });
+  if (form === 'set') return driven({ doc, workflow, node, entry, named: ids.length > 0, all, asked, found, sketchWarnings: warnings, runDir, patchFile, sources: located.sources, chosen });
   const [area] = asked;
   const added = found.get(area.id) ?? null;
   if (form === 'picker' && picker === 'plain' && (SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'agy')) {
     // Codex's tool shows each option's description, and the Antigravity CLI's
     // question carries them in its text, which the plain profile leaves out:
     // each one the rich profile gives is carried over.
-    const rich = new Map(areaPicker(area, all, 'rich', added).options.map(option => [option.id, option.description]));
-    const plain = areaPicker(area, all, picker, added);
+    const rich = new Map(areaPicker(area, all, 'rich', added, chosen).options.map(option => [option.id, option.description]));
+    const plain = areaPicker(area, all, picker, added, chosen);
     return { ...plain, options: plain.options.map(option => (rich.get(option.id) ? { ...option, description: rich.get(option.id) } : option)), warnings };
   }
   if (form === 'picker' && picker === 'plain' && SHIPPED_HOST === 'opencode') {
     // opencode's tool shows each option's description too: every
     // alternative's and "Investigate first"'s is the driven entry's, which
     // caps none, and More details' the rich profile's.
-    const described = new Map([...areaPicker(area, all, 'rich', null).options, ...areaEntry(area, all, added).options].map(option => [option.id, option.description]));
-    const plain = areaPicker(area, all, picker, added);
+    const described = new Map([...areaPicker(area, all, 'rich', null, chosen).options, ...areaEntry(area, all, added, chosen).options].map(option => [option.id, option.description]));
+    const plain = areaPicker(area, all, picker, added, chosen);
     return { ...plain, options: plain.options.map(option => (described.get(option.id) ? { ...option, description: described.get(option.id) } : option)), warnings };
   }
   if (form === 'picker' && picker === 'rich' && details) {
     // The area asked again with its write-up as the question; the caller
     // writes the whole write-up to `brief_file` when anything gave way.
-    const { details: _offered, ...first } = areaPicker(area, all, 'rich', added);
+    const { details: _offered, ...first } = areaPicker(area, all, 'rich', added, chosen);
     const brief = areaBriefPath(runDir, node, area.id, projectRootOf(runDir));
-    const asked = areaDetailsPicker(area, all, first, added, brief.shown);
+    const asked = areaDetailsPicker(area, all, first, added, brief.shown, chosen);
     return { ...first, ...asked, ...(asked.dropped.length ? { brief: brief.shown, brief_file: brief.file } : {}), warnings };
   }
-  if (form === 'picker') return { ...areaPicker(area, all, picker, added), warnings };
-  return { ok: true, text: areaDetails(area, all, added), errors: [], warnings };
+  if (form === 'picker') return { ...areaPicker(area, all, picker, added, chosen), warnings };
+  return { ok: true, text: areaDetails(area, all, added, chosen), errors: [], warnings };
 }
 
 /**
  * Where the asking node's decision areas are: `{file, relative, sources,
- * sketches}` — `sources` the producer's other declared artifacts, the markdown
+ * sketches, marking}` — `sources` the producer's other declared artifacts, the markdown
  * the file must be stamped from, `sketches` the node's `with: sketches` as
- * written, undefined without the key — or `{warning}` for the fallback. Read off
+ * written, undefined without the key, `marking` the need that is a marking
+ * gate, or null — or `{warning}` for the fallback. Read off
  * the re-resolved definition, since the frozen state carries no `with:` and no
  * declared artifacts.
  */
@@ -330,7 +342,9 @@ function locate(doc, workflow, recorded, node, runDir, { own = false } = {}) {
   const sources = Object.entries(artifacts)
     .filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string')
     .map(([, value]) => value.split(/[\\/]/).join('/'));
-  return { file: path.join(runDir, ...relative.split('/')), relative, sources, sketches: asking.with?.sketches };
+  return {
+    file: path.join(runDir, ...relative.split('/')), relative, sources, sketches: asking.with?.sketches, marking: self ? null : markingNeedOf(asking, byId),
+  };
 }
 
 /**
@@ -369,11 +383,11 @@ function sketched(sketches, asked, runDir) {
  * it created and is a fallback, `decision-areas-unwritable`, never a throw:
  * the node composes the areas as it does when the file cannot be used.
  */
-function driven({ doc, workflow, node, entry, named, all, asked, found, sketchWarnings, runDir, patchFile, sources = [] }) {
+function driven({ doc, workflow, node, entry, named, all, asked, found, sketchWarnings, runDir, patchFile, sources = [], chosen = null }) {
   // An area with a recommendation names the brainstorm it was argued in as its
   // evidence; the request checks each path against the disk.
   const questions = asked.map(area => {
-    const entry = areaEntry(area, all, found.get(area.id) ?? null);
+    const entry = areaEntry(area, all, found.get(area.id) ?? null, chosen);
     return entry.options.some(option => option.recommended) && sources.length ? { ...entry, evidence: sources } : entry;
   });
   const warnings = [...sketchWarnings, ...classify(doc, runDir, node, questions)];
