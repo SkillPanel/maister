@@ -61,7 +61,7 @@ from everything this one drew.
    Each group id is a slug, and every screen is in exactly one group.
 3. **Each group's files**, under `.draw/`: each screen drawn whole as `.draw/<slug>.html`, holding
    its markup alone — the shell around the content, no `<html>`, `<head>`, `<body>` or `<style>`,
-   and none of the template's ids — then the group's optional `.draw/<group>.css`, then
+   none of the template's ids, and no note on how the design behaves, which goes in `notes` — then the group's optional `.draw/<group>.css`, then
    `.draw/<group>.json` last, listing the group's screens in order with their keys. A phone screen
    is the entry `{slug, title, from: <desktop slug>}` and has no markup file: it takes its desktop
    screen's markup, and the `@container` rules lay it out. A state or an option of a screen

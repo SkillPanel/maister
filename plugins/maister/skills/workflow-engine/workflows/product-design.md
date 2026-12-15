@@ -306,7 +306,8 @@ re-drive is the operator's route back in.
 
 **Summary.** The number of directions and the recommended one with its reason, the
 number of rule areas and each one's recommendation, in `summary` and **never in
-`decisions`**: a recommendation is not a decision. The node entry adds
+`decisions`**: a recommendation is not a decision. That no direction is chosen yet
+is what the checkpoint asks, so it is never a risk. The node entry adds
 `alternatives_count`.
 
 **Re-run.** Hand the brainstormer everything the first run hands it, with
@@ -314,8 +315,10 @@ number of rule areas and each one's recommendation, in `summary` and **never in
 `analysis/alternatives.md`, to revise in place and to rewrite the areas file whole
 from the revised markdown. After `more-directions` (prior context's `Option:` line),
 the note asks for two or three directions unlike the ones listed: every earlier
-direction is kept as it stands, the new ones join the same direction area, and the
-rule areas stay as they are. After any other revise, fresh alternatives replace the
+direction is kept as it stands, the new ones join the same direction area after
+them, and the rule areas stay as they are. The `headline` and `summary` speak of the
+new directions and the recommendation, and never say the earlier ones are unchanged:
+this step does not know what a comment has had drawn again. After any other revise, fresh alternatives replace the
 ones the note reaches, the ones already explored listed as considered. Then check
 the pair as above.
 
@@ -356,8 +359,11 @@ manifest.
 
 **Summary.** The `headline` names the version and what it holds, then the page to
 open, the gallery or the ASCII document ("v001, three directions drawn whole;
-open analysis/mockups/versions/v001/index.html"). Each `degraded` reason the turn
-returned is an `open` risk. The node entry adds `mockup_references`, the flat pages
+open analysis/mockups/versions/v001/index.html"). `summary` says what this turn drew
+and what changed on it, since the question asked again shows it: each screen drawn
+again for the person's words and what they changed, by its title and direction. Each
+`degraded` reason the turn returned is an `open` risk; that no direction is chosen
+yet is none. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
 `capture --check` has printed for that version: `summary` carries the check's
@@ -369,7 +375,8 @@ to take the pictures. No other reason is given for a missing picture.
 `against` is always the directions version: `latest` in
 `analysis/mockups/versions/index.json`, which a clickable version never moves.
 - **`more-directions`**: the brainstorm ran again first. `scope` the new directions'
-  screens only; the earlier ones carry, so the version lists every direction.
+  screens, and any earlier direction's screen the person's note also comments on;
+  the rest carry, so the version lists every direction.
 - **`make-clickable`**: the note reads `Make <title> clickable: direction <id>`.
   `fidelity: prototype`, `clickable` `<direction area id>/<direction id>`, `scope`
   that direction's screens. The clickable version sits beside its direction and is
@@ -502,10 +509,9 @@ An option asked for midway comes through the question tool's own free-text answe
 which takes no option slot. "Investigate first" is always a listed option.
 <!-- /rich-picker -->
 <!-- plain-picker
-An alternative with `check` text beside it is an investigation too, so that
-alternative is not yet the choice. An option asked for midway comes through the list's
-Other (type your answer). `check` text naming an approach, not something to look at, is
-read as one too, confirmed in one line as above.
+What to check is asked in a message of its own once "Investigate first" is chosen. An
+option asked for midway comes through the list's Other (type your answer). A reply naming
+an approach, not something to look at, is read as one too, confirmed in one line as above.
 -->
 
 On a `decision-areas-*` warning, compose every rule area from
@@ -575,7 +581,8 @@ rule to settle. Without question sets: the items above, and a `headline` and
 `summary` saying the rules are proposed and how many areas await a choice at the
 brief checkpoint. Risks are written after the answers: one the person's choice
 settled is not carried (a recommendation they took is no longer "not yet chosen"),
-and each open question is one risk, worded once. The summary carries three more keys,
+and each open question is one risk, worded once. An earlier step's risk that the mark
+or an answer settled is retagged `resolved` on that step's own entry. The summary carries three more keys,
 beside `summary` and never on the node's entry under `nodes`: `selected_approach`,
 `trade_offs_accepted` and `decision_areas` — each element `area`,
 `alternatives_count`, `recommended` and `chosen_approach`, one per rule area. Every
@@ -662,7 +669,9 @@ id>-<screen>` for each direction not chosen), every page drawn for a rule area o
 request, and `who-this-is-for`, so the flat view is the final screens alone. Pass
 `scope` only the chosen direction's screens a decided change touches: a rule
 answer in `analysis/design-decisions.md`, a pin sent with the mark (`pin:` lines,
-the person's words as the change), and, when the state records `specification`
+the person's words as the change), a screen that shows a note on the design as its
+own text (read each carried page for one: where focus goes, what a key does, what
+happens next), and, when the state records `specification`
 completed, what `analysis/feature-spec.md` changes. With no such change, `scope` is
 empty: the turn carries and drops only, and the chosen direction's screens are the
 final screens. A decision sheet with rule areas left open is drawn from its
@@ -730,7 +739,11 @@ recommendations, which approving the brief adopts.
      HTML, or
      `analysis/mockups/ascii-mockups.md` for ASCII; when `screens` was skipped, per
      step or flow from the decisions alone, as behaviour, rules and wording, never
-     fields, endpoints, verbs, status codes or response nesting;
+     fields, endpoints, verbs, status codes or response nesting. With screens drawn,
+     open each final page beside its text and describe what that page shows, no more:
+     which controls stand on which rows, in which state, in the page's own words. A
+     decided behaviour no final page shows is written as a rule, saying it is not
+     drawn; a decision a page contradicts is an `open` risk, never smoothed over;
    - **Mockup references**, only when the state records `screens` completed: links to
      the flat pages under `analysis/mockups/` and the gallery, or the ASCII inline;
    - **Delivery scope**, always: each member in scope under its title, as one plain
@@ -769,9 +782,9 @@ recommendations, which approving the brief adopts.
 6. **Write the product explainer**, `outputs/product-explainer.html`, the page that
    goes to stakeholders, as the `writes an explainer` row says, when the brief's
    `explainer:` line names it: one page answering "What are we building, what did
-   we decide, and why?", `stage: convergence`, `decisions` the chosen direction, the
-   chosen approach per rule area and the ideas deferred, as
-   `analysis/design-decisions.md` records them.
+   we decide, and why?", `stage: convergence`, `decisions` the chosen direction with
+   who chose it and each remark in the person's words, the chosen approach per rule
+   area and the ideas deferred, as `analysis/design-decisions.md` records them.
    Sources: `analysis/scope.md`, `analysis/design-decisions.md`, the final screens
    — the latest version folder under `analysis/mockups/versions/`, or
    `analysis/mockups/ascii-mockups.md` — when `screens` completed, and
