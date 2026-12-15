@@ -365,7 +365,8 @@ passes by itself.
   - **A direction's title** records it as the chosen direction. The rule cards and the final screens
     build on it.
   - **`Make <title> clickable`**, with the direction's title, draws a clickable version of that
-    direction, a page you can click through. It is offered for a direction that moves, and for any direction on request.
+    direction, a page you can click through. It is offered for a direction that moves, and for any
+    direction on request, but not when the directions are drawn as ASCII.
   - **Show me other directions** draws two or three new directions, unlike the ones listed. They
     join the same list as a new version, and the question is asked again over the whole list.
   - **Stop here** ends the run.

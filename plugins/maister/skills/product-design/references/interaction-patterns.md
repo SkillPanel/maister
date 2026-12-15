@@ -83,7 +83,7 @@ The version checkpoint, after the brainstorm and the first drawing. The person l
 |---|---|
 | "Choose this direction" | One row per direction, the recommended one first with its reason; records the mark |
 | "Show me other directions" | Brainstorms two or three directions unlike the ones listed and draws them into the same list, as a new version |
-| "Make <direction> clickable" | Draws a clickable version of that direction, kept beside it and never listed as a new set of directions |
+| "Make <direction> clickable" | Draws a clickable version of that direction, kept beside it and never listed as a new set of directions; not offered when the directions are drawn as ASCII |
 | "Comment on a screen" | Sends the person's words on a screen to the next drawing, then asks again |
 | "Stop here" | Ends the run |
 
