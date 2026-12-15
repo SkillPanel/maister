@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -1830,7 +1831,7 @@ const MARK_AREAS = 'analysis/decision-areas.json';
 const MARK_MOCKUPS = 'analysis/mockups';
 
 function markDefinition(t) {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? '/tmp'), 'node-brief-mark-'));
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'node-brief-mark-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'mark-sample.yml');
   fs.writeFileSync(file, `name: mark-sample
