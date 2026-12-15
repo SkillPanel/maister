@@ -361,7 +361,7 @@ passes by itself.
   `workflows.product-design.ask`.
 - **Direction** — the checkpoint after the directions are drawn. It asks "Which direction should the
   brief build on?" The directions come first, recommended first with its reason beside it, then the
-  others. Each row does one thing:
+  others, the newest first. Each row does one thing:
   - **A direction's title** records it as the chosen direction. The rule cards and the final screens
     build on it.
   - **`Make <title> clickable`**, with the direction's title, draws a clickable version of that

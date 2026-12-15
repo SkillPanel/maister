@@ -23,6 +23,10 @@ in flight.
   "show me other options", clickable and comment lines. For drivers: interface 3.4 adds the
   request's `directions` block, the answer's `mark` block (version, direction, pins and
   remarks) and the mockup studio's `clickable` input.
+- **A checkpoint is headed by what it decides.** The question and the panel above it now carry the
+  checkpoint's own title, such as "Approve specification", where they named the step before it.
+- **"Investigate first" asks what to check only when you choose it.** On Copilot, the question for a
+  decision no longer carries a second, empty field to pass over.
 - **A new run starts only in a folder named by its date.** A workflow run frozen in
   `.maister/tasks/<type>/<name>/` whose name does not open with `YYYY-MM-DD-` is refused
   (`state-run-folder-undated`) before anything is written, and the refusal names the dated folder
