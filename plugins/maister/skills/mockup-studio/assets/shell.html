@@ -864,11 +864,12 @@ function formatLabel(format) {
   return '';
 }
 
-/** The index's latest version, else the last one listed; null with no version or no data file. */
+/** The index's latest version, else the last one listed that is not a clickable version; null with no version or no data file. */
 function latestEntry(data) {
   const versions = data && Array.isArray(data.versions) ? data.versions : [];
   if (!versions.length) return null;
-  return versions.find(entry => entry.version === data.latest) || versions[versions.length - 1];
+  const sets = versions.filter(entry => !entry.clickable);
+  return versions.find(entry => entry.version === data.latest) || sets[sets.length - 1] || versions[versions.length - 1];
 }
 
 /** Whether the shell draws this version: an HTML version whose manifest was read. */
@@ -893,8 +894,10 @@ function phoneScreen(entry, slug) {
  * "Other screens", or every screen under "Screens" for a version with no
  * areas. A phone version another screen names is no row: it is that row's
  * `phone`. A row is changed when its screen or its phone version changed or is new.
+ * With the data, an option a clickable version links to gains `clickable`:
+ * the line "Clickable" under its row, opening that version's working page.
  */
-function buildList(entry) {
+function buildList(entry, data) {
   const screens = screensOf(entry);
   const bySlug = new Map(screens.map(screen => [screen.slug, screen]));
   const paired = new Set(screens.map(screen => screen.phone).filter(slug => slug && bySlug.has(slug)));
@@ -911,6 +914,11 @@ function buildList(entry) {
     crumb: [screen.title],
   }, extra);
   const areas = drawable(entry) && Array.isArray(entry.manifest.areas) ? entry.manifest.areas : [];
+  const links = (data && Array.isArray(data.versions) ? data.versions : []).filter(each => each.clickable && entry && each.clickable.version === entry.version);
+  const clickableOf = (area, option) => {
+    const link = links.filter(each => each.clickable.area === area.id && each.clickable.option === option.id).pop();
+    return link ? { clickable: { title: 'Clickable', version: link.version, href: 'versions/' + link.version + '/prototype.html' } } : {};
+  };
   const groups = [];
   const placed = new Set();
   for (const area of areas) {
@@ -921,11 +929,11 @@ function buildList(entry) {
       slugs.forEach(slug => placed.add(slug));
       const where = { area: area.title, option: option.title };
       if (slugs.length === 1) {
-        rows.push(row(bySlug.get(slugs[0]), Object.assign({ title: option.title, crumb: [area.title, option.title] }, where)));
+        rows.push(row(bySlug.get(slugs[0]), Object.assign({ title: option.title, crumb: [area.title, option.title] }, where, clickableOf(area, option))));
         continue;
       }
       const children = slugs.map(slug => row(bySlug.get(slug), Object.assign({ crumb: [area.title, option.title, bySlug.get(slug).title] }, where)));
-      rows.push(Object.assign({ slug: slugs[0], title: option.title, changed: children.some(child => child.changed), scene: false, phone: null, crumb: [area.title, option.title], children }, where));
+      rows.push(Object.assign({ slug: slugs[0], title: option.title, changed: children.some(child => child.changed), scene: false, phone: null, crumb: [area.title, option.title], children }, where, clickableOf(area, option)));
     }
     if (rows.length) groups.push({ title: area.title, kind: 'area', rows });
   }
@@ -1197,10 +1205,11 @@ function notesFor(entry, slug, phone) {
 /**
  * The version picker's rows, newest first: the id, the note in one line, and
  * the count changed or the format. The count is the list's own, the one the
- * bar and the Changed pill show for that version.
+ * bar and the Changed pill show for that version. A clickable version is no
+ * row: it is shown only beside the option it makes clickable.
  */
 function pickerRows(data, current) {
-  const versions = data && Array.isArray(data.versions) ? data.versions.slice().reverse() : [];
+  const versions = data && Array.isArray(data.versions) ? data.versions.filter(entry => !entry.clickable).reverse() : [];
   return versions.map(entry => {
     const readable = entry.readable !== false;
     const tag = !readable ? '' : entry.format === 'html' ? changedCount(buildList(entry)) + ' changed' : formatLabel(entry.format);
@@ -1326,7 +1335,7 @@ function render() {
   // A part the place dropped, `phone` on a screen with no phone version, leaves the address too.
   if (state.place.screen && writePlace(state.place) !== location.hash) history.replaceState(null, '', writePlace(state.place));
   state.entry = state.data.versions.find(entry => entry.version === state.place.version);
-  state.list = buildList(state.entry);
+  state.list = buildList(state.entry, state.data);
   const moved = !before || before.version !== state.place.version || before.screen !== state.place.screen;
   if (moved) {
     // A new screen loads afresh (a scene as its working prototype), and Compare belongs to the screen it was opened from.
@@ -1383,14 +1392,21 @@ function drawList() {
     return;
   }
   list.innerHTML = result.groups.map(group => '<h2 class="over">' + esc(group.title) + '</h2>'
-    + group.rows.map(row => row.children
+    + group.rows.map(row => (row.children
       ? rowLink(row, 'opt') + row.children.map(child => rowLink(child, 'sub')).join('')
-      : rowLink(row, '')).join('')).join('');
+      : rowLink(row, '')) + clickableLink(row)).join('')).join('');
   const on = list.querySelector('.row.on');
   if (on) {
     on.scrollIntoView({ block: 'nearest' });
     if (focused) on.focus({ preventScroll: true });
   }
+}
+
+/** The "Clickable" line under an option a clickable version links to: it opens that version's working page. */
+function clickableLink(row) {
+  if (!row.clickable) return '';
+  return '<a class="row sub" href="' + esc(row.clickable.href) + '">'
+    + '<span class="play" aria-hidden="true">&#9654;</span><span class="label">' + esc(row.clickable.title) + '</span></a>';
 }
 
 /** A row of the list; an option's own row opens its first screen and is never the current row. */

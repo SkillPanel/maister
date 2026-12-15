@@ -17,9 +17,15 @@
  *
  *     version   the bare number 1
  *     source    {path, sha256}: the markdown, task-relative, and its bytes' SHA-256
- *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, subject?, recommendation, alternatives}]
- *               alternatives: [{id, title, description, pros, cons, key_pro, key_con}]
+ *     areas     [{id, area, question, why, depends_on?, visual?, screen?, addressee?, subject?, directions?, recommendation, alternatives}]
+ *               alternatives: [{id, title, description, pros, cons, key_pro, key_con, moves?}]
  *               recommendation: {alternative, reason} or null
+ *
+ * The direction area. One area, listed first, may carry `directions: true`:
+ * its one to ten alternatives are whole directions, and one of them may carry
+ * `moves: true`, a direction a picture alone cannot show. A marking gate asks
+ * it (`directions.mjs`); no rule card ever does, so the renderers' callers ask
+ * `ruleAreas` only. A file without the key reads as it always did.
  *
  * Keys are closed at every level. A file is judged whole and refused with its
  * first fault, `<reason> at <dotted.path>` (the root as `(root)`), the reason
@@ -141,6 +147,34 @@ const GALLERY_LABEL = 'Gallery:';
 const INVESTIGATE_FIRST_LABEL = 'Investigate first';
 const INVESTIGATE_DESCRIPTION = 'Checks what you name, or what is least certain here, in the code and the docs, then asks this again.';
 
+/**
+ * The fixed texts of a direction step, beside the area picker's own: the
+ * clickable row's label, the lines its question may close on, the note a
+ * "more" round takes when none is given, and the line every rule card carries
+ * once a direction is marked. The two templates name their one slot
+ * `<direction title>`; `clickableRow` and `chosenLine` fill it.
+ */
+export const CLICKABLE_ROW = 'Make <direction title> clickable';
+export const CLICKABLE_LINE = 'Any direction can be made clickable: name it with the word clickable.';
+export const COMMENT_LINE = 'Words that name a screen go to the next drawing as a comment on it.';
+export const CEILING_LINE = 'No drawing rounds are left at this checkpoint: choose a direction, or stop.';
+export const MORE_NOTE = 'Draw two or three directions unlike the ones listed';
+export const CHOSEN_DIRECTION = 'Chosen direction: <direction title>';
+const TITLE_SLOT = '<direction title>';
+
+/** The clickable row's label for the direction titled `title`. */
+export function clickableRow(title) {
+  return CLICKABLE_ROW.replace(TITLE_SLOT, title);
+}
+
+/** The line a rule card carries once the direction titled `title` is marked. */
+export function chosenLine(title) {
+  return CHOSEN_DIRECTION.replace(TITLE_SLOT, title);
+}
+
+/** The most directions a direction area holds. */
+const DIRECTIONS_MAX = 10;
+
 /** The title of the optional form property an investigation's text comes back in. */
 export const CHECK_TITLE = 'What to check';
 
@@ -155,6 +189,7 @@ export const FIXED_LABELS = [
   PROS_LABEL, CONS_LABEL, AREA_SEPARATOR, DASH, DOT,
   SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
   TECHNICAL_NOTE,
+  CLICKABLE_ROW, CLICKABLE_LINE, COMMENT_LINE, CEILING_LINE, MORE_NOTE, CHOSEN_DIRECTION,
 ];
 
 /** The most alternatives the `rich` profile offers; the rest are named in the question's last line. */
@@ -169,8 +204,10 @@ const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 const ROOT_KEYS = { required: ['version', 'source', 'areas'], optional: [] };
 const SOURCE_KEYS = { required: ['path', 'sha256'], optional: [] };
-const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee', 'subject'] };
+const AREA_KEYS = { required: ['id', 'area', 'question', 'why', 'recommendation', 'alternatives'], optional: ['depends_on', 'visual', 'screen', 'addressee', 'subject', 'directions'] };
 const ALTERNATIVE_KEYS = { required: ['id', 'title', 'description', 'pros', 'cons', 'key_pro', 'key_con'], optional: [] };
+/** A direction: an alternative of the direction area, which alone may say it moves. */
+const DIRECTION_KEYS = { ...ALTERNATIVE_KEYS, optional: ['moves'] };
 const RECOMMENDATION_KEYS = { required: ['alternative', 'reason'], optional: [] };
 
 // ---------------------------------------------------------------------------
@@ -264,10 +301,10 @@ function checkDocument(doc) {
   list(doc.areas, 'areas');
   if (!doc.areas.length) throw new Fault(FAULT.empty, 'areas');
   const ids = new Set();
-  doc.areas.forEach((area, index) => checkArea(area, `areas.${index}`, ids));
+  doc.areas.forEach((area, index) => checkArea(area, `areas.${index}`, ids, { first: index === 0, before: doc.areas.slice(0, index) }));
 }
 
-function checkArea(area, at, ids) {
+function checkArea(area, at, ids, { first = true, before = [] } = {}) {
   map(area, at);
   keys(area, AREA_KEYS, at);
   slug(area.id, `${at}.id`);
@@ -295,10 +332,19 @@ function checkArea(area, at, ids) {
   if (has(area, 'addressee') && !QUESTION_ADDRESSEES.includes(area.addressee)) throw new Fault(FAULT.wrongType, `${at}.addressee`);
   // What the area is about, for a driver to route by: a question subject, never beside an addressee.
   if (has(area, 'subject') && (subjectFault(area.subject) !== null || has(area, 'addressee'))) throw new Fault(FAULT.wrongType, `${at}.subject`);
+  // The direction area: one, listed first; a second is a duplicate, a later one out of order.
+  if (has(area, 'directions')) {
+    if (typeof area.directions !== 'boolean') throw new Fault(FAULT.wrongType, `${at}.directions`);
+    if (area.directions && !first) {
+      throw new Fault(before.some(each => isMap(each) && each.directions === true) ? FAULT.duplicate : FAULT.dependsOrder, `${at}.directions`);
+    }
+  }
+  const directions = area.directions === true;
   list(area.alternatives, `${at}.alternatives`);
-  if (area.alternatives.length < 2) throw new Fault(FAULT.tooFew, `${at}.alternatives`);
+  if (area.alternatives.length < (directions ? 1 : 2)) throw new Fault(FAULT.tooFew, `${at}.alternatives`);
+  if (directions && area.alternatives.length > DIRECTIONS_MAX) throw new Fault(FAULT.wrongType, `${at}.alternatives`);
   const alternatives = new Set();
-  area.alternatives.forEach((alternative, index) => checkAlternative(alternative, `${at}.alternatives.${index}`, alternatives));
+  area.alternatives.forEach((alternative, index) => checkAlternative(alternative, `${at}.alternatives.${index}`, alternatives, directions));
   const recommendation = area.recommendation;
   if (recommendation === null) return;
   map(recommendation, `${at}.recommendation`);
@@ -308,9 +354,10 @@ function checkArea(area, at, ids) {
   line(recommendation.reason, `${at}.recommendation.reason`);
 }
 
-function checkAlternative(alternative, at, ids) {
+function checkAlternative(alternative, at, ids, direction = false) {
   map(alternative, at);
-  keys(alternative, ALTERNATIVE_KEYS, at);
+  keys(alternative, direction ? DIRECTION_KEYS : ALTERNATIVE_KEYS, at);
+  if (has(alternative, 'moves') && typeof alternative.moves !== 'boolean') throw new Fault(FAULT.wrongType, `${at}.moves`);
   slug(alternative.id, `${at}.id`);
   if (RESERVED.has(alternative.id)) throw new Fault(FAULT.reservedId, `${at}.id`);
   if (ids.has(alternative.id)) throw new Fault(FAULT.duplicate, `${at}.id`);
@@ -493,6 +540,20 @@ function isFile(file) {
 // the renderers
 // ---------------------------------------------------------------------------
 
+/** The file's direction area, the one carrying `directions: true`, or null when it holds none. */
+export function directionAreaOf(areas) {
+  return areas.find(area => area.directions === true) ?? null;
+}
+
+/**
+ * The areas a rule card asks: every area but the direction area, in file
+ * order. Each area's picker, entry and write-up are rendered against this
+ * list, so the direction area is never asked, listed or checked as an answer.
+ */
+export function ruleAreas(areas) {
+  return areas.filter(area => area.directions !== true);
+}
+
 /** The alternative the area recommends, or null when it is left open. */
 function recommendedOf(area) {
   if (area.recommendation === null) return null;
@@ -560,12 +621,13 @@ function sketchKeys(added) {
  * alone and holds *Why* to `why` characters, in whole sentences — the
  * `rich` profile's fit, where each option's description carries its pro and con.
  */
-function questionLines(area, areas, { short = false, why = Infinity } = {}) {
+function questionLines(area, areas, { short = false, why = Infinity, chosen = null } = {}) {
   const lines = [`${area.area}${AREA_SEPARATOR}${area.question}`, `${WHY_LABEL} ${area.why.length > why ? sentencesWithin(area.why, why) : area.why}`];
   // Asked in session one person answers every area, so a technical one says what it is.
   if (area.addressee === 'technical') lines.push(TECHNICAL_NOTE);
   const depends = dependsLine(area, areas);
   if (depends) lines.push(depends);
+  if (chosen !== null) lines.push(chosenLine(chosen));
   for (const alternative of area.alternatives) lines.push(short ? alternative.title : `${alternative.title}${DASH}${proCon(alternative)}`);
   return lines;
 }
@@ -576,14 +638,14 @@ function questionLines(area, areas, { short = false, why = Infinity } = {}) {
  * alone, its pro and con left to its description; else *Why* to the
  * sentences that fit. The area, its question and `tail` are never cut.
  */
-function fittedAreaQuestion(area, areas, tail) {
+function fittedAreaQuestion(area, areas, tail, chosen = null) {
   const join = lines => [...lines, ...tail].join('\n');
-  const whole = join(questionLines(area, areas));
+  const whole = join(questionLines(area, areas, { chosen }));
   if (whole.length <= QUESTION_MAX) return whole;
-  const short = join(questionLines(area, areas, { short: true }));
+  const short = join(questionLines(area, areas, { short: true, chosen }));
   if (short.length <= QUESTION_MAX) return short;
   const room = Math.max(0, area.why.length - (short.length - QUESTION_MAX));
-  return join(questionLines(area, areas, { short: true, why: room }));
+  return join(questionLines(area, areas, { short: true, why: room, chosen }));
 }
 
 /**
@@ -613,12 +675,14 @@ function areaHeader(area, areas) {
  * where it is `option` in every other form. The sketches come as `sketches`
  * and `gallery`, and close the write-up; no option names one, in either
  * profile. The `rich` question is held to `QUESTION_MAX`
- * (`fittedAreaQuestion`).
+ * (`fittedAreaQuestion`). `chosen`, the title of the direction a marking gate
+ * recorded, adds the chosen-direction line to the question and the write-up;
+ * null adds nothing.
  */
-export function areaPicker(area, areas, profile = 'rich', added = null) {
+export function areaPicker(area, areas, profile = 'rich', added = null, chosen = null) {
   const recommended = recommendedOf(area);
-  const more_details = areaDetails(area, areas, added);
-  const lines = questionLines(area, areas);
+  const more_details = areaDetails(area, areas, added, chosen);
+  const lines = questionLines(area, areas, { chosen });
   const all = ordered(area);
   const isRecommended = alternative => alternative === recommended;
   let question;
@@ -645,7 +709,7 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
     // fourth is More details, or "Investigate first" when the area offers it:
     // a choice needs a slot, and the write-up can be asked for by typing.
     if (added) tail.push(CONTEXT_TYPED);
-    question = fittedAreaQuestion(area, areas, tail);
+    question = fittedAreaQuestion(area, areas, tail, chosen);
     header = areaHeader(area, areas);
     options = shown.map(alternative => {
       const reason = isRecommended(alternative) ? area.recommendation.reason : null;
@@ -705,9 +769,10 @@ export function areaPicker(area, areas, profile = 'rich', added = null) {
  * write-up to, and what gave way; `dropped` lists it, empty when everything
  * fit. The options are the first asking's, More details left out.
  */
-export function areaDetailsPicker(area, areas, first, added, briefPath) {
+export function areaDetailsPicker(area, areas, first, added, briefPath, chosen = null) {
   const recommended = recommendedOf(area);
-  const head = questionLines(area, areas).slice(0, 2 + (area.addressee === 'technical' ? 1 : 0) + (dependsLine(area, areas) ? 1 : 0));
+  const head = questionLines(area, areas, { chosen })
+    .slice(0, 2 + (area.addressee === 'technical' ? 1 : 0) + (dependsLine(area, areas) ? 1 : 0) + (chosen !== null ? 1 : 0));
   const asked = new Set(first.question.split('\n'));
   // Each alternative from its fullest form down to the line the first asking drew for it.
   // Each opens on the line the first asking drew for it, then gains the rest.
@@ -767,13 +832,14 @@ export function areaBriefPath(runDir, node, areaId, projectRoot) {
  * clipped: the area, its question, why and dependencies; each alternative in
  * rank order with its description, pros and cons; then the recommendation, and
  * last the area's sketches and gallery as a block of their own when `added`
- * holds any.
+ * holds any. `chosen` adds the chosen-direction line after the head's own.
  */
-export function areaDetails(area, areas, added = null) {
+export function areaDetails(area, areas, added = null, chosen = null) {
   const recommended = recommendedOf(area);
   const head = [`**${area.area}**`, area.question, `${WHY_LABEL} ${area.why}`];
   const depends = dependsLine(area, areas);
   if (depends) head.push(depends);
+  if (chosen !== null) head.push(chosenLine(chosen));
   const blocks = [head.join('\n')];
   for (const alternative of area.alternatives) {
     blocks.push([
@@ -798,12 +864,13 @@ export function areaDetails(area, areas, added = null) {
  * or an approach not listed, comes back as the operator's own words. `why` is
  * the area's own either way. An area's `addressee` is carried as written: the
  * request keeps it only with the second reader's agreement (`addressed`). Its
- * `subject` is carried as written too, and needs no reader.
+ * `subject` is carried as written too, and needs no reader. `chosen` closes
+ * `why` with the chosen-direction line and adds it to the write-up.
  */
-export function areaEntry(area, areas, added = null) {
+export function areaEntry(area, areas, added = null, chosen = null) {
   const recommended = recommendedOf(area);
   const depends = dependsLine(area, areas);
-  const why = depends ? `${area.why} ${depends}` : area.why;
+  const why = [area.why, depends, chosen === null ? null : chosenLine(chosen)].filter(Boolean).join(' ');
   return {
     id: `${QUESTION_PREFIX}${area.id}`,
     header: areaHeader(area, areas),
@@ -819,6 +886,6 @@ export function areaEntry(area, areas, added = null) {
       ...(added ? [{ id: INVESTIGATE_FIRST_ID, label: INVESTIGATE_FIRST_LABEL, description: INVESTIGATE_DESCRIPTION }] : []),
     ],
     ...sketchKeys(added),
-    details: areaDetails(area, areas, added),
+    details: areaDetails(area, areas, added, chosen),
   };
 }

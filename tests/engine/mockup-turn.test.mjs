@@ -2284,3 +2284,120 @@ test('a begin called again in one turn leaves no empty version folder once the t
   assert.equal(fs.existsSync(path.join(where.versions, 'v003', '.draw', 'other.html')), true, 'a folder holding work stays');
   assert.deepEqual(readJson(path.join(where.versions, 'index.json')).versions.map(each => each.version), ['v001', 'v004']);
 });
+
+// A clickable version: a prototype turn linked to one option of one version
+// through `clickable` in its `.turn.json`.
+
+const DIRECTIONS = [{ id: 'direction', title: 'Direction', options: [
+  { id: 'calm', title: 'Calm', screens: ['calm-inbox', 'calm-settings'] },
+  { id: 'bold', title: 'Bold', screens: ['bold-inbox'] },
+] }];
+
+/** v001: a version of two directions drawn whole, one of two screens and one of one. */
+function directionsVersion(where) {
+  return wholeTurn(where, {
+    areas: DIRECTIONS,
+    screens: [
+      { slug: 'calm-inbox', title: 'Inbox', html: '<p>calm inbox</p>' },
+      { slug: 'calm-settings', title: 'Settings', html: '<p>calm settings</p>' },
+      { slug: 'bold-inbox', title: 'Inbox', html: '<p>bold inbox</p>' },
+    ],
+  });
+}
+
+/** Begin a prototype turn with its page and frames in place, write `body` as its input, and finish it. */
+function prototypeTurn(where, body) {
+  const started = turn(where, 'begin');
+  assert.equal(started.code, 0, started.stdout + started.stderr);
+  const dir = started.json.version_dir;
+  fs.copyFileSync(path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html'), path.join(dir, 'prototype.html'));
+  const frames = run(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/frames.mjs'), ['export', `--version-dir=${dir}`]);
+  assert.equal(frames.code, 0, frames.stdout + frames.stderr);
+  writeMockupInput(dir, { fidelity: 'prototype', ...body });
+  return { started: started.json, finished: turn(where, 'finish', [`--version=${started.json.version}`]) };
+}
+
+test('a clickable turn links its version to one option of the version it builds on, in the manifest and the index entry', t => {
+  const where = project(t);
+  directionsVersion(where);
+  const flatBefore = tree(where.out).filter(file => !file.startsWith('versions/') && !file.startsWith('viewer'));
+  const { started, finished } = prototypeTurn(where, { against: 'v001', clickable: 'direction/calm' });
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  const link = { version: 'v001', area: 'direction', option: 'calm' };
+  const manifest = readJson(path.join(started.version_dir, 'manifest.json'));
+  assert.deepEqual(manifest.clickable, link);
+  assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }, 'manifest'), []);
+  const index = readJson(path.join(where.versions, 'index.json'));
+  assert.deepEqual(index.versions.map(each => [each.version, each.clickable ?? null]), [['v001', null], ['v002', link]]);
+  assert.deepEqual(departures(index, { type: 'object', keys: VERSIONS_INDEX_KEYS }, 'index'), []);
+  assert.equal(index.latest, 'v001', 'a clickable version never moves latest');
+  // The flat view is the directions version's, untouched: no scene page lands beside it.
+  assert.deepEqual(tree(where.out).filter(file => !file.startsWith('versions/') && !file.startsWith('viewer')), flatBefore);
+  assert.equal(fs.existsSync(path.join(where.out, 'order-summary.html')), false);
+  assert.equal(readJson(path.join(where.out, '.mockups.json')).latestId, 'calm-inbox');
+  // The next turn builds on the directions version, not on the clickable one.
+  const next = turn(where, 'begin');
+  assert.equal(next.json.against, 'v001');
+});
+
+test('a clickable turn is refused, naming the fix, without prototype fidelity, without against, or naming no option of against', async t => {
+  for (const [name, body, wanted] of [
+    ['a sketch', { fidelity: 'sketch', against: 'v001', clickable: 'direction/calm', screens: [{ slug: 'calm-inbox', title: 'Inbox', html: '<p>x</p>' }] }, /clickable.*prototype/],
+    ['no against', { clickable: 'direction/calm' }, /clickable.*against/],
+    ['an unknown option', { against: 'v001', clickable: 'direction/loud' }, /clickable.*direction\/loud.*v001/],
+    ['an unknown area', { against: 'v001', clickable: 'layout/calm' }, /clickable.*layout\/calm.*v001/],
+    ['no area and option', { against: 'v001', clickable: 'calm' }, /clickable.*<area id>\/<option id>/],
+  ]) {
+    await t.test(name, () => {
+      const where = project(t);
+      directionsVersion(where);
+      const attempt = body.fidelity === 'sketch'
+        ? (() => {
+          const started = turn(where, 'begin');
+          writeMockupInput(started.json.version_dir, body);
+          return { finished: turn(where, 'finish', [`--version=${started.json.version}`]) };
+        })()
+        : prototypeTurn(where, body);
+      const { finished } = attempt;
+      assert.equal(finished.code, 1, finished.stdout + finished.stderr);
+      assert.equal(finished.json.code, 'turn-file-malformed');
+      assert.match(finished.json.message, wanted);
+      assert.deepEqual(readJson(path.join(where.versions, 'index.json')).versions.map(each => each.version), ['v001'], 'nothing was published');
+    });
+  }
+});
+
+test('begin builds on the latest version with no clickable link when none is named', t => {
+  const where = project(t);
+  directionsVersion(where);
+  const { finished } = prototypeTurn(where, { against: 'v001', clickable: 'direction/bold' });
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  // An index whose latest names the clickable version (written by hand) still gives the directions version.
+  const indexFile = path.join(where.versions, 'index.json');
+  fs.writeFileSync(indexFile, JSON.stringify({ ...readJson(indexFile), latest: 'v002' }, null, 2));
+  const next = turn(where, 'begin');
+  assert.equal(next.code, 0, next.stdout + next.stderr);
+  assert.equal(next.json.against, 'v001');
+  assert.equal(turn(where, 'begin', ['--against=v002']).json.against, 'v002', 'a named version is taken as named');
+  // So does one with no latest at all.
+  const { latest, ...without } = readJson(indexFile);
+  fs.writeFileSync(indexFile, JSON.stringify(without, null, 2));
+  const unnamed = turn(where, 'begin');
+  assert.equal(unnamed.code, 0, unnamed.stdout + unnamed.stderr);
+  assert.equal(unnamed.json.against, 'v001');
+  // `finish` takes the same default for an input that names no version to build on.
+  writeMockupInput(unnamed.json.version_dir, { screens: [{ slug: 'calm-inbox', title: 'Inbox', html: '<p>calmer</p>' }] });
+  const published = turn(where, 'finish', [`--version=${unnamed.json.version}`]);
+  assert.equal(published.code, 0, published.stdout + published.stderr);
+  assert.equal(published.json.against, 'v001');
+});
+
+test('a turn that only drops and carries publishes a version with nothing drawn', t => {
+  const where = project(t);
+  directionsVersion(where);
+  const finished = wholeTurn(where, { screens: [], drop: ['bold-inbox'] });
+  assert.equal(finished.version, 'v002');
+  assert.deepEqual(finished.screens, ['calm-inbox', 'calm-settings']);
+  assert.deepEqual(finished.changed, []);
+  assert.equal(readJson(path.join(where.versions, 'index.json')).latest, 'v002');
+});

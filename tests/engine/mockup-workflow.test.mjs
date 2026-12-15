@@ -215,3 +215,16 @@ test('a written turn\'s values record format scope, and run-complete accepts the
   assert.equal(done.code, 0, done.stderr);
   assert.equal(done.stdout, 'RUN-COMPLETE\n');
 });
+
+test('the definition declares the clickable input, passes it through the turn node\'s with:, and the guide describes it', t => {
+  const definition = fs.readFileSync(DEFINITION, 'utf8');
+  assert.match(definition, /^ {2}clickable: \{type: string, required: false\}$/m);
+  assert.match(definition, /^ {6}clickable: "\$\{inputs\.clickable\}"$/m);
+  const run = frozen(t, { note: 'Make the calm direction clickable', fidelity: 'prototype', against: 'v001', clickable: 'direction/calm' });
+  const brief = verb(['node-brief', `--state=${run.state}`, '--node=turn']);
+  assert.equal(brief.code, 0, brief.stderr);
+  assert.ok(brief.stdout.includes('- clickable: direction/calm'), brief.stdout);
+  const guide = fs.readFileSync(path.join(ENGINE_DIR, 'workflows/mockup-studio.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(guide, /\*\*`clickable` makes a direction clickable\.\*\* It is the `<area id>\/<option id>` a prototype turn links its version to/);
+  assert.match(guide, /`against` names the version that option is drawn in/);
+});

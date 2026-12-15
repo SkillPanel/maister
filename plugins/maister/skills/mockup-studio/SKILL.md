@@ -46,7 +46,7 @@ by name; a terminal entry builds them from its flags.
 | `task_path` | The target root. Absent: the task directory `run-context` names. Required when there is no `run-context` |
 | `output_subdir` | Relative to `task_path`. Default `analysis/mockups` |
 | `note` | The person's words for this turn. On a caller's re-run, the revise note from `prior-context` |
-| `against` | The `vNNN` to build on. Absent: the latest, or none on a first turn |
+| `against` | The `vNNN` to build on. Absent: the latest, which is never a clickable version, or none on a first turn |
 | `scope` | Comma-separated slugs to change or add; the rest carry over. Absent: decided from the note. Ignored for a written turn, which has no screens |
 | `fidelity` | `sketch` or `prototype`. Absent: the fidelity of the version the turn builds on, which `begin` prints as `against_fidelity`; `sketch` on a first turn |
 | `format` | `html`, `ascii` or `scope` (a written scope); *Format and fidelity* below |
@@ -55,6 +55,7 @@ by name; a terminal entry builds them from its flags.
 | `grounding` | The pack directory, relative to the project root. Default `.maister/docs/design-context` |
 | `areas` | A decision areas file (`<plugin root>/skills/workflow-engine/references/decision-areas.md`). A relative `areas` is read from the project root; a caller's relative `decision_areas`, which is read as `areas` when `areas` is absent, from the task path. Absent: the screens are listed ungrouped. The turn groups the screens it draws under the file's areas and options (step 4) |
 | `context` | A folder of source material for the screens; a relative path is read from the project root. It is read as context, images and PDFs included, and never changed. A folder that is not there is skipped, and the notes say "The context folder `<path>` was not found, so the turn read no source material from it." That is not degradation and adds no degraded code |
+| `clickable` | `<area id>/<option id>`: the option of `against` a prototype turn makes clickable, an option of `against`'s manifest `areas`. It needs `fidelity: prototype` and `against`. Absent: the turn draws a version of its own (step 4, *prototype*) |
 | `emit_index_rows` | Default `false`. When true, `finish` writes the screen and component rows to `<task_path>/analysis/design-context/INDEX.md` |
 | `record` | The path of a `turn-result.json` to write. Only the `mockup-studio` workflow's node passes it |
 
@@ -206,6 +207,8 @@ does next. A caller's step closes after it, never between the two.
    - When `begin` printed an `against_scope`, a screens round reads that scope as what the screens
      must show; nothing carries over from a written version. Otherwise carry `against`'s screens forward unless the note or `scope` changes them: send only the
      screens whose markup changes or that are new. Remove a screen only by listing its slug in `drop`.
+     A turn that only drops screens and carries the rest publishes a version with nothing drawn:
+     `groups` is `[]`, and the version holds the carried screens.
    - **A change to the shared style alone sends no screen and starts no drawer:** edit
      `style.css` and run `finish`; every carried screen takes the new stylesheet and is marked
      restyled, never changed. No drawer is ever pointed at an earlier version's `.draw/`, which
@@ -230,6 +233,14 @@ does next. A caller's step closes after it, never between the two.
        file's `recommendation` is never copied, and nothing marks an option as recommended or
        chosen. A turn handed no file writes no `areas`, also when the version it builds on has
        them. The script checks the list at `finish`; do not repeat its checks here.
+     - **A drawn direction is an option of the areas file's direction area drawn as several
+       screens**: the area that carries `directions: true`, each of its alternatives a direction.
+       A direction is drawn whole, a screen for each part the brief names, its slugs
+       `<direction id>-<screen>`, so the matching rule above reads a direction's slugs by its
+       direction id alone. Its option takes the alternative's `title`; its one line stays in the
+       file, where the reader of the directions takes it from. A next version's `areas` are made
+       from the areas file the turn is handed, the carried directions with the new ones, so a
+       version drawn for more directions lists every direction of the file handed in.
      - **A file that is not there** writes no `areas` and no note: a caller may pass the path of
        a file its run recorded as absent. **A file that is there but cannot be read** writes no
        `areas`, and the turn's notes say "The decision areas file `<path>` could not be read: the
@@ -283,6 +294,16 @@ does next. A caller's step closes after it, never between the two.
      to `render-failed`), write sketch screens drawn from the same scenes as `style.css` and
      `.draw/` files, with `groups` in `.turn.json`, set `fidelity: sketch`, delete any
      `.frames.json` left in the folder, and keep `prototype.html`.
+     **A prototype turn that makes a direction clickable** — given `clickable` — writes `clickable`
+     into `.turn.json` beside `fidelity: prototype` and `against`, the two exactly as the input
+     and `begin` give them: `<area id>/<option id>`, an option of `against`'s manifest `areas`.
+     The working page draws that option alone. `finish` links the version to the option, as
+     `{version, area, option}` in its manifest and its index entry, and refuses
+     `turn-file-malformed` a link with no prototype, no `against` or no such option. A clickable
+     version never moves the index's `latest` and refreshes no flat view: the shell shows it only
+     beside its option, and the next turn builds on `latest` unless it names another. A
+     clickable turn that falls back to a sketch leaves `clickable` out of `.turn.json`, and its
+     notes say the direction could not be made clickable.
    - **ascii:** dispatch the `maister:ascii-mockup-generator` agent with the Task tool, with the
      model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:ascii-mockup-generator --host=claude`
      prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
@@ -584,10 +605,13 @@ pack is never repeated without that check: the person may have committed it sinc
 - With `task_path` given, the turn writes under `<task_path>/<output_subdir>/` only, which is not
   the record folder. With `task_path` absent, the target is `<record folder>/<output_subdir>/`.
 - **Turn N+1** is a fresh `mockup-studio` run with the same `task_path` and `output_subdir`, the new
-  `note`, and `against` set to the previous run's `values.version`, or to `latest` in
-  `versions/index.json`. Its `fidelity` is the one the new turn names, else the previous run's
-  `values.fidelity`: the definition's `sketch` is a first turn's default, and a next turn started
-  with none would otherwise draw a sketch over a prototype. There is no reopen verb.
+  `note`, and `against` set to the last version that is not a clickable one, which is `latest` in
+  `versions/index.json`; after a clickable turn the previous run's `values.version` is the
+  clickable version, so it is not the one to pass. Its `fidelity` is the one the new turn
+  names, else the one that `against`'s `manifest.json` records, which after a clickable turn is not
+  the previous run's `values.fidelity`: the definition's `sketch` is a first turn's default, and a
+  next turn started with none would otherwise draw a sketch over a prototype. There is no reopen
+  verb.
 - **One record folder per turn.** Turn N+1's run gets a record folder of its own, holding its
   `orchestrator-state.yml` and `turn-result.json` and no versions; its `task_path` names the
   folder the versions live in — turn 1's record folder, when turn 1 had no `task_path`. Its

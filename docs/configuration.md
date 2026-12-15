@@ -148,22 +148,27 @@ workflows:
   `false` is a warning, and the entry is ignored.
 - **`auto_continue`** lists approvals (gates) the run takes without asking. At a listed gate the
   run takes its continue option, records it as decided by the project's config (`by: config`), and
-  goes on.
+  goes on. A gate with several continue options may be listed too: the run takes the one the step
+  before it recommends, and only when nothing is open. When no step recommends one, the gate is asked.
 - **`ask`** lists approvals the workflow takes by itself that you want asked every time. Development
   takes its implementation approval by itself when the implementation ended clean (see below);
   `ask: [implementation-approval]` asks it on every run. A gate the workflow does not take by
-  itself is a warning, and a gate listed under both `auto_continue` and `ask` is asked.
+  itself is a warning, except product design's scope checkpoint listed under
+  `workflows.product-design.ask`, which draws no warning in a terminal run either. A gate listed
+  under both `auto_continue` and `ask` is asked.
 
-**Which gates may be listed.** Only a gate with exactly one continue option. A gate with a choice
-between two ways on, such as `verification-approval`, is not taken for you. Such a gate, a
-gate the workflow doesn't have and a step that isn't a gate each print a warning, and the gate is
-asked as usual.
+**Which gates may be listed.** A gate with a continue option, one or several; a gate with several is
+taken only as the `auto_continue` bullet above says. A gate whose continue records a mark, such as
+product design's direction checkpoint, and a gate the workflow always asks, such as its brief
+checkpoint, are not taken for you. Each of those, a gate the workflow doesn't have and a step that
+isn't a gate prints a warning, and the gate is asked as usual.
 
 **When a listed gate is still asked.** The run asks as usual, and says why in one line, when:
 
 - the step before the gate recommends revising or stopping, or leaves the choice to you;
 - the step before the gate recorded a risk that calls for stopping, or left a risk open;
 - the step before the gate took an answer by default, with nobody there to ask;
+- the gate has several continue options and the step before it recommends none of them;
 - a choice made earlier in the run is waiting for your approval.
 
 The project's config never stands in for you on any of those. Questions asked inside a step, such as a scope choice or what to do about a finding, are still
@@ -185,6 +190,14 @@ the implementation plan is done, none skipped. It is recorded as decided by the 
 with a *Workflow default* tag; under a driver no request is sent for it. Otherwise it is asked as
 usual, with one line saying why. `ask: [implementation-approval]` under `workflows.development`
 asks it every time.
+
+**Product design's scope.** The scope checkpoint of product design is taken by itself under a driver
+when nothing is open: no open risk or assumption, nothing defaulted or held, and the step before it
+recommends the continue. The run records it as decided by the workflow (`by: workflow`) and says so
+in one line. In a terminal it is taken only when `workflows.product-design.auto_continue` lists it,
+recorded as decided by the project's config. Listing it under `workflows.product-design.ask` keeps it
+asked under a driver. The direction and brief checkpoints are never taken by themselves, under a
+driver or in a terminal.
 
 **When it takes effect.** A run reads the block when it starts and keeps it, so an edit applies to
 the next run, never to one under way or one you resume. A bad entry, such as an unknown workflow,

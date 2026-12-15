@@ -1,0 +1,321 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+import { freeze, readState, scratch, verb, write } from '../helpers.mjs';
+import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { CEILING_LINE, CLICKABLE_LINE, COMMENT_LINE, MORE_NOTE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
+import { DETAILS_TYPED } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+
+// The picker of a gate whose continue takes a mark: one row a direction, in
+// place of the bare continue, the drawing rounds after them, "Show me other
+// directions" last while the gate has revises left. Each run is frozen from a
+// small definition of its own, a brainstorm, a drawing step and the marking
+// gate, so every case shapes only the directions it reads. Every direction
+// here is made up.
+
+const GATE = 'direction-approval';
+const ALTERNATIVES = 'analysis/alternatives.md';
+const AREAS = 'analysis/decision-areas.json';
+const MOCKUPS = 'analysis/mockups';
+
+const DEFINITION = `name: acme
+version: 1
+display:
+  titles:
+    alternatives: "Directions"
+    sketches: "Sketches"
+    direction-approval: "Choose the direction"
+  option_labels:
+    direction-approval:
+      choose-direction: "Build on this direction"
+      more-directions: "Show me other directions"
+      make-clickable: "Make it clickable"
+      comment-on-screen: "Comment on a screen"
+      stop-design: "Stop here"
+nodes:
+  alternatives:
+    uses: direct:alternatives
+    needs: []
+    outputs:
+      artifacts: {alternatives: ${ALTERNATIVES}, decision_areas: ${AREAS}}
+  sketches:
+    uses: direct:sketches
+    needs: [alternatives]
+    outputs:
+      artifacts: {mockups: ${MOCKUPS}}
+  direction-approval:
+    type: gate
+    needs: [alternatives, sketches]
+    ask: "Which direction should the brief build on?"
+    options:
+      choose-direction: {effect: continue, marks: direction}
+      more-directions: {effect: revise, reruns: alternatives, turn: more}
+      make-clickable: {effect: revise, reruns: sketches, turn: clickable}
+      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      stop-design: stop
+  brief:
+    uses: direct:brief
+    needs: [direction-approval]
+`;
+const PROSE = '# Acme\n\n## `alternatives`\n\nWrite the areas.\n\n## `sketches`\n\nDraw them.\n\n## `brief`\n\nWrite it.\n';
+
+const TITLES = [['calm', 'Calm list'], ['bold', 'Bold board'], ['split', 'Split view'], ['quiet', 'Quiet grid'], ['wide', 'Wide cards']];
+
+/** The areas file: `count` directions, Calm list recommended, Bold board the one that moves. */
+function areasDoc(count, { directions = true } = {}) {
+  const alternative = ([id, title]) => ({
+    id, title, description: `${title} as the whole screen.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen',
+    ...(directions && id === 'bold' ? { moves: true } : {}),
+  });
+  return {
+    version: 1,
+    source: { path: ALTERNATIVES, sha256: '' },
+    areas: [{
+      id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.',
+      ...(directions ? { directions: true } : {}),
+      recommendation: { alternative: 'calm', reason: 'Fewest steps for a first visit' },
+      alternatives: TITLES.slice(0, count).map(alternative),
+    }, ...(directions ? [] : [{
+      id: 'access', area: 'Access', question: 'How do guests reach a calendar?', why: 'Decides accounts.', recommendation: null,
+      alternatives: [alternative(['link', 'Signed link']), alternative(['guest', 'Guest account'])],
+    }])],
+  };
+}
+
+/**
+ * A run waiting at the marking gate: `count` directions, drawn as version
+ * v002 unless `drawn` is false, the drawing step's summary carrying `sketches`.
+ */
+function directionRun(t, { count = 3, drawn = true, sketches = {}, directions = true } = {}) {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-directions' });
+  const defs = path.join(run.root, 'defs');
+  fs.mkdirSync(defs, { recursive: true });
+  const definition = path.join(defs, 'acme.yml');
+  fs.writeFileSync(definition, DEFINITION);
+  fs.writeFileSync(path.join(defs, 'acme.md'), PROSE);
+  freeze(run, { definition });
+  fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+  const markdown = '# Directions\n\nThe directions, whole.\n';
+  fs.writeFileSync(path.join(run.dir, ALTERNATIVES), markdown);
+  const doc = areasDoc(count, { directions });
+  doc.source.sha256 = createHash('sha256').update(markdown).digest('hex');
+  fs.writeFileSync(path.join(run.dir, AREAS), `${JSON.stringify(doc, null, 2)}\n`);
+  if (drawn) {
+    const versions = path.join(run.dir, MOCKUPS, 'versions');
+    fs.mkdirSync(path.join(versions, 'v002'), { recursive: true });
+    fs.writeFileSync(path.join(versions, 'index.json'), JSON.stringify({ latest: 'v002', versions: [{ version: 'v002', created: '2026-12-15T11:00:00Z', note: 'first', parent: null, changed: [] }] }));
+    fs.writeFileSync(path.join(versions, 'v002', 'index.html'), '<!doctype html>\n');
+    const listed = TITLES.slice(0, count);
+    fs.writeFileSync(path.join(versions, 'v002', 'manifest.json'), JSON.stringify({
+      version: 'v002',
+      screens: listed.map(([id, title]) => ({ slug: `${id}-main`, title, changed: true })),
+      areas: [{ id: 'direction', title: 'Direction', options: listed.map(([id, title]) => ({ id, title, screens: [`${id}-main`] })) }],
+    }));
+  }
+  write(run, { nodes: { alternatives: { status: 'completed' } }, node_summaries: { alternatives: { summary: 'The directions are written.' } } });
+  write(run, { nodes: { sketches: { status: 'completed' } }, node_summaries: { sketches: { summary: 'The directions are drawn.', ...sketches } } });
+  return run;
+}
+
+/** The gate's picker, in process on this tree's host. `attempt` past ten puts the gate at its revise ceiling. */
+function pickerOf(run, { picker = 'rich', attempt = null } = {}) {
+  const doc = readState(run);
+  if (attempt !== null) doc.workflow.nodes[GATE].attempt = attempt;
+  const result = gateBrief({ state: run.state, node: GATE, form: 'json', picker, doc });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  return result;
+}
+
+const labels = picker => picker.options.map(option => option.label);
+const closing = picker => picker.question.split('\n').at(-1);
+
+test('rich, three drawn directions: the directions recommended first with its reason, then the more row; the stop named, the clickable and comment lines, details typed', t => {
+  const { picker, checkpoint } = pickerOf(directionRun(t));
+  assert.deepEqual(labels(picker), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Show me other directions']);
+  assert.deepEqual(picker.options.map(option => option.id), ['choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'more-directions']);
+  assert.equal(picker.options[0].description, 'Why recommended: Fewest steps for a first visit.');
+  assert.equal(picker.options[1].description, 'Bold board as the whole screen. 1 screen.');
+  assert.equal(picker.details, 'typed');
+  const last = closing(picker);
+  assert.ok(last.startsWith('Which direction should the brief build on?'), last);
+  for (const line of [DETAILS_TYPED, 'Also offered, not listed: Stop here; name one to choose it.', CLICKABLE_LINE, COMMENT_LINE]) assert.ok(last.includes(line), `${line} in ${last}`);
+  assert.equal(last.includes(CEILING_LINE), false);
+  assert.equal(new Set(picker.options.map(option => option.id)).size, picker.options.length, 'row ids are unique');
+  assert.deepEqual(checkpoint.directions.roles, { mark: 'choose-direction', more: 'more-directions', clickable: 'make-clickable', comment: 'comment-on-screen' });
+});
+
+test('rich, one direction and five: one gets its clickable row and More details; five list three and name the rest with the stop', t => {
+  const one = pickerOf(directionRun(t, { count: 1 })).picker;
+  assert.deepEqual(labels(one), ['Calm list (Recommended)', 'Make Calm list clickable', 'More details', 'Show me other directions']);
+  assert.equal(one.options[1].id, 'make-clickable/calm');
+  assert.equal(one.details, 'option');
+  assert.equal(closing(one).includes(DETAILS_TYPED), false);
+
+  const five = pickerOf(directionRun(t, { count: 5 })).picker;
+  assert.deepEqual(labels(five), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Show me other directions']);
+  assert.ok(closing(five).includes('Also offered, not listed: Quiet grid, Wide cards, Stop here; name one to choose it.'), closing(five));
+});
+
+test('at the ceiling: no more row and no drawing lines, the stop listed, the ceiling line closing the question', t => {
+  const { picker, checkpoint } = pickerOf(directionRun(t), { attempt: 11 });
+  assert.deepEqual(labels(picker), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Stop here']);
+  const last = closing(picker);
+  assert.ok(last.endsWith(CEILING_LINE), last);
+  assert.equal(last.includes(CLICKABLE_LINE) || last.includes(COMMENT_LINE), false);
+  assert.deepEqual(checkpoint.directions.roles, { mark: 'choose-direction' });
+});
+
+test('a recommended stop and a recommended revise each take the last direction slot, the displaced direction named', t => {
+  const stopping = pickerOf(directionRun(t, { sketches: { risks: [{ risk: 'The brief has no owner', tag: 'stop' }] } })).picker;
+  assert.deepEqual(labels(stopping), ['Calm list', 'Bold board', 'Stop here (Recommended)', 'Show me other directions']);
+  assert.ok(closing(stopping).includes('Also offered, not listed: Split view; name one to choose it.'), closing(stopping));
+
+  const advised = pickerOf(directionRun(t, { sketches: { recommends: { option: 'comment-on-screen', reason: 'The list screen hides the shares' } } })).picker;
+  assert.deepEqual(labels(advised), ['Calm list', 'Bold board', 'Comment on a screen (Recommended)', 'Show me other directions']);
+  assert.ok(advised.options[2].note_question, 'a recommended revise of its own asks its note');
+  assert.ok(closing(advised).includes('Split view'));
+});
+
+test('answer lines: a direction row writes its mark, the more and clickable rows their fixed notes through gate-revise, one typed line in words', t => {
+  const run = directionRun(t, { count: 2 });
+  const out = verb(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--ask', '--picker=rich']);
+  assert.equal(out.code, 0, out.stderr);
+  const lines = out.stdout.slice(0, out.stdout.indexOf('\n\n')).split('\n');
+  const line = start => lines.find(each => each.startsWith(start));
+  assert.match(line('answer "Calm list (Recommended)":'), /write-state --next: .*"decisions": \[\{"option": "choose-direction", "mark": \{"version":"v002","direction":"calm"\}\}\]/);
+  assert.match(line('answer "Make Bold board clickable":'), /gate-revise --option=make-clickable with the patch file holding \{"note":"Make Bold board clickable: direction bold"\}; no note is asked$/);
+  assert.ok(line('answer "Show me other directions":').includes(`gate-revise --option=more-directions with the patch file holding ${JSON.stringify({ note: MORE_NOTE })}`));
+  const typed = lines.filter(each => each.startsWith('answer typed:'));
+  assert.equal(typed.length, 1);
+  assert.doesNotMatch(typed[0], /"<[^>]*>"/, 'no quoted placeholder for the person\'s words');
+  assert.match(typed[0], /remark: true/);
+  assert.match(typed[0], /gate-revise --option=comment-on-screen/);
+  assert.ok(lines.every(each => !/workflow\.mjs/.test(each)));
+});
+
+test('plain: every direction, a clickable row for the one that moves, the stop and More details, the more row last; the form\'s values are the row ids', t => {
+  const { picker } = pickerOf(directionRun(t), { picker: 'plain' });
+  assert.deepEqual(picker.options.map(option => option.id), [
+    'choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'make-clickable/bold', 'stop-design', 'more-details', 'more-directions',
+  ]);
+  assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. (Recommended)');
+  const { oneOf } = picker.form.requestedSchema.properties.decision;
+  assert.deepEqual(oneOf.map(each => each.const), picker.options.map(option => option.id));
+  assert.equal(new Set(oneOf.map(each => each.title)).size, oneOf.length, 'labels are unique');
+  assert.ok(picker.question.includes(CLICKABLE_LINE) && picker.question.includes(COMMENT_LINE));
+});
+
+test('nothing drawn: no clickable or comment round, rows, lines or options, and the version null', t => {
+  const { picker, checkpoint } = pickerOf(directionRun(t, { count: 1, drawn: false }));
+  assert.deepEqual(labels(picker), ['Calm list (Recommended)', 'More details', 'Show me other directions']);
+  assert.equal(checkpoint.directions.version, null);
+  assert.deepEqual(checkpoint.directions.roles, { mark: 'choose-direction', more: 'more-directions' });
+  assert.deepEqual(checkpoint.options.map(option => option.id).sort(), ['choose-direction', 'more-directions', 'stop-design']);
+  assert.equal(closing(picker).includes(CLICKABLE_LINE) || closing(picker).includes(COMMENT_LINE), false);
+  assert.deepEqual(picker.options[0].mark, { version: null, direction: 'calm' });
+});
+
+test('gate-brief-no-directions: a missing areas file, or one with no direction area, is refused in every form and asks nothing', t => {
+  const plain = directionRun(t, { directions: false });
+  for (const form of ['json', 'checkpoint', 'request', 'oneline', 'plain']) {
+    const result = gateBrief({ state: plain.state, node: GATE, form });
+    assert.equal(result.ok, false, form);
+    assert.equal(result.errors[0].code, 'gate-brief-no-directions');
+  }
+  const { message } = gateBrief({ state: plain.state, node: GATE, form: 'json' }).errors[0];
+  assert.match(message, /decision-areas-no-direction-area/);
+  assert.match(message, /Run gate-revise --state=\S+ --node=direction-approval --option=more-directions first/);
+  assert.ok(message.indexOf('gate-revise') < message.indexOf('area-brief'), 'the revise comes before the check');
+  assert.match(message, /area-brief --node=alternatives --check before it completes\. That check answers only while alternatives runs/);
+
+  // What it names works in that order: the check is refused at the gate and answers once the revise re-runs the step.
+  const check = () => verb(['area-brief', `--state=${plain.state}`, '--node=alternatives', '--check']);
+  assert.match(check().stderr, /^area-brief-not-running: /);
+  const patch = path.join(plain.dir, '.state-patch.json');
+  fs.writeFileSync(patch, JSON.stringify({ note: 'Write the direction area.' }));
+  const revised = verb(['gate-revise', `--state=${plain.state}`, `--node=${GATE}`, '--option=more-directions', `--patch-file=${patch}`]);
+  assert.equal(revised.code, 0, revised.stderr);
+  write(plain, { nodes: { alternatives: { status: 'running' } } });
+  assert.match(check().stderr, /^warning: decision-areas-no-direction-area:/);
+
+  const missing = directionRun(t);
+  fs.rmSync(path.join(missing.dir, AREAS));
+  const out = verb(['gate-brief', `--state=${missing.state}`, `--node=${GATE}`, '--ask', '--picker=rich']);
+  assert.notEqual(out.code, 0);
+  assert.match(`${out.stdout}${out.stderr}`, /gate-brief-no-directions: decision-areas-missing/);
+});
+
+test('gate-brief-no-directions on a run frozen before its definition declared directions: the two ways on that work, never a revise the run lacks', t => {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-before-directions' });
+  const defs = path.join(run.root, 'defs');
+  fs.mkdirSync(defs, { recursive: true });
+  const definition = path.join(defs, 'acme.yml');
+  // As it was: the directions asked by a step before the gate, whose one revise re-runs that step.
+  const before = DEFINITION
+    .replace('  direction-approval:\n    type: gate\n    needs: [alternatives, sketches]', '  convergence:\n    uses: direct:convergence\n    needs: [alternatives, sketches]\n  direction-approval:\n    type: gate\n    needs: [convergence]')
+    .replace(/ {6}choose-direction: \{[^]*? {6}stop-design: stop/, '      approve-direction: continue\n      revise-direction: {effect: revise, reruns: convergence}\n      stop-design: stop')
+    .replace(/ {2}option_labels:[^]*?(?=nodes:)/, '');
+  assert.match(before, /revise-direction/);
+  fs.writeFileSync(definition, before);
+  fs.writeFileSync(path.join(defs, 'acme.md'), `${PROSE}\n## \`convergence\`\n\nAsk them.\n`);
+  freeze(run, { definition });
+  for (const id of ['alternatives', 'sketches', 'convergence']) write(run, { nodes: { [id]: { status: 'completed' } }, node_summaries: { [id]: { summary: 'Done.' } } });
+  fs.writeFileSync(definition, DEFINITION);
+
+  const result = gateBrief({ state: run.state, node: GATE, form: 'json' });
+  assert.equal(result.errors[0].code, 'gate-brief-no-directions');
+  assert.ok(result.warnings.some(each => each.code === 'gate-brief-graph-drift'));
+  const { message } = result.errors[0];
+  assert.match(message, /finish the run on the plugin version that started it, or start a new run from its documents/);
+  assert.doesNotMatch(message, /gate-revise|more-directions|revise-direction|area-brief/);
+});
+
+test('gate-brief-no-directions at the revise ceiling names no spent revise', t => {
+  const run = directionRun(t, { directions: false });
+  const doc = readState(run);
+  doc.workflow.nodes[GATE].attempt = 11;
+  const { message } = gateBrief({ state: run.state, node: GATE, form: 'json', doc }).errors[0];
+  assert.match(message, /To go on, start a new run from its documents/);
+  assert.doesNotMatch(message, /gate-revise|more-directions/);
+});
+
+/** The run's directions given other titles, by id. */
+function retitled(run, titles) {
+  const file = path.join(run.dir, AREAS);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const each of doc.areas[0].alternatives) if (titles[each.id]) each.title = titles[each.id];
+  fs.writeFileSync(file, JSON.stringify(doc));
+  return run;
+}
+
+test('no two rows share a label: one title given twice, or another row\'s label as a title, is told apart by the direction\'s id', t => {
+  const run = retitled(directionRun(t, { count: 5 }), { calm: 'Inbox', bold: 'inbox', split: 'Stop here', quiet: 'More details', wide: 'Make Quiet grid clickable' });
+  for (const profile of ['rich', 'plain']) {
+    const { picker } = pickerOf(run, { picker: profile });
+    const shown = [...labels(picker), ...picker.directions.named.map(each => each.label)].map(label => label.toLowerCase());
+    assert.equal(new Set(shown).size, shown.length, `${profile}: ${shown.join(' | ')}`);
+  }
+  const { picker } = pickerOf(run, { picker: 'plain' });
+  const titles = Object.fromEntries(picker.options.filter(option => option.mark).map(option => [option.mark.direction, option.title]));
+  assert.deepEqual(titles, {
+    calm: 'Inbox (direction calm)', bold: 'inbox (direction bold)', split: 'Stop here (direction split)', quiet: 'More details (direction quiet)', wide: 'Make Quiet grid clickable',
+  });
+  assert.equal(picker.options.find(option => option.id === 'make-clickable/bold').revise_note, 'Make inbox clickable: direction bold', 'the note names the direction by its own title and id');
+});
+
+test('drawn as ASCII: no clickable row, line, option or role, and the comment round still offered', t => {
+  const run = directionRun(t);
+  const file = path.join(run.dir, MOCKUPS, 'versions', 'v002', 'manifest.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), format: 'ascii' }));
+  for (const profile of ['rich', 'plain']) {
+    const { picker, checkpoint } = pickerOf(run, { picker: profile });
+    assert.ok(!picker.options.some(option => /clickable/i.test(`${option.id} ${option.label}`)), profile);
+    assert.equal(picker.question.includes(CLICKABLE_LINE), false);
+    assert.ok(picker.question.includes(COMMENT_LINE));
+    assert.deepEqual(checkpoint.directions.roles, { mark: 'choose-direction', more: 'more-directions', comment: 'comment-on-screen' });
+    assert.ok(!checkpoint.options.some(option => option.id === 'make-clickable'));
+  }
+});

@@ -4,18 +4,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { delegating, ENGINE_DIR, FIXTURES, freeze, freezePatch, readDashboard, readState, run as runScript, scratch, scratchPlugin, verb, write } from '../helpers.mjs';
+import { delegating, ENGINE_DIR, FIXTURES, freeze, freezePatch, readDashboard, readState, run as runScript, scratch, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { parseDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { panelOf as panelOfCheckpoint } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
-import { writeMockupInput } from '../mockup-input.mjs';
 
 // The product-design workflow on the engine. A synthetic run — an invented
-// enhancement with a UI, whose specification is skipped and whose sketches and
+// enhancement with a UI, whose specification is skipped and whose directions and
 // final screens are drawn — is replayed against the shipped definition, and
 // short walks built here stand a fresh run at each of its three gates, for the
-// guards that steer the route and the ways back each gate offers.
+// guards that steer the route and the ways back each gate offers. The direction
+// step is the version checkpoint: its continue records a mark, the version and
+// the direction chosen in it, which the writer holds to the areas file's
+// direction area and the version drawn.
 
 const PRODUCT_DESIGN = path.join(ENGINE_DIR, 'workflows/product-design.yml');
 const RUN_NAME = '2026-10-02-team-calendar-sharing';
@@ -51,6 +53,10 @@ function revise(run, node, option, note) {
 function replayRecorded(t, absent = null, { inputs = {}, unrun = [] } = {}) {
   const run = scratch(t, { fixture: 'team-calendar-sharing', type: 'product-design', name: RUN_NAME });
   const recorded = parse(fs.readFileSync(path.join(run.dir, 'recorded-state.yml'), 'utf8'));
+  // The recorded run predates the version checkpoint: its areas file gains a
+  // direction area, and its direction step the mark the person gave, in the
+  // version the folder's index names when the run closes.
+  addDirectionArea(path.join(run.dir, 'analysis/decision-areas.json'));
   const { inputs: recordedInputs, ...options } = recorded.orchestrator.options;
   freeze(run, { definition: PRODUCT_DESIGN, orchestrator: { options }, inputs: { ...recordedInputs, ...inputs } });
   const nodes = {};
@@ -61,6 +67,8 @@ function replayRecorded(t, absent = null, { inputs = {}, unrun = [] } = {}) {
   }
   const summaries = JSON.parse(JSON.stringify(recorded.node_summaries));
   for (const id of unrun) delete summaries[id];
+  summaries['direction-approval'].decisions = summaries['direction-approval'].decisions.map(({ option: _old, ...rest }) => (
+    { ...rest, option: 'choose-direction', mark: { version: 'v002', direction: 'calm' } }));
   // The recorded run predates the product explainer: its brief records the
   // page absent, with a reason its brief: block sanctions.
   if (summaries.brief) summaries.brief.absent = { ...summaries.brief.absent, explainer: 'HTML output is off for this run.' };
@@ -88,6 +96,70 @@ function freshRun(t, inputs = {}, driver = null, engine = null) {
   if (engine === null) freeze(run, options);
   else assert.equal(runScript(engine, ['write-state', `--state=${run.state}`], freezePatch(options).patch).code, 0);
   return run;
+}
+
+/** The direction area a brainstorm in directions mode writes first: two directions, the second one that moves. */
+const DIRECTION_AREA = {
+  id: 'direction',
+  area: 'Direction',
+  question: 'Which whole direction should the screens take?',
+  why: 'Every later rule follows from it.',
+  directions: true,
+  recommendation: { alternative: 'calm', reason: 'Guests read it at a glance' },
+  alternatives: [
+    { id: 'calm', title: 'Calm list', description: 'A plain list of free and busy times across every screen.', pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen' },
+    { id: 'bold', title: 'Bold board', description: 'A live board of the week that updates as events move.', pros: ['Shows the week'], cons: ['Busy on a phone'], key_pro: 'Shows the week', key_con: 'Busy on a phone', moves: true },
+  ],
+};
+
+/** The areas file at `file` with the direction area listed first. */
+function addDirectionArea(file) {
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.areas.unshift(structuredClone(DIRECTION_AREA));
+  fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+}
+
+const AREAS_FIXTURE = path.join(FIXTURES, 'decision-areas');
+const MOCKUPS = 'analysis/mockups';
+/** Each direction's screens in the version drawn, by direction id. */
+const DIRECTION_SCREENS = { calm: ['calm-list', 'calm-detail'], bold: ['bold-board'] };
+
+/**
+ * What a brainstorm in directions mode and its drawing leave in `run`: the
+ * fixture's rule areas (Storage, Access model, Sharing screen) behind the
+ * direction area, stamped from the alternatives document; with `drawn`, the
+ * directions version `v001`, each direction an option of the direction area
+ * drawn as several screens.
+ */
+function placeDirections(run, { drawn = true } = {}) {
+  const at = relative => path.join(run.dir, ...relative.split('/'));
+  fs.mkdirSync(at('analysis'), { recursive: true });
+  const doc = JSON.parse(fs.readFileSync(path.join(AREAS_FIXTURE, 'valid.json'), 'utf8'));
+  doc.source.path = 'analysis/alternatives.md';
+  fs.writeFileSync(at('analysis/decision-areas.json'), `${JSON.stringify(doc, null, 2)}\n`);
+  fs.copyFileSync(path.join(AREAS_FIXTURE, 'source.md'), at('analysis/alternatives.md'));
+  addDirectionArea(at('analysis/decision-areas.json'));
+  if (!drawn) return;
+  const version = `${MOCKUPS}/versions/v001`;
+  fs.mkdirSync(at(version), { recursive: true });
+  const slugs = Object.values(DIRECTION_SCREENS).flat();
+  fs.writeFileSync(at(`${MOCKUPS}/versions/index.json`), JSON.stringify({ latest: 'v001', versions: [{ version: 'v001', created: '2026-12-15T09:00:00Z', note: 'The directions', parent: null, changed: slugs }] }));
+  fs.writeFileSync(at(`${version}/manifest.json`), JSON.stringify({
+    version: 'v001',
+    screens: slugs.map(slug => ({ slug, title: slug.replace(/-/g, ' '), page: `${slug}.html` })),
+    areas: [{ id: 'direction', area: 'Direction', options: Object.entries(DIRECTION_SCREENS).map(([id, screens]) => ({ id, screens })) }],
+  }));
+  for (const slug of slugs) fs.writeFileSync(at(`${version}/${slug}.html`), '<!doctype html>\n');
+  fs.writeFileSync(at(`${version}/index.html`), '<!doctype html>\n');
+}
+
+/** The direction step answered with the mark of `direction`, as its answer line writes it. */
+function mark(run, direction = 'calm', extra = {}) {
+  const version = readState(run).workflow.nodes.sketches.status === 'completed' ? 'v001' : null;
+  return write(run, {
+    nodes: { 'direction-approval': { status: 'completed' } },
+    node_summaries: { 'direction-approval': { decisions: [{ option: 'choose-direction', mark: { version, direction, ...extra } }] } },
+  });
 }
 
 /** The single-repository scope the recorded run wrote, which a walked brief writes before it closes. */
@@ -137,44 +209,50 @@ function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver 
 }
 
 /**
- * A fresh run walked to `direction-approval`: `outcome` answered at the first gate,
- * the brainstorm recorded `visualAreas`, the sketches drawn when both bools allow
- * them, and the convergence closed with the summary `convergence`. `drawn` is
- * called with the run before the brainstorm closes, to put files in its folder.
+ * A fresh run walked to `direction-approval`: `outcome` answered at the first
+ * gate, the brainstorm's direction area and rule areas on disk, and the
+ * directions drawn when the intake said so. `drawn` is called with the run
+ * before the brainstorm closes, to put more files in its folder.
  */
 function atDirectionApproval(t, {
   draws = true, inputs = {}, problem = {}, outcome = 'brief-with-screens', visualAreas = true, driver = null, engine = null,
-  convergence = { summary: 'Link-based sharing.', decisions: ['access model: signed link'] },
-  alternatives = {}, sketches = {}, drawn = null, entry = {},
+  alternatives = {}, sketches = {}, drawn = null,
 } = {}) {
   const run = atProblemApproval(t, { draws, inputs, problem, driver, engine });
-  // What the brainstorm and the sketches left on disk, before their steps close.
+  placeDirections(run, { drawn: draws });
   drawn?.(run);
   answer(run, 'problem-approval', outcome);
   walk(run, {
     nodes: { alternatives: { status: 'completed', values: { visual_areas: visualAreas } } },
-    node_summaries: { alternatives: { summary: 'Two decision areas, five alternatives.', ...alternatives } },
+    node_summaries: { alternatives: { summary: 'Two directions, three rule areas.', ...alternatives } },
   });
-  if (draws && visualAreas) {
+  if (draws) {
     walk(run, {
       nodes: { sketches: { status: 'completed' } },
-      node_summaries: { sketches: { summary: 'v001 of the sketches, one page per option.', ...sketches } },
+      node_summaries: { sketches: { summary: 'v001, two directions drawn whole.', ...sketches } },
     });
   }
-  // One closing write, as the step sends it: `entry` is what it puts on the node beside the status.
-  walk(run, { nodes: { convergence: { status: 'completed', ...entry } }, node_summaries: { convergence } });
+  return run;
+}
+
+/** The run past the mark with the rule cards closed by `convergence`, the next step not yet run. */
+function pastRules(t, options = {}) {
+  const { convergence = { summary: 'Link-based sharing.', decisions: ['access model: signed link'] } } = options;
+  const run = atDirectionApproval(t, options);
+  const marked = mark(run);
+  assert.equal(marked.code, 0, marked.stderr);
+  walk(run, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence } });
   return run;
 }
 
 /**
- * A fresh run walked to `brief-approval`: the direction approved, the specification
+ * A fresh run walked to `brief-approval`: the direction marked, the rules decided, the specification
  * written when the outcome or the input asks for it, the final screens drawn when
  * the intake said so, and the brief closed.
  */
 function atBriefApproval(t, options = {}) {
   const { draws = true, inputs = {}, outcome = 'brief-with-screens' } = options;
-  const run = atDirectionApproval(t, options);
-  answer(run, 'direction-approval', 'approve-direction');
+  const run = pastRules(t, options);
   if (outcome === 'brief-with-spec' || inputs.specification === true) {
     walk(run, {
       nodes: { specification: { status: 'completed' } },
@@ -367,13 +445,68 @@ test('delivery scope: the recorded scope carries every point the run agreed, inc
 // the definition, and the run as a sub-run
 // ---------------------------------------------------------------------------
 
-test('inputs: the outcome and the embedded flag are optional bools that default false, and no depth or visual switch is left', () => {
+test('inputs: the outcome and the embedded flag are optional bools that default false, the first look an optional width with no default, and no depth or visual switch is left', () => {
   const { doc, errors } = parseDefinition(fs.readFileSync(PRODUCT_DESIGN, 'utf8'), PRODUCT_DESIGN);
   assert.deepEqual(errors, []);
   assert.deepEqual({ ...doc.inputs.specification }, { type: 'bool', required: false, default: false });
   assert.deepEqual({ ...doc.inputs.embedded }, { type: 'bool', required: false, default: false });
-  assert.deepEqual(Object.keys(doc.inputs).sort(), ['context', 'embedded', 'research', 'specification', 'task_description']);
+  assert.deepEqual({ ...doc.inputs.first_look }, { type: 'string', required: false }, 'absent means not given');
+  assert.deepEqual(Object.keys(doc.inputs).sort(), ['context', 'embedded', 'first_look', 'research', 'specification', 'task_description']);
   assert.equal(doc.nodes.completion.when, '!${inputs.embedded}');
+
+  // The intake takes the width and records it; the brainstorm and the drawing read the recorded value.
+  assert.equal(doc.nodes.intake.with.first_look, '${inputs.first_look}');
+  assert.deepEqual({ ...doc.nodes.intake.outputs.values.first_look }, { enum: ['decide', 'few', 'wide'] });
+  assert.equal(doc.nodes.alternatives.with.first_look, '${intake.values.first_look}');
+  assert.equal(doc.nodes.alternatives.with.directions, true);
+  assert.equal(doc.nodes.alternatives.with.visual_marks, true);
+  assert.equal(doc.nodes.sketches.with.first_look, '${intake.values.first_look}');
+});
+
+test('graph: brainstorm, draw, the version checkpoint, the rule cards, the specification, the final screens, the brief', () => {
+  const { doc, errors } = parseDefinition(fs.readFileSync(PRODUCT_DESIGN, 'utf8'), PRODUCT_DESIGN);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(Object.keys(doc.nodes), ['intake', 'problem', 'problem-approval', 'alternatives', 'sketches', 'direction-approval',
+    'convergence', 'specification', 'screens', 'brief', 'brief-approval', 'completion']);
+  const needs = id => [...doc.nodes[id].needs];
+  assert.deepEqual(needs('sketches'), ['alternatives']);
+  assert.deepEqual(needs('direction-approval'), ['alternatives', 'sketches']);
+  assert.deepEqual(needs('convergence'), ['direction-approval', 'alternatives']);
+  assert.deepEqual(needs('specification'), ['convergence']);
+  assert.deepEqual(needs('screens'), ['specification']);
+  assert.deepEqual(needs('brief'), ['screens']);
+  assert.equal(doc.nodes.sketches.when, '${intake.values.draws}', 'drawn whenever the intake found something to see');
+  assert.equal(doc.nodes.screens.when, '${intake.values.draws}');
+
+  const gate = doc.nodes['direction-approval'];
+  assert.equal(gate.ask, 'Which direction should the brief build on?');
+  assert.deepEqual(JSON.parse(JSON.stringify(gate.options)), {
+    'choose-direction': { effect: 'continue', marks: 'direction' },
+    'more-directions': { effect: 'revise', reruns: 'alternatives', turn: 'more' },
+    'make-clickable': { effect: 'revise', reruns: 'sketches', turn: 'clickable' },
+    'comment-on-screen': { effect: 'revise', reruns: 'sketches', turn: 'comment' },
+    'stop-design': 'stop',
+  });
+  assert.deepEqual({ ...doc.display.option_labels['direction-approval'] }, {
+    'choose-direction': 'Choose this direction',
+    'more-directions': 'Show me other directions',
+    'make-clickable': 'Make it clickable',
+    'comment-on-screen': 'Comment on a screen',
+    'stop-design': 'Stop here',
+  });
+  assert.equal(doc.display.titles.sketches, 'Draw the directions');
+  assert.equal(doc.display.titles['direction-approval'], 'Choose the direction');
+  assert.equal(doc.display.titles.convergence, 'Decide the rules no picture shows');
+  assert.deepEqual({ ...doc.nodes['brief-approval'].options['change-screens-and-brief'] }, { effect: 'revise', reruns: 'convergence' });
+
+  // Only the scope can pass by itself, and only under a driver unless a project's config lists it.
+  assert.deepEqual([...doc.driven_auto_continue], ['problem-approval']);
+  assert.deepEqual([...doc.always_ask], ['brief-approval']);
+  assert.equal(doc.auto_continue, undefined);
+  assert.equal(doc.brief.alternatives.absent, undefined, 'in directions mode the areas file is required');
+  assert.match(doc.description, /draws whole directions to choose from/);
+  const skill = fs.readFileSync(path.join(ENGINE_DIR, '../product-design/SKILL.md'), 'utf8');
+  assert.match(skill.split('\n').find(line => line.startsWith('description:')), /draws whole directions to choose from/);
 });
 
 test('inputs: the shipped definition validates with no error, no warning and no impure skip guard', () => {
@@ -394,6 +527,7 @@ test('decision areas: the alternatives declare the areas file, and the convergen
   assert.equal(nodes.convergence.with.decision_areas, '${alternatives.artifacts.decision_areas}');
   assert.equal(nodes.convergence.with.sketches, 'analysis/mockups');
   assert.ok(nodes.convergence.needs.includes('alternatives'), 'area-brief finds the file only through a direct need');
+  assert.ok(nodes['direction-approval'].needs.includes('alternatives'), 'the directions are found through the one direct need that declares the file');
 
   // The recorded file is real: valid, marked, and fresh against the markdown it was stamped from.
   const taskDir = path.join(FIXTURES, 'runs/team-calendar-sharing');
@@ -417,9 +551,11 @@ test('closures: every guarded read is behind its need, and each revise stretch i
   };
   const closures = {
     sketches: ['alternatives', 'intake'],
-    specification: ['direction-approval', 'convergence', 'sketches', 'alternatives', 'problem-approval'],
+    'direction-approval': ['alternatives', 'sketches', 'problem-approval'],
+    convergence: ['direction-approval', 'alternatives', 'sketches'],
+    specification: ['convergence', 'direction-approval', 'sketches', 'alternatives', 'problem-approval'],
     screens: ['intake'],
-    'brief-approval': ['screens', 'specification'],
+    'brief-approval': ['screens', 'specification', 'convergence'],
   };
   for (const [id, holds] of Object.entries(closures)) {
     for (const need of holds) assert.ok(closureOf(id).has(need), `${id}'s closure holds ${need}`);
@@ -427,9 +563,13 @@ test('closures: every guarded read is behind its need, and each revise stretch i
 
   const stretches = {
     'problem-approval': { 'correct-scope': ['intake', 'problem', 'problem-approval'], 'revise-problem': ['problem', 'problem-approval'] },
-    'direction-approval': { 'revise-direction': ['convergence', 'direction-approval'] },
+    'direction-approval': {
+      'more-directions': ['alternatives', 'sketches', 'direction-approval'],
+      'make-clickable': ['sketches', 'direction-approval'],
+      'comment-on-screen': ['sketches', 'direction-approval'],
+    },
     'brief-approval': {
-      'change-screens-and-brief': ['specification', 'screens', 'brief', 'brief-approval'],
+      'change-screens-and-brief': ['convergence', 'specification', 'screens', 'brief', 'brief-approval'],
       'change-brief': ['brief', 'brief-approval'],
     },
   };
@@ -504,15 +644,8 @@ function assertHeldBy(run, node, need) {
   assert.equal(fs.readFileSync(run.state, 'utf8'), before);
 }
 
-/** The run waiting right after `direction-approval` was answered, the next step not yet run. */
-function pastDirection(t, options) {
-  const run = atDirectionApproval(t, options);
-  answer(run, 'direction-approval', 'approve-direction');
-  return run;
-}
-
 test('guards: with_spec, the specification outcome runs the specification and the screens outcome records it skipped', t => {
-  const withSpec = pastDirection(t, { outcome: 'brief-with-spec' });
+  const withSpec = pastRules(t, { outcome: 'brief-with-spec' });
   assert.equal(readState(withSpec).workflow.nodes['problem-approval'].values.with_spec, true);
   assertHeldBy(withSpec, 'screens', 'specification');
   const written = atBriefApproval(t, { outcome: 'brief-with-spec' });
@@ -527,7 +660,7 @@ test('guards: with_spec, the specification outcome runs the specification and th
 
 test('guards: the specification input runs the specification after the screens outcome, and the problem\'s brief recommends the other way on', t => {
   const inputs = { specification: true };
-  const asked = pastDirection(t, { inputs, outcome: 'brief-with-screens' });
+  const asked = pastRules(t, { inputs, outcome: 'brief-with-screens' });
   assert.equal(readState(asked).workflow.nodes['problem-approval'].values.with_spec, false);
   assertHeldBy(asked, 'screens', 'specification');
   assert.equal(statusOf(atBriefApproval(t, { inputs, outcome: 'brief-with-screens' }), 'specification'), 'completed');
@@ -566,19 +699,20 @@ test('guards: draws false skips the sketches and the screens, and the run comple
   assert.equal(fs.existsSync(path.join(run.dir, 'analysis/mockups')), false);
 
   // The same run with the drawing on cannot reach the brief without its screens.
-  assertHeldBy(pastDirection(t, { draws: true }), 'brief', 'screens');
+  assertHeldBy(pastRules(t, { draws: true }), 'brief', 'screens');
 });
 
-test('guards: visual_areas false with draws true skips the sketches only', t => {
+test('guards: the directions are drawn whenever the intake found something to see, whatever the brainstorm marks visual', t => {
   const run = atBriefApproval(t, { draws: true, visualAreas: false });
-  assert.equal(statusOf(run, 'sketches'), 'skipped');
+  assert.equal(statusOf(run, 'sketches'), 'completed');
   assert.equal(statusOf(run, 'screens'), 'completed');
 
-  // Both bools true hold the convergence for the sketches.
+  // With the drawing on, the checkpoint waits for the directions drawn.
   const drawn = atProblemApproval(t);
+  placeDirections(drawn);
   answer(drawn, 'problem-approval', 'brief-with-screens');
-  walk(drawn, { nodes: { alternatives: { status: 'completed', values: { visual_areas: true } } } });
-  assertHeldBy(drawn, 'convergence', 'sketches');
+  walk(drawn, { nodes: { alternatives: { status: 'completed', values: { visual_areas: false } } } });
+  assertHeldBy(drawn, 'direction-approval', 'sketches');
 });
 
 test('brief-approval: with the screens skipped, the checkpoint marks them skipped and its panel is titled by the brief', t => {
@@ -606,18 +740,22 @@ test('guards: correct-scope records draws afresh, switching the sketches and the
     walk(run, { nodes: { intake: { status: 'completed', values: { draws: then } } }, node_summaries: { intake: { summary: 'The scope, corrected.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' } } } });
     walk(run, { nodes: { problem: { status: 'completed' } }, node_summaries: { problem: { summary: 'The problem, again.' } } });
     answer(run, 'problem-approval', 'brief-with-screens');
-    walk(run, { nodes: { alternatives: { status: 'completed', values: { visual_areas: true } } }, node_summaries: { alternatives: { summary: 'Two decision areas.' } } });
+    placeDirections(run, { drawn: then });
+    walk(run, { nodes: { alternatives: { status: 'completed', values: { visual_areas: true } } }, node_summaries: { alternatives: { summary: 'Two directions.' } } });
     return run;
   };
 
+  // With nothing drawn, the directions are text: the mark names no version.
   const off = rescoped(true, false);
-  walk(off, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence: { summary: 'Link-based sharing.' } } });
+  const marked = mark(off);
+  assert.equal(marked.code, 0, marked.stderr);
   assert.equal(statusOf(off, 'sketches'), 'skipped');
-  answer(off, 'direction-approval', 'approve-direction');
+  assert.equal(readState(off).node_summaries['direction-approval'].decisions[0].decision, 'Calm list');
+  walk(off, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence: { summary: 'Link-based sharing.' } } });
   walk(off, { nodes: { brief: { status: 'completed' } }, node_summaries: { brief: { summary: 'The brief.' } } });
   assert.equal(statusOf(off, 'screens'), 'skipped');
 
-  assertHeldBy(rescoped(false, true), 'convergence', 'sketches');
+  assertHeldBy(rescoped(false, true), 'direction-approval', 'sketches');
 });
 
 // ---------------------------------------------------------------------------
@@ -682,7 +820,7 @@ test('problem-approval: a stop risk recommends quick-design, so the rich picker 
 
 test('problem-approval: a stop ends the run, every unexecuted node stopped', t => {
   const run = atProblemApproval(t);
-  const unexecuted = ['alternatives', 'sketches', 'convergence', 'direction-approval', 'specification', 'screens', 'brief', 'brief-approval', 'completion'];
+  const unexecuted = ['alternatives', 'sketches', 'direction-approval', 'convergence', 'specification', 'screens', 'brief', 'brief-approval', 'completion'];
   const stopped = write(run, {
     task: { status: 'stopped' },
     nodes: Object.fromEntries([['problem-approval', { status: 'completed' }], ...unexecuted.map(id => [id, { status: 'stopped' }])]),
@@ -708,7 +846,7 @@ test('direction-approval and brief-approval: a stop ends the run, every unexecut
     assert.equal(result.code, 0, result.stderr);
     assert.ok(result.stdout.endsWith(`run stopped: ${gate} - stop-design\nRUN-COMPLETE\n`), result.stdout);
   };
-  close(atDirectionApproval(t), 'direction-approval', ['specification', 'screens', 'brief', 'brief-approval', 'completion']);
+  close(atDirectionApproval(t), 'direction-approval', ['convergence', 'specification', 'screens', 'brief', 'brief-approval', 'completion']);
   close(atBriefApproval(t), 'brief-approval', ['completion']);
 });
 
@@ -727,488 +865,71 @@ test('problem-approval: correct-scope re-runs the intake, the problem and the ga
   assert.equal(statusOf(problem, 'problem'), 'pending');
 });
 
-test('direction-approval: its labels and header, the continue named from the walk, and revise-direction re-runs the convergence alone', t => {
+test('direction-approval: its header and question, the directions as rows, recommended first, and "Show me other directions" last', t => {
   const run = atDirectionApproval(t);
-  assert.equal(brief(run, 'direction-approval', '--picker=rich').header, 'Direction');
-  assert.deepEqual(labelsOf(run, 'direction-approval'), {
-    'approve-direction': 'Continue to final screens',
-    'revise-direction': 'Revise the direction',
-    'stop-design': 'Stop here',
-  });
-  // The same definition label, completed from where the outcome chosen earlier leads.
-  assert.equal(labelsOf(atDirectionApproval(t, { outcome: 'brief-with-spec' }), 'direction-approval')['approve-direction'], 'Continue to feature specification');
+  const rich = brief(run, 'direction-approval', '--picker=rich');
+  assert.equal(rich.header, 'Direction');
+  assert.match(rich.question, /Which direction should the brief build on\?/);
+  const ids = rich.options.map(option => option.id);
+  assert.equal(ids[0], 'choose-direction/calm', 'the recommended direction first');
+  assert.ok(ids.includes('choose-direction/bold'));
+  assert.equal(ids.at(-1), 'more-directions');
+  assert.equal(rich.options.at(-1).label, 'Show me other directions');
+  assert.ok(rich.options[0].label.startsWith('Calm list'), rich.options[0].label);
 
-  const result = revise(run, 'direction-approval', 'revise-direction', 'Show event titles to guests');
-  assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, REVISED('direction-approval', 'convergence', ['convergence', 'direction-approval']));
-  assert.equal(statusOf(run, 'convergence'), 'pending');
-  for (const id of ['problem-approval', 'alternatives', 'sketches']) assert.equal(statusOf(run, id), 'completed', `${id} is not run again`);
-});
-
-// The brainstorm writes its risks before any answer; the convergence writes its own
-// after them. A risk an answer settled must not reach the direction gate from the brainstorm.
-test('direction-approval: the brainstorm\'s open risks give way to the convergence that asked its areas, while the sketches\' still show', t => {
-  const settled = 'The open count and empty-state wording is not its own decision area: it follows the filter';
-  const run = atDirectionApproval(t, {
-    alternatives: { risks: [{ risk: settled, tag: 'open', change: 'make it its own area' }, { risk: 'Colour alone never marks a level', tag: 'tradeoff' }] },
-    convergence: {
-      summary: 'A text badge on every row, and a dropdown filter on the tab row whose count and empty state name it.',
-      decisions: [{ decision: 'filter control: dropdown on the tab row', by: 'operator', as_recommended: true }],
-      risks: [{ risk: 'A capitalised level such as High is refused', tag: 'tradeoff' }],
-    },
-  });
   const checkpoint = checkpointOf(run, 'direction-approval');
-  assert.deepEqual(checkpoint.risks.open, [], 'no open risk is carried from the brainstorm');
-  assert.deepEqual(checkpoint.risks.tradeoff.map(each => each.risk), ['A capitalised level such as High is refused', 'Colour alone never marks a level']);
-  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']).stdout;
-  assert.doesNotMatch(plain, /empty-state wording/);
-  assert.doesNotMatch(plain, /Open risks/);
+  assert.equal(checkpoint.directions.version, 'v001');
+  assert.deepEqual(checkpoint.directions.list.map(each => each.id), ['calm', 'bold']);
+  assert.deepEqual(checkpoint.directions.list.find(each => each.id === 'calm').screens.map(each => each.slug), DIRECTION_SCREENS.calm);
 
-  // The sketches are behind the gate too, but asked no areas: their open risk stays.
-  const drawn = atDirectionApproval(t, {
-    alternatives: { risks: [{ risk: settled, tag: 'open' }] },
-    sketches: { risks: [{ risk: 'grounding-unavailable: drawn from the codebase alone', tag: 'open' }] },
-  });
-  assert.deepEqual(checkpointOf(drawn, 'direction-approval').risks.open.map(each => each.risk), ['grounding-unavailable: drawn from the codebase alone']);
+  // With nothing drawn, the directions are text and no clickable or comment round is offered.
+  const text = checkpointOf(atDirectionApproval(t, { draws: false }), 'direction-approval');
+  assert.equal(text.directions.version, null);
+  assert.deepEqual(Object.keys(text.directions.roles).sort(), ['mark', 'more']);
 });
 
-// A driver without question sets leaves the choice to this gate, and what it is handed is
-// the request. The summary is the one the convergence's section has it write.
-test('direction-approval: a convergence left open under a driver offers each area as a concrete switch', t => {
-  const run = atDirectionApproval(t, {
-    driver: { kind: 'cockpit', cwd: '/work' },
-    convergence: {
-      summary: 'Direction proposed, not chosen: two areas await your choice at this gate.',
-      risks: [
-        { risk: 'access model: signed link is adopted if you continue', tag: 'open', change: 'take guest accounts instead' },
-        { risk: 'detail shown: free and busy only is adopted if you continue', tag: 'open', change: 'take event titles instead' },
-      ],
-    },
-  });
-  const result = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--request']);
-  assert.equal(result.code, 0, result.stderr);
-  const request = JSON.parse(result.stdout);
-  assert.equal(request.options[0].id, 'approve-direction', 'continuing — adopting the recommendations — is recommended');
-  assert.equal(request.options[0].recommended, true);
-  assert.deepEqual(request.options.find(option => option.id === 'revise-direction').suggestions.map(each => each.note), [
-    'access model: signed link is adopted if you continue — take guest accounts instead',
-    'detail shown: free and busy only is adopted if you continue — take event titles instead',
-  ]);
-  assert.deepEqual(request.context.checkpoint.decisions.run, [], 'a recommendation nobody chose yet is never listed as decided by the run');
-  const oneline = brief(run, 'direction-approval', '--oneline');
-  assert.match(oneline, /revise: revise-direction reruns=convergence revision=1\/10/);
-  assert.match(oneline, /Recommended: approve-direction/);
+test('direction-approval: the mark is the continue, its text the direction and its version, and the rule cards and the brief read it', t => {
+  const run = atDirectionApproval(t);
+  const missing = verb(['write-state', `--state=${run.state}`], { nodes: { 'direction-approval': { status: 'completed' } }, node_summaries: { 'direction-approval': { decisions: [{ option: 'choose-direction' }] } } });
+  assert.equal(missing.code, 1);
+  assert.match(missing.stderr, /^state-mark-missing: /m);
+  const marked = mark(run, 'calm', { pins: [{ screen: 'calm-list', words: 'Keep the share badge' }] });
+  assert.equal(marked.code, 0, marked.stderr);
+  assert.equal(readState(run).node_summaries['direction-approval'].decisions[0].decision, 'Calm list, v001');
+
+  write(run, { nodes: { convergence: { status: 'running' } } });
+  const lines = verb(['node-brief', `--state=${run.state}`, '--node=convergence']).stdout.split('\n');
+  assert.ok(lines.some(line => /^mark: Calm list \(calm\) — v001, marked by /.test(line)), lines.join('\n'));
+  assert.ok(lines.includes('pin: calm-list — Keep the share badge'), lines.join('\n'));
+  const card = verb(['area-brief', `--state=${run.state}`, '--node=convergence', '--area=storage', '--json', '--picker=rich']);
+  assert.equal(card.code, 0, card.stderr);
+  assert.ok(JSON.parse(card.stdout).question.split('\n').includes('Chosen direction: Calm list'));
 });
 
-// The convergence says what the direction gate is asked for, and the gate reads it: a
-// direction that only records the answers is recommended with the step's own reason, and
-// one that decides something is proposed a stricter family, which only ever raises the gate.
-test('convergence: its summary names the five conditions, the recommendation they give and the proposal their failing gives', () => {
-  const guide = fs.readFileSync(path.join(ENGINE_DIR, 'workflows/product-design.md'), 'utf8');
-  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `direction-approval`'));
-  const summary = section.slice(section.indexOf('**Summary.**'), section.indexOf('**Re-run.**'));
-  for (const condition of [
-    /every `decision_areas` entry has its\s+`chosen_approach`/,
-    /every area's decision is `by: operator`/,
-    /no risk is `open` or\s+`stop`/,
-    /no decision is `by: run`/,
-    /nothing recommends `revise-direction`/,
-  ]) assert.match(summary, condition);
-  assert.match(summary, /Write `recommends: \{option: approve-direction, reason\}`/);
-  // The reason says whose answers the direction is, and names an approach asked for
-  // midway; whether they match the recommendation is the checkpoint's own count.
-  assert.match(summary, /"The\s+direction takes your answers to the four areas as you gave them"/);
-  assert.match(summary, /"…, one of them an approach you\s+asked for midway"/);
-  assert.match(summary, /It never says the answers are unchanged or as recommended/);
-  assert.doesNotMatch(summary, /areas unchanged/);
-  assert.match(summary, /and no\s+`gate_family`/);
-  assert.match(summary, /Write `gate_family`, the stricter family of the brief's\s+`gate families \(direction-approval\):` line/);
-  assert.match(summary, /with no such line, write neither key/);
-  const rerun = section.slice(section.indexOf('**Re-run.**'), section.indexOf('**Budget.**'));
-  assert.match(rerun, /the reason is written again, never kept from the\s+attempt before/);
-  assert.match(rerun, /`gate_family: null` withdraws a proposal/);
-});
+test('direction-approval: more re-runs the brainstorm and the drawing, clickable and comment the drawing alone, each naming its round', t => {
+  const more = atDirectionApproval(t);
+  const asked = revise(more, 'direction-approval', 'more-directions', 'Draw two or three directions unlike the ones listed');
+  assert.equal(asked.code, 0, asked.stderr);
+  assert.match(asked.stdout, REVISED('direction-approval', 'alternatives', ['alternatives', 'sketches', 'direction-approval']));
+  assert.equal(statusOf(more, 'problem-approval'), 'completed', 'the scope is not asked again');
 
-test('direction-approval: a direction that only records the answers is recommended with the step\'s reason, and a proposal raises the gate', t => {
-  const reason = 'The direction takes your answers to the two areas as you gave them';
-  const recording = {
-    summary: 'A signed link that shows free and busy only.',
-    decisions: [
-      { decision: 'Access model: a signed link', by: 'operator', question_id: 'convergence-decisions-access', as_recommended: true },
-      { decision: 'Detail shown: free and busy only', by: 'operator', question_id: 'convergence-decisions-detail', as_recommended: true },
-    ],
-    decision_areas: [
-      { area: 'Access model', alternatives_count: 3, recommended: 'signed-link', chosen_approach: 'signed-link' },
-      { area: 'Detail shown', alternatives_count: 2, recommended: 'free-busy', chosen_approach: 'free-busy' },
-    ],
-    recommends: { option: 'approve-direction', reason },
-  };
-  const checkpoint = checkpointOf(atDirectionApproval(t, { convergence: recording }), 'direction-approval');
-  assert.deepEqual(checkpoint.recommended, { option: 'approve-direction', reason });
-  assert.equal(checkpoint.options.find(option => option.id === 'approve-direction').reason, reason);
-
-  // Under a policy whose row for the gate lists a stricter family after its first.
-  const policy = {
-    version: 1,
-    families: {
-      'confirming-family': { class: 'record', description: 'A gate that confirms answers already given.' },
-      'deciding-family': { class: 'consult', description: 'A gate whose continue decides something.' },
-    },
-    table: [{ workflow: 'product-design', id: 'direction-approval', kind: 'gate', families: ['confirming-family', 'deciding-family'] }],
-  };
-  const engine = scratchPlugin(t, { policy });
-  const driver = { kind: 'cockpit', cwd: '/work' };
-  const triageOf = run => {
-    const result = runScript(engine, ['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--request']);
+  for (const [option, note, label] of [
+    ['make-clickable', 'Make Bold board clickable: direction bold', 'Make it clickable'],
+    ['comment-on-screen', 'The week starts on Monday', 'Comment on a screen'],
+  ]) {
+    const run = atDirectionApproval(t);
+    const result = revise(run, 'direction-approval', option, note);
     assert.equal(result.code, 0, result.stderr);
-    return JSON.parse(result.stdout).triage;
-  };
-  assert.deepEqual(triageOf(atDirectionApproval(t, { engine, driver, convergence: recording })),
-    { version: 1, class: 'record', family: 'confirming-family' });
-  const deciding = {
-    summary: 'Direction proposed, not chosen: one area awaits your choice at this gate.',
-    risks: [{ risk: 'Access model: a signed link is adopted if you continue', tag: 'open', change: 'take guest accounts instead' }],
-    decision_areas: [{ area: 'Access model', alternatives_count: 3, recommended: 'signed-link', chosen_approach: null }],
-    gate_family: 'deciding-family',
-  };
-  assert.deepEqual(triageOf(atDirectionApproval(t, { engine, driver, convergence: deciding })),
-    { version: 1, class: 'consult', family: 'deciding-family', proposed: 'deciding-family' });
-});
-
-// ---------------------------------------------------------------------------
-// the sketches the direction gate names: the chosen ones, never the folder
-// ---------------------------------------------------------------------------
-
-const AREAS_FIXTURE = path.join(FIXTURES, 'decision-areas');
-const MOCKUPS = 'analysis/mockups';
-const GALLERY = `${MOCKUPS}/versions/v001/index.html`;
-/** What the sketches step registers: the version's gallery, and the folder it drew into. */
-const SKETCH_ARTIFACTS = [{ path: GALLERY, label: 'Sketch gallery', role: 'primary' }, { path: MOCKUPS, label: null, html: null }];
-
-const TURN = path.join(ENGINE_DIR, '../mockup-studio/scripts/turn.mjs');
-
-/**
- * One whole mockup turn in `run`'s folder, run as the mockup studio runs it:
- * `begin` allocates the version, the input file names the screens, and
- * `finish` writes the pages, the version's manifest and the flat view.
- */
-function mockupTurn(run, screens) {
-  const call = (name, args = []) => {
-    const result = runScript(TURN, [name, `--task-path=${run.dir}`, ...args], undefined, {}, run.root);
-    assert.equal(result.code, 0, result.stdout + result.stderr);
-    return JSON.parse(result.stdout);
-  };
-  const begun = call('begin');
-  writeMockupInput(begun.version_dir, { note: 'Sketches of the options.', screens });
-  return call('finish', [`--version=${begun.version}`]);
-}
-
-/** One screen a turn sends: its slug, its title and, in `more`, the phone version it names. */
-const screen = (slug, title, more = {}) => ({ slug, title, html: `<main>${title}</main>`, ...more });
-
-/**
- * The files a brainstorm and a sketch turn leave in `run`: the fixture's areas
- * (Storage, Access model, Sharing screen) stamped from the alternatives
- * document, the `visual` ones marked, the decisions document, a gallery, the
- * "who this is for" page and one HTML page per slug in `pages` — or, with
- * `ascii`, the flat document holding an anchor per slug. With `turns`, the
- * sketches are drawn by the mockup studio's own turn instead, one version for
- * each list of screens.
- */
-function drawSketches(run, { visual = ['storage', 'sharing-screen'], pages = [], ascii = false, turns = null } = {}) {
-  const at = relative => path.join(run.dir, ...relative.split('/'));
-  for (const folder of ['analysis', ...(turns ? [] : [`${MOCKUPS}/versions/v001`])]) fs.mkdirSync(at(folder), { recursive: true });
-  const doc = JSON.parse(fs.readFileSync(path.join(AREAS_FIXTURE, 'valid.json'), 'utf8'));
-  doc.source.path = 'analysis/alternatives.md';
-  for (const area of doc.areas) if (visual.includes(area.id)) area.visual = true;
-  fs.writeFileSync(at('analysis/decision-areas.json'), `${JSON.stringify(doc, null, 2)}\n`);
-  fs.copyFileSync(path.join(AREAS_FIXTURE, 'source.md'), at('analysis/alternatives.md'));
-  fs.writeFileSync(at('analysis/design-decisions.md'), '# Design decisions\n');
-  if (turns) {
-    for (const screens of turns) mockupTurn(run, screens);
-    return;
+    assert.match(result.stdout, REVISED('direction-approval', 'sketches', ['sketches', 'direction-approval']));
+    assert.equal(statusOf(run, 'alternatives'), 'completed', `${option}: the brainstorm is not run again`);
+    const context = verb(['prior-context', `--state=${run.state}`, '--node=sketches']).stdout;
+    assert.ok(context.includes(`Option: \`${option}\` — ${label}`), context);
+    assert.ok(context.includes(`Note: ${note}`), context);
   }
-  fs.writeFileSync(at(GALLERY), '<!doctype html>\n');
-  if (ascii) fs.writeFileSync(at(`${MOCKUPS}/ascii-mockups.md`), pages.map(slug => `<a id="${slug}"></a>\n\n## ${slug}\n`).join('\n'));
-  else for (const slug of ['who-this-is-for', ...pages]) fs.writeFileSync(at(`${MOCKUPS}/${slug}.html`), '<!doctype html>\n');
-}
-
-const STORAGE_PAGES = ['storage-hosted-api', 'storage-same-db', 'storage-own-service', 'storage-document-store'];
-const SCREEN_PAGES = ['sharing-screen-inline-toggle', 'sharing-screen-dialog', 'sharing-screen-settings-page'];
-
-/**
- * The run at the direction gate with those files, the sketches registered as a
- * turn registers them, and `areas` on the convergence's summary; `entry` is
- * what the closing write put on the convergence's node entry instead.
- */
-function atSketchedDirection(t, { areas, files = {}, convergence = {}, entry = {} }) {
-  return atDirectionApproval(t, {
-    drawn: run => drawSketches(run, { pages: [...STORAGE_PAGES, ...SCREEN_PAGES], ...files }),
-    sketches: { artifacts: SKETCH_ARTIFACTS },
-    convergence: { summary: 'The same database, behind a share dialog.', ...(areas ? { decision_areas: areas } : {}), ...convergence },
-    entry,
-  });
-}
-
-/** The checkpoint's review entries inside the mockup folder, and the rest by path. */
-function reviewed(checkpoint) {
-  const inFolder = each => each.path.startsWith(`${MOCKUPS}/`) || each.path === `${MOCKUPS}`;
-  return { sketches: checkpoint.review.filter(inFolder), documents: checkpoint.review.filter(each => !inFolder(each)).map(each => each.path) };
-}
-
-const CHOSEN = [
-  { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'same-db' },
-  { area: 'access', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
-  { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'Share dialog' },
-];
-
-test('direction-approval: the review list names the chosen sketches with their area and alternative, not the gallery or the folder', t => {
-  const run = atSketchedDirection(t, { areas: CHOSEN });
-  const checkpoint = checkpointOf(run, 'direction-approval');
-  const { sketches, documents } = reviewed(checkpoint);
-  assert.deepEqual(sketches, [
-    { path: `${MOCKUPS}/storage-same-db.html`, label: 'Storage: Same database', html: null, role: 'review' },
-    { path: `${MOCKUPS}/sharing-screen-dialog.html`, label: 'Sharing screen: Share dialog', html: null, role: 'review' },
-  ], 'an area matched by name or by id, an alternative by id or by title; an area with no sketch names none');
-  assert.ok(documents.includes('analysis/design-decisions.md'), 'the documents stay');
-  assert.deepEqual(checkpoint.review.slice(-2), sketches, 'the sketches follow the documents');
-  assert.equal(Object.hasOwn(checkpoint, 'subject'), false, 'the sketch folder is not named as the subject');
-
-  // Every form reads the one list.
-  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']).stdout;
-  assert.match(plain, /^Review: .*analysis\/mockups\/storage-same-db\.html, \S*analysis\/mockups\/sharing-screen-dialog\.html$/m);
-  assert.doesNotMatch(plain, /versions\/v001\/index\.html|storage-hosted-api/);
-  const details = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--details']).stdout;
-  assert.match(details, /- analysis\/mockups\/sharing-screen-dialog\.html — Sharing screen: Share dialog/);
 });
 
-test('direction-approval: a driven request carries the chosen sketches in its artifacts, however many areas were sketched', t => {
-  const areas = [...CHOSEN.slice(0, 1), { area: 'Access model', alternatives_count: 2, chosen_approach: 'guest-account' }, CHOSEN[2]];
-  const run = atDirectionApproval(t, {
-    driver: { kind: 'cockpit', cwd: '/work' },
-    drawn: each => drawSketches(each, { visual: ['storage', 'access', 'sharing-screen'], pages: [...STORAGE_PAGES, ...SCREEN_PAGES, 'access-signed-link', 'access-guest-account'] }),
-    sketches: { artifacts: SKETCH_ARTIFACTS },
-    convergence: { summary: 'The same database, guest accounts, a share dialog.', decision_areas: areas },
-  });
-  const result = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--request']);
-  assert.equal(result.code, 0, result.stderr);
-  const request = JSON.parse(result.stdout);
-  const pages = [`${MOCKUPS}/storage-same-db.html`, `${MOCKUPS}/access-guest-account.html`, `${MOCKUPS}/sharing-screen-dialog.html`];
-  assert.deepEqual(request.context.artifacts.filter(file => file.startsWith(`${MOCKUPS}/`)), pages, 'three pages beside the documents: the file cap is the documents\' alone');
-  assert.deepEqual(request.context.checkpoint.review.map(each => each.path), request.context.artifacts);
-  assert.deepEqual(reviewed(request.context.checkpoint).sketches.map(each => each.label), ['Storage: Same database', 'Access model: Guest account', 'Sharing screen: Share dialog']);
-  assert.equal(Object.hasOwn(request.context.checkpoint, 'subject'), false);
-});
-
-test('direction-approval: an area with no choice yet keeps every sketch of it, and an approach asked for midway names the page drawn for it', t => {
-  const run = atSketchedDirection(t, {
-    files: { pages: [...STORAGE_PAGES, ...SCREEN_PAGES, 'storage-calendar-feed'] },
-    areas: [
-      { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'A calendar feed' },
-      { area: 'Access model', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
-      { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: null },
-    ],
-  });
-  write(run, { context: { midway_options: [{ area: 'storage', slug: 'storage-first-try', version: 'v002' }, { area: 'storage', slug: 'storage-calendar-feed', version: 'v003' }] } });
-  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]), [
-    // No manifest names the screen here, so the label is the step's own words for the approach.
-    [`${MOCKUPS}/storage-calendar-feed.html`, 'Storage: A calendar feed'],
-    // The undecided area's sketches, in the order its question offers them: the recommended one first.
-    [`${MOCKUPS}/sharing-screen-inline-toggle.html`, 'Sharing screen: Inline toggle'],
-    [`${MOCKUPS}/sharing-screen-dialog.html`, 'Sharing screen: Share dialog'],
-    [`${MOCKUPS}/sharing-screen-settings-page.html`, 'Sharing screen: Settings page'],
-  ]);
-});
-
-test('direction-approval: a midway page recorded with the block named again inside context is listed all the same', t => {
-  const run = atSketchedDirection(t, {
-    files: { pages: [...STORAGE_PAGES, ...SCREEN_PAGES, 'storage-calendar-feed'] },
-    areas: [
-      { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'A calendar feed' },
-      { area: 'Access model', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
-      { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'dialog' },
-    ],
-  });
-  // The write as a session sent it: `context` is already the block, and the block's name is sent inside it.
-  const result = write(run, {
-    context: {
-      design_context: {
-        design_resources: [
-          { path: 'analysis/mockups/versions/v001/index.html', version: 'v001', kind: 'sketches' },
-          { path: 'analysis/mockups/versions/v002/index.html', version: 'v002', kind: 'sketches' },
-        ],
-        midway_options: [{ area: 'storage', slug: 'storage-calendar-feed', version: 'v002' }],
-      },
-    },
-  });
-  assert.match(result.stderr, /^note: wrote the keys sent under context\.design_context as design_context's own keys: context already writes this run's design_context; send them directly under context$/m);
-  assert.match(result.stdout, /^design_context\.design_resources\ndesign_context\.midway_options$/m);
-  const block = readState(run).design_context;
-  assert.deepEqual(block.midway_options, [{ area: 'storage', slug: 'storage-calendar-feed', version: 'v002' }]);
-  assert.equal(block.design_resources.length, 2);
-  assert.equal(Object.hasOwn(block, 'design_context'), false, 'nothing is stored a level too deep');
-
-  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]), [
-    [`${MOCKUPS}/storage-calendar-feed.html`, 'Storage: A calendar feed'],
-    [`${MOCKUPS}/sharing-screen-dialog.html`, 'Sharing screen: Share dialog'],
-  ]);
-  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']);
-  assert.equal(plain.code, 0, plain.stderr);
-  assert.match(plain.stdout, /^Review: .*analysis\/mockups\/storage-calendar-feed\.html, \S*analysis\/mockups\/sharing-screen-dialog\.html$/m);
-});
-
-// The sketches of the two tests below are drawn by the mockup studio's own turn, so
-// the version's manifest holds each screen's title and the phone version it names.
-const FIRST_SKETCHES = [
-  screen('storage-same-db', 'Storage: one database for both', { phone: 'storage-same-db-phone' }),
-  screen('storage-same-db-phone', 'Storage: one database for both (phone)'),
-  screen('storage-hosted-api', 'Storage: a hosted API'),
-  screen('sharing-screen-dialog', 'Sharing screen: a dialog'),
-];
-
-test('direction-approval: a chosen sketch whose screen names a phone version lists that page after it, as the phone version of the same alternative', t => {
-  const run = atSketchedDirection(t, { areas: CHOSEN, files: { turns: [FIRST_SKETCHES] } });
-  const sketches = () => reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]);
-  assert.deepEqual(sketches(), [
-    [`${MOCKUPS}/storage-same-db.html`, 'Storage: Same database'],
-    [`${MOCKUPS}/storage-same-db-phone.html`, 'Storage: Same database (phone)'],
-    // A screen that names no phone version lists none.
-    [`${MOCKUPS}/sharing-screen-dialog.html`, 'Sharing screen: Share dialog'],
-  ]);
-  const details = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--details']).stdout;
-  assert.match(details, /- analysis\/mockups\/storage-same-db-phone\.html — Storage: Same database \(phone\)/);
-
-  // A phone page that is not on disk is not listed.
-  fs.rmSync(path.join(run.dir, MOCKUPS, 'storage-same-db-phone.html'));
-  assert.deepEqual(sketches().map(([file]) => file), [`${MOCKUPS}/storage-same-db.html`, `${MOCKUPS}/sharing-screen-dialog.html`]);
-});
-
-test('direction-approval: a page drawn for an approach asked for midway is labelled by its screen\'s title, its phone version after it', t => {
-  // The two approaches asked for midway, drawn in a second version; one title already opens with its area.
-  const midway = [
-    screen('storage-calendar-feed', 'A feed guests subscribe to', { phone: 'storage-calendar-feed-phone' }),
-    screen('storage-calendar-feed-phone', 'A feed guests subscribe to (phone)'),
-    screen('sharing-screen-side-panel', 'Sharing screen: a panel beside the calendar'),
-  ];
-  const run = atSketchedDirection(t, {
-    files: { turns: [FIRST_SKETCHES, midway] },
-    areas: [
-      { area: 'Storage', alternatives_count: 4, recommended: 'hosted-api', chosen_approach: 'calendar-feed (outside the list, asked for midway)' },
-      { area: 'Access model', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
-      { area: 'Sharing screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'side-panel (asked for midway)' },
-    ],
-  });
-  write(run, { context: { midway_options: [
-    { area: 'storage', slug: 'storage-calendar-feed', version: 'v002' },
-    { area: 'sharing-screen', slug: 'sharing-screen-side-panel', version: 'v002' },
-  ] } });
-  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => [each.path, each.label]), [
-    [`${MOCKUPS}/storage-calendar-feed.html`, 'Storage: A feed guests subscribe to'],
-    [`${MOCKUPS}/storage-calendar-feed-phone.html`, 'Storage: A feed guests subscribe to (phone)'],
-    [`${MOCKUPS}/sharing-screen-side-panel.html`, 'Sharing screen: a panel beside the calendar'],
-  ], 'the screen\'s title, never the step\'s own words for the approach; a title that names its area is not given it twice');
-  const plain = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']).stdout;
-  assert.match(plain, /^Review: .*storage-calendar-feed\.html, \S*storage-calendar-feed-phone\.html, \S*sharing-screen-side-panel\.html$/m);
-  assert.doesNotMatch(plain + verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--details']).stdout, /asked for midway\)/);
-});
-
-test('direction-approval: sketches drawn as ASCII share one entry, its label their names', t => {
-  const run = atSketchedDirection(t, { areas: CHOSEN, files: { ascii: true, pages: ['storage-same-db', 'storage-hosted-api', 'sharing-screen-dialog'] } });
-  const checkpoint = checkpointOf(run, 'direction-approval');
-  assert.deepEqual(reviewed(checkpoint).sketches,
-    [{ path: `${MOCKUPS}/ascii-mockups.md`, label: 'Storage: Same database; Sharing screen: Share dialog', html: null, role: 'review' }]);
-  assert.equal(Object.hasOwn(checkpoint, 'subject'), false);
-});
-
-test('direction-approval: with no recorded areas, or an areas file that no longer loads, the list and the subject stay as the steps registered them', t => {
-  const registered = checkpoint => {
-    assert.deepEqual(checkpoint.subject, { path: `${MOCKUPS}/`, kind: 'mockups' });
-    assert.ok(checkpoint.review.some(each => each.path === GALLERY), 'the gallery is named');
-    assert.ok(!checkpoint.review.some(each => each.path.endsWith('storage-same-db.html')));
-  };
-  registered(checkpointOf(atSketchedDirection(t, { areas: null }), 'direction-approval'));
-
-  const stale = atSketchedDirection(t, { areas: CHOSEN });
-  fs.appendFileSync(path.join(stale.dir, 'analysis/alternatives.md'), '\nEdited after the stamp.\n');
-  registered(checkpointOf(stale, 'direction-approval'));
-
-  // Areas recorded, but no page of a chosen alternative on disk.
-  registered(checkpointOf(atSketchedDirection(t, { areas: CHOSEN, files: { pages: [] } }), 'direction-approval'));
-});
-
-// What the convergence records of the direction beside its areas, as its guide names the keys:
-// the areas and the choices by their ids, the trade-offs as the sentences a person reads.
-const DIRECTION = {
-  selected_approach: 'The same database behind a share dialog, reached by a signed link',
-  trade_offs_accepted: ['The schemas are coupled from now on', 'Sharing takes two clicks, not one'],
-  decision_areas: [
-    { area: 'storage', alternatives_count: 4, recommended: 'same-db', chosen_approach: 'same-db' },
-    { area: 'access', alternatives_count: 2, recommended: 'signed-link', chosen_approach: 'signed-link' },
-    { area: 'sharing-screen', alternatives_count: 3, recommended: 'inline-toggle', chosen_approach: 'dialog' },
-  ],
-};
-const DIRECTION_SKETCHES = [
-  { path: `${MOCKUPS}/storage-same-db.html`, label: 'Storage: Same database', html: null, role: 'review' },
-  { path: `${MOCKUPS}/sharing-screen-dialog.html`, label: 'Sharing screen: Share dialog', html: null, role: 'review' },
-];
-
-/** The gate names the chosen pages and neither the gallery, the folder nor a subject. */
-function assertChosenSketches(run) {
-  const checkpoint = checkpointOf(run, 'direction-approval');
-  assert.deepEqual(reviewed(checkpoint).sketches, DIRECTION_SKETCHES);
-  assert.ok(!checkpoint.review.some(each => each.path === GALLERY || each.path === `${MOCKUPS}/`), 'neither the gallery nor the folder');
-  assert.equal(Object.hasOwn(checkpoint, 'subject'), false);
-}
-
-test('direction-approval: a convergence closed as its guide says, the direction\'s keys on its summary, names the chosen sketches', t => {
-  // The guide and this write name one place: the summary, never the node's entry.
-  const guide = fs.readFileSync(path.join(ENGINE_DIR, 'workflows/product-design.md'), 'utf8');
-  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `direction-approval`'));
-  const summary = section.slice(section.indexOf('**Summary.**'), section.indexOf('**Re-run.**'));
-  assert.match(summary, /The summary carries three more keys,\s+beside `summary` and never on the node's entry under `nodes`: `selected_approach`,\s+`trade_offs_accepted` and `decision_areas`/);
-  assert.doesNotMatch(section, /node entry adds/);
-
-  const run = atSketchedDirection(t, { areas: null, convergence: DIRECTION });
-  const state = readState(run);
-  assert.deepEqual(state.node_summaries.convergence.decision_areas, DIRECTION.decision_areas);
-  assert.deepEqual(state.node_summaries.convergence.trade_offs_accepted, DIRECTION.trade_offs_accepted);
-  assert.equal(Object.hasOwn(state.workflow.nodes.convergence, 'decision_areas'), false);
-  assertChosenSketches(run);
-});
-
-test('direction-approval: a run that recorded the direction\'s keys on the convergence\'s node entry names the chosen sketches too', t => {
-  const run = atSketchedDirection(t, { areas: null, entry: DIRECTION });
-  const state = readState(run);
-  assert.deepEqual(state.workflow.nodes.convergence.decision_areas, DIRECTION.decision_areas);
-  assert.equal(Object.hasOwn(state.node_summaries.convergence, 'decision_areas'), false, 'nothing of it on the summary');
-  assertChosenSketches(run);
-
-  // The summary's areas are the ones read when a run holds both.
-  const both = atSketchedDirection(t, {
-    areas: [{ area: 'storage', alternatives_count: 4, recommended: 'same-db', chosen_approach: 'hosted-api' }],
-    entry: DIRECTION,
-  });
-  assert.deepEqual(reviewed(checkpointOf(both, 'direction-approval')).sketches.map(each => each.label)[0], 'Storage: Hosted calendar API');
-});
-
-test('direction-approval: revise-direction resets a convergence whose node entry holds the trade-offs as sentences', t => {
-  const run = atSketchedDirection(t, { areas: null, entry: DIRECTION });
-  const result = revise(run, 'direction-approval', 'revise-direction', 'Sharing screen: put sharing on the calendar header');
-  assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, REVISED('direction-approval', 'convergence', ['convergence', 'direction-approval']));
-  const entry = readState(run).workflow.nodes.convergence;
-  assert.deepEqual([entry.status, entry.attempt, entry.trade_offs_accepted], ['pending', 2, DIRECTION.trade_offs_accepted]);
-
-  // The re-run closes as the guide has it, and the gate is asked again.
-  const { decision_areas: areas, ...rest } = DIRECTION;
-  const again = areas.map(each => (each.area === 'sharing-screen' ? { ...each, chosen_approach: 'inline-toggle' } : each));
-  walk(run, { nodes: { convergence: { status: 'running' } } });
-  walk(run, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence: { summary: 'The same database, shared from the calendar header.', ...rest, decision_areas: again } } });
-  assert.deepEqual(reviewed(checkpointOf(run, 'direction-approval')).sketches.map(each => each.label), ['Storage: Same database', 'Sharing screen: Inline toggle']);
-});
-
-test('brief-approval: change-screens-and-brief resets a skipped specification and skips it again, and re-runs a written one with the rest', t => {
-  const stretch = ['specification', 'screens', 'brief', 'brief-approval'];
+test('brief-approval: change-screens-and-brief reopens the rule cards with the mark kept, resets a skipped specification and skips it again, and re-runs a written one with the rest', t => {
+  const stretch = ['convergence', 'specification', 'screens', 'brief', 'brief-approval'];
   const closeBehind = run => {
     walk(run, { nodes: { screens: { status: 'completed' } }, node_summaries: { screens: { summary: 'v003 of the final screens.' } } });
     walk(run, { nodes: { brief: { status: 'completed' } }, node_summaries: { brief: { summary: 'The brief, rewritten.' } } });
@@ -1217,11 +938,19 @@ test('brief-approval: change-screens-and-brief resets a skipped specification an
   // Skipped: the stretch is reset whole, and the false guard skips it again on the way.
   const skipped = atBriefApproval(t);
   const screensOnly = brief(skipped, 'brief-approval', '--picker=rich').options.find(option => option.id === 'change-screens-and-brief');
-  assert.match(screensOnly.description, /^Re-runs Final screens and Product brief and delivery scope with your note/);
+  assert.match(screensOnly.description, /^Re-runs Decide the rules no picture shows, Final screens and Product brief and delivery scope with your note/);
   const reset = revise(skipped, 'brief-approval', 'change-screens-and-brief', 'Add the guest view');
   assert.equal(reset.code, 0, reset.stderr);
-  assert.match(reset.stdout, REVISED('brief-approval', 'specification', stretch));
+  assert.match(reset.stdout, REVISED('brief-approval', 'convergence', stretch));
   for (const id of stretch) assert.equal(statusOf(skipped, id), 'pending', id);
+  // The direction checkpoint is not in the stretch: the mark stays, and the rule cards are asked again with it.
+  assert.equal(statusOf(skipped, 'direction-approval'), 'completed');
+  assert.equal(readState(skipped).node_summaries['direction-approval'].decisions[0].mark.direction, 'calm');
+  walk(skipped, { nodes: { convergence: { status: 'running' } } });
+  const card = verb(['area-brief', `--state=${skipped.state}`, '--node=convergence', '--area=access', '--json', '--picker=rich']);
+  assert.equal(card.code, 0, card.stderr);
+  assert.ok(JSON.parse(card.stdout).question.split('\n').includes('Chosen direction: Calm list'));
+  walk(skipped, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence: { summary: 'The guest view added to the rules.' } } });
   closeBehind(skipped);
   assert.equal(statusOf(skipped, 'specification'), 'skipped', 'its guard still reads false');
   assert.equal(statusOf(skipped, 'screens'), 'completed');
@@ -1230,10 +959,11 @@ test('brief-approval: change-screens-and-brief resets a skipped specification an
   // Written: the guard reads true, so the screens wait for the specification again.
   const written = atBriefApproval(t, { outcome: 'brief-with-spec' });
   const allThree = brief(written, 'brief-approval', '--picker=rich').options.find(option => option.id === 'change-screens-and-brief');
-  assert.match(allThree.description, /^Re-runs Feature specification, Final screens and Product brief and delivery scope with your note/);
+  assert.match(allThree.description, /^Re-runs Decide the rules no picture shows, Feature specification, Final screens and Product brief and delivery scope with your note/);
   const again = revise(written, 'brief-approval', 'change-screens-and-brief', 'Add the guest view');
   assert.equal(again.code, 0, again.stderr);
-  assert.match(again.stdout, REVISED('brief-approval', 'specification', stretch));
+  assert.match(again.stdout, REVISED('brief-approval', 'convergence', stretch));
+  walk(written, { nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence: { summary: 'The guest view added to the rules.' } } });
   assertHeldBy(written, 'screens', 'specification');
   walk(written, { nodes: { specification: { status: 'completed' } }, node_summaries: { specification: { summary: 'The guest view added.' } } });
   closeBehind(written);
@@ -1265,6 +995,15 @@ test('brief-approval: its labels and header, the review naming the delivery scop
   assert.match(result.stdout, REVISED('brief-approval', 'brief', ['brief', 'brief-approval']));
   assert.equal(statusOf(run, 'brief'), 'pending');
   assert.equal(statusOf(run, 'screens'), 'completed', 'the screens are not drawn again');
+});
+
+test('brief-approval: a rule drawn on request and dropped by the final screens leaves the final screens in the review', t => {
+  const run = atBriefApproval(t, { convergence: {
+    summary: 'The same database.',
+    decision_areas: [{ area: 'storage', alternatives_count: 4, recommended: 'same-db', chosen_approach: 'same-db' }],
+  } });
+  const { review } = checkpointOf(run, 'brief-approval');
+  assert.deepEqual(review.map(each => each.path).filter(each => each.startsWith(MOCKUPS)), [`${MOCKUPS}/`]);
 });
 
 // The brief-approval card pools the risks of the specification, the screens and
@@ -1300,6 +1039,90 @@ test('brief: the step records only the risks it found, never an earlier step\'s 
   assert.doesNotMatch(summary, /so a parent's scope gate sees it/, 'a parent reads the outputs, not the brief\'s risks');
   assert.match(summary, /an earlier step's risk is not restated/i);
   assert.match(summary, /retag(?:ged|s)? `resolved` on (?:the|that) step/i);
+});
+
+// ---------------------------------------------------------------------------
+// the node prose: the first look, the drawing rounds and the version checkpoint
+// ---------------------------------------------------------------------------
+
+/** The guide's section for `node`, up to the next node section. */
+function sectionOf(node) {
+  const guide = fs.readFileSync(path.join(ENGINE_DIR, 'workflows/product-design.md'), 'utf8');
+  const start = guide.indexOf(`## \`${node}\``);
+  assert.ok(start >= 0, node);
+  const end = guide.indexOf('\n## ', start + 1);
+  return guide.slice(start, end === -1 ? undefined : end);
+}
+
+/** A part of a section, from its run-in label to the next one. */
+function partOf(section, label) {
+  const start = section.indexOf(`**${label}.**`);
+  assert.ok(start >= 0, label);
+  const next = section.slice(start + 1).search(/\n\*\*(Does|Asks|Writes|Summary|Re-run|Budget)\.\*\*/);
+  return section.slice(start, next === -1 ? undefined : start + 1 + next);
+}
+
+test('intake: the first look is its own question, asked only in a terminal, and otherwise a by: run fact the summary states', () => {
+  const section = sectionOf('intake');
+  const does = partOf(section, 'Does');
+  assert.match(does, /question id `first-look`/);
+  assert.match(does, /"How wide should the first\s+look be\?"/);
+  assert.match(does, /"Let it decide" \(recommended/);
+  assert.match(does, /"Two or three directions"/);
+  assert.match(does, /"Explore widely"/);
+  assert.match(does, /`passes by itself: problem-approval` line/);
+  assert.match(does, /`by: run` fact/);
+  assert.match(does, /never a `by: default`\s+answer/);
+  assert.match(does, /unknown value is read as `decide`/);
+
+  // Outside the scope's set: the gap page's set never holds it, and its own line says no driver asks it.
+  const asks = partOf(section, 'Asks');
+  const lines = asks.split(/\r?\n\r?\n/);
+  assert.ok(lines.some(each => /^\*\*Without question sets\*\* \(`first-look`\): no width is asked under any driver/.test(each)), asks);
+  assert.ok(!lines.some(each => /^\*\*With question sets\*\* \([^)]*`first-look`/.test(each)), 'never suspended to a person');
+  assert.doesNotMatch(lines.find(each => each.startsWith('**With question sets**')), /first-look/);
+
+  assert.match(partOf(section, 'Summary'), /the first look's width and\s+why it was taken/);
+  const rerun = partOf(section, 'Re-run');
+  assert.match(rerun, /A note that names a width/);
+  assert.match(rerun, /recorded `by: operator`/);
+});
+
+test('sketches and alternatives: every direction drawn whole, the rounds read from the revise option, and no recommendation written', () => {
+  const sketches = sectionOf('sketches');
+  assert.match(partOf(sketches, 'Does'), /`<direction id>-<screen>`/);
+  assert.match(partOf(sketches, 'Does'), /writes no `recommends`/);
+  const rerun = partOf(sketches, 'Re-run');
+  for (const option of ['more-directions', 'make-clickable', 'comment-on-screen']) assert.match(rerun, new RegExp(`\\*\\*\`${option}\`\\*\\*`));
+  assert.match(rerun, /`fidelity: prototype`, `clickable` `<direction area id>\/<direction id>`/);
+  assert.match(rerun, /a clickable version never moves/);
+  assert.match(rerun, /An ASCII version never gets this round/);
+  assert.match(sectionOf('direction-approval'), /drawn as ASCII, no clickable round is offered/);
+  const alternatives = sectionOf('alternatives');
+  assert.match(partOf(alternatives, 'Does'), /`directions` and `first_look`/);
+  assert.match(partOf(alternatives, 'Does'), /after a second failure the node is recorded `failed`/);
+  assert.match(partOf(alternatives, 'Re-run'), /every earlier\s+direction is kept as it stands/);
+});
+
+test('direction-approval: the prose reads typed words and remarks, maps a form\'s row id to the mark on every host, and is never passed by itself', () => {
+  const section = sectionOf('direction-approval');
+  assert.match(section, /\*\*Exception\.\*\* This is the version checkpoint/);
+  assert.match(section, /never passes by itself/);
+  assert.match(section, /`remark: true`/);
+  assert.match(section, /a remark in the write\s+that completes the gate is refused/);
+  assert.match(section, /`choose-direction\/<direction\s+id>`/);
+  assert.match(section, /`directions\.version` in `gate-brief --checkpoint`/);
+  assert.doesNotMatch(section, /adopting\s+every recommendation/, 'the old exception is gone');
+  for (const host of ['<!-- claude-code -->', '<!-- copilot', '<!-- codex', '<!-- agy', '<!-- opencode']) assert.ok(section.includes(host), host);
+
+  // The rule cards follow the mark and ask nothing of the gate before them.
+  const convergence = sectionOf('convergence');
+  assert.match(partOf(convergence, 'Does'), /It runs after the mark/);
+  assert.match(partOf(convergence, 'Does'), /With no rule area, nothing is asked/);
+  assert.doesNotMatch(convergence, /gate_family|approve-direction|revise-direction/);
+  assert.match(partOf(convergence, 'Asks'), /stay proposed until `brief-approval`/);
+  assert.match(partOf(sectionOf('screens'), 'Does'), /`against`/);
+  assert.match(partOf(sectionOf('brief'), 'Does'), /\*\*The chosen direction\*\*/);
 });
 
 // ---------------------------------------------------------------------------

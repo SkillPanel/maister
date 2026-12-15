@@ -45,6 +45,8 @@ import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
 // A revise the run is in the middle of is found the way `resume-check` finds it.
 import { openRevision } from './revise.mjs';
+import { labelOf } from './display.mjs';
+import { reread } from './gate-brief.mjs';
 import { PROVENANCE_KEYS, decisionOf, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // The run block an artifact writer's prompt opens with, so that one call
@@ -132,7 +134,7 @@ function priorPhases({ state, background }) {
   const mirror = legacyMirrorWarning(doc);
   return {
     ok: true,
-    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state))) + revisionOf(doc),
+    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state))) + revisionOf(doc, path.dirname(path.resolve(state))),
     errors: [],
     warnings: mirror === null ? [] : [mirror],
   };
@@ -145,9 +147,10 @@ function priorPhases({ state, background }) {
  * the gate's decisions, where a delegate would read it as history. Nothing when
  * no revise is open, or when its reset has not happened yet.
  */
-function revisionOf(doc) {
+function revisionOf(doc, runDir) {
   const open = openRevision(doc);
   if (!open || !open.applied || !open.note) return '';
+  const label = optionLabel(doc, runDir, open.gate, open.option);
   return [
     `## Revision requested — ${open.gate}`,
     '',
@@ -155,10 +158,21 @@ function revisionOf(doc) {
       + `(revision ${open.revision} at that checkpoint). The note is binding: revise the earlier output in place to `
       + 'address it, keep what it does not reopen, and say in the summary what changed.',
     '',
+    `Option: \`${open.option}\`${label === null ? '' : ` — ${label}`}`,
     `Note: ${scalarText(open.note)}`,
     '',
     '',
   ].join('\n');
+}
+
+/** The label the picker showed for `option` of `gate` in the run's definition, or null when the definition cannot be read. */
+function optionLabel(doc, runDir, gate, option) {
+  try {
+    const current = reread(doc, isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
+    return current.graph === null ? null : labelOf(current.display.option_labels, gate, option);
+  } catch {
+    return null;
+  }
 }
 
 function refuse(code, message) {

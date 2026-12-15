@@ -264,3 +264,92 @@ test('a development run whose implementation ended clean shows the work log and 
   assert.ok(result.stdout.includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${folder}/work-log.md, ${folder}/test-suite-results.md`].join('\n')), result.stdout);
   assert.match(result.stdout, /^next: verification-options \(Choosing the checks\) — its brief follows$/m);
 });
+
+// The writer's guard on a decision recorded by the run itself, for a gate with
+// several continues and for the gates no list may ever pass by themselves.
+
+const LISTED = [
+  'name: listed-workflow',
+  'version: 1',
+  'driven_auto_continue: [problem-approval]',
+  'always_ask: [brief-approval]',
+  'nodes:',
+  '  problem: {uses: direct:problem, needs: []}',
+  '  problem-approval:',
+  '    type: gate',
+  '    needs: [problem]',
+  '    ask: "Which scope should the work take?"',
+  '    options:',
+  '      start-small: {effect: continue, sets: {wide: false}}',
+  '      start-wide: {effect: continue, sets: {wide: true}}',
+  '      correct-scope: {effect: revise, reruns: problem}',
+  '      stop-here: stop',
+  '  alternatives:',
+  '    uses: direct:alternatives',
+  '    needs: [problem-approval]',
+  '    outputs:',
+  '      artifacts: {decision_areas: analysis/decision-areas.json}',
+  '  direction-approval:',
+  '    type: gate',
+  '    needs: [alternatives]',
+  '    ask: "Which direction should the brief build on?"',
+  '    options:',
+  '      choose-direction: {effect: continue, marks: direction}',
+  '      stop-design: stop',
+  '  brief: {uses: direct:brief, needs: [direction-approval]}',
+  '  brief-approval:',
+  '    type: gate',
+  '    needs: [brief]',
+  '    ask: "Brief written. Hand it on?"',
+  '    options:',
+  '      hand-on: continue',
+  '      stop-here: stop',
+  '',
+].join('\n');
+
+function listedRun(t) {
+  const run = scratch(t, { type: 'listed-workflow', name: '2026-01-07-listed' });
+  const dir = path.join(run.root, 'defs');
+  fs.mkdirSync(dir, { recursive: true });
+  const definition = path.join(dir, 'listed-workflow.yml');
+  fs.writeFileSync(definition, LISTED);
+  fs.writeFileSync(path.join(dir, 'listed-workflow.md'), '# Listed workflow — node prose\n\n## `problem`\n\nFrame it.\n\n## `alternatives`\n\nWrite the areas.\n\n## `brief`\n\nWrite it.\n');
+  const { patch } = freezePatch({ definition, orchestrator: { driver: { kind: 'dispatch', cwd: '/work' }, options: { html_output: false } } });
+  const result = verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(result.code, 0, result.stderr);
+  return run;
+}
+
+test('the writer accepts any continue of a listed gate with several continues, and no other option', t => {
+  const run = listedRun(t);
+  walkTo(run, ['problem']);
+  assert.equal(send(run, { nodes: { problem: { status: 'completed' } } }).code, 0);
+  const revise = send(run, {
+    nodes: { 'problem-approval': { status: 'completed' } },
+    node_summaries: { 'problem-approval': { decisions: [{ option: 'correct-scope', by: 'workflow' }] } },
+  });
+  assert.equal(revise.code, 1);
+  assert.match(revise.stderr, /state-config-decision-invalid[\s\S]*correct-scope" is not one of problem-approval's continues, start-small, start-wide/);
+  const taken = send(run, {
+    nodes: { 'problem-approval': { status: 'completed' } },
+    node_summaries: { 'problem-approval': { decisions: [{ option: 'start-wide', by: 'workflow' }] } },
+  });
+  assert.equal(taken.code, 0, taken.stderr);
+  assert.deepEqual(readState(run).workflow.nodes['problem-approval'].values, { wide: true });
+});
+
+test('a decision by: workflow or by: config on a marking or an always-asked gate is refused', t => {
+  const run = listedRun(t);
+  const cases = [
+    ['direction-approval', 'choose-direction', /direction-approval has a continue that takes a mark, which only a person or a driver gives/],
+    ['brief-approval', 'hand-on', /the workflow always asks brief-approval/],
+  ];
+  for (const [gate, option, why] of cases) {
+    for (const by of ['workflow', 'config']) {
+      const result = send(run, { node_summaries: { [gate]: { decisions: [{ option, by }] } } });
+      assert.equal(result.code, 1, `${gate} ${by}`);
+      assert.match(result.stderr, /^state-config-decision-invalid:/, `${gate} ${by}`);
+      assert.match(result.stderr, why, `${gate} ${by}`);
+    }
+  }
+});

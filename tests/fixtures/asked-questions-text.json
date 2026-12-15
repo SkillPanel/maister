@@ -5735,6 +5735,18 @@
             },
             {
               "headline": "Done.",
+              "node": "alternatives",
+              "summary": "Done.",
+              "title": "Brainstorm alternatives"
+            },
+            {
+              "headline": "Done.",
+              "node": "convergence",
+              "summary": "Done.",
+              "title": "Decide the rules no picture shows"
+            },
+            {
+              "headline": "Done.",
               "node": "specification",
               "summary": "Done.",
               "title": "Feature specification"
@@ -5750,7 +5762,9 @@
             "run": []
           },
           "evidence": [
-            ".maister/tasks/product-design/2026-10-09-product-design-cockpit/outputs/delivery-scope.yml"
+            ".maister/tasks/product-design/2026-10-09-product-design-cockpit/outputs/delivery-scope.yml",
+            ".maister/tasks/product-design/2026-10-09-product-design-cockpit/analysis/alternatives.md",
+            ".maister/tasks/product-design/2026-10-09-product-design-cockpit/analysis/decision-areas.json"
           ],
           "fixes": [],
           "gate_kind": "design-approval",
@@ -5791,12 +5805,16 @@
               "suggestions": []
             },
             {
-              "consequence": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+              "consequence": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
               "effect": "revise",
               "id": "change-screens-and-brief",
               "label": "Change the screens and brief",
               "recommended": false,
               "reruns": [
+                {
+                  "node": "convergence",
+                  "title": "Decide the rules no picture shows"
+                },
                 {
                   "node": "brief",
                   "title": "Product brief and delivery scope"
@@ -5813,7 +5831,9 @@
               "effect": "stop",
               "id": "stop-design",
               "keeps": [
-                "outputs/delivery-scope.yml"
+                "analysis/alternatives.md",
+                "outputs/delivery-scope.yml",
+                "analysis/decision-areas.json"
               ],
               "label": "Stop here",
               "not_run": {
@@ -5835,9 +5855,21 @@
           },
           "review": [
             {
+              "html": "analysis/alternatives.html",
+              "label": null,
+              "path": "analysis/alternatives.md",
+              "role": null
+            },
+            {
               "html": null,
               "label": null,
               "path": "outputs/delivery-scope.yml",
+              "role": null
+            },
+            {
+              "html": null,
+              "label": null,
+              "path": "analysis/decision-areas.json",
               "role": null
             }
           ],
@@ -5873,7 +5905,7 @@
             "suggestions": []
           },
           {
-            "description": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+            "description": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
             "effect": "revise",
             "id": "change-screens-and-brief",
             "label": "Change the screens and brief",
@@ -5892,14 +5924,8 @@
       "direction-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the design direction?",
+          "ask": "Which direction should the brief build on?",
           "closed": [
-            {
-              "headline": "Done.",
-              "node": "convergence",
-              "summary": "Done.",
-              "title": "Converge on a direction"
-            },
             {
               "headline": "Done.",
               "node": "alternatives",
@@ -5910,7 +5936,7 @@
               "headline": "Done.",
               "node": "sketches",
               "summary": "Done.",
-              "title": "Sketches"
+              "title": "Draw the directions"
             }
           ],
           "decisions": {
@@ -5922,6 +5948,29 @@
             },
             "run": []
           },
+          "directions": {
+            "list": [
+              {
+                "id": "calm",
+                "line": "Calm list.",
+                "title": "Calm list"
+              },
+              {
+                "id": "bold",
+                "line": "Bold board.",
+                "title": "Bold board"
+              }
+            ],
+            "roles": {
+              "mark": "choose-direction",
+              "more": "more-directions"
+            },
+            "version": null
+          },
+          "evidence": [
+            ".maister/tasks/product-design/2026-10-09-product-design-cockpit/analysis/alternatives.md",
+            ".maister/tasks/product-design/2026-10-09-product-design-cockpit/analysis/decision-areas.json"
+          ],
           "fixes": [],
           "gate_kind": "direction-approval",
           "header": "Direction",
@@ -5929,57 +5978,56 @@
           "kind": "gate",
           "next": {
             "end": false,
-            "node": "brief",
-            "skipped": [
-              {
-                "node": "specification",
-                "reason": null,
-                "title": "Feature specification"
-              },
-              {
-                "node": "screens",
-                "reason": null,
-                "title": "Final screens"
-              }
-            ],
-            "title": "Product brief and delivery scope"
+            "node": "convergence",
+            "skipped": [],
+            "title": "Decide the rules no picture shows"
           },
           "node": "direction-approval",
           "options": [
             {
-              "consequence": "Runs product brief and delivery scope next.",
+              "consequence": "Runs decide the rules no picture shows next.",
               "effect": "continue",
-              "id": "approve-direction",
-              "label": "Continue to product brief and delivery scope",
+              "id": "choose-direction",
+              "label": "Choose this direction",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Converge on a direction with your note, then asks this again.",
+              "consequence": "Re-runs Brainstorm alternatives with your note, then asks this again.",
               "effect": "revise",
-              "id": "revise-direction",
-              "label": "Revise the direction",
+              "id": "more-directions",
+              "label": "Show me other directions",
               "recommended": false,
               "reruns": [
                 {
-                  "node": "convergence",
-                  "title": "Converge on a direction"
+                  "node": "alternatives",
+                  "title": "Brainstorm alternatives"
                 }
               ],
               "revision": {
                 "max": 10,
                 "n": 1
               },
-              "suggestions": []
+              "suggestions": [
+                {
+                  "description": "Draw two or three directions unlike the ones listed",
+                  "label": "Draw two or three directions unlike the ones listed",
+                  "note": "Draw two or three directions unlike the ones listed",
+                  "recommended": false
+                }
+              ]
             },
             {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-design",
-              "keeps": [],
+              "keeps": [
+                "analysis/alternatives.md",
+                "analysis/decision-areas.json"
+              ],
               "label": "Stop here",
               "not_run": {
-                "next": "Product brief and delivery scope",
-                "remaining": 2
+                "next": "Decide the rules no picture shows",
+                "remaining": 5
               },
               "recommended": false
             }
@@ -5987,14 +6035,27 @@
           "progress": {
             "checkpoint": 2,
             "checkpoints_max": 3,
-            "node": 7,
+            "node": 6,
             "nodes_total": 12
           },
           "recommended": {
-            "option": "approve-direction",
-            "reason": "nothing open blocks product brief and delivery scope"
+            "option": "choose-direction",
+            "reason": "nothing open blocks decide the rules no picture shows"
           },
-          "review": [],
+          "review": [
+            {
+              "html": "analysis/alternatives.html",
+              "label": null,
+              "path": "analysis/alternatives.md",
+              "role": null
+            },
+            {
+              "html": null,
+              "label": null,
+              "path": "analysis/decision-areas.json",
+              "role": null
+            }
+          ],
           "risks": {
             "followup": [],
             "later": [],
@@ -6008,19 +6069,25 @@
         },
         "options": [
           {
-            "description": "Runs product brief and delivery scope next.",
+            "description": "Runs decide the rules no picture shows next.",
             "effect": "continue",
-            "id": "approve-direction",
-            "label": "Continue to product brief and delivery scope",
+            "id": "choose-direction",
+            "label": "Choose this direction",
             "recommended": true
           },
           {
-            "description": "Re-runs Converge on a direction with your note, then asks this again.",
+            "description": "Re-runs Brainstorm alternatives with your note, then asks this again.",
             "effect": "revise",
-            "id": "revise-direction",
-            "label": "Revise the direction",
+            "id": "more-directions",
+            "label": "Show me other directions",
             "note": true,
-            "suggestions": []
+            "suggestions": [
+              {
+                "label": "Draw two or three directions unlike the ones listed",
+                "note": "Draw two or three directions unlike the ones listed",
+                "recommended": false
+              }
+            ]
           },
           {
             "description": "Ends the run here.",
@@ -6029,7 +6096,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the design direction?"
+        "question": "Which direction should the brief build on?"
       },
       "problem-approval": {
         "checkpoint": {
@@ -6245,6 +6312,18 @@
             },
             {
               "headline": "Done.",
+              "node": "alternatives",
+              "summary": "Done.",
+              "title": "Brainstorm alternatives"
+            },
+            {
+              "headline": "Done.",
+              "node": "convergence",
+              "summary": "Done.",
+              "title": "Decide the rules no picture shows"
+            },
+            {
+              "headline": "Done.",
               "node": "specification",
               "summary": "Done.",
               "title": "Feature specification"
@@ -6260,7 +6339,9 @@
             "run": []
           },
           "evidence": [
-            ".maister/tasks/product-design/2026-10-09-product-design-dispatch/outputs/delivery-scope.yml"
+            ".maister/tasks/product-design/2026-10-09-product-design-dispatch/outputs/delivery-scope.yml",
+            ".maister/tasks/product-design/2026-10-09-product-design-dispatch/analysis/alternatives.md",
+            ".maister/tasks/product-design/2026-10-09-product-design-dispatch/analysis/decision-areas.json"
           ],
           "fixes": [],
           "gate_kind": "design-approval",
@@ -6301,12 +6382,16 @@
               "suggestions": []
             },
             {
-              "consequence": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+              "consequence": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
               "effect": "revise",
               "id": "change-screens-and-brief",
               "label": "Change the screens and brief",
               "recommended": false,
               "reruns": [
+                {
+                  "node": "convergence",
+                  "title": "Decide the rules no picture shows"
+                },
                 {
                   "node": "brief",
                   "title": "Product brief and delivery scope"
@@ -6323,7 +6408,9 @@
               "effect": "stop",
               "id": "stop-design",
               "keeps": [
-                "outputs/delivery-scope.yml"
+                "analysis/alternatives.md",
+                "outputs/delivery-scope.yml",
+                "analysis/decision-areas.json"
               ],
               "label": "Stop here",
               "not_run": {
@@ -6345,9 +6432,21 @@
           },
           "review": [
             {
+              "html": "analysis/alternatives.html",
+              "label": null,
+              "path": "analysis/alternatives.md",
+              "role": null
+            },
+            {
               "html": null,
               "label": null,
               "path": "outputs/delivery-scope.yml",
+              "role": null
+            },
+            {
+              "html": null,
+              "label": null,
+              "path": "analysis/decision-areas.json",
               "role": null
             }
           ],
@@ -6383,7 +6482,7 @@
             "suggestions": []
           },
           {
-            "description": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+            "description": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
             "effect": "revise",
             "id": "change-screens-and-brief",
             "label": "Change the screens and brief",
@@ -6402,14 +6501,8 @@
       "direction-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the design direction?",
+          "ask": "Which direction should the brief build on?",
           "closed": [
-            {
-              "headline": "Done.",
-              "node": "convergence",
-              "summary": "Done.",
-              "title": "Converge on a direction"
-            },
             {
               "headline": "Done.",
               "node": "alternatives",
@@ -6420,7 +6513,7 @@
               "headline": "Done.",
               "node": "sketches",
               "summary": "Done.",
-              "title": "Sketches"
+              "title": "Draw the directions"
             }
           ],
           "decisions": {
@@ -6432,6 +6525,29 @@
             },
             "run": []
           },
+          "directions": {
+            "list": [
+              {
+                "id": "calm",
+                "line": "Calm list.",
+                "title": "Calm list"
+              },
+              {
+                "id": "bold",
+                "line": "Bold board.",
+                "title": "Bold board"
+              }
+            ],
+            "roles": {
+              "mark": "choose-direction",
+              "more": "more-directions"
+            },
+            "version": null
+          },
+          "evidence": [
+            ".maister/tasks/product-design/2026-10-09-product-design-dispatch/analysis/alternatives.md",
+            ".maister/tasks/product-design/2026-10-09-product-design-dispatch/analysis/decision-areas.json"
+          ],
           "fixes": [],
           "gate_kind": "direction-approval",
           "header": "Direction",
@@ -6439,57 +6555,56 @@
           "kind": "gate",
           "next": {
             "end": false,
-            "node": "brief",
-            "skipped": [
-              {
-                "node": "specification",
-                "reason": null,
-                "title": "Feature specification"
-              },
-              {
-                "node": "screens",
-                "reason": null,
-                "title": "Final screens"
-              }
-            ],
-            "title": "Product brief and delivery scope"
+            "node": "convergence",
+            "skipped": [],
+            "title": "Decide the rules no picture shows"
           },
           "node": "direction-approval",
           "options": [
             {
-              "consequence": "Runs product brief and delivery scope next.",
+              "consequence": "Runs decide the rules no picture shows next.",
               "effect": "continue",
-              "id": "approve-direction",
-              "label": "Continue to product brief and delivery scope",
+              "id": "choose-direction",
+              "label": "Choose this direction",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Converge on a direction with your note, then asks this again.",
+              "consequence": "Re-runs Brainstorm alternatives with your note, then asks this again.",
               "effect": "revise",
-              "id": "revise-direction",
-              "label": "Revise the direction",
+              "id": "more-directions",
+              "label": "Show me other directions",
               "recommended": false,
               "reruns": [
                 {
-                  "node": "convergence",
-                  "title": "Converge on a direction"
+                  "node": "alternatives",
+                  "title": "Brainstorm alternatives"
                 }
               ],
               "revision": {
                 "max": 10,
                 "n": 1
               },
-              "suggestions": []
+              "suggestions": [
+                {
+                  "description": "Draw two or three directions unlike the ones listed",
+                  "label": "Draw two or three directions unlike the ones listed",
+                  "note": "Draw two or three directions unlike the ones listed",
+                  "recommended": false
+                }
+              ]
             },
             {
               "consequence": "Ends the run here.",
               "effect": "stop",
               "id": "stop-design",
-              "keeps": [],
+              "keeps": [
+                "analysis/alternatives.md",
+                "analysis/decision-areas.json"
+              ],
               "label": "Stop here",
               "not_run": {
-                "next": "Product brief and delivery scope",
-                "remaining": 2
+                "next": "Decide the rules no picture shows",
+                "remaining": 5
               },
               "recommended": false
             }
@@ -6497,14 +6612,27 @@
           "progress": {
             "checkpoint": 2,
             "checkpoints_max": 3,
-            "node": 7,
+            "node": 6,
             "nodes_total": 12
           },
           "recommended": {
-            "option": "approve-direction",
-            "reason": "nothing open blocks product brief and delivery scope"
+            "option": "choose-direction",
+            "reason": "nothing open blocks decide the rules no picture shows"
           },
-          "review": [],
+          "review": [
+            {
+              "html": "analysis/alternatives.html",
+              "label": null,
+              "path": "analysis/alternatives.md",
+              "role": null
+            },
+            {
+              "html": null,
+              "label": null,
+              "path": "analysis/decision-areas.json",
+              "role": null
+            }
+          ],
           "risks": {
             "followup": [],
             "later": [],
@@ -6518,19 +6646,25 @@
         },
         "options": [
           {
-            "description": "Runs product brief and delivery scope next.",
+            "description": "Runs decide the rules no picture shows next.",
             "effect": "continue",
-            "id": "approve-direction",
-            "label": "Continue to product brief and delivery scope",
+            "id": "choose-direction",
+            "label": "Choose this direction",
             "recommended": true
           },
           {
-            "description": "Re-runs Converge on a direction with your note, then asks this again.",
+            "description": "Re-runs Brainstorm alternatives with your note, then asks this again.",
             "effect": "revise",
-            "id": "revise-direction",
-            "label": "Revise the direction",
+            "id": "more-directions",
+            "label": "Show me other directions",
             "note": true,
-            "suggestions": []
+            "suggestions": [
+              {
+                "label": "Draw two or three directions unlike the ones listed",
+                "note": "Draw two or three directions unlike the ones listed",
+                "recommended": false
+              }
+            ]
           },
           {
             "description": "Ends the run here.",
@@ -6539,7 +6673,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the design direction?"
+        "question": "Which direction should the brief build on?"
       },
       "problem-approval": {
         "checkpoint": {
@@ -6750,43 +6884,43 @@
             "label": "Change the brief only"
           },
           {
-            "description": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+            "description": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
             "id": "change-screens-and-brief",
             "label": "Change the screens and brief"
           },
           {
-            "description": "Ends the run here. Kept: .maister/tasks/product-design/2026-10-09-product-design-terminal/outputs/delivery-scope.yml and the dashboard. Not run: completion.",
+            "description": "Ends the run here.",
             "id": "stop-design",
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext: Completion\nReview: outputs/delivery-scope.yml\nApprove the brief and the screens? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext: Completion\nReview: analysis/alternatives.md (HTML: alternatives.html), outputs/delivery-scope.yml, analysis/decision-areas.json\nApprove the brief and the screens? Type \"details\" for the full brief."
       },
       "direction-approval": {
         "header": "Direction",
         "options": [
           {
-            "description": "Runs product brief and delivery scope next.",
-            "id": "approve-direction",
-            "label": "Continue to product brief and delivery scope (Recommended)"
+            "description": "Calm list.",
+            "id": "choose-direction/calm",
+            "label": "Calm list"
           },
           {
-            "description": "Re-runs Converge on a direction with your note, then asks this again.",
-            "id": "revise-direction",
-            "label": "Revise the direction"
-          },
-          {
-            "description": "Ends the run here. Kept: the dashboard. Not run: product brief and delivery scope and 1 later phase.",
-            "id": "stop-design",
-            "label": "Stop here"
+            "description": "Bold board.",
+            "id": "choose-direction/bold",
+            "label": "Bold board"
           },
           {
             "description": "Asks this again with the full brief in the question. Nothing is recorded.",
             "id": "more-details",
             "label": "More details"
+          },
+          {
+            "description": "Re-runs brainstorm alternatives, then asks this again.",
+            "id": "more-directions",
+            "label": "Show me other directions"
           }
         ],
-        "question": "Done: Done.\nNext: Product brief and delivery scope (skipping Feature specification and Final screens)\nApprove the design direction?"
+        "question": "Done: Done.\nNext: Decide the rules no picture shows\nReview: analysis/alternatives.md (HTML: alternatives.html), analysis/decision-areas.json\nWhich direction should the brief build on? Also offered, not listed: Stop here; name one to choose it."
       },
       "problem-approval": {
         "header": "Scope",

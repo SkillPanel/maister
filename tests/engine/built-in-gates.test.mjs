@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, freeze, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, freeze, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
 import { walk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 // A built-in step that declares delegates completes only with them listed;
@@ -235,4 +236,38 @@ test('development: a stop at the plan gate ends the run, publish or not', () => 
     // gate becomes ready.
     assert.equal(walked.next, null, `planning-approval stopped, publish ${publish}`);
   }
+});
+
+test('product design: the direction checkpoint draws more from the brainstorm, clickable and comment rounds from the drawing, and the brief checkpoint reopens the rule cards', t => {
+  const inputs = { task_description: 'Share a calendar with guests' };
+  // Product design's intake declares its own delegate, which the run's own list names.
+  const atGate = (t, name, gate) => {
+    const run = scratch(t, { type: name, name: `2026-12-15-${name}` });
+    const graph = freeze(run, { definition: path.join(WORKFLOWS, `${name}.yml`), inputs });
+    const nodes = {};
+    for (const node of graph.nodes) {
+      if (node.id === gate) break;
+      nodes[node.id] = { status: 'completed' };
+    }
+    // A closing brief owes its delivery scope on disk.
+    const scope = path.join(run.dir, 'outputs/delivery-scope.yml');
+    fs.mkdirSync(path.dirname(scope), { recursive: true });
+    fs.copyFileSync(path.join(FIXTURES, 'runs/team-calendar-sharing/outputs/delivery-scope.yml'), scope);
+    writeState(run, delegating({ nodes }, run));
+    return { run };
+  };
+  for (const [option, reruns, reset] of [
+    ['more-directions', 'alternatives', 'alternatives,sketches,direction-approval'],
+    ['make-clickable', 'sketches', 'sketches,direction-approval'],
+    ['comment-on-screen', 'sketches', 'sketches,direction-approval'],
+  ]) {
+    const { run } = atGate(t, 'product-design', 'direction-approval', inputs);
+    const result = revise(run, 'direction-approval', option, 'The week starts on Monday');
+    assert.equal(result.code, 0, `${option}: ${result.stderr}`);
+    assert.match(result.stdout, new RegExp(`^revised: direction-approval reruns=${reruns} revision=1/10 reset=${reset}$`, 'm'));
+  }
+  const { run } = atGate(t, 'product-design', 'brief-approval', inputs);
+  const result = revise(run, 'brief-approval', 'change-screens-and-brief', 'Add the guest view');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^revised: brief-approval reruns=convergence revision=1\/10 reset=convergence,specification,screens,brief,brief-approval$/m);
 });

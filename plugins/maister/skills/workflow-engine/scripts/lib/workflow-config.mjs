@@ -22,15 +22,20 @@
  * reason. Keyed by step rather than one switch per workflow, because a
  * workflow may write two explainers for two different moments.
  *
- * `auto_continue` lists gates whose one plain continue the run takes without
- * asking, recorded `by: config`. Only a gate with exactly one continue, which
- * sets no value, may be listed: the project's config never picks between
- * continues.
+ * `auto_continue` lists gates the run continues without asking, recorded
+ * `by: config`: a gate's one plain continue, or for a gate whose continues set
+ * its values the one a closing step's `recommends` names, never the engine's
+ * own fallback (`listedContinueOf`). A gate whose continue takes a mark, which
+ * only a person or a driver gives, and a gate the definition always asks
+ * (`always_ask`) are ignored with a warning.
  *
  * `ask` lists gates the workflow's definition continues by itself on a clean
- * end (its own `auto_continue`, recorded `by: workflow`) that the project
- * wants asked. A gate the definition does not continue is a warning, and a
- * gate listed under both keys is asked.
+ * end (its own `auto_continue`, and under a driver that suspends its
+ * `driven_auto_continue`, recorded `by: workflow`) that the project wants
+ * asked. A gate in neither list is a warning, and a gate listed under both
+ * keys is asked. A gate in `driven_auto_continue` draws no warning in a
+ * terminal run or a check: it is asked there already, and the entry takes
+ * effect under a driver.
  *
  * Nothing here is graph data. The block is judged against the folded graph —
  * the definition with every overlay and the profile applied — when a run is
@@ -46,7 +51,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { parseDefinition } from './definition.mjs';
-import { foldDefinition, locateWorkflow, plainContinueOf } from './graph.mjs';
+import { foldDefinition, listableGate, locateWorkflow, markingContinueOf } from './graph.mjs';
 import { EXPLAINER_SUFFIX, explainerOf, isCompanionList } from './companions.mjs';
 
 /** Where a project's config lives, relative to its root. */
@@ -89,7 +94,7 @@ export function readWorkflowsBlock(root) {
  * warnings}`, `config` the `{html_companions?, auto_continue?}` that survives —
  * null when nothing does — and one warning per entry dropped.
  */
-export function judgeWorkflowConfig({ entry, name, folded, file, project, defaults = [] }) {
+export function judgeWorkflowConfig({ entry, name, folded, file, project, defaults = [], driven = [], alwaysAsk = [] }) {
   const warnings = [];
   const at = `workflows.${name}`;
   const warn = (where, message) => warnings.push(`workflows-config:${shownFile(file, project)}:${where} — ${message}`);
@@ -189,8 +194,16 @@ export function judgeWorkflowConfig({ entry, name, folded, file, project, defaul
           warn(where, `${id} is a step, not a gate; only a gate may be listed, so the entry is ignored`);
           return;
         }
-        if (plainContinueOf(node) === null) {
-          warn(where, `${id} has more than one continue, or a continue that sets a value; only a gate with one plain continue may be listed, so the gate is asked as usual`);
+        if (markingContinueOf(node) !== null) {
+          warn(where, `${id} has a continue that takes a mark, which only a person or a driver gives; the gate is asked as usual`);
+          return;
+        }
+        if (alwaysAsk.includes(id)) {
+          warn(where, `${id} is in the workflow's always_ask: the workflow always asks it, so the entry is ignored`);
+          return;
+        }
+        if (!listableGate(node, { alwaysAsk, id })) {
+          warn(where, `${id} offers no continue, so there is nothing to take; the gate is asked as usual`);
           return;
         }
         if (kept.includes(id)) {
@@ -215,7 +228,10 @@ export function judgeWorkflowConfig({ entry, name, folded, file, project, defaul
           warn(where, `a gate id is expected, not ${describe(id)}; the entry is ignored`);
           return;
         }
-        if (!defaults.includes(id)) {
+        // A gate the definition continues only under a driver is kept with no
+        // warning: in a terminal it is asked already, and under a driver the
+        // entry asks it (`withDefaults`).
+        if (!defaults.includes(id) && !driven.includes(id)) {
           warn(where, `${name} does not continue ${id} by itself, so it is asked already; the entry is ignored`);
           return;
         }
@@ -239,16 +255,35 @@ export function judgeWorkflowConfig({ entry, name, folded, file, project, defaul
 
 /**
  * The gates a definition continues by itself on a clean end (its own
- * `auto_continue`), as the folded graph still holds them: a gate an overlay
- * disabled, or one no longer a gate with one plain continue, is left out. The
- * definition's own validation has already refused a bad list.
+ * `auto_continue`), and when `driven` its `driven_auto_continue` after them,
+ * as the folded graph still holds them: a gate an overlay disabled, or one no
+ * list may name (`listableGate`), is left out. The definition's own validation
+ * has already refused a bad list.
  */
-export function defaultContinues(definition, folded) {
-  const list = definition?.doc?.auto_continue;
-  if (!Array.isArray(list)) return [];
+export function defaultContinues(definition, folded, { driven = false } = {}) {
   const nodes = isMap(folded?.nodes) ? folded.nodes : {};
-  return [...new Set(list.filter(id => typeof id === 'string' && isMap(nodes[id]) && nodes[id].type === 'gate' && plainContinueOf(nodes[id]) !== null))];
+  const alwaysAsk = alwaysAskOf(definition);
+  const list = [...listOf(definition, 'auto_continue'), ...(driven ? listOf(definition, 'driven_auto_continue') : [])];
+  return [...new Set(list.filter(id => isMap(nodes[id]) && listableGate(nodes[id], { alwaysAsk, id })))];
 }
+
+/** The gates a definition lists under `driven_auto_continue`: always a list. */
+export function drivenContinues(definition) {
+  return listOf(definition, 'driven_auto_continue');
+}
+
+/** The gates a definition always asks (`always_ask`), which no list passes by itself: always a list. */
+export function alwaysAskOf(definition) {
+  return listOf(definition, 'always_ask');
+}
+
+function listOf(definition, key) {
+  const list = definition?.doc?.[key];
+  return Array.isArray(list) ? list.filter(id => typeof id === 'string') : [];
+}
+
+/** The driver kinds under which the definition's `driven_auto_continue` joins the defaults. */
+const DRIVEN_KINDS = ['cockpit', 'dispatch'];
 
 /**
  * What a freeze records once the definition's defaults are laid under the
@@ -273,17 +308,19 @@ function withDefaults(judged, defaults) {
 /**
  * The entry a freeze records for the workflow `name`: `{config, warnings}`,
  * judged against the definition folded with the run's overlays and profile.
+ * `driver` is the run's `orchestrator.driver.kind`: under `cockpit` or
+ * `dispatch` the definition's `driven_auto_continue` joins its defaults.
  * A block the reader refuses is one warning and records nothing.
  */
-export function frozenWorkflowConfig({ project, name, definition, overlays = [], profile = null }) {
+export function frozenWorkflowConfig({ project, name, definition, overlays = [], profile = null, driver = null }) {
   const folded = foldDefinition({ definition, overlays, profile });
-  const defaults = defaultContinues(definition, folded);
+  const defaults = defaultContinues(definition, folded, { driven: DRIVEN_KINDS.includes(driver) });
   const read = readWorkflowsBlock(project);
   if (read.errors.length) return { config: withDefaults(null, defaults), warnings: read.errors.map(error => readFailure(error, project)) };
   if (read.block === null || typeof name !== 'string') return { config: withDefaults(null, defaults), warnings: [] };
   if (!isMap(read.block)) return { config: withDefaults(null, defaults), warnings: [notAMap(read, project)] };
   if (!Object.hasOwn(read.block, name)) return { config: withDefaults(null, defaults), warnings: [] };
-  const judged = judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project, defaults });
+  const judged = judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project, defaults, driven: drivenContinues(definition), alwaysAsk: alwaysAskOf(definition) });
   return { config: withDefaults(judged.config, defaults), warnings: judged.warnings };
 }
 
@@ -305,7 +342,7 @@ export function workflowsWarnings({ project, name, definition, overlays = [], pr
   if (typeof name === 'string' && Object.hasOwn(read.block, name)) {
     const folded = foldDefinition({ definition, overlays, profile });
     const defaults = defaultContinues(definition, folded);
-    warnings.push(...judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project, defaults }).warnings);
+    warnings.push(...judgeWorkflowConfig({ entry: read.block[name], name, folded, file: read.file, project, defaults, driven: drivenContinues(definition), alwaysAsk: alwaysAskOf(definition) }).warnings);
   }
   return warnings;
 }

@@ -16,7 +16,7 @@
  * `versions/` folders and the index entries, so an abandoned `begin` leaves a
  * gap and is never reused. It creates `versions/` when missing, then the
  * version folder with an exclusive, non-recursive mkdir. `--against` defaults
- * to the index's `latest` (null on a first turn). It prints
+ * to the index's `latest` (null on a first turn), never a clickable version. It prints
  * `{ok, version, version_dir, against, against_scope, against_fidelity, first, screens: [{slug, title, existing?, base?, phone?, notes?}],
  * reuse, references, unreferenced, shell_browser}`,
  * the screens being `against`'s (none for a written version) and `reuse` the
@@ -149,6 +149,15 @@
  * carried, and `finish` refuses `turn-file-malformed` an area that names a
  * screen the version does not hold, a phone version or a screen twice, or an
  * id that is not a slug or is repeated.
+ *
+ * A prototype turn may make one option of the version it builds on clickable:
+ * `clickable` in `.turn.json`, `<area id>/<option id>`, needs `fidelity:
+ * prototype` in the html format and `against`, and names an option of
+ * `against`'s manifest `areas`; any other is refused `turn-file-malformed`.
+ * `finish` writes the link to the manifest and the index entry as
+ * `{version, area, option}`. A clickable version leaves the index's `latest`
+ * where it was and writes no flat view and no INDEX rows, and `begin`'s
+ * default `against` is the latest version that is not a clickable one.
  *
  * For a written version `finish` reads `scope.md`, ignores `screens`, `drop`
  * and `scope` in `.turn.json`, and checks the scope's marks against
@@ -344,7 +353,8 @@ import {
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
 import {
-  isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText, stylesheetSeed, utf8, versionNumber,
+  buildableLatest, isVersion, layout, nextVersion, published, readIndex, readManifest, readScope, readScreens, scopeText, stylesheetSeed, utf8,
+  versionNumber, withEntry,
 } from './lib/versions.mjs';
 import { checkScope, parseScope } from './lib/written-scope.mjs';
 
@@ -490,7 +500,7 @@ async function begin(flags) {
     throw new Refusal('against-unknown',
       `${flags.against} is not a published version of ${where.root} (versions/index.json lists ${index.versions.map(each => each.version).join(', ') || 'none'}). Nothing was written; begin again with one of those, or without --against to build on the latest.`);
   }
-  const against = flags.against ?? index.latest;
+  const against = flags.against ?? buildableLatest(index);
   const manifest = against === null ? null : readManifest(where.dir(against));
   const screens = manifest === null ? [] : manifest.screens.map(({ slug, title, existing, base, phone, notes }) => ({
     slug, title, ...(existing ? { existing } : {}), ...(base ? { base } : {}), ...(phone ? { phone } : {}), ...(notes ? { notes } : {}),
@@ -605,10 +615,11 @@ function plan(flags, where, subdir, index, version) {
   if (fidelity === 'prototype' && format === 'ascii') {
     throw new MalformedInput(`${turnInput.file} asks for prototype fidelity in the ${format} format; a prototype is html`);
   }
-  const against = turnFile.against === undefined ? index.latest : turnFile.against;
+  const against = turnFile.against === undefined ? buildableLatest(index) : turnFile.against;
   if (against !== null && !published(index, against)) {
     throw new MalformedInput(`${turnInput.file} builds on ${against}, which is not a published version of this folder`);
   }
+  const clickable = clickableOf(turnFile, turnInput.file, where);
   const htmlSketch = format === 'html' && fidelity === 'sketch';
   if (Object.hasOwn(turnFile, 'groups') && !htmlSketch) {
     throw new MalformedInput(`${turnInput.file} lists groups, which only an html sketch takes, and this turn is ${format === 'scope' ? 'a written scope' : `${format} at ${fidelity} fidelity`}; leave groups out`);
@@ -748,6 +759,7 @@ function plan(flags, where, subdir, index, version) {
     ...(degraded.length ? { degraded } : {}),
     ...grouped,
     ...reuseOf(turnFile, previous.manifest),
+    ...(clickable ? { clickable } : {}),
   };
 
   const { result, values } = outcome(flags, subdir, { ...turnFile, degraded }, {
@@ -792,6 +804,41 @@ const carriedReuse = manifest => (Array.isArray(manifest?.reuse) ? manifest.reus
 function reuseOf(turnFile, parentManifest) {
   const list = Object.hasOwn(turnFile, 'reuse') ? turnFile.reuse : carriedReuse(parentManifest);
   return list.length ? { reuse: list } : {};
+}
+
+/**
+ * The link `clickable` in the turn file names, as `{version, area, option}`,
+ * or null when the turn file has none. It is `<area id>/<option id>`, and the
+ * turn must be an html prototype naming `against`, whose manifest `areas`
+ * hold that option; anything else is refused `turn-file-malformed`, naming
+ * the fix.
+ */
+function clickableOf(turnFile, file, where) {
+  if (turnFile.clickable === undefined) return null;
+  const named = turnFile.clickable;
+  if (turnFile.fidelity !== 'prototype' || turnFile.format !== 'html') {
+    throw new MalformedInput(`${file} names clickable ${JSON.stringify(named)} on a turn at ${turnFile.format === 'html' ? `${turnFile.fidelity} fidelity` : `the ${turnFile.format} format`}, and a clickable version is an html prototype: set fidelity to prototype with the html format, or leave clickable out`);
+  }
+  if (typeof turnFile.against !== 'string') {
+    throw new MalformedInput(`${file} names clickable ${JSON.stringify(named)} with no against, and a clickable version links to an option of the version it builds on: set against to the version that draws that option`);
+  }
+  const parts = named.split('/');
+  if (parts.length !== 2 || !isSlug(parts[0]) || !isSlug(parts[1])) {
+    throw new MalformedInput(`${file} names clickable ${JSON.stringify(named)}, which is not <area id>/<option id>: write the area's id and the option's id joined by one slash`);
+  }
+  const [area, option] = parts;
+  let areas = [];
+  try {
+    areas = readManifest(where.dir(turnFile.against)).areas ?? [];
+  } catch {
+    areas = [];
+  }
+  const held = (Array.isArray(areas) ? areas : []).filter(each => each && Array.isArray(each.options))
+    .flatMap(each => each.options.filter(choice => choice && typeof choice.id === 'string').map(choice => `${each.id}/${choice.id}`));
+  if (!held.includes(named)) {
+    throw new MalformedInput(`${file} names clickable "${named}", which is no option of ${turnFile.against}'s areas (it holds ${held.join(', ') || 'no area'}): name one of those, or build on the version that draws it`);
+  }
+  return { version: turnFile.against, area, option };
 }
 
 /**
@@ -1429,10 +1476,12 @@ function publish(flags, where, subdir, work) {
       version, created: work.created, note: work.manifest.note, parent: work.manifest.parent, changed: work.result.changed,
       ...(work.result.restyled ? { restyled: work.result.restyled } : {}),
       format: work.manifest.format,
+      ...(work.manifest.clickable ? { clickable: work.manifest.clickable } : {}),
     };
-    put(where.index, json({ ...index, latest: version, versions: [...index.versions, entry] }));
+    const clickable = entry.clickable !== undefined;
+    put(where.index, json(withEntry(index, entry)));
     indexLanded = true;
-    landed.push(`the index entry, with ${version} as latest`);
+    landed.push(clickable ? `the index entry, with ${index.latest} kept as latest` : `the index entry, with ${version} as latest`);
 
     // The version stylesheet: an html sketch keeps the one it was drawn with,
     // its groups' additions joined in; any other version keeps none.
@@ -1445,28 +1494,31 @@ function publish(flags, where, subdir, work) {
       landed.push(`the removal of the version's ${STYLESHEET}, which only an html sketch keeps`);
     }
 
-    const before = previousSlugs(where, index.latest);
+    // A clickable version is never the latest: the flat view and the INDEX rows stay the latest's.
+    const before = clickable ? [] : previousSlugs(where, index.latest);
     const now = new Set(work.result.screens);
-    for (const slug of before) if (!now.has(slug)) unlinkIfPresent(path.join(where.root, `${slug}.html`));
-    if (work.manifest.format === 'scope') {
-      unlinkIfPresent(path.join(where.root, '.mockups.json'));
-      unlinkIfPresent(path.join(where.root, 'ascii-mockups.md'));
-      put(path.join(where.root, 'scope.md'), fs.readFileSync(path.join(versionDir, 'scope.md'), 'utf8'));
-    } else {
-      for (const [slug, text] of pages) put(path.join(where.root, `${slug}.html`), text);
-      put(path.join(where.root, '.mockups.json'), json(mockupsJson(work.resolved)));
-      if (work.manifest.format === 'ascii') {
-        put(path.join(where.root, 'ascii-mockups.md'), fs.readFileSync(path.join(versionDir, 'ascii-mockups.md'), 'utf8'));
+    if (!clickable) {
+      for (const slug of before) if (!now.has(slug)) unlinkIfPresent(path.join(where.root, `${slug}.html`));
+      if (work.manifest.format === 'scope') {
+        unlinkIfPresent(path.join(where.root, '.mockups.json'));
+        unlinkIfPresent(path.join(where.root, 'ascii-mockups.md'));
+        put(path.join(where.root, 'scope.md'), fs.readFileSync(path.join(versionDir, 'scope.md'), 'utf8'));
+      } else {
+        for (const [slug, text] of pages) put(path.join(where.root, `${slug}.html`), text);
+        put(path.join(where.root, '.mockups.json'), json(mockupsJson(work.resolved)));
+        if (work.manifest.format === 'ascii') {
+          put(path.join(where.root, 'ascii-mockups.md'), fs.readFileSync(path.join(versionDir, 'ascii-mockups.md'), 'utf8'));
+        }
+        unlinkIfPresent(path.join(where.root, 'scope.md'));
       }
-      unlinkIfPresent(path.join(where.root, 'scope.md'));
+      landed.push('the flat latest view');
     }
-    landed.push('the flat latest view');
 
     writeViewer(flags, where, () => landed.push('the viewer data'));
     landed.pop();
     landed.push('the shell and its data');
 
-    if (flags.index !== undefined) {
+    if (flags.index !== undefined && !clickable) {
       const file = path.resolve(flags['task-path'], relativeInside(flags.index, 'index'));
       let existing = null;
       try {

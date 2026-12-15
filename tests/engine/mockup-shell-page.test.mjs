@@ -627,3 +627,38 @@ test('every sentence the shell shows is in the page, spelled as the specificatio
   ];
   for (const each of words) assert.ok(html.includes(each), each);
 });
+
+/** A clickable version linked to an option of v003: a prototype version that is no set of options of its own. */
+function clickableOf(version, option) {
+  return {
+    version, created: '2026-12-02T10:00:00Z', note: 'Make it clickable', parent: 'v003', format: 'html', readable: true,
+    clickable: { version: 'v003', area: 'inbox-layout', option },
+    missing_pages: [], prototype_missing: false, kept_bases: [], new_screens: [],
+    manifest: {
+      version, format: 'html', fidelity: 'prototype', prototype: 'prototype.html',
+      clickable: { version: 'v003', area: 'inbox-layout', option },
+      screens: [screen('flow-start', 'Start of the flow', { live: 'prototype.html#start' })],
+    },
+  };
+}
+
+test('a clickable version: out of the version picker, and a Clickable line under the option it makes clickable in the version it links to', () => {
+  const { pickerRows, buildList, latestEntry, changedCount } = shell();
+  const all = data();
+  all.versions.push(clickableOf('v004', 'single-list'), clickableOf('v005', 'two-panes'));
+  assert.deepEqual(pickerRows(all, 'v003').map(row => row.version), ['v003', 'v001', 'v002'], 'no clickable version is listed');
+  // The option of several screens and the option of one each gain the link; no other row does.
+  const [inbox, empty] = buildList(grouped(), all);
+  assert.deepEqual(inbox.rows.map(row => [row.title, row.clickable ?? null]), [
+    ['Two panes', { title: 'Clickable', version: 'v005', href: 'versions/v005/prototype.html' }],
+    ['Single list', { title: 'Clickable', version: 'v004', href: 'versions/v004/prototype.html' }],
+  ]);
+  assert.equal(empty.rows[0].clickable, undefined);
+  // The link adds no screen and no count, and without the data the list is as before.
+  assert.equal(changedCount(buildList(grouped(), all)), changedCount(buildList(grouped())));
+  assert.equal(buildList(grouped()).flatMap(group => group.rows).some(row => row.clickable), false);
+  assert.deepEqual(buildList(older(), all).flatMap(group => group.rows).filter(row => row.clickable), [], 'another version gains nothing');
+  // With no latest the start falls back to the last version that is not a clickable one.
+  assert.equal(latestEntry({ latest: null, versions: [grouped(), clickableOf('v004', 'single-list')] }).version, 'v003');
+  assert.match(html, /'Clickable'/, 'the page names the line');
+});

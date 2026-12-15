@@ -328,3 +328,24 @@ test('prior-context --node: prints the short scratch line for a step whose helpe
   assert.equal(whole.code, 0, whole.stderr);
   assert.match(whole.stdout.split('\n').find(line => line.startsWith('scratch:')), /never the system temp directory or a literal \/tmp path/);
 });
+
+// While a run re-runs a stretch a person sent back, the passage names the
+// revise option chosen, by its id and the label the picker showed, so a
+// re-run knows which kind of round it is.
+
+test('prior-context: the revision section names the chosen revise option by its id and label', t => {
+  const run = scratch(t);
+  freeze(run, { definition: path.join(FIXTURES, 'definitions/revise.yml') });
+  write(run, {
+    nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+    node_summaries: { draft: { summary: 'Drafted the guide.' } },
+  });
+  write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
+  assert.doesNotMatch(priorContext(run).stdout, /Revision requested/);
+  const sent = verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten the intro' });
+  assert.equal(sent.code, 0, sent.stderr);
+  const text = priorContext(run).stdout;
+  assert.match(text, /^Option: `send-back` — Send back with notes$/m);
+  assert.match(text, /^Note: Tighten the intro$/m);
+});

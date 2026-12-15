@@ -131,7 +131,7 @@ reached through `..`. An html sketch also writes its stylesheet and its drawing 
 | `note` | yes | the turn's note; `""` allowed |
 | `format` | yes | `html`, `ascii` or `scope` |
 | `fidelity` | yes | `sketch` or `prototype`; a prototype is html. A written turn is always recorded as `sketch`: `prototype` is not refused there, it runs as sketch |
-| `against` | no | the version `begin` printed, copied as is (null on a first turn). Absent, `finish` builds on the index's `latest`, which a concurrent turn may have moved |
+| `against` | no | the version `begin` printed, copied as is (null on a first turn). Absent, `finish` builds on the index's `latest`, which is never a clickable version and which a concurrent turn may have moved |
 | `scope` | no | the slugs the note set out to change or add (ignored for a written turn) |
 | `grounding` | yes | `{digest, stale}`: the pack's digest (null without a pack) and whether it was stale |
 | `areas` | no | the decision areas the screens answer, in order: `[{id, title, options: [{id, title, screens: [<slug>, …]}]}]`, the slugs those of desktop screens of this version; never carried from the version built on, so a turn that sends none writes none |
@@ -142,6 +142,7 @@ reached through `..`. An html sketch also writes its stylesheet and its drawing 
 | `degraded` | no | reason codes from the skill's degradation table |
 | `notes` | no | the lines the person reads |
 | `prototype` | no | `prototype.html` when the turn wrote one |
+| `clickable` | no | the `<area id>/<option id>` a prototype turn makes clickable: an option of `against`'s manifest `areas`. It needs `fidelity: prototype` and `against`; absent, the version is no clickable one |
 
 An ascii screen is `{slug?, title, existing?, base?, phone?, annotations?, notes?, description?,
 behaviour?, components?}`: `notes` the one line saying what the screen shows (whitespace folded to one space; an empty line writes no key, and a carried screen keeps its own), `annotations` a list of `{selector, note}` kept as sent and drawn nowhere, `behaviour` a list of lines, `components`
@@ -329,6 +330,7 @@ written by `finish` alone.
 | `prototype` | string | no | `prototype.html` when that file exists; never for a written version |
 | `areas` | list | no | the decision areas, as the turn file sends them, with each option's screens; never carried |
 | `reuse` | list of strings | no | the version's reuse hints; carried from the version built on when the turn sends none |
+| `clickable` | object | no | `{version, area, option}`: on a clickable version, the version, area and option it makes clickable; never on any other |
 | `screens` | list | yes | `{slug, title, changed, restyled?, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `restyled` is `true` on a carried screen the version stylesheet restyled, its picture taken again, and absent otherwise; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
@@ -337,9 +339,11 @@ written by `finish` alone.
 
 **`versions/index.json`** — `{latest, versions, bookmarked?}`. `latest` is the version published
 last (null before the first). Each entry of `versions`, oldest first, is
-`{version, created, note, parent, changed, restyled?, format}`, `changed` the changed slugs (the slugs of the
+`{version, created, note, parent, changed, restyled?, format, clickable?}`, `changed` the changed slugs (the slugs of the
 sections holding a mark, for a written version), `restyled` the carried screens the version
-stylesheet restyled, written only when there are any, and `format` the version's format. Entries from
+stylesheet restyled, written only when there are any, `format` the version's format, and `clickable` the
+link of a clickable version, as its manifest holds it: a clickable version leaves `latest` where it
+was, writes no flat view and no INDEX rows, and is never the version a turn builds on by default. Entries from
 before `format` existed carry none, and a reader then takes the manifest's. `bookmarked` is edited by
 hand only and kept as found. By hand: read the file (or start from `{latest: null, versions: []}`),
 append the entry — with its `format`: `ascii` for the ASCII fallback, `scope` for a written version —
@@ -388,7 +392,7 @@ report the failure. The write primitives' own codes are always reported as `fold
 | `group-missing` | `finish` | `groups` lists a group with no `.draw/<group>.json` (each named), or `.draw/` is gone. Nothing was written and the input files are kept; write the group's file, or take the group out of `groups`, and finish again |
 | `from-unknown` | `finish` | A group entry's `from` names a screen the version does not hold (the message lists those it holds), the entry itself, or a screen taken from another. Nothing was written and the input files are kept; name a screen drawn whole, or draw the entry whole and leave `from` out, and finish again |
 | `region-unknown` | `finish` | A `replace` entry's `region` is carried by no element of the `from` screen's markup, by two, or by one that never closes (the message names the screen and the region). Nothing was written and the input files are kept; mark exactly one closed element of the `from` screen with `data-region`, or draw the entry whole, and finish again |
-| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for ascii, builds on a version that is not published, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). For an html sketch also: `screens` in `.turn.json`, no `groups` key, `groups` on any other turn, a group id that is no slug or is listed twice, a group file not in its shape, a slug in two groups, an entry with `from` and a markup file, a `replace` without `from` or with a region that is no slug, markup (replacement html included) that fails a check above (named with its file and the reason), anything in `.draw/` that is not a regular file, or a drawing file or `style.css` that is not UTF-8. Nothing was written and the files are kept; correct them as the message says and finish again |
+| `turn-file-malformed` | `finish` | An input file is a link, not JSON or not the declared shape, or `scope.md` is a link, not a file, unreadable or not UTF-8 text; or it asks for a prototype in ascii, has no screens for ascii, builds on a version that is not published, names `clickable` without `fidelity: prototype`, without `against`, or naming no option of `against`'s `areas`, or gives a screen a `base` that is no slug or, with `--pack`, no reference the pack records with its page (the message lists those it records). For an html sketch also: `screens` in `.turn.json`, no `groups` key, `groups` on any other turn, a group id that is no slug or is listed twice, a group file not in its shape, a slug in two groups, an entry with `from` and a markup file, a `replace` without `from` or with a region that is no slug, markup (replacement html included) that fails a check above (named with its file and the reason), anything in `.draw/` that is not a regular file, or a drawing file or `style.css` that is not UTF-8. Nothing was written and the files are kept; correct them as the message says and finish again |
 | `slug-invalid` | `finish` | A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug, is reserved, or two screens name the same one. Nothing was written; correct the slug in `.turn.json`, or leave it out to have one made from the title, and finish again. A group entry's slug, which is required, is corrected in its `.draw/<group>.json` |
 | `screens-empty` | `finish` | Carry-over, `drop` and the sent screens leave nothing. Nothing was written; send at least one screen, or drop fewer, and finish again |
 | `phone-unknown` | `finish` | A sent screen's `phone` names the screen itself, or a slug the version does not hold once carry-over, `drop` and the sent screens are resolved. Nothing was written and the input is kept; send the phone screen in the same turn, name a screen the version holds, or leave `phone` out, and finish again |

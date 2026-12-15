@@ -35,9 +35,9 @@ Product design is a conversation, not a form. The workflow alternates between ex
 
 ### Convergence Mode
 
-**When**: `convergence`, and the checkpoints `problem-approval`, `direction-approval` and `brief-approval`
+**When**: the checkpoints `problem-approval`, `direction-approval` and `brief-approval`, and `convergence`, the rule cards after the direction is chosen
 
-**Purpose**: Narrow down from explored possibilities to concrete decisions. Present drafts for reaction rather than asking open-ended questions.
+**Purpose**: Narrow down from explored possibilities to concrete decisions. Present drafts for reaction rather than asking open-ended questions. The first narrowing is a whole picture: the person chooses one direction drawn whole, and only then answers the rules no picture decides, one card each, the chosen direction named on every card.
 
 **Principles**:
 - **Propose-and-refine**: "Editing is cognitively easier than creating." Present concrete drafts for the user to react to rather than asking them to create from scratch.
@@ -77,17 +77,27 @@ The reason says whether screens are drawn. When the intake found nothing a perso
 
 ### Checkpoint 2: The Direction (`direction-approval`)
 
-Closes the convergence. A revise re-asks only the areas its note reopens.
+The version checkpoint, after the brainstorm and the first drawing. The person looks through the directions of a version, each drawn whole, and chooses the one the brief builds on; the choice is recorded as a mark, the version and the direction within it, and the rule cards, the final screens and the brief build on it. It is never passed by itself.
+
+| Option | What it does |
+|---|---|
+| "Choose this direction" | One row per direction, the recommended one first with its reason; records the mark |
+| "Show me other directions" | Brainstorms two or three directions unlike the ones listed and draws them into the same list, as a new version |
+| "Make <direction> clickable" | Draws a clickable version of that direction, kept beside it and never listed as a new set of directions; not offered when the directions are drawn as ASCII |
+| "Comment on a screen" | Sends the person's words on a screen to the next drawing, then asks again |
+| "Stop here" | Ends the run |
+
+The first look's width decides how many directions version 1 holds: one proposed direction when only one is open, two or three, or eight to ten small ones to narrow from. Directions past the picker's slots are named in the question and chosen by typing their name. Words that name a direction's screen beside its name are a pin, a decided change sent with the mark; words that name neither a direction nor a screen are a remark, kept as evidence while the question is asked again. With nothing to draw, the directions are written whole as text and the same checkpoint marks one.
 
 ### Checkpoint 3: The Whole-Brief Review (`brief-approval`)
 
-The brief, the screens and the delivery scope are reviewed once, together, with no section-by-section ask before it. What the person wants changed is the note on the engine's revise: "Change the brief only", or "Change the screens and brief", which runs again from the specification. `brief`'s summary is what the review shows at a glance, a line per layer, and it recommends the brief-only revise when the scope misses an agreed point.
+The brief, the screens and the delivery scope are reviewed once, together, with no section-by-section ask before it. What the person wants changed is the note on the engine's revise: "Change the brief only", or "Change the screens and brief", which runs again from the rule cards and keeps the chosen direction. `brief`'s summary is what the review shows at a glance, a line per layer, and it recommends the brief-only revise when the scope misses an agreed point.
 
 ---
 
 ## Investigate First
 
-A person who cannot choose an area yet need not guess. Every decision area in `convergence` offers "Investigate first" as a choice of its own: the node checks what they name, or what the area leaves least certain when they name nothing, from the code or the docs, adds one line to the area's record and asks the same area again. It answers from what is already there, so it is a check and not a research phase, and the rounds of one attempt bound it. The question never says how to ask for it: the choice is there to take, and own words asking for something to be looked at are read the same way.
+A person who cannot choose an area yet need not guess. Every rule area in `convergence` offers "Investigate first" as a choice of its own: the node checks what they name, or what the area leaves least certain when they name nothing, from the code or the docs, adds one line to the area's record and asks the same area again. It answers from what is already there, so it is a check and not a research phase, and the rounds of one attempt bound it. The question never says how to ask for it: the choice is there to take, and own words asking for something to be looked at are read the same way.
 
 <!-- rich-picker -->
 It is the last option of every area, after up to three alternatives; the full write-up of the alternatives is asked for by typing "details".
@@ -125,7 +135,9 @@ Structure: topical choices + escape hatches
 
 ### Convergence Mode Options
 
-**In a decision area**, the options are the alternatives in rank order, strongest first, with the recommended one marked. `area-brief` renders them; composed from the markdown after a warning, they take the same form. Each is applied as it stands, and the node adds no "Approve" or "Change" of its own.
+**In a rule area**, the options are the alternatives in rank order, strongest first, with the recommended one marked, and the question names the chosen direction. `area-brief` renders them; composed from the markdown after a warning, they take the same form. Each is applied as it stands, and the node adds no "Approve" or "Change" of its own. Own words asking for more options are a correction: two or three more are brainstormed and the area is asked again. A rule area is drawn only when the person asks to see it.
+
+**At the direction checkpoint**, the options are the directions, recommended first, with the more, clickable and comment rounds beside them; the engine renders them from the areas file's direction area and the version drawn.
 
 **At a checkpoint**, the options are the definition's and the engine renders them. What a node shapes is what it writes: its `recommends`, and each `open` risk whose `change` names a likely correction, which the gate offers as a revise suggestion.
 

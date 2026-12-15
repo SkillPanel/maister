@@ -157,3 +157,17 @@ test('§ 11 states the step template: the Re-run part, the optional section and 
   assert.match(section, /inside a fenced code block is never a heading/, '§ 11 states the fenced-heading rule');
   assert.doesNotMatch(REFERENCE_TEXT, /When re-run after a revise/, 'grammar.md cites no retired paragraph label');
 });
+
+test('§ 3 and § 6 document the continue lists and the marking keys', () => {
+  const definition = REFERENCE_TEXT.slice(REFERENCE_TEXT.indexOf('## 3. The definition'), REFERENCE_TEXT.indexOf('## 4. Nodes'));
+  const gates = REFERENCE_TEXT.slice(REFERENCE_TEXT.indexOf('## 6. Gates'), REFERENCE_TEXT.indexOf('## 7. Guards'));
+  for (const key of ['driven_auto_continue', 'always_ask']) {
+    assert.ok(CODE.get('DEFINITION_KEYS').includes(key), `DEFINITION_KEYS carries ${key}`);
+    assert.match(definition, new RegExp(`^\\| \`${key}\` \\| no \\|`, 'm'), `§ 3 has a row for ${key}`);
+  }
+  for (const key of ['marks', 'turn']) {
+    assert.ok(CODE.get('OPTION_KEYS').includes(key), `OPTION_KEYS carries ${key}`);
+    assert.match(gates, new RegExp(`^\\| \`${key}\` \\|`, 'm'), `§ 6 has a row for ${key}`);
+  }
+  assert.match(gates, /`more`, `clickable` or `comment`/, '§ 6 names the three turns');
+});
