@@ -299,8 +299,9 @@ design, `/maister:development --architecture=<task directory>` builds within it 
 
 ## Product design
 
-For deciding what to build before building it. It explores the project, proposes the scope, decides
-each choice with sketches, and writes a product brief with its final screens for development.
+For deciding what to build before building it. It explores the project, proposes the scope, draws the
+open directions whole for you to choose from, and writes a product brief with its final screens for
+development.
 
 ```
 /maister:product-design "Design a dashboard for monitoring API usage"
@@ -309,13 +310,15 @@ each choice with sketches, and writes a product brief with its final screens for
 
 It starts by exploring on its own: small read-only agents read the docs and the screens the task
 touches, and only what they could not answer is asked, up to four questions with concrete answers and
-a "Not sure yet" that does not block. From then on it asks one question per decision area, plus its
-three checkpoints.
+a "Not sure yet" that does not block. From then on it asks at its checkpoints, and one card per rule
+that no picture decides.
 
-Options differ in what a person sees and does, never in schema or API. An area whose options look
-different is sketched first, one small page per option. Answer an area with an option, or choose
-"Investigate first": the run checks what you name, or what is least certain, from the code or the
-docs and asks that area again. Name an approach that is not listed, and it becomes the choice.
+Directions differ in what a person sees and does, never in schema or API. The run draws them whole,
+each as a group of screens with a title and one line, so you compare whole directions rather than one
+option at a time. You choose one at the direction checkpoint; the rules no picture shows are then
+decided on one card each, with the chosen direction named beside it. Answer a card with an option, or
+choose "Investigate first": the run checks what you name, or what is least certain, from the code or
+the docs and asks that card again. Name an approach that is not listed, and it becomes the choice.
 
 For a single bounded design question, `/maister:quick-design` is lighter: it runs in the session,
 asks one question set and writes a one-page `decision.md` under `.maister/tasks/design/` (see
@@ -325,40 +328,76 @@ asks one question set and writes a one-page `decision.md` under `.maister/tasks/
 
 1. Explore and propose the scope
 2. Problem and personas
-3. Brainstorm alternatives: an agent generates them without anchoring on one
-4. Sketches *(when the design has something to see and an area's options differ in it)*
-5. Converge on a direction
-6. Feature specification *(when you choose that outcome)*
-7. Final screens *(when the design has something to see)*: drawn as one mockup version after the
-   direction
-8. Product brief and delivery scope
-9. Completion: the hand-off to development
+3. Brainstorm directions: an agent draws up the open directions, each whole, and the rules no
+   picture decides
+4. Draw the directions *(when the design has something to see)*: one mockup version holding every
+   direction, each a group of screens
+5. Choose the direction: the direction checkpoint
+6. Decide the rules no picture shows: one card each, with the chosen direction beside it
+7. Feature specification *(when you choose that outcome)*
+8. Final screens *(when the design has something to see)*: the chosen direction's screens, as one
+   mockup version, with the changes you decided
+9. Product brief and delivery scope
+10. Completion: the hand-off to development
 
 ### Checkpoints
 
-All three are always asked.
+The direction and brief checkpoints are always asked. The scope checkpoint is asked too, unless it
+passes by itself.
 
 - **Scope** — shows the scope proposal, the problem and the personas, and asks which outcome to
   produce: **A design brief** (recommended unless the signals call for more), or **A brief with a
   feature specification**, for several interacting screens or rules. It also offers **Correct the
   scope**, **Revise the problem**, and **Use quick-design instead**, which ends the run and names
   the `/maister:quick-design` command to run next.
-- **Design direction** — continue, revise the direction, or stop. Its review list names each
-  chosen sketch as *area: alternative*, followed by its phone version when it has one.
-- **Brief and screens** — approve the brief, change the screens and the brief, change the brief
-  only, or stop.
 
-A design with nothing to draw says so at the first checkpoint, and goes through without sketches or
-screens. The mockups follow `mockup_format` in `.maister/config.yml`: HTML by default, or ASCII.
+  **It passes by itself under a driver** when nothing is open: no open risk or assumption, nothing
+  defaulted or held, and the step before it recommends the continue. The run takes that continue
+  and says so in one line. **In a terminal** it passes only when your config lists it under
+  `workflows.product-design.auto_continue` (see [Configuration](configuration.md)); otherwise it is
+  asked as usual. When the scope passes by itself, the first-look width is not asked: it stays at
+  "Let it decide" unless you gave `--first-look` (see [Commands](commands.md)). Under a driver the
+  width is never asked. To keep the scope asked under a driver, list it under
+  `workflows.product-design.ask`.
+- **Direction** — the checkpoint after the directions are drawn. It asks "Which direction should the
+  brief build on?" The directions come first, recommended first with its reason beside it, then the
+  others. Each row does one thing:
+  - **A direction's title** records it as the chosen direction. The rule cards and the final screens
+    build on it.
+  - **`Make <title> clickable`**, with the direction's title, draws a clickable version of that
+    direction, a page you can click through. It is offered for a direction that moves, and for any direction on request.
+  - **Show me other directions** draws two or three new directions, unlike the ones listed. They
+    join the same list as a new version, and the question is asked again over the whole list.
+  - **Stop here** ends the run.
+
+  Typed words work too. Words that name a screen comment on it and go to the next drawing; the
+  clickable version of a direction is asked for by typing its name with the word "clickable". Words
+  that name no screen are kept as a remark, and the question is asked again. A direction past the
+  room on the question is named in it and chosen by typing its name.
+
+  The checkpoint takes ten revisions at most. After the tenth, it offers the directions and
+  **Stop here** only, with one line saying that no drawing rounds are left. Remarks are still taken.
+- **Brief** — approve the brief, change the screens and the brief, change the brief only, or stop.
+  The brief names the chosen direction and who chose it, the clickable page as the interaction
+  reference when there is one, and the remarks as evidence.
+
+With nothing drawn, the directions are written out as text, and the direction checkpoint still
+marks one. The mockups follow `mockup_format` in `.maister/config.yml`: HTML by default, or ASCII.
 
 ### What it leaves behind
 
 `outputs/product-brief.md`, which ends with a delivery scope (what changes and in what order, and
 anything left out with the reason), also written as `outputs/delivery-scope.yml`. Approving the brief
 approves the scope. With HTML pages on, `outputs/product-explainer.html` beside it is the page for
-stakeholders: what is being built, what was decided and why, on one page linked to its evidence. The final screens replace the sketches in `analysis/mockups/`, and every version
-stays under `analysis/mockups/versions/`, with its pictures in `captures/` when a browser tool took
-them; `analysis/mockups/index.html` is the shell to browse them in. Pass the task directory to development:
+stakeholders: what is being built, what was decided and why, on one page linked to its evidence.
+
+The directions and the final screens are versions under `analysis/mockups/versions/`, and every
+version stays there, with its pictures in `captures/` when a browser tool took them;
+`analysis/mockups/index.html` is the shell to browse them in. The chosen direction is recorded with
+its version and who chose it, and the dashboard and the decisions document name it. A clickable
+version sits beside the direction it makes clickable, and its page stays with that version. The
+final screens are the chosen direction's screens with the changes you decided; the other directions
+are dropped from them. Pass the task directory to development:
 
 ```
 /maister:development .maister/tasks/product-design/2026-03-10-api-dashboard

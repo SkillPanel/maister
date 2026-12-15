@@ -139,6 +139,10 @@ nothing: no cookie, no local storage and no file.
 - **A prototype.** Each scene is shown Live, as the working prototype, or Still, as its page.
 - **The version picker.** Picking a version opens it at the screen of the same name when it has
   one. An ASCII version or a written scope opens its document.
+- **A clickable version.** A version drawn to make one direction clickable is not in the version
+  picker or the version list. It sits as a "Clickable" line under the option it makes clickable,
+  in the version that holds that option, and opens its prototype page. The latest version stays the
+  one the picker and the pages beside `versions/` show.
 - **Phone width.** The shell has a layout of its own on a narrow window, with a back button in
   place of the list. There a screen with a phone version opens on its Phone side, and the switch
   still reaches the desktop drawing.
@@ -328,11 +332,11 @@ inside a workflow are the same kind of folder.
 - **Development.** When the analysis finds the change has screens to design, the UI mockups step
   draws one version under the task's `analysis/design-context/mockups/` and the checkpoint after it
   asks whether to continue. Sending it back with a note draws the next version.
-- **Product design.** The sketches step draws one small screen per option of every visual decision,
-  plus a "who this is for" screen from the personas, under `analysis/mockups/`, and the shell lists
-  each sketch under its decision area and option. An approach you name midway is drawn into the
-  same folder. The final screens step then draws the chosen design
-  and drops the sketches, so the latest version holds the final screens alone.
+- **Product design.** The draw step draws the open directions as one version under
+  `analysis/mockups/`, each direction a group of screens with a title and a line, and the shell lists
+  each direction with its screens. Asking for more directions, or a comment on a screen, draws a new
+  version that keeps the earlier directions in the same list. The final screens step then draws the
+  chosen direction alone, so the latest version holds the final screens.
 - **Quick design.** When a decision turns on layout or presentation, `/maister:quick-design` draws
   one sketch per option in a single turn, under the task's `mockups/` folder beside `decision.md`.
   It writes its decision areas as `decision-areas.json`, also beside `decision.md`, and hands the
