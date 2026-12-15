@@ -35,7 +35,10 @@
  *                node itself, running, which then checks its own declared
  *                file: the check a brainstorm, first run or corrected, makes
  *                before it completes, so a markdown corrected without its
- *                areas file is caught where both are written
+ *                areas file is caught where both are written. A brainstorm
+ *                whose areas a marking gate asks also needs a direction area:
+ *                a file without one is the fallback
+ *                `decision-areas-no-direction-area:<path>`
  *
  * Only the set form classes an area: each entry carries the `triage` the
  * policy on disk gives the declared question id `convergence-decisions`, when
@@ -119,10 +122,11 @@ import { roundsAsked } from './question-set.mjs';
 import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, opencodeQuestion, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
-  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, loadAreas, relativePath, ruleAreas, sketchFolder,
+  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, directionAreaOf, loadAreas, relativePath, ruleAreas, sketchFolder,
 } from './decision-areas.mjs';
-import { directionTitle, markOf, markingNeedOf } from './directions.mjs';
+import { NO_DIRECTION_AREA, directionTitle, markOf, markingNeedOf } from './directions.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
+import { areasNeedOf, markingContinueOf } from './graph.mjs';
 import { attemptOf, policyWorkflowOf, projectRootOf } from './state.mjs';
 
 /** The question id both convergence nodes declare; each area's own id is it plus `-<area id>`. */
@@ -268,6 +272,7 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
   const mark = located.marking === null ? null : markOf({ doc, gate: located.marking });
   const chosen = mark === null ? null : directionTitle(loaded.areas, mark.direction);
   if (form === 'check') {
+    if (located.directed && directionAreaOf(loaded.areas) === null) return fallback(`${NO_DIRECTION_AREA}:${located.relative}`);
     return { ok: true, file: located.relative, source: loaded.source, areas: all.map(area => area.id), errors: [], warnings: [] };
   }
   const known = new Set(all.map(area => area.id));
@@ -315,10 +320,11 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
 
 /**
  * Where the asking node's decision areas are: `{file, relative, sources,
- * sketches, marking}` — `sources` the producer's other declared artifacts, the markdown
+ * sketches, marking, directed}` — `sources` the producer's other declared artifacts, the markdown
  * the file must be stamped from, `sketches` the node's `with: sketches` as
  * written, undefined without the key, `marking` the need that is a marking
- * gate, or null — or `{warning}` for the fallback. Read off
+ * gate, or null, `directed` whether the node checks its own file and a marking
+ * gate asks from it — or `{warning}` for the fallback. Read off
  * the re-resolved definition, since the frozen state carries no `with:` and no
  * declared artifacts.
  */
@@ -344,6 +350,7 @@ function locate(doc, workflow, recorded, node, runDir, { own = false } = {}) {
     .map(([, value]) => value.split(/[\\/]/).join('/'));
   return {
     file: path.join(runDir, ...relative.split('/')), relative, sources, sketches: asking.with?.sketches, marking: self ? null : markingNeedOf(asking, byId),
+    directed: self && [...byId.values()].some(each => markingContinueOf(each) !== null && areasNeedOf(each, byId) === node),
   };
 }
 

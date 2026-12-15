@@ -279,15 +279,16 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   is its `id` and a `label`, and `gate-request` adds what choosing it does.
 - **`gate-brief-no-directions`**: the gate's continue takes a mark, and its decision areas file
   is missing, stale or invalid, or holds no area marked `directions`. Nothing is written and
-  nothing is asked, in any form: no direction is offered from a file that failed. Run
-  `area-brief --node=alternatives --check` (the message names the step that writes the file) to
-  see what the file lacks, then re-run `alternatives`, so the brainstormer writes the direction
-  area, and run the verb again.
+  nothing is asked, in any form. When a revise of this run re-runs the step that writes the file,
+  the message names it: run that `gate-revise` first. The step checks the file while it re-runs,
+  with `area-brief --check`, which is refused at the gate. When none does, as in a run frozen
+  before its definition declared directions, finish the run on the plugin version that started it,
+  or start a new run from its documents: the person chooses.
 - **A `gate-brief-graph-drift` warning** means the definition changed since the freeze. Relay
   the warning as it is. The brief still renders, *Next* says the next node is unknown, and the
-  gate is still asked. A `gate-brief-needs-unknown` warning beside it says the summary is the
-  nearest recorded one, because what the gate closes is unknown; relay it too. The run keeps
-  the graph it froze; the ways on are in `writing-state.md` § *When a write is refused*,
+  gate is still asked, unless refused as above. A `gate-brief-needs-unknown` warning beside it
+  says the summary is the nearest recorded one, because what the gate closes is unknown; relay it
+  too. The run keeps the graph it froze; the ways on are in `writing-state.md` § *When a write is refused*,
   *A changed definition never re-freezes an open run*.
 
 **The checkpoint covers the whole stretch the gate closes**: every node the gate needs and every
@@ -415,10 +416,10 @@ in the mockup manifest, else by the step's own words), and every sketch of an ar
 yet. A chosen sketch whose screen names a phone version there is followed by that page, labelled
 `<area>: <alternative> (phone)`. Sketches in one ASCII document share one entry. The folder they
 were drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
-holds the sketches nobody chose too. When the areas file does not load, the step recorded no areas
-or no such page is on disk, the list and the subject stay as the steps registered them. So it is at
-the built-in product design's `brief-approval`, which closes its rule step: the final screens' turn
-has dropped every page drawn for a rule.
+holds the sketches nobody chose too. When the areas file does not load, the step recorded no areas,
+no such page is on disk, or a later step the same gate closes drew into that folder, the list and
+the subject stay as the steps registered them. So it is at the built-in product design's
+`brief-approval`, which closes its rule step and the final screens drawn after it.
 
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
 options[{id, label, description, recommended}], details, more_details, errors,
@@ -963,12 +964,13 @@ an immediate re-validation through the writer.
    re-validating the recorded answer. It is not a no-op: the writer reads
    back the file the editor tools wrote, self-checks it and re-publishes it, recording what the
    answer implies — a person's answer its `by: operator` and label, the gate's values, the
-   provenance keys copied from the request's answer block, and under a classifying policy the
-   triage and settlement items — and regenerating `gates/index.yml`. It also re-emits, quoted, a
-   summary entry holding a plain value a YAML parser would misread, with a note. None of that is drift.
-   What follows the `next:` line is acted on as the engine skill says. After a continue the walk
-   briefs the next step; after a stop it prints the stop line read from disk; after a revise at
-   `held-approval` it prints nothing more, because `gate-revise` comes first. Note that a continue or a stop at
+   provenance keys and a direction's mark copied from the request's answer block, and under a
+   classifying policy the triage and settlement items — and regenerating `gates/index.yml`. It also
+   re-emits, quoted, a summary entry holding a plain value a YAML parser would misread, with a note.
+   None of that is drift.
+   Act on what follows the `next:` line as the engine skill says. After a continue the walk
+   briefs the next step; after a stop it prints the stop line from disk; after a revise at
+   `held-approval` it prints nothing more, because `gate-revise` comes first; a continue or a stop at
    `held-approval` prints nothing more, and the session carries on at the closing node's close-out step.
 6. A refusal at step 5 is `RUN-FAILED: <code>`, reported verbatim, and the run stops there:
    the operator repairs the directory or starts a new task. **Never repair the state file to get

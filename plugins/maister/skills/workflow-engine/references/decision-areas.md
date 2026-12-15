@@ -157,6 +157,7 @@ node composes every area from the markdown:
 | `decision-areas-invalid:<path>:<fault>` | The file fails the check; the detail is its first fault |
 | `decision-areas-stale:<path>:<source>[:<detail>]` | The markdown's bytes no longer match the stamp; `:source-unreadable` when the markdown cannot be read, `:source-not-declared` when `source.path` is not the markdown the brainstorm declares |
 | `decision-areas-unwritable:<patch path>:<code>` | The driven question set could not be written to the patch file; nothing was written and no temp is left |
+| `decision-areas-no-direction-area:<path>` | Only when a brainstorm whose areas a marking gate asks checks its own file: no area carries `directions: true` |
 
 ## What the verb adds
 

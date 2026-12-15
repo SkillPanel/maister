@@ -483,10 +483,11 @@ const WORKFLOWS = {
 /**
  * The valid fixture's areas at `run`'s declared path, stamped from the
  * markdown the brainstorm declares beside them: `source.md`'s bytes, copied
- * to that path, which the file's `source.path` names.
+ * to that path, which the file's `source.path` names. Product design's carry
+ * the direction area its marking gate asks from once `directed` is set.
  */
-function placeAreas(run, spec) {
-  const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+function placeAreas(run, spec, { directed = false } = {}) {
+  const doc = directed ? withDirections() : JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
   doc.source.path = spec.markdown;
   for (const relative of [spec.declared, spec.markdown]) fs.mkdirSync(path.join(run.dir, path.dirname(relative)), { recursive: true });
   fs.writeFileSync(path.join(run.dir, spec.declared), `${JSON.stringify(doc, null, 2)}\n`);
@@ -1646,7 +1647,7 @@ test('sketches: a run whose convergence names none keeps every form byte-identic
 /** The areas file at `run`'s declared path, rewritten whole and stamped from the markdown's current bytes. */
 function restamp(run) {
   const file = path.join(run.dir, run.declared);
-  const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+  const doc = run.producer === 'alternatives' ? withDirections() : JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
   doc.source = { path: run.markdown, sha256: createHash('sha256').update(fs.readFileSync(path.join(run.dir, run.markdown))).digest('hex') };
   fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
 }
@@ -1654,6 +1655,7 @@ function restamp(run) {
 test('area-brief --check: the brainstorm node checks its own file, and a correction to the markdown alone reads stale until the file is rewritten', t => {
   for (const workflow of Object.keys(WORKFLOWS)) {
     const run = atConvergence(t, { workflow, producer: 'running', asking: 'pending' });
+    placeAreas(run, run, { directed: workflow === 'product-design' });
     const check = () => brief(run, ['--check'], { node: run.producer });
     const before = snapshotOf(run.dir);
     const fresh = check();
@@ -1680,6 +1682,27 @@ test('area-brief --check: the brainstorm node checks its own file, and a correct
     restamp(run);
     assert.deepEqual(JSON.parse(check().stdout).areas, ['storage', 'access', 'sharing-screen'], workflow);
   }
+});
+
+test('area-brief --check: a brainstorm whose areas a marking gate asks reads a file with no direction area as a fallback; the rule cards and a gate that marks nothing do not', t => {
+  const run = atConvergence(t, { workflow: 'product-design', producer: 'running', asking: 'pending' });
+  const warning = `decision-areas-no-direction-area:${run.declared}`;
+  const checked = brief(run, ['--check'], { node: run.producer });
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.deepEqual(JSON.parse(checked.stdout), { ok: true, fallback: true, errors: [], warnings: [warning], rules: RULES });
+  assert.equal(checked.stderr, `warning: ${warning}\n`);
+
+  // A direction area alone is a file the gate can ask from: no rule area is owed.
+  const file = path.join(run.dir, run.declared);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...doc, areas: [directionArea()] }));
+  const alone = JSON.parse(brief(run, ['--check'], { node: run.producer }).stdout);
+  assert.deepEqual([alone.fallback, alone.areas, alone.warnings], [undefined, [], []]);
+
+  const asking = atConvergence(t, { workflow: 'product-design' });
+  assert.equal(JSON.parse(brief(asking, ['--check']).stdout).fallback, undefined, 'the rule cards need no direction area');
+  const research = atConvergence(t, { producer: 'running', asking: 'pending' });
+  assert.equal(JSON.parse(brief(research, ['--check'], { node: research.producer }).stdout).fallback, undefined);
 });
 
 test('area-brief --check: the convergence node checks the file it asks from, after a correction during the convergence', t => {

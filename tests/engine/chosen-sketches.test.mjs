@@ -53,6 +53,18 @@ nodes:
 `;
 const PROSE = ['alternatives', 'sketches', 'convergence', 'brief'].reduce((text, id) => `${text}\n## \`${id}\`\n\nDo it.\n`, '# Product design\n');
 
+/** The same run with the final screens drawn after the areas are asked, as the built-in's last gate closes them. */
+const WITH_SCREENS = DEFINITION.replace(`  direction-approval:
+    type: gate
+    needs: [convergence]`, `  screens:
+    uses: direct:screens
+    needs: [convergence]
+    outputs:
+      artifacts: {mockups: ${MOCKUPS}}
+  direction-approval:
+    type: gate
+    needs: [convergence, screens]`);
+
 const STORAGE_PAGES = ['storage-hosted-api', 'storage-same-db'];
 const SCREEN_PAGES = ['sharing-screen-inline-toggle', 'sharing-screen-dialog'];
 
@@ -67,15 +79,17 @@ const CHOSEN = [
  * A run waiting at the gate: the fixture's areas (Storage, Access model,
  * Sharing screen), one flat page per slug in `pages` — or, with `ascii`, one
  * document holding an anchor per slug — the version's manifest listing
- * `screens`, and `areas` recorded by the step that asked them.
+ * `screens`, and `areas` recorded by the step that asked them. `screensAfter`
+ * puts a step drawing the final screens into the same folder between that step
+ * and the gate, and records it with that status.
  */
-function atGate(t, { areas = CHOSEN, pages = [...STORAGE_PAGES, ...SCREEN_PAGES], ascii = false, screens = [], midway = null, driver = null } = {}) {
+function atGate(t, { areas = CHOSEN, pages = [...STORAGE_PAGES, ...SCREEN_PAGES], ascii = false, screens = [], midway = null, driver = null, screensAfter = null } = {}) {
   const run = scratch(t, { type: 'product-design', name: '2026-12-15-chosen-sketches' });
   const at = relative => path.join(run.dir, ...relative.split('/'));
   const defs = path.join(run.root, '.maister/workflows');
   fs.mkdirSync(defs, { recursive: true });
-  fs.writeFileSync(path.join(defs, 'product-design.yml'), DEFINITION);
-  fs.writeFileSync(path.join(defs, 'product-design.md'), PROSE);
+  fs.writeFileSync(path.join(defs, 'product-design.yml'), screensAfter ? WITH_SCREENS : DEFINITION);
+  fs.writeFileSync(path.join(defs, 'product-design.md'), screensAfter ? `${PROSE}\n## \`screens\`\n\nDraw them.\n` : PROSE);
   freeze(run, { definition: path.join(defs, 'product-design.yml'), orchestrator: driver ? { driver } : {} });
 
   fs.mkdirSync(path.dirname(at(GALLERY)), { recursive: true });
@@ -100,6 +114,12 @@ function atGate(t, { areas = CHOSEN, pages = [...STORAGE_PAGES, ...SCREEN_PAGES]
     node_summaries: { convergence: { summary: 'The same database, behind a share dialog.', ...(areas ? { decision_areas: areas } : {}) } },
     ...(midway ? { context: { midway_options: midway } } : {}),
   });
+  if (screensAfter === 'completed') {
+    write(run, {
+      nodes: { screens: { status: 'completed' } },
+      node_summaries: { screens: { summary: 'The final screens.', artifacts: [{ path: GALLERY, label: 'Final screens', role: 'primary' }, { path: MOCKUPS }] } },
+    });
+  } else if (screensAfter) write(run, { nodes: { screens: { status: screensAfter } }, node_summaries: { screens: { summary: 'Nothing to draw.' } } });
   return run;
 }
 
@@ -185,4 +205,14 @@ test('with no recorded areas, a stale areas file or no chosen page on disk, the 
     assert.deepEqual(checkpoint.subject, { path: `${MOCKUPS}/`, kind: 'mockups' });
     assert.deepEqual(sketchesOf(checkpoint), [[GALLERY, 'Sketch gallery']]);
   }
+});
+
+test('a later step of the same gate that drew into the folder: the final screens stay listed, a page left over for a chosen rule or not', t => {
+  for (const pages of [[...STORAGE_PAGES, ...SCREEN_PAGES], []]) {
+    const checkpoint = checkpointOf(atGate(t, { pages, screensAfter: 'completed' }));
+    assert.deepEqual(checkpoint.subject, { path: `${MOCKUPS}/`, kind: 'mockups' });
+    assert.deepEqual(checkpoint.review.filter(inFolder).map(each => each.path), [GALLERY]);
+  }
+  const skipped = checkpointOf(atGate(t, { screensAfter: 'skipped' }));
+  assert.deepEqual(sketchesOf(skipped).map(([file]) => file), [page('storage-same-db'), page('sharing-screen-dialog')], 'a skipped step drew nothing');
 });

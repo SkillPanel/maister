@@ -227,12 +227,57 @@ test('gate-brief-no-directions: a missing areas file, or one with no direction a
   }
   const { message } = gateBrief({ state: plain.state, node: GATE, form: 'json' }).errors[0];
   assert.match(message, /decision-areas-no-direction-area/);
-  assert.match(message, /area-brief --state=\S+ --node=alternatives --check/);
-  assert.match(message, /re-run alternatives/);
+  assert.match(message, /Run gate-revise --state=\S+ --node=direction-approval --option=more-directions first/);
+  assert.ok(message.indexOf('gate-revise') < message.indexOf('area-brief'), 'the revise comes before the check');
+  assert.match(message, /area-brief --node=alternatives --check before it completes\. That check answers only while alternatives runs/);
+
+  // What it names works in that order: the check is refused at the gate and answers once the revise re-runs the step.
+  const check = () => verb(['area-brief', `--state=${plain.state}`, '--node=alternatives', '--check']);
+  assert.match(check().stderr, /^area-brief-not-running: /);
+  const patch = path.join(plain.dir, '.state-patch.json');
+  fs.writeFileSync(patch, JSON.stringify({ note: 'Write the direction area.' }));
+  const revised = verb(['gate-revise', `--state=${plain.state}`, `--node=${GATE}`, '--option=more-directions', `--patch-file=${patch}`]);
+  assert.equal(revised.code, 0, revised.stderr);
+  write(plain, { nodes: { alternatives: { status: 'running' } } });
+  assert.match(check().stderr, /^warning: decision-areas-no-direction-area:/);
 
   const missing = directionRun(t);
   fs.rmSync(path.join(missing.dir, AREAS));
   const out = verb(['gate-brief', `--state=${missing.state}`, `--node=${GATE}`, '--ask', '--picker=rich']);
   assert.notEqual(out.code, 0);
   assert.match(`${out.stdout}${out.stderr}`, /gate-brief-no-directions: decision-areas-missing/);
+});
+
+test('gate-brief-no-directions on a run frozen before its definition declared directions: the two ways on that work, never a revise the run lacks', t => {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-before-directions' });
+  const defs = path.join(run.root, 'defs');
+  fs.mkdirSync(defs, { recursive: true });
+  const definition = path.join(defs, 'acme.yml');
+  // As it was: the directions asked by a step before the gate, whose one revise re-runs that step.
+  const before = DEFINITION
+    .replace('  direction-approval:\n    type: gate\n    needs: [alternatives, sketches]', '  convergence:\n    uses: direct:convergence\n    needs: [alternatives, sketches]\n  direction-approval:\n    type: gate\n    needs: [convergence]')
+    .replace(/ {6}choose-direction: \{[^]*? {6}stop-design: stop/, '      approve-direction: continue\n      revise-direction: {effect: revise, reruns: convergence}\n      stop-design: stop')
+    .replace(/ {2}option_labels:[^]*?(?=nodes:)/, '');
+  assert.match(before, /revise-direction/);
+  fs.writeFileSync(definition, before);
+  fs.writeFileSync(path.join(defs, 'acme.md'), `${PROSE}\n## \`convergence\`\n\nAsk them.\n`);
+  freeze(run, { definition });
+  for (const id of ['alternatives', 'sketches', 'convergence']) write(run, { nodes: { [id]: { status: 'completed' } }, node_summaries: { [id]: { summary: 'Done.' } } });
+  fs.writeFileSync(definition, DEFINITION);
+
+  const result = gateBrief({ state: run.state, node: GATE, form: 'json' });
+  assert.equal(result.errors[0].code, 'gate-brief-no-directions');
+  assert.ok(result.warnings.some(each => each.code === 'gate-brief-graph-drift'));
+  const { message } = result.errors[0];
+  assert.match(message, /finish the run on the plugin version that started it, or start a new run from its documents/);
+  assert.doesNotMatch(message, /gate-revise|more-directions|revise-direction|area-brief/);
+});
+
+test('gate-brief-no-directions at the revise ceiling names no spent revise', t => {
+  const run = directionRun(t, { directions: false });
+  const doc = readState(run);
+  doc.workflow.nodes[GATE].attempt = 11;
+  const { message } = gateBrief({ state: run.state, node: GATE, form: 'json', doc }).errors[0];
+  assert.match(message, /To go on, start a new run from its documents/);
+  assert.doesNotMatch(message, /gate-revise|more-directions/);
 });

@@ -115,8 +115,8 @@
  * carry the declared directions block, and each picker lists the directions
  * in place of the bare continue (`directionPicker`). A gate whose areas file is
  * missing, stale or invalid, or holds no direction area, is refused in every
- * form but the verdict, `gate-brief-no-directions`, naming the check and the
- * re-run that fix it.
+ * form but the verdict, `gate-brief-no-directions`, naming the revise that
+ * writes it or, when the run froze none that does, the ways on without one.
  *
  * Held choices. A choice the writer held for a person's approval
  * (`outstandingHeld`) is listed on every form right after the summary, ahead
@@ -501,7 +501,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   let directions = null;
   if (markingContinueOf(gateNode) !== null) {
     const found = directionsOf({ doc, runDir, gate: node, graph: current.drift ? null : graph });
-    if (!found.ok) return refuse('gate-brief-no-directions', noDirections({ state, node, gateNode, byId, warning: found.warning }), warnings);
+    if (!found.ok) return refuse('gate-brief-no-directions', noDirections({ state, node, gateNode, byId, warning: found.warning, stretches: reviseStretches(doc, recorded, byId, node, null), drift: current.drift }), warnings);
     directions = found;
   }
 
@@ -1147,16 +1147,26 @@ function withDirections(checkpoint, found, gateNode) {
 
 /**
  * The `gate-brief-no-directions` message: the gate's areas file is missing,
- * stale or invalid, or holds no direction area. The check that shows what it
- * lacks, and the re-run that writes the direction area.
+ * stale or invalid, or holds no direction area. The way on is a revise that
+ * re-runs the step writing the file, which checks it while it runs. `stretches`
+ * holds only the revises the run froze and still offers (`reviseStretches`): a
+ * run frozen before its definition declared directions has none that reaches
+ * that step, so the ways on are then the ones outside this run's graph.
  */
-function noDirections({ state, node, gateNode, byId, warning }) {
+function noDirections({ state, node, gateNode, byId, warning, stretches, drift }) {
   const producer = areasNeedOf(gateNode, byId) ?? 'the step that writes the decision areas';
-  const more = turnOptionsOf(gateNode).more;
+  const { more } = turnOptionsOf(gateNode);
+  const reaching = [...stretches].filter(([, stretch]) => stretch.has(producer)).map(([id]) => id);
+  const revise = reaching.includes(more) ? more : reaching[0] ?? null;
+  const anew = 'start a new run from its documents';
+  const way = revise !== null
+    ? `Run gate-revise ${gateTarget(state, node)} --option=${revise} first, its note asking for the direction area: it re-runs ${producer}, `
+      + `which checks the file with area-brief --node=${producer} --check before it completes. That check answers only while ${producer} runs, never at this gate`
+    : `No revise this run can take here re-runs ${producer}, so the file cannot gain its directions in this run. `
+      + (drift ? `The definition changed since the run froze it: finish the run on the plugin version that started it, or ${anew}` : `To go on, ${anew}`);
   return `${warning} — the gate ${node} is asked from the directions its decision areas file holds, `
     + 'and the file is missing, stale or invalid, or holds no area marked directions. Nothing was written and nothing is asked. '
-    + `Run area-brief ${gateTarget(state, producer)} --check to see what the file lacks, then re-run ${producer} so the brainstormer writes the direction area`
-    + (more ? ` (the gate's ${more} revise re-runs it)` : '');
+    + way;
 }
 
 /**
@@ -1388,13 +1398,14 @@ const PHONE_LABEL = ' (phone)';
  * followed by that page, labelled as the sketch is with `PHONE_LABEL` after
  * it. Sketches in the flat ASCII document share one entry, its label their names.
  * Null — the review list then stays as the files registered — when the areas
- * file does not load, the step recorded no `decision_areas`, or no such page
- * is on disk.
+ * file does not load, the step recorded no `decision_areas`, no such page is on
+ * disk, or a later step the same gate closes drew into that folder
+ * (`drawnLater`): what it drew is then what the gate asks about.
  *
  * What reaches it: any definition with such a step before a gate, a project's
  * own or its eject of a built-in. The built-in product design's
- * `brief-approval` closes one too, its `convergence`, and reads null there:
- * the final screens' turn has dropped the pages drawn for a rule.
+ * `brief-approval` closes one too, its `convergence`, and reads null there
+ * whenever the final screens were drawn after it.
  */
 function chosenSketches(doc, runDir, ids, byId) {
   const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -1407,7 +1418,7 @@ function chosenSketches(doc, runDir, ids, byId) {
     const areasFile = isPlainObject(declared) ? declared.decision_areas : undefined;
     if (typeof areasFile !== 'string' || areasFile.includes('${') || !relativePath(areasFile)) continue;
     const recorded = recordedAreas(doc, id);
-    if (!recorded.length) continue;
+    if (!recorded.length || drawnLater(doc, ids, byId, id, sketches)) continue;
     const sources = Object.entries(declared).filter(([key, value]) => key !== 'decision_areas' && typeof value === 'string').map(([, value]) => value.split(/[\\/]/).join('/'));
     const { areas } = loadAreas({ file: path.join(runDir, ...areasFile.split(/[\\/]/)), taskDir: runDir, sources });
     if (!areas) continue;
@@ -1453,6 +1464,21 @@ function chosenSketches(doc, runDir, ids, byId) {
     return { folder, entries };
   }
   return null;
+}
+
+/**
+ * Whether a step of `ids` behind which `asking` lies completed and declares an
+ * artifact that is the folder `sketches` or inside it. A skipped one drew
+ * nothing, so it leaves the chosen sketches what the gate asks about.
+ */
+function drawnLater(doc, ids, byId, asking, sketches) {
+  const later = downstreamOf([...byId.values()], asking);
+  const folder = path.posix.normalize(sketches).replace(/\/$/, '');
+  return ids.some(id => {
+    const declared = byId.get(id)?.outputs?.artifacts;
+    if (!later.has(id) || !isPlainObject(declared) || entryOf(doc.workflow?.nodes ?? {}, id).status !== 'completed') return false;
+    return Object.values(declared).some(value => typeof value === 'string' && `${path.posix.normalize(value)}/`.startsWith(`${folder}/`));
+  });
 }
 
 /**
