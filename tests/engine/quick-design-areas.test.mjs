@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { FIXTURES, ROOT, run, verb } from '../helpers.mjs';
+import { FIXTURES, ROOT, bashPath, run, verb } from '../helpers.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { MANIFEST_KEYS, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 import { writeMockupInput } from '../mockup-input.mjs';
@@ -190,4 +191,90 @@ test('each sketched option names its sketch by path, last and never cut, and the
   assert.match(shared, /The first area question's text ends with `Sketches side by side: <path>`, once/);
   assert.match(skill, /\*\*"Show me mockups first"\*\* makes the sketches as in step 3, its two files first, and asks the area questions once more, each option naming its sketch as above/);
   assert.doesNotMatch(skill, /Show the sketches with the options\./, 'no message of sketches written ahead of the question');
+});
+
+// Step 5's option lines. The rich passage and the plain one are read from the
+// raw skill text, each flattened, and the shared part is what stands outside
+// both markers, which every host's build keeps.
+const squash = text => text.replace(/\s+/g, ' ').trim();
+const CLICKABLE_LINE = 'Any option can be made clickable: name it with the word clickable.';
+const COMMENT_LINE = 'Words that name a screen go to the next drawing as a comment on it.';
+const NOT_LISTED_LINE = 'Also offered, not listed: <option titles>; name one to choose it.';
+
+function decisionStep() {
+  const text = fs.readFileSync(path.join(PLUGIN, 'skills/quick-design/SKILL.md'), 'utf8').replace(/\r\n?/g, '\n');
+  const step = text.slice(text.indexOf('### 5. The decision step'), text.indexOf('### 6. Output'));
+  const richOpen = step.indexOf('<!-- rich-picker -->');
+  const richClose = step.indexOf('<!-- /rich-picker -->');
+  const plainOpen = step.indexOf('<!-- plain-picker');
+  const plainClose = step.indexOf('-->', plainOpen + '<!-- plain-picker'.length);
+  return {
+    rich: squash(step.slice(richOpen + '<!-- rich-picker -->'.length, richClose)),
+    plain: squash(step.slice(plainOpen + '<!-- plain-picker'.length, plainClose)),
+    shared: squash(step.slice(0, richOpen) + step.slice(plainClose + 3)),
+    step,
+  };
+}
+
+test('both picker passages offer at most three option rows, with "Show me other options" in the last slot and the rest named in the not-listed line', () => {
+  const { rich, plain } = decisionStep();
+  for (const [host, passage] of [['rich', rich], ['plain', plain]]) {
+    assert.match(passage, /at most three option rows/, `${host}: the three-row limit`);
+    assert.match(passage, /"Show me other options"/, `${host}: the more row`);
+    assert.match(passage, /last (row|oneOf entry|slot)/, `${host}: the more row is last`);
+    assert.ok(passage.includes(NOT_LISTED_LINE), `${host}: the not-listed line`);
+  }
+  // The more row is one of the rows the question holds: three options and the round, four rows at most.
+  assert.match(rich, /four rows at most/);
+});
+
+test('both picker passages carry the clickable line and the comment line, with the fixed wording', () => {
+  const { rich, plain } = decisionStep();
+  for (const [host, passage] of [['rich', rich], ['plain', plain]]) {
+    assert.ok(passage.includes(CLICKABLE_LINE), `${host}: the clickable line`);
+    assert.ok(passage.includes(COMMENT_LINE), `${host}: the comment line`);
+  }
+});
+
+test('"Show me other options" runs one more sketch turn for the area and asks the same question set again, rewriting decision.md and decision-areas.json', () => {
+  const { shared } = decisionStep();
+  const round = shared.slice(shared.indexOf('**"Show me other options"**'), shared.indexOf('**"Show me mockups first"**'));
+  assert.ok(round.length > 0, 'the round paragraph sits in step 5, outside the picker markers');
+  assert.match(round, /runs one more sketch turn for that area/);
+  assert.match(round, /`against` the version the last sketch turn wrote/);
+  assert.match(round, /two or three options the earlier ones do not cover/);
+  assert.match(round, /rewrites `decision\.md` \(Options considered, with the new options\) and `decision-areas\.json`/);
+  assert.match(round, /asks the same question set again/);
+  assert.match(round, /No run record is kept/);
+});
+
+test('a typed clickable request runs a prototype turn with clickable set to that option, and a typed comment is the next sketch turn\'s note', () => {
+  const { shared } = decisionStep();
+  const clickable = shared.slice(shared.indexOf('**A typed clickable request.**'), shared.indexOf('**A typed comment.**'));
+  assert.ok(clickable.length > 0, 'the clickable paragraph is in step 5');
+  assert.match(clickable, /the word clickable with an option's name/);
+  assert.match(clickable, /`fidelity: prototype`/);
+  assert.match(clickable, /`clickable: <area id>\/<option id>`/);
+  assert.match(clickable, /`against` the version that holds the option/);
+  assert.match(clickable, /`mockups\/versions\/<version>\/prototype\.html`/);
+  assert.match(clickable, /the sketches stay as they are/);
+
+  const comment = shared.slice(shared.indexOf('**A typed comment.**'), shared.indexOf('**"Show me mockups first"**'));
+  assert.match(comment, /are the note of the next sketch turn, run for that area as the round above is/);
+  assert.match(comment, /carries no decision/);
+});
+
+test('the Copilot build renders both picker passages of step 5 with no broken pair, and the rendered step keeps the more row and the two lines', t => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-quick-design-render-'));
+  t.after(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const copy = path.join(work, 'SKILL.md');
+  fs.copyFileSync(path.join(PLUGIN, 'skills/quick-design/SKILL.md'), copy);
+  const rendered = spawnSync(bashPath(), ['-c', 'source "$1" && render_plain_picker "$2"', 'bash', path.join(ROOT, 'platforms/lib.sh'), copy], { encoding: 'utf8' });
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const text = fs.readFileSync(copy, 'utf8');
+  assert.doesNotMatch(text, /<!-- \/?rich-picker -->|<!-- plain-picker|^\s*-->\s*$/m, 'every picker marker is consumed');
+  const step = text.slice(text.indexOf('### 5. The decision step'), text.indexOf('### 6. Output'));
+  assert.ok(squash(step).includes('"Show me other options"'), 'the plain passage is kept');
+  assert.ok(squash(step).includes(CLICKABLE_LINE) && squash(step).includes(COMMENT_LINE), 'the two lines are kept');
+  assert.doesNotMatch(squash(step), /The recommended option's label ends with/, 'the rich passage is gone');
 });
