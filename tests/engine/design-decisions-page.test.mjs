@@ -338,6 +338,15 @@ test('the chosen direction is drawn from the mark: title, version, who marked, p
   assertPlainPage(html);
 });
 
+test('the chosen direction links its clickable page and is counted with the answers as recommended or not', () => {
+  const page = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, as_recommended: false, clickable: { version: 'v003', page: 'mockups/versions/v003/prototype.html' } } }));
+  const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));
+  inOrder(section, ['not as recommended', 'chosen by Ola', 'Clickable page', 'mockups/versions/v003/prototype.html', 'Open the clickable page', 'Pins']);
+  const not = text => Number(/answers as recommended · (\d+) not/.exec(text)[1]);
+  assert.equal(not(page), not(body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK }))) + 1, 'one more choice that was not the recommended one');
+  assert.ok(!body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK })).includes('Clickable page'), 'no row with no page');
+});
+
 test('a mark written as text says so, and with no mark the document\'s own section stands as written', () => {
   const text = body(draw({ mark: { ...MARK, version: null, pins: [], remarks: [] } }));
   const section = text.slice(text.indexOf('id="dd-direction"'), text.indexOf('id="dd-areas"'));

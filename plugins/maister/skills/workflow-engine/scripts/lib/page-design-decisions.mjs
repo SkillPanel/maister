@@ -14,9 +14,10 @@
  * one line "Shown as written: this view needs <what>." stands in their place.
  *
  * "The chosen direction" is drawn from the gate's recorded mark when
- * `run.design.mark` holds it (`markOf`'s answer with the direction's `title`
- * added): the title, the version or "written as text", who marked, the pins
- * and the remarks. With no mark it is the document's own section as written.
+ * `run.design.mark` holds it (`markOf`'s answer with the direction's `title`,
+ * `as_recommended` and `clickable` added): the title, the version or "written
+ * as text", whether it was the recommended one, who marked, a link to its
+ * clickable page, the pins and the remarks. With no mark it is the document's own section as written.
  * The ledger and the records cover the rule areas only, never the direction
  * area.
  *
@@ -266,8 +267,10 @@ function tilesOf(areas, states, design) {
   const tiles = [];
   if (areas) {
     const decided = states.filter(state => state.decided).length;
-    const asked = states.filter(state => state.asRecommended === true).length;
-    const not = states.filter(state => state.asRecommended === false).length;
+    // The direction is the first choice the person made, so it is counted with the rules.
+    const taken = [design?.mark?.as_recommended ?? null, ...states.map(state => state.asRecommended)];
+    const asked = taken.filter(each => each === true).length;
+    const not = taken.filter(each => each === false).length;
     tiles.push([areas.length, 'areas', 'dd-decisions']);
     if (decided) tiles.push([decided, 'areas decided', 'dd-areas']);
     if (asked + not) tiles.push([asked, `answers as recommended · ${not} not`, 'dd-decisions']);
@@ -310,9 +313,13 @@ function markHtml(mark, options) {
   const labels = [
     `<span>${mark.version ? `version ${escapeHtml(mark.version)}` : 'written as text'}</span>`,
   ];
+  if (typeof mark.as_recommended === 'boolean') labels.push(pill(mark.as_recommended ? 'ok' : 'warn', mark.as_recommended ? 'as recommended' : 'not as recommended'));
   const who = whoWords(mark.provenance ?? null);
   if (who) labels.push(`<span>chosen by ${escapeHtml(who)}</span>`);
   const rec = [`<div class="over">Chosen</div>\n<div><b>${inlineHtml(title, plain)}</b> <code>${escapeHtml(String(mark.direction ?? ''))}</code><div class="dd-labels t-meta">${labels.join('')}</div></div>`];
+  if (mark.clickable) {
+    rec.push(`<div class="over">Clickable page</div>\n<div>${pageLink(mark.clickable.page, 'Open the clickable page', options)} <span class="t-meta">${escapeHtml(mark.clickable.version)}</span></div>`);
+  }
   const pins = (Array.isArray(mark.pins) ? mark.pins : []).filter(pin => pin && text(pin.words) !== null);
   if (pins.length) {
     const rows = pins.map(pin => `<li><code>${escapeHtml(String(pin.screen ?? ''))}</code> ${inlineHtml(pin.words, plain)}${text(pin.spot) ? ` <span class="t-meta">${escapeHtml(pin.spot.trim())}</span>` : ''}</li>`);
@@ -324,10 +331,13 @@ function markHtml(mark, options) {
 }
 
 /** A sketch as a link, or its slug alone where nothing on disk opens it. */
-function sketchLink(sketch, options) {
-  const link = options.link && sketch.href ? options.link(sketch.href) : { kind: 'none' };
-  const inner = `${escapeHtml(sketch.slug)} <span class="fs-nt">↗</span>`;
-  if (link.kind === 'none') return escapeHtml(sketch.slug);
+const sketchLink = (sketch, options) => pageLink(sketch.href, sketch.slug, options);
+
+/** `words` as a link to `href`, or alone where nothing on disk opens it. */
+function pageLink(href, words, options) {
+  const link = options.link && href ? options.link(href) : { kind: 'none' };
+  const inner = `${escapeHtml(words)} <span class="fs-nt">↗</span>`;
+  if (link.kind === 'none') return escapeHtml(words);
   if (link.kind === 'anchor') return `<a class="dd-sketch" href="${attr(link.href)}">${inner}</a>`;
   return `<span class="fam-link dd-sketch" data-kind="${attr(link.kind)}" data-href="${attr(link.href)}">${inner}</span>`;
 }

@@ -304,6 +304,20 @@ function characteristicsOf(state) {
 }
 
 /**
+ * Whether the step a `later` risk waits on has taken the choice it waited for:
+ * the step completed, and a person answered it there (an operator decision of
+ * its own) or at a gate it needs, with a mark. A step that completed with
+ * neither settled nothing, and the risk stands as written.
+ */
+function choiceTaken(nodes, nodeSummaries, step) {
+  const node = Object.hasOwn(nodes, step) && isPlainObject(nodes[step]) ? nodes[step] : null;
+  if (node?.status !== 'completed') return false;
+  const decisionsAt = id => (Object.hasOwn(nodeSummaries, id) && isPlainObject(nodeSummaries[id]) ? list(nodeSummaries[id].decisions) : []);
+  if (decisionsAt(step).some(item => decisionOf(item)?.by === 'operator' && !items.isChangeRecord(item))) return true;
+  return list(node.needs).some(need => isPlainObject(items.currentAnswer(decisionsAt(String(need)))?.mark));
+}
+
+/**
  * One card per node of the frozen graph, in the key order `workflow.nodes`
  * carries; the reserved closing checkpoint's status entry is no node, and
  * draws no card (`frozenIds`).
@@ -368,9 +382,12 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
       const decision = withApproval(named ? read : unnamed(read), id, approvers);
       return decision && items.isEarlierAnswer(entry, decisions) ? { ...decision, earlier: true } : decision;
     }).filter((d) => d !== null);
-    // A later item names the step that settles it by its title too.
+    // A later item names the step that settles it by its title too, and reads
+    // resolved once that step took the person's choice.
     phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null)
-      .map((r) => (r.tag === 'later' ? { ...r, step_title: titleOf(titles, r.step) } : r));
+      .map((r) => (r.tag !== 'later' ? r
+        : choiceTaken(nodes, nodeSummaries, r.step) ? { risk: r.risk, tag: 'resolved', change: r.change }
+          : { ...r, step_title: titleOf(titles, r.step) }));
     // Additive, and only on a node that fixed something without asking: each
     // fix as `{finding, change}`, apart from its decisions, since the run
     // settled nothing by it.
