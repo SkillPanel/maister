@@ -177,6 +177,28 @@ test('directions: a version asked for is read in place of latest, its clickable 
   assert.ok(none.list.every(each => !each.screens && !each.clickable));
 });
 
+test('directions: a clickable page stays with its direction in a later version while that direction\'s screens are as drawn', t => {
+  const { run, state } = placed(t);
+  drawn(run);
+  const versions = path.join(run.dir, MOCKUPS, 'versions');
+  const manifest = JSON.parse(fs.readFileSync(path.join(versions, 'v002', 'manifest.json'), 'utf8'));
+  manifest.areas[0].options.push({ id: 'split', title: 'Split view', screens: ['split-main'] });
+  fs.mkdirSync(path.join(versions, 'v004'));
+  fs.writeFileSync(path.join(versions, 'v004', 'manifest.json'), JSON.stringify({ ...manifest, version: 'v004' }));
+  const index = JSON.parse(fs.readFileSync(path.join(versions, 'index.json'), 'utf8'));
+  index.versions.push({ version: 'v004', created: '2026-12-15T13:00:00Z', note: 'more', parent: 'v002', changed: ['split-main'] });
+  index.latest = 'v004';
+  const list = changed => {
+    index.versions.at(-1).changed = changed;
+    fs.writeFileSync(path.join(versions, 'index.json'), JSON.stringify(index));
+    return directionsOf({ doc: state, runDir: run.dir, gate, graph: NODES }).list;
+  };
+  const carried = list(['split-main']);
+  assert.equal(carried[0].clickable?.version, 'v003', 'another direction joined: the page still shows this one');
+  assert.deepEqual(carried.map(each => each.id), ['calm', 'split', 'bold'], 'the newest direction right after the recommended one');
+  assert.equal(list(['split-main', 'calm-detail'])[0].clickable, undefined, 'a screen of it was drawn again: the page shows an older one');
+});
+
 test('directions: an ASCII version points each screen at its anchor in the one document and offers no clickable round', t => {
   const { run, state } = placed(t);
   drawn(run, { clickable: false });

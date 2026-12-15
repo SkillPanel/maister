@@ -107,3 +107,97 @@ test('the Copilot build renders the direction step\'s picker prose as its plain 
   const gates = fs.readFileSync(path.join(variantRoot(), 'skills/workflow-engine/references/gates.md'), 'utf8');
   assert.match(gates, /## A gate answered with a mark/, 'the mark section ships in the build');
 });
+
+test('the shipped product design run, round after round: each question says what its round made, and the last one counts the direction among the choices', t => {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-direction-rounds' });
+  freeze(run, { definition: path.join(WORKFLOWS, 'product-design.yml'), inputs: { task_description: 'Design a notes app' } });
+  const GATE = 'direction-approval';
+  const markdown = '# Alternatives\n\nThe directions.\n';
+  const versions = path.join(run.dir, 'analysis', 'mockups', 'versions');
+  const option = ([id, title]) => ({ id, title, description: `${title}, drawn whole.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen' });
+  const area = { id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.', directions: true, recommendation: { alternative: 'calm', reason: 'Fewest steps' } };
+  const rule = id => ({ id, area: `The ${id} rule`, question: `What happens on ${id}?`, why: 'No picture shows it.', recommendation: { alternative: 'keep', reason: 'Least surprise' }, alternatives: [option(['keep', 'Keep its place']), option(['move', 'Move it'])] });
+  const writeAreas = directions => {
+    fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, ALTERNATIVES), markdown);
+    fs.writeFileSync(path.join(run.dir, AREAS), JSON.stringify({
+      version: 1,
+      source: { path: ALTERNATIVES, sha256: createHash('sha256').update(markdown).digest('hex') },
+      areas: [{ ...area, alternatives: directions.map(option) }, rule('archive'), rule('repeat')],
+    }));
+  };
+  const entries = [];
+  const draw = (version, directions, changed, clickable = null) => {
+    const parent = entries.filter(each => !each.clickable).at(-1)?.version ?? null;
+    fs.mkdirSync(path.join(versions, version), { recursive: true });
+    for (const page of ['index.html', ...(clickable ? ['prototype.html'] : [])]) fs.writeFileSync(path.join(versions, version, page), '<!doctype html>\n');
+    fs.writeFileSync(path.join(versions, version, 'manifest.json'), JSON.stringify({
+      version, format: 'html',
+      screens: directions.map(([id, title]) => ({ slug: `${id}-list`, title: `${title} notes`, changed: changed.includes(`${id}-list`) })),
+      areas: [{ id: 'direction', title: 'Direction', options: directions.map(([id, title]) => ({ id, title, screens: [`${id}-list`] })) }],
+    }));
+    entries.push({ version, created: '2026-12-15T10:00:00Z', note: version, parent, changed, format: 'html', ...(clickable ? { clickable: { version: parent, area: 'direction', option: clickable } } : {}) });
+    fs.writeFileSync(path.join(versions, 'index.json'), JSON.stringify({ latest: entries.filter(each => !each.clickable).at(-1).version, versions: entries }));
+  };
+  const brief = node => {
+    const out = verb(['gate-brief', `--state=${run.state}`, `--node=${node}`, '--json', '--picker=rich']);
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    return JSON.parse(out.stdout);
+  };
+  const revise = id => {
+    const patch = path.join(run.dir, '.state-patch.json');
+    fs.writeFileSync(patch, JSON.stringify({ note: 'As asked.' }));
+    const out = verb(['gate-revise', `--state=${run.state}`, `--node=${GATE}`, `--option=${id}`, `--patch-file=${patch}`]);
+    assert.equal(out.code, 0, out.stderr);
+  };
+  const patched = patch => {
+    const out = verb(['write-state', `--state=${run.state}`], patch);
+    assert.equal(out.code, 0, out.stderr);
+  };
+  const toGate = () => {
+    walkTo(run, [GATE]);
+    patched({ node_summaries: { alternatives: { summary: 'The directions are written.' }, sketches: { summary: 'The directions are drawn.' } } });
+  };
+  const first = ({ question }) => question.split('\n')[0];
+
+  const two = [['calm', 'Calm list'], ['bold', 'Bold board']];
+  writeAreas(two);
+  draw('v001', two, ['calm-list', 'bold-list']);
+  toGate();
+
+  revise('comment-on-screen');
+  draw('v002', two, ['bold-list']);
+  toGate();
+  assert.equal(first(brief(GATE)), 'Done: Drawn again for your comment: Bold board notes in Bold board.');
+
+  const three = [...two, ['wide', 'Wide cards']];
+  revise('more-directions');
+  writeAreas(three);
+  draw('v003', three, ['wide-list']);
+  toGate();
+  const more = brief(GATE);
+  assert.match(first(more), /^Done: A new direction joins the list: Wide cards\./);
+  assert.deepEqual(more.options.filter(each => each.mark).map(each => each.mark.direction), ['calm', 'wide', 'bold']);
+
+  revise('make-clickable');
+  draw('v004', three, ['bold-list'], 'bold');
+  toGate();
+  const made = 'Done: Bold board is now a page you can click through: open analysis/mockups/versions/v004/prototype.html.';
+  assert.equal(first(brief(GATE)).slice(0, made.length), made);
+  patched({ node_summaries: { [GATE]: { decisions: [{ decision: 'Keep it calm, no badges', remark: true, by: 'operator' }] } } });
+  assert.equal(first(brief(GATE)).slice(0, made.length), made, 'a remark leaves the question as it was');
+
+  patched({ nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'choose-direction', mark: { version: 'v003', direction: 'bold' } }] } } });
+  // Both rules are answered in the same words: two questions, two choices.
+  const answer = id => ({ by: 'operator', question_id: `convergence-decisions-${id}`, question: `What happens on ${id}?`, answer: 'Keep its place', recommended: 'Keep its place', as_recommended: true, chosen: ['keep'] });
+  patched({ nodes: { convergence: { status: 'completed' } }, node_summaries: { convergence: { summary: 'The rules are settled.', decisions: [answer('archive'), answer('repeat')] } } });
+  fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, 'outputs', 'delivery-scope.yml'), 'version: 1\nmembers:\n  - name: notes\n    title: "Notes on a board"\n    statement: "Draws the notes as a board."\n    depends_on: []\nout_of_scope: []\n');
+  walkTo(run, ['brief-approval']);
+  patched({ node_summaries: { screens: { summary: 'The final screens are drawn.' }, brief: { summary: 'The brief is written.' } } });
+  const { question } = brief('brief-approval');
+  const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=brief-approval', '--checkpoint']).stdout);
+  assert.match(question, /^You made 3 choices; 1 differs from the recommendation: Bold board\.$/m);
+  assert.doesNotMatch(question, /all as recommended/);
+  assert.deepEqual(checkpoint.decisions.operator.not_recommended.map(each => [each.node, each.decision, each.recommended]), [[GATE, 'Bold board', 'Calm list']]);
+});

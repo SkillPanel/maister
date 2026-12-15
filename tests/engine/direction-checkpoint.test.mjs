@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 
 import { freeze, readState, scratch, verb, write } from '../helpers.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
-import { CEILING_LINE, CLICKABLE_LINE, COMMENT_LINE, MORE_NOTE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
+import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { DETAILS_TYPED } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
 // The picker of a gate whose continue takes a mark: one row a direction, in
@@ -136,7 +136,7 @@ test('rich, three drawn directions: the directions recommended first with its re
   const { picker, checkpoint } = pickerOf(directionRun(t));
   assert.deepEqual(labels(picker), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Show me other directions']);
   assert.deepEqual(picker.options.map(option => option.id), ['choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'more-directions']);
-  assert.equal(picker.options[0].description, 'Why recommended: Fewest steps for a first visit.');
+  assert.equal(picker.options[0].description, 'Calm list as the whole screen. Why recommended: Fewest steps for a first visit.');
   assert.equal(picker.options[1].description, 'Bold board as the whole screen. 1 screen.');
   assert.equal(picker.details, 'typed');
   const last = closing(picker);
@@ -201,7 +201,7 @@ test('plain: every direction, a clickable row for the one that moves, the stop a
   assert.deepEqual(picker.options.map(option => option.id), [
     'choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'make-clickable/bold', 'stop-design', 'more-details', 'more-directions',
   ]);
-  assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. (Recommended)');
+  assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. Why recommended: Fewest steps for a first visit. (Recommended)');
   const { oneOf } = picker.form.requestedSchema.properties.decision;
   assert.deepEqual(oneOf.map(each => each.const), picker.options.map(option => option.id));
   assert.equal(new Set(oneOf.map(each => each.title)).size, oneOf.length, 'labels are unique');
@@ -318,4 +318,142 @@ test('drawn as ASCII: no clickable row, line, option or role, and the comment ro
     assert.deepEqual(checkpoint.directions.roles, { mark: 'choose-direction', more: 'more-directions', comment: 'comment-on-screen' });
     assert.ok(!checkpoint.options.some(option => option.id === 'make-clickable'));
   }
+});
+
+// Asked again after a drawing round. Each case below runs the round for real:
+// the revise through gate-revise, the version it draws written as the studio
+// writes it, and the steps it re-ran completed again.
+
+const titleOf = new Map(TITLES);
+const versionsOf = run => path.join(run.dir, MOCKUPS, 'versions');
+const indexOf = run => JSON.parse(fs.readFileSync(path.join(versionsOf(run), 'index.json'), 'utf8'));
+
+/** Publish version `version` on `parent` with `ids` drawn, `changed` the slugs this turn drew, as the studio's index and manifest say it. */
+function publish(run, { version, parent = 'v002', ids, changed, clickable = null }) {
+  const dir = path.join(versionsOf(run), version);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html>\n');
+  if (clickable !== null) fs.writeFileSync(path.join(dir, 'prototype.html'), '<!doctype html>\n');
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
+    version,
+    screens: ids.map(id => ({ slug: `${id}-main`, title: `${titleOf.get(id)} screen`, changed: changed.includes(`${id}-main`) })),
+    areas: [{ id: 'direction', title: 'Direction', options: ids.map(id => ({ id, title: titleOf.get(id), screens: [`${id}-main`] })) }],
+  }));
+  const index = indexOf(run);
+  index.versions.push({ version, created: '2026-12-15T12:00:00Z', note: version, parent, changed, ...(clickable ? { clickable: { version: parent, area: 'direction', option: clickable } } : {}) });
+  if (clickable === null) index.latest = version;
+  fs.writeFileSync(path.join(versionsOf(run), 'index.json'), JSON.stringify(index));
+}
+
+/** One drawing round: the revise, what it draws, and the steps it re-ran closed with the words given. */
+function round(run, option, { count = null, draw, said = {} }) {
+  const patch = path.join(run.dir, '.state-patch.json');
+  fs.writeFileSync(patch, JSON.stringify({ note: 'As asked.' }));
+  const revised = verb(['gate-revise', `--state=${run.state}`, `--node=${GATE}`, `--option=${option}`, `--patch-file=${patch}`]);
+  assert.equal(revised.code, 0, revised.stderr);
+  if (count !== null) {
+    const doc = areasDoc(count);
+    doc.source.sha256 = createHash('sha256').update(fs.readFileSync(path.join(run.dir, ALTERNATIVES))).digest('hex');
+    fs.writeFileSync(path.join(run.dir, AREAS), JSON.stringify(doc));
+  }
+  if (draw) publish(run, draw);
+  for (const id of ['alternatives', 'sketches']) {
+    if (readState(run).workflow.nodes[id].status === 'completed') continue;
+    write(run, { nodes: { [id]: { status: 'completed' } }, node_summaries: { [id]: { summary: `The ${id} step ran again.`, ...said[id] } } });
+  }
+}
+
+const done = picker => picker.question.split('\n')[0];
+const reviewed = checkpoint => checkpoint.review.map(each => each.path);
+
+test('asked again after a clickable round: the question says the page was made and where, lists it to review, and offers no second one', t => {
+  const run = directionRun(t);
+  round(run, 'make-clickable', { draw: { version: 'v003', ids: ['calm', 'bold', 'split'], changed: ['bold-main'], clickable: 'bold' }, said: { sketches: { summary: 'The board can be clicked through.' } } });
+  const page = `${MOCKUPS}/versions/v003/prototype.html`;
+  for (const picker of ['rich', 'plain']) {
+    const { picker: asked, checkpoint } = pickerOf(run, { picker });
+    assert.equal(done(asked), `Done: Bold board is now a page you can click through: open ${page}.`, picker);
+    assert.ok(asked.question.includes('Found: The board can be clicked through.'), 'what the drawing step found, never the brainstorm\'s words');
+    assert.ok(asked.options.every(option => !option.id.startsWith('make-clickable/')), `${picker}: no second clickable page of the same direction`);
+    assert.ok(asked.question.includes(CLICKABLE_OTHER_LINE) && !asked.question.includes(CLICKABLE_LINE));
+    assert.deepEqual(reviewed(checkpoint).filter(file => file !== AREAS), [ALTERNATIVES, `${MOCKUPS}/versions/v002/index.html`, page], 'the pages by name, never the folder of every version');
+  }
+  const { request } = gateBrief({ state: run.state, node: GATE, form: 'request' });
+  assert.ok(request.context.checkpoint.headline.includes(page));
+  assert.ok(request.context.summary.includes(page), 'the one-line form says it too');
+  assert.deepEqual(request.options.find(option => option.id === 'make-clickable').suggestions.map(each => each.label), ['Make Calm list clickable', 'Make Split view clickable']);
+});
+
+test('every direction clickable: the round is no option, row, role or line any more', t => {
+  const run = directionRun(t, { count: 1 });
+  round(run, 'make-clickable', { draw: { version: 'v003', ids: ['calm'], changed: ['calm-main'], clickable: 'calm' } });
+  const { picker, checkpoint } = pickerOf(run);
+  assert.equal(Object.hasOwn(checkpoint.directions.roles, 'clickable'), false);
+  assert.ok(checkpoint.options.every(option => option.id !== 'make-clickable'));
+  assert.doesNotMatch(picker.question, /can be made clickable/);
+});
+
+test('asked again after a comment: the screens drawn again are named, and a remark after it changes nothing', t => {
+  const run = directionRun(t);
+  round(run, 'comment-on-screen', { draw: { version: 'v003', ids: ['calm', 'bold', 'split'], changed: ['calm-main'] } });
+  const wanted = 'Done: Drawn again for your comment: Calm list screen in Calm list.';
+  assert.equal(done(pickerOf(run).picker), wanted);
+  write(run, { node_summaries: { [GATE]: { decisions: [{ decision: 'Keep it calm', remark: true, by: 'operator' }] } } });
+  assert.equal(done(pickerOf(run).picker), wanted);
+});
+
+test('asked again after more directions: the new ones named and listed right after the recommended one, with the screen a comment had drawn again', t => {
+  const run = directionRun(t);
+  // One typed answer split in two rounds: the person saw no question between them.
+  round(run, 'comment-on-screen', { draw: { version: 'v003', ids: ['calm', 'bold', 'split'], changed: ['bold-main'] } });
+  round(run, 'more-directions', {
+    count: 5,
+    draw: { version: 'v004', parent: 'v003', ids: ['calm', 'bold', 'split', 'quiet', 'wide'], changed: ['quiet-main', 'wide-main'] },
+    said: { alternatives: { summary: 'Two directions were added and the earlier three kept as they were.' } },
+  });
+  const { picker, checkpoint } = pickerOf(run);
+  assert.equal(done(picker), 'Done: 2 new directions join the list: Quiet grid and Wide cards. Drawn again for your comment: Bold board screen in Bold board.');
+  assert.doesNotMatch(picker.question, /kept as they were/);
+  assert.deepEqual(labels(picker), ['Calm list (Recommended)', 'Quiet grid', 'Wide cards', 'Show me other directions']);
+  assert.ok(closing(picker).includes('Also offered, not listed: Bold board, Split view, Stop here'));
+  assert.deepEqual(checkpoint.directions.list.map(each => each.id), ['calm', 'quiet', 'wide', 'bold', 'split'], 'a driver reads the same order');
+  const plain = pickerOf(run, { picker: 'plain' }).picker;
+  assert.deepEqual(plain.options.filter(option => option.mark).map(option => option.mark.direction), ['calm', 'quiet', 'wide', 'bold', 'split']);
+});
+
+test('a round of more directions whose note also commented on a screen says both', t => {
+  const run = directionRun(t);
+  round(run, 'more-directions', { count: 4, draw: { version: 'v003', ids: ['calm', 'bold', 'split', 'quiet'], changed: ['quiet-main', 'calm-main'] } });
+  assert.equal(done(pickerOf(run).picker), 'Done: A new direction joins the list: Quiet grid. Drawn again for your comment: Calm list screen in Calm list.');
+});
+
+test('more directions with nothing drawn: the new ones at the end of the file are listed right after the recommended one', t => {
+  const run = directionRun(t, { drawn: false });
+  round(run, 'more-directions', { count: 5, said: { alternatives: { headline: 'Two more directions are written.' } } });
+  const { picker } = pickerOf(run);
+  assert.equal(done(picker), 'Done: Two more directions are written.', 'with no version to read, the step\'s own words stand');
+  assert.deepEqual(labels(picker), ['Calm list (Recommended)', 'Wide cards', 'Quiet grid', 'Show me other directions']);
+});
+
+test('the recommended direction says what it is and why on every picker, the reason whole when the line runs long', t => {
+  const run = directionRun(t);
+  const file = path.join(run.dir, AREAS);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.areas[0].alternatives[0].description = `One list, read top to bottom. ${'It folds every other detail away under the row it belongs to. '.repeat(6)}`;
+  fs.writeFileSync(file, JSON.stringify(doc));
+  const rich = pickerOf(run).picker.options[0].description;
+  assert.ok(rich.startsWith('One list, read top to bottom. It folds'), rich);
+  assert.ok(rich.endsWith('under the row it belongs to. Why recommended: Fewest steps for a first visit.'), rich);
+  assert.ok(rich.length <= 300);
+  const plain = pickerOf(run, { picker: 'plain' }).picker.options[0];
+  assert.ok(plain.label.endsWith('Why recommended: Fewest steps for a first visit. (Recommended)'), plain.label);
+  assert.ok(plain.label.startsWith('Calm list — One list, read top to bottom.'));
+});
+
+test('the question is headed by the gate\'s own title, never the step before it', t => {
+  const run = directionRun(t);
+  const { picker, panel } = pickerOf(run, { picker: 'plain' });
+  assert.equal(picker.header, 'Choose the direction');
+  assert.equal(picker.form.requestedSchema.properties.decision.title, 'Choose the direction');
+  assert.match(panel.glance[0], /· Choose the direction$/);
 });

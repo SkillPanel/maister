@@ -5756,7 +5756,8 @@
             "audit": [],
             "default": [],
             "operator": {
-              "count": 0,
+              "all_recommended": false,
+              "count": 1,
               "not_recommended": []
             },
             "run": []
@@ -6333,7 +6334,8 @@
             "audit": [],
             "default": [],
             "operator": {
-              "count": 0,
+              "all_recommended": false,
+              "count": 1,
               "not_recommended": []
             },
             "run": []
@@ -6894,7 +6896,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext: Completion\nReview: analysis/alternatives.md (HTML: alternatives.html), outputs/delivery-scope.yml, analysis/decision-areas.json\nApprove the brief and the screens? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext: Completion\nReview: analysis/alternatives.md (HTML: alternatives.html), outputs/delivery-scope.yml, analysis/decision-areas.json\nYou made 1 choice.\nApprove the brief and the screens? Type \"details\" for the full brief."
       },
       "direction-approval": {
         "header": "Direction",

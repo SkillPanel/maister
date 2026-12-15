@@ -975,11 +975,13 @@ export function detailBlocks(checkpoint) {
  * rows left for it, so the extension draws it as it stands and counts nothing. It stays visible
  * whichever option is in focus.
  */
-export function panelOf(checkpoint) {
+export function panelOf(checkpoint, gateTitle = null) {
   const progress = checkpoint.progress ?? {};
-  // A skipped step closes nothing a person reads: the title is the first step that ran.
+  // The title is the gate's own, what the question under it decides; a gate
+  // with none takes the first step that ran, since a skipped one closes
+  // nothing a person reads.
   const closed = checkpoint.closed ?? [];
-  const closing = (closed.find(each => !each.skipped) ?? closed[0])?.title ?? checkpoint.header;
+  const closing = gateTitle ?? (closed.find(each => !each.skipped) ?? closed[0])?.title ?? checkpoint.header;
   const risks = checkpoint.risks ?? {};
   const open = (risks.stop?.length ?? 0) + (risks.open?.length ?? 0);
   const fixed = (checkpoint.fixes ?? []).length;
@@ -1787,7 +1789,7 @@ const NAMED_CLOSE = '; name one to choose it.';
  * a direction, in place of the bare continue. `profile` is `rich` or
  * `plain`. `texts` are the fixed words the areas module holds, handed in so
  * this module imports nothing of it: `more_note`, `clickable_line`,
- * `comment_line`, `ceiling_line`, `clickable(title)` (a row's label) and
+ * `clickable_other_line`, `comment_line`, `ceiling_line`, `clickable(title)` (a row's label) and
  * `clickable_note(direction)` (the note its revise sends); `spent` says the
  * gate reached its revise ceiling.
  *
@@ -1797,7 +1799,8 @@ const NAMED_CLOSE = '; name one to choose it.';
  * recommends that is none of those — a stop, a settling revise — keeps a row
  * of its own in the last direction slot, and the direction it displaces is
  * named. `rich` lists at most three directions in its four slots and names the
- * rest, with "Stop here", in one line; `plain` lists every row. The clickable
+ * rest, with "Stop here", in one line; `plain` lists every row. No clickable
+ * row is offered for a direction that has its page already. The clickable
  * and comment lines follow the ask while those rounds are offered, the ceiling
  * line once the gate has none left.
  *
@@ -1833,8 +1836,8 @@ export function directionPicker(checkpoint, profile, texts) {
   const directionRow = direction => ({
     id: `${roles.mark}/${direction.id}`,
     option: roles.mark,
-    label: markedLabel(rich ? titles.get(direction.id) : `${titles.get(direction.id)} — ${direction.line}`, marked && direction.recommended === true),
-    ...(rich ? { description: directionText(direction) } : { title: titles.get(direction.id), line: direction.line }),
+    label: markedLabel(rich ? titles.get(direction.id) : `${titles.get(direction.id)} — ${plainLine(direction)}`, marked && direction.recommended === true),
+    ...(rich ? { description: directionText(direction) } : { title: titles.get(direction.id), line: plainLine(direction) }),
     recommended: marked && direction.recommended === true,
     mark: { version: block.version, direction: direction.id },
   });
@@ -1857,12 +1860,12 @@ export function directionPicker(checkpoint, profile, texts) {
   });
   const detailsRow = { id: MORE_DETAILS_ID, label: DETAILS_LABEL, recommended: false, details: true, ...(rich ? { description: RICH_DETAILS_DESCRIPTION } : {}) };
   const moreRow = more ? [reviseRow(more, more.id, more.label, texts.more_note)] : [];
-  // The direction a clickable row is offered for: the first that moves, else the recommended one.
+  // The directions a clickable row is offered for: the ones that move, else the recommended one, less those with a page already.
   const moving = list.filter(direction => direction.moves === true);
-  const clickableFor = clickable ? (moving.length ? moving : list.filter(direction => direction.recommended === true).slice(0, 1)) : [];
+  const clickableFor = clickable ? (moving.length ? moving : list.filter(direction => direction.recommended === true).slice(0, 1)).filter(direction => !direction.clickable) : [];
 
   const lines = [
-    ...(clickable ? [texts.clickable_line] : []),
+    ...(clickable ? [list.some(direction => direction.clickable) ? texts.clickable_other_line : texts.clickable_line] : []),
     ...(roles.comment ? [texts.comment_line] : []),
     ...(texts.spent ? [texts.ceiling_line] : []),
   ];
@@ -1937,13 +1940,34 @@ function rowTitles(list, reserved, clickable) {
   return titles;
 }
 
+/** Why the direction is the recommended one, as a sentence of its own; '' for any other, or with no reason. */
+function whyRecommended(direction) {
+  return direction.recommended === true && typeof direction.reason === 'string' && direction.reason.trim() !== ''
+    ? `${WHY_RECOMMENDED}${sentenceOf(direction.reason)}` : '';
+}
+
+/** A direction's line on the labels-only picker, the recommended one's reason after it. */
+function plainLine(direction) {
+  const why = whyRecommended(direction);
+  return why === '' ? direction.line : `${sentenceOf(direction.line)} ${why}`;
+}
+
+/** The room a recommended direction's own words keep in its description, however long its reason runs. */
+const DIRECTION_WORDS = 100;
+
 /**
- * A direction's description on the picker with descriptions: the recommended
- * one's reason; any other's line and how many screens it was drawn as.
+ * A direction's description on the picker with descriptions: its line, then
+ * the recommended one's reason, which the line gives way to, whole sentences
+ * first; any other's line and how many screens it was drawn as.
  */
 function directionText(direction) {
-  if (direction.recommended === true && typeof direction.reason === 'string' && direction.reason.trim() !== '') {
-    return sentencesFitted([`${WHY_RECOMMENDED}${sentenceOf(direction.reason)}`], DESCRIPTION_MAX);
+  const reason = whyRecommended(direction);
+  if (reason !== '') {
+    const why = clip(reason, DESCRIPTION_MAX - DIRECTION_WORDS - 1);
+    const room = DESCRIPTION_MAX - why.length - 1;
+    const line = sentenceOf(direction.line);
+    const ends = [...line.matchAll(/[.!?](?=\s|$)/g)].filter(end => end.index < room && !ABBREVIATION.test(line.slice(0, end.index)));
+    return `${ends.length ? line.slice(0, ends.at(-1).index + 1) : clip(line, room)} ${why}`;
   }
   const count = direction.screens?.length ?? 0;
   const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
