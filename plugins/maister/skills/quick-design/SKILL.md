@@ -144,7 +144,41 @@ question for the mockups.
   An area with sketches offers at most three option rows, the recommended one first, and "Show me other options" as its last row, four rows at most. An area without sketches offers all its options as rows, as before. Options past the three rows are named in the question text by the not-listed line, `Also offered, not listed: <option titles>; name one to choose it.`, and a typed option name chooses one. The question text of each area with sketches ends with the two lines, after its own text: "Any option can be made clickable: name it with the word clickable." and "Words that name a screen go to the next drawing as a comment on it."
   A typed answer (the free-text choice the picker adds) is the decision for that area, unless it is a clickable request or a comment, which the paragraphs after this step take.
 <!-- /rich-picker -->
-<!-- plain-picker
+<!-- copilot
+  The call is one form with one property per question, each `"type": "string"` — the question tool refuses a
+  property without its type — and a choice of its options: `oneOf` entries of `const` (the option's id) and `title` (its label, the recommended one's ending
+  "(Recommended)"), never a bare `enum` of ids — with the recommended option as its default, and
+  each option's description and the recommendation's reason as lines of the property's
+  description, since the form shows labels only; the form shows each property on a tab of its own.
+  An area with sketches takes at most three option rows, as `oneOf` entries, the recommended one first, and "Show me other options" as its last oneOf entry (its `const` `show-more`); an area without sketches takes all its options, as before. The options past the three go in the property's description with the not-listed line, `Also offered, not listed: <option titles>; name one to choose it.`, which a typed choice through the form's Other answers. The property's description ends with the two lines, one to a line: "Any option can be made clickable: name it with the word clickable." and "Words that name a screen go to the next drawing as a comment on it."
+-->
+<!-- codex
+  A call takes three questions at most, and a question three options of its own. Each question's id is
+  the area's id and its header the area in a word or two, at most 12 characters; the mockup
+  question's are `mockups` and "Mockups". The recommended option's label ends with "(Recommended)".
+  One or two areas and the mockup question are one call. Three areas and the mockup question are
+  four questions, so two calls: the three area questions first, then the mockup question alone.
+  When an answer in the first call asks for another drawing (other options, a clickable option or a
+  comment), draw it and ask the set again before the mockup question.
+  An area with sketches lists two options, the recommended one first, and "Show me other options"
+  as its last row, three rows at most. An area without sketches lists at most three options, the
+  recommended one first. The options past those are named in the question text by the not-listed
+  line, `Also offered, not listed: <option titles>; name one to choose it.` The question text of
+  each area with sketches ends with the two lines, after its own text: "Any option can be made
+  clickable: name it with the word clickable." and "Words that name a screen go to the next drawing
+  as a comment on it." The person types an option's name or such words in the note of None of the
+  above, which the host adds itself; the note is the decision for that area, unless it is a
+  clickable request or a comment, which the paragraphs after this step take.
+-->
+<!-- agy
+  The call is one form with one property per question, each `"type": "string"` — the question tool refuses a
+  property without its type — and a choice of its options: `oneOf` entries of `const` (the option's id) and `title` (its label, the recommended one's ending
+  "(Recommended)"), never a bare `enum` of ids — with the recommended option as its default, and
+  each option's description and the recommendation's reason as lines of the property's
+  description, since the form shows labels only; the form shows each property on a tab of its own.
+  An area with sketches takes at most three option rows, as `oneOf` entries, the recommended one first, and "Show me other options" as its last oneOf entry (its `const` `show-more`); an area without sketches takes all its options, as before. The options past the three go in the property's description with the not-listed line, `Also offered, not listed: <option titles>; name one to choose it.`, which a typed choice through the form's Other answers. The property's description ends with the two lines, one to a line: "Any option can be made clickable: name it with the word clickable." and "Words that name a screen go to the next drawing as a comment on it."
+-->
+<!-- opencode
   The call is one form with one property per question, each `"type": "string"` — the question tool refuses a
   property without its type — and a choice of its options: `oneOf` entries of `const` (the option's id) and `title` (its label, the recommended one's ending
   "(Recommended)"), never a bare `enum` of ids — with the recommended option as its default, and

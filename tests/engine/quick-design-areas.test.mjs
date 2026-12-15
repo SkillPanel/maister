@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { FIXTURES, ROOT, bashPath, run, verb } from '../helpers.mjs';
+import { FIXTURES, ROOT, agyRoot, codexRoot, opencodeRoot, run, variantRoot, verb } from '../helpers.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
+import { CODEX_ASK } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 import { MANIFEST_KEYS, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 import { writeMockupInput } from '../mockup-input.mjs';
 
@@ -193,9 +193,9 @@ test('each sketched option names its sketch by path, last and never cut, and the
   assert.doesNotMatch(skill, /Show the sketches with the options\./, 'no message of sketches written ahead of the question');
 });
 
-// Step 5's option lines. The rich passage and the plain one are read from the
+// Step 5's option lines. The rich passage and each host's own are read from the
 // raw skill text, each flattened, and the shared part is what stands outside
-// both markers, which every host's build keeps.
+// the markers, which every host's build keeps.
 const squash = text => text.replace(/\s+/g, ' ').trim();
 const CLICKABLE_LINE = 'Any option can be made clickable: name it with the word clickable.';
 const COMMENT_LINE = 'Words that name a screen go to the next drawing as a comment on it.';
@@ -206,12 +206,17 @@ function decisionStep() {
   const step = text.slice(text.indexOf('### 5. The decision step'), text.indexOf('### 6. Output'));
   const richOpen = step.indexOf('<!-- rich-picker -->');
   const richClose = step.indexOf('<!-- /rich-picker -->');
-  const plainOpen = step.indexOf('<!-- plain-picker');
-  const plainClose = step.indexOf('-->', plainOpen + '<!-- plain-picker'.length);
+  const hosts = Object.fromEntries(['copilot', 'codex', 'agy', 'opencode'].map(host => {
+    const passage = step.match(new RegExp(`^<!-- ${host}\\n([\\s\\S]*?)^-->$`, 'm'));
+    assert.ok(passage, `step 5 holds a passage for ${host}`);
+    return [host, squash(passage[1])];
+  }));
+  const lastClose = step.lastIndexOf('\n-->\n');
   return {
     rich: squash(step.slice(richOpen + '<!-- rich-picker -->'.length, richClose)),
-    plain: squash(step.slice(plainOpen + '<!-- plain-picker'.length, plainClose)),
-    shared: squash(step.slice(0, richOpen) + step.slice(plainClose + 3)),
+    hosts,
+    plain: hosts.copilot,
+    shared: squash(step.slice(0, richOpen) + step.slice(lastClose + '\n-->\n'.length)),
     step,
   };
 }
@@ -226,6 +231,12 @@ test('both picker passages offer at most three option rows, with "Show me other 
   }
   // The more row is one of the rows the question holds: three options and the round, four rows at most.
   assert.match(rich, /four rows at most/);
+});
+
+test('the hosts that take any number of option rows share one passage, word for word', () => {
+  const { hosts } = decisionStep();
+  assert.equal(hosts.agy, hosts.copilot);
+  assert.equal(hosts.opencode, hosts.copilot);
 });
 
 test('both picker passages carry the clickable line and the comment line, with the fixed wording', () => {
@@ -264,17 +275,36 @@ test('a typed clickable request runs a prototype turn with clickable set to that
   assert.match(comment, /carries no decision/);
 });
 
-test('the Copilot build renders both picker passages of step 5 with no broken pair, and the rendered step keeps the more row and the two lines', t => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-quick-design-render-'));
-  t.after(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
-  const copy = path.join(work, 'SKILL.md');
-  fs.copyFileSync(path.join(PLUGIN, 'skills/quick-design/SKILL.md'), copy);
-  const rendered = spawnSync(bashPath(), ['-c', 'source "$1" && render_plain_picker "$2"', 'bash', path.join(ROOT, 'platforms/lib.sh'), copy], { encoding: 'utf8' });
-  assert.equal(rendered.status, 0, rendered.stderr);
-  const text = fs.readFileSync(copy, 'utf8');
-  assert.doesNotMatch(text, /<!-- \/?rich-picker -->|<!-- plain-picker|^\s*-->\s*$/m, 'every picker marker is consumed');
-  const step = text.slice(text.indexOf('### 5. The decision step'), text.indexOf('### 6. Output'));
-  assert.ok(squash(step).includes('"Show me other options"'), 'the plain passage is kept');
-  assert.ok(squash(step).includes(CLICKABLE_LINE) && squash(step).includes(COMMENT_LINE), 'the two lines are kept');
-  assert.doesNotMatch(squash(step), /The recommended option's label ends with/, 'the rich passage is gone');
+/** Step 5 as the build at `root` ships it, its line breaks kept; the Antigravity CLI build may move it to a file of its own. */
+function builtStep(root) {
+  const dir = path.join(root, 'skills/quick-design');
+  const files = fs.readdirSync(dir, { recursive: true }).map(String).filter(name => name.endsWith('.md'));
+  const text = files.map(name => fs.readFileSync(path.join(dir, name), 'utf8')).find(each => each.includes('### 5. The decision step'));
+  assert.ok(text, `${dir} holds step 5`);
+  return text.slice(text.indexOf('### 5. The decision step'), text.indexOf('### 6. Output'));
+}
+
+test('each build renders step 5 with its own host\'s passage alone, and keeps the more row and the two lines', () => {
+  const { hosts } = decisionStep();
+  for (const [host, root] of [['copilot', variantRoot()], ['codex', codexRoot()], ['agy', agyRoot()], ['opencode', opencodeRoot()]]) {
+    const raw = builtStep(root);
+    const step = squash(raw);
+    assert.doesNotMatch(raw, /<!--|^\s*-->\s*$/m, `${host}: every marker is consumed`);
+    assert.ok(step.includes(hosts[host]), `${host}: its own passage is kept`);
+    assert.ok(hosts[host].includes('"Show me other options"'), `${host}: the more row`);
+    for (const line of [NOT_LISTED_LINE, CLICKABLE_LINE, COMMENT_LINE]) assert.equal(step.split(line).length - 1, 1, `${host}: said once: ${line}`);
+    assert.doesNotMatch(step, /No option carries a preview/, `${host}: the rich passage is gone`);
+  }
+});
+
+test('the Codex build asks step 5 within its question tool\'s limits: three options to a question, the more row among them, and three questions to a call', () => {
+  // The limits the engine's own Codex calls are built to; the passage spells them out.
+  assert.deepEqual([CODEX_ASK.questions, CODEX_ASK.options], [3, 3]);
+  const step = squash(builtStep(codexRoot()));
+  assert.match(step, /A call takes three questions at most, and a question three options of its own\./);
+  assert.match(step, /An area with sketches lists two options, the recommended one first, and "Show me other options" as its last row, three rows at most\./);
+  assert.match(step, /An area without sketches lists at most three options, the recommended one first\./);
+  assert.ok(step.includes(NOT_LISTED_LINE), 'the rest are named');
+  assert.match(step, /Three areas and the mockup question are four questions, so two calls: the three area questions first, then the mockup question alone\./);
+  assert.doesNotMatch(step, /at most three option rows|takes all its options|oneOf|one form with one property/, 'no other host\'s form or limits');
 });
