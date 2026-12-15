@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 import { ENGINE_DIR, FIXTURES, freeze, readState, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
@@ -14,10 +15,31 @@ const write = (run, patch) => writeState(run, delegating(patch, run));
 
 /** A step that declares a delivery scope closes only with one on disk that holds its shape: write it first. */
 function scopeFor(run, node) {
+  const areas = node.outputs?.artifacts?.decision_areas;
+  const alternatives = node.outputs?.artifacts?.alternatives;
+  if (typeof areas === 'string' && typeof alternatives === 'string') {
+    // The directions a marking gate draws its picker from, stamped from the brainstorm's markdown.
+    const markdown = '# Alternatives\n\nCalm list and bold board.\n';
+    const option = (id, title) => ({ id, title, description: `${title}.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen' });
+    fs.mkdirSync(path.dirname(path.join(run.dir, alternatives)), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, alternatives), markdown);
+    fs.writeFileSync(path.join(run.dir, areas), JSON.stringify({
+      version: 1,
+      source: { path: alternatives, sha256: createHash('sha256').update(markdown).digest('hex') },
+      areas: [{ id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.', directions: true, recommendation: null, alternatives: [option('calm', 'Calm list'), option('bold', 'Bold board')] }],
+    }));
+  }
   const scope = node.outputs?.artifacts?.delivery_scope;
   if (typeof scope !== 'string') return;
   fs.mkdirSync(path.dirname(path.join(run.dir, scope)), { recursive: true });
   fs.copyFileSync(path.join(FIXTURES, 'runs/team-calendar-sharing/outputs/delivery-scope.yml'), path.join(run.dir, scope));
+}
+
+/** The decision a gate records when answered with its first continue: a marking continue carries a mark written as text. */
+function firstDecision(gate) {
+  const option = firstContinue(gate);
+  const marks = typeof gate.options[option] === 'object' && gate.options[option].marks;
+  return { option, ...(marks ? { mark: { version: null, direction: 'calm' } } : {}), answered_by: 'operator', at: '2026-10-09T09:00:00Z' };
 }
 
 // What every built-in asks, and how each question reaches a person under each
@@ -74,7 +96,7 @@ const IN_NODE_COUNTS = {
   development: 11,
   migration: 5,
   performance: 7,
-  'product-design': 3,
+  'product-design': 4,
   research: 5,
   'mockup-studio': 0,
 };
@@ -204,7 +226,7 @@ function gatesUnder(t, name, driverName) {
       nodes[earlier.id] = completedEntry(earlier);
       scopeFor(run, earlier);
       node_summaries[earlier.id] = earlier.type === 'gate'
-        ? { decisions: [{ option: firstContinue(earlier), answered_by: 'operator', at: '2026-10-09T09:00:00Z' }] }
+        ? { decisions: [firstDecision(earlier)] }
         : SUMMARY;
     }
     // A verification before the gate ran its full suite, as its loop records
@@ -285,7 +307,7 @@ function reachedUnder(t, name, driverName) {
       reached.push(id);
       write(run, {
         nodes: { [id]: { status: 'completed' } },
-        node_summaries: { [id]: { decisions: [{ option: firstContinue(current), answered_by: 'operator', at: '2026-10-09T09:00:00Z' }] } },
+        node_summaries: { [id]: { decisions: [firstDecision(current)] } },
       });
     } else {
       scopeFor(run, current);

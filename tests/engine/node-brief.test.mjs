@@ -1871,7 +1871,7 @@ nodes:
 const markDirection = (id, title) => ({ id, title, description: `${title} across every screen.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen' });
 
 /** A run walked to `convergence`, its areas file and a drawn version on disk, the gate answered with `answer` and `extra` summary items. */
-function markRun(t, { answer = null, items = [] } = {}) {
+function markRun(t, { answer = null, items = [], drawn = true } = {}) {
   const run = scratch(t, { type: 'mark-sample', name: '2026-12-15-mark' });
   const definition = markDefinition(t);
   freeze(run, { definition });
@@ -1888,6 +1888,7 @@ function markRun(t, { answer = null, items = [] } = {}) {
     }],
   }));
   const versions = path.join(run.dir, MARK_MOCKUPS, 'versions');
+  if (drawn) {
   fs.mkdirSync(path.join(versions, 'v002'), { recursive: true });
   fs.mkdirSync(path.join(versions, 'v003'), { recursive: true });
   fs.writeFileSync(path.join(versions, 'index.json'), JSON.stringify({
@@ -1897,11 +1898,14 @@ function markRun(t, { answer = null, items = [] } = {}) {
       { version: 'v003', created: '2026-12-15T12:00:00Z', note: 'clickable', parent: 'v002', changed: [], clickable: { version: 'v002', area: 'direction', option: 'calm' } },
     ],
   }));
-  fs.writeFileSync(path.join(versions, 'v002', 'manifest.json'), JSON.stringify({ version: 'v002', screens: [], areas: [] }));
+  fs.writeFileSync(path.join(versions, 'v002', 'manifest.json'), JSON.stringify({ version: 'v002', screens: [{ slug: 'calm-list', title: 'Calendars', changed: true }, { slug: 'calm-detail', title: 'One calendar', changed: true }], areas: [{ id: 'direction', title: 'Direction', options: [{ id: 'calm', title: 'Calm list', screens: ['calm-list', 'calm-detail'] }, { id: 'bold', title: 'Bold board', screens: [] }] }] }));
+  }
+  // A remark is its own write, at a gate still open; the answer that completes the gate follows.
+  for (const item of items) write(run, { node_summaries: { 'direction-approval': { decisions: [item] } } });
   if (answer !== null) {
     write(run, {
       nodes: { 'direction-approval': { status: 'completed' } },
-      node_summaries: { 'direction-approval': { decisions: [...items, { option: 'choose-direction', by: 'operator', answered_by: 'Ola', via: 'terminal', at: '2026-12-15T13:00:00Z', ...answer }] } },
+      node_summaries: { 'direction-approval': { decisions: [{ option: 'choose-direction', by: 'operator', answered_by: 'Ola', via: 'terminal', at: '2026-12-15T13:00:00Z', ...answer }] } },
     });
   }
   return run;
@@ -1929,7 +1933,7 @@ test('node-brief: a step after a marked gate prints the mark, its pins, every re
 });
 
 test('node-brief: a mark written as text says so, and a step ahead of the gate or a run with no mark prints no mark line', t => {
-  const run = markRun(t, { answer: { mark: { version: null, direction: 'bold' } } });
+  const run = markRun(t, { drawn: false, answer: { mark: { version: null, direction: 'bold' } } });
   assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text, marked by Ola']);
   assert.deepEqual(markLines(nodeBrief(run.state, 'sketches').stdout), [], 'a step the gate comes after');
   const bare = markRun(t);

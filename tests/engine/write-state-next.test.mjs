@@ -14,6 +14,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -957,14 +958,29 @@ function unclocked(runAt) {
 /** The write that ends `node`: a gate answered with its continue, a step completed with a value for each it declares. */
 function ending(node, runAt) {
   if (node.type === 'gate') {
-    const [option] = Object.entries(node.options).find(([, effect]) => (typeof effect === 'string' ? effect : effect.effect) === 'continue');
-    return { nodes: { [node.id]: { status: 'completed' } }, node_summaries: { [node.id]: { decisions: [{ option, answered_by: 'tester', at: '2026-01-05T09:40:00Z' }] } } };
+    const [option, effect] = Object.entries(node.options).find(([, each]) => (typeof each === 'string' ? each : each.effect) === 'continue');
+    const mark = typeof effect === 'object' && effect.marks ? { mark: { version: null, direction: 'calm' } } : {};
+    return { nodes: { [node.id]: { status: 'completed' } }, node_summaries: { [node.id]: { decisions: [{ option, ...mark, answered_by: 'tester', at: '2026-01-05T09:40:00Z' }] } } };
   }
   const values = Object.fromEntries(Object.entries(node.outputs?.values ?? {}).map(([key, type]) => [key, type === 'bool' ? false : type?.enum ? type.enum[0] : 'x']));
   const scope = node.outputs?.artifacts?.delivery_scope;
   if (typeof scope === 'string') {
     fs.mkdirSync(path.dirname(path.join(runAt.dir, scope)), { recursive: true });
     fs.copyFileSync(SINGLE_SCOPE, path.join(runAt.dir, scope));
+  }
+  const areas = node.outputs?.artifacts?.decision_areas;
+  const alternatives = node.outputs?.artifacts?.alternatives;
+  if (typeof areas === 'string' && typeof alternatives === 'string') {
+    // The directions a marking gate draws its picker from: a brainstorm's areas file, stamped from its markdown.
+    const markdown = '# Alternatives\n\nCalm list and bold board.\n';
+    const option = (id, title) => ({ id, title, description: `${title}.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen' });
+    fs.mkdirSync(path.dirname(path.join(runAt.dir, alternatives)), { recursive: true });
+    fs.writeFileSync(path.join(runAt.dir, alternatives), markdown);
+    fs.writeFileSync(path.join(runAt.dir, areas), JSON.stringify({
+      version: 1,
+      source: { path: alternatives, sha256: createHash('sha256').update(markdown).digest('hex') },
+      areas: [{ id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.', directions: true, recommendation: null, alternatives: [option('calm', 'Calm list'), option('bold', 'Bold board')] }],
+    }));
   }
   return delegating({
     nodes: { [node.id]: { status: 'completed', ...(Object.keys(values).length ? { values } : {}) } },

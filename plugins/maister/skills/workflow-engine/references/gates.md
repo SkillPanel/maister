@@ -836,7 +836,7 @@ order, and the order is the contract:
    with `--node=<gate>`: it builds the request exactly as `gate-brief --request` prints it**; a
    refusal of that brief is handled as above. The one exception is a gate refused
    `gate-brief-no-graph` (above): its request is sent as JSON, by here-string or in the patch file.
-   **There is no second call here, and there must not be**: the run is pending from the moment
+   **There is no second call here**: the run is pending from the moment
    the request file lands, and while the gate is pending a host may deny the engine's shell calls.
    **When `gate-request` answers `gate-request-unavailable`, this edition carries no gate
    module and the run cannot suspend:** stop with `RUN-FAILED: gate-request-unavailable` —
@@ -857,7 +857,7 @@ suspended the moment step 2's marker publishes. **The commit point is `gate_pend
 
 **A sub-run suspends on the same shape**: the child freeze (W2) and the parent's record of the
 link (W3) both complete **before** the write that projects the dashboard and before
-`WAITING-SUBRUN` is printed (`references/sub-runs.md` § *Walk one* and § *Walk two* carry both walks).
+`WAITING-SUBRUN` is printed (`references/sub-runs.md` § *Walk one* and § *Walk two* carry both).
 
 **The `gate-request` verb** derives everything from `--state` — the run directory, the `gates/`
 directory and the frozen graph the node id is checked against. A document sent in place of
@@ -866,7 +866,7 @@ flag read under the question tool's own spelling too, on the request and on each
 `note:` line, and written under the request's — and the
 verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. It also
 sets each option's `effect` — `continue`, `revise` or `stop` — from the frozen definition, for a
-gate, the closing checkpoint and a node's question set alike, so that a reader of the request finds
+gate, the closing checkpoint and a node's question set alike, so a reader of the request finds
 what every option does without the definition: a document need not state it, and one that states
 another is corrected. An option the definition does not give the gate is left as sent. `since` is the
 request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
@@ -884,8 +884,8 @@ it is cleared with the marker when the answer is folded. It never writes, and is
 `gate-request-unavailable`, `gate-request-invalid`, `gate-request-exists`, `gate-request-pending`,
 `gate-unwritable` and `gate-temp-exists` — each have a row in `references/writing-state.md`
 § *When a write is refused*, which says what it means and what to do; print one with
-` § <the code>` after that section. Because the marker rides along, the
-verb may also return any refusal `write-state` names, verbatim and with its own code.
+` § <the code>` after that section. The verb may also return any refusal
+`write-state` names, verbatim.
 
 **A refusal leaves the run unsuspended.** If anything after the request file refuses, the
 request file this call published is removed and the index regenerated without it, so the same
@@ -943,10 +943,8 @@ an immediate re-validation through the writer.
 1. Read the request file and the state with read-only tools; those are answered before any
    state is read.
 2. Validate the answer against the request's own option ids. Not one of them → print
-   `GATE-INVALID: <reason>`, write nothing, stay suspended. The same for the option the
-   request's `directions.roles.mark` names, answered with no `mark` block beside it on the
-   answer file: a direction is never chosen for the person, so the reason says the mark is
-   missing.
+   `GATE-INVALID: <reason>`, write nothing, stay suspended. So is the `directions.roles.mark`
+   option with no `mark` block beside it: the reason says the mark is missing.
 3. `gate_pending` already `null` → print `GATE-ALREADY-ANSWERED`, write nothing. A gate is
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,

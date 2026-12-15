@@ -19,7 +19,7 @@ const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 const BUILT_INS = fs.readdirSync(WORKFLOWS).filter(file => file.endsWith('.yml')).map(file => file.slice(0, -4)).sort();
 
 /** Refusals that say the gate is not asked on this path, never that its request is short of anything. */
-const NOT_ASKED = /^(gate-guard-false|gate-brief-value-missing): /;
+const NOT_ASKED = /^(gate-guard-false|gate-brief-value-missing|gate-brief-no-directions): /;
 
 function resolved(name) {
   const result = verb(['resolve', `--definition=${path.join(WORKFLOWS, `${name}.yml`)}`]);
