@@ -8,12 +8,46 @@ in flight.
 
 ### What's new
 
+- **Product design: choose a whole direction once, where it is drawn.** Instead of one question
+  per decision area, the run draws the open directions whole, each a group of screens with a title
+  and one line, and asks once: "Which direction should the brief build on?" The recommended
+  direction comes first with its reason. **Show me other directions** draws two or three new ones
+  that join the same list; **Make <title> clickable** draws a page you can click through, offered
+  for a direction that moves and on request for any; words that name a screen go to the next
+  drawing, and words that name none are kept as a remark. The rules no picture shows are then
+  asked one card each, and the final screens build on the chosen direction, redrawing only what a
+  decided change touches. At the start, `--first-look` (or a question at the scope checkpoint)
+  sets how wide the first look is: let it decide, two or three directions, or explore widely. The
+  scope checkpoint passes by itself under a driver when nothing is open; in a terminal only when
+  `workflows.product-design.auto_continue` lists it. Quick-design's drawn options gain the same
+  "show me other options", clickable and comment lines. For drivers: interface 3.4 adds the
+  request's `directions` block, the answer's `mark` block (version, direction, pins and
+  remarks) and the mockup studio's `clickable` input.
+- **A checkpoint is headed by what it decides.** The question and the panel above it now carry the
+  checkpoint's own title, such as "Approve specification", where they named the step before it.
+- **"Investigate first" asks what to check only when you choose it.** On Copilot, the question for a
+  decision no longer carries a second, empty field to pass over.
+- **Runs no longer stop at their first step on newer Copilot CLI versions.** On Copilot, a run now hands
+  its state to the engine in a file instead of inside the shell command, which Copilot could refuse.
 - **A new run starts only in a folder named by its date.** A workflow run frozen in
   `.maister/tasks/<type>/<name>/` whose name does not open with `YYYY-MM-DD-` is refused
   (`state-run-folder-undated`) before anything is written, and the refusal names the dated folder
   to use, such as `.maister/tasks/small-change/2026-12-14-small-change/`. Until now it was only a
   warning, and a run that went on there was one a driver never found. Runs already started in an
   undated folder resume as before.
+- **A change to your design tokens or app shell no longer redraws every mockup reference page
+  by itself.** The tokens and shell are drawn again first and compared with what the grounding
+  pack recorded; only when their values really differ are all reference pages drawn again, and
+  otherwise only the pages whose own files changed. A component your pages use (a chip, a menu, a
+  toast) is a source of those pages, never of the frame, so a change to it redraws only the pages
+  that use it. A mockup turn draws the frame and its own pages only, and leaves the others marked
+  stale for a later `--ground`. `--ground` names the pages and drawing agents a full rebuild would
+  take before it starts, and asks first: every page if the frame differs, or only the stale pages.
+  A pack built before keeps working; its first frame check counts the frame as changed, and its
+  frame sources are recorded under the new rule from then on. For drivers: the plan
+  `ground-status` prints gains `frame_check`, `narrow` and `if_frame_differs`, a page may be
+  redrawn for the reason `frame`, `grounding.json` may record `frame` and a reference's
+  `frame_stale`, and `last_build` may record `frame` and `left_stale`.
 - **For drivers: a change to a whole question set.** A question set's answer block may carry
   `rework: {note}` beside or in place of the picked option, and a gate request carries an optional
   `rework: {kind}` (`questions`, `decision-areas` or `findings`) when its step takes a change.
@@ -135,6 +169,9 @@ in flight.
 - **For drivers: interface 3.0.** The checkpoint no longer carries `grants`. The gate request carries `ceiling` (`approve`, `advice` or `decide`) just before `triage` when the run has a ceiling. A driver that requires `checkpoint.grants` must stop requiring it, and records a publish itself; nothing in a run pushes.
 
 ### Upgrading
+
+- **A product design run waiting at its direction checkpoint when you update** cannot go on with the
+  new direction step. Finish it on the plugin version it started with, or start it again.
 
 - **A run in flight whose older plugin version is still on disk** finishes on that version. Started without `--publish`, it is not asked about pushing. Started with it, it still asks whether to push the branch, and its last step still pushes and opens the pull request; your CLI's permissions decide that push.
 - **A development run in flight whose plugin files were replaced by the update** warns that its definition changed and goes on with the updated workflow. It may ask you to approve the plan twice: the checkpoint `planning-approval-publish` stays for such runs alone, and asks only that. It finishes without committing, pushing or opening a pull request, even if it was started with `--publish`; take those steps yourself. It also no longer skips by itself a step that does not apply or that you turned down, such as the browser checks or the user documentation: say that the step should be recorded as skipped, its checkpoint too, and the run goes on, or start a new run.

@@ -112,7 +112,7 @@ test('the specification\'s two writers write the fixed shape, run draw-pages on 
 
 test('product design\'s convergence writes "The chosen direction", runs draw-pages on the document, and says where a session writes chosen', () => {
   const guide = read('skills/workflow-engine/workflows/product-design.md');
-  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `direction-approval`'));
+  const section = guide.slice(guide.indexOf('## `convergence`'), guide.indexOf('## `specification`'));
   assert.match(section, /second-level heading named "The chosen direction"/);
   assert.match(section, /picture, when you draw one, is a fenced block there/);
   assert.match(section, /draw-pages --file=<task path>\/analysis\/design-decisions\.md/);

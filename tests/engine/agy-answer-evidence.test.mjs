@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { FIXTURES, agyEngine, agyRoot, delegating, freeze, reach, readState, run as runScript, scratch } from '../helpers.mjs';
+import { answerCovered, answerEvidence } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
 // The Antigravity CLI's outcome hook leaves the note every host with a hook
 // leaves (`.ask.result.json`), read from `ask_question`'s `A<n>:` lines through
@@ -86,4 +87,23 @@ test('agy evidence: with no current note — none at all, or only a retired one 
   placeNote(retired.dir, { outcome: 'none', at, questions: ['decision'] }, USED);
   const stood = record(retired, CONTINUE);
   assert.equal(stood.code, 0, `a retired note does not count: ${stood.stderr}`);
+});
+
+// A direction step's form returns a row id for each direction and each
+// clickable row, `<option>/<direction id>`. The writer reads it as the option
+// before the slash, and for the marking continue only when the suffix is the
+// direction the mark records.
+
+test('agy evidence: a direction or clickable row id names its option, and a direction row only the direction the mark records', t => {
+  const run = scratch(t);
+  const covered = (value, answer) => {
+    fs.writeFileSync(path.join(run.dir, '.ask.result.json'), `${JSON.stringify({ outcome: 'person', at: '2026-12-15T12:00:00.000Z', questions: ['decision'], answers: value })}\n`);
+    return answerCovered(answerEvidence(run.dir, {}, 'agy'), answer);
+  };
+  const mark = { version: 'v002', direction: 'calm' };
+  assert.equal(covered('choose-direction/calm', { kind: 'checkpoint', option: 'choose-direction', mark }), true, 'the direction picked');
+  assert.equal(covered('make-clickable/calm', { kind: 'send-back', option: 'make-clickable' }), true, 'the clickable revise');
+  assert.equal(covered('choose-direction/calm', { kind: 'checkpoint', option: 'choose-direction', mark: { ...mark, direction: 'bold' } }), false, 'another direction than the one picked');
+  assert.equal(covered('pick-direction/calm', { kind: 'checkpoint', option: 'choose-direction', mark }), false, 'a prefix that is no option of the gate');
+  assert.equal(covered('make-clickable/calm', { kind: 'checkpoint', option: 'choose-direction', mark }), false, 'another option\'s row');
 });

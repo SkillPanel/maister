@@ -150,6 +150,15 @@ test('a host marker spelled otherwise stops the build', t => {
   assert.match(result.stderr, /^build: .*lib\/host\.mjs names no SHIPPED_HOST line; the engine would take this build for Claude Code's$/m);
 });
 
+test('a source passage the JSON-by-file step cannot find stops the build', t => {
+  const root = scratchRoot(t);
+  const skill = path.join(root, 'plugins/maister/skills/workflow-engine/SKILL.md');
+  fs.writeFileSync(skill, read(root, 'plugins/maister/skills/workflow-engine/SKILL.md').replace('no redirection other than the here-string', 'no redirection but the here-string'));
+  const result = build(['--out', slash(path.join(tempDir(t), 'copilot'))], root);
+  assert.equal(result.code, 1, result.stderr);
+  assert.match(result.stderr, /^build: .*SKILL\.md holds 0 of the one passage that begins "assigned first and used in it/m);
+});
+
 test('a manifest named otherwise stops the build, and an output folder holding the source is refused', t => {
   const root = scratchRoot(t);
   const manifest = path.join(root, 'plugins/maister/.claude-plugin/plugin.json');

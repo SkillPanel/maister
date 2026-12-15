@@ -174,7 +174,7 @@ test('a turn that changes an existing screen refreshes a pack stale for it, star
   const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
   const skill = read('skills/mockup-studio/SKILL.md');
   assert.match(skill, /with `--existing=<names>`, the existing screens the turn changes, comma-separated, when step 1 found any/);
-  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is refreshed for those screens before anything is drawn, .* with the same `--existing` and no question, whatever the plan/);
+  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is refreshed for those screens before anything is drawn, .* with the same `--existing`, `--narrow` and no question: only the stale pages of those screens are drawn again/);
   assert.match(skill, /Only the case above draws a recorded page again/);
   assert.match(skill, /A session that cannot dispatch an agent never refreshes in its own place/);
   assert.ok(!skill.includes('A turn never rebuilds an existing pack'), 'the old rule is gone');
@@ -570,7 +570,7 @@ test('a turn given no fidelity carries on at the version it builds on, and every
   assert.match(recorded, /and `fidelity` set to `--fidelity` when given, else to the `fidelity` the manifest of that version records \(left out when there is no version yet\), since a run started with none is given the definition's `sketch`/);
   assert.match(recorded, /An inline turn on [^|]*with `fidelity` passed only when `--fidelity` is given/);
   const next = skill.slice(skill.indexOf('### Turn N+1, and the record folder'));
-  assert.match(next, /Its `fidelity` is the one the new turn names, else the previous run's `values\.fidelity`: the definition's `sketch` is a first turn's default/);
+  assert.match(next, /Its `fidelity` is the one the new turn names, else the one that `against`'s `manifest\.json` records, which after a clickable turn is not the previous run's `values\.fidelity`: the definition's `sketch` is a first turn's default/);
 
   const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
   const does = studio.slice(studio.indexOf('**Does.**'), studio.indexOf('**Writes.**'));
@@ -797,4 +797,30 @@ test('a partial return is a notes line the close prints, and a derived state kee
   assert.ok(drawing.includes('**A group that comes back `partial`**'));
   assert.ok(drawing.includes('Everything outside the replaced regions stays as the base has it'));
   assert.ok(flat(path.join(PLUGIN, 'agents/mockup-screen-drawer.md')).includes('a count, a filter label or a total that differs in that state goes inside a replaced region'));
+});
+
+test('a drawn direction, more directions, a clickable turn and a drop-only turn: the skill and the contract say each', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const contract = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/turn-contract.md'), 'utf8').replace(/\s+/g, ' ');
+  // The input row and the turn file's key.
+  const row = fs.readFileSync(SKILL, 'utf8').split('\n').find(line => line.startsWith('| `clickable` | '));
+  assert.ok(row, 'the turn inputs name `clickable`');
+  assert.match(row, /`<area id>\/<option id>`/);
+  assert.match(skill, /writes `clickable` into `\.turn\.json` beside `fidelity: prototype` and `against`/);
+  assert.match(skill, /A clickable version never moves the index's `latest` and refreshes no flat view/);
+  // The default of the next turn skips a clickable version, in both places that state it.
+  assert.match(skill, /Absent: the latest, which is never a clickable version, or none on a first turn/);
+  assert.match(skill, /`against` set to the last version that is not a clickable one, which is `latest` in `versions\/index\.json`/);
+  assert.match(skill, /A drawn direction is an option of the areas file's direction area drawn as several screens/);
+  assert.match(skill, /its slugs `<direction id>-<screen>`/);
+  assert.match(skill, /lists every direction of the file handed in/);
+  assert.match(skill, /A turn that only drops screens and carries the rest publishes a version with nothing drawn/);
+  // The contract's three tables.
+  assert.match(contract, /\| `clickable` \| no \| the `<area id>\/<option id>` a prototype turn makes clickable/);
+  assert.match(contract, /\| `clickable` \| object \| no \| `\{version, area, option\}`/);
+  assert.match(contract, /`\{version, created, note, parent, changed, restyled\?, format, clickable\?\}`/);
+  assert.match(contract, /a clickable version leaves `latest` where it was/);
+  assert.match(contract, /`clickable` without `fidelity: prototype`, without `against`, or naming no option of `against`'s `areas`/);
+  // Still asks nothing.
+  assert.doesNotMatch(skill, /AskUserQuestion/);
 });

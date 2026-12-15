@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 import { ROOT, run } from '../helpers.mjs';
 import { GROUNDING_KEYS, GROUNDING_SCHEMA_VERSION } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
-import { blobHash, contentHash } from '../../plugins/maister/skills/mockup-studio/scripts/lib/grounding.mjs';
+import { blobHash, contentHash, frameHash } from '../../plugins/maister/skills/mockup-studio/scripts/lib/grounding.mjs';
 
 // The grounding verbs, run as a child process the way the skill runs them:
 // the builder writes `<pack>/.sources.json`, `turn.mjs ground-seal` hashes
@@ -41,6 +41,7 @@ function writeSources(where, body) {
       { path: 'package-lock.json', kind: 'lockfile', package: 'ui-kit' },
     ],
     images: [{ path: 'logo.png' }],
+    frame: { values: [{ name: '--accent', value: '#336' }], shell: ['header'] },
   }));
 }
 
@@ -83,6 +84,7 @@ test('seal writes grounding.json with the declared keys and deletes the input', 
   assert.equal(fs.existsSync(where.sourcesFile), false);
   const written = JSON.parse(fs.readFileSync(path.join(where.pack, 'grounding.json'), 'utf8'));
   assert.deepEqual(Object.keys(written).sort(), Object.keys(GROUNDING_KEYS).sort());
+  assert.deepEqual(written.frame, { hash: frameHash({ values: [{ name: '--accent', value: '#336' }], shell: ['header'] }), values: 1, shell: 1 }, 'the frame\'s facts are kept as their hash and counts');
   assert.equal(written.schema_version, GROUNDING_SCHEMA_VERSION);
   assert.equal(written.digest, result.json.digest);
   const entry = written.sources.find(each => each.kind === 'lockfile');
@@ -405,7 +407,8 @@ test('ground-add records one more reference in a sealed pack, hashing only its s
   const after = where.grounding();
   assert.deepEqual(added.json, { ok: true, digest: after.digest, reference: 'billing', references: 3, sources: before.sources.length + 1 });
   assert.notEqual(after.digest, before.digest, 'the pack holds one more file and one more source');
-  assert.deepEqual(Object.keys(after).sort(), Object.keys(GROUNDING_KEYS).sort());
+  // A pack sealed with no frame facts keeps no frame record.
+  assert.deepEqual(Object.keys(after).sort(), Object.keys(GROUNDING_KEYS).filter(key => key !== 'frame').sort());
   assert.deepEqual([after.schema_version, after.built, after.images], [before.schema_version, before.built, before.images]);
   assert.deepEqual(after.sources.slice(0, before.sources.length), before.sources, 'every recorded hash is kept as it was sealed');
   assert.deepEqual(after.sources.at(-1), { path: 'src/billing.html', hash: blobHash(Buffer.from('<section>billing</section>\n')), kind: 'screen' });

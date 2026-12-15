@@ -9,7 +9,8 @@ import {
   ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, maskRoot, delegating, prerequisites, reach, readState, run as runScript, scratch, scratchPlugin, variantRoot, verb, write,
 } from '../helpers.mjs';
 import {
-  FIXED_LABELS, areaDetails, areaDetailsPicker, areaEntry, areaPicker, loadAreas,
+  CEILING_LINE, CHOSEN_DIRECTION, CLICKABLE_LINE, CLICKABLE_ROW, COMMENT_LINE, FIXED_LABELS, MORE_NOTE,
+  areaDetails, areaDetailsPicker, areaEntry, areaPicker, chosenLine, clickableRow, directionAreaOf, loadAreas, ruleAreas,
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { areaBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/area-brief.mjs';
 import { QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
@@ -482,10 +483,11 @@ const WORKFLOWS = {
 /**
  * The valid fixture's areas at `run`'s declared path, stamped from the
  * markdown the brainstorm declares beside them: `source.md`'s bytes, copied
- * to that path, which the file's `source.path` names.
+ * to that path, which the file's `source.path` names. Product design's carry
+ * the direction area its marking gate asks from once `directed` is set.
  */
-function placeAreas(run, spec) {
-  const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+function placeAreas(run, spec, { directed = false } = {}) {
+  const doc = directed ? withDirections() : JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
   doc.source.path = spec.markdown;
   for (const relative of [spec.declared, spec.markdown]) fs.mkdirSync(path.join(run.dir, path.dirname(relative)), { recursive: true });
   fs.writeFileSync(path.join(run.dir, spec.declared), `${JSON.stringify(doc, null, 2)}\n`);
@@ -803,6 +805,9 @@ function drivenRun(t, { engine = ENGINE, frozenBy = engine, spec = WORKFLOWS.res
   const ahead = Object.fromEntries(prerequisites(run, [spec.producer]).map(id => [id, { status: 'completed' }]));
   passed(engine, ['write-state', `--state=${run.state}`], delegating({ nodes: ahead }, run));
   passed(engine, ['write-state', `--state=${run.state}`], { nodes: { [spec.producer]: { status: 'completed' }, [spec.node]: { status: 'running' } } });
+  // Product design asks its rule cards after the direction checkpoint, which the walk passes too.
+  const between = prerequisites(run, [spec.node]);
+  if (between.length) passed(engine, ['write-state', `--state=${run.state}`], delegating({ nodes: Object.fromEntries(between.map(id => [id, { status: 'completed' }])) }, run));
   placeAreas(run, spec);
   return { ...run, ...spec, engine, patch: path.join(run.dir, '.state-patch.json') };
 }
@@ -1332,7 +1337,7 @@ test('sketches: an ASCII folder names each alternative by the flat document and 
   assert.equal(pickerOf(none, 'storage').stderr, `warning: area-sketches-missing:${MOCKUPS}:storage\n`);
 });
 
-test('sketches: the plain picker offers investigate-first before More details and --ask gains the optional check property', t => {
+test('sketches: the plain picker offers investigate-first before More details, and the --ask form carries the choice alone', t => {
   const run = sketchRun(t);
   drawPages(run, 'storage-same-db');
   const { picker: plain } = pickerOf(run, 'storage', 'plain');
@@ -1346,11 +1351,16 @@ test('sketches: the plain picker offers investigate-first before More details an
   assert.deepEqual(Object.keys(call), ['message', 'requestedSchema']);
   assert.equal(call.message, plain.question);
   const { properties, required } = call.requestedSchema;
-  assert.deepEqual(Object.keys(properties), ['decision', 'check']);
-  assert.deepEqual(properties.check, { type: 'string', title: 'What to check' });
-  assert.deepEqual(required, ['decision'], 'the choice alone is required');
+  assert.deepEqual(Object.keys(properties), ['decision'], 'no second field to pass over empty');
+  assert.deepEqual(required, ['decision']);
   assert.deepEqual(properties.decision.oneOf.at(-2), { const: 'investigate-first', title: 'Investigate first' });
   assert.equal(properties.decision.default, 'same-db');
+
+  // On Copilot what to check follows the call as words, asked only once "Investigate first" is chosen.
+  const copilot = runScript(path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), ['area-brief', `--state=${run.state}`, `--node=${run.node}`, '--area=storage', '--ask']);
+  assert.equal(copilot.code, 0, copilot.stderr);
+  assert.ok(copilot.stdout.startsWith(`${QUESTION_LINE.copilot}\n\n{`), copilot.stdout);
+  assert.match(copilot.stdout, /\n\ncheck: only when the answer is "Investigate first", [^\n]+\nWhat should be checked first, in the code and the docs, for [^\n]+\?\n$/);
 
   // Without the key the call is what it was: one property, no check, no option.
   const before = atConvergence(t);
@@ -1541,7 +1551,7 @@ test('sketches: under a driver an investigation, chosen or worded, is held under
   const run = drivenRun(t, { spec: WORKFLOWS['product-design'] });
   markAreas(run, ['storage']);
   drawPages(run, 'storage-same-db');
-  // The route as a run records it, for the direction gate this closes on.
+  // The route as a run records it, up to the rule cards.
   passed(run.engine, ['write-state', `--state=${run.state}`], {
     nodes: {
       intake: { status: 'completed', values: { draws: true } },
@@ -1611,8 +1621,8 @@ test('sketches: under a driver an investigation, chosen or worded, is held under
     } },
   });
   assert.deepEqual(answersBy(access).map(item => [item.answer, item.round]), [['Check the audit log', 3]]);
-  const gate = JSON.parse(passed(run.engine, ['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--checkpoint']).stdout);
-  assert.equal(gate.decisions.operator.count, 3, 'one answer per area, the last check among them');
+  const answered = readState(run).node_summaries[run.node].decisions.filter(item => item.by === 'operator' && item.question_id);
+  assert.equal(answered.length, 3, 'one answer per area, the last check among them');
 });
 
 test('sketches: a run whose convergence names none keeps every form byte-identical to the renderers without the opt-in', t => {
@@ -1642,7 +1652,7 @@ test('sketches: a run whose convergence names none keeps every form byte-identic
 /** The areas file at `run`'s declared path, rewritten whole and stamped from the markdown's current bytes. */
 function restamp(run) {
   const file = path.join(run.dir, run.declared);
-  const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+  const doc = run.producer === 'alternatives' ? withDirections() : JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
   doc.source = { path: run.markdown, sha256: createHash('sha256').update(fs.readFileSync(path.join(run.dir, run.markdown))).digest('hex') };
   fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
 }
@@ -1650,6 +1660,7 @@ function restamp(run) {
 test('area-brief --check: the brainstorm node checks its own file, and a correction to the markdown alone reads stale until the file is rewritten', t => {
   for (const workflow of Object.keys(WORKFLOWS)) {
     const run = atConvergence(t, { workflow, producer: 'running', asking: 'pending' });
+    placeAreas(run, run, { directed: workflow === 'product-design' });
     const check = () => brief(run, ['--check'], { node: run.producer });
     const before = snapshotOf(run.dir);
     const fresh = check();
@@ -1676,6 +1687,27 @@ test('area-brief --check: the brainstorm node checks its own file, and a correct
     restamp(run);
     assert.deepEqual(JSON.parse(check().stdout).areas, ['storage', 'access', 'sharing-screen'], workflow);
   }
+});
+
+test('area-brief --check: a brainstorm whose areas a marking gate asks reads a file with no direction area as a fallback; the rule cards and a gate that marks nothing do not', t => {
+  const run = atConvergence(t, { workflow: 'product-design', producer: 'running', asking: 'pending' });
+  const warning = `decision-areas-no-direction-area:${run.declared}`;
+  const checked = brief(run, ['--check'], { node: run.producer });
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.deepEqual(JSON.parse(checked.stdout), { ok: true, fallback: true, errors: [], warnings: [warning], rules: RULES });
+  assert.equal(checked.stderr, `warning: ${warning}\n`);
+
+  // A direction area alone is a file the gate can ask from: no rule area is owed.
+  const file = path.join(run.dir, run.declared);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...doc, areas: [directionArea()] }));
+  const alone = JSON.parse(brief(run, ['--check'], { node: run.producer }).stdout);
+  assert.deepEqual([alone.fallback, alone.areas, alone.warnings], [undefined, [], []]);
+
+  const asking = atConvergence(t, { workflow: 'product-design' });
+  assert.equal(JSON.parse(brief(asking, ['--check']).stdout).fallback, undefined, 'the rule cards need no direction area');
+  const research = atConvergence(t, { producer: 'running', asking: 'pending' });
+  assert.equal(JSON.parse(brief(research, ['--check'], { node: research.producer }).stdout).fallback, undefined);
 });
 
 test('area-brief --check: the convergence node checks the file it asks from, after a correction during the convergence', t => {
@@ -1898,4 +1930,220 @@ test('area-brief: an area with a subject keeps it through a details re-ask and a
   const reworked = setWritten(run, ['--area=storage']);
   assert.deepEqual(reworked.reopened, ['convergence-decisions-storage']);
   assert.deepEqual(storage(reworked).subject, { kind: 'role', about: 'data protection' }, 'the reopened area keeps its subject');
+});
+
+// ---------------------------------------------------------------------------
+// the direction area
+// ---------------------------------------------------------------------------
+
+/** A direction area for the valid fixture's front: `count` whole directions, the second one moving. */
+function directionArea(count = 3) {
+  const directions = Array.from({ length: count }, (_, at) => ({
+    id: `way-${at + 1}`,
+    title: `Way ${at + 1}`,
+    description: `Direction ${at + 1} across every screen.`,
+    pros: ['Reads at a glance'],
+    cons: ['Less on screen'],
+    key_pro: 'Reads at a glance',
+    key_con: 'Less on screen',
+    ...(at === 1 ? { moves: true } : {}),
+  }));
+  return {
+    id: 'direction',
+    area: 'Direction',
+    question: 'Which whole direction should the screens take?',
+    why: 'Every later rule follows from it.',
+    directions: true,
+    recommendation: { alternative: 'way-1', reason: 'Fewest steps' },
+    alternatives: directions,
+  };
+}
+
+/** The valid fixture with a direction area put first, then `edit` applied. */
+function withDirections(edit, count = 3) {
+  const doc = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+  doc.areas.unshift(directionArea(count));
+  edit?.(doc);
+  return doc;
+}
+
+test('area-brief: a direction area first, with one to ten directions, loads, and a file without one reads as today', () => {
+  const dir = scratchTask();
+  const file = path.join(dir, 'decision-areas.json');
+  for (const count of [1, 10]) {
+    fs.writeFileSync(file, JSON.stringify(withDirections(null, count), null, 2));
+    const loaded = loadAreas({ file, taskDir: dir });
+    assert.ok(loaded.areas, `${count} directions: ${loaded.warning}`);
+    assert.equal(loaded.areas[0].directions, true);
+    assert.equal(directionAreaOf(loaded.areas).id, 'direction');
+    assert.deepEqual(ruleAreas(loaded.areas).map(area => area.id), areas().map(area => area.id), 'the rule areas are the rest, in order');
+  }
+  assert.equal(directionAreaOf(areas()), null, 'the valid fixture holds no direction area');
+  assert.deepEqual(ruleAreas(areas()), areas());
+});
+
+test('area-brief: the direction keys are judged with the existing faults', () => {
+  const dir = scratchTask();
+  const file = path.join(dir, 'decision-areas.json');
+  const cases = [
+    ['too-few at areas.0.alternatives', doc => { doc.areas[0].alternatives = []; }],
+    ['wrong-type at areas.0.alternatives', null, 11],
+    ['wrong-type at areas.0.directions', doc => { doc.areas[0].directions = 'yes'; }],
+    ['wrong-type at areas.0.alternatives.1.moves', doc => { doc.areas[0].alternatives[1].moves = 'on hover'; }],
+    ['unknown-key at areas.1.alternatives.0.moves', doc => { doc.areas[1].alternatives[0].moves = true; }],
+    ['duplicate at areas.1.directions', doc => { doc.areas[1].directions = true; }],
+    ['depends-order at areas.1.directions', doc => { doc.areas.splice(1, 0, doc.areas.shift()); }],
+  ];
+  for (const [fault, edit, count] of cases) {
+    fs.writeFileSync(file, JSON.stringify(withDirections(edit, count ?? 3), null, 2));
+    assert.deepEqual(loadAreas({ file, taskDir: dir }), { warning: `decision-areas-invalid:decision-areas.json:${fault}` }, fault);
+  }
+  const rule = JSON.parse(fs.readFileSync(fixture('valid.json'), 'utf8'));
+  rule.areas[0].alternatives[0].moves = true;
+  fs.writeFileSync(file, JSON.stringify(rule, null, 2));
+  assert.deepEqual(loadAreas({ file, taskDir: dir }), { warning: 'decision-areas-invalid:decision-areas.json:unknown-key at areas.0.alternatives.0.moves' },
+    'moves outside a direction area');
+});
+
+test('area-brief: the fixed texts of the direction step are listed in the shape reference', () => {
+  const reference = fs.readFileSync(REFERENCE, 'utf8');
+  for (const text of [CLICKABLE_ROW, CLICKABLE_LINE, COMMENT_LINE, CEILING_LINE, MORE_NOTE, CHOSEN_DIRECTION]) {
+    assert.ok(FIXED_LABELS.includes(text), `FIXED_LABELS lists ${JSON.stringify(text)}`);
+    assert.ok(reference.includes(text), `the reference lists ${JSON.stringify(text)}`);
+  }
+  assert.equal(clickableRow('Calm list'), 'Make Calm list clickable');
+  assert.equal(chosenLine('Calm list'), 'Chosen direction: Calm list');
+});
+
+/**
+ * A scratch definition: a brainstorm, a drawing step, a marking gate and the
+ * rule cards after it. With `marks` false the gate's continue takes no mark, the
+ * one way a run reaches its rule cards with no mark recorded: the writer refuses
+ * a marking continue recorded without one.
+ */
+function directionDefinition(t, { marks = true } = {}) {
+  const options = marks
+    ? `      choose-direction: {effect: continue, marks: direction}
+      more-directions: {effect: revise, reruns: alternatives, turn: more}
+      make-clickable: {effect: revise, reruns: sketches, turn: clickable}
+      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      stop-design: stop`
+    : `      choose-direction: continue
+      stop-design: stop`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'area-brief-directions-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'direction-sample.yml');
+  fs.writeFileSync(file, `name: direction-sample
+version: 1
+inputs:
+  task_description: {type: string, required: true}
+nodes:
+  alternatives:
+    uses: agent:solution-brainstormer
+    needs: []
+    with:
+      output_path: analysis/alternatives.md
+      areas_output_path: analysis/decision-areas.json
+      task_description: "\${inputs.task_description}"
+    outputs:
+      artifacts:
+        alternatives: analysis/alternatives.md
+        decision_areas: analysis/decision-areas.json
+  sketches:
+    uses: skill:mockup-studio
+    needs: [alternatives]
+    with:
+      output_subdir: analysis/mockups
+      decision_areas: "\${alternatives.artifacts.decision_areas}"
+    outputs:
+      artifacts:
+        mockups: analysis/mockups
+  direction-approval:
+    type: gate
+    needs: [alternatives, sketches]
+    ask: "Which direction should the brief build on?"
+    options:
+${options}
+  convergence:
+    uses: direct:convergence
+    needs: [direction-approval, alternatives]
+    with:
+      decision_areas: "\${alternatives.artifacts.decision_areas}"
+    outputs:
+      artifacts:
+        decisions: analysis/design-decisions.md
+`);
+  fs.writeFileSync(path.join(dir, 'direction-sample.md'), '# Direction sample\n\n## convergence\n\nAsk each rule area.\n');
+  return file;
+}
+
+/** A run of the scratch definition at its rule cards, the direction `way-2` marked with nothing drawn. */
+function markedRun(t, { mark = true } = {}) {
+  const spec = {
+    definition: directionDefinition(t, { marks: mark }), inputs: { task_description: 'Share a calendar with guests.' },
+    producer: 'alternatives', node: 'convergence', declared: 'analysis/decision-areas.json', markdown: 'analysis/alternatives.md',
+  };
+  const run = { ...scratch(t, { type: 'product-design', name: '2026-12-15-direction-cards' }), ...spec };
+  freeze(run, { definition: spec.definition, inputs: spec.inputs });
+  reach(run, { nodes: { alternatives: { status: 'completed' }, sketches: { status: 'completed' } } });
+  placeAreas(run, spec);
+  const file = path.join(run.dir, spec.declared);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.areas.unshift(directionArea());
+  fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+  const answer = mark
+    ? { option: 'choose-direction', mark: { version: null, direction: 'way-2' } }
+    : { option: 'choose-direction' };
+  write(run, { nodes: { 'direction-approval': { status: 'completed' } }, node_summaries: { 'direction-approval': { decisions: [answer] } } });
+  write(run, { nodes: { convergence: { status: 'running' } } });
+  return run;
+}
+
+const CHOSEN = 'Chosen direction: Way 2';
+
+test('area-brief: the direction area is never asked, listed or checked as a rule card', t => {
+  const run = markedRun(t);
+  const checked = brief(run, ['--check']);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.deepEqual(JSON.parse(checked.stdout).areas, areas().map(area => area.id), 'the check lists the rule areas only');
+  const asked = brief(run, ['--area=direction', '--json']);
+  assert.equal(asked.code, 1, 'the direction area is no area to ask here');
+  assert.match(asked.stderr, /^area-brief-unknown-area: /);
+  assert.ok(!asked.stderr.includes('direction,'), asked.stderr);
+  const run2 = { ...run, patch: path.join(run.dir, '.state-patch.json') };
+  const set = verb(['area-brief', `--state=${run.state}`, `--node=${run.node}`, `--patch-file=${run2.patch}`]);
+  assert.equal(set.code, 0, set.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(run2.patch, 'utf8')).questions.map(question => question.id),
+    areas().map(area => `convergence-decisions-${area.id}`));
+});
+
+test('area-brief: once a direction is marked, every rule card carries the chosen-direction line in each form', t => {
+  const run = markedRun(t);
+  for (const profile of ['rich', 'plain']) {
+    const result = brief(run, ['--area=storage', '--json', `--picker=${profile}`]);
+    assert.equal(result.code, 0, result.stderr);
+    const picker = JSON.parse(result.stdout);
+    assert.ok(picker.question.split('\n').includes(CHOSEN), `${profile}: ${picker.question}`);
+    assert.ok(picker.more_details.includes(CHOSEN), `${profile}: the write-up carries it too`);
+    assert.ok(picker.options.every(option => !option.label.includes('Way 2')), 'no option names the direction');
+  }
+  const details = JSON.parse(brief(run, ['--area=access', '--json', '--picker=rich', '--details']).stdout);
+  assert.ok(details.question.split('\n').includes(CHOSEN), details.question);
+  const patch = path.join(run.dir, '.state-patch.json');
+  const set = verb(['area-brief', `--state=${run.state}`, `--node=${run.node}`, `--patch-file=${patch}`]);
+  assert.equal(set.code, 0, set.stderr);
+  for (const question of JSON.parse(fs.readFileSync(patch, 'utf8')).questions) {
+    assert.ok(question.why.endsWith(CHOSEN), `${question.id}: ${question.why}`);
+    assert.ok(question.details.includes(CHOSEN), question.id);
+  }
+});
+
+test('area-brief: with no mark recorded the rule cards are the renderers\' own, with no chosen-direction line', t => {
+  const run = markedRun(t, { mark: false });
+  const all = areas();
+  const picker = JSON.parse(brief(run, ['--area=storage', '--json', '--picker=rich']).stdout);
+  const { warnings: _warnings, ...expected } = areaPicker(all[0], all, 'rich');
+  const { warnings: _shown, rules: _rules, ...shown } = picker;
+  assert.deepEqual(shown, expected);
+  assert.ok(!picker.question.includes('Chosen direction:'));
 });

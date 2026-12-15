@@ -6,6 +6,7 @@ import path from 'node:path';
 import { FIXTURES, freeze, scratch, verb, write } from '../helpers.mjs';
 import { checkSet, questionRequest } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 import { checkEvidence, repositoryOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/evidence.mjs';
+import { answerCovered, answerEvidence } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
 // A question may name the files its recommendation rests on, `evidence`. The
 // set carries the list as written; the brief checks it against the disk and
@@ -310,4 +311,23 @@ test('sketches: gate-brief drops a sketch that is not the shape, names no option
   assert.equal(Object.hasOwn(bare, 'sketches'), false, 'a list left empty is no key');
   assert.equal(Object.hasOwn(bare, 'gallery'), false);
   assert.equal(checkSet({ questions: [{ ...question('storage'), sketches: 'anything', gallery: 3 }] }).ok, true, 'the set carries them as written; the brief judges them');
+});
+
+// A direction step's form returns a row id for each direction and each
+// clickable row, `<option>/<direction id>`. The writer reads it as the option
+// before the slash, and for the marking continue only when the suffix is the
+// direction the mark records.
+
+test('answer evidence on Copilot: a direction or clickable row id names its option, and a direction row only the direction the mark records', t => {
+  const run = scratch(t);
+  const covered = (value, answer) => {
+    fs.writeFileSync(path.join(run.dir, '.ask.result.json'), `${JSON.stringify({ outcome: 'person', at: '2026-12-15T12:00:00.000Z', questions: ['decision'], answers: value })}\n`);
+    return answerCovered(answerEvidence(run.dir, {}, 'copilot'), answer);
+  };
+  const mark = { version: 'v002', direction: 'calm' };
+  assert.equal(covered('choose-direction/calm', { kind: 'checkpoint', option: 'choose-direction', mark }), true, 'the direction picked');
+  assert.equal(covered('make-clickable/calm', { kind: 'send-back', option: 'make-clickable' }), true, 'the clickable revise');
+  assert.equal(covered('choose-direction/calm', { kind: 'checkpoint', option: 'choose-direction', mark: { ...mark, direction: 'bold' } }), false, 'another direction than the one picked');
+  assert.equal(covered('pick-direction/calm', { kind: 'checkpoint', option: 'choose-direction', mark }), false, 'a prefix that is no option of the gate');
+  assert.equal(covered('make-clickable/calm', { kind: 'checkpoint', option: 'choose-direction', mark }), false, 'another option\'s row');
 });

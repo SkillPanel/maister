@@ -177,16 +177,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, markingContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
-import { gateKindOf, titleOf } from './display.mjs';
+import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
-import { attemptOf, companionsOfRun, explainerState, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
+import { directionTitle, directionsOf, markOf } from './directions.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
@@ -197,6 +198,7 @@ import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs'
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
+import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { rowSuffix } from './reference.mjs';
 import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
@@ -235,7 +237,8 @@ const ENGINE_SCRIPT = fileURLToPath(new URL('../workflow.mjs', import.meta.url))
  * project.
  */
 const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${quoted(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
-const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; a patch as a here-string';
+const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; '
+  + (SHIPPED_HOST === 'copilot' ? 'a patch in its file, never in the command' : 'a patch as a here-string');
 const FILES_LINE = 'plugin files: print them only with reference, never the file tool, sed or cat; a patch file is .state-patch.json beside the state file, never /dev/stdin';
 
 /**
@@ -410,7 +413,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     // A gate the project's config continues is recorded here and asks nothing;
     // one it would continue but its brief advises against is asked, the reason first.
     // An outcome handed in was attempted already: it is printed, never attempted twice.
-    const auto = continueOutcome ?? continueDecision({ state, node, doc, resolved, nodes, context, title });
+    const auto = continueOutcome ?? continueDecision({ state, node, doc, resolved, nodes, context, title, display: current.display });
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
@@ -567,7 +570,7 @@ export function configContinue({ state, node }) {
   const resolved = byId.get(node) ?? null;
   if (resolved?.type !== 'gate') return {};
   const context = contextOf({ doc, state, runDir, recorded, byId, current });
-  const { next: _next, ...outcome } = continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node) });
+  const { next: _next, ...outcome } = continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node), display: current.display });
   return outcome;
 }
 
@@ -617,11 +620,18 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  * The same holds for a gate the workflow's own definition continues by itself
  * on a clean end (`by_default`), recorded `by: workflow` with the reason as
  * its headline; the project's config may ask such a gate again (`ask`).
+ *
+ * A gate with one plain continue takes it. A gate whose continues set its
+ * values takes the one a closing step's `recommends` named
+ * (`listedContinueOf`), its values stamped as for any answer, and is asked
+ * when no step named one: the engine's own fallback never counts. A gate
+ * whose continue takes a mark, or one the definition always asks, is never
+ * taken.
  */
-function continueDecision({ state, node, doc, resolved, nodes, context, title }) {
+function continueDecision({ state, node, doc, resolved, nodes, context, title, display = {} }) {
   if (!autoContinued(workflowConfigOf(doc)).includes(node)) return {};
-  const option = plainContinueOf(resolved);
-  if (option === null || !readyToStart(node, resolved, nodes, context)) return {};
+  const alwaysAsk = frozenAlwaysAsk(doc.workflow, context.runDir);
+  if (!listableGate(resolved, { alwaysAsk, id: node }) || !readyToStart(node, resolved, nodes, context)) return {};
   const brief = gateBrief({ state, node, form: 'verdict', doc });
   if (!brief.ok || brief.verdict.drift) return {};
   const { verdict } = brief;
@@ -637,7 +647,12 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title })
   const byDefault = continuedByDefault(workflowConfigOf(doc)).includes(node);
   const who = byDefault ? 'The workflow would continue by itself' : "The project's config would continue";
   if (against !== null) return { say: [sayOnOneLine(`${who}, but ${against}; the gate is asked as usual.`)] };
-  const line = byDefault ? defaultContinueLine(title) : configContinueLine(title);
+  const option = listedContinueOf(resolved, verdict, { alwaysAsk, id: node });
+  if (option === null) return { say: [sayOnOneLine(`${who}, but no step recommended an outcome; the gate is asked as usual.`)] };
+  // A gate with several continues names the one taken, by its label.
+  const line = plainContinueOf(resolved) === null
+    ? `The ${lowered(headerOf(display, node, verdict.closing))} checkpoint passed by itself: ${labelOf(display.option_labels, node, option)}, recommended with nothing open`
+    : byDefault ? defaultContinueLine(title) : configContinueLine(title);
   const written = writeState({
     state,
     patch: {
@@ -926,6 +941,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
     lines.push(...Object.entries(filled).filter(([, value]) => spansLines(value)).map(([key]) => spansNote(key)));
   }
   lines.push(...missingLines(missing));
+  lines.push(...markLines(node, context));
 
   const { lines: writes, pages } = writeLines(node, resolved, entry, brief, context, sources);
   if (writes.length) lines.push('writes:', ...writes);
@@ -953,7 +969,15 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const fed = gatesFed(node, context);
   const proposable = gateFamilyLines(context, fed);
   if (fed.length) {
-    lines.push(...fed.flatMap(each => [feedLine(each), ...(proposable.get(each.id) ?? [])]));
+    // A gate the run froze to pass by itself is named once more: the step may
+    // leave unasked what that pass settles. It says the gate was frozen to
+    // pass, never that it will.
+    const passing = autoContinued(workflowConfigOf(context.doc));
+    lines.push(...fed.flatMap(each => [
+      feedLine(each),
+      ...(proposable.get(each.id) ?? []),
+      ...(passing.includes(each.id) ? [`passes by itself: ${each.id}`] : []),
+    ]));
     keys.push('feeds a checkpoint');
   }
 
@@ -983,6 +1007,43 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const closeOut = closeOutLine(node, context);
   if (closeOut) lines.push(closeOut);
   lines.push(`rules: ${rules}`);
+  return lines;
+}
+
+/**
+ * The mark a person recorded at a marking gate in `node`'s needs closure, in
+ * the lines a step reads it from: `mark:` (the direction's title and id, the
+ * version or "written as text", who marked), one `pin:` per pin, one `remark:`
+ * per remark of every attempt, and `clickable:` with the page when the chosen
+ * direction has one in the marked version, whatever was drawn after it. The
+ * mark comes from `markOf` alone; a gate with none prints nothing.
+ */
+function markLines(node, { doc, runDir, byId }) {
+  const seen = new Set();
+  const queue = [...(byId.get(node)?.needs ?? [])];
+  const lines = [];
+  while (queue.length) {
+    const id = queue.shift();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const gate = byId.get(id);
+    if (!gate) continue;
+    queue.push(...(Array.isArray(gate.needs) ? gate.needs : []));
+    if (markingContinueOf(gate) === null) continue;
+    const mark = markOf({ doc, gate: id });
+    if (mark === null) continue;
+    const found = directionsOf({ doc, runDir, gate: id, graph: [...byId.values()], version: mark.version });
+    const title = found.ok ? directionTitle(found.areas, mark.direction) : mark.direction;
+    const who = [mark.provenance.answered_by, mark.provenance.by].find(each => typeof each === 'string' && each !== '') ?? 'unknown';
+    lines.push(`mark: ${oneLine(title)} (${oneLine(mark.direction)}) — ${mark.version ?? 'written as text'}, marked by ${oneLine(who)}`);
+    for (const pin of mark.pins) {
+      const spot = oneLine(pin.spot);
+      lines.push(`pin: ${oneLine(pin.screen)} — ${oneLine(pin.words)}${spot === '' ? '' : ` (${spot})`}`);
+    }
+    for (const remark of mark.remarks) lines.push(`remark: ${oneLine(remark)}`);
+    const clickable = found.ok ? found.list.find(each => each.id === mark.direction)?.clickable : null;
+    if (clickable) lines.push(`clickable: ${clickable.page} (${clickable.version})`);
+  }
   return lines;
 }
 

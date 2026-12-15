@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, codexEngine, codexRoot, freeze, freezePatch, maskRoot, reach, readState, scratch, scratchPlugin, sharedPlugin, run, sibling, variantRoot, verb, walkTo, write } from '../helpers.mjs';
@@ -1776,4 +1777,165 @@ test('node-brief (codex tree): a question reader with no definition file prints 
   }
   assert.deepEqual(result.stderr.split('\n').filter(each => each.includes('node-brief-agent-undefined')),
     [`warning: node-brief-agent-undefined: question-reader ${UNDEFINED}; on Codex an agent is dispatched by its definition`]);
+});
+
+// A step that directly closes a gate the run froze to pass by itself (its
+// `workflow_config.auto_continue`) is told so in one line per such gate, so it
+// can leave unasked what the pass would settle. The line says the gate was
+// frozen to pass, never that it will.
+
+function configRun(t, text) {
+  const configured = scratch(t, { type: 'config-workflow', name: '2026-01-05-config' });
+  if (text !== null) {
+    fs.mkdirSync(path.join(configured.root, '.maister'), { recursive: true });
+    fs.writeFileSync(path.join(configured.root, '.maister', 'config.yml'), text);
+  }
+  const { patch } = freezePatch({ definition: CONFIG_WORKFLOW, orchestrator: { options: { inputs: { publish: false }, html_output: false } } });
+  const result = verb(['write-state', `--state=${configured.state}`], patch, { CLAUDE_PROJECT_DIR: configured.root });
+  assert.equal(result.code, 0, result.stderr);
+  return configured;
+}
+
+const passesLines = stdout => stdout.split('\n').filter(line => line.startsWith('passes by itself:'));
+
+test('node-brief: a step closing a gate frozen to pass by itself says so, one line per gate; others print none', t => {
+  const listed = configRun(t, 'workflows:\n  config-workflow:\n    auto_continue: [plan-approval]\n');
+  const plan = nodeBrief(listed.state, 'plan');
+  assert.equal(plan.code, 0, plan.stderr);
+  assert.deepEqual(passesLines(plan.stdout), ['passes by itself: plan-approval']);
+  // The line follows the gate's feeds line.
+  const lines = plan.stdout.split('\n');
+  assert.ok(lines[lines.indexOf('passes by itself: plan-approval') - 1].startsWith('feeds: plan-approval'), plan.stdout);
+  // A step that closes no listed gate prints none.
+  assert.deepEqual(passesLines(nodeBrief(listed.state, 'spec').stdout), []);
+
+  const unlisted = configRun(t, null);
+  assert.deepEqual(passesLines(nodeBrief(unlisted.state, 'plan').stdout), []);
+});
+
+test("node-brief: development's implementation step prints that its approval passes by itself", t => {
+  const dev = scratch(t);
+  freeze(dev, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
+  assert.deepEqual(passesLines(nodeBrief(dev.state, 'implementation').stdout), ['passes by itself: implementation-approval']);
+  assert.deepEqual(passesLines(nodeBrief(dev.state, 'planning').stdout), []);
+});
+
+// The mark of a marking gate in a step's needs closure: `mark:`, one `pin:`
+// per pin, one `remark:` per remark of every attempt, and `clickable:` when
+// the chosen direction has a page. All of it is read through `markOf`; a run
+// with no mark prints none of these lines.
+
+const MARK_SOURCE = 'analysis/alternatives.md';
+const MARK_AREAS = 'analysis/decision-areas.json';
+const MARK_MOCKUPS = 'analysis/mockups';
+
+function markDefinition(t) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? '/tmp'), 'node-brief-mark-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'mark-sample.yml');
+  fs.writeFileSync(file, `name: mark-sample
+version: 1
+nodes:
+  alternatives:
+    uses: direct:alternatives
+    needs: []
+    outputs:
+      artifacts:
+        alternatives: ${MARK_SOURCE}
+        decision_areas: ${MARK_AREAS}
+  sketches:
+    uses: skill:mockup-studio
+    needs: [alternatives]
+    outputs:
+      artifacts:
+        mockups: ${MARK_MOCKUPS}
+  direction-approval:
+    type: gate
+    needs: [alternatives, sketches]
+    ask: "Which direction should the brief build on?"
+    options:
+      choose-direction: {effect: continue, marks: direction}
+      more-directions: {effect: revise, reruns: alternatives, turn: more}
+      stop-design: stop
+  convergence:
+    uses: direct:convergence
+    needs: [direction-approval, alternatives]
+  specification:
+    uses: direct:specification
+    needs: [convergence]
+`);
+  fs.writeFileSync(path.join(dir, 'mark-sample.md'), '# Mark sample\n\n## convergence\n\nAsk the rule cards.\n\n## specification\n\nWrite it.\n');
+  return file;
+}
+
+const markDirection = (id, title) => ({ id, title, description: `${title} across every screen.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen' });
+
+/** A run walked to `convergence`, its areas file and a drawn version on disk, the gate answered with `answer` and `extra` summary items. */
+function markRun(t, { answer = null, items = [], drawn = true } = {}) {
+  const run = scratch(t, { type: 'mark-sample', name: '2026-12-15-mark' });
+  const definition = markDefinition(t);
+  freeze(run, { definition });
+  reach(run, { nodes: { alternatives: { status: 'completed' }, sketches: { status: 'completed' } } });
+  const markdown = '# Alternatives\n\nCalm list and bold board.\n';
+  fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, MARK_SOURCE), markdown);
+  fs.writeFileSync(path.join(run.dir, MARK_AREAS), JSON.stringify({
+    version: 1,
+    source: { path: MARK_SOURCE, sha256: createHash('sha256').update(markdown).digest('hex') },
+    areas: [{
+      id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.', directions: true,
+      recommendation: null, alternatives: [markDirection('calm', 'Calm list'), markDirection('bold', 'Bold board')],
+    }],
+  }));
+  const versions = path.join(run.dir, MARK_MOCKUPS, 'versions');
+  if (drawn) {
+  fs.mkdirSync(path.join(versions, 'v002'), { recursive: true });
+  fs.mkdirSync(path.join(versions, 'v003'), { recursive: true });
+  fs.writeFileSync(path.join(versions, 'index.json'), JSON.stringify({
+    latest: 'v002',
+    versions: [
+      { version: 'v002', created: '2026-12-15T11:00:00Z', note: 'more', parent: null, changed: [] },
+      { version: 'v003', created: '2026-12-15T12:00:00Z', note: 'clickable', parent: 'v002', changed: [], clickable: { version: 'v002', area: 'direction', option: 'calm' } },
+    ],
+  }));
+  fs.writeFileSync(path.join(versions, 'v002', 'manifest.json'), JSON.stringify({ version: 'v002', screens: [{ slug: 'calm-list', title: 'Calendars', changed: true }, { slug: 'calm-detail', title: 'One calendar', changed: true }], areas: [{ id: 'direction', title: 'Direction', options: [{ id: 'calm', title: 'Calm list', screens: ['calm-list', 'calm-detail'] }, { id: 'bold', title: 'Bold board', screens: [] }] }] }));
+  }
+  // A remark is its own write, at a gate still open; the answer that completes the gate follows.
+  for (const item of items) write(run, { node_summaries: { 'direction-approval': { decisions: [item] } } });
+  if (answer !== null) {
+    write(run, {
+      nodes: { 'direction-approval': { status: 'completed' } },
+      node_summaries: { 'direction-approval': { decisions: [{ option: 'choose-direction', by: 'operator', answered_by: 'Ola', via: 'terminal', at: '2026-12-15T13:00:00Z', ...answer }] } },
+    });
+  }
+  return run;
+}
+
+const markLines = stdout => stdout.split('\n').filter(line => /^(mark|pin|remark|clickable): /.test(line));
+
+test('node-brief: a step after a marked gate prints the mark, its pins, every remark and the clickable page', t => {
+  const run = markRun(t, {
+    items: [{ decision: 'Earlier attempt: too dense', remark: true, by: 'operator', answered_by: 'Ola' }],
+    answer: { mark: { version: 'v002', direction: 'calm', pins: [{ screen: 'calm-list', words: 'Keep the share badge', spot: 'top right' }, { screen: 'calm-detail', words: 'Fold the history' }], remarks: ['Guests are rare'] } },
+  });
+  for (const node of ['convergence', 'specification']) {
+    const result = nodeBrief(run.state, node);
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(markLines(result.stdout), [
+      'mark: Calm list (calm) — v002, marked by Ola',
+      'pin: calm-list — Keep the share badge (top right)',
+      'pin: calm-detail — Fold the history',
+      'remark: Earlier attempt: too dense',
+      'remark: Guests are rare',
+      'clickable: analysis/mockups/versions/v003/prototype.html (v003)',
+    ].map(line => line.replace('analysis/mockups', path.relative(run.root, path.join(run.dir, MARK_MOCKUPS)).split(path.sep).join('/'))), node);
+  }
+});
+
+test('node-brief: a mark written as text says so, and a step ahead of the gate or a run with no mark prints no mark line', t => {
+  const run = markRun(t, { drawn: false, answer: { mark: { version: null, direction: 'bold' } } });
+  assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text, marked by Ola']);
+  assert.deepEqual(markLines(nodeBrief(run.state, 'sketches').stdout), [], 'a step the gate comes after');
+  const bare = markRun(t);
+  assert.deepEqual(markLines(nodeBrief(bare.state, 'convergence').stdout), []);
 });

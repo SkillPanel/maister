@@ -259,3 +259,14 @@ test('gate-title lint: a part ask is one more question of its definition, so two
   assert.equal(failed.code, 1, failed.stdout + failed.stderr);
   assert.match(failed.stdout, /^FAIL: .*twin-parts\.yml: first's part ask and second's part ask both ask "the part is drafted\. Go on\?"$/m);
 });
+
+test('gate wording: product design\'s three checkpoints ask three different questions, the direction one which direction the brief builds on', () => {
+  const result = verb(['resolve', `--definition=${path.join(WORKFLOWS, 'product-design.yml')}`]);
+  assert.equal(result.code, 0, result.stderr);
+  const gates = JSON.parse(result.stdout).nodes.filter(node => node.type === 'gate');
+  assert.deepEqual(gates.map(gate => gate.id), ['problem-approval', 'direction-approval', 'brief-approval']);
+  assert.equal(gates[1].ask, 'Which direction should the brief build on?');
+  assert.equal(new Set(gates.map(gate => gate.ask)).size, 3);
+  const lint = run(LINT, [`--definition=${path.join(WORKFLOWS, 'product-design.yml')}`], undefined, {}, ROOT);
+  assert.equal(lint.code, 0, lint.stdout + lint.stderr);
+});

@@ -438,7 +438,7 @@ What a parent run, or a workflow that starts this one, can read once it ends.
 
 ## product-design
 
-Turns a fuzzy product or feature idea into a brief to build from: it explores the project, proposes the scope, decides each choice with sketches, and writes a brief with the final screens for the development workflow. Use it to decide what to build before building it.
+Turns a fuzzy product or feature idea into a brief to build from: it explores the project, proposes the scope, draws whole directions to choose from, and writes a brief with the final screens for the development workflow. Use it to decide what to build before building it.
 
 Started with `/maister:product-design`. Definition: `plugins/maister/skills/workflow-engine/workflows/product-design.yml`.
 
@@ -451,6 +451,7 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 | `context` | path | no |  |
 | `specification` | bool | no | `false` |
 | `embedded` | bool | no | `false` |
+| `first_look` | string | no |  |
 
 ### Steps and checkpoints
 
@@ -460,10 +461,10 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 | 2 | `problem` | Problem and personas | step | `direct:problem` | `intake` | always |
 | 3 | `problem-approval` | Approve the problem and choose the outcome | checkpoint |  | `intake`, `problem` | always |
 | 4 | `alternatives` | Brainstorm alternatives | step | `agent:solution-brainstormer` | `problem-approval` | always |
-| 5 | `sketches` | Sketches | step | `skill:mockup-studio` | `alternatives` | `${intake.values.draws} && ${alternatives.values.visual_areas}` |
-| 6 | `convergence` | Converge on a direction | step | `direct:convergence` | `alternatives`, `sketches` | always |
-| 7 | `direction-approval` | Approve the design direction | checkpoint |  | `convergence` | always |
-| 8 | `specification` | Feature specification | step | `direct:specification` | `direction-approval` | `${inputs.specification} \|\| ${problem-approval.values.with_spec}` |
+| 5 | `sketches` | Draw the directions | step | `skill:mockup-studio` | `alternatives` | `${intake.values.draws}` |
+| 6 | `direction-approval` | Choose the direction | checkpoint |  | `alternatives`, `sketches` | always |
+| 7 | `convergence` | Decide the rules no picture shows | step | `direct:convergence` | `alternatives`, `direction-approval` | always |
+| 8 | `specification` | Feature specification | step | `direct:specification` | `convergence` | `${inputs.specification} \|\| ${problem-approval.values.with_spec}` |
 | 9 | `screens` | Final screens | step | `skill:mockup-studio` | `specification` | `${intake.values.draws}` |
 | 10 | `brief` | Product brief and delivery scope | step | `direct:brief` | `screens` | always |
 | 11 | `brief-approval` | Approve the brief and the screens | checkpoint |  | `brief`, `screens` | always |
@@ -479,17 +480,19 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 - `revise-problem`: revise: sends the run back to `problem`
 - `use-quick-design`: stop: ends the run
 
-**`direction-approval`** (kind `direction-approval`) asks: "Design direction ready. Continue?"
+**`direction-approval`** (kind `direction-approval`) asks: "Which direction should the brief build on?"
 
-- `approve-direction`: continue
-- `revise-direction`: revise: sends the run back to `convergence`
+- `choose-direction`: continue
+- `comment-on-screen`: revise: sends the run back to `sketches`
+- `make-clickable`: revise: sends the run back to `sketches`
+- `more-directions`: revise: sends the run back to `alternatives`
 - `stop-design`: stop: ends the run
 
 **`brief-approval`** (kind `design-approval`) asks: "The brief and the screens are ready. Continue?"
 
 - `approve-brief`: continue
 - `change-brief`: revise: sends the run back to `brief`
-- `change-screens-and-brief`: revise: sends the run back to `specification`
+- `change-screens-and-brief`: revise: sends the run back to `convergence`
 - `stop-design`: stop: ends the run
 
 ### What each step declares
@@ -498,7 +501,7 @@ Artifact paths are relative to the run's task directory.
 
 | Step | Artifacts | Values |
 |---|---|---|
-| `intake` | `explore`: `analysis/explore`<br>`research_context`: `context/research-context`<br>`scope`: `analysis/scope.md`<br>`work_context`: `analysis/work-context` | `draws` (bool) |
+| `intake` | `explore`: `analysis/explore`<br>`research_context`: `context/research-context`<br>`scope`: `analysis/scope.md`<br>`work_context`: `analysis/work-context` | `draws` (bool)<br>`first_look` (one of decide, few, wide) |
 | `problem` | `personas`: `analysis/personas.md`<br>`problem_statement`: `analysis/problem-statement.md` |  |
 | `alternatives` | `alternatives`: `analysis/alternatives.md`<br>`decision_areas`: `analysis/decision-areas.json` | `visual_areas` (bool) |
 | `sketches` | `mockups`: `analysis/mockups` |  |
@@ -538,6 +541,7 @@ Started with `/maister:mockup-studio`. Definition: `plugins/maister/skills/workf
 | `grounding` | path | no | `.maister/docs/design-context` |
 | `areas` | path | no |  |
 | `context` | path | no |  |
+| `clickable` | string | no |  |
 
 ### Steps and checkpoints
 

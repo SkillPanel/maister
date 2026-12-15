@@ -226,7 +226,10 @@ test('both trees: the walk the hand-off shares prints and leaves byte for byte t
   const variant = variantHandoff(viaVariant.run, 'first');
   assert.equal(source.code, 0, source.stdout + source.stderr);
   assert.equal(variant.code, 0, variant.stdout + variant.stderr);
-  assert.equal(treeMasked(variant.stdout, viaVariant.run.root), treeMasked(source.stdout, viaSource.run.root));
+  // The one line that differs on purpose: how each host sends a patch.
+  const [copilotRoute, sourceRoute] = ['a patch in its file, never in the command', 'a patch as a here-string'];
+  assert.ok(variant.stdout.includes(copilotRoute), variant.stdout);
+  assert.equal(treeMasked(variant.stdout, viaVariant.run.root).replace(copilotRoute, sourceRoute), treeMasked(source.stdout, viaSource.run.root));
   assert.equal(variant.stderr, source.stderr);
   assert.equal(masked(fs.readFileSync(viaVariant.run.state, 'utf8'), viaVariant.run.root), masked(fs.readFileSync(viaSource.run.state, 'utf8'), viaSource.run.root));
   const skips = source.stdout.split('\n').filter(line => /^workflow\.nodes\.(remedy|confirm)$/.test(line));

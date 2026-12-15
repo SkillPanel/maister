@@ -241,16 +241,18 @@ test('a removed verb steps the major version; a removed state key is refused unt
 test('each tree\'s file carries what a definition may declare and what each built-in says, with the name list left as it was', () => {
   const expected = {
     keys: {
+      always_ask: { default: [], items: { type: 'string' }, required: false, type: 'array' },
       auto_continue: { default: [], items: { type: 'string' }, required: false, type: 'array' },
       changes_code: { default: false, required: false, type: 'boolean' },
+      driven_auto_continue: { default: [], items: { type: 'string' }, required: false, type: 'array' },
     },
     builtins: {
-      development: { auto_continue: ['implementation-approval'], changes_code: true },
-      migration: { auto_continue: [], changes_code: true },
-      'mockup-studio': { auto_continue: [], changes_code: false },
-      performance: { auto_continue: [], changes_code: true },
-      'product-design': { auto_continue: [], changes_code: false },
-      research: { auto_continue: [], changes_code: false },
+      development: { always_ask: [], auto_continue: ['implementation-approval'], changes_code: true, driven_auto_continue: [] },
+      migration: { always_ask: [], auto_continue: [], changes_code: true, driven_auto_continue: [] },
+      'mockup-studio': { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [] },
+      performance: { always_ask: [], auto_continue: [], changes_code: true, driven_auto_continue: [] },
+      'product-design': { always_ask: ['brief-approval'], auto_continue: [], changes_code: false, driven_auto_continue: ['problem-approval'] },
+      research: { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [] },
     },
   };
   for (const root of [SOURCE, VARIANT]) {
@@ -461,6 +463,12 @@ test('the file names the mockup-studio workflow and every built-in workflow, at 
   assert.equal(INTERFACE.mockup_studio.workflow, 'mockup-studio');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.next_turn.inputs).sort(), ['against', 'fidelity', 'note', 'output_subdir', 'task_path']);
   assert.equal(INTERFACE.mockup_studio.next_turn.inputs.fidelity, "the previous run's values.fidelity, unless the new turn names one");
+  // After a clickable turn the two texts above name the clickable version: the correction names the version built on.
+  assert.deepEqual(INTERFACE.mockup_studio.next_turn.after_clickable, {
+    against: 'latest in versions/index.json, which a clickable version never becomes; with no latest, the last entry of versions that has no clickable',
+    fidelity: "the fidelity in versions/<against>/manifest.json, not the previous run's values.fidelity, unless the new turn names one",
+  });
+  assert.equal(INTERFACE.mockup_studio.next_turn.inputs.against, "the previous run's values.version, or latest in versions/index.json");
   assert.equal(INTERFACE.mockup_studio.inputs.fidelity.default, 'sketch', 'the definition keeps its default, a first turn\'s');
   const stems = fs.readdirSync(WORKFLOWS).filter(name => name.endsWith('.yml')).map(name => name.slice(0, -4)).sort();
   assert.deepEqual(INTERFACE.workflows, stems);
@@ -619,8 +627,13 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.3, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold', () => {
-  assert.equal(INTERFACE.interface_version, '3.3');
+test('the file is at interface version 3.4, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold', () => {
+  assert.equal(INTERFACE.interface_version, '3.4');
+  assert.equal(Object.hasOwn(INTERFACE, 'gate_answer'), true, 'a gate answer\'s mark block is declared');
+  assert.ok(INTERFACE.gate_answer.keys.mark.keys.direction, 'the mark names its direction');
+  assert.ok(INTERFACE.gate_request.keys.directions, 'a request may carry the directions a marking gate draws');
+  assert.ok(INTERFACE.gate_request.keys.directions.keys.list.items.keys.clickable, 'a direction may carry its clickable version');
+  assert.deepEqual(INTERFACE.mockup_studio.inputs.clickable, { input_type: 'string', maps_to: 'turn.clickable', required: false, type: 'string|null' }, 'a turn may name the direction it makes clickable');
   assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes('state-run-folder-undated'), 'a new task run frozen in an undated folder is refused');
   assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes('state-gate-answer-invalid'), 'a gate answer block the writer cannot fold is refused');
   assert.deepEqual(INTERFACE.workflow_declarations.builtins.development.auto_continue, ['implementation-approval'], 'development continues its implementation approval by itself on a clean end');
@@ -644,15 +657,22 @@ test('the file is at interface version 3.3, the gate checkpoint\'s grants remove
   const check = INTERFACE.mockup_studio.verbs.capture.check;
   assert.deepEqual(check.removed, check.not_pictured, 'the pictures check lists each file it removed, in the shape of a screen not pictured');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
-  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['slug', 'sources', 'title']);
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['frame_stale', 'slug', 'sources', 'title']);
+  assert.equal(INTERFACE.mockup_studio.grounding.keys.references.items.keys.frame_stale.required, false, 'a page drawn under an older frame says so, and one sealed before still reads');
+  assert.deepEqual(INTERFACE.mockup_studio.grounding.keys.frame, {
+    type: 'object', required: false,
+    keys: { hash: { type: 'string', required: true }, values: { type: 'integer', required: true }, shell: { type: 'integer', required: true } },
+  }, 'a pack keeps the hash of its frame\'s facts, and one sealed without it still reads');
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
   assert.equal(INTERFACE.mockup_studio.grounding.schema_version, 1, 'the additions raise no schema version');
   assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.required, false, 'a pack records what its last seal drew, and one sealed before still reads');
-  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.last_build.keys).sort(), ['added', 'at', 'dropped', 'kept', 'kind', 'redrawn', 'strings', 'why']);
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.last_build.keys).sort(), ['added', 'at', 'dropped', 'frame', 'kept', 'kind', 'left_stale', 'redrawn', 'strings', 'why']);
   assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.keys.redrawn.items.keys.sources.required, false, 'a redrawn page names its changed files, and a pack sealed before still reads');
   const status = INTERFACE.mockup_studio.verbs['ground-status'];
   assert.deepEqual(status.switches, ['all'], 'ground-status takes --all');
-  assert.deepEqual(Object.keys(status.result.plan.keys).sort(), ['add', 'agents', 'asks', 'frame', 'groups', 'kept', 'kind', 'redraw', 'strings', 'why'], 'ground-status prints what --ground would draw');
+  assert.deepEqual(Object.keys(status.result.plan.keys).sort(), ['add', 'agents', 'asks', 'frame', 'frame_check', 'groups', 'if_frame_differs', 'kept', 'kind', 'narrow', 'redraw', 'strings', 'why'], 'ground-status prints what --ground would draw');
+  assert.ok(status.result.plan.keys.redraw.items.keys.why.values.includes('frame'), 'a page drawn under an older frame is redrawn for it');
+  assert.ok(status.result.reasons.items.values.includes('frame-stale'), 'a pack with such a page is stale');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.verbs['ground-ask'].refusals), ['ground-no-question']);
   const screen = INTERFACE.mockup_studio.manifest.screens.items.keys;
   assert.deepEqual([screen.existing, screen.base], [{ required: false, type: 'string' }, { required: false, type: 'string' }], 'a screen may name the screen it changes and its reference');

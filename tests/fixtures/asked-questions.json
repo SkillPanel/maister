@@ -1260,8 +1260,8 @@
           "direction-approval": {
             "kind": "gate",
             "options": [
-              "approve-direction",
-              "revise-direction",
+              "choose-direction",
+              "more-directions",
               "stop-design"
             ],
             "transport": "gate-request"
@@ -1281,6 +1281,11 @@
         "in_node": [
           {
             "id": "scope-questions",
+            "node": "intake",
+            "transport": "question-set"
+          },
+          {
+            "id": "first-look",
             "node": "intake",
             "transport": "question-set"
           },
@@ -1311,8 +1316,8 @@
           "direction-approval": {
             "kind": "gate",
             "options": [
-              "approve-direction",
-              "revise-direction",
+              "choose-direction",
+              "more-directions",
               "stop-design"
             ],
             "transport": "gate-request"
@@ -1332,6 +1337,11 @@
         "in_node": [
           {
             "id": "scope-questions",
+            "node": "intake",
+            "transport": "default"
+          },
+          {
+            "id": "first-look",
             "node": "intake",
             "transport": "default"
           },
@@ -1360,10 +1370,10 @@
           },
           "direction-approval": {
             "options": [
-              "approve-direction",
-              "revise-direction",
-              "stop-design",
-              "more-details"
+              "choose-direction/calm",
+              "choose-direction/bold",
+              "more-details",
+              "more-directions"
             ],
             "transport": "picker"
           },
@@ -1380,6 +1390,11 @@
         "in_node": [
           {
             "id": "scope-questions",
+            "node": "intake",
+            "transport": "in-session"
+          },
+          {
+            "id": "first-look",
             "node": "intake",
             "transport": "in-session"
           },
@@ -1410,8 +1425,10 @@
       {
         "id": "direction-approval",
         "options": [
-          "approve-direction",
-          "revise-direction",
+          "choose-direction",
+          "comment-on-screen",
+          "make-clickable",
+          "more-directions",
           "stop-design"
         ]
       },
@@ -1428,6 +1445,10 @@
     "in_node": [
       {
         "id": "scope-questions",
+        "node": "intake"
+      },
+      {
+        "id": "first-look",
         "node": "intake"
       },
       {

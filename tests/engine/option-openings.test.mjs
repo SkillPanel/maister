@@ -84,3 +84,11 @@ test('option openings: the in-session ask form warns the same and still prints t
   assert.match(result.stdout, /Keep their own sessions and merge them now/);
   assert.match(result.stderr, /^warning: option-openings-shared:sessions:/);
 });
+
+test('option openings: product design\'s direction checkpoint and first-look question open apart', () => {
+  const direction = ['Choose this direction', 'Show me other directions', 'Make it clickable', 'Comment on a screen', 'Stop here'];
+  assert.deepEqual(warningsOf(question('direction', direction)), []);
+  assert.deepEqual(warningsOf(question('first-look', ['Let it decide', 'Two or three directions', 'Explore widely'])), []);
+  const definition = fs.readFileSync(path.join(import.meta.dirname, '../../plugins/maister/skills/workflow-engine/workflows/product-design.yml'), 'utf8');
+  for (const label of direction) assert.ok(definition.includes(`"${label}"`), label);
+});

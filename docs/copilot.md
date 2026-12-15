@@ -257,9 +257,12 @@ destructive-command guard below.
 
 ### Approving the engine's commands
 
-The workflow engine records each step by running a `node` command against the run's state. With
-Copilot's normal approval, you are asked before the first of these, and before some other shell
-commands the run makes (tests, commands with pipes or here-strings). Three ways to keep a run
+The workflow engine records each step in two moves: the run writes the change to a small file,
+`.state-patch.json`, then runs a `node` command that reads that file and deletes it. The file sits in
+the run's task directory, or for a run's first step in a folder git ignores under `.maister/scratch/`.
+With Copilot's normal approval, you are asked before the first file edit and the first `node` command,
+and before some other shell commands the run makes (tests, commands with pipes). An unattended run
+needs both allowed: `--allow-tool=write` and `--allow-tool=shell`. Three ways to keep a run
 flowing:
 
 - **Approve `node` for the session** when Copilot asks. Later `node` commands in that session run
@@ -271,9 +274,9 @@ flowing:
   you; autopilot answers the in-step ones and stops at every approval (see
   [Autopilot stops at every approval](#autopilot-stops-at-every-approval)).
 - **Allow paths** (start with `--allow-all-paths`). Copilot asks "Allow path access" when a
-  command names a path outside the project, and newer versions also ask when text inside one of
-  the engine's writes looks like a path. With normal approval you see that question now and then
-  during a run; this flag stops it and leaves tool approval as it is. Allow all covers it too.
+  command names a path outside the project, such as a plugin loaded from a local checkout. With
+  normal approval you may see that question during a run; this flag stops it and leaves tool
+  approval as it is. Allow all covers it too.
 
 ### Subagents cannot ask
 
