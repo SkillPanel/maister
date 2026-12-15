@@ -37,6 +37,7 @@ import { specificationTemplate } from './page-specification.mjs';
 import { designDecisionsTemplate } from './page-design-decisions.mjs';
 import { implementationPlanTemplate } from './page-implementation-plan.mjs';
 import { areasProducer, loadAreas } from './decision-areas.mjs';
+import { directionTitle, markOf, markingNeedOf } from './directions.mjs';
 import { reread } from './gate-brief.mjs';
 import { decisionOf, fixOf, riskOf } from './items.mjs';
 import { shapeOf } from './page-shape.mjs';
@@ -270,7 +271,9 @@ function contextList(doc, key) {
  * What the design decisions' template reads: the areas file beside the
  * document (loaded as the convergence step loads it, against the sources its
  * producer declares), the writing phase's own lists, the run's sketch records,
- * and two reads of the folder the document is in.
+ * the chosen direction the step's marking need recorded (`markOf` with the
+ * direction's title, null with no mark), and two reads of the folder the
+ * document is in.
  */
 function designFacts({ doc, runDir, entry, node, summaries, graph }) {
   const base = path.dirname(entry.md);
@@ -286,8 +289,11 @@ function designFacts({ doc, runDir, entry, node, summaries, graph }) {
   }
   const loaded = loadAreas({ file: path.join(base, 'decision-areas.json'), taskDir: runDir, sources });
   const inside = relative => path.join(base, ...String(relative).split('/'));
+  const marking = markingNeedOf(byId.get(node), byId);
+  const marked = marking === null ? null : markOf({ doc, gate: marking });
   return {
     areas: loaded.areas ?? null,
+    mark: marked === null ? null : { ...marked, title: directionTitle(loaded.areas, marked.direction) },
     warning: loaded.warning ?? null,
     decisions: asked(summary.decisions).map(item => decisionOf(item)).filter(Boolean),
     decisionAreas: asked(summary.decision_areas).filter(isPlainObject),

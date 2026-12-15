@@ -804,6 +804,9 @@ function drivenRun(t, { engine = ENGINE, frozenBy = engine, spec = WORKFLOWS.res
   const ahead = Object.fromEntries(prerequisites(run, [spec.producer]).map(id => [id, { status: 'completed' }]));
   passed(engine, ['write-state', `--state=${run.state}`], delegating({ nodes: ahead }, run));
   passed(engine, ['write-state', `--state=${run.state}`], { nodes: { [spec.producer]: { status: 'completed' }, [spec.node]: { status: 'running' } } });
+  // Product design asks its rule cards after the direction checkpoint, which the walk passes too.
+  const between = prerequisites(run, [spec.node]);
+  if (between.length) passed(engine, ['write-state', `--state=${run.state}`], delegating({ nodes: Object.fromEntries(between.map(id => [id, { status: 'completed' }])) }, run));
   placeAreas(run, spec);
   return { ...run, ...spec, engine, patch: path.join(run.dir, '.state-patch.json') };
 }
@@ -1542,7 +1545,7 @@ test('sketches: under a driver an investigation, chosen or worded, is held under
   const run = drivenRun(t, { spec: WORKFLOWS['product-design'] });
   markAreas(run, ['storage']);
   drawPages(run, 'storage-same-db');
-  // The route as a run records it, for the direction gate this closes on.
+  // The route as a run records it, up to the rule cards.
   passed(run.engine, ['write-state', `--state=${run.state}`], {
     nodes: {
       intake: { status: 'completed', values: { draws: true } },
@@ -1612,8 +1615,8 @@ test('sketches: under a driver an investigation, chosen or worded, is held under
     } },
   });
   assert.deepEqual(answersBy(access).map(item => [item.answer, item.round]), [['Check the audit log', 3]]);
-  const gate = JSON.parse(passed(run.engine, ['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--checkpoint']).stdout);
-  assert.equal(gate.decisions.operator.count, 3, 'one answer per area, the last check among them');
+  const answered = readState(run).node_summaries[run.node].decisions.filter(item => item.by === 'operator' && item.question_id);
+  assert.equal(answered.length, 3, 'one answer per area, the last check among them');
 });
 
 test('sketches: a run whose convergence names none keeps every form byte-identical to the renderers without the opt-in', t => {
@@ -1984,8 +1987,21 @@ test('area-brief: the fixed texts of the direction step are listed in the shape 
   assert.equal(chosenLine('Calm list'), 'Chosen direction: Calm list');
 });
 
-/** A scratch definition: a brainstorm, a drawing step, a marking gate and the rule cards after it. */
-function directionDefinition(t) {
+/**
+ * A scratch definition: a brainstorm, a drawing step, a marking gate and the
+ * rule cards after it. With `marks` false the gate's continue takes no mark, the
+ * one way a run reaches its rule cards with no mark recorded: the writer refuses
+ * a marking continue recorded without one.
+ */
+function directionDefinition(t, { marks = true } = {}) {
+  const options = marks
+    ? `      choose-direction: {effect: continue, marks: direction}
+      more-directions: {effect: revise, reruns: alternatives, turn: more}
+      make-clickable: {effect: revise, reruns: sketches, turn: clickable}
+      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      stop-design: stop`
+    : `      choose-direction: continue
+      stop-design: stop`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'area-brief-directions-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'direction-sample.yml');
@@ -2019,11 +2035,7 @@ nodes:
     needs: [alternatives, sketches]
     ask: "Which direction should the brief build on?"
     options:
-      choose-direction: {effect: continue, marks: direction}
-      more-directions: {effect: revise, reruns: alternatives, turn: more}
-      make-clickable: {effect: revise, reruns: sketches, turn: clickable}
-      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
-      stop-design: stop
+${options}
   convergence:
     uses: direct:convergence
     needs: [direction-approval, alternatives]
@@ -2040,7 +2052,7 @@ nodes:
 /** A run of the scratch definition at its rule cards, the direction `way-2` marked with nothing drawn. */
 function markedRun(t, { mark = true } = {}) {
   const spec = {
-    definition: directionDefinition(t), inputs: { task_description: 'Share a calendar with guests.' },
+    definition: directionDefinition(t, { marks: mark }), inputs: { task_description: 'Share a calendar with guests.' },
     producer: 'alternatives', node: 'convergence', declared: 'analysis/decision-areas.json', markdown: 'analysis/alternatives.md',
   };
   const run = { ...scratch(t, { type: 'product-design', name: '2026-12-15-direction-cards' }), ...spec };

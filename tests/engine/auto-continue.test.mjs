@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE, FIXTURES, ROOT, freezePatch, readDashboard, readState, run as runEngine, scratch, variantRoot, verb, walkTo } from '../helpers.mjs';
+import { ENGINE, FIXTURES, ROOT, delegating, freezePatch, readDashboard, readState, run as runEngine, scratch, variantRoot, verb, walkTo } from '../helpers.mjs';
 
 /** One verb on the source engine, or on `engine` (the Copilot build's) when given. */
 const call = (args, stdin, env = {}, engine = undefined) => runEngine(engine ?? ENGINE, args, stdin, env);
@@ -510,4 +510,101 @@ test("a project's ask keeps the driven gate asked under a driver; a resumed run 
   assert.equal(resumed.code, 0, resumed.stderr);
   framed(kept, NAMED);
   assert.match(brief(kept, 'problem-approval'), /^decided: problem-approval — start-small/m);
+});
+
+// Product design's scope checkpoint is the one gate of that workflow that may
+// pass by itself: under a driver by the definition's driven list, in a terminal
+// only when the project's config lists it. The first look's width the scope
+// step takes without asking is a `by: run` fact, never an answer by default,
+// so it never keeps the scope from passing; the step reads the frozen list
+// from its brief's `passes by itself:` line.
+
+const PRODUCT_DESIGN = path.join(ROOT, 'plugins/maister/skills/workflow-engine/workflows/product-design.yml');
+
+/** Product design frozen into a scratch run, under `driver` when one is named, beside the project's `config`. */
+function designed(t, { config = null, driver = null } = {}) {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-scope' });
+  if (config !== null) {
+    fs.mkdirSync(path.join(run.root, '.maister'), { recursive: true });
+    fs.writeFileSync(path.join(run.root, '.maister', 'config.yml'), config);
+  }
+  const { patch } = freezePatch({
+    definition: PRODUCT_DESIGN,
+    inputs: { task_description: 'Share a calendar with guests' },
+    orchestrator: { ...(driver ? { driver } : {}), options: { html_output: false } },
+  });
+  const result = call(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(result.code, 0, result.stderr);
+  return run;
+}
+
+/** The width the scope step takes without asking: the value, and the fact naming what settles it. */
+const LET_IT_DECIDE = { decision: 'First look: let it decide', by: 'run', rationale: 'No width was given, so it is left to decide.' };
+
+/** The scope step and the problem closed, nothing left open, the problem recommending `outcome`. */
+function scoped(run, { outcome = 'brief-with-spec', width = LET_IT_DECIDE, value = 'decide' } = {}) {
+  const intake = send(run, delegating({
+    nodes: { intake: { status: 'completed', values: { draws: true, first_look: value } } },
+    node_summaries: { intake: { summary: 'A calendar screen to share; the first look is left to decide, as no width was given.', decisions: [width], absent: { research_context: 'No research task was named.', work_context: 'No context pack was named, or it could not be read.' } } },
+  }, run));
+  assert.equal(intake.code, 0, intake.stderr);
+  const problem = send(run, { nodes: { problem: { status: 'completed' } }, node_summaries: { problem: { summary: 'Guests cannot see free times.', recommends: { option: outcome, reason: 'Several screens and rules.' } } } });
+  assert.equal(problem.code, 0, problem.stderr);
+}
+
+test('product design: under a dispatch driver the scope passes by itself on the problem\'s recommendation, the width a by: run fact, with_spec stamped', t => {
+  const run = designed(t, { driver: DISPATCH });
+  assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['problem-approval'], by_default: ['problem-approval'] });
+  assert.ok(brief(run, 'intake').split('\n').includes('passes by itself: problem-approval'));
+  scoped(run);
+  const out = brief(run, 'problem-approval');
+  assert.match(out, /^decided: problem-approval — brief-with-spec, by the workflow's default on a clean end/m);
+  assert.ok(out.includes('The scope checkpoint passed by itself: A brief with a feature specification, recommended with nothing open'), out);
+  const state = readState(run);
+  assert.equal(state.workflow.nodes['problem-approval'].status, 'completed');
+  assert.deepEqual(state.workflow.nodes['problem-approval'].values, { with_spec: true });
+  assert.equal(state.workflow.nodes.intake.values.first_look, 'decide');
+  assert.deepEqual(state.node_summaries.intake.decisions.map(each => each.by), ['run']);
+  // The direction and brief checkpoints are never frozen to pass.
+  assert.ok(!state.orchestrator.options.workflow_config.auto_continue.includes('direction-approval'));
+  assert.ok(!state.orchestrator.options.workflow_config.auto_continue.includes('brief-approval'));
+});
+
+test('product design: in a terminal the scope step\'s brief says the scope passes by itself only when the project lists it', t => {
+  const plain = designed(t);
+  assert.equal(readState(plain).orchestrator.options.workflow_config, undefined);
+  assert.ok(!brief(plain, 'intake').split('\n').includes('passes by itself: problem-approval'), 'without the config line the width is asked');
+  scoped(plain);
+  assert.doesNotMatch(brief(plain, 'problem-approval'), /^decided:/m);
+
+  const listed = designed(t, { config: 'workflows:\n  product-design:\n    auto_continue: [problem-approval]\n' });
+  assert.ok(brief(listed, 'intake').split('\n').includes('passes by itself: problem-approval'), 'no width question: let it decide stands');
+  scoped(listed);
+  const out = brief(listed, 'problem-approval');
+  assert.match(out, /^decided: problem-approval — brief-with-spec, by the project's config/m);
+  assert.equal(readState(listed).node_summaries['problem-approval'].decisions[0].by, 'config');
+});
+
+test('product design: a driven run whose project keeps the scope asked takes the width as a by: run fact and asks the scope', t => {
+  const run = designed(t, { driver: DISPATCH, config: 'workflows:\n  product-design:\n    ask: [problem-approval]\n' });
+  assert.ok(!brief(run, 'intake').split('\n').includes('passes by itself: problem-approval'));
+  scoped(run);
+  assert.doesNotMatch(brief(run, 'problem-approval'), /^decided:/m);
+  assert.equal(readState(run).workflow.nodes['problem-approval'].status, 'pending');
+  assert.equal(readState(run).workflow.nodes.intake.values.first_look, 'decide');
+});
+
+test('product design: a scope correction naming a width sets it, recorded by: operator in a terminal', t => {
+  const run = designed(t);
+  scoped(run);
+  const revised = call(['gate-revise', `--state=${run.state}`, '--node=problem-approval', '--option=correct-scope'], { note: 'Two or three directions, please' });
+  assert.equal(revised.code, 0, revised.stderr);
+  scoped(run, {
+    value: 'few',
+    width: { decision: 'First look: two or three directions', by: 'operator', rationale: 'The scope correction names two or three directions.' },
+  });
+  const state = readState(run);
+  assert.equal(state.workflow.nodes.intake.values.first_look, 'few');
+  const width = state.node_summaries.intake.decisions.find(each => each.decision.startsWith('First look'));
+  assert.equal(width.by, 'operator');
 });

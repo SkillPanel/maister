@@ -355,3 +355,36 @@ test('the ledger and the records cover the rule areas only, never the direction 
   assert.equal((ledger.match(/<a class="lrow"/g) ?? []).length, AREAS.length, 'one ledger row per rule area');
   assert.ok(!ledger.includes('Direction</b>'));
 });
+
+test('inside a run, a recorded mark draws the chosen direction from the record: its title, how it was drawn and who chose it', t => {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-marked' });
+  const definition = path.join(FIXTURES, '../../plugins/maister/skills/workflow-engine/workflows/product-design.yml');
+  const { patch } = freezePatch({ definition, task: { title: 'Sharing' }, inputs: { task_description: 'Share a calendar' } });
+  const frozen = verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(frozen.code, 0, frozen.stderr);
+  const analysis = path.join(run.dir, 'analysis');
+  fs.mkdirSync(analysis, { recursive: true });
+  const source = fs.readFileSync(path.join(FIXTURES, 'decision-areas/source.md'));
+  fs.writeFileSync(path.join(analysis, 'alternatives.md'), source);
+  const areas = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'decision-areas/valid.json'), 'utf8'));
+  areas.source = { path: 'analysis/alternatives.md', sha256: createHash('sha256').update(source).digest('hex') };
+  areas.areas.unshift(DIRECTION_AREA);
+  fs.writeFileSync(path.join(analysis, 'decision-areas.json'), JSON.stringify(areas));
+  fs.writeFileSync(path.join(analysis, 'design-decisions.md'), read('design-decisions.md'));
+  const page = () => body(fs.readFileSync(path.join(analysis, 'design-decisions.html'), 'utf8'));
+
+  // Nothing drawn (no version in the folder), so the direction is marked as text.
+  reach(run, {
+    nodes: { 'direction-approval': { status: 'completed' } },
+    node_summaries: { 'direction-approval': { decisions: [{ option: 'choose-direction', mark: { version: null, direction: 'bold', remarks: ['Guests are rare'] } }] } },
+  });
+  write(run, {
+    nodes: { convergence: { status: 'completed' } },
+    node_summaries: { convergence: { summary: 'Chosen.', decisions: [operator('storage', { answer: 'Same database', chosen: ['same-db'], as_recommended: true })] } },
+  });
+  const html = page();
+  assert.equal(html.split('id="dd-direction"').length, 2, 'the section is drawn from the mark');
+  const section = html.slice(html.indexOf('id="dd-direction"'), html.indexOf('id="dd-areas"'));
+  for (const text of ['Bold board', 'written as text', 'Guests are rare']) assert.ok(section.includes(text), `${text}: ${section}`);
+  assert.ok(!html.includes('id="dd-area-direction"'), 'no record for the direction area');
+});
