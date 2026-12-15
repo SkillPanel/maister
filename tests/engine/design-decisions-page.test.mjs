@@ -310,3 +310,48 @@ test('the dashboard\'s static copy of the source words equals the engine\'s map'
   const copy = new Function(`return (${literal});`)();
   assert.deepEqual(copy, SOURCE_LABELS);
 });
+
+// With a recorded mark the page draws "The chosen direction" from it, and the
+// ledger and the records cover the rule areas only.
+
+const DIRECTION_AREA = {
+  id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.', directions: true,
+  recommendation: null,
+  alternatives: ['calm', 'bold'].map(id => ({ id, title: id === 'calm' ? 'Calm list' : 'Bold board', description: 'Whole screens.', pros: ['Clear'], cons: ['Less'], key_pro: 'Clear', key_con: 'Less' })),
+};
+
+const MARK = {
+  title: 'Calm list', direction: 'calm', version: 'v002', option: 'choose-direction',
+  provenance: { by: 'operator', answered_by: 'Ola', via: 'terminal' },
+  pins: [{ screen: 'calm-list', words: 'Keep the share badge', spot: 'top right' }],
+  remarks: ['Guests are rare', 'Fold the history'],
+};
+
+test('the chosen direction is drawn from the mark: title, version, who marked, pins and remarks', () => {
+  const html = draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK });
+  const page = body(html);
+  assert.equal(page.split('id="dd-direction"').length, 2, 'one section');
+  inOrder(page, ['id="dd-decisions"', 'id="dd-direction"', 'id="dd-areas"']);
+  const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));
+  inOrder(section, ['Calm list', 'version v002', 'chosen by Ola', 'Pins', 'calm-list', 'Keep the share badge', 'top right', 'Remarks', 'Guests are rare', 'Fold the history']);
+  assert.ok(!section.includes('Shown as written'));
+  assertPlainPage(html);
+});
+
+test('a mark written as text says so, and with no mark the document\'s own section stands as written', () => {
+  const text = body(draw({ mark: { ...MARK, version: null, pins: [], remarks: [] } }));
+  const section = text.slice(text.indexOf('id="dd-direction"'), text.indexOf('id="dd-areas"'));
+  assert.ok(section.includes('written as text'), section);
+  assert.ok(!section.includes('Pins') && !section.includes('Remarks'));
+  const written = body(draw({ mark: null }));
+  assert.ok(written.includes('The chosen direction'));
+  assert.ok(!written.includes('id="dd-direction"'));
+});
+
+test('the ledger and the records cover the rule areas only, never the direction area', () => {
+  const page = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK }));
+  assert.ok(!page.includes('id="dd-area-direction"'), 'no record for the direction area');
+  const ledger = page.slice(page.indexOf('dd-ledger'), page.indexOf('id="dd-direction"'));
+  assert.equal((ledger.match(/<a class="lrow"/g) ?? []).length, AREAS.length, 'one ledger row per rule area');
+  assert.ok(!ledger.includes('Direction</b>'));
+});

@@ -13,9 +13,16 @@
  * and the run's record, never from the markdown. Where either is missing the
  * one line "Shown as written: this view needs <what>." stands in their place.
  *
+ * "The chosen direction" is drawn from the gate's recorded mark when
+ * `run.design.mark` holds it (`markOf`'s answer with the direction's `title`
+ * added): the title, the version or "written as text", who marked, the pins
+ * and the remarks. With no mark it is the document's own section as written.
+ * The ledger and the records cover the rule areas only, never the direction
+ * area.
+ *
  * `run.design` carries what `pages.mjs` read for the template:
  *   {areas, warning, decisions, decisionAreas, tradeOffs, risks, resources,
- *    midway, exists, manifest}
+ *    midway, mark, exists, manifest}
  * `areas` is the areas file's list, or null with `warning` the reason
  * `loadAreas` gave; `decisions`, `decisionAreas`, `tradeOffs` and `risks` are
  * the writing phase's own lists; `resources` and `midway` the run's
@@ -29,7 +36,7 @@ import path from 'node:path';
 import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
 import { plainText, sameHeading } from './page.mjs';
-import { INVESTIGATE_FIRST_ID, QUESTION_PREFIX } from './decision-areas.mjs';
+import { INVESTIGATE_FIRST_ID, QUESTION_PREFIX, ruleAreas } from './decision-areas.mjs';
 import { attemptNumber, SOURCE_LABELS } from './items.mjs';
 
 const DIRECTION = 'The chosen direction';
@@ -69,7 +76,7 @@ function compose({ summary, others, options, run, rowOf, summaryRow }) {
   const rows = [];
   if (summaryRow) rows.push(summaryRow);
 
-  const areas = design && Array.isArray(design.areas) ? design.areas : null;
+  const areas = design && Array.isArray(design.areas) ? ruleAreas(design.areas) : null;
   const states = areas ? areas.map(area => stateOf(area, design)) : [];
 
   // The ledger, and the records further down: both need the areas file and the record.
@@ -82,10 +89,14 @@ function compose({ summary, others, options, run, rowOf, summaryRow }) {
     rows.push({ heading: { id: 'dd-decisions', text: 'The decisions' }, subs: [] });
   }
 
-  // The chosen direction, as written: a preformatted block there is the picture.
+  // The chosen direction: from the recorded mark when there is one, else as written, a preformatted block there being the picture.
   const direction = others.find(section => sameHeading(section.heading.text, DIRECTION));
-  if (direction) {
-    consumed.add(direction);
+  if (direction) consumed.add(direction);
+  const mark = design && design.mark && typeof design.mark === 'object' ? design.mark : null;
+  if (mark !== null) {
+    views.push(markHtml(mark, options));
+    rows.push({ heading: { id: 'dd-direction', text: DIRECTION }, subs: [] });
+  } else if (direction) {
     views.push(blocksHtml([direction.heading, ...direction.blocks], options));
     rows.push(rowOf(direction));
   }
@@ -290,6 +301,26 @@ function ledgerHtml(areas, states, options) {
     return `<a class="lrow" href="#dd-area-${attr(area.id)}"><span class="id">${at + 1}</span><div class="words dd-pair"><b>${inlineHtml(area.area, noLinks(options))}</b>${second}</div><span class="go">›</span><div class="labels">${labels.join('')}</div></a>`;
   });
   return `<h2 class="t-sect" id="dd-decisions">The decisions</h2>\n<div class="lrows dd-ledger">${rows.join('')}</div>`;
+}
+
+/** "The chosen direction" from the mark: the direction, its version, who marked, then the pins and the remarks. */
+function markHtml(mark, options) {
+  const plain = noLinks(options);
+  const title = text(mark.title) ?? String(mark.direction ?? '');
+  const labels = [
+    `<span>${mark.version ? `version ${escapeHtml(mark.version)}` : 'written as text'}</span>`,
+  ];
+  const who = whoWords(mark.provenance ?? null);
+  if (who) labels.push(`<span>chosen by ${escapeHtml(who)}</span>`);
+  const rec = [`<div class="over">Chosen</div>\n<div><b>${inlineHtml(title, plain)}</b> <code>${escapeHtml(String(mark.direction ?? ''))}</code><div class="dd-labels t-meta">${labels.join('')}</div></div>`];
+  const pins = (Array.isArray(mark.pins) ? mark.pins : []).filter(pin => pin && text(pin.words) !== null);
+  if (pins.length) {
+    const rows = pins.map(pin => `<li><code>${escapeHtml(String(pin.screen ?? ''))}</code> ${inlineHtml(pin.words, plain)}${text(pin.spot) ? ` <span class="t-meta">${escapeHtml(pin.spot.trim())}</span>` : ''}</li>`);
+    rec.push(`<div class="over">Pins</div>\n<ul class="t-body">${rows.join('')}</ul>`);
+  }
+  const remarks = (Array.isArray(mark.remarks) ? mark.remarks : []).filter(remark => text(remark) !== null);
+  if (remarks.length) rec.push(`<div class="over">Remarks</div>\n<ul class="t-body">${remarks.map(remark => `<li>${inlineHtml(remark, plain)}</li>`).join('')}</ul>`);
+  return `<h2 class="t-sect" id="dd-direction">${escapeHtml(DIRECTION)}</h2>\n<div class="card flat dd-record"><div class="dd-rec">\n${rec.join('\n')}\n</div></div>`;
 }
 
 /** A sketch as a link, or its slug alone where nothing on disk opens it. */

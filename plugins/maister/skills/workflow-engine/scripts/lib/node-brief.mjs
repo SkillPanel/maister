@@ -177,7 +177,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
-import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
+import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, markingContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
@@ -187,6 +187,7 @@ import { owedCompanions } from './companions.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
+import { directionTitle, directionsOf, markOf } from './directions.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
@@ -938,6 +939,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
     lines.push(...Object.entries(filled).filter(([, value]) => spansLines(value)).map(([key]) => spansNote(key)));
   }
   lines.push(...missingLines(missing));
+  lines.push(...markLines(node, context));
 
   const { lines: writes, pages } = writeLines(node, resolved, entry, brief, context, sources);
   if (writes.length) lines.push('writes:', ...writes);
@@ -1003,6 +1005,43 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const closeOut = closeOutLine(node, context);
   if (closeOut) lines.push(closeOut);
   lines.push(`rules: ${rules}`);
+  return lines;
+}
+
+/**
+ * The mark a person recorded at a marking gate in `node`'s needs closure, in
+ * the lines a step reads it from: `mark:` (the direction's title and id, the
+ * version or "written as text", who marked), one `pin:` per pin, one `remark:`
+ * per remark of every attempt, and `clickable:` with the page when the chosen
+ * direction has one. The mark comes from `markOf` alone; a gate with none
+ * prints nothing.
+ */
+function markLines(node, { doc, runDir, byId }) {
+  const seen = new Set();
+  const queue = [...(byId.get(node)?.needs ?? [])];
+  const lines = [];
+  while (queue.length) {
+    const id = queue.shift();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const gate = byId.get(id);
+    if (!gate) continue;
+    queue.push(...(Array.isArray(gate.needs) ? gate.needs : []));
+    if (markingContinueOf(gate) === null) continue;
+    const mark = markOf({ doc, gate: id });
+    if (mark === null) continue;
+    const found = directionsOf({ doc, runDir, gate: id, graph: [...byId.values()] });
+    const title = found.ok ? directionTitle(found.areas, mark.direction) : mark.direction;
+    const who = [mark.provenance.answered_by, mark.provenance.by].find(each => typeof each === 'string' && each !== '') ?? 'unknown';
+    lines.push(`mark: ${oneLine(title)} (${oneLine(mark.direction)}) — ${mark.version ?? 'written as text'}, marked by ${oneLine(who)}`);
+    for (const pin of mark.pins) {
+      const spot = oneLine(pin.spot);
+      lines.push(`pin: ${oneLine(pin.screen)} — ${oneLine(pin.words)}${spot === '' ? '' : ` (${spot})`}`);
+    }
+    for (const remark of mark.remarks) lines.push(`remark: ${oneLine(remark)}`);
+    const clickable = found.ok ? found.list.find(each => each.id === mark.direction)?.clickable : null;
+    if (clickable) lines.push(`clickable: ${clickable.page} (${clickable.version})`);
+  }
   return lines;
 }
 
