@@ -282,3 +282,13 @@ test('research decision areas: the brainstorm declares the areas file and the co
   assert.equal(nodes['solution-convergence'].with.decision_areas, '${solution-generation.artifacts.decision_areas}');
   assert.equal(nodes['solution-convergence'].when, generation.when);
 });
+
+test('research decision areas: the brainstormer call passes neither product design input', () => {
+  const result = verb(['resolve', `--definition=${RESEARCH}`]);
+  assert.equal(result.code, 0, result.stderr);
+  const nodes = Object.fromEntries(JSON.parse(result.stdout).nodes.map(node => [node.id, node]));
+  const keys = Object.keys(nodes['solution-generation'].with);
+  assert.equal(keys.includes('directions'), false);
+  assert.equal(keys.includes('first_look'), false);
+  assert.equal(keys.includes('visual_marks'), false);
+});
