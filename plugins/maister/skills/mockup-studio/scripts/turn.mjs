@@ -146,7 +146,8 @@
  * phone width for a screen another names as `phone`, else the desktop width);
  * a screen's `notes`, folded to one line, is carried with an unchanged
  * screen. A version's `reuse` is the list `.turn.json` sends, else the one of
- * the version built on; its `areas` are the ones `.turn.json` sends, never
+ * the version built on; its `areas` are the ones `.turn.json` sends, or on a
+ * clickable version that sends none those of the version it links to, never
  * carried, and `finish` refuses `turn-file-malformed` an area that names a
  * screen the version does not hold, a phone version or a screen twice, or an
  * id that is not a slug or is repeated.
@@ -631,10 +632,12 @@ function plan(flags, where, subdir, index, version) {
 
   let sent;
   let drawing = null;
+  let live = false;
   if (fidelity === 'prototype') {
     const frames = readInput(versionDir, '.frames.json', FRAMES_FILE);
     inputs.push(frames.file);
     sent = frames.document.screens.map(scene => ({ ...scene, live: `prototype.html#${scene.slug}` }));
+    live = true;
   } else if (htmlSketch) {
     if (Object.hasOwn(turnFile, 'screens')) {
       throw new MalformedInput(`${turnInput.file} holds a screens list, and an html sketch's screens go in group files under .draw/: list the groups in groups, each group's screens in .draw/<group>.json and each screen's markup in .draw/<slug>.html`);
@@ -686,6 +689,11 @@ function plan(flags, where, subdir, index, version) {
     throw new Refusal('screens-empty',
       `${version} would hold no screens once ${against ?? 'nothing'} is carried over, drop is applied and the sent screens are added. Nothing was written and the input file is kept; send at least one screen, or drop fewer, and run finish again.`);
   }
+  // A scene names no reference and no phone version, so a screen exported from
+  // a prototype keeps the ones it had in the version built on: its phone
+  // screen, carried, stays linked to it and pictured at a phone's width.
+  if (live) for (const screen of sentScreens) keepLinks(screen, before.get(screen.slug), resolved);
+
   // 2. Every phone held to a screen the version has.
   phoneScreens(version, sent, slugs, resolved, labels);
   const phones = new Set(resolved.map(screen => screen.phone).filter(Boolean));
@@ -719,7 +727,9 @@ function plan(flags, where, subdir, index, version) {
   // 6. The references kept, the areas and the warnings.
   const pack = packOf(flags);
   const kept = baseCopies(pack, where, against, turnInput.file, sent, resolved, labels);
-  const grouped = areasOf(turnFile, turnInput.file, version, resolved);
+  const grouped = clickable && turnFile.areas === undefined
+    ? linkedAreas(previous.manifest, resolved)
+    : areasOf(turnFile, turnInput.file, version, resolved);
 
   // A screen that changes an existing screen and names no reference was not
   // drawn from the current screen. The version says so whatever the turn
@@ -845,13 +855,43 @@ function clickableOf(turnFile, file, where) {
 }
 
 /**
+ * Gives an exported screen the `existing`, `base` and `phone` of `prior`, the
+ * same screen in the version built on, each only when the screen names none;
+ * a phone screen this version no longer holds is left out.
+ */
+function keepLinks(screen, prior, resolved) {
+  if (prior === undefined) return;
+  if (screen.existing === undefined && prior.existing) {
+    screen.existing = prior.existing;
+    if (prior.base) Object.assign(screen, { base: prior.base, baseKept: true });
+  }
+  if (screen.phone === undefined && prior.phone && resolved.some(each => each.slug === prior.phone)) screen.phone = prior.phone;
+}
+
+/**
+ * The areas of a clickable version whose turn sent none, as manifest keys: the
+ * ones of the version it links to, each option with the screens this version
+ * holds. It carries every direction's screens, so its gallery groups them as
+ * the version beside it does.
+ */
+function linkedAreas(manifest, resolved) {
+  const held = new Set(resolved.map(screen => screen.slug));
+  const areas = (manifest?.areas ?? []).map(area => ({
+    ...area,
+    options: area.options.map(option => ({ ...option, screens: option.screens.filter(slug => held.has(slug)) })).filter(option => option.screens.length),
+  })).filter(area => area.options.length);
+  return areas.length ? { areas } : {};
+}
+
+/**
  * The decision areas the turn sent, as manifest keys, held to the version:
  * each area and option id a slug, an area id once and an option id once in its
  * area, and each screen one the resolved version holds, not a phone version
  * (a slug another screen names as `phone`), and named once across the list.
  * Any other is refused `turn-file-malformed`. An option with no screen, and an
  * area left with no option, are left out; a list that ends empty, or none
- * sent, writes no key. Areas are never carried from the version built on.
+ * sent, writes no key. Areas are never carried from the version built on,
+ * but for a clickable version's (`linkedAreas`).
  */
 function areasOf(turnFile, file, version, resolved) {
   if (turnFile.areas === undefined) return {};
@@ -952,7 +992,7 @@ function phoneScreens(version, sent, slugs, resolved, labels) {
  * reference a screen names as its `base`, `from` the file it is copied from
  * and `name` the existing screen it pictures. A sent screen's reference is
  * taken from the pack, where it must be recorded with its page; a carried
- * screen's from `against`'s own copy, which a version drawn before copies
+ * screen's, and one an exported screen keeps (`keepLinks`), from `against`'s own copy, which a version drawn before copies
  * were kept does not have. With no `--pack` nothing is checked, and a sent
  * screen's reference is not copied.
  */
@@ -973,7 +1013,7 @@ function baseCopies(pack, where, against, turnFile, sent, resolved, labels) {
   const kept = [];
   for (const screen of resolved) {
     if (!screen.base || kept.some(each => each.base === screen.base)) continue;
-    const from = screen.carried
+    const from = screen.carried || screen.baseKept
       ? (against === null ? null : path.join(where.dir(against), 'base', `${screen.base}.html`))
       : (pack === null ? null : referencePage(pack.dir, screen.base));
     if (from !== null && fs.statSync(from, { throwIfNoEntry: false })?.isFile()) kept.push({ base: screen.base, name: screen.existing ?? screen.base, from });

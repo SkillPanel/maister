@@ -236,7 +236,7 @@ does next. A caller's step closes after it, never between the two.
        phone version is never listed; it is the Phone side of the screen that names it. The
        file's `recommendation` is never copied, and nothing marks an option as recommended or
        chosen. A turn handed no file writes no `areas`, also when the version it builds on has
-       them. The script checks the list at `finish`; do not repeat its checks here.
+       them; `finish` gives a clickable version that sends none its `against`'s. The script checks the list at `finish`; do not repeat its checks here.
      - **A drawn direction is an option of the areas file's direction area drawn as several
        screens**: the area that carries `directions: true`, each of its alternatives a direction.
        A direction is drawn whole, a screen for each part the brief names, its slugs
@@ -303,7 +303,9 @@ does next. A caller's step closes after it, never between the two.
      and `begin` give them: `<area id>/<option id>`, an option of `against`'s manifest `areas`.
      The working page draws that option alone. `finish` links the version to the option, as
      `{version, area, option}` in its manifest and its index entry, and refuses
-     `turn-file-malformed` a link with no prototype, no `against` or no such option. A clickable
+     `turn-file-malformed` a link with no prototype, no `against` or no such option. The exported
+     screens keep their slugs from `against`, and with them their phone screens; a turn that sends
+     no `areas` keeps `against`'s groups. A clickable
      version never moves the index's `latest` and refreshes no flat view: the shell shows it only
      beside its option, and the next turn builds on `latest` unless it names another. A
      clickable turn that falls back to a sketch leaves `clickable` out of `.turn.json`, and its
@@ -329,7 +331,10 @@ does next. A caller's step closes after it, never between the two.
      `mockup-content`**: the page holds the first and the renderer adds the other two.
    - Screens are **user-facing**: one per view the note and context imply, each titled for what it
      shows ("Add allergy form", never "Dashboard") — never requirements, and never architecture,
-     data-flow or entity diagrams. The pack's tokens are used by their real names, and each
+     data-flow or entity diagrams. **A note on the design is never drawn as text on a screen**:
+     where focus moves, what a key does or what happens after a click goes in the screen's
+     `notes`, or a scene's `behaviour`. Before `finish`, read the visible text of each screen this
+     turn sends or carries from a version of this run, and redraw one that shows such a note. The pack's tokens are used by their real names, and each
      screen's html carries the pack's shell around its content: the renderer adds only the page's
      container, never the app's header or page width. With no pack, pick a plain visual
      direction that fits the product: no cream or off-white background, italic accent words in
