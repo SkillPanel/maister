@@ -212,8 +212,9 @@ description:
 Checks what you name, or what is least certain here, in the code and the docs, then asks this again.
 
 - In the plain profile it is an option before More details, the question says what it does in
-  the line `Investigate first — <description>` before `Recommended:`, and the form the `--ask`
-  call carries gains an optional text property titled `What to check`.
+  the line `Investigate first — <description>` before `Recommended:`. The form the `--ask` call
+  carries holds the choice alone: what to check is asked after it, as a message, only when the
+  option is chosen.
 - In the `rich` profile it is the last option, always, after at most three alternatives, with
   that description. It takes the slot More details has without it, so that form
   lists no More details: the question's last line is `Type "details" for the full context.`,
@@ -240,7 +241,9 @@ and to the rule cards after it. `<direction title>` stands for a direction's tit
 - The clickable row's label: `Make <direction title> clickable`.
 - The line naming the clickable round when the row does not:
   Any direction can be made clickable: name it with the word clickable.
-- The line naming the comment round, shown, like the one above, only when the directions were
+- The same line once a direction has its clickable page, which no row offers to make again:
+  Any other direction can be made clickable: name it with the word clickable.
+- The line naming the comment round, shown, like the two above, only when the directions were
   drawn: Words that name a screen go to the next drawing as a comment on it.
 - The line closing the question once the gate has spent its revises:
   No drawing rounds are left at this checkpoint: choose a direction, or stop.

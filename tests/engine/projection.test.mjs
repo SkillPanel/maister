@@ -585,3 +585,28 @@ test('a node recorded skipped with no summary projects with skip_reason null', t
   assert.equal(figures.skip_reason, null);
   assert.equal(figures.summary, null);
 });
+
+test('risks: a later item reads resolved once its step took the person\'s choice, by an answer or by a mark, and stands as written otherwise', () => {
+  const state = ({ status = 'completed', decisions = [], mark = null } = {}) => ({
+    task: { title: 'Queue', status: 'completed' },
+    workflow: { name: 'acme', nodes: {
+      scope: { kind: 'task', status: 'completed', needs: [] },
+      direction: { kind: 'gate', status: 'completed', needs: ['scope'] },
+      rules: { kind: 'task', status, needs: ['direction'] },
+    } },
+    node_summaries: {
+      scope: { summary: 'Scoped.', risks: [{ risk: 'You have not yet chosen where the queue lives', tag: 'later', step: 'rules', change: 'compare the sketches' }] },
+      direction: { decisions: [{ option: 'choose', by: 'operator', ...(mark ? { mark } : {}) }] },
+      rules: { summary: 'Settled.', decisions },
+    },
+  });
+  const tagOf = given => {
+    const text = render({ state: state(given) }, { now: '2026-12-15T12:00:00Z' });
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).phases.find(phase => phase.id === 'scope').risks[0];
+  };
+  const mark = { version: 'v001', direction: 'calm' };
+  assert.equal(tagOf({ mark }).tag, 'resolved', 'the direction was marked at the gate the step needs');
+  assert.equal(tagOf({ decisions: [{ decision: 'Beside the list', by: 'operator', question_id: 'rules-place' }] }).tag, 'resolved');
+  assert.equal(tagOf({ decisions: [{ decision: 'Beside the list', by: 'run' }] }).tag, 'later', 'nobody chose');
+  assert.equal(tagOf({ status: 'pending', mark }).tag, 'later', 'the step has not run');
+});

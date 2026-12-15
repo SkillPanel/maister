@@ -674,7 +674,7 @@ test('rich: the specification gate renders as designed — the glance, then the 
 
 test('plain: the specification gate renders as designed — the glance, then the ask last; titles carry consequences', t => {
   const plain = pickerOf(atSpecGate(t), 'specification-approval', 'plain');
-  assert.equal(plain.header, 'Specification audit', 'a form property takes the closing step\'s own title, never the short chip');
+  assert.equal(plain.header, 'Approve specification', 'a form property takes the gate\'s own title, never the short chip');
   // One continue, so one Next line, unnamed.
   const glance = SPEC_GLANCE.map(line => line.replace('(HTML beside it)', '(HTML: spec.html)'));
   assert.equal(plain.question, [...glance, 'Approve specification?'].join('\n'));
@@ -978,7 +978,7 @@ test('panel: the brief writes the checkpoint at a glance, for the question it be
   assert.equal(panel.node, 'specification-approval');
   assert.equal(panel.header, rich.header);
   assert.equal(panel.question, rich.question, 'the question the session asks, verbatim');
-  assert.match(panel.glance[0], /^Checkpoint \d+\/\d+ · Specification audit$/, 'titled by the node the gate closes');
+  assert.match(panel.glance[0], /^Checkpoint \d+\/\d+ · Approve specification$/, 'titled by what the gate decides');
   assert.match(panel.glance[1], /^The revised spec makes null mean "not given"/);
   // Three decisions the run made and the user's own nine choices.
   assert.equal(panel.glance[2], 'Decided: 12 · open risks: 2');
@@ -1004,7 +1004,7 @@ test('panel: the parts carry each label apart from its text, and each review fil
   const byKey = Object.fromEntries(panel.parts.map(part => [part.key, part]));
   assert.deepEqual(panel.parts.map(part => part.key), ['title', 'headline', 'counts', 'next', 'review']);
   assert.match(byKey.title.label, /^Checkpoint \d+ of \d+$/);
-  assert.equal(byKey.title.text, 'Specification audit');
+  assert.equal(byKey.title.text, 'Approve specification');
   assert.equal(`Checkpoint ${panel.checkpoint.index} of ${panel.checkpoint.total}`, byKey.title.label);
   assert.equal(byKey.headline.label, 'Done');
   assert.match(byKey.headline.text, /^The revised spec makes null mean "not given"/);

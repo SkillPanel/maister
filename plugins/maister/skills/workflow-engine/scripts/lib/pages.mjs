@@ -37,7 +37,7 @@ import { specificationTemplate } from './page-specification.mjs';
 import { designDecisionsTemplate } from './page-design-decisions.mjs';
 import { implementationPlanTemplate } from './page-implementation-plan.mjs';
 import { areasProducer, loadAreas } from './decision-areas.mjs';
-import { directionTitle, markOf, markingNeedOf } from './directions.mjs';
+import { directionTitle, directionsOf, markOf, markedChoice, markingNeedOf } from './directions.mjs';
 import { reread } from './gate-brief.mjs';
 import { decisionOf, fixOf, riskOf } from './items.mjs';
 import { shapeOf } from './page-shape.mjs';
@@ -268,11 +268,30 @@ function contextList(doc, key) {
 }
 
 /**
+ * The mark recorded at `gate` as the template draws it, or null: `markOf`'s
+ * answer with the direction's `title`, `as_recommended` (null when the file
+ * recommends none) and `clickable`, `{version, page}` with the page from the
+ * document's folder `base`, or null when the direction has none.
+ */
+function markedFacts({ doc, runDir, base, gate, graph, areas }) {
+  const marked = markOf({ doc, gate });
+  if (marked === null) return null;
+  const found = directionsOf({ doc, runDir, gate, graph, version: marked.version });
+  const page = found.ok ? found.list.find(each => each.id === marked.direction)?.clickable ?? null : null;
+  return {
+    ...marked,
+    title: directionTitle(areas, marked.direction),
+    as_recommended: markedChoice({ doc, runDir, gate, graph })?.as_recommended ?? null,
+    clickable: page === null ? null : { version: page.version, page: toPosix(path.relative(base, path.resolve(projectRootOf(runDir), page.page))) },
+  };
+}
+
+/**
  * What the design decisions' template reads: the areas file beside the
  * document (loaded as the convergence step loads it, against the sources its
  * producer declares), the writing phase's own lists, the run's sketch records,
- * the chosen direction the step's marking need recorded (`markOf` with the
- * direction's title, null with no mark), and two reads of the folder the
+ * the chosen direction the step's marking need recorded (`markedFacts`, null
+ * with no mark), and two reads of the folder the
  * document is in.
  */
 function designFacts({ doc, runDir, entry, node, summaries, graph }) {
@@ -290,10 +309,9 @@ function designFacts({ doc, runDir, entry, node, summaries, graph }) {
   const loaded = loadAreas({ file: path.join(base, 'decision-areas.json'), taskDir: runDir, sources });
   const inside = relative => path.join(base, ...String(relative).split('/'));
   const marking = markingNeedOf(byId.get(node), byId);
-  const marked = marking === null ? null : markOf({ doc, gate: marking });
   return {
     areas: loaded.areas ?? null,
-    mark: marked === null ? null : { ...marked, title: directionTitle(loaded.areas, marked.direction) },
+    mark: marking === null ? null : markedFacts({ doc, runDir, base, gate: marking, graph, areas: loaded.areas }),
     warning: loaded.warning ?? null,
     decisions: asked(summary.decisions).map(item => decisionOf(item)).filter(Boolean),
     decisionAreas: asked(summary.decision_areas).filter(isPlainObject),

@@ -150,7 +150,7 @@ Only when `directions` is true. Absent, every rule here is left out and the area
 - **The size, from `first_look`.** `decide`: as many as are really open. `few`: two or three. `wide`: eight to ten small directions, each a distinct idea.
 - **Fold dependent areas into the directions.** Two areas that cannot be decided apart become part of each direction's description, not areas of their own.
 - **Other areas only for rules no picture decides.** Each has two or three options, and its alternatives carry no `moves` key.
-- **A re-run whose note asks for more directions.** Keep every earlier direction as it stands, same id, title and description, and add two or three unlike them. Rewrite the file whole and the markdown to match.
+- **A re-run whose note asks for more directions.** Keep every earlier direction as it stands, same id, title and description, and add two or three unlike them after the earlier ones. Rewrite the file whole and the markdown to match.
 
 ### Phase 3: Trade-Off Analysis
 

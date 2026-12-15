@@ -427,7 +427,7 @@ warnings}`. The recommended option comes first, its label already marked `(Recom
 profiles' question is the glance followed by the ask. The `rich` profile's, held to 1,800
 characters, is what Claude Code asks with: it shows no option preview, so each option's
 `description` says what choosing it does, the recommended one's reason included, and no option
-carries a `preview`. The `plain` profile's header is the title of the step the gate closes,
+carries a `preview`. The `plain` profile's header is the gate's own title,
 and its option labels carry their consequence; it also returns `form`, right after
 `picker` — `{message, requestedSchema}`, that question and those options as the arguments of a
 message-and-form question tool, one property `decision` whose value is the chosen id. Both end with the More details

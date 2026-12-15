@@ -2340,6 +2340,41 @@ test('a clickable turn links its version to one option of the version it builds 
   assert.equal(next.json.against, 'v001');
 });
 
+test('a clickable turn keeps its direction\'s phone screens linked and pictured at a phone\'s width, and the groups of the version it links to', t => {
+  const where = project(t);
+  // The scenes of the prototype fixture, as one direction's screens, each with its phone screen.
+  const page = path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html');
+  const slugs = [...fs.readFileSync(page, 'utf8').matchAll(/\bid: '([a-z-]+)',\s*title:/g)].map(match => match[1]);
+  assert.ok(slugs.length > 0, 'the fixture has scenes');
+  const areas = [{ id: 'direction', title: 'Direction', options: [
+    { id: 'calm', title: 'Calm', screens: slugs },
+    { id: 'bold', title: 'Bold', screens: ['bold-inbox'] },
+  ] }];
+  wholeTurn(where, {
+    areas,
+    screens: [
+      ...slugs.flatMap(slug => [
+        { slug, title: slug, html: `<p>${slug}</p>`, existing: 'Orders', phone: `${slug}-phone` },
+        { slug: `${slug}-phone`, title: `${slug} (phone)`, html: `<p>${slug}</p>`, existing: 'Orders' },
+      ]),
+      { slug: 'bold-inbox', title: 'Inbox', html: '<p>bold inbox</p>' },
+    ],
+  });
+  const { started, finished } = prototypeTurn(where, { against: 'v001', clickable: 'direction/calm' });
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  const manifest = readJson(path.join(started.version_dir, 'manifest.json'));
+  const screen = slug => manifest.screens.find(each => each.slug === slug);
+  for (const slug of slugs) {
+    assert.ok(screen(slug).live, `${slug} is a scene of the working page`);
+    assert.equal(screen(slug).phone, `${slug}-phone`);
+    assert.equal(screen(slug).existing, 'Orders');
+    assert.deepEqual(screen(`${slug}-phone`).captures, [{ width: 390, file: `captures/${slug}-phone-390.png` }]);
+    assert.deepEqual(screen(slug).captures.map(each => each.width), [1280]);
+  }
+  assert.deepEqual(manifest.areas, areas, 'the gallery groups the directions as the version beside it does');
+  assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }, 'manifest'), []);
+});
+
 test('a clickable turn is refused, naming the fix, without prototype fidelity, without against, or naming no option of against', async t => {
   for (const [name, body, wanted] of [
     ['a sketch', { fidelity: 'sketch', against: 'v001', clickable: 'direction/calm', screens: [{ slug: 'calm-inbox', title: 'Inbox', html: '<p>x</p>' }] }, /clickable.*prototype/],

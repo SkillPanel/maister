@@ -362,7 +362,8 @@ const MANIFEST_SECTION = {
 /**
  * `versions/<version>/manifest.json`. A written version has `screens` empty and its `sections` listed.
  * `areas` holds the decision areas the turn was handed, in their order, and is
- * never carried to the next version; `reuse` holds the version's reuse hints,
+ * never carried to the next version, but for a clickable version whose turn
+ * sent none, which holds those of the version it links to; `reuse` holds the version's reuse hints,
  * a line each, carried from the version built on when the turn sends none.
  * `clickable` is the link of a clickable version: a prototype linked to one
  * option of one area of the version it builds on.

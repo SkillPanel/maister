@@ -81,9 +81,9 @@ The version checkpoint, after the brainstorm and the first drawing. The person l
 
 | Option | What it does |
 |---|---|
-| "Choose this direction" | One row per direction, the recommended one first with its reason; records the mark |
+| "Choose this direction" | One row per direction, the recommended one first with its reason, then the newest; records the mark |
 | "Show me other directions" | Brainstorms two or three directions unlike the ones listed and draws them into the same list, as a new version |
-| "Make <direction> clickable" | Draws a clickable version of that direction, kept beside it and never listed as a new set of directions; not offered when the directions are drawn as ASCII |
+| "Make <direction> clickable" | Draws a clickable version of that direction, kept beside it and never listed as a new set of directions; not offered again once that direction has its page, nor when the directions are drawn as ASCII |
 | "Comment on a screen" | Sends the person's words on a screen to the next drawing, then asks again |
 | "Stop here" | Ends the run |
 
@@ -103,7 +103,7 @@ A person who cannot choose an area yet need not guess. Every rule area in `conve
 It is the last option of every area, after up to three alternatives; the full write-up of the alternatives is asked for by typing "details".
 <!-- /rich-picker -->
 <!-- plain-picker
-They take the option "Investigate first", and may fill in its "What to check".
+They take the option "Investigate first", and are then asked in a message what should be checked.
 -->
 
 The workflow engine's `references/in-node-questions.md`, *Decision areas from the brainstorm*, states how the answer is read and recorded.

@@ -122,7 +122,7 @@ import { roundsAsked } from './question-set.mjs';
 import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, opencodeQuestion, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
-  CHECK_TITLE, INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, directionAreaOf, loadAreas, relativePath, ruleAreas, sketchFolder,
+  INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, directionAreaOf, loadAreas, relativePath, ruleAreas, sketchFolder,
 } from './decision-areas.mjs';
 import { NO_DIRECTION_AREA, directionTitle, markOf, markingNeedOf } from './directions.mjs';
 import { loadPolicy, triageFor } from './policy.mjs';
@@ -144,21 +144,21 @@ const NOT_DECLARED = `${WARNING.missing}:not-declared`;
 
 /**
  * The question tool's call for an area, for `area-brief --ask`: the verb loads
- * this module alone. A picker offering "Investigate first" as an option also
- * takes what to check, in an optional text property, so only the choice stays
- * required. The gate pickers' forms are `checkpoint.mjs`'s own and never gain it.
+ * this module alone. It carries the choice and nothing else: what to check is
+ * asked after it, only when "Investigate first" is chosen (`checkOf`), since a
+ * second field is one every other answer has to pass over empty.
  */
 export function formOf(picker) {
   if (SHIPPED_HOST === 'codex') return codexAreaForm(picker).call;
   if (SHIPPED_HOST === 'agy') return agyAreaForm(picker).call;
   if (SHIPPED_HOST === 'opencode') return opencodeAreaForm(picker).call;
-  const form = pickerForm(picker);
-  if (!picker.options.some(option => option.id === INVESTIGATE_FIRST_ID)) return form;
-  const { requestedSchema } = form;
-  return {
-    ...form,
-    requestedSchema: { ...requestedSchema, properties: { ...requestedSchema.properties, check: { type: 'string', title: CHECK_TITLE } } },
-  };
+  return pickerForm(picker);
+}
+
+/** What to check, asked as typed text once "Investigate first" is chosen; null when the area does not offer it. */
+export function checkOf(picker) {
+  return picker.options.some(option => option.id === INVESTIGATE_FIRST_ID)
+    ? `What should be checked first, in the code and the docs, for ${picker.header}?` : null;
 }
 
 /**
@@ -184,7 +184,7 @@ export function codexAreaForm(picker) {
     last: investigate ? option(investigate) : null,
     lines: [CODEX_DETAILS.context],
   });
-  const check = investigate ? `What should be checked first, in the code and the docs, for ${picker.header}?` : null;
+  const check = checkOf(picker);
   return { call: { questions: [asked.question] }, labels: { [FORM_PROPERTY]: asked.labels }, check };
 }
 
@@ -209,7 +209,7 @@ export function agyAreaForm(picker) {
     last: investigate ? option(investigate) : null,
     unmapped: picker.options.filter(each => each.details).map(each => each.label),
   });
-  const check = investigate ? `What should be checked first, in the code and the docs, for ${picker.header}?` : null;
+  const check = checkOf(picker);
   return { call: { questions: [asked.question] }, labels: { A1: asked.labels }, check };
 }
 
@@ -224,13 +224,12 @@ export function agyAreaForm(picker) {
  * is the one `areaBrief` carried over.
  */
 export function opencodeAreaForm(picker) {
-  const investigate = picker.options.some(option => option.id === INVESTIGATE_FIRST_ID);
   const asked = opencodeQuestion({
     header: picker.header,
     question: picker.question,
     options: picker.options.map(each => ({ id: each.id, label: unrecommended(each.label), description: each.description ?? '', recommended: each.recommended === true })),
   });
-  const check = investigate ? `What should be checked first, in the code and the docs, for ${picker.header}?` : null;
+  const check = checkOf(picker);
   return { call: { questions: [asked.question] }, labels: [{ id: FORM_PROPERTY, labels: asked.labels }], check };
 }
 
