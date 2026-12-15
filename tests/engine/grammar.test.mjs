@@ -1001,3 +1001,170 @@ test('a workflow may expose a value a gate continue sets', t => {
   const { code, report } = validate(definition(t, lines));
   assert.equal(code, 0, JSON.stringify(report.errors));
 });
+
+// ---------------------------------------------------------------------------
+// a marking gate, its turns, and the lists of gates a run continues by itself
+// ---------------------------------------------------------------------------
+
+/**
+ * A gate whose continue is answered with a mark: one direct need declares the
+ * decision areas, and its revises each carry one turn.
+ */
+const MARKING = [
+  'name: acme',
+  'version: 1',
+  'nodes:',
+  '  alternatives:',
+  '    uses: direct:alternatives',
+  '    needs: []',
+  '    outputs:',
+  '      artifacts: {decision_areas: analysis/decision-areas.json}',
+  '  sketches:',
+  '    uses: direct:sketches',
+  '    needs: [alternatives]',
+  '  direction-approval:',
+  '    type: gate',
+  '    needs: [alternatives, sketches]',
+  '    ask: "Which direction should the brief build on?"',
+  '    options:',
+  '      choose-direction: {effect: continue, marks: direction}',
+  '      more-directions: {effect: revise, reruns: alternatives, turn: more}',
+  '      make-clickable: {effect: revise, reruns: sketches, turn: clickable}',
+  '      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}',
+  '      stop-design: stop',
+  '  brief:',
+  '    uses: direct:brief',
+  '    needs: [direction-approval]',
+];
+
+const MARKING_PROSE = '# Acme — node prose\n\n## `alternatives`\n\nWrite the areas.\n\n## `sketches`\n\nDraw them.\n\n## `brief`\n\nWrite it.\n';
+
+function marking(t, lines = MARKING) {
+  const dir = workspace(t);
+  const file = path.join(dir, 'acme.yml');
+  fs.writeFileSync(file, `${lines.join('\n')}\n`);
+  fs.writeFileSync(path.join(dir, 'acme.md'), MARKING_PROSE);
+  return file;
+}
+
+/** MARKING with `line` replaced by `replacement` (a list, possibly empty). */
+function markingWith(line, ...replacement) {
+  const at = MARKING.indexOf(line);
+  assert.ok(at >= 0, `MARKING carries no line ${line}`);
+  return [...MARKING.slice(0, at), ...replacement, ...MARKING.slice(at + 1)];
+}
+
+test('a marking gate with its three turns validates clean, and its keys move the graph identity', t => {
+  const { code, report } = validate(marking(t));
+  assert.equal(code, 0, JSON.stringify(report.errors));
+  assert.deepEqual(report.warnings, []);
+  const hashOf = file => JSON.parse(verb(['resolve', `--definition=${file}`]).stdout).graph_hash;
+  const plain = markingWith('      choose-direction: {effect: continue, marks: direction}', '      choose-direction: continue');
+  const unturned = plain.map(line => line.replace(/, turn: [a-z]+\}/, '}'));
+  assert.notEqual(hashOf(marking(t)), hashOf(marking(t, unturned)));
+});
+
+test('marks belongs to one continue, and only direction is marked', t => {
+  const onRevise = validate(marking(t, markingWith('      more-directions: {effect: revise, reruns: alternatives, turn: more}',
+    '      more-directions: {effect: revise, reruns: alternatives, marks: direction}')));
+  assert.equal(onRevise.code, 1);
+  assert.match(errorAt(onRevise.report, 'nodes.direction-approval.options.more-directions.marks').message,
+    /marks belongs to a continue option; a revise option/);
+
+  const onStop = validate(marking(t, markingWith('      stop-design: stop', '      stop-design: {effect: stop, marks: direction}')));
+  assert.equal(onStop.code, 1);
+  assert.match(errorAt(onStop.report, 'nodes.direction-approval.options.stop-design.marks').message, /a stop option/);
+
+  const unknown = validate(marking(t, markingWith('      choose-direction: {effect: continue, marks: direction}',
+    '      choose-direction: {effect: continue, marks: layout}')));
+  assert.equal(unknown.code, 1);
+  assert.match(errorAt(unknown.report, 'nodes.direction-approval.options.choose-direction.marks').message,
+    /marks is one of direction; "layout" is not/);
+
+  const twice = validate(marking(t, markingWith('      choose-direction: {effect: continue, marks: direction}',
+    '      choose-direction: {effect: continue, marks: direction, sets: {bold: true}}',
+    '      choose-other: {effect: continue, marks: direction, sets: {bold: false}}')));
+  assert.equal(twice.code, 1);
+  assert.match(errorAt(twice.report, 'nodes.direction-approval.options.choose-other.marks').message,
+    /"choose-direction" already marks this gate; a gate has at most one marking continue/);
+});
+
+test('turn belongs to a revise of a marking gate, each role once', t => {
+  const onContinue = validate(marking(t, markingWith('      choose-direction: {effect: continue, marks: direction}',
+    '      choose-direction: {effect: continue, marks: direction, turn: more}')));
+  assert.equal(onContinue.code, 1);
+  assert.match(errorAt(onContinue.report, 'nodes.direction-approval.options.choose-direction.turn').message,
+    /turn belongs to a revise option; a continue option/);
+
+  const repeated = validate(marking(t, markingWith('      make-clickable: {effect: revise, reruns: sketches, turn: clickable}',
+    '      make-clickable: {effect: revise, reruns: sketches, turn: comment}')));
+  assert.equal(repeated.code, 1);
+  assert.match(errorAt(repeated.report, 'nodes.direction-approval.options.comment-on-screen.turn').message,
+    /"make-clickable" already takes the comment turn; each turn is offered once/);
+
+  const unknown = validate(marking(t, markingWith('      make-clickable: {effect: revise, reruns: sketches, turn: clickable}',
+    '      make-clickable: {effect: revise, reruns: sketches, turn: zoom}')));
+  assert.equal(unknown.code, 1);
+  assert.match(errorAt(unknown.report, 'nodes.direction-approval.options.make-clickable.turn').message,
+    /turn is one of more, clickable, comment; "zoom" is not/);
+
+  const unmarked = validate(definition(t, replacing('    options: {continue-on: continue, stop-here: stop}',
+    '    options: {continue-on: continue, redo: {effect: revise, reruns: intake, turn: more}, stop-here: stop}')));
+  assert.equal(unmarked.code, 1);
+  assert.match(errorAt(unmarked.report, 'nodes.review-approval.options.redo.turn').message,
+    /turn belongs to a gate with a marking continue; this gate has none/);
+});
+
+test('a marking gate needs exactly one direct need declaring the decision areas', t => {
+  const none = validate(marking(t, markingWith('      artifacts: {decision_areas: analysis/decision-areas.json}',
+    '      artifacts: {notes: analysis/notes.md}')));
+  assert.equal(none.code, 1);
+  assert.match(errorAt(none.report, 'nodes.direction-approval.needs').message,
+    /a marking gate reads its directions from the one direct need that declares decision_areas in outputs\.artifacts; this gate has none/);
+
+  const two = validate(marking(t, markingWith('    needs: [alternatives]',
+    '    needs: [alternatives]', '    outputs:', '      artifacts: {decision_areas: analysis/other-areas.json}')));
+  assert.equal(two.code, 1);
+  assert.match(errorAt(two.report, 'nodes.direction-approval.needs').message, /this gate has 2: alternatives, sketches/);
+});
+
+test('the lists of gates continued by itself name gates, each once, never a marking or always-asked one', t => {
+  const head = MARKING.slice(0, 2);
+  const listing = (...lines) => marking(t, [...head, ...lines, ...MARKING.slice(2)]);
+  const cases = [
+    [['driven_auto_continue: [sketches]'], 'driven_auto_continue.0', /sketches is a step, not a gate/],
+    [['driven_auto_continue: [direction-approval]'], 'driven_auto_continue.0', /direction-approval has a continue that takes a mark, which only a person or a driver gives/],
+    [['auto_continue: [direction-approval]'], 'auto_continue.0', /direction-approval has a continue that takes a mark/],
+    [['always_ask: [brief]'], 'always_ask.0', /brief is a step, not a gate; only a gate is asked/],
+    [['always_ask: [direction-approval, direction-approval]'], 'always_ask.1', /direction-approval is listed twice/],
+    [['driven_auto_continue: [nowhere]'], 'driven_auto_continue.0', /no node nowhere is declared/],
+  ];
+  for (const [lines, at, message] of cases) {
+    const { code, report } = validate(listing(...lines));
+    assert.equal(code, 1, lines.join(' '));
+    assert.match(errorAt(report, at).message, message);
+  }
+
+  const gated = [...BASE.slice(0, 2)];
+  const list = (...lines) => definition(t, [...gated, ...lines, ...BASE.slice(2)]);
+  const both = validate(list('auto_continue: [review-approval]', 'driven_auto_continue: [review-approval]'));
+  assert.equal(both.code, 1);
+  assert.match(errorAt(both.report, 'driven_auto_continue.0').message, /review-approval is listed under both auto_continue and driven_auto_continue/);
+  const asked = validate(list('driven_auto_continue: [review-approval]', 'always_ask: [review-approval]'));
+  assert.equal(asked.code, 1);
+  assert.match(errorAt(asked.report, 'driven_auto_continue.0').message, /review-approval is in always_ask, so the workflow always asks it/);
+  const twice = validate(list('driven_auto_continue: [review-approval, review-approval]'));
+  assert.equal(twice.code, 1);
+  assert.match(errorAt(twice.report, 'driven_auto_continue.1').message, /review-approval is listed twice/);
+  const fine = validate(list('driven_auto_continue: [review-approval]', 'always_ask: []'));
+  assert.equal(fine.code, 0, JSON.stringify(fine.report.errors));
+});
+
+test('auto_continue may list a gate with several continues, each setting its values', t => {
+  const lines = ['name: acme', 'version: 1', 'auto_continue: [review-approval]', ...BASE.slice(2)].map(line =>
+    (line === '    options: {continue-on: continue, stop-here: stop}'
+      ? '    options: {continue-on: {effect: continue, sets: {deep_dive: true}}, continue-past: {effect: continue, sets: {deep_dive: false}}, stop-here: stop}'
+      : line));
+  const { code, report } = validate(definition(t, lines));
+  assert.equal(code, 0, JSON.stringify(report.errors));
+});

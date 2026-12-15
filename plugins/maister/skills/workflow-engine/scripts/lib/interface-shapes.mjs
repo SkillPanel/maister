@@ -166,6 +166,51 @@ export const REQUEST_REWORK = {
   kind: { type: 'string', required: true, values: Object.values(REWORK_KINDS) },
 };
 
+/** One screen a direction is drawn as: its slug in the version, its title, and its page. */
+export const REQUEST_DIRECTION_SCREEN = {
+  slug: text,
+  title: text,
+  page: text,
+};
+
+/** A direction's clickable version: the version it was made in and its page. */
+export const REQUEST_DIRECTION_CLICKABLE = {
+  version: text,
+  page: text,
+};
+
+/**
+ * One direction a marking gate offers: its id and title, the one line that
+ * tells it apart, whether it is recommended and why, what it changes
+ * (`moves`), the screens it is drawn as, and its clickable version when one
+ * was made.
+ */
+export const REQUEST_DIRECTION = {
+  id: text,
+  title: text,
+  line: text,
+  recommended: optionalFlag,
+  reason: optionalText,
+  moves: optionalText,
+  screens: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_DIRECTION_SCREEN } },
+  clickable: { type: 'object', required: false, keys: REQUEST_DIRECTION_CLICKABLE },
+};
+
+/**
+ * A marking gate's directions, on its request and its checkpoint: the drawn
+ * version (null when nothing was drawn) and its gallery, the option ids by role
+ * (`mark`, and each drawing round offered and not spent: `more`, `clickable`,
+ * `comment`), and the directions.
+ */
+export const REQUEST_DIRECTIONS = {
+  version: { type: 'string|null', required: true },
+  gallery: optionalText,
+  roles: { type: 'object', required: true },
+  list: { type: 'array', required: true, items: { type: 'object', keys: REQUEST_DIRECTION } },
+};
+
+const directions = { type: 'object', required: false, keys: REQUEST_DIRECTIONS };
+
 /** The driven gate request, as `gate-brief --request` returns it. */
 export const GATE_REQUEST = {
   node: text,
@@ -183,6 +228,38 @@ export const GATE_REQUEST = {
   triage: { type: 'object', required: false, see: 'gate_triage' },
   round: { type: 'integer', required: false },
   rework: { type: 'object', required: false, keys: REQUEST_REWORK },
+  directions,
+};
+
+/** One pin of a mark: the screen's slug in the marked version, the words, and where on the screen. */
+export const MARK_PIN = {
+  screen: text,
+  words: text,
+  spot: optionalText,
+};
+
+/**
+ * The mark a marking continue is answered with: the version the direction was
+ * seen in (null when nothing was drawn), the direction's id, and the pins and
+ * one-line remarks given with it. Who marked is the answer's provenance, never
+ * a key here.
+ */
+export const GATE_MARK = {
+  version: { type: 'string|null', required: true },
+  direction: text,
+  pins: { type: 'array', required: false, items: { type: 'object', keys: MARK_PIN } },
+  remarks: { type: 'array', required: false, items: { type: 'string' } },
+};
+
+/**
+ * A gate's answer block, as the answer file holds it under `answer`: the
+ * option picked, the note sent with it, and the mark a marking continue takes.
+ * Provenance rides beside it as on every answer and is not part of this shape.
+ */
+export const GATE_ANSWER = {
+  option: text,
+  note: optionalText,
+  mark: { type: 'object', required: false, keys: GATE_MARK },
 };
 
 /** A change to a whole question set, as an answer block carries it: the person's note, nothing else. */
@@ -308,6 +385,7 @@ export const CHECKPOINT_KEYS = {
     evidence: paths(false),
     options: { type: 'array', required: true },
     approves: { type: 'array', required: true },
+    directions,
   },
   [CHECKPOINT_KIND.question]: {
     ...COMMON,
@@ -450,12 +528,15 @@ export const STANDARD_NOTES = {
 
 /**
  * What a workflow definition declares about itself that a reader may want:
- * whether it changes code, and the gates it continues by itself on a clean
- * end, each recorded `by: workflow` (a project's config may ask them again).
+ * whether it changes code, the gates it continues by itself on a clean end,
+ * each recorded `by: workflow` (a project's config may ask them again), those
+ * it continues so only under a driver, and those it always asks.
  */
 export const WORKFLOW_DECLARATIONS = {
   changes_code: { type: 'boolean', required: false, default: false },
   auto_continue: { type: 'array', required: false, default: [], items: { type: 'string' } },
+  driven_auto_continue: { type: 'array', required: false, default: [], items: { type: 'string' } },
+  always_ask: { type: 'array', required: false, default: [], items: { type: 'string' } },
 };
 
 /**

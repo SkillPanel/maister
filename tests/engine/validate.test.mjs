@@ -6,7 +6,10 @@ import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, SAMPLE, freeze, readState, scratch, verb } from '../helpers.mjs';
 import { parseDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
-import { proseSection } from '../../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
+import {
+  areasNeedOf, areasNeedsOf, listableGate, listedContinueOf, markingContinueOf, plainContinueOf, turnOptionsOf,
+  proseSection,
+} from '../../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
 
 // Definition-agnostic, like `make diagram`: a built-in added to workflows/ is
 // covered here without an edit.
@@ -345,4 +348,59 @@ test('the short forms leave the defaults and the exit codes as they were', t => 
   assert.equal(short.code, 1);
   assert.deepEqual(JSON.parse(short.stdout).errors, JSON.parse(full.stdout).errors);
   assert.equal(verb(['resolve', '--short', `--definition=${broken}`]).code, verb(['resolve', `--definition=${broken}`]).code);
+});
+
+// ---------------------------------------------------------------------------
+// the continue a listed gate takes, and a marking gate's parts
+// ---------------------------------------------------------------------------
+
+const gate = (id, options, needs = []) => ({ id, type: 'gate', needs, ask: 'Go on?', options });
+const PLAIN = gate('scope-approval', { approve: 'continue', revise: { effect: 'revise', reruns: 'intake' }, stop: 'stop' });
+const ROUTE = gate('route', {
+  wide: { effect: 'continue', sets: { wide: true } },
+  narrow: { effect: 'continue', sets: { wide: false } },
+  stop: 'stop',
+});
+const MARKED = gate('direction-approval', {
+  choose: { effect: 'continue', marks: 'direction' },
+  more: { effect: 'revise', reruns: 'alternatives', turn: 'more' },
+  click: { effect: 'revise', reruns: 'sketches', turn: 'clickable' },
+  stop: 'stop',
+}, ['alternatives', 'sketches']);
+
+test('listedContinueOf takes a plain continue with no verdict, and the static half needs none either', () => {
+  assert.equal(listedContinueOf(PLAIN), 'approve');
+  assert.equal(listableGate(PLAIN), true);
+  assert.equal(listableGate(ROUTE), true);
+  assert.equal(plainContinueOf(ROUTE), null, 'plainContinueOf is unchanged');
+});
+
+test('listedContinueOf takes one of several continues only when a closing step named it', () => {
+  assert.equal(listedContinueOf(ROUTE), null);
+  assert.equal(listedContinueOf(ROUTE, { recommended: 'narrow', recommendedByStep: true }), 'narrow');
+  assert.equal(listedContinueOf(ROUTE, { recommended: 'wide', recommendedByStep: false }), null, 'the engine\'s fallback never counts');
+  assert.equal(listedContinueOf(ROUTE, { recommended: 'stop', recommendedByStep: true }), null, 'a stop is no continue');
+});
+
+test('listedContinueOf never takes a marking or an always-asked gate', () => {
+  assert.equal(listableGate(MARKED), false);
+  assert.equal(listedContinueOf(MARKED, { recommended: 'choose', recommendedByStep: true }), null);
+  assert.equal(listableGate(PLAIN, { alwaysAsk: ['scope-approval'] }), false);
+  assert.equal(listedContinueOf(PLAIN, null, { alwaysAsk: ['scope-approval'] }), null);
+  assert.equal(listableGate({ id: 'intake', uses: 'direct:intake' }), false, 'a step is no gate');
+});
+
+test('a marking gate names its marking continue, its turns by role and its one areas-producing need', () => {
+  assert.equal(markingContinueOf(MARKED), 'choose');
+  assert.equal(markingContinueOf(PLAIN), null);
+  assert.deepEqual(turnOptionsOf(MARKED), { more: 'more', clickable: 'click', comment: null });
+  const nodes = [
+    { id: 'alternatives', outputs: { artifacts: { decision_areas: 'analysis/decision-areas.json' } } },
+    { id: 'sketches', outputs: { artifacts: { gallery: 'analysis/mockups/index.html' } } },
+  ];
+  assert.deepEqual(areasNeedsOf(MARKED, nodes), ['alternatives']);
+  assert.equal(areasNeedOf(MARKED, nodes), 'alternatives');
+  assert.equal(areasNeedOf(MARKED, new Map(nodes.map(node => [node.id, node]))), 'alternatives', 'a Map of nodes reads the same');
+  const both = nodes.map(node => ({ ...node, outputs: { artifacts: { decision_areas: `${node.id}.json` } } }));
+  assert.equal(areasNeedOf(MARKED, both), null, 'two producers name no one');
 });
