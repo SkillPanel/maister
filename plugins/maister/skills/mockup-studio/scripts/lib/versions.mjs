@@ -80,6 +80,30 @@ export function readIndex(file) {
 
 export const published = (index, version) => index.versions.some(entry => entry.version === version);
 
+/** Whether an index entry is a clickable version: a prototype linked to one option of another version. */
+export const isClickable = entry => entry !== null && typeof entry === 'object' && entry.clickable !== null && typeof entry.clickable === 'object';
+
+/**
+ * The version a turn builds on when it names none: `latest`, unless that is a
+ * clickable version, which never moves it; then the newest entry before it
+ * that is not one. Null when the index has none.
+ */
+export function buildableLatest(index) {
+  const at = index.versions.findIndex(entry => entry.version === index.latest);
+  if (index.latest === null || at === -1 || !isClickable(index.versions[at])) return index.latest;
+  const before = index.versions.slice(0, at).reverse().find(entry => !isClickable(entry));
+  return before ? before.version : null;
+}
+
+/**
+ * The index after `entry` is published: the entry appended, and `latest`
+ * moved to it unless it is a clickable version, which leaves `latest` where
+ * it was.
+ */
+export function withEntry(index, entry) {
+  return { ...index, latest: isClickable(entry) ? index.latest : entry.version, versions: [...index.versions, entry] };
+}
+
 /** The next version id: one above the highest among the version folders and the index entries. */
 export function nextVersion(versionsDir, index) {
   let highest = 0;

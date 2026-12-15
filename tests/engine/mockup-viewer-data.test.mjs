@@ -241,3 +241,22 @@ test('the data of a folder in a run carries `run` in the declared shape, beside 
   assert.equal(data.run.title, 'Inbox rework');
   assert.ok(Array.isArray(data.versions) && data.versions.length === 1, 'the versions are listed as before');
 });
+
+test('a clickable version is listed with its link, and the data\'s latest stays the version it links to', t => {
+  const where = project(t);
+  publish(where, {
+    areas: [{ id: 'direction', title: 'Direction', options: [{ id: 'calm', title: 'Calm', screens: ['calm-inbox'] }, { id: 'bold', title: 'Bold', screens: ['bold-inbox'] }] }],
+    screens: [screen('calm-inbox'), screen('bold-inbox')],
+  });
+  const started = turn(where, 'begin');
+  const dir = started.json.version_dir;
+  fs.copyFileSync(path.join(ROOT, 'tests/fixtures/mockup-studio/prototype.html'), path.join(dir, 'prototype.html'));
+  assert.equal(run(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/frames.mjs'), ['export', `--version-dir=${dir}`]).code, 0);
+  writeMockupInput(dir, { fidelity: 'prototype', against: 'v001', clickable: 'direction/bold' });
+  const finished = turn(where, 'finish', [`--version=${started.json.version}`]);
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  const data = readData(where);
+  assert.equal(data.latest, 'v001');
+  assert.deepEqual(data.versions.map(entry => [entry.version, entry.clickable ?? null]),
+    [['v001', null], ['v002', { version: 'v001', area: 'direction', option: 'bold' }]]);
+});

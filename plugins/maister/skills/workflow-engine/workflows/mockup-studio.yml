@@ -41,6 +41,10 @@ inputs:
   areas: {type: path, required: false}
   # A folder of source material the turn reads and never changes.
   context: {type: path, required: false}
+  # `<area id>/<option id>`: the option of `against` a prototype turn makes
+  # clickable. The version it draws is linked to that option and never
+  # becomes the latest.
+  clickable: {type: string, required: false}
 
 outputs:
   artifacts:
@@ -81,6 +85,7 @@ nodes:
       grounding: "${inputs.grounding}"
       areas: "${inputs.areas}"
       context: "${inputs.context}"
+      clickable: "${inputs.clickable}"
     outputs:
       artifacts:
         turn_result: turn-result.json

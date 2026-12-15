@@ -140,6 +140,7 @@ export const TURN_INPUTS = {
   grounding: { type: 'string', input_type: 'path', required: false, default: '.maister/docs/design-context', maps_to: 'grounding' },
   areas: { type: 'string|null', input_type: 'path', required: false, maps_to: 'areas' },
   context: { type: 'string|null', input_type: 'path', required: false, maps_to: 'context' },
+  clickable: { type: 'string|null', input_type: 'string', required: false, maps_to: 'turn.clickable' },
 };
 
 /**
@@ -257,10 +258,23 @@ export const LAYOUT = {
 };
 
 /**
+ * The link of a clickable version: the version, the area and the option of
+ * that area it makes clickable. Written on the clickable version's manifest
+ * and index entry, never on the version it links to.
+ */
+const CLICKABLE = {
+  type: 'object',
+  required: false,
+  keys: { version: text, area: text, option: text },
+};
+
+/**
  * One entry of `versions/index.json`, oldest first. `format` is written on
  * every new entry; an older entry has none, and a reader falls back to the
  * version's manifest. `restyled`, written only when it lists any, names the
  * carried screens the version stylesheet restyled, none of them in `changed`.
+ * `clickable`, written only on a clickable version, is its link; such a
+ * version never becomes `latest`.
  */
 const VERSION_ENTRY = {
   version: text,
@@ -270,6 +284,7 @@ const VERSION_ENTRY = {
   changed: strings(true),
   restyled: strings(false),
   format: { type: 'string', required: false, values: FORMATS },
+  clickable: CLICKABLE,
 };
 
 /** `versions/index.json`. `bookmarked` is edited by hand; no verb writes it, and `finish` keeps it as found. */
@@ -341,6 +356,8 @@ const MANIFEST_SECTION = {
  * `areas` holds the decision areas the turn was handed, in their order, and is
  * never carried to the next version; `reuse` holds the version's reuse hints,
  * a line each, carried from the version built on when the turn sends none.
+ * `clickable` is the link of a clickable version: a prototype linked to one
+ * option of one area of the version it builds on.
  */
 export const MANIFEST_KEYS = {
   version: text,
@@ -357,6 +374,7 @@ export const MANIFEST_KEYS = {
   degraded: reasons(false),
   areas,
   reuse: strings(false),
+  clickable: CLICKABLE,
 };
 
 /** One screen of `.mockups.json`; `id` is the slug. */
@@ -528,7 +546,9 @@ export const GROUP_FILE = {
  * prototype holds neither, its scenes coming from `.frames.json`.
  * `against` is the version `begin` returned; absent, `finish` builds on the
  * latest. `areas` and `reuse` become the manifest's; the top-level `notes`
- * are the lines a person reads.
+ * are the lines a person reads. `clickable`, `<area id>/<option id>`, makes
+ * the version a clickable one: it needs `fidelity: prototype` and `against`,
+ * and names an option of `against`'s manifest `areas`.
  */
 export const TURN_FILE = {
   note: text,
@@ -545,6 +565,7 @@ export const TURN_FILE = {
   prototype: optionalText,
   areas,
   reuse: strings(false),
+  clickable: optionalText,
 };
 
 /** `versions/<version>/.frames.json`, written by `frames.mjs export`: one screen per scene. */
@@ -758,7 +779,8 @@ export const SCRIPT_VERBS = {
  * manifest as it is on disk and the exceptions found when the data was
  * written: the screens whose page was not there, whether the working
  * prototype was not there, the references kept under `base/`, and the changed
- * screens the version built on does not list.
+ * screens the version built on does not list. A clickable version carries
+ * its link, `clickable`, from its index entry.
  */
 const VIEWER_VERSION = {
   version: text,
@@ -773,6 +795,7 @@ const VIEWER_VERSION = {
   prototype_missing: { type: 'boolean', required: false },
   kept_bases: strings(false),
   new_screens: strings(false),
+  clickable: CLICKABLE,
 };
 
 /**

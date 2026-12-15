@@ -798,3 +798,26 @@ test('a partial return is a notes line the close prints, and a derived state kee
   assert.ok(drawing.includes('Everything outside the replaced regions stays as the base has it'));
   assert.ok(flat(path.join(PLUGIN, 'agents/mockup-screen-drawer.md')).includes('a count, a filter label or a total that differs in that state goes inside a replaced region'));
 });
+
+test('a drawn direction, more directions, a clickable turn and a drop-only turn: the skill and the contract say each', () => {
+  const skill = fs.readFileSync(SKILL, 'utf8').replace(/\s+/g, ' ');
+  const contract = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/turn-contract.md'), 'utf8').replace(/\s+/g, ' ');
+  // The input row and the turn file's key.
+  const row = fs.readFileSync(SKILL, 'utf8').split('\n').find(line => line.startsWith('| `clickable` | '));
+  assert.ok(row, 'the turn inputs name `clickable`');
+  assert.match(row, /`<area id>\/<option id>`/);
+  assert.match(skill, /writes `clickable` into `\.turn\.json` beside `fidelity: prototype` and `against`/);
+  assert.match(skill, /A clickable version never moves the index's `latest` and refreshes no flat view/);
+  assert.match(skill, /A drawn direction is an option of the areas file's direction area drawn as several screens/);
+  assert.match(skill, /its slugs `<direction id>-<screen>`/);
+  assert.match(skill, /lists every direction of the file handed in/);
+  assert.match(skill, /A turn that only drops screens and carries the rest publishes a version with nothing drawn/);
+  // The contract's three tables.
+  assert.match(contract, /\| `clickable` \| no \| the `<area id>\/<option id>` a prototype turn makes clickable/);
+  assert.match(contract, /\| `clickable` \| object \| no \| `\{version, area, option\}`/);
+  assert.match(contract, /`\{version, created, note, parent, changed, restyled\?, format, clickable\?\}`/);
+  assert.match(contract, /a clickable version leaves `latest` where it was/);
+  assert.match(contract, /`clickable` without `fidelity: prototype`, without `against`, or naming no option of `against`'s `areas`/);
+  // Still asks nothing.
+  assert.doesNotMatch(skill, /AskUserQuestion/);
+});

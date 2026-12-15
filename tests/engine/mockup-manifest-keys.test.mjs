@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ROOT, run } from '../helpers.mjs';
-import { MANIFEST_KEYS, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { MANIFEST_KEYS, TURN_FILE, TURN_INPUTS, VERSIONS_INDEX_KEYS, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 import { writeMockupInput } from '../mockup-input.mjs';
 
 // The keys a version's manifest gains for a viewer that reads the manifest
@@ -193,4 +193,18 @@ test('the version-level note stays the one line the turn sent, beside screens th
   assert.equal(manifest.note, 'Inbox and empty state', 'the version note is the sent text, not a screen\'s line');
   assert.deepEqual(manifest.screens.map(each => Object.hasOwn(each, 'note')), [false, false], 'a screen has notes, never a note');
   assert.equal(manifest.screens[0].notes, 'Bulk actions sit above the list.');
+});
+
+test('clickable is an optional key of the manifest, of an index entry and of the turn file, and an optional turn input', () => {
+  const link = { type: 'object', required: false, keys: {
+    version: { type: 'string', required: true }, area: { type: 'string', required: true }, option: { type: 'string', required: true },
+  } };
+  assert.deepEqual(MANIFEST_KEYS.clickable, link);
+  assert.deepEqual(VERSIONS_INDEX_KEYS.versions.items.keys.clickable, link);
+  assert.deepEqual(TURN_FILE.clickable, { type: 'string', required: false });
+  assert.deepEqual(TURN_INPUTS.clickable, { type: 'string|null', input_type: 'string', required: false, maps_to: 'turn.clickable' });
+  const entry = { version: 'v002', created: 'x', note: 'n', parent: 'v001', changed: [], clickable: { version: 'v001', area: 'direction', option: 'calm' } };
+  assert.deepEqual(departures({ latest: 'v001', versions: [entry] }, { type: 'object', keys: VERSIONS_INDEX_KEYS }, 'index'), []);
+  assert.notDeepEqual(departures({ latest: 'v001', versions: [{ ...entry, clickable: 'direction/calm' }] }, { type: 'object', keys: VERSIONS_INDEX_KEYS }, 'index'), [],
+    'the index keeps the link as an object, never the turn file\'s string');
 });
