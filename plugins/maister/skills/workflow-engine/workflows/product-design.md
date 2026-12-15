@@ -373,7 +373,8 @@ to take the pictures. No other reason is given for a missing picture.
 - **`make-clickable`**: the note reads `Make <title> clickable: direction <id>`.
   `fidelity: prototype`, `clickable` `<direction area id>/<direction id>`, `scope`
   that direction's screens. The clickable version sits beside its direction and is
-  never a new set of directions.
+  never a new set of directions. An ASCII version never gets this round: a clickable
+  page is HTML.
 - **`comment-on-screen`**: `scope` the screens the person's words name, `note` the
   words as they were given.
 - **Any other re-run** (an earlier checkpoint's revise): one more turn against the
@@ -390,7 +391,9 @@ direction", records a mark â€” the version and the direction chosen within it â€
 nothing after it re-runs from here. It never passes by itself, under any driver or
 config: a mark is given by the person, or by a person a driver names, and never by
 the engine. With nothing drawn, the directions are the areas file's titles and
-lines, the version is null, and no clickable or comment round is offered.
+lines, the version is null, and no clickable or comment round is offered. With the
+directions drawn as ASCII, no clickable round is offered, as a row or for typed
+words: a clickable page is HTML.
 
 Each row's answer line prints the write that records it. A direction is the mark,
 written `completed` with one decision of the marking continue and `mark: {version,

@@ -1013,8 +1013,8 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
  * the lines a step reads it from: `mark:` (the direction's title and id, the
  * version or "written as text", who marked), one `pin:` per pin, one `remark:`
  * per remark of every attempt, and `clickable:` with the page when the chosen
- * direction has one. The mark comes from `markOf` alone; a gate with none
- * prints nothing.
+ * direction has one in the marked version, whatever was drawn after it. The
+ * mark comes from `markOf` alone; a gate with none prints nothing.
  */
 function markLines(node, { doc, runDir, byId }) {
   const seen = new Set();
@@ -1030,7 +1030,7 @@ function markLines(node, { doc, runDir, byId }) {
     if (markingContinueOf(gate) === null) continue;
     const mark = markOf({ doc, gate: id });
     if (mark === null) continue;
-    const found = directionsOf({ doc, runDir, gate: id, graph: [...byId.values()] });
+    const found = directionsOf({ doc, runDir, gate: id, graph: [...byId.values()], version: mark.version });
     const title = found.ok ? directionTitle(found.areas, mark.direction) : mark.direction;
     const who = [mark.provenance.answered_by, mark.provenance.by].find(each => typeof each === 'string' && each !== '') ?? 'unknown';
     lines.push(`mark: ${oneLine(title)} (${oneLine(mark.direction)}) — ${mark.version ?? 'written as text'}, marked by ${oneLine(who)}`);

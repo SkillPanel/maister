@@ -9,7 +9,7 @@
  * so the areas file and the studio's version index are read here, once, and
  * nowhere else for this purpose.
  *
- * `directionsOf({doc, runDir, gate, graph?})` reads:
+ * `directionsOf({doc, runDir, gate, graph?, version?})` reads:
  *
  * - the directions: the areas file of the gate's one direct need declaring
  *   `decision_areas` (found by outputs, `areasNeedOf`), loaded through
@@ -21,8 +21,13 @@
  *   its `latest`, which a clickable version never moves. The version's
  *   manifest entry for the direction area gives each direction's screens, and
  *   a clickable version linked to this version and a direction gives that
- *   direction its clickable page. Nothing drawn: the version is null, no
- *   direction has screens, and the clickable and comment roles are left out.
+ *   direction its clickable page. An ASCII version has no page a screen: each
+ *   screen's `page` is its anchor in the version's `ascii-mockups.md`, and
+ *   the clickable role is left out, since a clickable version is HTML. Nothing
+ *   drawn: the version is null, no direction has screens, and the clickable
+ *   and comment roles are left out. `version`, when given, is read in place
+ *   of `latest`: a reader of a recorded mark passes the mark's own, since the
+ *   final screens, or a rule drawn on request, move `latest` past it.
  *
  * It returns, for a usable file:
  *
@@ -32,10 +37,11 @@
  * drawn version or null; `gallery` that version's gallery page or null;
  * `roles` the gate's option ids by role (`mark`, then `more`, `clickable` and
  * `comment` when the gate offers them, the last two only when something was
- * drawn); `list` the directions, each `{id, title, line, recommended?,
- * reason?, moves?, screens?, clickable?}`. `block` is the declared directions
- * block (`REQUEST_DIRECTIONS`): `{version, gallery?, roles, list}`. A spent
- * round is the caller's to drop: this module does not count revises.
+ * drawn, `clickable` only when it was drawn as HTML); `list` the directions,
+ * each `{id, title, line, recommended?, reason?, moves?, screens?,
+ * clickable?}`. `block` is the declared directions block
+ * (`REQUEST_DIRECTIONS`): `{version, gallery?, roles, list}`. A spent round is
+ * the caller's to drop: this module does not count revises.
  *
  * Otherwise `{ok: false, warning}`: `directions-not-marking:<gate>` for a node
  * that is no marking gate, `decision-areas-missing:not-declared` when the gate
@@ -80,6 +86,9 @@ const MOCKUPS = 'mockups';
 /** A version's folder, as the studio names it. */
 const VERSION = /^v\d+$/;
 
+/** The one document of an ASCII version; each screen is a section of it under its slug's anchor. */
+const ASCII_DOCUMENT = 'ascii-mockups.md';
+
 /** Who answered, beside the provenance keys: the keys a stamped answer carries. */
 const WHO = ['by', 'answered_by', 'via', 'at', ...PROVENANCE_KEYS];
 
@@ -95,7 +104,7 @@ export function markingNeedOf(node, nodes) {
 }
 
 /** The directions block for the marking gate `gate`; see the module comment. */
-export function directionsOf({ doc, runDir, gate, graph = null }) {
+export function directionsOf({ doc, runDir, gate, graph = null, version = undefined }) {
   const nodes = nodesOf(doc, runDir, graph);
   const byId = new Map(nodes.map(each => [each.id, each]));
   const node = byId.get(gate);
@@ -117,12 +126,12 @@ export function directionsOf({ doc, runDir, gate, graph = null }) {
   const area = directionAreaOf(loaded.areas);
   if (area === null) return { ok: false, warning: `${NO_DIRECTION_AREA}:${declared}` };
 
-  const drawn = drawnOf({ doc, runDir, node, byId, area });
+  const drawn = drawnOf({ doc, runDir, node, byId, area, asked: version });
   const turns = turnOptionsOf(node);
   const roles = {
     mark,
     ...(turns.more ? { more: turns.more } : {}),
-    ...(drawn.version !== null && turns.clickable ? { clickable: turns.clickable } : {}),
+    ...(drawn.version !== null && !drawn.ascii && turns.clickable ? { clickable: turns.clickable } : {}),
     ...(drawn.version !== null && turns.comment ? { comment: turns.comment } : {}),
   };
   const recommended = area.recommendation?.alternative ?? null;
@@ -185,24 +194,27 @@ function statusOf(doc, id) {
 }
 
 /**
- * What the gate's drawing need drew of the direction area: `{version,
+ * What the gate's drawing need drew of the direction area: `{version, ascii,
  * gallery, screens, clickable}`, `screens` and `clickable` maps by direction
- * id. Empty, with a null version, when nothing was drawn or the folder cannot
- * be read.
+ * id, `ascii` whether the version is in that format. `asked` is the version
+ * to read, the index's `latest` when undefined. Empty, with a null version,
+ * when nothing was drawn or the folder cannot be read.
  */
-function drawnOf({ doc, runDir, node, byId, area }) {
-  const none = { version: null, gallery: null, screens: new Map(), clickable: new Map() };
+function drawnOf({ doc, runDir, node, byId, area, asked }) {
+  const none = { version: null, ascii: false, gallery: null, screens: new Map(), clickable: new Map() };
   const drawer = (node.needs ?? []).find(id => typeof byId.get(id)?.outputs?.artifacts?.[MOCKUPS] === 'string');
   if (drawer === undefined || statusOf(doc, drawer) !== 'completed') return none;
   const folder = byId.get(drawer).outputs.artifacts[MOCKUPS];
   if (folder.includes('${') || !relativePath(folder)) return none;
   const dir = path.join(runDir, ...folder.split('/'));
   const index = readJson(path.join(dir, 'versions', 'index.json'));
-  const version = isPlainObject(index) && typeof index.latest === 'string' && VERSION.test(index.latest) ? index.latest : null;
+  const wanted = asked === undefined ? index?.latest : asked;
+  const version = isPlainObject(index) && typeof wanted === 'string' && VERSION.test(wanted) ? wanted : null;
   if (version === null) return none;
   const root = projectRootOf(runDir);
   const shown = (...parts) => path.relative(root, path.join(dir, 'versions', ...parts)).split(path.sep).join('/');
   const manifest = readJson(path.join(dir, 'versions', version, 'manifest.json'));
+  const ascii = isPlainObject(manifest) && manifest.format === 'ascii';
   const titles = new Map((isPlainObject(manifest) && Array.isArray(manifest.screens) ? manifest.screens : [])
     .filter(each => isPlainObject(each) && typeof each.slug === 'string')
     .map(each => [each.slug, each]));
@@ -213,7 +225,8 @@ function drawnOf({ doc, runDir, node, byId, area }) {
     if (!isPlainObject(option) || !Array.isArray(option.screens)) continue;
     const listed = option.screens.filter(slug => typeof slug === 'string' && slug !== '').map(slug => {
       const screen = titles.get(slug);
-      const page = typeof screen?.page === 'string' && screen.page !== '' ? screen.page : `${slug}.html`;
+      const named = typeof screen?.page === 'string' && screen.page !== '' ? screen.page : `${slug}.html`;
+      const page = ascii ? `${ASCII_DOCUMENT}#${slug}` : named;
       return { slug, title: typeof screen?.title === 'string' && screen.title.trim() !== '' ? screen.title : slug, page: shown(version, page) };
     });
     if (listed.length) screens.set(option.id, listed);
@@ -226,7 +239,7 @@ function drawnOf({ doc, runDir, node, byId, area }) {
     clickable.set(link.option, { version: each.version, page: shown(each.version, 'prototype.html') });
   }
   const gallery = isFile(path.join(dir, 'versions', version, 'index.html')) ? shown(version, 'index.html') : null;
-  return { version, gallery, screens, clickable };
+  return { version, ascii, gallery, screens, clickable };
 }
 
 function readJson(file) {

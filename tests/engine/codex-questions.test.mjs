@@ -643,3 +643,28 @@ test('direction gate: two directions then Show me other directions, the rest and
   assert.deepEqual(spent.form.questions[0].options.map(option => option.label), ['Calm list (Recommended)', 'Bold board', 'Split view']);
   assert.ok(spent.form.questions[0].question.includes('No drawing rounds are left at this checkpoint: choose a direction, or stop.'));
 });
+
+/** The run's directions given other titles, by id. */
+function retitled(run, titles) {
+  const file = path.join(run.dir, DIRECTION_AREAS);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const each of doc.areas[0].alternatives) if (titles[each.id]) each.title = titles[each.id];
+  fs.writeFileSync(file, JSON.stringify(doc));
+  return run;
+}
+
+test('direction gate: titles sharing the words before a dash stay whole, two rows and two answers', async t => {
+  const { codexAnswerLines } = await engineLib('checkpoint.mjs');
+  const run = retitled(directionRun(t, { count: 4 }), { calm: 'Inbox — one list', bold: 'Inbox — two panes', split: 'Board — by day', quiet: 'Board — by owner' });
+  const picker = await directionPicker(run);
+  withinLimits(picker.form);
+  const [question] = picker.form.questions;
+  assert.deepEqual(question.options.map(option => option.label), ['Inbox — one list (Recommended)', 'Inbox — two panes', 'Show me other directions']);
+  assert.equal(question.options[1].description, 'Bold board as the whole screen.');
+  assert.deepEqual(picker.labels.decision, { 'Inbox — one list': 'choose-direction/calm', 'Inbox — two panes': 'choose-direction/bold', 'Show me other directions': 'more-directions' });
+  // The directions past the slots are named whole, and each has its own line.
+  assert.match(question.question, /Also offered, not listed: Board — by day; Board — by owner; Stop here — choose/);
+  const lines = codexAnswerLines(picker, { gate: DIRECTION_GATE, noteCall: id => `gate-brief --note=${id}`, details: 'gate-brief --details' });
+  assert.match(lines.find(line => line.startsWith('answer "Board — by day":')), /"direction":"split"/);
+  assert.match(lines.find(line => line.startsWith('answer "Board — by owner":')), /"direction":"quiet"/);
+});

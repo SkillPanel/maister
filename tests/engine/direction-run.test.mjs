@@ -42,6 +42,45 @@ test('the shipped product design run, from the brainstorm to a mark written as t
   assert.match(brief.stdout, /^mark: Bold board \(bold\) — written as text, marked by Ola$/m);
 });
 
+test('the shipped product design run: the chosen direction\'s clickable page still reaches the brief once the final screens are a later version', t => {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-direction-run' });
+  freeze(run, { definition: path.join(WORKFLOWS, 'product-design.yml'), inputs: { task_description: 'Design a notes app' } });
+  const markdown = '# Alternatives\n\nCalm list and bold board.\n';
+  fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, ALTERNATIVES), markdown);
+  const option = (id, title) => ({ id, title, description: `${title}.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen' });
+  fs.writeFileSync(path.join(run.dir, AREAS), JSON.stringify({
+    version: 1,
+    source: { path: ALTERNATIVES, sha256: createHash('sha256').update(markdown).digest('hex') },
+    areas: [{ id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.', directions: true, recommendation: null, alternatives: [option('calm', 'Calm list'), option('bold', 'Bold board')] }],
+  }));
+  const versions = path.join(run.dir, 'analysis', 'mockups', 'versions');
+  const index = (latest, entries) => fs.writeFileSync(path.join(versions, 'index.json'), JSON.stringify({ latest, versions: entries }));
+  const entry = (version, parent, extra = {}) => ({ version, created: '2026-12-15T10:00:00Z', note: version, parent, changed: [], format: 'html', ...extra });
+  const first = [entry('v001', null), entry('v002', 'v001', { clickable: { version: 'v001', area: 'direction', option: 'calm' } })];
+  fs.mkdirSync(path.join(versions, 'v001'), { recursive: true });
+  fs.writeFileSync(path.join(versions, 'v001', 'manifest.json'), JSON.stringify({
+    version: 'v001', format: 'html', screens: [{ slug: 'calm-list', title: 'Notes', changed: true, page: 'calm-list.html' }],
+    areas: [{ id: 'direction', title: 'Direction', options: [{ id: 'calm', title: 'Calm list', screens: ['calm-list'] }] }],
+  }));
+  index('v001', first);
+  reach(run, {
+    nodes: { 'direction-approval': { status: 'completed' } },
+    node_summaries: { 'direction-approval': { decisions: [{ option: 'choose-direction', mark: { version: 'v001', direction: 'calm' }, by: 'operator', answered_by: 'Ola', via: 'terminal', at: '2026-12-15T10:00:00Z' }] } },
+  });
+  const clickable = node => {
+    const brief = verb(['node-brief', `--state=${run.state}`, `--node=${node}`]);
+    assert.equal(brief.code, 0, brief.stderr);
+    return brief.stdout.split(/\r?\n/).filter(line => line.startsWith('clickable: '));
+  };
+  const page = path.relative(run.root, path.join(versions, 'v002', 'prototype.html')).split(path.sep).join('/');
+  assert.deepEqual(clickable('convergence'), [`clickable: ${page} (v002)`]);
+  // The final screens publish a version of their own, which becomes the latest.
+  index('v003', [...first, entry('v003', 'v001')]);
+  walkTo(run, ['brief']);
+  assert.deepEqual(clickable('brief'), [`clickable: ${page} (v002)`]);
+});
+
 test('no built-in lists a gate that takes a mark, or one it never passes, among the gates it passes by itself, and the mockup studio has no gate', () => {
   for (const file of fs.readdirSync(WORKFLOWS).filter(each => each.endsWith('.yml'))) {
     const { doc } = readDefinition(path.join(WORKFLOWS, file));

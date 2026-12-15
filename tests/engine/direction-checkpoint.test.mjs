@@ -281,3 +281,41 @@ test('gate-brief-no-directions at the revise ceiling names no spent revise', t =
   assert.match(message, /To go on, start a new run from its documents/);
   assert.doesNotMatch(message, /gate-revise|more-directions/);
 });
+
+/** The run's directions given other titles, by id. */
+function retitled(run, titles) {
+  const file = path.join(run.dir, AREAS);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const each of doc.areas[0].alternatives) if (titles[each.id]) each.title = titles[each.id];
+  fs.writeFileSync(file, JSON.stringify(doc));
+  return run;
+}
+
+test('no two rows share a label: one title given twice, or another row\'s label as a title, is told apart by the direction\'s id', t => {
+  const run = retitled(directionRun(t, { count: 5 }), { calm: 'Inbox', bold: 'inbox', split: 'Stop here', quiet: 'More details', wide: 'Make Quiet grid clickable' });
+  for (const profile of ['rich', 'plain']) {
+    const { picker } = pickerOf(run, { picker: profile });
+    const shown = [...labels(picker), ...picker.directions.named.map(each => each.label)].map(label => label.toLowerCase());
+    assert.equal(new Set(shown).size, shown.length, `${profile}: ${shown.join(' | ')}`);
+  }
+  const { picker } = pickerOf(run, { picker: 'plain' });
+  const titles = Object.fromEntries(picker.options.filter(option => option.mark).map(option => [option.mark.direction, option.title]));
+  assert.deepEqual(titles, {
+    calm: 'Inbox (direction calm)', bold: 'inbox (direction bold)', split: 'Stop here (direction split)', quiet: 'More details (direction quiet)', wide: 'Make Quiet grid clickable',
+  });
+  assert.equal(picker.options.find(option => option.id === 'make-clickable/bold').revise_note, 'Make inbox clickable: direction bold', 'the note names the direction by its own title and id');
+});
+
+test('drawn as ASCII: no clickable row, line, option or role, and the comment round still offered', t => {
+  const run = directionRun(t);
+  const file = path.join(run.dir, MOCKUPS, 'versions', 'v002', 'manifest.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), format: 'ascii' }));
+  for (const profile of ['rich', 'plain']) {
+    const { picker, checkpoint } = pickerOf(run, { picker: profile });
+    assert.ok(!picker.options.some(option => /clickable/i.test(`${option.id} ${option.label}`)), profile);
+    assert.equal(picker.question.includes(CLICKABLE_LINE), false);
+    assert.ok(picker.question.includes(COMMENT_LINE));
+    assert.deepEqual(checkpoint.directions.roles, { mark: 'choose-direction', more: 'more-directions', comment: 'comment-on-screen' });
+    assert.ok(!checkpoint.options.some(option => option.id === 'make-clickable'));
+  }
+});

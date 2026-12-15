@@ -466,3 +466,23 @@ test('direction gate: every row in the plain order with its description, More de
   const spent = await directionPicker(directionRun(t), { attempt: 11 });
   assert.deepEqual(spent.form.questions[0].options.map(option => option.label), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Stop here', 'More details']);
 });
+
+/** The run's directions given other titles, by id. */
+function retitled(run, titles) {
+  const file = path.join(run.dir, DIRECTION_AREAS);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const each of doc.areas[0].alternatives) if (titles[each.id]) each.title = titles[each.id];
+  fs.writeFileSync(file, JSON.stringify(doc));
+  return run;
+}
+
+test('direction gate: titles sharing the words before a dash stay whole, two rows and two answers', async t => {
+  const picker = await directionPicker(retitled(directionRun(t, { count: 2 }), { calm: 'Inbox — one list', bold: 'Inbox — two panes' }));
+  const { options } = picker.form.questions[0];
+  assert.deepEqual(options.map(option => option.label), ['Inbox — one list (Recommended)', 'Inbox — two panes', 'Make Inbox — two panes clickable', 'Stop here', 'More details', 'Show me other directions']);
+  assert.equal(options[1].description, 'Bold board as the whole screen.');
+  const { labels } = picker.labels[0];
+  assert.equal(labels['Inbox — one list'], 'choose-direction/calm');
+  assert.equal(labels['Inbox — two panes'], 'choose-direction/bold');
+  assert.equal(Object.keys(labels).length, options.length, 'one label a row');
+});

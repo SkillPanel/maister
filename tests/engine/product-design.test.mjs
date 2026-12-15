@@ -1077,7 +1077,7 @@ test('intake: the first look is its own question, asked only in a terminal, and 
 
   // Outside the scope's set: the gap page's set never holds it, and its own line says no driver asks it.
   const asks = partOf(section, 'Asks');
-  const lines = asks.split(/\n\n/);
+  const lines = asks.split(/\r?\n\r?\n/);
   assert.ok(lines.some(each => /^\*\*Without question sets\*\* \(`first-look`\): no width is asked under any driver/.test(each)), asks);
   assert.ok(!lines.some(each => /^\*\*With question sets\*\* \([^)]*`first-look`/.test(each)), 'never suspended to a person');
   assert.doesNotMatch(lines.find(each => each.startsWith('**With question sets**')), /first-look/);
@@ -1096,6 +1096,8 @@ test('sketches and alternatives: every direction drawn whole, the rounds read fr
   for (const option of ['more-directions', 'make-clickable', 'comment-on-screen']) assert.match(rerun, new RegExp(`\\*\\*\`${option}\`\\*\\*`));
   assert.match(rerun, /`fidelity: prototype`, `clickable` `<direction area id>\/<direction id>`/);
   assert.match(rerun, /a clickable version never moves/);
+  assert.match(rerun, /An ASCII version never gets this round/);
+  assert.match(sectionOf('direction-approval'), /drawn as ASCII, no clickable round is offered/);
   const alternatives = sectionOf('alternatives');
   assert.match(partOf(alternatives, 'Does'), /`directions` and `first_look`/);
   assert.match(partOf(alternatives, 'Does'), /after a second failure the node is recorded `failed`/);

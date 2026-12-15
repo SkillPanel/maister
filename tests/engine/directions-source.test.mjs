@@ -161,6 +161,40 @@ test('directions: a clickable version is attached to its direction only and neve
   assert.equal(Object.hasOwn(byId.split, 'clickable'), false);
 });
 
+test('directions: a version asked for is read in place of latest, its clickable page with it; by default the page goes with the version it was made of', t => {
+  const { run, state } = placed(t);
+  drawn(run);
+  const index = path.join(run.dir, MOCKUPS, 'versions', 'index.json');
+  const doc = JSON.parse(fs.readFileSync(index, 'utf8'));
+  doc.latest = 'v004';
+  doc.versions.push({ version: 'v004', created: '2026-12-15T13:00:00Z', note: 'final screens', parent: 'v002', changed: [] });
+  fs.writeFileSync(index, JSON.stringify(doc));
+  const calm = extra => directionsOf({ doc: state, runDir: run.dir, gate, graph: NODES, ...extra }).list.find(each => each.id === 'calm');
+  assert.equal(calm({}).clickable, undefined, 'v003 was made of v002, not of the latest version');
+  assert.deepEqual(calm({ version: 'v002' }).clickable, { version: 'v003', page: shown(run, 'versions', 'v003', 'prototype.html') });
+  const none = directionsOf({ doc: state, runDir: run.dir, gate, graph: NODES, version: null });
+  assert.equal(none.version, null, 'a mark written as text names no version');
+  assert.ok(none.list.every(each => !each.screens && !each.clickable));
+});
+
+test('directions: an ASCII version points each screen at its anchor in the one document and offers no clickable round', t => {
+  const { run, state } = placed(t);
+  drawn(run, { clickable: false });
+  const version = path.join(run.dir, MOCKUPS, 'versions', 'v002');
+  fs.rmSync(path.join(version, 'index.html'));
+  fs.writeFileSync(path.join(version, 'ascii-mockups.md'), '<a id="calm-list"></a>\n');
+  const manifest = JSON.parse(fs.readFileSync(path.join(version, 'manifest.json'), 'utf8'));
+  for (const screen of manifest.screens) delete screen.page;
+  fs.writeFileSync(path.join(version, 'manifest.json'), JSON.stringify({ ...manifest, format: 'ascii' }));
+  const found = directionsOf({ doc: state, runDir: run.dir, gate, graph: NODES });
+  assert.equal(found.version, 'v002');
+  assert.equal(found.gallery, null);
+  assert.deepEqual(found.roles, { mark: 'choose-direction', more: 'more-directions', comment: 'comment-on-screen' });
+  assert.deepEqual(found.list.find(each => each.id === 'calm').screens.map(each => each.page), [
+    shown(run, 'versions', 'v002', 'ascii-mockups.md#calm-list'), shown(run, 'versions', 'v002', 'ascii-mockups.md#calm-detail'),
+  ]);
+});
+
 test('directions: a drawing step not completed reads as nothing drawn', t => {
   const { run, state } = placed(t, { sketches: 'pending' });
   drawn(run);

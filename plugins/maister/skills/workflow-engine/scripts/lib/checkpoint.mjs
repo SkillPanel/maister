@@ -1477,7 +1477,7 @@ export function codexAnswerLines(picker, { gate, noteCall, details }) {
   const shown = new Map(Object.entries(picker.labels?.[FORM_PROPERTY] ?? {}).map(([label, id]) => [id, label]));
   const options = picker.options.filter(option => !option.details).map(option => ({
     ...option,
-    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
+    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : bareLabel(option),
   }));
   const directions = picker.directions ?? null;
   const typed = directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
@@ -1574,7 +1574,7 @@ export function agyAnswerLines(picker, { gate, noteCall, details }) {
   const shown = new Map(Object.entries(picker.labels?.A1?.labels ?? {}).map(([label, id]) => [id, label]));
   const options = picker.options.filter(option => !option.details).map(option => ({
     ...option,
-    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
+    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : bareLabel(option),
   }));
   const more = picker.options.filter(option => option.details).map(option => `answer ${JSON.stringify(option.label)}: never recorded — write out what ${details} prints, then ask this again`);
   const directions = picker.directions ?? null;
@@ -1678,7 +1678,7 @@ export function opencodeAnswerLines(picker, { gate, noteCall, details }) {
   const shown = new Map(Object.entries(picker.labels?.[0]?.labels ?? {}).map(([label, id]) => [id, label]));
   const options = picker.options.filter(option => !option.details).map(option => ({
     ...option,
-    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
+    label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : bareLabel(option),
   }));
   const more = picker.options.find(option => option.details);
   const directions = picker.directions ?? null;
@@ -1807,6 +1807,10 @@ const NAMED_CLOSE = '; name one to choose it.';
  * picker's `directions` holds what the answer lines read: the marking roles,
  * the version, the rows named in the question (`named`), the slugs of each
  * direction's screens and the clickable note's pattern.
+ *
+ * No two rows share a label: a direction whose title another row already
+ * shows is told apart by its id (`rowTitles`). A plain row also carries its
+ * label's two parts, `title` and `line`, which the hosts' forms take apart.
  */
 export function directionPicker(checkpoint, profile, texts) {
   const block = checkpoint.directions;
@@ -1824,12 +1828,13 @@ export function directionPicker(checkpoint, profile, texts) {
   const stop = others.find(option => option.effect === 'stop') ?? null;
   const list = shown.directions.list;
   const marked = marking?.recommended === true;
+  const titles = rowTitles(list, [...shown.options.map(option => option.label), DETAILS_LABEL], texts.clickable);
 
   const directionRow = direction => ({
     id: `${roles.mark}/${direction.id}`,
     option: roles.mark,
-    label: markedLabel(rich ? direction.title : `${direction.title} — ${direction.line}`, marked && direction.recommended === true),
-    ...(rich ? { description: directionText(direction) } : {}),
+    label: markedLabel(rich ? titles.get(direction.id) : `${titles.get(direction.id)} — ${direction.line}`, marked && direction.recommended === true),
+    ...(rich ? { description: directionText(direction) } : { title: titles.get(direction.id), line: direction.line }),
     recommended: marked && direction.recommended === true,
     mark: { version: block.version, direction: direction.id },
   });
@@ -1837,20 +1842,20 @@ export function directionPicker(checkpoint, profile, texts) {
     id,
     option: option.id,
     label: rich ? markedLabel(label, option.recommended) : markedLabel(`${label} — ${reviseText(option)}`, option.recommended),
-    ...(rich ? { description: sentenceOf(reviseText(option)) } : {}),
+    ...(rich ? { description: sentenceOf(reviseText(option)) } : { title: label, line: reviseText(option) }),
     recommended: option.recommended === true,
     revise_note: note,
   });
-  const clickableRow = direction => reviseRow({ ...clickable, recommended: false }, `${roles.clickable}/${direction.id}`, texts.clickable(direction.title), texts.clickable_note(direction));
+  const clickableRow = direction => reviseRow({ ...clickable, recommended: false }, `${roles.clickable}/${direction.id}`, texts.clickable(titles.get(direction.id)), texts.clickable_note(direction));
   const ownRow = option => ({
     id: option.id,
     label: markedLabel(rich ? approvingLabel(shown, option) : plainTitle(shown, option), option.recommended),
-    ...(rich ? { description: describedText(shown, option) } : {}),
+    ...(rich ? { description: describedText(shown, option) } : { title: option.label, line: plainTitle(shown, option).slice(option.label.length).replace(/^ — /, '') }),
     recommended: option.recommended === true,
     effect: option.effect,
     ...answerFields(option, profile),
   });
-  const detailsRow = { id: MORE_DETAILS_ID, label: 'More details', recommended: false, details: true, ...(rich ? { description: RICH_DETAILS_DESCRIPTION } : {}) };
+  const detailsRow = { id: MORE_DETAILS_ID, label: DETAILS_LABEL, recommended: false, details: true, ...(rich ? { description: RICH_DETAILS_DESCRIPTION } : {}) };
   const moreRow = more ? [reviseRow(more, more.id, more.label, texts.more_note)] : [];
   // The direction a clickable row is offered for: the first that moves, else the recommended one.
   const moving = list.filter(direction => direction.moves === true);
@@ -1897,13 +1902,39 @@ export function directionPicker(checkpoint, profile, texts) {
   const unlisted = list.filter(direction => !shownDirections.includes(direction));
   const unlistedOwn = others.filter(option => !listed.has(option.id));
   data.named = [
-    ...unlisted.map(direction => ({ label: direction.title, option: roles.mark, mark: { version: block.version, direction: direction.id } })),
+    ...unlisted.map(direction => ({ label: titles.get(direction.id), option: roles.mark, mark: { version: block.version, direction: direction.id } })),
     ...unlistedOwn.map(option => ({ label: option.label, option: option.id, effect: option.effect })),
   ];
   const named = data.named.length ? `${NAMED_OPEN} ${data.named.map(each => each.label).join(', ')}${NAMED_CLOSE}` : '';
   const closing = [shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ');
   const question = [...fittedQuestion(shown, QUESTION_MAX - closing.length - 1), closing].join('\n');
   return { question, options: rows, details: details ? 'option' : 'typed', directions: data };
+}
+
+/** The label of the row that asks for the full brief. */
+const DETAILS_LABEL = 'More details';
+
+/**
+ * Each direction's title as its rows show it, by id: its own, unless another
+ * direction or one of `reserved`, the labels of the other rows, reads the
+ * same — then its id goes after it. A host maps the label picked back to one
+ * row, so two rows reading alike would record the wrong one.
+ * `clickable(title)` is the label of a direction's clickable row.
+ */
+function rowTitles(list, reserved, clickable) {
+  const key = label => unrecommended(label).trim().toLowerCase();
+  const labels = (title, direction) => [title, clickable(title), `${title} — ${direction.line}`].map(key);
+  const count = title => list.filter(each => key(each.title) === key(title)).length;
+  const taken = new Set(reserved.map(key));
+  const titles = new Map();
+  for (const direction of list) {
+    const told = title => `${title} (direction ${direction.id})`;
+    let title = count(direction.title) > 1 ? told(direction.title) : direction.title;
+    while (labels(title, direction).some(label => taken.has(label))) title = told(title);
+    for (const label of labels(title, direction)) taken.add(label);
+    titles.set(direction.id, title);
+  }
+  return titles;
 }
 
 /**
@@ -1926,15 +1957,17 @@ function reviseText(option) {
 }
 
 /**
- * A labels-only row split as the hosts' question tools take it: the label the
- * part of its title before the dash, the description the part after, its
- * first letter raised.
+ * A labels-only row of a direction picker as the hosts' question tools take
+ * it: the label its `title`, the description its `line`, the first letter
+ * raised. The joined label is never split, since a title may hold a dash.
  */
 function splitRow(row) {
-  const title = unrecommended(row.label);
-  const at = title.indexOf(' — ');
-  const what = at < 0 ? '' : title.slice(at + 3);
-  return { row, label: at < 0 ? title : title.slice(0, at), description: what && `${what.charAt(0).toUpperCase()}${what.slice(1)}`, recommended: row.recommended === true };
+  return { row, label: unrecommended(row.title), description: `${row.line.charAt(0).toUpperCase()}${row.line.slice(1)}`, recommended: row.recommended === true };
+}
+
+/** The bare label of a row a host's call did not list: a direction picker's `title`, else the part of its label before the dash. */
+function bareLabel(row) {
+  return unrecommended(row.title ?? unrecommended(row.label).split(' — ')[0]);
 }
 
 /**
