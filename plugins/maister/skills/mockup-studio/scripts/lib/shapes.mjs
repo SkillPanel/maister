@@ -167,10 +167,12 @@ export const RUN_RECORD = {
 /**
  * Turn N+1. A fresh run of the same workflow over the same folder; there is no
  * verb that reopens a finished run. The definition's `fidelity` default is a
- * first turn's: a next turn that names none is given the fidelity of the turn
- * it follows, so a prototype is never replaced by a sketch unasked. After a
- * clickable turn `against` is `latest`, never that run's `values.version`,
- * which is the clickable version. Each run's `values.version` and
+ * first turn's: a next turn that names none is given the fidelity of the
+ * version it builds on, so a prototype is never replaced by a sketch unasked.
+ * `after_clickable` replaces the two `inputs` texts of the same names when the
+ * previous run drew a clickable version: its `values.version` and
+ * `values.fidelity` are then the clickable version's, which no turn builds on
+ * by default. Each run's `values.version` and
  * `values.against` bind it to its version without reading the index.
  */
 export const NEXT_TURN = {
@@ -182,6 +184,10 @@ export const NEXT_TURN = {
     note: 'the new note',
     against: "the previous run's values.version, or latest in versions/index.json",
     fidelity: "the previous run's values.fidelity, unless the new turn names one",
+  },
+  after_clickable: {
+    against: 'latest in versions/index.json, which a clickable version never becomes; with no latest, the last entry of versions that has no clickable',
+    fidelity: "the fidelity in versions/<against>/manifest.json, not the previous run's values.fidelity, unless the new turn names one",
   },
   binds: ['values.version', 'values.against'],
 };

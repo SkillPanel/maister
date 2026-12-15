@@ -570,7 +570,7 @@ test('a turn given no fidelity carries on at the version it builds on, and every
   assert.match(recorded, /and `fidelity` set to `--fidelity` when given, else to the `fidelity` the manifest of that version records \(left out when there is no version yet\), since a run started with none is given the definition's `sketch`/);
   assert.match(recorded, /An inline turn on [^|]*with `fidelity` passed only when `--fidelity` is given/);
   const next = skill.slice(skill.indexOf('### Turn N+1, and the record folder'));
-  assert.match(next, /Its `fidelity` is the one the new turn names, else the previous run's `values\.fidelity`: the definition's `sketch` is a first turn's default/);
+  assert.match(next, /Its `fidelity` is the one the new turn names, else the one that `against`'s `manifest\.json` records, which after a clickable turn is not the previous run's `values\.fidelity`: the definition's `sketch` is a first turn's default/);
 
   const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
   const does = studio.slice(studio.indexOf('**Does.**'), studio.indexOf('**Writes.**'));

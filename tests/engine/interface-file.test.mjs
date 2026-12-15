@@ -463,6 +463,12 @@ test('the file names the mockup-studio workflow and every built-in workflow, at 
   assert.equal(INTERFACE.mockup_studio.workflow, 'mockup-studio');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.next_turn.inputs).sort(), ['against', 'fidelity', 'note', 'output_subdir', 'task_path']);
   assert.equal(INTERFACE.mockup_studio.next_turn.inputs.fidelity, "the previous run's values.fidelity, unless the new turn names one");
+  // After a clickable turn the two texts above name the clickable version: the correction names the version built on.
+  assert.deepEqual(INTERFACE.mockup_studio.next_turn.after_clickable, {
+    against: 'latest in versions/index.json, which a clickable version never becomes; with no latest, the last entry of versions that has no clickable',
+    fidelity: "the fidelity in versions/<against>/manifest.json, not the previous run's values.fidelity, unless the new turn names one",
+  });
+  assert.equal(INTERFACE.mockup_studio.next_turn.inputs.against, "the previous run's values.version, or latest in versions/index.json");
   assert.equal(INTERFACE.mockup_studio.inputs.fidelity.default, 'sketch', 'the definition keeps its default, a first turn\'s');
   const stems = fs.readdirSync(WORKFLOWS).filter(name => name.endsWith('.yml')).map(name => name.slice(0, -4)).sort();
   assert.deepEqual(INTERFACE.workflows, stems);

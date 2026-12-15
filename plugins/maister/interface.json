@@ -3738,6 +3738,10 @@
       }
     },
     "next_turn": {
+      "after_clickable": {
+        "against": "latest in versions/index.json, which a clickable version never becomes; with no latest, the last entry of versions that has no clickable",
+        "fidelity": "the fidelity in versions/<against>/manifest.json, not the previous run's values.fidelity, unless the new turn names one"
+      },
       "binds": [
         "values.version",
         "values.against"
