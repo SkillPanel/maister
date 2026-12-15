@@ -168,7 +168,9 @@ export const RUN_RECORD = {
  * Turn N+1. A fresh run of the same workflow over the same folder; there is no
  * verb that reopens a finished run. The definition's `fidelity` default is a
  * first turn's: a next turn that names none is given the fidelity of the turn
- * it follows, so a prototype is never replaced by a sketch unasked. Each run's `values.version` and
+ * it follows, so a prototype is never replaced by a sketch unasked. After a
+ * clickable turn `against` is `latest`, never that run's `values.version`,
+ * which is the clickable version. Each run's `values.version` and
  * `values.against` bind it to its version without reading the index.
  */
 export const NEXT_TURN = {

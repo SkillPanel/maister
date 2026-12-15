@@ -46,7 +46,7 @@ by name; a terminal entry builds them from its flags.
 | `task_path` | The target root. Absent: the task directory `run-context` names. Required when there is no `run-context` |
 | `output_subdir` | Relative to `task_path`. Default `analysis/mockups` |
 | `note` | The person's words for this turn. On a caller's re-run, the revise note from `prior-context` |
-| `against` | The `vNNN` to build on. Absent: the latest, or none on a first turn |
+| `against` | The `vNNN` to build on. Absent: the latest, which is never a clickable version, or none on a first turn |
 | `scope` | Comma-separated slugs to change or add; the rest carry over. Absent: decided from the note. Ignored for a written turn, which has no screens |
 | `fidelity` | `sketch` or `prototype`. Absent: the fidelity of the version the turn builds on, which `begin` prints as `against_fidelity`; `sketch` on a first turn |
 | `format` | `html`, `ascii` or `scope` (a written scope); *Format and fidelity* below |
@@ -605,8 +605,9 @@ pack is never repeated without that check: the person may have committed it sinc
 - With `task_path` given, the turn writes under `<task_path>/<output_subdir>/` only, which is not
   the record folder. With `task_path` absent, the target is `<record folder>/<output_subdir>/`.
 - **Turn N+1** is a fresh `mockup-studio` run with the same `task_path` and `output_subdir`, the new
-  `note`, and `against` set to the previous run's `values.version`, or to `latest` in
-  `versions/index.json`. Its `fidelity` is the one the new turn names, else the previous run's
+  `note`, and `against` set to the last version that is not a clickable one, which is `latest` in
+  `versions/index.json`; after a clickable turn the previous run's `values.version` is the
+  clickable version, so it is not the one to pass. Its `fidelity` is the one the new turn names, else the previous run's
   `values.fidelity`: the definition's `sketch` is a first turn's default, and a next turn started
   with none would otherwise draw a sketch over a prototype. There is no reopen verb.
 - **One record folder per turn.** Turn N+1's run gets a record folder of its own, holding its

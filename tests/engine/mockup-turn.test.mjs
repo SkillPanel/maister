@@ -2379,6 +2379,17 @@ test('begin builds on the latest version with no clickable link when none is nam
   assert.equal(next.code, 0, next.stdout + next.stderr);
   assert.equal(next.json.against, 'v001');
   assert.equal(turn(where, 'begin', ['--against=v002']).json.against, 'v002', 'a named version is taken as named');
+  // So does one with no latest at all.
+  const { latest, ...without } = readJson(indexFile);
+  fs.writeFileSync(indexFile, JSON.stringify(without, null, 2));
+  const unnamed = turn(where, 'begin');
+  assert.equal(unnamed.code, 0, unnamed.stdout + unnamed.stderr);
+  assert.equal(unnamed.json.against, 'v001');
+  // `finish` takes the same default for an input that names no version to build on.
+  writeMockupInput(unnamed.json.version_dir, { screens: [{ slug: 'calm-inbox', title: 'Inbox', html: '<p>calmer</p>' }] });
+  const published = turn(where, 'finish', [`--version=${unnamed.json.version}`]);
+  assert.equal(published.code, 0, published.stdout + published.stderr);
+  assert.equal(published.json.against, 'v001');
 });
 
 test('a turn that only drops and carries publishes a version with nothing drawn', t => {

@@ -808,6 +808,9 @@ test('a drawn direction, more directions, a clickable turn and a drop-only turn:
   assert.match(row, /`<area id>\/<option id>`/);
   assert.match(skill, /writes `clickable` into `\.turn\.json` beside `fidelity: prototype` and `against`/);
   assert.match(skill, /A clickable version never moves the index's `latest` and refreshes no flat view/);
+  // The default of the next turn skips a clickable version, in both places that state it.
+  assert.match(skill, /Absent: the latest, which is never a clickable version, or none on a first turn/);
+  assert.match(skill, /`against` set to the last version that is not a clickable one, which is `latest` in `versions\/index\.json`/);
   assert.match(skill, /A drawn direction is an option of the areas file's direction area drawn as several screens/);
   assert.match(skill, /its slugs `<direction id>-<screen>`/);
   assert.match(skill, /lists every direction of the file handed in/);

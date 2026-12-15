@@ -131,7 +131,7 @@ reached through `..`. An html sketch also writes its stylesheet and its drawing 
 | `note` | yes | the turn's note; `""` allowed |
 | `format` | yes | `html`, `ascii` or `scope` |
 | `fidelity` | yes | `sketch` or `prototype`; a prototype is html. A written turn is always recorded as `sketch`: `prototype` is not refused there, it runs as sketch |
-| `against` | no | the version `begin` printed, copied as is (null on a first turn). Absent, `finish` builds on the index's `latest`, which a concurrent turn may have moved |
+| `against` | no | the version `begin` printed, copied as is (null on a first turn). Absent, `finish` builds on the index's `latest`, which is never a clickable version and which a concurrent turn may have moved |
 | `scope` | no | the slugs the note set out to change or add (ignored for a written turn) |
 | `grounding` | yes | `{digest, stale}`: the pack's digest (null without a pack) and whether it was stale |
 | `areas` | no | the decision areas the screens answer, in order: `[{id, title, options: [{id, title, screens: [<slug>, …]}]}]`, the slugs those of desktop screens of this version; never carried from the version built on, so a turn that sends none writes none |

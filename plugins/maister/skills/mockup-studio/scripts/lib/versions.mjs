@@ -84,13 +84,14 @@ export const published = (index, version) => index.versions.some(entry => entry.
 export const isClickable = entry => entry !== null && typeof entry === 'object' && entry.clickable !== null && typeof entry.clickable === 'object';
 
 /**
- * The version a turn builds on when it names none: `latest`, unless that is a
- * clickable version, which never moves it; then the newest entry before it
- * that is not one. Null when the index has none.
+ * The version a turn builds on when it names none: `latest`, which a clickable
+ * version never moves. In an index whose `latest` is missing or names a
+ * clickable version, the newest entry that is not one, before that version
+ * when it is named. Null when the index has none.
  */
 export function buildableLatest(index) {
-  const at = index.versions.findIndex(entry => entry.version === index.latest);
-  if (index.latest === null || at === -1 || !isClickable(index.versions[at])) return index.latest;
+  const at = index.latest === null ? index.versions.length : index.versions.findIndex(entry => entry.version === index.latest);
+  if (index.latest !== null && (at === -1 || !isClickable(index.versions[at]))) return index.latest;
   const before = index.versions.slice(0, at).reverse().find(entry => !isClickable(entry));
   return before ? before.version : null;
 }
