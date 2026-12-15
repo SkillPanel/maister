@@ -301,9 +301,9 @@ does next. A caller's step closes after it, never between the two.
      `{version, area, option}` in its manifest and its index entry, and refuses
      `turn-file-malformed` a link with no prototype, no `against` or no such option. A clickable
      version never moves the index's `latest` and refreshes no flat view: the shell shows it only
-     beside its option, and the next turn builds on `latest` unless it names another. A clickable turn that
-     falls back to a sketch leaves `clickable` out of `.turn.json`, and its notes say the
-     direction could not be made clickable.
+     beside its option, and the next turn builds on `latest` unless it names another. A
+     clickable turn that falls back to a sketch leaves `clickable` out of `.turn.json`, and its
+     notes say the direction could not be made clickable.
    - **ascii:** dispatch the `maister:ascii-mockup-generator` agent with the Task tool, with the
      model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:ascii-mockup-generator --host=claude`
      prints just before (inside a workflow run add `--state=<run's orchestrator-state.yml>
@@ -607,10 +607,11 @@ pack is never repeated without that check: the person may have committed it sinc
 - **Turn N+1** is a fresh `mockup-studio` run with the same `task_path` and `output_subdir`, the new
   `note`, and `against` set to the last version that is not a clickable one, which is `latest` in
   `versions/index.json`; after a clickable turn the previous run's `values.version` is the
-  clickable version, so it is not the one to pass. Its `fidelity` is the one the new turn names, else the one
-  that `against`'s `manifest.json` records, which after a clickable turn is not the previous run's
-  `values.fidelity`: the definition's `sketch` is a first turn's default, and a next turn started
-  with none would otherwise draw a sketch over a prototype. There is no reopen verb.
+  clickable version, so it is not the one to pass. Its `fidelity` is the one the new turn
+  names, else the one that `against`'s `manifest.json` records, which after a clickable turn is not
+  the previous run's `values.fidelity`: the definition's `sketch` is a first turn's default, and a
+  next turn started with none would otherwise draw a sketch over a prototype. There is no reopen
+  verb.
 - **One record folder per turn.** Turn N+1's run gets a record folder of its own, holding its
   `orchestrator-state.yml` and `turn-result.json` and no versions; its `task_path` names the
   folder the versions live in — turn 1's record folder, when turn 1 had no `task_path`. Its

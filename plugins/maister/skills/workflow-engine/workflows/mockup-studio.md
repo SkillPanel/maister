@@ -27,7 +27,7 @@ the `context` row); the version is drawn all the same.
 links its version to, and `against` names the version that option is drawn in; the run passes
 `fidelity: prototype` with it. The skill writes it into the version's `.turn.json`, and the
 version it draws is shown only beside that option: it never becomes the latest, and the next turn
-builds on the version it links to. Absent, the turn draws a version of its own as before.
+builds on `latest` unless it names another. Absent, the turn draws a version of its own as before.
 Record the node values from the `values` block `finish` prints, verbatim. As
 the closing node, call `run-complete` and relay its `missing-artifact:` and
 `missing-companion:` lines.
