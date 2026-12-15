@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 
-import { ENGINE, ENGINE_DIR, FIXTURES, delegating, freeze, opencodeEngine, opencodeRoot, reach, run as runScript, scratch, write as writeState } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, FIXTURES, delegating, freeze, opencodeEngine, readState, opencodeRoot, reach, run as runScript, scratch, write as writeState } from '../helpers.mjs';
 
 // opencode's question tool, `question`, takes `{questions: [{header,
 // question, options: [{label, description}], multiple}]}`: no question id, no
@@ -324,4 +325,144 @@ test('brief: a due gate prints the opencode question line, the answers, ask agai
   assert.match(line, / gate-brief --state=\S+ --node=gap-analysis --ask --patch-file=\S+ and pass the question tool call it prints whole, as printed — never compose the call yourself$/);
   assert.doesNotMatch(line, /request_user_input|requestedSchema|three questions/);
   assert.equal(askWith(ENGINE), undefined, 'the source tree prints none');
+});
+
+// ---------------------------------------------------------------------------
+// a marking gate: the direction form
+// ---------------------------------------------------------------------------
+
+// A gate whose continue takes a mark lists its directions in place of the bare
+// continue, "Show me other directions" in the last row while revises are left.
+// The run is frozen from a small definition of its own; every direction is
+// made up.
+
+const DIRECTION_GATE = 'direction-approval';
+const DIRECTION_ALTERNATIVES = 'analysis/alternatives.md';
+const DIRECTION_AREAS = 'analysis/decision-areas.json';
+const DIRECTION_MOCKUPS = 'analysis/mockups';
+
+const DIRECTION_DEFINITION = `name: acme
+version: 1
+display:
+  titles:
+    alternatives: "Directions"
+    sketches: "Sketches"
+    direction-approval: "Choose the direction"
+  option_labels:
+    direction-approval:
+      choose-direction: "Build on this direction"
+      more-directions: "Show me other directions"
+      make-clickable: "Make it clickable"
+      comment-on-screen: "Comment on a screen"
+      stop-design: "Stop here"
+nodes:
+  alternatives:
+    uses: direct:alternatives
+    needs: []
+    outputs:
+      artifacts: {alternatives: ${DIRECTION_ALTERNATIVES}, decision_areas: ${DIRECTION_AREAS}}
+  sketches:
+    uses: direct:sketches
+    needs: [alternatives]
+    outputs:
+      artifacts: {mockups: ${DIRECTION_MOCKUPS}}
+  direction-approval:
+    type: gate
+    needs: [alternatives, sketches]
+    ask: "Which direction should the brief build on?"
+    options:
+      choose-direction: {effect: continue, marks: direction}
+      more-directions: {effect: revise, reruns: alternatives, turn: more}
+      make-clickable: {effect: revise, reruns: sketches, turn: clickable}
+      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      stop-design: stop
+  brief:
+    uses: direct:brief
+    needs: [direction-approval]
+`;
+const DIRECTION_PROSE = '# Acme\n\n## `alternatives`\n\nWrite the areas.\n\n## `sketches`\n\nDraw them.\n\n## `brief`\n\nWrite it.\n';
+
+const DIRECTION_TITLES = [['calm', 'Calm list'], ['bold', 'Bold board'], ['split', 'Split view'], ['quiet', 'Quiet grid'], ['wide', 'Wide cards']];
+
+/** The areas file: `count` directions, Calm list recommended, Bold board the one that moves. */
+function areasDoc(count, { directions = true } = {}) {
+  const alternative = ([id, title]) => ({
+    id, title, description: `${title} as the whole screen.`, pros: ['Reads at a glance'], cons: ['Less on screen'], key_pro: 'Reads at a glance', key_con: 'Less on screen',
+    ...(directions && id === 'bold' ? { moves: true } : {}),
+  });
+  return {
+    version: 1,
+    source: { path: DIRECTION_ALTERNATIVES, sha256: '' },
+    areas: [{
+      id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows from it.',
+      ...(directions ? { directions: true } : {}),
+      recommendation: { alternative: 'calm', reason: 'Fewest steps for a first visit' },
+      alternatives: DIRECTION_TITLES.slice(0, count).map(alternative),
+    }, ...(directions ? [] : [{
+      id: 'access', area: 'Access', question: 'How do guests reach a calendar?', why: 'Decides accounts.', recommendation: null,
+      alternatives: [alternative(['link', 'Signed link']), alternative(['guest', 'Guest account'])],
+    }])],
+  };
+}
+
+/**
+ * A run waiting at the marking gate: `count` directions, drawn as version
+ * v002 unless `drawn` is false, the drawing step's summary carrying `sketches`.
+ */
+function directionRun(t, { count = 3, drawn = true, sketches = {}, directions = true } = {}) {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-directions' });
+  const defs = path.join(run.root, 'defs');
+  fs.mkdirSync(defs, { recursive: true });
+  const definition = path.join(defs, 'acme.yml');
+  fs.writeFileSync(definition, DIRECTION_DEFINITION);
+  fs.writeFileSync(path.join(defs, 'acme.md'), DIRECTION_PROSE);
+  freeze(run, { definition });
+  fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+  const markdown = '# Directions\n\nThe directions, whole.\n';
+  fs.writeFileSync(path.join(run.dir, DIRECTION_ALTERNATIVES), markdown);
+  const doc = areasDoc(count, { directions });
+  doc.source.sha256 = createHash('sha256').update(markdown).digest('hex');
+  fs.writeFileSync(path.join(run.dir, DIRECTION_AREAS), `${JSON.stringify(doc, null, 2)}\n`);
+  if (drawn) {
+    const versions = path.join(run.dir, DIRECTION_MOCKUPS, 'versions');
+    fs.mkdirSync(path.join(versions, 'v002'), { recursive: true });
+    fs.writeFileSync(path.join(versions, 'index.json'), JSON.stringify({ latest: 'v002', versions: [{ version: 'v002', created: '2026-12-15T11:00:00Z', note: 'first', parent: null, changed: [] }] }));
+    fs.writeFileSync(path.join(versions, 'v002', 'index.html'), '<!doctype html>\n');
+    const listed = DIRECTION_TITLES.slice(0, count);
+    fs.writeFileSync(path.join(versions, 'v002', 'manifest.json'), JSON.stringify({
+      version: 'v002',
+      screens: listed.map(([id, title]) => ({ slug: `${id}-main`, title, changed: true })),
+      areas: [{ id: 'direction', title: 'Direction', options: listed.map(([id, title]) => ({ id, title, screens: [`${id}-main`] })) }],
+    }));
+  }
+  writeState(run, { nodes: { alternatives: { status: 'completed' } }, node_summaries: { alternatives: { summary: 'The directions are written.' } } });
+  writeState(run, { nodes: { sketches: { status: 'completed' } }, node_summaries: { sketches: { summary: 'The directions are drawn.', ...sketches } } });
+  return run;
+}
+
+/** The direction gate's picker on this host's tree, in process; `attempt` past ten puts it at its ceiling. */
+async function directionPicker(run, { attempt = null } = {}) {
+  const { gateBrief } = await engineLib('gate-brief.mjs');
+  const doc = readState(run);
+  if (attempt !== null) doc.workflow.nodes[DIRECTION_GATE].attempt = attempt;
+  const result = gateBrief({ state: run.state, node: DIRECTION_GATE, form: 'json', picker: 'plain', doc });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  return result.picker;
+}
+
+test('direction gate: every row in the plain order with its description, More details an option, Show me other directions last; none at the ceiling', async t => {
+  const { opencodeAnswerLines } = await engineLib('checkpoint.mjs');
+  const picker = await directionPicker(directionRun(t));
+  const [question] = picker.form.questions;
+  assert.deepEqual(question.options.map(option => option.label), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Make Bold board clickable', 'Stop here', 'More details', 'Show me other directions']);
+  assert.ok(question.options.every(option => option.description.trim() !== ''));
+  assert.equal(picker.labels[0].labels['Calm list'], 'choose-direction/calm');
+  assert.equal(picker.labels[0].labels['Show me other directions'], 'more-directions');
+  const lines = opencodeAnswerLines(picker, { gate: DIRECTION_GATE, noteCall: id => `gate-brief --note=${id}`, details: 'gate-brief --details' });
+  const typed = lines.filter(line => line.startsWith('answer typed:'));
+  assert.equal(typed.length, 1, 'one typed line, carrying the direction reading');
+  assert.match(typed[0], /any other words: a direction's name/);
+
+  const spent = await directionPicker(directionRun(t), { attempt: 11 });
+  assert.deepEqual(spent.form.questions[0].options.map(option => option.label), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Stop here', 'More details']);
 });

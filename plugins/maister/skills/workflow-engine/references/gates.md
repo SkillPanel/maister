@@ -277,6 +277,12 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   `write-state` — one `followup` risk on the gate's own summary, in the operator's words. This is
   the one gate a driven session composes its request for, from those two fields alone: each option
   is its `id` and a `label`, and `gate-request` adds what choosing it does.
+- **`gate-brief-no-directions`**: the gate's continue takes a mark, and its decision areas file
+  is missing, stale or invalid, or holds no area marked `directions`. Nothing is written and
+  nothing is asked, in any form: no direction is offered from a file that failed. Run
+  `area-brief --node=alternatives --check` (the message names the step that writes the file) to
+  see what the file lacks, then re-run `alternatives`, so the brainstormer writes the direction
+  area, and run the verb again.
 - **A `gate-brief-graph-drift` warning** means the definition changed since the freeze. Relay
   the warning as it is. The brief still renders, *Next* says the next node is unknown, and the
   gate is still asked. A `gate-brief-needs-unknown` warning beside it says the summary is the
@@ -757,6 +763,23 @@ a write may be refused naming a different, abandoned run. The operator clears it
 its request file and pending marker). Do neither on the operator's behalf: report the
 offending path and let the operator choose.
 
+## A gate answered with a mark
+
+A gate whose continue takes a mark (`marks: direction`, `references/grammar.md` § 6) is asked
+from its directions: `gate-brief` lists one row a direction in place of the bare continue, and its
+request carries the declared `directions` block — the drawn version, its gallery, the option ids
+by role and the directions. A direction row's answer line records the gate `completed` with one
+decision, the marking option and its `mark` (`version`, `direction`); the `more` and clickable
+rows go through `gate-revise` with the note their line gives, and no note is asked; one
+`answer typed:` line says how words typed in place of a row are read. A person's answer is
+recorded by the writer's provenance, never by a key of the mark.
+
+**The engine never answers this gate.** No list passes it by itself and no default stands for it:
+the mark is a person's choice. Under a driver the request waits for the driver's answer; a person
+the driver names may give it, and that is the driver's own answer at the gate, folded as any other.
+At the revise ceiling the request's roles hold the mark alone and the picker closes on the
+ceiling line: a direction or the stop is all that is left.
+
 ## A gate the project's config continues
 
 A project lists gates under `workflows.<name>.auto_continue` in `.maister/config.yml`; the
@@ -920,7 +943,10 @@ an immediate re-validation through the writer.
 1. Read the request file and the state with read-only tools; those are answered before any
    state is read.
 2. Validate the answer against the request's own option ids. Not one of them → print
-   `GATE-INVALID: <reason>`, write nothing, stay suspended.
+   `GATE-INVALID: <reason>`, write nothing, stay suspended. The same for the option the
+   request's `directions.roles.mark` names, answered with no `mark` block beside it on the
+   answer file: a direction is never chosen for the person, so the reason says the mark is
+   missing.
 3. `gate_pending` already `null` → print `GATE-ALREADY-ANSWERED`, write nothing. A gate is
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,

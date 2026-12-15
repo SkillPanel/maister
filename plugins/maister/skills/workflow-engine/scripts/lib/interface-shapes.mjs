@@ -191,7 +191,7 @@ export const REQUEST_DIRECTION = {
   line: text,
   recommended: optionalFlag,
   reason: optionalText,
-  moves: optionalText,
+  moves: optionalFlag,
   screens: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_DIRECTION_SCREEN } },
   clickable: { type: 'object', required: false, keys: REQUEST_DIRECTION_CLICKABLE },
 };

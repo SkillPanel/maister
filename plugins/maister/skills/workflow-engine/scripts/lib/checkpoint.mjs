@@ -1347,17 +1347,23 @@ export function callOf({ question, header, options }) {
  * under `detailsAsk`, the rich profile's, that the details call prints the
  * question to ask in its place.
  */
-export function answerLines({ options }, { gate, noteCall, detailsAsk = false }) {
-  return options.map(option => {
+export function answerLines({ options, directions = null }, { gate, noteCall, detailsAsk = false, typed = true }) {
+  const lines = options.map(option => {
     const answer = `answer ${JSON.stringify(option.label)}:`;
     if (option.details) {
       return detailsAsk
         ? `${answer} never recorded — ask the question the details: call prints, whole, in place of this one`
         : `${answer} never recorded — write out what the details: call prints, then ask this again`;
     }
+    // A direction picker's rows: a direction records its mark, a drawing round its fixed note.
+    if (option.mark) return `${answer} record its mark through write-state --next: ${markPatch(gate, option.option, option.mark)}`;
+    if (option.revise_note) return `${answer} ${reviseLine(option.option, option.revise_note)}`;
     if (option.note_question) return `${answer} ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
     return `${answer} record it through write-state --next: ${answerPatch(gate, option.id)}`;
   });
+  if (directions === null) return lines;
+  // A host whose own line carries typed words reads them there (`typed` false).
+  return [...lines, ...namedLines(directions, gate), ...(typed ? [`answer typed: the person's own words — ${typedReading(directions, gate)}`] : [])];
 }
 
 /**
@@ -1447,7 +1453,8 @@ export function codexQuestion({ id, header, question, options, last = null, line
  * letter raised; More details is no option, and the question's last line
  * says how to ask for the brief.
  */
-export function codexGateForm({ question, header, options }) {
+export function codexGateForm({ question, header, options, directions = null }) {
+  if (directions !== null) return codexDirectionForm({ question, header, options, directions });
   const own = options.filter(option => !option.details).map(option => {
     const title = unrecommended(option.label);
     const at = title.indexOf(' — ');
@@ -1472,9 +1479,11 @@ export function codexAnswerLines(picker, { gate, noteCall, details }) {
     ...option,
     label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
   }));
+  const directions = picker.directions ?? null;
+  const typed = directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
   return [
-    ...answerLines({ options }, { gate, noteCall }),
-    `answer None of the above: its note is the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name, listed or not, is that option, recorded as its line says; with no note nobody answered: ask again`,
+    ...answerLines({ options, directions }, { gate, noteCall, typed: false }),
+    `answer None of the above: its note is the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name, listed or not, is that option, recorded as its line says; with no note nobody answered: ask again${typed}`,
   ];
 }
 
@@ -1542,7 +1551,8 @@ export function agyQuestion({ id, question, options, multi = false, last = null,
  * raised, as `codexGateForm` splits them — then More details, listed and never
  * an answer.
  */
-export function agyGateForm({ question, options }) {
+export function agyGateForm({ question, options, directions = null }) {
+  if (directions !== null) return agyDirectionForm({ question, options });
   const own = options.filter(option => !option.details).map(option => {
     const title = unrecommended(option.label);
     const at = title.indexOf(' — ');
@@ -1567,10 +1577,12 @@ export function agyAnswerLines(picker, { gate, noteCall, details }) {
     label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
   }));
   const more = picker.options.filter(option => option.details).map(option => `answer ${JSON.stringify(option.label)}: never recorded — write out what ${details} prints, then ask this again`);
+  const directions = picker.directions ?? null;
+  const typed = directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
-    ...answerLines({ options }, { gate, noteCall }),
+    ...answerLines({ options, directions }, { gate, noteCall, typed: false }),
     ...more,
-    'answer Write-in: the person\'s own words — the option they name, recorded as its line says, or typed text where the question takes it',
+    `answer Write-in: the person's own words — the option they name, recorded as its line says, or typed text where the question takes it${typed}`,
     'answer User Skipped, or empty: no answer, nobody answered — ask again through the engine',
   ];
 }
@@ -1642,7 +1654,8 @@ export function opencodeQuestion({ header, question, options, multiple = false }
  * and the description the part after, its first letter raised, as on Codex;
  * More details stays an option, described as the full brief.
  */
-export function opencodeGateForm({ question, header, options }) {
+export function opencodeGateForm({ question, header, options, directions = null }) {
+  if (directions !== null) return opencodeDirectionForm({ question, header, options });
   const own = options.map(option => {
     if (option.details) return { id: option.id, label: unrecommended(option.label), description: DETAILS_DESCRIPTION, recommended: false };
     const title = unrecommended(option.label);
@@ -1668,10 +1681,12 @@ export function opencodeAnswerLines(picker, { gate, noteCall, details }) {
     label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : unrecommended(option.label).split(' — ')[0],
   }));
   const more = picker.options.find(option => option.details);
+  const directions = picker.directions ?? null;
+  const typed = directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
-    ...answerLines({ options }, { gate, noteCall }),
+    ...answerLines({ options, directions }, { gate, noteCall, typed: false }),
     ...(more ? [`answer ${JSON.stringify(shown.get(more.id) ?? unrecommended(more.label))}: never recorded — write out what ${details} prints, then ask this again`] : []),
-    `answer typed: the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name is that option, recorded as its line says; dismissed, empty or Unanswered, nobody answered: ask again`,
+    `answer typed: the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name is that option, recorded as its line says; dismissed, empty or Unanswered, nobody answered: ask again${typed}`,
   ];
 }
 
@@ -1756,6 +1771,286 @@ function withDetails(profile, question, options) {
 }
 
 // ---------------------------------------------------------------------------
+// a marking gate's picker: the directions
+// ---------------------------------------------------------------------------
+
+/** The most directions the `rich` profile lists as rows; the rest are named. */
+const RICH_DIRECTIONS = 3;
+
+/** The words that open the line naming what has no row, and close it. */
+const NAMED_OPEN = 'Also offered, not listed:';
+const NAMED_CLOSE = '; name one to choose it.';
+
+/**
+ * The picker of a gate whose continue takes a mark (`checkpoint.directions`,
+ * the declared block with the spent rounds dropped from its `roles`): one row
+ * a direction, in place of the bare continue. `profile` is `rich` or
+ * `plain`. `texts` are the fixed words the areas module holds, handed in so
+ * this module imports nothing of it: `more_note`, `clickable_line`,
+ * `comment_line`, `ceiling_line`, `clickable(title)` (a row's label) and
+ * `clickable_note(direction)` (the note its revise sends); `spent` says the
+ * gate reached its revise ceiling.
+ *
+ * Every form puts the directions first, the recommended one first, then any
+ * "Make <title> clickable", "Stop here" or More details row it gives, then the
+ * `more` option last while the gate has revises left. An option the verdict
+ * recommends that is none of those — a stop, a settling revise — keeps a row
+ * of its own in the last direction slot, and the direction it displaces is
+ * named. `rich` lists at most three directions in its four slots and names the
+ * rest, with "Stop here", in one line; `plain` lists every row. The clickable
+ * and comment lines follow the ask while those rounds are offered, the ceiling
+ * line once the gate has none left.
+ *
+ * A direction row's id is `<marking option>/<direction id>` and carries the
+ * mark it records; a clickable row's is `<clickable option>/<direction id>`
+ * and carries its note, as the `more` row does: neither asks a note. The
+ * picker's `directions` holds what the answer lines read: the marking roles,
+ * the version, the rows named in the question (`named`), the slugs of each
+ * direction's screens and the clickable note's pattern.
+ */
+export function directionPicker(checkpoint, profile, texts) {
+  const block = checkpoint.directions;
+  const { roles } = block;
+  const shown = unmarkedAll(checkpoint);
+  const rich = profile === 'rich';
+  const byId = new Map(shown.options.map(option => [option.id, option]));
+  const marking = byId.get(roles.mark) ?? null;
+  const more = roles.more ? byId.get(roles.more) ?? null : null;
+  const clickable = roles.clickable ? byId.get(roles.clickable) ?? null : null;
+  const turns = new Set([roles.mark, roles.more, roles.clickable, roles.comment].filter(Boolean));
+  const others = shown.options.filter(option => !turns.has(option.id));
+  // A recommended option the direction rows and the more row do not stand for keeps a row of its own.
+  const kept = shown.options.find(option => option.recommended && option.id !== roles.mark && option.id !== roles.more) ?? null;
+  const stop = others.find(option => option.effect === 'stop') ?? null;
+  const list = shown.directions.list;
+  const marked = marking?.recommended === true;
+
+  const directionRow = direction => ({
+    id: `${roles.mark}/${direction.id}`,
+    option: roles.mark,
+    label: markedLabel(rich ? direction.title : `${direction.title} — ${direction.line}`, marked && direction.recommended === true),
+    ...(rich ? { description: directionText(direction) } : {}),
+    recommended: marked && direction.recommended === true,
+    mark: { version: block.version, direction: direction.id },
+  });
+  const reviseRow = (option, id, label, note) => ({
+    id,
+    option: option.id,
+    label: rich ? markedLabel(label, option.recommended) : markedLabel(`${label} — ${reviseText(option)}`, option.recommended),
+    ...(rich ? { description: sentenceOf(reviseText(option)) } : {}),
+    recommended: option.recommended === true,
+    revise_note: note,
+  });
+  const clickableRow = direction => reviseRow({ ...clickable, recommended: false }, `${roles.clickable}/${direction.id}`, texts.clickable(direction.title), texts.clickable_note(direction));
+  const ownRow = option => ({
+    id: option.id,
+    label: markedLabel(rich ? approvingLabel(shown, option) : plainTitle(shown, option), option.recommended),
+    ...(rich ? { description: describedText(shown, option) } : {}),
+    recommended: option.recommended === true,
+    effect: option.effect,
+    ...answerFields(option, profile),
+  });
+  const detailsRow = { id: MORE_DETAILS_ID, label: 'More details', recommended: false, details: true, ...(rich ? { description: RICH_DETAILS_DESCRIPTION } : {}) };
+  const moreRow = more ? [reviseRow(more, more.id, more.label, texts.more_note)] : [];
+  // The direction a clickable row is offered for: the first that moves, else the recommended one.
+  const moving = list.filter(direction => direction.moves === true);
+  const clickableFor = clickable ? (moving.length ? moving : list.filter(direction => direction.recommended === true).slice(0, 1)) : [];
+
+  const lines = [
+    ...(clickable ? [texts.clickable_line] : []),
+    ...(roles.comment ? [texts.comment_line] : []),
+    ...(texts.spent ? [texts.ceiling_line] : []),
+  ];
+  const screens = list.filter(direction => direction.screens).map(direction => ({ id: direction.id, slugs: direction.screens.map(each => each.slug) }));
+  const data = { roles, version: block.version, screens, clickable_note: texts.clickable_note({ id: '<direction id>', title: '<direction title>' }), named: [] };
+
+  if (!rich) {
+    const rows = [
+      ...list.map(directionRow),
+      ...clickableFor.map(clickableRow),
+      ...(stop ? [ownRow(stop)] : []),
+      ...others.filter(option => option !== stop).map(ownRow),
+      ...(kept && !others.includes(kept) ? [ownRow(kept)] : []),
+      detailsRow,
+      ...moreRow,
+    ];
+    const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), shown.ask, ...lines].join('\n');
+    return { question, options: rows, details: 'option', directions: data };
+  }
+
+  const slots = PICKER_SLOTS.rich;
+  const shownDirections = list.slice(0, Math.min(RICH_DIRECTIONS, slots - moreRow.length - (kept ? 1 : 0)));
+  let room = slots - shownDirections.length - moreRow.length - (kept ? 1 : 0);
+  const middle = [];
+  if (clickableFor.length && room > 0) {
+    middle.push(clickableRow(clickableFor[0]));
+    room -= 1;
+  }
+  if (kept) middle.push(ownRow(kept));
+  else if (texts.spent && stop && room > 0) {
+    middle.push(ownRow(stop));
+    room -= 1;
+  }
+  const details = room > 0;
+  const rows = [...shownDirections.map(directionRow), ...middle, ...(details ? [detailsRow] : []), ...moreRow];
+  const listed = new Set(rows.map(row => row.option ?? row.id));
+  const unlisted = list.filter(direction => !shownDirections.includes(direction));
+  const unlistedOwn = others.filter(option => !listed.has(option.id));
+  data.named = [
+    ...unlisted.map(direction => ({ label: direction.title, option: roles.mark, mark: { version: block.version, direction: direction.id } })),
+    ...unlistedOwn.map(option => ({ label: option.label, option: option.id, effect: option.effect })),
+  ];
+  const named = data.named.length ? `${NAMED_OPEN} ${data.named.map(each => each.label).join(', ')}${NAMED_CLOSE}` : '';
+  const closing = [shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ');
+  const question = [...fittedQuestion(shown, QUESTION_MAX - closing.length - 1), closing].join('\n');
+  return { question, options: rows, details: details ? 'option' : 'typed', directions: data };
+}
+
+/**
+ * A direction's description on the picker with descriptions: the recommended
+ * one's reason; any other's line and how many screens it was drawn as.
+ */
+function directionText(direction) {
+  if (direction.recommended === true && typeof direction.reason === 'string' && direction.reason.trim() !== '') {
+    return sentencesFitted([`${WHY_RECOMMENDED}${sentenceOf(direction.reason)}`], DESCRIPTION_MAX);
+  }
+  const count = direction.screens?.length ?? 0;
+  const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
+  return sentencesFitted([sentenceOf(direction.line), drawn].filter(Boolean), DESCRIPTION_MAX);
+}
+
+/** What a drawing round does, with no note asked: what it re-runs, then that the gate is asked again. */
+function reviseText(option) {
+  const names = (option.reruns ?? []).map(each => lowered(each.title));
+  return `re-runs ${names.length ? andList(names) : 'the earlier steps'}, then asks this again`;
+}
+
+/**
+ * A labels-only row split as the hosts' question tools take it: the label the
+ * part of its title before the dash, the description the part after, its
+ * first letter raised.
+ */
+function splitRow(row) {
+  const title = unrecommended(row.label);
+  const at = title.indexOf(' — ');
+  const what = at < 0 ? '' : title.slice(at + 3);
+  return { row, label: at < 0 ? title : title.slice(0, at), description: what && `${what.charAt(0).toUpperCase()}${what.slice(1)}`, recommended: row.recommended === true };
+}
+
+/**
+ * A direction picker on Codex's question tool, its three options in the
+ * plain profile's order and never re-ranked: two directions, then the `more`
+ * row while revises are left. With one direction its clickable row takes the
+ * second slot; at the ceiling the directions fill the slots and a stop the
+ * room left. An option the verdict recommends that is none of those takes the
+ * last direction slot. Every other direction and the stop are named in the
+ * question for None of the above's note, which also carries the typed words.
+ */
+function codexDirectionForm({ question, header, options, directions }) {
+  const rows = options.filter(option => !option.details).map(splitRow);
+  const more = rows.find(each => each.row.id === directions.roles.more) ?? null;
+  const marks = rows.filter(each => each.row.mark);
+  const clickables = rows.filter(each => each.row.revise_note && each !== more);
+  const others = rows.filter(each => !each.row.mark && !each.row.revise_note);
+  const kept = others.find(each => each.recommended) ?? null;
+  const room = CODEX_ASK.options - (more ? 1 : 0);
+  let listed;
+  if (kept) listed = [...marks.slice(0, Math.max(1, room - 1)), kept];
+  else if (marks.length === 1 && clickables.length && room >= 2) listed = [marks[0], clickables[0]];
+  else listed = marks.slice(0, room);
+  for (const each of others) if (listed.length < room && !listed.includes(each) && each.row.effect === 'stop') listed.push(each);
+  listed = [...listed.slice(0, room), ...(more ? [more] : [])];
+  const rest = [...marks, ...others].filter(each => !listed.includes(each));
+  const named = rest.length ? [`${NAMED_OPEN} ${rest.map(each => each.label).join('; ')} — choose None of the above and name one in its note to take it.`] : [];
+  const lines = options.some(option => option.details) ? [CODEX_DETAILS.brief] : [];
+  return {
+    call: {
+      questions: [{
+        id: FORM_PROPERTY,
+        header: codexHeader(header),
+        question: [question, ...named, ...lines].join('\n'),
+        options: listed.map(each => ({ label: markedLabel(each.label, each.recommended), description: each.description || each.label })),
+      }],
+    },
+    labels: { [FORM_PROPERTY]: Object.fromEntries(listed.map(each => [each.label, each.row.id])) },
+  };
+}
+
+/**
+ * A direction picker on the Antigravity CLI's question tool: every row in the
+ * plain profile's order, More details among them and never an answer, each
+ * description in the question's text.
+ */
+function agyDirectionForm({ question, options }) {
+  const rows = options.map(option => (option.details ? { row: option, label: option.label, description: '', recommended: false } : splitRow(option)));
+  const described = rows.filter(each => each.description).map(each => `- ${each.label}: ${each.description}`);
+  return {
+    call: { questions: [{ question: [question, ...described].join('\n'), options: rows.map(each => markedLabel(each.label, each.recommended)), is_multi_select: false }] },
+    labels: { A1: { question: FORM_PROPERTY, multi: false, labels: Object.fromEntries(rows.filter(each => !each.row.details).map(each => [each.label, each.row.id])) } },
+  };
+}
+
+/** A direction picker on opencode's question tool: every row in the plain profile's order, More details still an option. */
+function opencodeDirectionForm({ question, header, options }) {
+  const rows = options.map(option => (option.details ? { row: option, label: unrecommended(option.label), description: DETAILS_DESCRIPTION, recommended: false } : splitRow(option)));
+  return {
+    call: {
+      questions: [{
+        header: opencodeHeader(header),
+        question,
+        options: rows.map(each => ({ label: markedLabel(each.label, each.recommended), description: each.description || each.label })),
+        multiple: false,
+      }],
+    },
+    labels: [{ id: FORM_PROPERTY, labels: Object.fromEntries(rows.map(each => [each.label, each.row.id])) }],
+  };
+}
+
+/** A marking continue's answer as the patch `write-state --next` takes: the gate completed, the option and its mark. */
+export function markPatch(gate, option, mark) {
+  const node = JSON.stringify(gate);
+  return `{"nodes": {${node}: {"status": "completed"}}, "node_summaries": {${node}: {"decisions": [{"option": ${JSON.stringify(option)}, "mark": ${JSON.stringify(mark)}}]}}}`;
+}
+
+/** What a drawing row's answer sends: its option through `gate-revise`, with its fixed note and no note asked. */
+function reviseLine(option, note) {
+  return `record it through gate-revise --option=${option} with the patch file holding ${JSON.stringify({ note })}; no note is asked`;
+}
+
+/**
+ * The answer lines of the rows a `rich` direction picker named in its question
+ * and gave no row: a direction records its mark, a stop or continue its
+ * answer. A revise named there has no line: it is asked from its own row.
+ */
+function namedLines(directions, gate) {
+  return (directions?.named ?? []).flatMap(each => {
+    const answer = `answer named ${JSON.stringify(each.label)}:`;
+    if (each.mark) return [`${answer} record its mark through write-state --next: ${markPatch(gate, each.option, each.mark)}`];
+    if (each.effect === 'revise') return [];
+    return [`${answer} record it through write-state --next: ${answerPatch(gate, each.option)}`];
+  });
+}
+
+/**
+ * How a direction picker reads words typed in place of a row, in the order
+ * they are tried, from the picker's `directions`: a direction's name is its
+ * mark; with the word clickable, the clickable round for it; with words naming
+ * one of its screens, its mark with one pin; words naming a screen alone, the
+ * comment round with those words as its note; anything else a remark, written
+ * to the gate with no status change, and the gate asked again.
+ */
+function typedReading(directions, gate) {
+  const { roles } = directions;
+  const ids = (directions.screens ?? []).map(each => `${each.id}: ${each.slugs.join(', ')}`).join('; ');
+  const parts = [`a direction's name, listed or not, records its mark as that direction's line does, the version ${directions.version === null ? 'null' : directions.version} and that direction's id`];
+  if (roles.clickable) parts.push(`the word clickable with a direction's name is the clickable round for it: gate-revise --option=${roles.clickable} with the note ${directions.clickable_note}, no note asked`);
+  if (directions.version !== null && ids) parts.push(`a direction's name with words naming one of its screens is its mark with one pin under mark.pins, the screen's slug as screen and the person's words as words (the screens by direction — ${ids})`);
+  if (roles.comment) parts.push(`words naming a screen alone are the comment round: gate-revise --option=${roles.comment} with the person's words as the note`);
+  parts.push(`anything else is a remark: one decision item on ${gate} through write-state, the person's words as its decision and remark: true, no status written, then ask this again`);
+  return parts.join('; ');
+}
+
+// ---------------------------------------------------------------------------
 // the driven request
 // ---------------------------------------------------------------------------
 
@@ -1804,6 +2099,8 @@ export function requestOf(checkpoint, summary, reask = null) {
     })),
     multi_select: false,
     ...(Array.isArray(checkpoint.evidence) && checkpoint.evidence.length ? { evidence: checkpoint.evidence } : {}),
+    // A marking gate's directions: what a driver reads to give the mark.
+    ...(checkpoint.directions ? { directions: checkpoint.directions } : {}),
   };
 }
 
