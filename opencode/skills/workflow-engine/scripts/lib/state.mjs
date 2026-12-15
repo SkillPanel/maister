@@ -1675,8 +1675,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A top-level run is frozen only in a run folder, or not at all.
   if (Boolean(patch.workflow) && !doc.has('workflow')) {
     assertRunFolder(doc, patch, runDir);
-    const undated = undatedRunFolder(doc, patch, runDir);
-    if (undated !== null) writeWarnings.push(undated);
+    assertRunFolderDated(doc, patch, runDir);
   }
 
   // `updated` is this write's own stamp, set last below; a patch value for it
@@ -4048,18 +4047,29 @@ function assertRunFolder(doc, patch, runDir) {
 }
 
 /**
- * The warning a top-level task run frozen in a folder whose name does not open
- * with its date gets, or null: `.maister/tasks/<type>/<YYYY-MM-DD-slug>/` is
- * the convention every run folder follows. Warned, never refused: the folder
- * is a legal run folder, and a run already frozen is never held to it on resume.
+ * A top-level task run is frozen only in a folder whose name opens with its
+ * date, `.maister/tasks/<type>/<YYYY-MM-DD-slug>/`: a driver, and every reader
+ * that finds a task run by its folder's name, looks for that shape, so a run
+ * frozen under another name is one they never find. Refused
+ * `state-run-folder-undated`, nothing written, naming the dated folder to use:
+ * today's UTC date, as `subrun-path`'s `childName` takes it, before the name
+ * given. Judged at the freeze only, so a resume, a later write of a run
+ * already frozen, a child run (`assertSubrunPath`) and an umbrella run's
+ * folders are never held to it.
  */
-function undatedRunFolder(doc, patch, runDir) {
-  if (runDir === null) return null;
+function assertRunFolderDated(doc, patch, runDir) {
+  if (runDir === null) return;
   const sent = isPlainObject(patch.orchestrator) && Object.hasOwn(patch.orchestrator, 'parent');
-  if (sent || hasParentLink(doc.text()) || runPlace(runDir).shape !== 'task') return null;
-  const own = path.basename(path.resolve(runDir));
-  if (/^\d{4}-\d{2}-\d{2}-/.test(own)) return null;
-  return `run-folder-undated: ${own} does not open with YYYY-MM-DD-; run folders are .maister/tasks/<type>/<YYYY-MM-DD-slug>/, so name the next run's folder by its date`;
+  if (sent || hasParentLink(doc.text()) || runPlace(runDir).shape !== 'task') return;
+  const resolved = path.resolve(runDir);
+  const own = path.basename(resolved);
+  if (/^\d{4}-\d{2}-\d{2}-/.test(own)) return;
+  const type = path.basename(path.dirname(resolved));
+  const today = new Date().toISOString().slice(0, 10);
+  throw new Refusal('state-run-folder-undated',
+    `${own} does not open with YYYY-MM-DD-: a task run's folder is .maister/tasks/<type>/<YYYY-MM-DD-slug>/, `
+    + 'and a run under any other name is one a driver never finds. Nothing was written. '
+    + `Freeze it in .maister/tasks/${type}/${today}-${own}/; the freeze creates the folder`);
 }
 
 /**
@@ -4554,7 +4564,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     if (Object.hasOwn(entry, 'answer')) {
       recorded ??= recordedNodes(doc);
-      if (isGateSummary(recorded, key)) entry = foldFlatAnswer(entry);
+      if (isGateSummary(recorded, key)) entry = foldGateAnswer(entry, key);
       else if (isPlainObject(entry.answer)) {
         entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
       }
@@ -4640,7 +4650,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
             evidence,
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
           });
-        entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled))), runDir, via);
+        entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null)))), runDir, via);
         if (classing !== null && classes()) {
           const asked = Object.hasOwn(entry, 'asked_triage') ? entry.asked_triage : heldOf(key)?.asked_triage;
           entry.decisions = withAskedTriage(prior, entry.decisions, asked, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null));
@@ -5058,26 +5068,75 @@ const FOLDED = ['decision', 'by'];
 const FLAT_ANSWER = ['answer', 'answered_by', 'at', 'via'];
 
 /**
- * A gate summary with a flat answer — `answer: <option id>` and who answered
- * beside it — moved into its `decisions` as `{option, answered_by, at, via}`,
- * the one shape a gate answer has, with any provenance written beside it
- * (`PROVENANCE_KEYS`) moved along — onto the decision the summary already
- * sends for that option when it sends one. The flat form carried no
- * `decision` and no `by`, so every reader that reads a gate's decisions found
- * the gate unanswered. An `answer` that is not an option id is left as it is.
+ * The keys a gate's answer block may hold — the answer file's `answer` block:
+ * the option, the person's note, who answered and when, and its provenance
+ * (`PROVENANCE_KEYS`). `grants`, a stray key an older driver wrote, is dropped.
  */
-function foldFlatAnswer(entry) {
+const ANSWER_BLOCK = ['option', 'note', 'answered_by', 'at', 'via', 'grants', ...PROVENANCE_KEYS];
+
+/**
+ * A gate summary with its answer written on the summary rather than as a
+ * decision, moved into its `decisions`, the one shape a gate answer has. Two
+ * forms are taken. The flat one — `answer: <option id>` and who answered beside
+ * it — becomes `{option, answered_by, at, via}`, with any provenance written
+ * beside it (`PROVENANCE_KEYS`) moved along. The block — `answer: {option,
+ * note, answered_by, at, via, …}`, the answer file's block copied whole —
+ * becomes the same decision, its note kept on it so a `gate-revise` that
+ * follows can read it. Either lands on the decision the summary already sends
+ * for that option when it sends one, which gains the provenance (and a block's
+ * note) it lacks. Without the fold the gate completed with no decision, and
+ * every reader of a gate's answer found it unanswered.
+ *
+ * A block that holds no option id, or a key a gate's answer does not carry (a
+ * question set's `answers` or `rework`), is refused `state-gate-answer-invalid`
+ * rather than kept: a block kept as it is completes the gate with no answer.
+ * Any other `answer` that is not an option id is left as it is.
+ */
+function foldGateAnswer(entry, gate) {
+  if (isPlainObject(entry.answer)) return foldAnswerBlock(entry, gate);
   if (typeof entry.answer !== 'string' || entry.answer.trim() === '') return entry;
   const moved = [...FLAT_ANSWER, ...PROVENANCE_KEYS];
   const answer = { option: entry.answer.trim() };
   for (const field of moved.slice(1)) if (Object.hasOwn(entry, field)) answer[field] = entry[field];
   // A `grants` an older driver wrote beside the flat answer is dropped, not moved.
   const rest = Object.fromEntries(Object.entries(entry).filter(([field]) => !moved.includes(field) && field !== 'grants'));
-  const decisions = Array.isArray(entry.decisions) ? entry.decisions : [];
+  return withAnswer(rest, entry.decisions, answer, item => withProvenance(item, answer));
+}
+
+/** The answer block on a gate's summary folded into one decision, or refused (`foldGateAnswer`). */
+function foldAnswerBlock(entry, gate) {
+  const block = entry.answer;
+  const refuse = reason => new Refusal('state-gate-answer-invalid',
+    `the answer recorded for ${gate} is not a gate answer: ${reason}. Nothing was written. Send it flat — `
+    + '"answer": "<option id>" with answered_by, at and via beside it — or as "decisions": [{"option": "<option id>"}]');
+  const unknown = Object.keys(block).filter(field => !ANSWER_BLOCK.includes(field));
+  if (unknown.length) throw refuse(`its answer block carries ${unknown.join(', ')}, which a gate's answer does not`);
+  if (typeof block.option !== 'string' || block.option.trim() === '') {
+    throw refuse(`its answer block holds ${Object.hasOwn(block, 'option') ? `the option ${JSON.stringify(block.option)}` : 'no option'}, not an option id`);
+  }
+  const answer = { option: block.option.trim() };
+  for (const field of ANSWER_BLOCK.slice(1)) if (field !== 'grants' && Object.hasOwn(block, field)) answer[field] = block[field];
+  const { answer: _block, ...rest } = entry;
+  // A block a revise already applied — its decision carries the attempt, at the
+  // block's own stamp — is that answer's history, left beside it by an earlier
+  // write: dropped, never folded into a second answer.
+  const applied = item => isPlainObject(item) && item.option === answer.option && Object.hasOwn(item, 'attempt')
+    && typeof answer.at === 'string' && item.at === answer.at;
+  if (Array.isArray(entry.decisions) && entry.decisions.some(applied)) return rest;
+  const gainNote = item => (typeof answer.note === 'string' && !Object.hasOwn(item, 'note') ? { ...item, note: answer.note } : item);
+  return withAnswer(rest, entry.decisions, answer, item => gainNote(withProvenance(item, answer)));
+}
+
+/**
+ * `rest` with `answer` among its decisions: merged by `merge` onto the decision
+ * already sent for its option (one with no `attempt`), else added after them.
+ */
+function withAnswer(rest, sent, answer, merge) {
+  const decisions = Array.isArray(sent) ? sent : [];
   const isSent = item => isPlainObject(item) && item.option === answer.option && !Object.hasOwn(item, 'attempt');
   // A decision already sent for the option keeps what it carries and gains
-  // the flat provenance it lacks, rather than losing it.
-  if (decisions.some(isSent)) return { ...rest, decisions: decisions.map(item => (isSent(item) ? withProvenance(item, answer) : item)) };
+  // the provenance it lacks, rather than losing it.
+  if (decisions.some(isSent)) return { ...rest, decisions: decisions.map(item => (isSent(item) ? merge(item) : item)) };
   return { ...rest, decisions: [...decisions, answer] };
 }
 
@@ -6039,20 +6098,38 @@ function clearClassed(doc, regress, changed) {
 }
 
 /**
- * `decisions` with each answer that comes back without its `attempt` given the
- * one the held answer to the same question carries — a closing write re-sending
- * the current answers as they were asked. Without it the re-sent answer read as
- * a first attempt's, and the earlier attempt's answer it replaced the history
- * of read as current again.
+ * `decisions` with each answer that comes back without its `attempt` given
+ * the attempt it was given in. One the node already holds — the same answer to
+ * the same question, in the same round when the write names one — is a write
+ * re-sending the current answers as they were asked: it keeps the held
+ * answer's attempt, or none when the held answer carries none, so an earlier
+ * attempt's answer sent again stays that attempt's history. Any other is a new
+ * answer of the attempt the node is on (`attempt`), stamped with it past the
+ * first: every reader reads an answer with no `attempt` as the first
+ * attempt's, so unstamped, an answer given in a later attempt read as history
+ * and its own round went uncounted.
  */
-function keepAttempts(prior, decisions) {
-  if (!Array.isArray(prior)) return decisions;
+function keepAttempts(prior, decisions, attempt = 1) {
+  const held = Array.isArray(prior) ? prior : [];
   return decisions.map(item => {
     if (!isPlainObject(item) || Object.hasOwn(item, 'attempt') || typeof item.question_id !== 'string') return item;
-    const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id
-      && attemptNumber(other) !== null && !isEarlierAnswer(other, prior));
-    return held ? { ...item, attempt: attemptNumber(held) } : item;
+    if (decisionOf(item)?.by !== 'operator' && !isHostAnswer(item)) return item;
+    const round = roundOf(item);
+    const same = held.find(other => isPlainObject(other) && other.question_id === item.question_id
+      && !isEarlierAnswer(other, held) && sameAnswer(other, item) && (round === null || (roundOf(other) ?? 1) === round));
+    if (same !== undefined) {
+      const given = attemptNumber(same);
+      return given === null ? item : { ...item, attempt: given };
+    }
+    return attempt > 1 ? { ...item, attempt } : item;
   });
+}
+
+/** A decision's `round`: null when it carries none, else a positive whole number, 1 for one that is not. */
+function roundOf(item) {
+  if (!Object.hasOwn(item, 'round')) return null;
+  const value = Number(item.round);
+  return Number.isInteger(value) && value > 0 ? value : 1;
 }
 
 /**
@@ -6839,7 +6916,8 @@ function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings
  * `by` it lacks, and one the run, an audit or a default settled stays as it is.
  * The label is the one the person read, from the request's options. An answer
  * the session wrote flat — `answer: <option>` with who answered beside it — is
- * moved into the decisions first, as a patch's is (`foldFlatAnswer`). A closed
+ * moved into the decisions first, as a patch's is (`foldGateAnswer`), and so is
+ * one the session copied as the answer file's block. A closed
  * row does not close again, so no later write folds, and an answer held from
  * before this fold is left as it stands. Returns whether it wrote.
  */
@@ -6851,7 +6929,7 @@ function foldDrivenAnswers(doc, typed, closing, runDir, changed) {
   let wrote = false;
   for (const id of closing) {
     if (!isGateSummary(recorded, id) || !Object.hasOwn(summaries, id) || !isPlainObject(summaries[id])) continue;
-    const summary = foldFlatAnswer(summaries[id]);
+    const summary = foldGateAnswer(summaries[id], id);
     if (!Array.isArray(summary.decisions)) continue;
     display ??= displayOfRun(typed, runDir);
     const held = gateHeldRevises(typed, id).map(each => each.id);

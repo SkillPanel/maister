@@ -55,7 +55,7 @@ import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { isSetAside, runFolders } from '../../../../lib/run-dirs.mjs';
 import { forgetConventionsShown, publishPointer } from './display-files.mjs';
-import { openRevision } from './revise.mjs';
+import { openRevision, unfoldedAnswer } from './revise.mjs';
 import { dueNext, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
@@ -191,10 +191,11 @@ export function writtenBy2x(host = SHIPPED_HOST) {
  * Judge the run whose state file is `state`.
  *
  * Returns `{ok: true, workflow: {name, overlays, profile}, title, status, driver_kind,
- * task_path, root, dashboard, revision?, gate?}` for a run the engine froze — `root`
+ * task_path, root, dashboard, revision?, unfolded_answer?, gate?}` for a run the engine froze — `root`
  * the run's checkout, derived from where the state file is (`runRoot`) — `driver_kind`
  * the kind its driver records, or null — `revision` only while a gate's revise is open
- * (`openRevision`) — `gate` only while a gate is pending (`waitingGate`) — `dashboard`
+ * (`openRevision`) — `unfolded_answer` only while a completed gate's summary holds
+ * an answer no decision records (`unfoldedAnswer`) — `gate` only while a gate is pending (`waitingGate`) — `dashboard`
  * the `file://` link a resume shows the operator once, or null when the run has none —
  * or `{ok: false, code, message, next}` for one it does not resume; both carry `next`, one string saying what to do now.
  *
@@ -237,6 +238,7 @@ export function resumeCheck({ state }) {
   }
   const task = isPlainObject(doc.task) ? doc.task : {};
   const revision = openRevision(doc);
+  const unfolded = unfoldedAnswer(doc);
   const mirror = legacyMirrorWarning(doc);
   const root = runRoot(doc, dir);
   const gate = waitingGate(doc, dir);
@@ -250,8 +252,14 @@ export function resumeCheck({ state }) {
   ];
   const redrawn = RUN_ENDED.has(task.status) ? null : redraw({ state, doc, dir, warnings });
   const dashboard = dashboardUrl(doc, dir);
+  // A revise of the gate whose answer sits unfolded is run once that answer is written flat.
+  const reviseUnfolded = unfolded !== null && revision?.applied === false && revision.gate === unfolded.gate && revision.option === unfolded.option;
   const next = [
-    ...(revision && revision.applied === false
+    ...(unfolded === null ? [] : [`the answer at ${unfolded.gate} is not recorded: write node_summaries.${unfolded.gate} flat through write-state — `
+      + `{"answer": "${unfolded.option}", "answered_by": ..., "at": ..., "via": ...} from its answer block — `
+      + (reviseUnfolded ? `then run gate-revise --node=${unfolded.gate} --option=${unfolded.option} with the note, ` : '')
+      + 'before anything else']),
+    ...(revision && revision.applied === false && !reviseUnfolded
       ? [`run gate-revise --node=${revision.gate} --option=${revision.option} with the note before anything else`] : []),
     ...(dashboard === null || dashboard === undefined ? [] : [`show Dashboard: ${dashboard} once; run no opener`]),
     ...(redrawn === null ? [] : [`show ${redrawn} once`]),
@@ -275,6 +283,8 @@ export function resumeCheck({ state }) {
     // Additive, and only while a gate's revise is open: a resume that finds it
     // not yet applied runs `gate-revise` before it walks the ready set.
     ...(revision ? { revision: { gate: revision.gate, option: revision.option, reruns: revision.reruns, revision: revision.revision, applied: revision.applied } } : {}),
+    // Additive, and only while a gate's answer sits unfolded on its summary.
+    ...(unfolded ? { unfolded_answer: unfolded } : {}),
     ...(gate ? { gate } : {}),
     ...stepOf({ doc, dir, state, gate, revision }),
     next,

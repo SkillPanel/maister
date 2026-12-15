@@ -67,7 +67,11 @@ or `inline`:
   - `session` — ask in session with ask_user, a question per entry, four to a page and
     further pages in the same turn: each its `question`, its options' labels and descriptions,
     the recommended one marked "(Recommended)". Record each answer on the node summary as the node records any
-    answer, under the question's `id`, then `runner-step --answered`;
+    answer, under the question's `id` and with the `round` `runner-step` printed and its
+    `attempt` when it prints one, then `runner-step --answered`. An answer counts only for the round it carries, so an earlier
+    decision's answer is never this one's; when `runner-step --answered` prints `ask` again with
+    `runner-answers-not-this-round`, no answer carries the round it prints: ask this decision if it was
+    not asked, and record its answers with that round;
   - `suspend` — a request of the node's attempt, its first or a follow-up round (`runner-step`
     asks only while a round is left): the set in the patch file, then `gate-request
     --node --patch-file`, which suspends. On the answer the run comes back here, and
