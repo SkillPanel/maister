@@ -307,11 +307,15 @@ nothing. When everything is current it says so and draws nothing.
 | `--ground --screens=<names> --all` | These screens again, stale or not |
 | `--ground --all` | The whole pack |
 
-The whole pack is also drawn again when your design tokens or your app shell changed, since every
-page shows them. Adding a route is neither, unless the same file also draws the frame around your
-screens. Before any full rebuild of a pack you already have, the command asks you once,
-saying why, how many pages and how many drawing agents; you can have only what changed drawn
-instead, when that is enough, or leave the pack as it is. `--yes` skips the question. At most four
+When your design tokens or your app shell changed, the tokens and shell are drawn again first and
+compared with what the pack recorded: only when they really differ is every page drawn again, since
+every page shows them. A component your pages use (a chip, a menu, a toast) is neither: a change to
+it redraws the pages that use it. Adding a route is neither either, unless the same file also draws
+the frame around your screens. Before any full rebuild of a pack you already have, or a frame check
+that may turn into one, the command asks you once, saying why, how many pages and how many drawing
+agents; you can have only what changed drawn instead, or leave the pack as it is. Pages left out
+under a changed frame stay marked stale until a later `--ground`. A mockup turn never redraws
+every page for a frame change: it draws the frame and the pages it needs. `--yes` skips the question. At most four
 drawing agents work at once, each on several pages. `--ground` touches no task folder.
 
 `grounding.json` records the last build under `last_build`: which pages were drawn again, why and

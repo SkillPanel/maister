@@ -427,8 +427,25 @@ const GROUNDING_REFERENCE = {
 /** Why a rebuild of the grounding pack is full: every reference page and the frame drawn again. */
 export const FULL_REASONS = ['pack-missing', 'pack-malformed', 'build-unfinished', 'asked', 'tokens-changed', 'shell-changed', 'schema-older'];
 
-/** Why one reference page is drawn: a full rebuild, a source of its own changed or went, or it was named with `--all`. */
-export const PAGE_REASONS = ['full', 'stale', 'asked'];
+/**
+ * Why one reference page is drawn: a full rebuild, a source of its own changed
+ * or went, it was named with `--all`, or it was drawn under a frame that has
+ * changed since (`frame_stale`).
+ */
+export const PAGE_REASONS = ['full', 'stale', 'asked', 'frame'];
+
+/**
+ * The frame's facts, which a frame agent records beside its sources: every
+ * token name the theme and token sources declare with the value it resolves
+ * to, and the shell's regions and global navigation labels in screen order.
+ * The seal keeps a hash of them (`frameHash`), and `ground-frame` compares
+ * the facts of a frame drawn again with it: prose drawn again differs in its
+ * bytes, the values it records do not.
+ */
+export const FRAME_FACTS = {
+  values: { type: 'array', required: true, items: { type: 'object', keys: { name: text, value: text } } },
+  shell: strings(true),
+};
 
 /**
  * What `--ground` would draw (`groundPlan` in `lib/grounding.mjs`), as
@@ -441,7 +458,13 @@ export const PAGE_REASONS = ['full', 'stale', 'asked'];
  * drawn first, by one agent; `groups` the pages each drawing agent is given,
  * at most four, by slug for a redraw and by name for an addition; `agents`
  * every agent the plan sends, the frame's included; `asks` whether a person
- * running `--ground` is asked before it.
+ * running `--ground` is asked before it. `frame_check` is a refresh whose
+ * frame sources changed: the frame is drawn again first and `ground-frame`
+ * compares its facts with the sealed ones, widening the plan to a full
+ * rebuild only when they differ; `if_frame_differs` is what that rebuild
+ * would draw (null when no check runs or the plan is `narrow`). A `narrow`
+ * plan, a mockup turn's, never widens: the pages it does not draw are kept and
+ * marked `frame_stale`.
  */
 export const GROUND_PLAN = {
   kind: { type: 'string', required: true, values: ['none', 'refresh', 'full'] },
@@ -458,6 +481,9 @@ export const GROUND_PLAN = {
   groups: { type: 'array', required: true, items: { type: 'object', keys: { id: text, pages: strings(true), strings: flag } } },
   agents: count,
   asks: flag,
+  frame_check: flag,
+  narrow: flag,
+  if_frame_differs: { type: 'object|null', required: true, keys: { pages: count, agents: count } },
 };
 
 /**
@@ -466,7 +492,8 @@ export const GROUND_PLAN = {
  * references drawn again with their reason and the changed or gone sources of
  * their own (absent in a pack sealed before they were kept), the ones added and dropped by
  * slug, whether the strings were drawn, and how many references were kept as
- * they were sealed.
+ * they were sealed. `frame` is the frame check's outcome when one ran, and
+ * `left_stale` the references a narrow build kept under a changed frame.
  */
 const LAST_BUILD = {
   at: text,
@@ -477,21 +504,29 @@ const LAST_BUILD = {
   dropped: strings(true),
   strings: flag,
   kept: count,
+  frame: { type: 'string', required: false, values: ['same', 'changed'] },
+  left_stale: strings(false),
 };
+
+/** The frame's record in `grounding.json`: the hash of its facts and how many values and shell entries they hold. */
+const FRAME_RECORD = { hash: text, values: count, shell: count };
 
 /**
  * `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex.
  * `references` is written by every seal; a pack sealed before the key existed
  * has none, which reads as no reference recorded. `last_build` is written by
- * every seal from the one that added it on (`LAST_BUILD`).
+ * every seal from the one that added it on (`LAST_BUILD`). `frame` is
+ * written by a seal whose frame agent recorded its facts; a reference drawn
+ * under an older frame than the pack's carries `frame_stale`.
  */
 export const GROUNDING_KEYS = {
   schema_version: { type: 'integer', required: true },
   built: text,
   sources: { type: 'array', required: true, items: { type: 'object', keys: GROUNDING_SOURCE } },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text, hash: text } } },
-  references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: { ...GROUNDING_REFERENCE, frame_stale: { type: 'boolean', required: false } } } },
   last_build: { type: 'object', required: false, keys: LAST_BUILD },
+  frame: { type: 'object', required: false, keys: FRAME_RECORD },
   digest: text,
 };
 
@@ -608,6 +643,7 @@ export const SOURCES_FILE = {
   },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text } } },
   references: { type: 'array', required: false, items: { type: 'object', keys: GROUNDING_REFERENCE } },
+  frame: { type: 'object', required: false, keys: FRAME_FACTS },
 };
 
 /**
@@ -622,6 +658,7 @@ export const SOURCES_PART = {
   images: { ...SOURCES_FILE.images, required: false },
   references: SOURCES_FILE.references,
   dropped: strings(false),
+  frame: SOURCES_FILE.frame,
 };
 
 /** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
@@ -746,7 +783,7 @@ export const SCRIPT_VERBS = {
       digest: nullableText,
       schema_version: { type: 'integer|null', required: true },
       plugin_schema_version: count,
-      reasons: { type: 'array', required: true, items: { type: 'string', values: ['source-changed', 'source-gone', 'schema-older', 'schema-newer'] } },
+      reasons: { type: 'array', required: true, items: { type: 'string', values: ['source-changed', 'source-gone', 'schema-older', 'schema-newer', 'frame-stale'] } },
       changed: strings(true),
       gone: strings(true),
       references: {

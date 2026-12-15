@@ -14,6 +14,19 @@ in flight.
   to use, such as `.maister/tasks/small-change/2026-12-14-small-change/`. Until now it was only a
   warning, and a run that went on there was one a driver never found. Runs already started in an
   undated folder resume as before.
+- **A change to your design tokens or app shell no longer redraws every mockup reference page
+  by itself.** The tokens and shell are drawn again first and compared with what the grounding
+  pack recorded; only when their values really differ are all reference pages drawn again, and
+  otherwise only the pages whose own files changed. A component your pages use (a chip, a menu, a
+  toast) is a source of those pages, never of the frame, so a change to it redraws only the pages
+  that use it. A mockup turn draws the frame and its own pages only, and leaves the others marked
+  stale for a later `--ground`. `--ground` names the pages and drawing agents a full rebuild would
+  take before it starts, and asks first: every page if the frame differs, or only the stale pages.
+  A pack built before keeps working; its first frame check counts the frame as changed, and its
+  frame sources are recorded under the new rule from then on. For drivers: the plan
+  `ground-status` prints gains `frame_check`, `narrow` and `if_frame_differs`, a page may be
+  redrawn for the reason `frame`, `grounding.json` may record `frame` and a reference's
+  `frame_stale`, and `last_build` may record `frame` and `left_stale`.
 - **For drivers: a change to a whole question set.** A question set's answer block may carry
   `rework: {note}` beside or in place of the picked option, and a gate request carries an optional
   `rework: {kind}` (`questions`, `decision-areas` or `findings`) when its step takes a change.

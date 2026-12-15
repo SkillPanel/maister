@@ -174,7 +174,7 @@ test('a turn that changes an existing screen refreshes a pack stale for it, star
   const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
   const skill = read('skills/mockup-studio/SKILL.md');
   assert.match(skill, /with `--existing=<names>`, the existing screens the turn changes, comma-separated, when step 1 found any/);
-  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is refreshed for those screens before anything is drawn, .* with the same `--existing` and no question, whatever the plan/);
+  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is refreshed for those screens before anything is drawn, .* with the same `--existing`, `--narrow` and no question: only the stale pages of those screens are drawn again/);
   assert.match(skill, /Only the case above draws a recorded page again/);
   assert.match(skill, /A session that cannot dispatch an agent never refreshes in its own place/);
   assert.ok(!skill.includes('A turn never rebuilds an existing pack'), 'the old rule is gone');

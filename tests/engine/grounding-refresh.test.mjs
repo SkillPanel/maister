@@ -215,7 +215,7 @@ test('finalization: with no pack or nothing touched the run is unchanged', t => 
 test('finalization: the re-ground reuses --ground and draws no mockup', t => {
   const { step } = finalizationBrief(t);
   assert.match(step, /invoke `maister:mockup-studio` with the Skill tool and `--ground --yes`/, 'the step has decided, so the entry asks nothing');
-  assert.match(step, /draws again only the pages whose sources changed, or the whole pack when its tokens or shell did/);
+  assert.match(step, /draws again only the pages whose sources changed, or the whole pack when its tokens or shell did and the frame drawn again differs/);
   assert.match(step, /draws no mockup and touches no task folder/);
   assert.match(step, /Refreshed the grounding pack \(digest `<first 8>`\): `<touched paths>` changed/);
 });
@@ -299,7 +299,7 @@ test('rebuild: a full build writes every file afresh, never patching the old pac
 test('refresh: --ground draws only what changed, and callers are told to keep references current, never to rebuild the pack', () => {
   const skill = prose('SKILL.md');
   assert.match(skill, /\| `\/maister:mockup-studio --ground` \| Makes sure the grounding pack has current references: it draws again only the pages whose sources changed, adds the ones that are missing, and leaves every fresh page as it was sealed/);
-  assert.match(skill, /It rebuilds the whole pack only with `--all`, or when the tokens or the shell changed/);
+  assert.match(skill, /It redraws the whole pack only with `--all`, or when the tokens or the shell changed and the frame drawn again differs from the sealed one, and names the pages and agents before it starts/);
   const pack = prose('references/grounding-pack.md');
   assert.match(pack, /\*\*Make sure the pack has current references for the screens you change\.\*\*/);
   assert.match(pack, /`turn\.mjs ground-clear --plan --pack=<pack> --root=<project root>`/);
@@ -325,6 +325,30 @@ test('harvest: shell is only the frame around every screen; a router or entry fi
   assert.match(pack, /A file that does both is a shell source\./);
   const builder = fs.readFileSync(path.join(ROOT, 'plugins/maister/agents/grounding-pack-builder.md'), 'utf8');
   assert.match(builder, /A recorded kind is a lead, not an answer: judge each file again by \*What to harvest\*, so a router recorded as `shell` is left out\./);
+});
+
+test('harvest: a frame source is the frame alone; a component the pages use is a source of those pages, never of the frame', () => {
+  const pack = prose('references/grounding-pack.md');
+  assert.match(pack, /\*\*Frame sources are the frame alone\.\*\*/);
+  assert.match(pack, /\*\*A component the pages use is never a frame source\*\*, however many pages use it/);
+  assert.match(pack, /\*\*The frame's facts\*\* — what the frame holds, recorded beside its sources as `frame`/);
+  const builder = fs.readFileSync(path.join(ROOT, 'plugins/maister/agents/grounding-pack-builder.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(builder, /\*\*A frame source is the frame alone\*\*/);
+  assert.match(builder, /A component the pages use — a chip, a list box, a menu, a hook, toasts — is never a frame source, whatever the old pack recorded/);
+  assert.match(builder, /\| `check` \| For `frame`: the frame is drawn to be compared with the sealed one; draw `tokens\.md` and `shell\.html` only/);
+  assert.match(builder, /`frame` \(a frame's only: its facts/);
+});
+
+test('refresh: a frame change draws the frame first, and a turn never draws every page for it', () => {
+  const pack = prose('references/grounding-pack.md');
+  assert.match(pack, /\*\*The frame first\.\*\* When the plan's `frame_check` is true, the frame agent is given `check`/);
+  assert.match(pack, /run `turn\.mjs ground-frame --pack=<pack> --root=<project root>` and go on with the plan it prints/);
+  assert.match(pack, /"The tokens or shell changed \(<the changed frame sources>\): redrawing all <pages> reference pages with <agents> drawing agents\."/);
+  assert.match(pack, /A mockup turn never draws every page for a frame change/);
+  const skill = prose('SKILL.md');
+  assert.match(skill, /with the same `--existing`, `--narrow` and no question/);
+  assert.match(skill, /A turn never draws every page for a frame change: a page it does not draw stays marked stale for a later `--ground`/);
+  assert.match(skill, /"Redrawing the whole grounding pack \(<why>\): <pages> reference pages with <agents> drawing agents\."/);
 });
 
 // The drawing runs in fresh agents, so nothing the session saw of the old
