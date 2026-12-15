@@ -1785,6 +1785,22 @@ test('held-approval revise: a folded driven revise is open and unapplied until g
   assert.match(text, /^Note: Keep the generated files$/m);
 });
 
+test('held-approval revise: folded with the option alone under dispatch, a note-only revise keeps the driver\'s stamp, person and route', t => {
+  const run = heldClosing(t, { owners: ['tidy'] });
+  drivenAnswer(run, HELD_APPROVAL_ID, 'revise-tidy');
+  // As step 4 spells it: the option alone, nothing beside it.
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8')
+    .replace('- {option: revise-tidy, answered_by: dana, at: "2026-01-05T09:05:00Z", via: cockpit}', '- {option: revise-tidy}'));
+  assert.match(fs.readFileSync(run.state, 'utf8'), /^ {6}- \{option: revise-tidy\}$/m);
+  ok(QUESTIONS.engine, run, {});
+  heldRevised(run, 'revise-tidy', 'Keep the generated files');
+  const [decision, ...rest] = decisionsAt(run, HELD_APPROVAL_ID);
+  assert.deepEqual(rest, []);
+  assert.equal(decision.at, '2026-01-05T09:05:00Z', 'the driver\'s stamp, not the engine\'s clock');
+  assert.equal(decision.answered_by, 'dana');
+  assert.equal(decision.via, 'cockpit', 'the driver\'s route, not the dispatch default');
+});
+
 test('held-approval: a driven run suspends on it, resumes at the close-out after a continue, and runs gate-revise after a revise', t => {
   const run = heldClosing(t, { owners: ['tidy'] });
   suspendAt(run, HELD_APPROVAL_ID);

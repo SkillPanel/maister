@@ -161,6 +161,9 @@ in flight.
   gate's answer is refused (`state-gate-answer-invalid`), naming the flat form. On resume, a run
   whose gate holds such an answer unrecorded is reported (`unfolded_answer`), with the write that
   records it, before it moves on.
+- **A driver's answer keeps its own time, person and route.** A gate answer recorded on resume, and
+  the revise that follows it, now take who answered, when and how it arrived from the driver's
+  answer, instead of the moment the session recorded it.
 
 ### Breaking changes
 
