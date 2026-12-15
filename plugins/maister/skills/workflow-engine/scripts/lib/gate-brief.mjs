@@ -1390,6 +1390,11 @@ const PHONE_LABEL = ' (phone)';
  * Null — the review list then stays as the files registered — when the areas
  * file does not load, the step recorded no `decision_areas`, or no such page
  * is on disk.
+ *
+ * What reaches it: any definition with such a step before a gate, a project's
+ * own or its eject of a built-in. The built-in product design's
+ * `brief-approval` closes one too, its `convergence`, and reads null there:
+ * the final screens' turn has dropped the pages drawn for a rule.
  */
 function chosenSketches(doc, runDir, ids, byId) {
   const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();

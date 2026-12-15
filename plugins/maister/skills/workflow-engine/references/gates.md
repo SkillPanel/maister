@@ -405,19 +405,20 @@ run, never from its kind, so a gate with any kind is classed as the same gate wi
 reader that decides who may answer treats the kind as the label it is. The closing checkpoint
 `held-approval` is no gate of a definition and carries none.
 
-**A gate after a step that asked decision areas with sketches names the sketches chosen.** Its
-`review` list, and so the request's `context.artifacts` and every `Review:` line, holds one
-entry per chosen sketch after the documents, labelled `<area>: <alternative>` and outside the
-three-file cap: the alternative the step's `decision_areas` records for the area, the page drawn
-for an approach asked for midway, and every sketch of an area with no choice yet, since that
-choice is still to make. An approach asked for midway is named by its screen's title in the
-mockup manifest, and by the step's own words for it only when the manifest names no such screen.
-A chosen sketch whose screen names a phone version there is followed by that page, labelled
-`<area>: <alternative> (phone)`. The areas are read from the step's summary, or from its node
-entry when a run recorded them there. Sketches in one ASCII document share one entry. The folder they were
-drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
-holds the sketches nobody chose too. When the areas file does not load, the step recorded no
-areas or no such page is on disk, the list and the subject stay as the steps registered them.
+**A gate after a step that asked decision areas with sketches names the sketches chosen.** The
+step is one of any definition, a project's own included, whose `with:` names `decision_areas` and a
+literal `sketches` folder. The gate's `review` list, and so the request's `context.artifacts` and
+every `Review:` line, holds one entry per chosen sketch after the documents, labelled
+`<area>: <alternative>` and outside the three-file cap: the alternative the step's `decision_areas`
+records for the area, the page drawn for an approach asked for midway (named by its screen's title
+in the mockup manifest, else by the step's own words), and every sketch of an area with no choice
+yet. A chosen sketch whose screen names a phone version there is followed by that page, labelled
+`<area>: <alternative> (phone)`. Sketches in one ASCII document share one entry. The folder they
+were drawn in and its gallery are not listed, and a `subject` that is that folder is left out: it
+holds the sketches nobody chose too. When the areas file does not load, the step recorded no areas
+or no such page is on disk, the list and the subject stay as the steps registered them. So it is at
+the built-in product design's `brief-approval`, which closes its rule step: the final screens' turn
+has dropped every page drawn for a rule.
 
 `--json` returns the in-session picker projected from it: `{ok, picker, question, header,
 options[{id, label, description, recommended}], details, more_details, errors,

@@ -997,6 +997,15 @@ test('brief-approval: its labels and header, the review naming the delivery scop
   assert.equal(statusOf(run, 'screens'), 'completed', 'the screens are not drawn again');
 });
 
+test('brief-approval: a rule drawn on request and dropped by the final screens leaves the final screens in the review', t => {
+  const run = atBriefApproval(t, { convergence: {
+    summary: 'The same database.',
+    decision_areas: [{ area: 'storage', alternatives_count: 4, recommended: 'same-db', chosen_approach: 'same-db' }],
+  } });
+  const { review } = checkpointOf(run, 'brief-approval');
+  assert.deepEqual(review.map(each => each.path).filter(each => each.startsWith(MOCKUPS)), [`${MOCKUPS}/`]);
+});
+
 // The brief-approval card pools the risks of the specification, the screens and
 // the brief. An earlier step's risk is listed from that step's own entry, so
 // the brief records only what it found itself: a copy it restated, off by a
