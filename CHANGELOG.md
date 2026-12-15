@@ -27,6 +27,8 @@ in flight.
   checkpoint's own title, such as "Approve specification", where they named the step before it.
 - **"Investigate first" asks what to check only when you choose it.** On Copilot, the question for a
   decision no longer carries a second, empty field to pass over.
+- **Runs no longer stop at their first step on newer Copilot CLI versions.** On Copilot, a run now hands
+  its state to the engine in a file instead of inside the shell command, which Copilot could refuse.
 - **A new run starts only in a folder named by its date.** A workflow run frozen in
   `.maister/tasks/<type>/<name>/` whose name does not open with `YYYY-MM-DD-` is refused
   (`state-run-folder-undated`) before anything is written, and the refusal names the dated folder

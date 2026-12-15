@@ -46,6 +46,11 @@ rm -rf "$OUT"
 cp -r "$CORE" "$OUT"
 strip_crlf "$OUT"
 
+# An engine call's JSON goes in a file on this host, never in the command. First
+# of the rewrites, so it matches the source's own text; it stops the build on a
+# passage it cannot find.
+node "$SCRIPT_DIR/json-by-file.mjs" "$OUT"
+
 # The hooks. Copilot CLI loads a plugin's hooks/hooks.json -- Claude's nested
 # matcher format and PascalCase events included -- and runs each command with
 # CLAUDE_PLUGIN_ROOT set to the plugin's directory. What only Claude Code can

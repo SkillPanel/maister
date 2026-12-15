@@ -198,6 +198,7 @@ import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs'
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
+import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { rowSuffix } from './reference.mjs';
 import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
@@ -236,7 +237,8 @@ const ENGINE_SCRIPT = fileURLToPath(new URL('../workflow.mjs', import.meta.url))
  * project.
  */
 const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${quoted(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
-const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; a patch as a here-string';
+const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; '
+  + (SHIPPED_HOST === 'copilot' ? 'a patch in its file, never in the command' : 'a patch as a here-string');
 const FILES_LINE = 'plugin files: print them only with reference, never the file tool, sed or cat; a patch file is .state-patch.json beside the state file, never /dev/stdin';
 
 /**

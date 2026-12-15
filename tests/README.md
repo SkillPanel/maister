@@ -85,6 +85,9 @@ control characters through `write-state`, and reads them back with the engine's 
   each built-in and prints the words of every node's `node-brief` output as a diagnostic table;
   it fails only on a brief that does not print.
 
+- `json-by-file-lint.mjs` — not a test: the lint `make validate` runs over the Copilot build. It
+  fails on a here-string, a heredoc or inline JSON for an engine call, and on prose offering one.
+  `json-by-file.test.mjs` tests it, and runs the commands the build's engine skill shows.
 - `frontmatter-lint.mjs` — not a test: the lint `make validate` runs over every `SKILL.md`, agent
   and command frontmatter in both plugin trees (or each `--file=<md>` given), for the YAML subset
   this repository writes. `frontmatter-lint.test.mjs` runs it as a subprocess on both trees and on
