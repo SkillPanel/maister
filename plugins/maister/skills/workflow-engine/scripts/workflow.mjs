@@ -1966,13 +1966,13 @@ function refuseNote(flags, result) {
  * On Copilot the call is printed below the `question:` line a gate's brief
  * carries: a session handed the JSON alone left `type` and `required` out of
  * its first call. On Codex, the Antigravity CLI and opencode the label map
- * `labels` is written before the record, `lines` go between the `question:` line and the
- * call, and `after` follows the call, apart by a blank line. The record holds the call alone.
+ * `labels` is written before the record, and `lines` go between the `question:` line and the
+ * call. `after` follows the call, apart by a blank line, on every host but Claude Code. The record holds the call alone.
  */
 function printCall(flags, call, { labels = null, lines = [], after = [] } = {}) {
   const text = recordAsk({ runDir: path.dirname(path.resolve(flags.state)), call, labels });
   process.stdout.write(printedAsk(text, SHIPPED_HOST, lines));
-  if ((SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'agy' || SHIPPED_HOST === 'opencode') && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
+  if (SHIPPED_HOST !== 'claude' && after.length) process.stdout.write(`\n${after.join('\n')}\n`);
   return EXIT.OK;
 }
 
@@ -2056,7 +2056,11 @@ async function runAreaBrief(flags) {
       // opencode's tool takes what to check as words after the call, as Codex's does.
       const { call, labels, check } = entryOf(module, 'opencodeAreaForm', VERBS['area-brief'].module)(result);
       return printCall(flags, call, { labels, after: check === null ? [] : [TYPED_LINE.check, check] });
-    } else return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result));
+    } else {
+      // Copilot's form carries the choice alone: what to check follows it as words, as on the other hosts.
+      const check = entryOf(module, 'checkOf', VERBS['area-brief'].module)(result);
+      return printCall(flags, entryOf(module, 'formOf', VERBS['area-brief'].module)(result), { after: check === null ? [] : [TYPED_LINE.check, check] });
+    }
     return EXIT.OK;
   }
   if (form === 'picker') {

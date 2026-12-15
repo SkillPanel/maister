@@ -1337,7 +1337,7 @@ test('sketches: an ASCII folder names each alternative by the flat document and 
   assert.equal(pickerOf(none, 'storage').stderr, `warning: area-sketches-missing:${MOCKUPS}:storage\n`);
 });
 
-test('sketches: the plain picker offers investigate-first before More details and --ask gains the optional check property', t => {
+test('sketches: the plain picker offers investigate-first before More details, and the --ask form carries the choice alone', t => {
   const run = sketchRun(t);
   drawPages(run, 'storage-same-db');
   const { picker: plain } = pickerOf(run, 'storage', 'plain');
@@ -1351,11 +1351,16 @@ test('sketches: the plain picker offers investigate-first before More details an
   assert.deepEqual(Object.keys(call), ['message', 'requestedSchema']);
   assert.equal(call.message, plain.question);
   const { properties, required } = call.requestedSchema;
-  assert.deepEqual(Object.keys(properties), ['decision', 'check']);
-  assert.deepEqual(properties.check, { type: 'string', title: 'What to check' });
-  assert.deepEqual(required, ['decision'], 'the choice alone is required');
+  assert.deepEqual(Object.keys(properties), ['decision'], 'no second field to pass over empty');
+  assert.deepEqual(required, ['decision']);
   assert.deepEqual(properties.decision.oneOf.at(-2), { const: 'investigate-first', title: 'Investigate first' });
   assert.equal(properties.decision.default, 'same-db');
+
+  // On Copilot what to check follows the call as words, asked only once "Investigate first" is chosen.
+  const copilot = runScript(path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), ['area-brief', `--state=${run.state}`, `--node=${run.node}`, '--area=storage', '--ask']);
+  assert.equal(copilot.code, 0, copilot.stderr);
+  assert.ok(copilot.stdout.startsWith(`${QUESTION_LINE.copilot}\n\n{`), copilot.stdout);
+  assert.match(copilot.stdout, /\n\ncheck: only when the answer is "Investigate first", [^\n]+\nWhat should be checked first, in the code and the docs, for [^\n]+\?\n$/);
 
   // Without the key the call is what it was: one property, no check, no option.
   const before = atConvergence(t);

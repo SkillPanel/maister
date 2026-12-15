@@ -156,6 +156,8 @@ const INVESTIGATE_DESCRIPTION = 'Checks what you name, or what is least certain 
  */
 export const CLICKABLE_ROW = 'Make <direction title> clickable';
 export const CLICKABLE_LINE = 'Any direction can be made clickable: name it with the word clickable.';
+/** The clickable line once a direction has its page: the round is for the others. */
+export const CLICKABLE_OTHER_LINE = 'Any other direction can be made clickable: name it with the word clickable.';
 export const COMMENT_LINE = 'Words that name a screen go to the next drawing as a comment on it.';
 export const CEILING_LINE = 'No drawing rounds are left at this checkpoint: choose a direction, or stop.';
 export const MORE_NOTE = 'Draw two or three directions unlike the ones listed';
@@ -175,9 +177,6 @@ export function chosenLine(title) {
 /** The most directions a direction area holds. */
 const DIRECTIONS_MAX = 10;
 
-/** The title of the optional form property an investigation's text comes back in. */
-export const CHECK_TITLE = 'What to check';
-
 /**
  * Every fixed label and separator the renderers add, as the shape reference
  * writes them. A test holds this list against the reference, so a label added
@@ -187,9 +186,9 @@ export const FIXED_LABELS = [
   WHY_LABEL, DEPENDS_LABEL, PRO_LABEL, CON_LABEL, RECOMMENDED_LABEL, RECOMMENDED_MARK.trim(),
   MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, CONTEXT_TYPED,
   PROS_LABEL, CONS_LABEL, AREA_SEPARATOR, DASH, DOT,
-  SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION, CHECK_TITLE,
+  SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION,
   TECHNICAL_NOTE,
-  CLICKABLE_ROW, CLICKABLE_LINE, COMMENT_LINE, CEILING_LINE, MORE_NOTE, CHOSEN_DIRECTION,
+  CLICKABLE_ROW, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, CEILING_LINE, MORE_NOTE, CHOSEN_DIRECTION,
 ];
 
 /** The most alternatives the `rich` profile offers; the rest are named in the question's last line. */

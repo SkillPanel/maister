@@ -557,8 +557,10 @@ alternative that did not fit, and `details` is `typed`.
 <!-- /rich-picker -->
 <!-- copilot
 The message says what "Investigate first" does in a line of its own, the form offers
-`investigate-first` before More details, and its optional `check` property, "What to check", takes
-what to look at. The sketches are in the write-up that More details prints.
+`investigate-first` before More details. After the call `area-brief --ask` prints a `check:` line
+and the question of what to check: only when "Investigate first" is chosen, send that question as
+your message, word for word, and end the turn; the reply is the area's check, taken on your word.
+No check is suggested. The sketches are in the write-up that More details prints.
 -->
 <!-- codex
 The call carries only the choice: two alternatives at most, the recommended one first, then
@@ -604,10 +606,9 @@ Read each answer this way:
 - **A typed "details"** is none of these: it is the More details request, so print the write-up
   and ask the same area again, recording nothing and spending no round.
 <!-- copilot
-An alternative with `check` text beside it is an investigation too, so that alternative is not yet
-the choice. An option asked for midway comes through the list's Other (type your answer). `check`
-text naming an approach, not something to look at, is read as one too, confirmed in one line as
-above.
+What to check is asked in a message of its own once "Investigate first" is chosen. An option
+asked for midway comes through the list's Other (type your answer). A reply naming an approach,
+not something to look at, is read as one too.
 -->
 <!-- codex
 An alternative named only in the question, or an option asked for midway, comes through None of
