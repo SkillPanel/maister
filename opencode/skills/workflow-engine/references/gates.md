@@ -945,7 +945,10 @@ request — `gates/<node>.answer.<operator>.yml`, under `answer.note`. Read it w
 tools, fold the answer exactly as *Driver-suspended mode — resume* says, run the empty-patch
 re-validation, then write `{"note", "answered_by", "at"}` — `at` the `GATE-ANSWER` stamp — to the
 patch file and run `gate-revise`. It recognises the answer the fold recorded and completes it in
-place. A note the fold kept on the decision is taken when the patch file carries none. With no note on the answer file, the note is the first suggestion's, and the
+place. A note the fold kept on the decision is taken when the patch file carries none. Who answered,
+when and by which route are the driver's answer's own, read from the request's answer block (or the
+one answer file beside it) when the patch file leaves them out; a patch value that differs from the
+answer is set aside with a `revise-answer-differs` warning, and the answer's is recorded. With no note on the answer file, the note is the first suggestion's, and the
 decision carries `answered_by` from the line as usual.
 
 **A driven revise with no note is asked again.** When the option offered no suggestion and the

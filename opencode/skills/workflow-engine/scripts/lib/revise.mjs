@@ -44,7 +44,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { answerVia, attemptOf, operatorName, writeState } from './state.mjs';
+import { answerVia, attemptOf, drivenAnswerOf, operatorName, writeState } from './state.mjs';
 import { downstreamOf, reviseStretch } from './graph.mjs';
 import { atClose, heldApprovalBefore } from './gate-brief.mjs';
 import {
@@ -69,7 +69,8 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
  * revise option `option`. `input` is the patch file's document: `{note,
  * answered_by?, at?, via?}` — `at` the answer's stamp when a driver carried one,
  * the writer's own clock otherwise; `via` how the answer reached the run, when
- * the caller knows it — and any provenance the answer carried
+ * the caller knows it; a driver's answer on disk gives all three first
+ * (`decisionOf`) — and any provenance the answer carried
  * (`PROVENANCE_KEYS`), recorded on the decision.
  */
 export function gateRevise({ state, node, option, input }) {
@@ -137,7 +138,7 @@ export function gateRevise({ state, node, option, input }) {
       + 'is finished and would be adopted again. Nothing was written. Ask the gate again and continue or stop');
   }
 
-  const decision = decisionOf({ doc, state, answer, folded, latest, option, attempt, reruns, note });
+  const { decision, warnings } = decisionOf({ doc, state, node, decisions, answer, folded, latest, option, attempt, reruns, note });
   const summary = summaryOf(doc, node);
   delete summary.status;
   withoutHeldAnswer(summary);
@@ -151,7 +152,7 @@ export function gateRevise({ state, node, option, input }) {
   };
   const result = writeState({ state, patch, regress: new Set(stretch) });
   if (!result.ok) return result;
-  return { ...result, revision: { gate: node, option, reruns, revision: attempt, ceiling: REVISION_CEILING, reset: stretch } };
+  return { ...withWarnings(result, warnings), revision: { gate: node, option, reruns, revision: attempt, ceiling: REVISION_CEILING, reset: stretch } };
 }
 
 /**
@@ -220,8 +221,13 @@ function noteOf(input, fallback = null) {
 }
 
 /**
- * The revise decision recorded on the checkpoint. Who answered: the name the
- * answer carried, the one the driven fold recorded, or — an answer given in
+ * The revise decision recorded on the checkpoint. A driver's answer to this
+ * option — the request file's answer block, else the one answer file beside it
+ * (`drivenAnswerOf`) — gives who answered, when and by which route first: it is
+ * the record a driver checks the decision against, so a patch value that
+ * differs is set aside with a `revise-answer-differs:<field>` warning, and the
+ * engine's clock stamps the decision only when no answer carries a time.
+ * Otherwise, who answered: the name the patch carried, the one the driven fold recorded, or — an answer given in
  * session — the operator's own, stamped the way the writer stamps every answer
  * that arrives without one. How it reached the run: the via the caller sent or
  * the fold recorded, else, for an answer given in session, the writer's own
@@ -230,24 +236,37 @@ function noteOf(input, fallback = null) {
  * answer's; a `grants` an older driver's answer may still carry is dropped. An answer given at this terminal is then
  * credited to the person who gave it, as the writer credits every one.
  */
-function decisionOf({ doc, state, answer, folded, latest, option, attempt, reruns, note }) {
+function decisionOf({ doc, state, node, decisions, answer, folded, latest, option, attempt, reruns, note }) {
   const named = value => !isPlaceholderName(value);
-  const carried = named(answer.answered_by) ? answer.answered_by
-    : (folded && named(latest.answered_by) ? latest.answered_by : null);
-  const sent = typeof answer.via === 'string' && answer.via.trim() !== '' ? answer.via.trim()
-    : (folded && typeof latest.via === 'string' ? latest.via : null);
+  const driven = drivenAnswerOf(path.dirname(path.resolve(state)), node, option, decisions) ?? {};
+  const warnings = [];
+  // The driver's own answer is the record: a patch value that differs from it
+  // is set aside with a warning rather than recorded.
+  for (const field of ['answered_by', 'at', 'via']) {
+    const given = typeof answer[field] === 'string' ? answer[field].trim() : undefined;
+    if (driven[field] === undefined || given === undefined || given === '' || (field === 'answered_by' && !named(given))) continue;
+    if (given !== driven[field]) {
+      warnings.push(`revise-answer-differs:${field}: the patch file sends ${field} ${JSON.stringify(given)}, the driver's answer `
+        + `${JSON.stringify(driven[field])}; the answer's own is recorded`);
+    }
+  }
+  const carried = driven.answered_by ?? (named(answer.answered_by) ? answer.answered_by
+    : (folded && named(latest.answered_by) ? latest.answered_by : null));
+  const sent = driven.via ?? (typeof answer.via === 'string' && answer.via.trim() !== '' ? answer.via.trim()
+    : (folded && typeof latest.via === 'string' ? latest.via : null));
   const via = sent ?? (carried === null ? answerVia(doc) : null);
   const provenance = withProvenance(provenanceOf(answer), folded ? latest : null);
-  return withPersonActor({
+  const decision = withPersonActor({
     option,
     answered_by: carried ?? operatorName(path.dirname(state)),
     ...(via === null ? {} : { via }),
-    at: answer.at ?? (folded && typeof latest.at === 'string' ? latest.at : canonical.stamp()),
+    at: driven.at ?? answer.at ?? (folded && typeof latest.at === 'string' ? latest.at : canonical.stamp()),
     attempt,
     reruns,
     note,
     ...provenance,
   });
+  return { decision, warnings };
 }
 
 /**
@@ -326,7 +345,7 @@ function heldApprovalRevise({ state, option, input }) {
       + 'child run is finished and would be adopted again. Nothing was written. Ask the checkpoint again and continue or stop');
   }
 
-  const decision = decisionOf({ doc, state, answer, folded, latest, option, attempt: revision, reruns, note });
+  const { decision, warnings } = decisionOf({ doc, state, node: HELD_APPROVAL, decisions, answer, folded, latest, option, attempt: revision, reruns, note });
   const summary = summaryOf(doc, HELD_APPROVAL);
   delete summary.status;
   withoutHeldAnswer(summary);
@@ -342,7 +361,13 @@ function heldApprovalRevise({ state, option, input }) {
 
   const result = writeState({ state, patch, regress: new Set(resets) });
   if (!result.ok) return result;
-  return { ...result, revision: { gate: HELD_APPROVAL, option, reruns, revision, ceiling: REVISION_CEILING, reset: stretch } };
+  return { ...withWarnings(result, warnings), revision: { gate: HELD_APPROVAL, option, reruns, revision, ceiling: REVISION_CEILING, reset: stretch } };
+}
+
+/** `result` with `warnings` after its own write warnings, each a line `warning:` opens. */
+function withWarnings(result, warnings) {
+  if (!warnings.length) return result;
+  return { ...result, writeWarnings: [...(Array.isArray(result.writeWarnings) ? result.writeWarnings : []), ...warnings] };
 }
 
 function refuse(code, message) {

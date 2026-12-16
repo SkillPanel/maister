@@ -606,7 +606,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     }
     return { ok: true, request, panel, errors: [], warnings };
   }
-  const shaped = checkpoint.directions ? directionPicker(checkpoint, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent))
+  const shaped = checkpoint.directions ? directionPicker(checkpoint, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node)))
     : picker === 'plain' ? plainPicker(checkpoint) : richHeldPicker(checkpoint, options);
   // The plain profile's header titles a form property, which has no length
   // limit and shows a cut word as written: it takes the gate's own title, what
@@ -1109,8 +1109,20 @@ function clickableNote(direction) {
   return `${clickableRow(direction.title)}: direction ${direction.id}`;
 }
 
-/** The fixed words a direction picker adds, from the areas module, and whether the gate's revises are spent. */
-function directionTexts(spent) {
+/**
+ * The remarks the gate `node` holds, in order: the words of each decision item
+ * `{decision, remark: true}` the writer kept while the gate stayed open.
+ */
+function remarksOf(doc, node) {
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const own = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node] : {};
+  return (Array.isArray(own.decisions) ? own.decisions : [])
+    .filter(item => isPlainObject(item) && item.remark === true && typeof item.decision === 'string' && item.decision.trim() !== '')
+    .map(item => item.decision.trim());
+}
+
+/** The fixed words a direction picker adds, from the areas module, whether the gate's revises are spent, and the remarks it holds. */
+function directionTexts(spent, remarks = []) {
   return {
     more_note: MORE_NOTE,
     clickable_line: CLICKABLE_LINE,
@@ -1120,6 +1132,7 @@ function directionTexts(spent) {
     clickable: clickableRow,
     clickable_note: clickableNote,
     spent,
+    remarks,
   };
 }
 

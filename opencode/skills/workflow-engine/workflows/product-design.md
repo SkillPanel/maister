@@ -414,7 +414,8 @@ comment round, the words its note; anything else is a remark.
 
 A remark is evidence, never an answer: one decision item on this gate whose
 `decision` is the person's words and `remark: true`, with no `option` and no status,
-written while the gate stays open; then ask again from `ask again:`. Words given
+written while the gate stays open; then ask again from `ask again:`, whose question
+now opens its ask with a line saying the remark is kept: pass it as printed. Words given
 together with a mark go in the mark's `remarks` instead, since a remark in the write
 that completes the gate is refused. The writer stamps who marked and who remarked,
 as for any answer; nothing names them in the mark.
