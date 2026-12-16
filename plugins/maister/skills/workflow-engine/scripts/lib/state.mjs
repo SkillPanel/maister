@@ -6965,6 +6965,62 @@ function copyDrivenProvenance(doc, typed, runDir, changed, judged, writeWarnings
   return wrote;
 }
 
+/** A UTC stamp as a driver's answer spells its `at`. */
+const ANSWER_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/**
+ * Who gave a driver's answer to `gate`, when and by which route, as the driver
+ * wrote it: `{answered_by?, at?, via?}`, or null. Read from the request file's
+ * `answer` block when it names `option`; with no block there, from the one
+ * answer file beside it (`gates/<gate>.answer.<operator>.yml`) whose answer
+ * names `option` — several such files name no single answer, and none is read.
+ * An answer a revise already applied — a decision of the gate carries its
+ * option, an attempt and its `at` — is spent and read as none, so a file left
+ * from an earlier round never stamps a later answer. A placeholder name and an
+ * `at` that is no UTC stamp are left out. The engine's own clock and default
+ * route are what a caller falls back to when this returns nothing.
+ */
+export function drivenAnswerOf(runDir, gate, option, decisions = []) {
+  if (runDir === null || runDir === undefined) return null;
+  const spent = given => Array.isArray(decisions) && decisions.some(item => isPlainObject(item) && item.option === option
+    && Object.hasOwn(item, 'attempt') && typeof given.at === 'string' && item.at === given.at);
+  const usable = given => isPlainObject(given) && given.option === option && !spent(given);
+  const block = requestAnswer(runDir, gate);
+  let given = null;
+  if (isPlainObject(block)) given = usable(block) ? block : null;
+  else {
+    const files = answerFiles(runDir, gate).filter(usable);
+    given = files.length === 1 ? files[0] : null;
+  }
+  if (given === null) return null;
+  const found = {};
+  if (!isPlaceholderName(given.answered_by)) found.answered_by = given.answered_by.trim();
+  if (typeof given.at === 'string' && ANSWER_STAMP.test(given.at)) found.at = given.at;
+  if (typeof given.via === 'string' && given.via.trim() !== '') found.via = given.via.trim();
+  return Object.keys(found).length ? found : null;
+}
+
+/** The `answer` blocks of the answer files a driver wrote beside `gate`'s request, each that can be read. */
+function answerFiles(runDir, gate) {
+  const dir = path.join(runDir, 'gates');
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const prefix = `${gate}.answer.`;
+  return names.filter(name => name.startsWith(prefix) && name.endsWith('.yml') && name.length > prefix.length + 4)
+    .map(name => {
+      try {
+        return parseState(fs.readFileSync(path.join(dir, name), 'utf8')).answer ?? null;
+      } catch {
+        return null;
+      }
+    })
+    .filter(isPlainObject);
+}
+
 /** The `answer` a gate's request file holds, or null when the file cannot be read or holds none. */
 function requestAnswer(runDir, id) {
   try {
@@ -7137,7 +7193,11 @@ function assertMarkShape(at, mark) {
  * The label is the one the person read, from the request's options. An answer
  * the session wrote flat — `answer: <option>` with who answered beside it — is
  * moved into the decisions first, as a patch's is (`foldGateAnswer`), and so is
- * one the session copied as the answer file's block. A closed
+ * one the session copied as the answer file's block. The gate's current answer
+ * then takes who gave it, when and by which route from the driver's own answer
+ * (`drivenAnswerOf`), each where the session left it out — a flat answer is
+ * written with the option alone, so without this the decision carried no time,
+ * and a revise that followed stamped the engine's clock. A closed
  * row does not close again, so no later write folds, and an answer held from
  * before this fold is left as it stands. Returns whether it wrote.
  */
@@ -7155,13 +7215,29 @@ function foldDrivenAnswers(doc, typed, closing, runDir, changed) {
     const held = gateHeldRevises(typed, id).map(each => each.id);
     const asked = requestLabels(runDir, id);
     const decisions = summary.decisions;
-    const folded = decisions.map(item => (decisionOf(item)?.by === 'operator' ? foldAnswers([item], id, display, held, asked)[0] : item));
+    const answer = currentAnswer(decisions);
+    const driven = answer === null ? null : drivenAnswerOf(runDir, id, answer.option, decisions);
+    const stamped = item => (item === answer && driven !== null ? withDrivenStamp(item, driven) : item);
+    const folded = decisions.map(item => (decisionOf(item)?.by === 'operator' ? foldAnswers([stamped(item)], id, display, held, asked)[0] : item));
     if (summary === summaries[id] && sameValue(folded, decisions)) continue;
     doc.set(['node_summaries', id], block(id, { ...summary, decisions: folded }, 2));
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     wrote = true;
   }
   return wrote;
+}
+
+/**
+ * `item` with each of `answered_by`, `at` and `via` it lacks taken from the
+ * driver's answer (`drivenAnswerOf`); a placeholder name counts as lacking. A
+ * value the item already holds stays.
+ */
+function withDrivenStamp(item, driven) {
+  const next = { ...item };
+  if (driven.answered_by !== undefined && isPlaceholderName(item.answered_by)) next.answered_by = driven.answered_by;
+  if (driven.at !== undefined && (typeof item.at !== 'string' || item.at === '')) next.at = driven.at;
+  if (driven.via !== undefined && (typeof item.via !== 'string' || item.via === '')) next.via = driven.via;
+  return next;
 }
 
 /** The labels a gate's request file showed its options under: option id → label. Empty when it cannot be read. */
