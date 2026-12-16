@@ -8,6 +8,7 @@ in flight.
 
 ### What's new
 
+- **The brief and the explainer name who chose plainly.** Product design's brief and explainer name the person who chose the direction by their recorded name, never as an `@` mention.
 - **Verification records a result for each requirement.** Each requirement and story of the
   specification, and each done-when line of the task, is recorded as met or open, an open one with
   the finding that leaves it open, and moves to met under the same id once that finding is fixed.

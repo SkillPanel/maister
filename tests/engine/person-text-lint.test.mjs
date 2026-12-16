@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ROOT, run } from '../helpers.mjs';
-import { lintText } from '../person-text-lint.mjs';
+import { lintText, mentionsIn } from '../person-text-lint.mjs';
 
 // The person-text lint runs as `make validate` runs it: a child process, its
 // findings on stdout. Each offence is planted in a scratch root of its own, so
@@ -14,6 +14,7 @@ import { lintText } from '../person-text-lint.mjs';
 
 const LINT = path.join(ROOT, 'tests/person-text-lint.mjs');
 const REASON = 'a person\'s text inside quotes; pass it as a block of its own, word for word, never in a quoted string';
+const MENTION_REASON = 'an @ before a person\'s name notifies that account where the text is pasted; name the person without it';
 
 function lint(...args) {
   return run(LINT, args, undefined, {}, ROOT);
@@ -92,6 +93,51 @@ test('person-text-lint: a workflow definition is not read', t => {
     'plugins/maister/skills/workflow-engine/workflows/w.yml': 'with:\n  note: "the ${inputs.task_description}"\n  task_description: "${inputs.task_description}"\n',
   })}`);
   assert.equal(result.code, 0, result.stdout + result.stderr);
+});
+
+test('person-text-lint: an @ before a name slot fails in markdown and in engine strings, in either tree', t => {
+  const result = lint(`--root=${plant(t, {
+    'plugins/maister/skills/s/references/brief.md': 'Write: @<name> chose **<direction>**.\n',
+    'plugins/maister/skills/s/scripts/lib/who.mjs': 'export const line = who => `@${who} chose it`;\n',
+    'dist/copilot/agents/a.md': 'Credit {name} as @{name}.\n',
+  })}`);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.deepEqual(failLines(result), [
+    `FAIL: plugins/maister/skills/s/references/brief.md:1: @<name>: ${MENTION_REASON}`,
+    `FAIL: plugins/maister/skills/s/scripts/lib/who.mjs:1: @\${who}: ${MENTION_REASON}`,
+    `FAIL: dist/copilot/agents/a.md:1: @{name}: ${MENTION_REASON}`,
+  ]);
+});
+
+test('person-text-lint: an @ that joins two parts, a link or a CSS rule is no mention', () => {
+  const passing = [
+    'blobHash(`${source.package}@${version}`)',
+    'At least two distinct `<name>@<marketplace>` ids',
+    'Read @[Project docs](.maister/docs/INDEX.md) first.',
+    'the `@container` rules lay it out',
+    'mail <user>@<host> or user@[host]',
+  ];
+  for (const text of passing) assert.deepEqual(mentionsIn(text), [], text);
+  assert.deepEqual(mentionsIn('Thanks, @[name].'), [{ line: 1, placeholder: '@[name]' }]);
+});
+
+test('person-text-lint: the guide and the explainer writer must keep the naming rule', t => {
+  const rule = 'Name who chose without an `@` before the name.\n';
+  const clean = lint(`--root=${plant(t, {
+    'plugins/maister/skills/workflow-engine/workflows/product-design.md': rule,
+    'plugins/maister/agents/explainer-writer.md': rule,
+  })}`);
+  assert.equal(clean.code, 0, clean.stdout + clean.stderr);
+  const dropped = lint(`--root=${plant(t, {
+    'plugins/maister/skills/workflow-engine/workflows/product-design.md': rule,
+    'plugins/maister/agents/explainer-writer.md': 'Name who chose.\n',
+    'dist/copilot/skills/workflow-engine/workflows/product-design.md': 'Name who chose.\n',
+  })}`);
+  assert.equal(dropped.code, 1, dropped.stdout + dropped.stderr);
+  assert.deepEqual(failLines(dropped), [
+    'FAIL: plugins/maister/agents/explainer-writer.md: does not carry "without an `@` before the name": it says how to name who chose, and must keep the rule',
+    'FAIL: dist/copilot/skills/workflow-engine/workflows/product-design.md: does not carry "without an `@` before the name": it says how to name who chose, and must keep the rule',
+  ]);
 });
 
 test('person-text-lint: a named variant that does not exist is a usage error', t => {
