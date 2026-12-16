@@ -543,7 +543,7 @@ or `analysis/mockups/versions/<version>/ascii-mockups.md#<slug>` for ASCII, the
 version from `midway_options`: the final screens remove every flat page that is not
 a final screen.
 
-The chosen direction is written under a second-level heading named "The chosen direction", from the `mark:` lines: the direction and its version, who chose it, its clickable page when the brief prints one, the pins sent with it and the remarks, and its picture, when you draw one, is a fenced block there; the engine draws that section from the run's record when a mark is recorded. The engine draws the page's ledger and one record per rule area from the areas file and the run's record, so the document holds no table of the areas. Where you write a decision item yourself, as a terminal run does, add `chosen`, a list of the chosen options' ids (one id for a single choice), beside `answer`, and leave it out when the answer is the person's own words; a folded answer carries it already. Once the document is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/design-decisions.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
+The chosen direction is written under a second-level heading named "The chosen direction", from the `mark:` lines: the direction and its version, who chose it (as "you", since this document speaks to the person who chose, and never a name with an `@` before it), its clickable page when the brief prints one, the pins sent with it and the remarks, and its picture, when you draw one, is a fenced block there; the engine draws that section from the run's record when a mark is recorded. The engine draws the page's ledger and one record per rule area from the areas file and the run's record, so the document holds no table of the areas. Where you write a decision item yourself, as a terminal run does, add `chosen`, a list of the chosen options' ids (one id for a single choice), beside `answer`, and leave it out when the answer is the person's own words; a folded answer carries it already. Once the document is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/design-decisions.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
 
 **Summary.** With the rules chosen: a `headline` naming the chosen direction and the
 rules, the rules in `summary`, and the trade-offs they accept in `risks`, each
@@ -694,7 +694,11 @@ recommendations, which approving the brief adopts.
    - **The chosen direction**: its title, the version it was chosen in or that it
      was written as text, who chose it, the pins sent with it as decided changes,
      its clickable page as the interaction reference when the brief prints one, and
-     the remarks as evidence;
+     the remarks as evidence. The brief is read by people who did not choose, so it
+     names the person in the third person, by the name the `mark:` line gives,
+     without an `@` before the name, which would notify that account wherever the
+     brief is pasted: **<direction title>**, chosen in <version> by <name>, and a
+     remark as Remark from <name>, then its words;
    - **Design decisions** per rule area, pointing at the decision record and the
      alternatives, and naming each page drawn on request by its version page,
      `analysis/mockups/versions/<version>/<slug>.html`, or
@@ -754,7 +758,8 @@ recommendations, which approving the brief adopts.
    goes to stakeholders, as the `writes an explainer` row says, when the brief's
    `explainer:` line names it: one page answering "What are we building, what did
    we decide, and why?", `stage: convergence`, `decisions` the chosen direction with
-   who chose it and each remark in the person's words, the chosen approach per rule
+   who chose it, named as the brief names them, without an `@` before the name, and
+   each remark in the person's words, the chosen approach per rule
    area and the ideas deferred, as `analysis/design-decisions.md` records them.
    Sources: `analysis/scope.md`, `analysis/design-decisions.md`, the final screens
    — the latest version folder under `analysis/mockups/versions/`, or

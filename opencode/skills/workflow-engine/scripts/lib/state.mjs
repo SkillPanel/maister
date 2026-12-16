@@ -108,7 +108,7 @@ import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { GATE_MARK, MARK_PIN, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { GATE_MARK, MARK_PIN, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -581,8 +581,15 @@ const WORKFLOW_CONTEXT = {
  * absolute folder the groups' reports are in. The writer keeps `task_groups`
  * on the summary of the step that runs the plan from them, and lists the done
  * groups' reports in that step's `artifacts` (`taskGroupsOf`).
+ *
+ * `requirementResults`, given only by `findings-merge` and never read from a
+ * patch, is the cycle's list of requirement results, each finding already the
+ * run's issue number. The writer holds it to the shape
+ * (`assertRequirementResults`) and records it whole as `requirement_results`
+ * on the summary of the step that runs the verification
+ * (`requirementResultsOf`).
  */
-export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST }) {
+export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, shipped = SHIPPED_HOST }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -621,7 +628,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
     const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null };
-    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped)) allowed.add(key);
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
     // Before the state commit, so a refusal out of the index leaves the state
@@ -1657,7 +1664,7 @@ function fallbackExecutor(doc) {
  * for (`SHIPPED_HOST`) unless a caller names another; the answer evidence reads
  * it, never the freeze's `host`.
  */
-function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST) {
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST, requirementResults = null) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
   // The run's frozen graph, proven, for the checks that need the definition;
@@ -1800,6 +1807,11 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const groups = taskGroups === null || runDir === null ? null : taskGroupsOf(doc, taskGroups, runDir, writeWarnings);
   if (groups !== null) {
     applySummaries(doc, groups, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    intended.add('node_summaries');
+  }
+  const results = requirementResults === null || runDir === null ? null : requirementResultsOf(doc, requirementResults, runDir, writeWarnings);
+  if (results !== null) {
+    applySummaries(doc, results, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     intended.add('node_summaries');
   }
   if (patch.nodes) mirrorOntoRecorded(doc, patch.nodes, patch.node_summaries, changed);
@@ -3476,6 +3488,7 @@ const STANDARDS_SOURCE = {
   standards_applied: `the file ${STANDARDS_FROM} names`,
   standards_kept: `the file ${STANDARDS_FROM} names`,
   task_groups: 'each group return',
+  requirement_results: "the spec conformance reviewer's findings file, through findings-merge",
 };
 
 /**
@@ -3490,7 +3503,7 @@ function withStandards(summaries, runDir, notes, writeWarnings) {
   return Object.fromEntries(Object.entries(summaries).map(([node, value]) => {
     if (!isPlainObject(value)) return [node, value];
     const entry = { ...value };
-    for (const own of SUMMARY_STANDARDS_WRITER_KEYS) {
+    for (const own of [...SUMMARY_STANDARDS_WRITER_KEYS, ...SUMMARY_VERIFICATION_WRITER_KEYS]) {
       if (!Object.hasOwn(entry, own)) continue;
       delete entry[own];
       notes.push(`ignored the supplied node_summaries.${node}.${own}; the writer records it from ${STANDARDS_SOURCE[own]}, so no patch sets it`);
@@ -3527,6 +3540,71 @@ function stepStandards(node, from, runDir, writeWarnings) {
   });
   for (const note of read.notes) writeWarnings.push(`${note.code}: ${note.message}`);
   return { standards_applied: read.applied, standards_kept: read.truncated ? read.applied.length : null };
+}
+
+// ---------------------------------------------------------------------------
+// the requirement results of a verification
+// ---------------------------------------------------------------------------
+
+/**
+ * Holds one cycle's requirement results to their shape, or refuses naming the
+ * first entry that breaks it: a list of entries, each with a non-empty `id`
+ * unique in the list and a non-empty `text`, `group` a non-empty string when
+ * present, `result` one of `REQUIREMENT_RESULTS`, no `finding` on a met entry,
+ * and on an open one a `finding` that is one of `findingIds`, the run's issue
+ * numbers — required whenever `hadFindings`, the reviewer reported any. An
+ * open entry may go without one only when the reviewer reported nothing to
+ * name. `subject` names the list for the message; `label` spells an entry's
+ * finding as its source wrote it.
+ */
+export function assertRequirementResults(list, { findingIds = [], hadFindings = false, subject = 'requirement_results', label = item => item.finding } = {}) {
+  const refuse = message => {
+    throw new Refusal('state-patch-invalid', `${subject} ${message}. Nothing was written. Correct the list and send it again`);
+  };
+  if (!Array.isArray(list)) refuse(`is ${oneLine(JSON.stringify(list ?? null))}, which is not a list`);
+  const known = new Set(findingIds);
+  const seen = new Set();
+  const allowed = keysOf(REQUIREMENT_RESULT);
+  list.forEach((item, index) => {
+    const at = `[${index}]`;
+    if (!isPlainObject(item)) refuse(`${at} is not an object`);
+    const extra = Object.keys(item).filter(key => !allowed.includes(key));
+    if (extra.length) refuse(`${at} carries ${extra.join(', ')}, which is not one of ${allowed.join(', ')}`);
+    if (typeof item.id !== 'string' || item.id.trim() === '') refuse(`${at} has no id`);
+    if (seen.has(item.id)) refuse(`${at} repeats the id ${JSON.stringify(item.id)}`);
+    seen.add(item.id);
+    const named = `${at} (${item.id})`;
+    if (typeof item.text !== 'string' || item.text.trim() === '') refuse(`${named} has no text`);
+    if (Object.hasOwn(item, 'group') && (typeof item.group !== 'string' || item.group.trim() === '')) refuse(`${named} has a group that is not a non-empty string`);
+    if (!REQUIREMENT_RESULTS.includes(item.result)) refuse(`${named} has the result ${JSON.stringify(item.result ?? null)}, which is not one of ${REQUIREMENT_RESULTS.join(', ')}`);
+    const hasFinding = Object.hasOwn(item, 'finding') && item.finding !== null && item.finding !== undefined;
+    if (item.result === 'met' && hasFinding) refuse(`${named} is met and names the finding ${JSON.stringify(label(item))}; a met requirement names none`);
+    if (item.result === 'open' && !hasFinding && hadFindings) refuse(`${named} is open and names no finding; an open requirement names the finding that leaves it open`);
+    if (hasFinding && !known.has(item.finding)) refuse(`${named} names the finding ${JSON.stringify(label(item))}, which is no issue of the run`);
+  });
+}
+
+/**
+ * The summary patch a cycle's requirement results make, or null: the list
+ * whole, as `requirement_results` on the step that runs the verification.
+ * `requirementResults` is `{list, findingIds, hadFindings}`, held to its shape
+ * (`assertRequirementResults`) before anything is recorded. Each entry is
+ * written in the shape's key order, `group` and `finding` only when present.
+ * A run with no such step records nothing, with a warning.
+ */
+function requirementResultsOf(doc, requirementResults, runDir, writeWarnings) {
+  const { list, findingIds = [], hadFindings = false } = requirementResults;
+  assertRequirementResults(list, { findingIds, hadFindings });
+  const typed = typedOf(doc);
+  const node = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  if (node === null) {
+    writeWarnings.push('requirement-results-unrecorded: the run names no step that runs the verification, so its requirement results are not recorded');
+    return null;
+  }
+  const entries = list.map(item => Object.fromEntries(keysOf(REQUIREMENT_RESULT)
+    .filter(key => Object.hasOwn(item, key) && item[key] !== null && item[key] !== undefined)
+    .map(key => [key, item[key]])));
+  return { [node]: { requirement_results: entries } };
 }
 
 /**

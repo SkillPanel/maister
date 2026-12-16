@@ -160,6 +160,23 @@ found nothing, with `cycle` and `mode` copied from the brief:
 - **One finding per defect**, the same ones your report lists as issues. Strengths, scores and
   statistics stay in the markdown.
 
+**The spec conformance review also writes `requirements`** beside `findings`, in a full review:
+one verdict per requirement and story the spec states, and per done-when line the task states.
+
+```json
+"requirements": [
+  {"id": "R3", "text": "Export as CSV", "group": "Exporting", "result": "open", "finding": "sc-2"},
+  {"id": "done-when-1", "text": "The export button downloads a file", "result": "met"}]
+```
+
+- **`id`** is the spec's own id, the same in every cycle; a done-when line of the task (its
+  description in the state) is `done-when-1`, `done-when-2`… in the task's order.
+- **`text`** is short, as the spec states it; **`group`** the story or section heading it sits
+  under, left out when there is none.
+- **`result`** is `met` (built as its text says) or `open`. An open one names in **`finding`**
+  your own label of the finding that leaves it open, from the same file; a met one names none.
+- A re-check leaves `requirements` out: the merge carries the list forward.
+
 The test-suite runner also writes a `tests` block, `{status, passed, failed, errors, skipped,
 command}` with `status` being `passed`, `passed_with_issues` or `failed` — or `scoped_by_rule`,
 with `scope: {file, rule}` naming the rule's file and text, when that rule scoped the run; its
@@ -240,5 +257,10 @@ For orientation only; the verifier runs it.
   a path the command names; any other is the change's.
 - **Silence is not a fix.** A finding you do not report again in a full review stays open, marked
   `not_reported`. It closes only when a fix touched its place or a re-check answers it resolved.
+- **Requirement results.** The spec conformance review's `requirements` become the run's
+  `requirement_results`, each open one's label turned into its issue number, written beside the
+  findings and recorded on the verification step's summary. A list that breaks the shape above
+  refuses the merge (`findings-merge-requirements-invalid`), with nothing written. A cycle with no
+  fresh list carries the last one forward, and an open requirement whose issue is resolved is met.
 - **The result** is `verification/findings.json`. The verifier's report is read from that file,
   and the merge records the run's `issues_found` from it in the state itself.

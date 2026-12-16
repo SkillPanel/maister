@@ -379,7 +379,7 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     const decisions = list(summary.decisions);
     phase.decisions = decisions.map(entry => {
       const read = decisionOf(entry, option => optionLabelOf(labels, id, option));
-      const decision = withApproval(named ? read : unnamed(read), id, approvers);
+      const decision = withApproval(named ? namedPlainly(read) : unnamed(read), id, approvers);
       return decision && items.isEarlierAnswer(entry, decisions) ? { ...decision, earlier: true } : decision;
     }).filter((d) => d !== null);
     // A later item names the step that settles it by its title too, and reads
@@ -569,6 +569,21 @@ function unnamed(decision) {
 }
 
 /**
+ * A projected decision with the names it carries — `answered_by` and
+ * `on_behalf_of` — as the engine prints a name (`items.personShown`), so no
+ * `@` mentions anyone on a page that is shared. Anything not a map passes
+ * unchanged; state keeps the names as recorded.
+ */
+function namedPlainly(decision) {
+  if (!isPlainObject(decision)) return decision;
+  const next = { ...decision };
+  for (const key of ['answered_by', 'on_behalf_of']) {
+    if (typeof next[key] === 'string') next[key] = items.personShown(next[key]);
+  }
+  return next;
+}
+
+/**
  * Who approved each held choice the run's approvals match, keyed by owning
  * node, question id and attempt (1 when absent) — the matching a checkpoint
  * applies (`approvalKey`) — to `{by}`: the approval's `answered_by`, else
@@ -586,8 +601,8 @@ function approversOf(state, named = true) {
       approvers.set(key, { by: 'operator' });
       continue;
     }
-    const by = typeof item.answered_by === 'string' && item.answered_by.trim() !== '' ? item.answered_by.trim() : 'operator';
-    const behalf = typeof item.on_behalf_of === 'string' && item.on_behalf_of.trim() !== '' ? item.on_behalf_of.trim() : null;
+    const by = items.personShown(item.answered_by) || 'operator';
+    const behalf = items.personShown(item.on_behalf_of) || null;
     approvers.set(key, behalf === null ? { by } : { by, on_behalf_of: behalf });
   }
   return approvers;
