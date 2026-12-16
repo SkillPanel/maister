@@ -274,6 +274,16 @@ export function isPlaceholderName(name) {
 }
 
 /**
+ * A recorded person's name as the engine prints it: trimmed, with any `@`
+ * before it dropped, so text pasted into an issue or a pull request mentions
+ * nobody; `''` for a value that is not a string. The record keeps the name as
+ * it was written.
+ */
+export function personShown(name) {
+  return typeof name === 'string' ? name.trim().replace(/^@+\s*/, '') : '';
+}
+
+/**
  * An operator answer given at this terminal credited to the person who gave
  * it: `actor: {kind: person, id: <answered_by>}` added when its `via` is
  * `terminal` and it carries no `actor`. An answer with no `via`, or one a

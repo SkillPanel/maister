@@ -65,7 +65,10 @@ task directory the prompt names; with none, say there is no spec to check agains
    its text says? For each story, follow its main path through the code from the user's action to
    what is stored and what the user sees afterwards; a step that is missing, or that ends somewhere
    the story does not say, is a finding. Stop at "built and consistent": proving behaviour by
-   running it belongs to the tests and the end-to-end phase.
+   running it belongs to the tests and the end-to-end phase. Treat each done-when line the task
+   states (its description in the state) the same way. Record one verdict per requirement and
+   done-when line, met or open, in the findings file's `requirements` (the contract's § The
+   findings file); each open one names the finding that leaves it open.
 5. **Claims against evidence.** The work log and the plan claim things ("tested", "handles X",
    "migrated", "covered by"). Check each claim the change depends on against the code or a test;
    a claim with no evidence, or a test that cannot fail, is a finding (category `tests`), quoting

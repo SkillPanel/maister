@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **The brief and the explainer name who chose plainly.** Product design's brief and explainer name the person who chose the direction by their recorded name, never as an `@` mention.
+- **Verification records a result for each requirement.** Each requirement and story of the
+  specification, and each done-when line of the task, is recorded as met or open, an open one with
+  the finding that leaves it open, and moves to met under the same id once that finding is fixed.
+  For drivers: interface 3.5 adds `requirement_results` on the verification step's summary.
 - **Product design: choose a whole direction once, where it is drawn.** Instead of one question
   per decision area, the run draws the open directions whole, each a group of screens with a title
   and one line, and asks once: "Which direction should the brief build on?" The recommended

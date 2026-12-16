@@ -18,6 +18,18 @@
  * definition's `"${inputs.…}"` is YAML syntax the engine interpolates, never a
  * model.
  *
+ * The same lint holds a person's name out of an `@` mention. A run's
+ * documents and pages are pasted into issues and pull requests, where `@name`
+ * notifies that account, so no text in either tree puts an `@` straight before
+ * a placeholder (`@<…>`, `@{…}`, `@${…}`, `@[…]`): every `.md` file, and the
+ * string text of every `.mjs` and `.js` file. An `@` after a word character or
+ * a closing bracket joins two parts (`<plugin>@<marketplace>`,
+ * `${package}@${version}`) and passes, and so does a link, `@[…](…)`, the
+ * form of an import line. And the two places a run is told how to
+ * name who chose — the product design guide and the explainer writer — must
+ * each carry the rule's words, "without an `@` before the name", so the rule
+ * cannot be dropped from them unnoticed; a tree without the file is skipped.
+ *
  * Usage: `node tests/person-text-lint.mjs [--root=<dir>] [--variant=<dir>]`.
  * The root holds `plugins/maister/` and defaults to this repository. The
  * variant is the Copilot CLI build, resolved against the root; it defaults to
@@ -48,6 +60,27 @@ const NOT_PERSON = /path|dir|folder|file|(^|[^a-z])id([^a-z]|$)|type/i;
 const QUOTES = { '"': '"', "'": "'", '“': '”', '‘': '’' };
 const YAML_KEY = /^\s*(?:-\s+)?[A-Za-z_][\w.-]*:\s*$/;
 const LINE_END = /^\s*(?:#.*)?$/;
+const MENTION_REASON = 'an @ before a person\'s name notifies that account where the text is pasted; name the person without it';
+const MENTION = /(^|[^\w})\]>@])@(?=\$\{|<[A-Za-z_]|\{[A-Za-z_]|\[[A-Za-z_][^\]\n]*\](?!\())/g;
+const NAMING_RULE = 'without an `@` before the name';
+const NAMING_FILES = ['skills/workflow-engine/workflows/product-design.md', 'agents/explainer-writer.md'];
+
+/**
+ * Every `@` mention slot in one text, as `{line, placeholder}` objects: an
+ * `@` straight before a placeholder, with no word character or closing
+ * bracket before it. Pure.
+ */
+export function mentionsIn(text) {
+  const findings = [];
+  text.split(/\r?\n/).forEach((line, index) => {
+    for (const match of line.matchAll(MENTION)) {
+      const at = match.index + match[1].length;
+      const slot = /^@(\$\{[^{}\n]*\}|<[^<>\n]*>|\{[^{}\n]*\}|\[[^\]\n]*\])/.exec(line.slice(at));
+      findings.push({ line: index + 1, placeholder: slot ? slot[0] : line.slice(at, at + 12) });
+    }
+  });
+  return findings;
+}
 
 /**
  * Every finding in one markdown text, as `{line, placeholder}` objects. Pure:
@@ -91,24 +124,37 @@ export function lintRoot(root, variant = path.resolve(root, DEFAULT_VARIANT)) {
   const failures = [];
   for (const dir of [path.join(root, SOURCE), variant]) {
     if (!fs.existsSync(dir)) continue;
-    for (const file of markdownFiles(dir)) {
+    for (const file of textFiles(dir)) {
       const shown = path.relative(root, file).split(path.sep).join('/');
-      for (const { line, placeholder } of lintText(fs.readFileSync(file, 'utf8'))) {
-        failures.push(`FAIL: ${shown}:${line}: ${placeholder}: ${REASON}`);
+      const text = fs.readFileSync(file, 'utf8');
+      if (file.endsWith('.md')) {
+        for (const { line, placeholder } of lintText(text)) {
+          failures.push(`FAIL: ${shown}:${line}: ${placeholder}: ${REASON}`);
+        }
       }
+      for (const { line, placeholder } of mentionsIn(text)) {
+        failures.push(`FAIL: ${shown}:${line}: ${placeholder}: ${MENTION_REASON}`);
+      }
+    }
+    for (const name of NAMING_FILES) {
+      const file = path.join(dir, name);
+      if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8').includes(NAMING_RULE)) continue;
+      const shown = path.relative(root, file).split(path.sep).join('/');
+      failures.push(`FAIL: ${shown}: does not carry "${NAMING_RULE}": it says how to name who chose, and must keep the rule`);
     }
   }
   return failures;
 }
 
-/** Every markdown file under `dir`, in a stable order. */
-function markdownFiles(dir) {
+/** Every markdown, `.mjs` and `.js` file under `dir` (no `node_modules`), in a stable order. */
+function textFiles(dir) {
   const files = [];
   for (const name of listDir(dir)) {
     const full = path.join(dir, name);
     const stat = fs.lstatSync(full);
-    if (stat.isDirectory()) files.push(...markdownFiles(full));
-    else if (stat.isFile() && name.endsWith('.md')) files.push(full);
+    if (stat.isDirectory()) {
+      if (name !== 'node_modules') files.push(...textFiles(full));
+    } else if (stat.isFile() && /\.(md|mjs|js)$/.test(name)) files.push(full);
   }
   return files;
 }
