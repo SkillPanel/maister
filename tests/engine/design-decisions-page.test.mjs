@@ -338,6 +338,15 @@ test('the chosen direction is drawn from the mark: title, version, who marked, p
   assertPlainPage(html);
 });
 
+test('the chosen direction names who chose without an @ before the name, relayed or not', () => {
+  const at = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, provenance: { ...MARK.provenance, answered_by: '@Ola' } } }));
+  assert.ok(at.includes('chosen by Ola, in the terminal'));
+  assert.ok(!at.includes('@Ola'));
+  const relayed = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, provenance: { ...MARK.provenance, answered_by: '@Ola', on_behalf_of: '@Lee', via: 'cockpit' } } }));
+  assert.ok(relayed.includes('chosen by Lee (via Ola)'));
+  assert.ok(!relayed.includes('@'+'Lee') && !relayed.includes('@'+'Ola'));
+});
+
 test('the chosen direction links its clickable page and is counted with the answers as recommended or not', () => {
   const page = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, as_recommended: false, clickable: { version: 'v003', page: 'mockups/versions/v003/prototype.html' } } }));
   const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));

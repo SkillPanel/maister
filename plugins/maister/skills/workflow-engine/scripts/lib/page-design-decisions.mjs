@@ -38,7 +38,7 @@ import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
 import { plainText, sameHeading } from './page.mjs';
 import { INVESTIGATE_FIRST_ID, QUESTION_PREFIX, ruleAreas } from './decision-areas.mjs';
-import { attemptNumber, SOURCE_LABELS } from './items.mjs';
+import { attemptNumber, personShown, SOURCE_LABELS } from './items.mjs';
 
 const DIRECTION = 'The chosen direction';
 const NEEDS_AREAS = 'a current decision areas file beside the document';
@@ -254,9 +254,9 @@ function drawn(slug, version, design, folder) {
 function whoWords(item) {
   if (item === null || !Object.hasOwn(SOURCE_LABELS, item.by)) return null;
   if (item.by !== 'operator') return SOURCE_LABELS[item.by];
-  const answered = text(item.answered_by);
+  const answered = text(personShown(item.answered_by));
   const named = answered && answered !== 'operator' ? answered : null;
-  const relayed = text(item.on_behalf_of);
+  const relayed = text(personShown(item.on_behalf_of));
   const base = relayed ? `${relayed} (via ${named ?? 'operator'})` : named ?? SOURCE_LABELS.operator;
   return item.via === undefined || item.via === 'terminal' ? `${base}, in the terminal` : base;
 }

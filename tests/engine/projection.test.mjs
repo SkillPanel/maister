@@ -508,6 +508,16 @@ test('a relayed approval names the person it came from beside the operator who r
   assert.equal(byNode.analysis[1].on_behalf_of, 'lee', 'a projected answer keeps on_behalf_of for the viewer');
 });
 
+test('a projected name recorded with an @ before it is shown without it', () => {
+  const { byNode } = decisionsByNode({
+    analysis: { decisions: [held(), { decision: 'Kept the parser', by: 'operator', answered_by: '@dana', on_behalf_of: '@lee' }] },
+    checkpoint: { decisions: [{ option: 'continue', answered_by: '@dana', on_behalf_of: '@lee' }, approval({ answered_by: '@dana', on_behalf_of: '@lee' })] },
+  }, { driver: COCKPIT });
+  assert.deepEqual(byNode.analysis[0].approved, { by: 'dana', on_behalf_of: 'lee' });
+  assert.equal(byNode.analysis[1].answered_by, 'dana');
+  assert.equal(byNode.analysis[1].on_behalf_of, 'lee');
+});
+
 test('a run that records no classing marks nothing approved, as it holds nothing', () => {
   const { byNode } = decisionsByNode({
     analysis: { decisions: [held()] },
