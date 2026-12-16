@@ -373,7 +373,8 @@ passes by itself.
 
   Typed words work too. Words that name a screen comment on it and go to the next drawing; the
   clickable version of a direction is asked for by typing its name with the word "clickable". Words
-  that name no screen are kept as a remark, and the question is asked again. A direction past the
+  that name no screen are kept as a remark, and the question is asked again with a line saying the
+  remark was kept, quoted when short, and that it goes into the brief. A direction past the
   room on the question is named in it and chosen by typing its name.
 
   The checkpoint takes ten revisions at most. After the tenth, it offers the directions and

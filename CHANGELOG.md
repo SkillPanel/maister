@@ -23,6 +23,8 @@ in flight.
   "show me other options", clickable and comment lines. For drivers: interface 3.4 adds the
   request's `directions` block, the answer's `mark` block (version, direction, pins and
   remarks) and the mockup studio's `clickable` input.
+- **A remark at the direction question is seen to be kept.** Words that name no direction or
+  screen are kept as a remark, and the question asked again now says so, quoting a short remark.
 - **A checkpoint is headed by what it decides.** The question and the panel above it now carry the
   checkpoint's own title, such as "Approve specification", where they named the step before it.
 - **"Investigate first" asks what to check only when you choose it.** On Copilot, the question for a

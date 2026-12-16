@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { freeze, readState, scratch, verb, write } from '../helpers.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
-import { DETAILS_TYPED } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { DETAILS_TYPED, remarkLine } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
 // The picker of a gate whose continue takes a mark: one row a direction, in
 // place of the bare continue, the drawing rounds after them, "Show me other
@@ -192,6 +192,7 @@ test('answer lines: a direction row writes its mark, the more and clickable rows
   assert.equal(typed.length, 1);
   assert.doesNotMatch(typed[0], /"<[^>]*>"/, 'no quoted placeholder for the person\'s words');
   assert.match(typed[0], /remark: true/);
+  assert.match(typed[0], /then ask again from the ask again: line, whose question says the remark is kept/);
   assert.match(typed[0], /gate-revise --option=comment-on-screen/);
   assert.ok(lines.every(each => !/workflow\.mjs/.test(each)));
 });
@@ -456,4 +457,31 @@ test('the question is headed by the gate\'s own title, never the step before it'
   assert.equal(picker.header, 'Choose the direction');
   assert.equal(picker.form.requestedSchema.properties.decision.title, 'Choose the direction');
   assert.match(panel.glance[0], /· Choose the direction$/);
+});
+
+test('asked again after a remark: the question says it was kept, quotes it when short and says where it goes, on both profiles and in the printed call', t => {
+  const run = directionRun(t);
+  const ask = 'Which direction should the brief build on?';
+  for (const picker of ['rich', 'plain']) assert.doesNotMatch(pickerOf(run, { picker }).picker.question, /remark/i, 'no line before any remark');
+  write(run, { node_summaries: { [GATE]: { decisions: [{ decision: 'Keep it calm, no badges', remark: true }] } } });
+  const line = 'Your remark is kept: “Keep it calm, no badges”. It goes into the brief with the direction you choose.';
+  const rich = pickerOf(run).picker.question;
+  assert.ok(closing({ question: rich }).startsWith(`${line} ${ask}`), rich);
+  const plain = pickerOf(run, { picker: 'plain' }).picker.question.split('\n');
+  assert.equal(plain[plain.indexOf(ask) - 1], line);
+  for (const form of ['rich', 'plain']) {
+    const out = verb(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--ask', `--picker=${form}`]);
+    assert.equal(out.code, 0, out.stderr);
+    assert.ok(out.stdout.includes('Your remark is kept: “Keep it calm, no badges”.'), form);
+  }
+  const { request } = gateBrief({ state: run.state, node: GATE, form: 'request' });
+  assert.doesNotMatch(request.question, /remark is kept/, 'a driver is not asked again in session');
+});
+
+test('the kept line: a long remark is not quoted; several are counted with the latest quoted when short', () => {
+  assert.equal(remarkLine([]), '');
+  assert.equal(remarkLine([' ', '']), '');
+  assert.equal(remarkLine(['x'.repeat(81)]), 'Your remark is kept. It goes into the brief with the direction you choose.');
+  assert.equal(remarkLine(['Keep it calm', 'Say "next" plainly']), 'Your 2 remarks are kept, the latest “Say \'next\' plainly”. They go into the brief with the direction you choose.');
+  assert.equal(remarkLine(['Keep it calm', 'x'.repeat(81)]), 'Your 2 remarks are kept. They go into the brief with the direction you choose.');
 });
