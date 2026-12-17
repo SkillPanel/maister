@@ -497,7 +497,7 @@ test('every closing node, and the engine\'s dispatched ending, asks held-approva
   const ending = sectionOf(skillText('references/gates.md'), '## Ending a dispatched run');
   assert.ok(ending.includes(HELD_BRIEF), `gates.md § Ending a dispatched run never names ${HELD_BRIEF}`);
   assert.ok(ending.includes('`task.status: completed`'), 'the fallback\'s closing patch records task.status completed');
-  assert.ok(ending.includes('`gate-brief-nothing-held`'), 'gates.md § Ending a dispatched run names the nothing-held refusal');
+  assert.ok(ending.includes('nothing is held for approval: publish as usual'), 'gates.md § Ending a dispatched run names the nothing-held line');
   assert.ok(!skillText().includes('### Ending a dispatched run'), 'SKILL.md keeps no stub of its own: the brief\'s close-out line points at gates.md');
 });
 

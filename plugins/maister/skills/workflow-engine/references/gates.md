@@ -265,9 +265,10 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`gate-brief-nothing-to-ask`**: the writer settled every question in the set (`references/in-node-questions.md` § *When the policy
   classes a question*). Nothing was written and nothing is asked. Carry on with the node: the
   settled answers are on its summary.
-- **`gate-brief-nothing-held`**: `--node=held-approval`, and nothing is held for approval. Nothing
-  was written. Publish the close-out when the run is dispatched, write the closing patch and run
-  `run-complete`.
+- **`gate-brief-nothing-held`**: `--node=held-approval` in a form other than the plain one, and
+  nothing is held for approval. Nothing was written. The plain brief is no refusal here: it prints
+  one line, exit 0, saying nothing is held and the run closes as usual. Either way, publish the
+  close-out when the run is dispatched, write the closing patch and run `run-complete`.
 - **`gate-brief-no-graph`**: the definition cannot be read, so the gate has no options to offer,
   and no node before it carries a summary. No write fixes the brief. Ask the gate with its `ask:` alone and its own
   options — in session the question is the `ask:` word for word; driven, the request's `question` is
@@ -1094,7 +1095,7 @@ the held rule (`references/in-node-questions.md` § *When the policy classes a q
 frozen graph, so no definition and no `graph_hash` changes. In a run that records
 `classes_questions`, the closing node runs `gate-brief --node=held-approval` before its closing
 patch and, in a dispatched run, before its close-out (*Ending a dispatched run*):
-- `gate-brief-nothing-held` — nothing waits: close the run as usual;
+- it prints one line, exit 0, saying nothing is held for approval — nothing waits: close the run as usual;
 - otherwise it is asked like a gate, by the run's driver: in session with the picker, or suspended
   with `gate-request` — the writer accepts its `status` writes for exactly this. The brief
   composes its options: continue ("Approve and finish"), one `revise-<node>` per node holding a
@@ -1129,7 +1130,7 @@ not dispatched has no outbox. Omitting `run-complete`'s `--outbox` and `--dispat
 **No close-out while a choice is held.** In a run that records `classes_questions`, the closing
 node runs `gate-brief --node=held-approval` before it publishes anything, and publishes only
 after one of these:
-- `gate-brief-nothing-held`: publish as usual;
+- the brief's one line saying nothing is held for approval: publish as usual;
 - a continue: the approvals are recorded, then publish as usual;
 - a stop: publish the close-out a stopped dispatch owes;
 - the driver's request writer refusing the `held-approval` request: publish the close-out graded

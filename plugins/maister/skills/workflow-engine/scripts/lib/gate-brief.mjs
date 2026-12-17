@@ -64,7 +64,8 @@
  * `rework`, all of one kind, and only before the last round. The
  * run's closing checkpoint `held-approval` has one of its own,
  * `gate-brief-nothing-held` (no choice waits for approval, so the run closes
- * as usual), and reuses `gate-brief-not-askable` while another node is owed.
+ * as usual; the plain form prints that as one line instead, exit 0), and
+ * reuses `gate-brief-not-askable` while another node is owed.
  *
  * Three forms, one reading. The plain form is what a user reads in session:
  * the summary, at most three fixes the run applied, three decisions and three
@@ -894,6 +895,10 @@ const HELD_RICH_REVISES = 2;
 /** Its *Done* line when no node since the last checkpoint carries a summary. */
 const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
 
+/** The plain brief of `held-approval` when no choice waits for approval: the run closes as usual. */
+export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as usual: publish the close-out when the run is dispatched, '
+  + 'write the closing patch and run run-complete.';
+
 /**
  * The brief for `HELD_APPROVAL`, the checkpoint a run raises before it closes
  * while choices are held for a person's approval. It is never a node of the
@@ -907,7 +912,9 @@ const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
  * — or, while a held question with no choice yet waits, before the next
  * checkpoint when that one cannot revise its step (`heldApprovalBefore`). Two
  * refusals: `gate-brief-nothing-held`, when no choice waits, and
- * `gate-brief-not-askable`, naming what is still owed.
+ * `gate-brief-not-askable`, naming what is still owed. With no choice waiting
+ * the plain form is no refusal: it prints `NOTHING_HELD` alone, exit 0, since
+ * that is how every closing step finds it; the other forms refuse.
  *
  * While a question with no choice yet waits, continue is not offered: the
  * revise of its step is recommended, its suggestions opening with the note
@@ -921,6 +928,10 @@ const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
  */
 function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask }) {
   if (!outstandingHeld(doc).length) {
+    // The plain form is what every closing step runs, and nothing held is its
+    // usual answer: one line, no refusal. The other forms have nothing to
+    // render or request, and refuse.
+    if (form === 'plain') return { ok: true, text: NOTHING_HELD, more_details: NOTHING_HELD, closes: true, panel: null, errors: [], warnings: [] };
     return refuse('gate-brief-nothing-held',
       'Nothing is held for approval. Nothing was written. Publish the close-out when the run is dispatched, '
       + 'write the closing patch and run run-complete');

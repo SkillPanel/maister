@@ -1807,7 +1807,8 @@ async function runGateBrief(flags) {
   else if (form === 'oneline') process.stdout.write(result.text);
   else {
     process.stdout.write(result.text.endsWith('\n') ? result.text : `${result.text}\n`);
-    printRules('gateBrief');
+    // A brief that closes the run asks nothing, so it carries no asking rules.
+    if (!result.closes) printRules('gateBrief');
   }
   return EXIT.OK;
 }
