@@ -162,6 +162,7 @@ import { directionsOf, lastRoundOf, markedChoice } from './directions.mjs';
 import { gateTarget } from './ask-record.mjs';
 import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
+import { withStageGuards } from './stages.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
@@ -188,6 +189,9 @@ const NO_VALUES = new Set(['skipped', 'stopped', 'failed']);
 
 /** One operand of a `when` guard: an optional `!`, then `${inputs.k}` or `${node.values.k}`. */
 const WHEN = /^(!?)\$\{([a-z][a-z0-9-]*)\.(?:(values)\.)?([a-z_]+)\}$/;
+
+/** One operand reading an engine-decided stage, `${stages.<name>.on}`: the run's inputs carry it as `stages.<name>`. */
+const STAGE_WHEN = /^(!?)\$\{stages\.(?!values\.)([a-z][a-z0-9_]*)\.on\}$/;
 
 /** What every graph-drift warning ends with: the two ways on, with the run's recorded `workflow.source` filled in. */
 export function driftClause(workflow) {
@@ -1929,6 +1933,7 @@ export function skippedAgain(id, stretch, guards) {
   if (skipGuardAsks(guards.byId.get(id), nodeKindIn(guards.byId))) return false;
   if (guards.held && guardReadsTask(guards.byId.get(id), nodeKindIn(guards.byId))) return false;
   for (const operand of guardOperands(when)) {
+    if (STAGE_WHEN.test(operand)) continue;
     const match = WHEN.exec(operand);
     if (!match || (match[2] !== 'inputs' && stretch.includes(match[2]))) return false;
   }
@@ -2849,7 +2854,7 @@ function defaultsOf(definition) {
 function inputsOf(doc) {
   const orchestrator = isPlainObject(doc.orchestrator) ? doc.orchestrator : {};
   const options = isPlainObject(orchestrator.options) ? orchestrator.options : {};
-  return isPlainObject(options.inputs) ? options.inputs : {};
+  return withStageGuards(isPlainObject(options.inputs) ? options.inputs : {}, doc);
 }
 
 // ---------------------------------------------------------------------------
@@ -3345,6 +3350,8 @@ function evaluateTerm(term, when, context) {
  * successor is guarded on. `when` is the whole guard, for the message.
  */
 function evaluateReference(operand, when, { byId, recorded, status, inputs, defaults }) {
+  const stage = STAGE_WHEN.exec(operand);
+  if (stage) return { ok: true, value: (inputs[`stages.${stage[2]}`] === true) !== (stage[1] === '!') };
   const match = WHEN.exec(operand);
   if (!match) return { ok: true, value: false };
   const [, bang, owner, , key] = match;

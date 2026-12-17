@@ -20,6 +20,7 @@ const REFERENCE = path.join(ENGINE_DIR, 'references/grammar.md');
 const SOURCES = {
   graph: path.join(ENGINE_DIR, 'scripts/lib/graph.mjs'),
   display: path.join(ENGINE_DIR, 'scripts/lib/display.mjs'),
+  stages: path.join(ENGINE_DIR, 'scripts/lib/stages.mjs'),
 };
 
 // Array constants, by the module that owns them.
@@ -30,6 +31,7 @@ const ARRAYS = {
     'RESERVED_PATHS', 'RESOLUTION_ORDER', 'BRIEF_KEYS',
   ],
   display: ['ICON_HINTS', 'GATE_KINDS'],
+  stages: ['STAGE_KEYS', 'STAGE_VALUES', 'PRESET_KEYS'],
 };
 
 // Object constants whose keys are the vocabulary: keys the grammar retired.

@@ -21,8 +21,9 @@ catches it with `on:`) before anything is created:
    is what the design needs, and refusing on the link makes a cycle impossible without cycle
    detection;
 3. the target resolves in none of the four homes → `subrun-target-unresolved`;
-4. the interpolated `with:` misses an input the child declares required, or names one it does not
-   declare → `subrun-input-missing` / `subrun-input-unknown`;
+4. the interpolated `with:`, with the options a stage recorded for the node laid over it, misses an
+   input the child declares required, or names one it does not declare → `subrun-input-missing` /
+   `subrun-input-unknown`;
 5. a key the node declares under `outputs:` has no entry of that name in the child definition's
    workflow-level `outputs:` → `subrun-output-unmatched`.
 
@@ -35,6 +36,12 @@ reads after W1. Every code has one spelling, an exported constant in the graph m
 file and the code that raises them cannot drift into two names for one refusal. Checks 4 and 5 also
 run at validate time, as warnings, whenever the child definition resolves: the warnings are what an
 author sees first, the refusals are what fail a run.
+
+**A stage's options.** A run's stage map may carry `with:` for a stage whose nodes hold one
+`workflow:` node (`references/grammar.md` § 3.4). The freeze records them on the stage, beside the
+node they go to, and refuses there a key the node's own `with:` binds or, when the child definition
+can be read at the freeze, a key the child does not declare. The hand-off lays them over the
+node's interpolated `with:`, and check 4 then holds them to the child as it reads at the start.
 
 ---
 

@@ -184,6 +184,7 @@ import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
+import { withStageGuards } from './stages.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
@@ -872,7 +873,7 @@ function entryOf(recorded, id) {
 
 function inputsOf(doc) {
   const options = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
-  return isPlainObject(options.inputs) ? options.inputs : {};
+  return withStageGuards(isPlainObject(options.inputs) ? options.inputs : {}, doc);
 }
 
 // ---------------------------------------------------------------------------
