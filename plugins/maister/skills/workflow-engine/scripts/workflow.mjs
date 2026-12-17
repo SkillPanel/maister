@@ -550,7 +550,7 @@ const RULES = {
   findingBrief: ['references/in-node-questions.md', 'Findings that need a decision'],
   writeRefused: ['references/writing-state.md', 'When a write is refused'],
   moveBaseRefused: ['references/verbs.md', 'Refusals'],
-  completeRefused: ['references/writing-state.md', 'When `run-complete` refuses'],
+  completeRefused: ['references/writing-state.md', 'When run-complete refuses'],
   nodeBrief: ['references/node-conventions.md', 'Node conventions'],
   companion: ['references/writing-state.md', 'A missing page'],
 };
@@ -2359,9 +2359,9 @@ async function printResumeSection(module) {
     }
     const first = (printed.errors || [])[0];
     const code = first?.code ?? 'reference-unreadable';
-    process.stderr.write(`warning: ${code}: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at="${at}"\n`);
+    process.stderr.write(`warning: ${code}: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at='${at}'\n`);
   } catch (err) {
-    process.stderr.write(`warning: reference-unreadable: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at="${at}" (${err.message})\n`);
+    process.stderr.write(`warning: reference-unreadable: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at='${at}' (${err.message})\n`);
   }
 }
 

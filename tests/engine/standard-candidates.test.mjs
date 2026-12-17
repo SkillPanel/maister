@@ -91,7 +91,7 @@ test('each guide consolidates, writes the candidates file and asks nothing about
 test('the candidate description lives in one reference that every other step points at', () => {
   const read = file => fs.readFileSync(path.join(PLUGIN_DIR, file), 'utf8').replace(/\s+/g, ' ');
   const reference = read(`skills/docs-manager/${REFERENCE}`);
-  for (const heading of ['## What a candidate is', '## How one is written', '## Where one belongs', '## Offered, not recommended', '## Consolidation', "## The run's candidates file", '## The candidate store', '## Folding in earlier runs', '## Closing a candidate', '## The open queue', '## The close']) {
+  for (const heading of ['## What a candidate is', '## How one is written', '## Where one belongs', '## Offered, not recommended', '## Consolidation', "## The candidates file of a run", '## The candidate store', '## Folding in earlier runs', '## Closing a candidate', '## The open queue', '## The close']) {
     assert.ok(reference.includes(heading), `the reference holds ${heading}`);
   }
   for (const field of ['`id`', '`label`', '`line`', '`destination`', '`evidence`', '`recommended`', '`already_held`', '`standard-candidates-applied.json`',

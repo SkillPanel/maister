@@ -101,7 +101,7 @@ export const SUBJECT_ABOUT_WORDS = 4;
 export const SUBJECT_ABOUT_CHARS = 40;
 
 /**
- * A question's subject: its kind, and `about`, the words the task's story,
+ * The subject of a question: its kind, and `about`, the words the task's story,
  * spec or prompt uses for it (at most `SUBJECT_ABOUT_WORDS` words and
  * `SUBJECT_ABOUT_CHARS` characters), required for `role`. Never beside an
  * addressee; it adds people to ask and removes none.

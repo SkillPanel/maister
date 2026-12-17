@@ -83,7 +83,7 @@ judges nothing else — so a newer definition in a mixed fleet is a diagnostic, 
 | `brief` | no | Node id → the data a node's brief prints beside its prose (§ 3.3) |
 | `chain_only` | no | `true` for a workflow that runs only as a step of a chain (§ 1); default `false`. Outside the recorded identity |
 | `changes_code` | no | `true` for a workflow that changes the project's code; default `false`. Omitting it reads as `false`. It tells a reader what the workflow does: no run reads it, and the engine does not verify it. Outside the recorded identity. An overlay may raise it (§ 12); `locate --name` reports the folded value |
-| `auto_continue` | no | The gates the workflow continues by itself when the step they close ended clean, each a gate of this definition, none twice; recorded `by: workflow`. A gate with one plain continue takes it; a gate with several continues takes the one a closing step recommends, and is asked when none does. A project's `ask` asks such a gate every time (`references/gates.md` § *A gate the project's config continues*). Outside the recorded identity |
+| `auto_continue` | no | The gates the workflow continues by itself when the step they close ended clean, each a gate of this definition, none twice; recorded `by: workflow`. A gate with one plain continue takes it; a gate with several continues takes the one a closing step recommends, and is asked when none does. A project's `ask` asks such a gate every time (`references/gates.md` § *A gate the project config continues*). Outside the recorded identity |
 | `driven_auto_continue` | no | The gates the workflow continues by itself only under a driver, by the same rule as `auto_continue`; a terminal run asks them. A gate is in this list or in `auto_continue`, never both. Outside the recorded identity |
 | `always_ask` | no | The gates the workflow always asks: no list of the definition's and no project config continues them. Each a gate of this definition, none twice. Outside the recorded identity |
 | `stages` | no | Stage name → stage: the parts of the workflow a run may require, skip, hand in or configure (§ 3.4). Outside the recorded identity |
@@ -95,14 +95,14 @@ only a person or a driver gives a mark.
 refused rather than silently ignored. Nor is there a `title:` key: a workflow's title is its
 companion's `# Title` line (§ 11).
 
-### 3.1 `display`
+### 3.1 display
 
 <!-- vocabulary: DISPLAY_KEYS -->
 | Key | Shape |
 |---|---|
 | `icons` | Node id → one icon hint from the table below |
 | `titles` | Node id → a one-line title; a node without one is shown as its id in sentence case, a known acronym in capitals. A gate's title is also the question its brief asks when its `ask` asks to continue ("Approve the specification?"), so give every gate its own; without one the brief asks the lead of the `ask` |
-| `option_labels` | Gate id → option id → a one-line label the operator picks; an option without one is shown as its id in sentence case. A continue option labelled `Continue` alone — or with no label, an option id of `continue` — is completed with where the run actually goes once guards are read ("Continue to implementation planning", "Finish the run"), so a gate whose next step a guard decides never names two destinations. In a run another run started, the end of this run is named by the parent's next step ("Continue to release notes"), and a stop labelled `Stop here` names the parent it also stops. The recorded answer is still the option id. Each label opens with what sets it apart from the gate's other options (`references/in-node-questions.md`, *Each option opens with what sets it apart*) |
+| `option_labels` | Gate id → option id → a one-line label the operator picks; an option without one is shown as its id in sentence case. A continue option labelled `Continue` alone — or with no label, an option id of `continue` — is completed with where the run actually goes once guards are read ("Continue to implementation planning", "Finish the run"), so a gate whose next step a guard decides never names two destinations. In a run another run started, the end of this run is named by the parent's next step ("Continue to release notes"), and a stop labelled `Stop here` names the parent it also stops. The recorded answer is still the option id. Each label opens with what sets it apart from the gate's other options (`references/in-node-questions.md` § *How a question is asked*, its *Each option opens with what sets it apart* rule) |
 | `headers` | Gate id → a one-line chip of at most 12 characters shown above the gate's question; without one, the title of the node the gate closes when it fits |
 | `part_asks` | Gate id → the question the gate asks, in place of its own, a run given a `part` input (§ 8.1): one line that names the part as `${inputs.part}` and holds no other reference. A definition with a part ask declares the `part` input |
 | `gate_kinds` | Gate id → what kind of checkpoint the gate is: one kind from the table below. A gate none fits is left out |
@@ -136,11 +136,11 @@ companion's `# Title` line (§ 11).
 **A gate's kind is for routing, labels and an edition's preparation, and nothing else.** A
 reader outside the run, such as a driver that shows a checkpoint or sends it to the person who
 should answer, reads the kind to say what the gate is, and an edition may prepare the kinds it
-lists before they are asked (`references/gates.md` § *An edition's preparation before a gate*).
+lists before they are asked (`references/gates.md` § *The preparation of an edition before a gate*).
 It never chooses a gate's family or class: a definition is a file anyone who can commit may write,
 so a gate is classed exactly as it would be with no kind. The gate's
 checkpoint and its request carry the kind as `gate_kind`, absent when none is declared
-(`references/gates.md` § *The `gate-brief` forms*). Before any gate is asked, `locate
+(`references/gates.md` § *The gate-brief forms*). Before any gate is asked, `locate
 --name=<workflow>` prints a definition's kinds as `gate_kinds`, folded over the overlays and
 profile given, and `locate --state=<state>` prints a run's, from the definition, overlays and
 profile the run recorded.
@@ -155,7 +155,7 @@ never invalidates a frozen run, and a run reads the block from the files it reco
 it shows a node. Overlays and profiles may carry their own `display:` block; the later one
 wins, key by key, and option labels option by option.
 
-### 3.2 `html_companions`
+### 3.2 html_companions
 
 Which markdown artifacts the engine draws a page for — an HTML page beside the `.md`, drawn
 from it, for a reader to open in a browser:
@@ -187,7 +187,7 @@ it; a write completing the node whose draw could not leave one on disk prints
 The block is outside the recorded identity: declaring a companion moves no frozen run. It is
 not the prose companion of § 11, which is the definition's own `.md` file.
 
-### 3.3 `brief`
+### 3.3 brief
 
 What a node's brief prints beside its prose section — data a step reads, kept out of the prose
 so every workflow states it the same way and an overlay can change one item:
@@ -233,7 +233,7 @@ that gate's own needs — the nodes the brief's `feeds:` lines name.
 The block is outside the recorded identity: changing a budget or an absence moves no frozen
 run, and `resolve` never prints it.
 
-### 3.4 `stages`
+### 3.4 stages
 
 A stage is a named part of the workflow — one or more nodes — that a run may require, skip, hand
 in or configure without choosing another workflow. The definition names each one, the nodes it
@@ -352,7 +352,7 @@ state, which is why the set is closed. An `id:` written inside a node is refused
 order breaks the tie by id, and the order `needs` lists its entries in carries no meaning. A cycle
 in `needs` is an error that prints the cycle.
 
-## 5. What runs a node: `uses`
+## 5. What runs a node: uses
 
 <!-- vocabulary: SCHEMES -->
 | Scheme | Written | What runs |
@@ -367,7 +367,7 @@ name the plugin that ships it with one colon; anything else — a path, a second
 inside the name — is an error. Target names are bare: the plugin prefix a host needs is added
 at invocation, so one definition stays correct under every variant of the plugin.
 
-### 5.1 Executor resolution for `skill:` and `agent:`
+### 5.1 Executor resolution for skill and agent steps
 
 A bare name is looked for in four tiers, in this order, and the first hit wins:
 
@@ -401,7 +401,7 @@ nobody at the keyboard. The workspace validator judges that: a `workflow:` targe
 qualifies, because the engine runs it, and a `skill:` target qualifies only when its `SKILL.md`
 frontmatter declares `driver_aware: true`.
 
-### 5.2 `workflow:` targets
+### 5.2 workflow targets
 
 A `workflow:` target resolves by the lookup of § 1. **Without `dir:`** it starts a child run — its
 own task directory beside this run's, its own frozen graph — and the node waits for it and adopts
@@ -518,7 +518,7 @@ A question is shown as written, so a value from earlier in the run does not go i
 gate brief — the closing node's summary, decisions, risks and a recommended option — is rendered
 beside the question by the engine; the node prose feeds it through its summary (`references/gates.md` § *Before every gate — the gate brief*).
 
-## 7. Guards, `on:` and the ready set
+## 7. Guards, on and the ready set
 
 A node is ready when every need is satisfied, its `on:` allows it, and its guard is true. A node
 whose guard is false is recorded `skipped`, and **a skip satisfies everything downstream** — that
@@ -652,7 +652,7 @@ A skipped node records its bools false and its strings and enums null. A value a
 reads must be a `bool`, declared here or set by a gate's continue option (§ 6) — a gate declares
 no `outputs`.
 
-### 8.3 The workflow's own `outputs:` — what a parent may read
+### 8.3 The outputs of the workflow — what a parent may read
 
 ```yaml
 outputs:

@@ -451,8 +451,8 @@ test('the contract holds the readers table and the guides name the pictures line
 
 test('the studio names its browser calls in one section and its steps 5 and 7 carry the one-real-call rule', () => {
   const companion = flat('skills/mockup-studio/references/visual-companion.md');
-  const section = companion.slice(companion.indexOf("## The studio's browser calls"));
-  assert.ok(companion.includes("## The studio's browser calls"), 'the section is there');
+  const section = companion.slice(companion.indexOf("## The browser calls of the studio"));
+  assert.ok(companion.includes("## The browser calls of the studio"), 'the section is there');
   assert.match(section, /--config/);
   const skill = flat('skills/mockup-studio/SKILL.md');
   const five = skill.slice(skill.indexOf('5. **'), skill.indexOf('6. **'));
@@ -625,7 +625,7 @@ test('the contract lists the shell, its data, the gallery as a hand-over and the
   assert.match(contract, /\| `index\.html` \| `finish`, `shell` \| the shell, in the mockups folder's root/);
   assert.match(contract, /\| `viewer-data\.js` \| `finish`, `shell` \| the shell's data/);
   assert.match(contract, /a hand-over to the shell at the version, over a plain list of links to its screens/);
-  assert.match(contract, /## The `shell` verb/);
+  assert.match(contract, /## The shell verb/);
   assert.match(contract, /`turn\.mjs shell --task-path=<dir> \[--subdir=<rel>\]`/);
   assert.match(contract, /\| `shell-folder-unknown` \| `shell` \|/);
 });

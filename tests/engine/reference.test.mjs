@@ -41,7 +41,7 @@ test('a section prints from its heading to the next at its level, picker passage
 
 test('a heading matches without its emphasis, backticks or case, exactly first and else as a prefix', () => {
   const italic = printed(reference(['references/writing-state.md § *When `run-complete` refuses*']));
-  assert.match(italic, /^== skills\/workflow-engine\/references\/writing-state\.md § When `run-complete` refuses\n/);
+  assert.match(italic, /^== skills\/workflow-engine\/references\/writing-state\.md § When run-complete refuses\n/);
   const prefix = printed(reference(['references/gates.md § driver-suspended mode']));
   assert.match(prefix, /§ Driver-suspended mode — the write order\n/);
   assert.match(prefix, /§ Driver-suspended mode — resume\n/);
@@ -115,10 +115,32 @@ test('only the plugin\'s own Markdown prints', () => {
   refused(reference(['skills/workflow-engine/scripts/workflow.mjs']), 'reference-outside-plugin');
   refused(reference(['references/no-such-file.md']), 'reference-missing');
   const unknown = refused(reference(['references/gates.md § No such heading']), 'reference-unknown-section');
-  assert.match(unknown, /^## Revising at a gate$/m, 'the headings are listed');
+  assert.match(unknown, /^## Revising at a gate \(\d+ characters\)$/m, 'the headings are listed with their sizes');
+  assert.doesNotMatch(unknown, /Other files of the plugin/, 'no other file holds it');
   const usage = run(ENGINE, ['reference']);
   assert.equal(usage.code, 2);
   assert.match(usage.stderr, /reference needs --at/);
+});
+
+test('a missing file is refused with the plugin files of the same base name, and those holding the heading asked', () => {
+  const guessed = refused(reference(['skills/umbrella/references/delivery-scope.md']), 'reference-missing');
+  assert.match(guessed, /Did you mean: skills\/product-design\/references\/delivery-scope\.md/);
+  const withHeading = refused(reference(['references/elsewhere.md § A missing page']), 'reference-missing');
+  assert.match(withHeading, /Did you mean: .*skills\/workflow-engine\/references\/writing-state\.md/);
+  const nothing = refused(reference(['references/no-such-file.md § No such heading']), 'reference-missing');
+  assert.doesNotMatch(nothing, /Did you mean/, 'nothing to suggest, nothing said');
+});
+
+test('an unknown section is refused with the other plugin files that hold the heading', () => {
+  const stderr = refused(reference(['references/gates.md § A missing page']), 'reference-unknown-section');
+  assert.match(stderr, /^# Gates \(\d+ characters\)$/m);
+  assert.match(stderr, /\nOther files of the plugin with that heading: skills\/workflow-engine\/references\/writing-state\.md\n?$/);
+});
+
+test('the too-long refusal shows the call in single quotes', () => {
+  const stderr = refused(reference(['references/gates.md']), 'reference-too-long');
+  assert.match(stderr, /--at='<file> § <heading>'/);
+  assert.doesNotMatch(stderr, /--at="/);
 });
 
 test('the engine skill prints whole under the cap, its frontmatter left out', () => {
@@ -145,14 +167,14 @@ const POINTERS = [
   'references/in-node-questions.md § Findings that need a decision',
   'references/gates.md § Before every gate — the gate brief',
   'references/gates.md § Terminal mode',
-  'references/gates.md § The `gate-brief` forms',
+  'references/gates.md § The gate-brief forms',
   'references/gates.md § Revising at a gate',
-  'references/gates.md § The closing checkpoint `held-approval`',
+  'references/gates.md § The closing checkpoint held-approval',
   'references/gates.md § Ending a dispatched run',
   'references/writing-state.md § When a write is refused § state-node-regressed',
   'references/writing-state.md § When a write is refused § gate-request-invalid',
   'references/verbs.md § Refusals § move-base-no-base',
-  'references/writing-state.md § When `run-complete` refuses',
+  'references/writing-state.md § When run-complete refuses',
   'references/writing-state.md § A missing page',
   'skills/orchestrator-framework/references/standards-compliance-checklist.md § Where the standards come from',
   'skills/orchestrator-framework/references/standards-compliance-checklist.md § Writing the checklist',
@@ -222,8 +244,8 @@ function stepOneCommands(root) {
   assert.ok(fenced, `Step 1 prints its commands in a code block:\n${section}`);
   return fenced[1].split('\n').map(line => {
     assert.ok(line.startsWith(STEP_ONE_ENGINE), `a reference command, whole: ${line}`);
-    const ats = [...line.slice(STEP_ONE_ENGINE.length).matchAll(/--at="([^"]+)"/g)].map(([, at]) => at);
-    assert.equal(line, `${STEP_ONE_ENGINE}${ats.map(at => `--at="${at}"`).join(' ')}`, 'nothing on the line but its quoted --at arguments');
+    const ats = [...line.slice(STEP_ONE_ENGINE.length).matchAll(/--at='([^']+)'/g)].map(([, at]) => at);
+    assert.equal(line, `${STEP_ONE_ENGINE}${ats.map(at => `--at='${at}'`).join(' ')}`, 'nothing on the line but its quoted --at arguments');
     return ats;
   });
 }
@@ -261,7 +283,7 @@ test('every --at a skill, an agent or a workflow guide spells in a reference cal
   const spelled = new Set();
   for (const file of files) {
     for (const span of fs.readFileSync(file, 'utf8').match(/`[^`\n]*reference --at=[^`\n]*`/g) ?? []) {
-      for (const [, quoted, bare] of span.matchAll(/--at=(?:"([^"]+)"|([^\s"`]+))/g)) {
+      for (const [, quoted, bare] of span.matchAll(/--at=(?:'([^']+)'|([^\s'`]+))/g)) {
         const at = quoted ?? bare;
         if (!/[<…$]/.test(at)) spelled.add(at);
       }
@@ -392,7 +414,7 @@ test('the read-pointer matcher finds a read of a plugin file and passes a print,
   ];
   for (const line of caught) assert.equal(readPointers(line).length, 1, line);
   const passed = [
-    'Print it with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/init/references/vision-templates.md"`, never the read tool.',
+    'Print it with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at=\'skills/init/references/vision-templates.md\'`, never the read tool.',
     '**Close for whoever reads the end**, as `references/writing-state.md` § *Ending the run*',
     'Never open the files with the read tool: they sit outside the project.',
     'Read `.maister/docs/INDEX.md` only if it is not already in your context.',
@@ -445,7 +467,7 @@ test('the inline runner route prints each runner whole in the calls its skill sp
     const bullet = text.slice(text.indexOf('- **`inline`**'), text.indexOf('\n- **`', text.indexOf('- **`inline`**') + 1));
     assert.doesNotMatch(bullet, /file-read tool —|by line range/, `${skill}: the bullet no longer reads the file`);
     const calls = [...bullet.matchAll(/`node <plugin root>\/skills\/workflow-engine\/scripts\/workflow\.mjs reference ([^`]+)`/g)]
-      .map(match => [...match[1].matchAll(/--at="([^"]+)"/g)].map(at => at[1]));
+      .map(match => [...match[1].matchAll(/--at='([^']+)'/g)].map(at => at[1]));
     assert.ok(calls.length >= 2, `${skill}: ${calls.length} calls`);
     const asked = new Set();
     for (const ats of calls) {

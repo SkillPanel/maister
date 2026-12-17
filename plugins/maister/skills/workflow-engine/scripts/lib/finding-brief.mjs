@@ -179,7 +179,7 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
   if (loaded.invalid) {
     return refuse('finding-brief-list-invalid',
       `${loaded.invalid.where} is not a findings list (${loaded.invalid.fault === 'not-json' ? 'not JSON' : `first problem at ${loaded.invalid.fault}`}). Nothing was written. `
-      + `A findings file is ${SHAPE}. Print the section that defines it with workflow.mjs reference --at="${SHAPE_SECTION}", rewrite the file and run the verb again`);
+      + `A findings file is ${SHAPE}. Print the section that defines it with workflow.mjs reference --at='${SHAPE_SECTION}', rewrite the file and run the verb again`);
   }
   const warnings = [];
   const ordered = order(loaded.findings);

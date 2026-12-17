@@ -464,7 +464,7 @@ test('the brief tells the node to dispatch the reader for each clarification the
 
 test('the brief names the reader\'s call for a technical mark only where the mark routes: under a driver that carries question sets', t => {
   const brief = run => runScript(GUARD.engine, ['node-brief', `--state=${run.state}`, '--node=scoping']);
-  const line = /^technical: a question marked addressee: technical goes to the step's technical person only with the verdict of maister:question-reader, model haiku, effort high \(source: shipped agents\.question-reader, tier light\) — dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step's person \(print reference --at="references\/in-node-questions\.md § A technical choice"\)$/m;
+  const line = /^technical: a question marked addressee: technical goes to the step's technical person only with the verdict of maister:question-reader, model haiku, effort high \(source: shipped agents\.question-reader, tier light\) — dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step's person \(print reference --at='references\/in-node-questions\.md § A technical choice'\)$/m;
   const driven = brief(started(t, GUARD.engine, { driver: COCKPIT }));
   assert.equal(driven.code, 0, driven.stderr);
   assert.match(driven.stdout, line);

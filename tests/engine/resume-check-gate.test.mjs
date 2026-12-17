@@ -506,5 +506,5 @@ test('resume-check gate: a section that cannot be printed leaves the JSON, one w
   const warnings = result.stderr.split('\n').filter(line => line.startsWith('warning: reference-'));
   assert.equal(warnings.length, 1, result.stderr);
   assert.ok(warnings[0].includes('the resuming section could not be printed; print it with node '), warnings[0]);
-  assert.ok(warnings[0].includes('reference --at="references/gates.md § Driver-suspended mode — resume"'), warnings[0]);
+  assert.ok(warnings[0].includes("reference --at='references/gates.md § Driver-suspended mode — resume'"), warnings[0]);
 });

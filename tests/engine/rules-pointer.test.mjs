@@ -22,7 +22,7 @@ const REVISING = pointer('gates.md', 'Revising at a gate');
 const AREAS = pointer('in-node-questions.md', 'Decision areas from the brainstorm');
 const FINDINGS = pointer('in-node-questions.md', 'Findings that need a decision');
 const WRITE_REFUSED = pointer('writing-state.md', 'When a write is refused');
-const COMPLETE_REFUSED = pointer('writing-state.md', 'When `run-complete` refuses');
+const COMPLETE_REFUSED = pointer('writing-state.md', 'When run-complete refuses');
 const COMPANION = pointer('writing-state.md', 'A missing page');
 const NODE_BRIEF = `${path.join(ENGINE_DIR, 'references/node-conventions.md')} § Node conventions`;
 
@@ -330,7 +330,7 @@ test('every existing pointer keeps its printed path, byte for byte, under the en
   refusedWithPointer(verb(['write-state', `--state=${state.state}`], { nodes: { ghost: { status: 'completed' } } }),
     'state-node-unknown', `${spelled('writing-state.md', 'When a write is refused')} § state-node-unknown`);
   refusedWithPointer(verb(['run-complete', `--state=${state.state}`]),
-    'run-not-ended', spelled('writing-state.md', 'When `run-complete` refuses'));
+    'run-not-ended', spelled('writing-state.md', 'When run-complete refuses'));
 });
 
 test('node-brief: the one verb whose pointer is not the last paragraph — a header line naming the conventions table', t => {

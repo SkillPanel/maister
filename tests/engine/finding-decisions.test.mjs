@@ -287,7 +287,7 @@ function misshapen(result, problem) {
   assert.ok(result.stderr.includes(`${FINDINGS} is not a findings list (${problem})`), result.stderr);
   assert.ok(result.stderr.includes('{"findings": [{"id", "severity", "title", "evidence", "cites"?, "options", "recommended", "reason"}]}'), result.stderr);
   assert.ok(result.stderr.includes('each option {"label", "description"}, severity one of critical, high, medium, low, warning, info'), result.stderr);
-  assert.ok(result.stderr.includes('reference --at="references/in-node-questions.md § Findings that need a decision"'), result.stderr);
+  assert.ok(result.stderr.includes("reference --at='references/in-node-questions.md § Findings that need a decision'"), result.stderr);
 }
 
 test('finding-brief: a list that is not JSON or breaks the shape is refused, naming its first problem and the shape', t => {

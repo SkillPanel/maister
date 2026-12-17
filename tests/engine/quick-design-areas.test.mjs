@@ -150,7 +150,7 @@ test('the skill says what the file holds, when it is written and written again, 
   assert.match(sketches, /its slug `<area id>-<option id>`, the two ids as the decision areas file gives them, so the gallery lists it under its area and option/);
   assert.match(sketches, /two files are written in the task directory before the turn\. First `decision\.md` as far as it can be written: its \*\*Context\*\* and \*\*Options considered\*\*/);
   const pointer = 'skills/workflow-engine/references/decision-areas.md § The shape';
-  assert.ok(sketches.includes(`Then \`decision-areas.json\`, in the shape \`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="${pointer}"\` prints`));
+  assert.ok(sketches.includes(`Then \`decision-areas.json\`, in the shape \`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='${pointer}'\` prints`));
   assert.match(sketches, /\*\*`recommendation`\*\* is step 4's, and `null` while step 4 has not made it/);
   assert.match(sketches, /\*\*Left out:\*\* `depends_on`, `visual`, `screen` and `addressee`/);
   assert.match(sketches, /Nothing in the file says which option was chosen: `decision\.md` does/);

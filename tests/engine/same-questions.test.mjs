@@ -527,8 +527,8 @@ test('every new refusal and warning has its row in the engine reference that hol
   const rows = {
     'gate-brief-nothing-to-ask': ['references/gates.md', '## Before every gate — the gate brief'],
     'gate-brief-nothing-held': ['references/gates.md', '## Before every gate — the gate brief'],
-    'run-held-unapproved': ['references/writing-state.md', '## When `run-complete` refuses'],
-    'commit-message-attribution': ['references/writing-state.md', '## When `run-complete` refuses'],
+    'run-held-unapproved': ['references/writing-state.md', '## When run-complete refuses'],
+    'commit-message-attribution': ['references/writing-state.md', '## When run-complete refuses'],
     'held-gate-skipped': ['references/writing-state.md', '# Writing state'],
     'autonomy-ceiling-parent-unread': ['references/writing-state.md', '# Writing state'],
   };

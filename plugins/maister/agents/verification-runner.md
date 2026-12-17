@@ -92,7 +92,7 @@ stop. Do no review yourself.
   stands and nothing accepted on anybody's behalf (nobody answered with a warning or critical
   issue open, and the node records that). Apply every chosen fix as a fix pass (§ *The fix pass*)
   unless the fix is already in `fixes_applied`, then go on as § *The fix pass* says. A `change`
-  key beside `answers` is a note a person gave for the whole set (the engine's `in-node-questions.md`
+  key beside `answers` is a note a person gave for the whole set (`<plugin root>/skills/workflow-engine/references/in-node-questions.md`
   § *A change to the whole set*): a fix they chose, applied in the same fix pass as the chosen
   fixes, with nothing asked about it, and then the narrow re-check below. A change that asks for
   a fix in a `hold` category is not applied: the issue stays open under its hold, and the report
@@ -338,7 +338,7 @@ the brief, the writes, the merge, the verdict and the report — move into the m
 differences are three:
 
 - It asks where you would hand back a decision, as the node's prose and
-  `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="references/in-node-questions.md § Findings that need a decision"`
+  `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='references/in-node-questions.md § Findings that need a decision'`
   say (in session, or a request under a driver), then carries on with the answers. When nobody answers the stopping question — the attempt's rounds are spent, nobody can be asked, or its answer was recorded by default or by the run without the policy classing it — and a warning or critical issue is still open, the loop ends undecided: nothing is accepted on anybody's behalf, each open issue stays an `open` risk, the go-on choice is recorded as not taken, the summary recommends no way on (`recommends: {option: null, reason}`), and a critical issue left is a `stop` risk; with nothing above info open, it takes "Continue as is".
 - It writes no `runner-result.json` and no decisions file. In a run it still records every agent
   with `in-flight` before sending it, and adopts an output on disk the same way.
