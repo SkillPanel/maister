@@ -8,6 +8,41 @@ in flight.
 
 ### What's new
 
+- **A driven gate says how to end the turn.** Once a run suspends at a gate, the engine's last two
+  lines are an instruction to end the turn now and the exact line to end it on,
+  `GATE-PENDING: <node>`, so there is nothing to look up.
+- **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
+  brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
+- **The safety guard on subagents no longer blocks text that only mentions a guarded command.**
+  A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
+  passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
+  pipe into `xargs`, `find -exec` or a command substitution.
+- **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
+  id within the characters its question id leaves, and a list with an id too long is refused naming
+  the id, its length and the limit.
+- **The freeze shows the exact run path.** A run frozen outside its dated folder is refused with
+  the `--state` path to use, today's date filled in, and the workflow guide spells that path out.
+
+- **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
+  `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
+  the shell no longer runs part of a heading as a command or ends the argument early. Headings
+  renamed to that end include gates.md's *The closing checkpoint held-approval* and *The gate-brief
+  forms*, writing-state.md's *When run-complete refuses*, node-summaries.md's *In the words of the
+  reader* and grammar.md's numbered sections; in-node-questions.md gains *How a question is asked*,
+  *A fact is what no answer would change* and *Stories and pages*. A file the plugin does not have
+  is refused with the plugin's files of the same name and those holding the heading asked; a
+  heading the file does not have is refused with each heading's size and the other files that
+  hold it.
+- **A run can require, skip, hand in or configure a workflow's stages.** A workflow definition or
+  an overlay may declare `stages:`, each naming the nodes it covers and the node that decides it,
+  with an optional default, a preset picked by a string input's value, and the stages it excludes.
+  A run sends its choices under `orchestrator.options.stages` (`required`, `skip`, or `provided`
+  with the artifact's path); the freeze refuses a map that does not fit the declarations and
+  records each stage's value and where it came from under `workflow.stages`. A stage's `with:`
+  reaches its sub-run as inputs, and a stage the engine decides is read by a guard as
+  `${stages.<name>.on}`. For drivers: interface 3.6 adds the stage keys under `grammar`, each
+  workflow's `stages` under `workflow_declarations`, `stages` in the workflow block's keys and the
+  `state-freeze-stage*` refusals of `write-state`.
 - **The brief and the explainer name who chose plainly.** Product design's brief and explainer name the person who chose the direction by their recorded name, never as an `@` mention.
 - **Verification records a result for each requirement.** Each requirement and story of the
   specification, and each done-when line of the task, is recorded as met or open, an open one with

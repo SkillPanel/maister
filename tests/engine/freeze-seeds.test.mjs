@@ -151,6 +151,18 @@ test('E12: a top-level freeze outside a run folder is refused state-run-folder-m
     assert.match(result.stderr, /\.maister[\\/]tasks[\\/]development[\\/]/, `${relative}: the message names the folder the run belongs in`);
     assert.equal(fs.existsSync(state), false, `${relative}: nothing is written`);
   }
+  // A state file straight in the type's folder, the dated folder left out:
+  // the message shows the --state the freeze takes, dated today.
+  const undated = path.join(root, '.maister', 'tasks', 'development', 'orchestrator-state.yml');
+  const left = verb(['write-state', `--state=${undated}`], freezePatch().patch);
+  assert.equal(left.code, 1, left.stdout);
+  assert.match(left.stderr, /^state-run-folder-misplaced: /m);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.ok(left.stderr.includes(`Freeze it with --state=${path.join(root, '.maister', 'tasks', 'development', `${today}-<slug>`, 'orchestrator-state.yml')}, <slug> 3 to 5 key words of the description in kebab case; the freeze creates the folder`), left.stderr);
+  assert.equal(fs.existsSync(undated), false, 'nothing is written');
+  // A dated folder at the wrong depth keeps its own name.
+  const deep = path.join(root, '.maister', 'tasks', '2026-01-05-shallow', 'orchestrator-state.yml');
+  assert.ok(verb(['write-state', `--state=${deep}`], freezePatch().patch).stderr.includes(`--state=${path.join(root, '.maister', 'tasks', 'development', '2026-01-05-shallow', 'orchestrator-state.yml')}; the freeze creates the folder`));
   // An umbrella run's folder is a run folder too.
   const umbrella = path.join(root, '.maister/umbrella/runs/u-0001');
   fs.mkdirSync(umbrella, { recursive: true });

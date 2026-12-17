@@ -21,8 +21,9 @@ catches it with `on:`) before anything is created:
    is what the design needs, and refusing on the link makes a cycle impossible without cycle
    detection;
 3. the target resolves in none of the four homes → `subrun-target-unresolved`;
-4. the interpolated `with:` misses an input the child declares required, or names one it does not
-   declare → `subrun-input-missing` / `subrun-input-unknown`;
+4. the interpolated `with:`, with the options a stage recorded for the node laid over it, misses an
+   input the child declares required, or names one it does not declare → `subrun-input-missing` /
+   `subrun-input-unknown`;
 5. a key the node declares under `outputs:` has no entry of that name in the child definition's
    workflow-level `outputs:` → `subrun-output-unmatched`.
 
@@ -35,6 +36,12 @@ reads after W1. Every code has one spelling, an exported constant in the graph m
 file and the code that raises them cannot drift into two names for one refusal. Checks 4 and 5 also
 run at validate time, as warnings, whenever the child definition resolves: the warnings are what an
 author sees first, the refusals are what fail a run.
+
+**A stage's options.** A run's stage map may carry `with:` for a stage whose nodes hold one
+`workflow:` node (`references/grammar.md` § 3.4). The freeze records them on the stage, beside the
+node they go to, and refuses there a key the node's own `with:` binds or, when the child definition
+can be read at the freeze, a key the child does not declare. The hand-off lays them over the
+node's interpolated `with:`, and check 4 then holds them to the child as it reads at the start.
 
 ---
 
@@ -94,7 +101,7 @@ and what a crash between two of them leaves on disk.
 
 | Moment | The write | What it carries |
 |---|---|---|
-| **W1 — the node starts** | `write-state` against the **parent** state | `nodes.<node>`: `kind: workflow`, `status: running`. The writer stamps `started`. It refuses `state-subrun-held-open` while a step the node follows holds a question with no choice yet: settle it first (`references/gates.md` § *The closing checkpoint `held-approval`*), since no revise can re-run that step once the child has run |
+| **W1 — the node starts** | `write-state` against the **parent** state | `nodes.<node>`: `kind: workflow`, `status: running`. The writer stamps `started`. It refuses `state-subrun-held-open` while a step the node follows holds a question with no choice yet: settle it first (`references/gates.md` § *The closing checkpoint held-approval*), since no revise can re-run that step once the child has run |
 | — | *no write* | the verb runs `subrun-path` for the node (checks 1–3 and the child's directory), interpolates `with:`, runs checks 4 and 5, creates the directory unless it reports `existing: adopt`, and validates and resolves the child definition, relaying its validation warnings unless it is a built-in with no overlay, whose warnings `--check` reports to an author instead |
 | **W2 — the child freezes** | one `write-state` against the **child** state (engine Step 4) | `task` (title and description; the writer records status `in_progress`, and `task.key` when the child marks a tracker key input); `workflow` (`source`, `overlays`, `profile`, `graph_hash` exactly as `resolve` printed it, `grammar_version`, `name`) **together with** its `nodes`; `orchestrator.options.inputs` (the interpolated `with:`, plus `embedded: true` when the child declares that input); `orchestrator.driver` (`{kind: terminal}`); `orchestrator.parent` (`{run, node}`, exactly as `subrun-path` printed it as `parent`: `run` is the parent's directory relative to the project root, never its bare run id, and a freeze sending anything outside `.maister/` is refused `state-patch-invalid`); `orchestrator.completed_phases` and `orchestrator.failed_phases`, both `[]`, which the writer seeds at the top of the block when the patch omits them; and `orchestrator.created`, which the writer stamps from its own clock when the patch omits it, as it does at any run's freeze — a driver drives no run without one. `updated` is the writer's own: it stamps it *after* applying the patch, by the same append rule that lands a key the region does not already carry at the end of it, so the block ends with `updated` below `parent`. A child's freeze is necessarily that run's first write: a state file carrying no `workflow:` block is refused `state-incomplete`, so there is no initialise-first, freeze-second two-step to spread it over. Its output opens with a line saying not to relay the banner: the parent never relays it, and its walk goes on. |
 | **W3 — the parent records the link** | `write-state` against the **parent** state | `nodes.<node>`: `status: waiting`, `values: {task_path, run_id}`, both exactly as `subrun-path` printed them. A link written by hand beside `running`, or alone onto a `running` node, is recorded `waiting` all the same, with a `note:` line. From here on every write to the child is held to that `task_path`: a child state in any other directory is refused `state-subrun-path-mismatch`. A freeze sent before W3 is held to the task-directory shape instead — `.maister/tasks/<type>/<name>` under the project root — so a child frozen beside another kind of run, or inside its parent's directory, is refused the same way |
@@ -363,7 +370,7 @@ still on disk, and the run recovers by re-drive the moment the cause is fixed. T
 the parent is stuck until somebody acts — which is the right cost for a missing run, and the same
 shape as A2's "no write" row, where repetition without a write is likewise the correct behaviour.
 
-### The `SUB-RUN-INVALID` reason vocabulary
+### The SUB-RUN-INVALID reason vocabulary
 
 The token is contractual and so is one property of the reason: **it names the field at fault, in
 that field's own spelling — `run=`, `node=`, `child=`, `status=` or `at=`, trailing `=` included.**

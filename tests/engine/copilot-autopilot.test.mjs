@@ -400,7 +400,7 @@ test('autopilot (variant): with no note of either kind, or under a cockpit, an a
 
 test('the recovery row: writing-state.md tells a session what to do when a write needs a person\'s answer', () => {
   const text = fs.readFileSync(path.join(ENGINE_DIR, 'references/writing-state.md'), 'utf8');
-  const section = text.slice(text.indexOf('## When a write is refused'), text.indexOf('## When `run-complete` refuses'));
+  const section = text.slice(text.indexOf('## When a write is refused'), text.indexOf('## When run-complete refuses'));
   const row = section.split('\n').find(line => line.startsWith(`| \`${NEEDS_PERSON}\` |`));
   assert.ok(row, 'the row is in the refusal table');
   assert.ok(row.length > 160, `the row says enough to recover: ${row.length} characters`);

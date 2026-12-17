@@ -1,0 +1,15 @@
+# Adds a security review before the wrap-up, as a stage the engine decides:
+# required unless a run skips it.
+extends: staged
+version: 1
+add:
+  security-review:
+    uses: direct:security-review
+    needs: [check]
+    before: [wrap]
+    when: "${stages.security.on}"
+stages:
+  security:
+    nodes: [security-review]
+    decided_by: engine
+    default: required

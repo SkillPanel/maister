@@ -77,7 +77,7 @@ is answering a pending gate (`references/gates.md` § *Driver-suspended mode —
 vocabulary is `references/writing-state.md` § *Recording an outcome — the detail*.
 
 **Print what a `rules:` line names** before acting, with the `reference` verb:
-`--at="<its file> § <its heading>"`, adding ` § <the code>` after a refusal for that code's row.
+`--at='<its file> § <its heading>'`, adding ` § <the code>` after a refusal for that code's row.
 Print a step's `references/…` pointer the same way, never with the read tool: the plugin sits
 outside the project, and a host may stop the run to ask before that read. On a refusal or a
 `companion-missing:` line it holds the recovery.
@@ -256,8 +256,8 @@ in one call, the one `section_call` names.
 Run both now, as printed, one call each:
 
 ```
-node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="references/node-summaries.md § Who settled a decision" --at="references/node-summaries.md § What a risk is"
-node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="references/gates.md § Before every gate — the gate brief"
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='references/node-summaries.md § Who settled a decision' --at='references/node-summaries.md § What a risk is'
+node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='references/gates.md § Before every gate — the gate brief'
 ```
 
 Every closing write and checkpoint depends on what a decision's `by` and a risk's tag mean.
@@ -290,8 +290,8 @@ definition, stop with `RUN-FAILED:` and its first error; relay its warnings
 
 **The run directory** is `.maister/tasks/<type>/<YYYY-MM-DD-slug>/`: `<type>` is the workflow's
 name (migration's `migrations/`), the slug 3–5 key words of the description in kebab-case, with
-`-2`, `-3` … when taken. Never make it yourself: the freeze creates it, refuses an undated one, and a
-resume keeps the one it has.
+`-2`, `-3` … when taken. The freeze's `--state` is that folder's `orchestrator-state.yml`, never the
+type's own: you name the folder, the freeze creates it and refuses an undated one, a resume keeps it.
 
 **The freeze patch carries, and nothing else:**
 - `workflow`: `source`, `overlays`, `profile`, `graph_hash` and `name` exactly as `resolve`

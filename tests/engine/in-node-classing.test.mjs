@@ -78,6 +78,17 @@ function refused(result, code) {
   return result;
 }
 
+/** The line the plain held-approval brief prints, exit 0, when nothing waits for approval. */
+const NOTHING_HELD_LINE = 'Nothing is held for approval, so the run closes as usual: publish the close-out when the run is dispatched, write the closing patch and run run-complete.\n';
+
+/** The plain held-approval brief with nothing held: that one line, nothing else, exit 0. */
+function closesNothingHeld(result) {
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, NOTHING_HELD_LINE);
+  assert.doesNotMatch(result.stderr, /gate-brief-nothing-held/);
+  return result;
+}
+
 /** A run of `definition` frozen through `engine`, with `node` running. */
 function started(t, engine, { ceiling = 'advice', driver = null, definition = DEFINITION, node = 'scoping' } = {}) {
   const run = scratch(t);
@@ -690,7 +701,7 @@ test('the built-in default: a hand-written held item forces no checkpoint, and r
   const closing = verb(['run-complete', `--state=${run.state}`]);
   assert.match(closing.stdout, /^RUN-COMPLETE$/m, closing.stderr);
   assert.doesNotMatch(closing.stdout, /RUN-FAILED/);
-  refused(verb(['gate-brief', `--state=${run.state}`, '--node=held-approval']), 'gate-brief-nothing-held');
+  closesNothingHeld(verb(['gate-brief', `--state=${run.state}`, '--node=held-approval']));
 });
 
 // ---------------------------------------------------------------------------
@@ -1251,9 +1262,10 @@ function closeRun(run) {
   });
 }
 
-test('held-approval: with nothing held it is refused gate-brief-nothing-held, in every form', t => {
+test('held-approval: with nothing held the plain brief prints one line and exits 0; every other form refuses gate-brief-nothing-held', t => {
   const run = heldClosing(t, { owners: [] });
-  for (const flags of [[], ['--oneline'], ['--checkpoint'], ['--request'], ['--json']]) {
+  closesNothingHeld(heldBrief(run));
+  for (const flags of [['--oneline'], ['--checkpoint'], ['--request'], ['--json'], ['--details']]) {
     const result = heldBrief(run, ...flags);
     assert.equal(result.code, 1, `${flags.join(' ')}: ${result.stdout}`);
     assert.match(result.stderr, /^gate-brief-nothing-held: Nothing is held for approval\. Nothing was written\./m);
@@ -1429,7 +1441,7 @@ test('held-approval: its answer is folded, held to its options, stamped and judg
   assert.equal(answer.on_behalf_of, 'lee');
   assert.deepEqual(approval, approvalFor('choosing', held, answer));
   assert.deepEqual(outstandingHeld(readState(run)), []);
-  refused(heldBrief(run), 'gate-brief-nothing-held');
+  closesNothingHeld(heldBrief(run));
 
   // Driven: suspended through the status exception, answered on disk, judged by the write that closes its index row.
   const driven = heldClosing(t);
@@ -1921,7 +1933,7 @@ test('end to end under dispatch: a question held with no choice is settled by a 
   ok(QUESTIONS.engine, run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published again.' } } });
   answerGate(run, 'final-approval', 'close');
   ok(QUESTIONS.engine, run, { task: { status: 'completed' } });
-  refused(gateBriefOf(run, HELD_APPROVAL_ID), 'gate-brief-nothing-held');
+  closesNothingHeld(gateBriefOf(run, HELD_APPROVAL_ID));
   assert.match(completeRun(run, ...publishCloseout(run)).stdout, /RUN-COMPLETE\n$/);
 });
 
@@ -2115,7 +2127,7 @@ test('the built-in default: a gate\'s checkpoint and request after a classing wr
     }
     assert.doesNotMatch(fs.readFileSync(run.state, 'utf8').replaceAll(ROOT, '<repo>'), words);
     // Nothing is ever held, so the closing checkpoint has nothing to ask.
-    refused(verb(['gate-brief', `--state=${run.state}`, '--node=held-approval']), 'gate-brief-nothing-held');
+    closesNothingHeld(verb(['gate-brief', `--state=${run.state}`, '--node=held-approval']));
   }
 });
 

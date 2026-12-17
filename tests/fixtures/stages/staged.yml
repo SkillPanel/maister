@@ -1,0 +1,66 @@
+# A workflow declaring stages: a run may require, skip, hand in or configure
+# them through orchestrator.options.stages. `triage` decides what is left auto;
+# `checks` is decided by the engine and read by a guard.
+name: staged
+version: 1
+description: "Triages a topic, researches and designs it as its stages say, and wraps up."
+inputs:
+  topic: {type: string, required: true}
+  depth: {type: string, required: false, default: auto}
+
+nodes:
+  triage:
+    uses: direct:triage
+    needs: []
+    outputs:
+      values:
+        research: bool
+
+  research:
+    uses: direct:research
+    needs: [triage]
+    when: "${triage.values.research}"
+    outputs:
+      artifacts:
+        report: research-report.md
+
+  sketch:
+    uses: direct:sketch
+    needs: [research]
+
+  design:
+    uses: workflow:staged-child
+    needs: [research]
+    with:
+      subject: "${inputs.topic}"
+
+  check:
+    uses: direct:check
+    needs: [sketch, design]
+    when: "${stages.checks.on}"
+
+  wrap:
+    uses: direct:wrap
+    needs: [check]
+    on: always
+
+stages:
+  research:
+    nodes: [research]
+    decided_by: triage
+    provides: report
+    preset:
+      input: depth
+      default: {quick: skip, full: required}
+      fixed: {scope: skip}
+  light_design:
+    nodes: [sketch]
+    decided_by: triage
+  product_design:
+    nodes: [design]
+    decided_by: triage
+    exclusive: [light_design]
+  checks:
+    nodes: [check]
+    decided_by: engine
+    default: skip

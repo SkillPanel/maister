@@ -43,10 +43,10 @@ function markdownUnder(dir) {
 
 const RULE = '`headline`, `summary` and the lead sentence of a decision or a risk name a thing by what it is to the reader and what it holds, never by its file path or file name, and never by a term the workflow uses for its own parts or files';
 const SUMMARIES = path.join(ENGINE_DIR, 'references/node-summaries.md');
-const POINTER = "`references/node-summaries.md` § *In the reader's words*";
+const POINTER = "`references/node-summaries.md` § *In the words of the reader*";
 
 test('a summary names a thing by what it is, never by its file or the workflow\'s own term', () => {
-  const rule = flat(section(read(SUMMARIES), "In the reader's words"));
+  const rule = flat(section(read(SUMMARIES), "In the words of the reader"));
   assert.ok(rule.includes('**A thing is named by what it is, never by where it is kept.**'), rule);
   assert.ok(rule.includes(RULE), rule);
   assert.ok(rule.includes('("The delivery scope lists the two repositories this change touches" — not "The scope is outputs/delivery-scope.yml"; "The four planning files are ready" — not "All four hand-over files are present")'), rule);
@@ -54,7 +54,7 @@ test('a summary names a thing by what it is, never by its file or the workflow\'
 });
 
 test('the rule keeps a path the reader acts on, after the thing is named', () => {
-  const rule = flat(section(read(SUMMARIES), "In the reader's words"));
+  const rule = flat(section(read(SUMMARIES), "In the words of the reader"));
   assert.ok(rule.includes('A path keeps its place only as something the reader acts on, after the thing it belongs to is named: the page a step\'s guide has its headline say to open, the file a `change` says to edit, the place in the code a risk\'s later sentences give.'), rule);
   // The places that ask for a path still do, and the rule above leaves them be.
   assert.match(summaryOf('development.md', 'ui-mockups'), /cannot carry the path, so the brief does/);

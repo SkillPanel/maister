@@ -210,7 +210,7 @@ named in the context.
 the person approves the specification as the audit left it. Hand the auditor the
 `prior-context --background --node=spec-audit` output for the decisions, so it
 can tell a finding with one obvious fix from one that needs a decision. **The
-obvious fixes are made without asking**, as the engine's `references/in-node-questions.md` § *The specification audit's fix pass* says. A failing verdict does not end the
+obvious fixes are made without asking**, as the engine's `references/in-node-questions.md` § *The fix pass of the specification audit* says. A failing verdict does not end the
 run: the specification approval's stop option is the route out.
 
 **Asks.** Each finding that needs a decision after the fix pass is its own
@@ -335,7 +335,7 @@ severity, and the report's path from the project root
 (`.maister/tasks/performance/<run>/verification/implementation-verification.md`).
 
 **The fix loop runs on its own for the obvious fixes**, following
-the fix pass `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints: the verifier's
+the fix pass `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass'` prints: the verifier's
 hand-off gives the cycles and the fix passes to the verification runner when
 the run records `nested` delegation, and runs them here otherwise. This node
 asks only the decisions the loop hands back.
@@ -385,7 +385,7 @@ the pre-fix state rather than leaving a side file to carry the truth.
 
 **Summary.** The `headline` — the verdict, what was fixed and what is left; the
 total issues found, how many were fixed and how many remain by severity in
-`summary`. The fixes follow the fix loop (`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints it) and the risks what it
+`summary`. The fixes follow the fix loop (`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass'` prints it) and the risks what it
 hands the gate (the engine's `references/gates.md` § *Before every gate — the gate brief*). When the loop ended undecided, the go-on choice is
 recorded as not taken (the engine's `references/in-node-questions.md` § *Findings that need a decision*)
 and `recommends` is `{option: null, reason}`.
@@ -453,7 +453,7 @@ the run's candidates file, and always runs.
    `<plugin root>/skills/docs-manager/references/standard-candidates.md` § *Consolidation* says. When the queue cannot be read, say
    so in the prompt in its place and go on. Write
    what it returns to `standard-candidates.json` in the task directory, in the
-   shape that reference's *The run's candidates file* gives. When the call
+   shape that reference's *The candidates file of a run* gives. When the call
    fails, the work log's lines are written as they stand, marked not
    consolidated. Then run
    `node ${CLAUDE_PLUGIN_ROOT}/skills/standards-update/scripts/candidates.mjs file --run=<task path>`

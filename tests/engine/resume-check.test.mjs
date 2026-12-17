@@ -492,8 +492,8 @@ test('node check: Node.js 20 and newer pass, and so does this one, so resume-che
 // ---------------------------------------------------------------------------
 
 const KEYS = ['step', 'step_title', 'step_call', 'section_call'];
-const DRIVEN_CALL = engine => `node ${engine} reference --at="references/gates.md § Driver-suspended mode — the write order" `
-  + '--at="references/gates.md § Driver-suspended mode — resume"';
+const DRIVEN_CALL = engine => `node ${engine} reference --at='references/gates.md § Driver-suspended mode — the write order' `
+  + "--at='references/gates.md § Driver-suspended mode — resume'";
 
 /** The four keys of a check, whole, run on `engine` (the source's unless given). */
 function named(run, engine = ENGINE) {

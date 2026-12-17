@@ -125,7 +125,7 @@ test('every section the stub\'s index names exists in the file it names', () => 
   let checked = 0;
   for (const line of lines) {
     let current = null;
-    const tokens = line.matchAll(/`([\w./-]+\.md)`|§ \*([^*]+)\*|§ (\d+(?:\.\d+)+)/g);
+    const tokens = line.matchAll(/`(?:<plugin root>\/)?([\w./-]+\.md)`|§ \*([^*]+)\*|§ (\d+(?:\.\d+)+)/g);
     for (const token of tokens) {
       if (token[1]) {
         current = indexTarget(token[1]);
@@ -163,14 +163,14 @@ test('the stub holds only its title, the gate rule and the summary contract', ()
 // to the rule is one edit.
 test('how a risk reads is one rule in the node summaries reference, and the contract points at it', () => {
   const summaries = fs.readFileSync(path.join(ENGINE, 'references/node-summaries.md'), 'utf8').replace(/\r\n?/g, '\n');
-  const section = summaries.slice(summaries.indexOf("\n## In the reader's words\n"));
+  const section = summaries.slice(summaries.indexOf("\n## In the words of the reader\n"));
   assert.match(section, /\*\*A risk opens with what could go wrong, and for whom\.\*\*/);
   assert.match(section, /names no table, column,\s+function, file or id/);
   assert.match(section, /The technical\s+detail comes second/);
   assert.match(section, /A `followup` reads\s+the same way/);
   assert.match(section, /so does a `change`/);
 
-  const pointer = "`references/node-summaries.md` § *In the reader's words*";
+  const pointer = "`references/node-summaries.md` § *In the words of the reader*";
   const contract = stubText().slice(stubText().indexOf('\n## 7. Artifact Summary Contract\n'));
   assert.ok(contract.includes(pointer), 'the summary contract names the section');
   assert.match(contract, /- \[what could go wrong and for whom, in one plain sentence; the technical detail after it\] → /);

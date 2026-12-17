@@ -153,7 +153,7 @@ test('subject: a decision area takes it, its driven entry carries it, and a bad 
 
 test('subject: the in-node questions reference and the areas reference name the key', () => {
   const rules = fs.readFileSync(path.join(ENGINE_DIR, 'references/in-node-questions.md'), 'utf8');
-  assert.match(rules, /^## A question's subject$/m);
+  assert.match(rules, /^## The subject of a question$/m);
   assert.match(rules, /Never\s+guess it; in doubt, leave it out\./);
   const areas = fs.readFileSync(path.join(ENGINE_DIR, 'references/decision-areas.md'), 'utf8');
   assert.match(areas, /\| `areas\[\]\.subject` \|/);

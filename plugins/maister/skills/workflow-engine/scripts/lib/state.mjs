@@ -96,6 +96,7 @@ import * as dashboard from './dashboard.mjs';
 // while the code tested one, and a second copy of that resolution rule here would
 // make a workspace eject invisible to the projection and decisive at run time.
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
+import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -257,7 +258,7 @@ const WRITER_FIELDS = ['attempt', 'reruns', 'sets', 'answered_in'];
 const RECORDED_ENDS = new Set(['completed', 'failed', 'skipped', 'stopped']);
 
 /** Fixed key order for the scalars beside `nodes:` in the workflow block. */
-const WORKFLOW_KEYS = ['source', 'overlays', 'profile', 'graph_hash', 'grammar_version', 'name'];
+const WORKFLOW_KEYS = ['source', 'overlays', 'profile', 'graph_hash', 'grammar_version', 'name', 'stages'];
 
 /**
  * The status mirror, and it is a mapping rather than a copy: a node carries one
@@ -2404,7 +2405,12 @@ function applyWorkflow(doc, workflow, now, changed, runDir, ignored, notes = [])
     return null;
   }
 
-  const { entries, graph } = provenNodes(doc, workflow, runDir);
+  const proven = provenNodes(doc, workflow, runDir);
+  const { entries, graph } = proven;
+  // The stage record is the engine's, resolved above; one a patch sends is replaced.
+  if (Object.hasOwn(workflow, 'stages')) notes.push(STAGES_NOTE);
+  const { stages: _sent, ...rest } = workflow;
+  workflow = proven.stages === null ? rest : { ...rest, stages: proven.stages };
   const lines = ['workflow:'];
   for (const key of WORKFLOW_KEYS) {
     if (!Object.hasOwn(workflow, key)) continue;
@@ -2470,7 +2476,7 @@ function provenNodes(doc, workflow, runDir) {
       + 'Run resolve with the --definition, --overlay and --profile the run was started with, and send its '
       + 'source, overlays, profile, graph_hash and name exactly as resolve printed them');
   }
-  const { graph, inputs, chainOnly } = proof;
+  const { graph, inputs, chainOnly, stages: declaredStages } = proof;
 
   if (graph.name !== null && workflow.name !== graph.name) {
     throw new Refusal('state-freeze-name-mismatch',
@@ -2515,6 +2521,8 @@ function provenNodes(doc, workflow, runDir) {
       + 'never one to invent');
   }
 
+  const stages = frozenStages(doc, declaredStages, inputs, graph, runDir);
+
   const byId = new Map(graph.nodes.map(node => [node.id, node]));
   const filled = {};
   for (const [id, entry] of Object.entries(nodes)) {
@@ -2527,7 +2535,29 @@ function provenNodes(doc, workflow, runDir) {
     const sets = setsOf(byId.get(id));
     if (sets) filled[id].sets = sets;
   }
-  return { entries: filled, graph };
+  return { entries: filled, graph, stages };
+}
+
+/**
+ * The run's stage map resolved against the stages the definition and its
+ * overlays declare (`stages.mjs`), for `workflow.stages`; null when the
+ * workflow declares none and the run sends none. Throws the freeze's stage
+ * refusal at the first problem. A sub-run node's child is read here, so a
+ * stage option the child does not declare is refused before the run starts;
+ * a child that cannot be read now is left to the sub-run's start.
+ */
+function frozenStages(doc, declared, declaredInputs, graph, runDir) {
+  const options = currentState(doc).orchestrator?.options;
+  const map = isPlainObject(options) ? options.stages : undefined;
+  const inputs = isPlainObject(options) && isPlainObject(options.inputs) ? options.inputs : {};
+  const project = projectRootOf(runDir);
+  const childInputs = (uses) => {
+    const found = locateWorkflow(uses.slice('workflow:'.length), project);
+    const read = found ? readDefinition(found.base) : null;
+    if (!read || read.errors.length || !isPlainObject(read.doc)) return null;
+    return isPlainObject(read.doc.inputs) ? read.doc.inputs : {};
+  };
+  return resolveStages({ declared, map, inputs, declaredInputs, nodes: graph.nodes, childInputs });
 }
 
 /** A node's `dir:` as a non-empty string, or null when it carries none. */
@@ -2617,6 +2647,7 @@ export function provenGraph(workflow, runDir, { reread = true } = {}) {
       inputs: isPlainObject(definition.doc.inputs) ? definition.doc.inputs : {},
       outputs: isPlainObject(definition.doc.outputs) ? definition.doc.outputs : {},
       chainOnly: definition.doc.chain_only === true,
+      stages: foldStages(stageLayers(definition, overlays)),
     };
   } catch (err) {
     return { reason: `its definition cannot be resolved (${err && err.message ? err.message : err})` };
@@ -4154,11 +4185,15 @@ function assertRunFolder(doc, patch, runDir) {
   // migration's runs live under `migrations/`, as `subrun-path` names them.
   const type = name === null ? '<type>' : name === 'migration' ? 'migrations' : name;
   const own = path.basename(runDir);
-  const folder = `.maister/tasks/${type}/${/^\d{4}-\d{2}-\d{2}-/.test(own) ? own : '<YYYY-MM-DD-slug>'}/`;
+  // The dated folder is part of the path: the session names it, today's date
+  // and a slug, and the freeze creates it. A folder already dated keeps its name.
+  const dated = /^\d{4}-\d{2}-\d{2}-/.test(own);
+  const folder = `.maister/tasks/${type}/${dated ? own : `${new Date().toISOString().slice(0, 10)}-<slug>`}/orchestrator-state.yml`;
   throw new Refusal('state-run-folder-misplaced',
     `this run's state file is in ${runDir}, which is not a run folder: a top-level run lives at .maister/tasks/<type>/<YYYY-MM-DD-slug>/ `
     + 'or .maister/umbrella/runs/<id>/ (a chain\'s own run in its runs/<child>/) under the project root. Nothing was written. '
-    + `Freeze it in ${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}; the freeze creates the folder`);
+    + `Freeze it with --state=${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}`
+    + `${dated ? '' : ', <slug> 3 to 5 key words of the description in kebab case'}; the freeze creates the folder`);
 }
 
 /**
@@ -4341,6 +4376,7 @@ const SUBAGENTS_NOTE = 'ignored the supplied orchestrator.options.subagents; the
 const WORKFLOW_CONFIG_NOTE = 'ignored the supplied orchestrator.options.workflow_config; the freeze records it from the workflows block of the project\'s config.yml, so no patch sets it';
 const PROJECT_NOTE = 'ignored the supplied orchestrator.options.project; the freeze records it from the project key of the project\'s config.yml, so no patch sets it';
 const FACT_NOTE = 'ignored the supplied orchestrator.classes_questions; the freeze records it from the policy it applied, so no patch sets it';
+const STAGES_NOTE = 'ignored the supplied workflow.stages; the freeze records it from the definition\'s stages and orchestrator.options.stages, so no patch sets it';
 const CEILING_NOTE = 'ignored the supplied orchestrator.options.ceiling; the autonomy ceiling may narrow after the freeze, never widen';
 const MIRROR_NOTE = "ignored the supplied phase_summaries; the phase-summary mirror is retired, so record each step's summary, decisions and risks on its node_summaries entry";
 
