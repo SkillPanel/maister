@@ -8,6 +8,16 @@ in flight.
 
 ### What's new
 
+- **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
+  `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
+  the shell no longer runs part of a heading as a command or ends the argument early. Headings
+  renamed to that end include gates.md's *The closing checkpoint held-approval* and *The gate-brief
+  forms*, writing-state.md's *When run-complete refuses*, node-summaries.md's *In the words of the
+  reader* and grammar.md's numbered sections; in-node-questions.md gains *How a question is asked*,
+  *A fact is what no answer would change* and *Stories and pages*. A file the plugin does not have
+  is refused with the plugin's files of the same name and those holding the heading asked; a
+  heading the file does not have is refused with each heading's size and the other files that
+  hold it.
 - **A run can require, skip, hand in or configure a workflow's stages.** A workflow definition or
   an overlay may declare `stages:`, each naming the nodes it covers and the node that decides it,
   with an optional default, a preset picked by a string input's value, and the stages it excludes.
