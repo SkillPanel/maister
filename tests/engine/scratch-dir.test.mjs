@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -32,7 +33,8 @@ test('outside a run, a fresh directory under .maister/scratch/, which git ignore
   assert.ok(path.isAbsolute(first), first);
   assert.match(below(root, first), /^\.maister\/scratch\/standards-discover-[A-Za-z0-9]{6}$/);
   assert.notEqual(first, second, 'each call makes its own directory');
-  assert.deepEqual(fs.readdirSync(first), [], 'the directory starts empty');
+  assert.deepEqual(fs.readdirSync(first), ['.gitignore'], 'the directory holds only its own ignore file');
+  assert.equal(fs.readFileSync(path.join(first, '.gitignore'), 'utf8'), '*\n');
   assert.equal(fs.readFileSync(path.join(root, '.maister/scratch/.gitignore'), 'utf8'), '*\n');
 });
 
@@ -50,6 +52,50 @@ test('an existing .gitignore in the scratch folder is kept as it is', t => {
   const root = scratchTree(t, { '.maister/scratch/.gitignore': '# kept\n*\n' });
   made(scratchDir(['--for=quick-design'], root));
   assert.equal(fs.readFileSync(path.join(root, '.maister/scratch/.gitignore'), 'utf8'), '# kept\n*\n');
+});
+
+/** `git` in `cwd`, its output as text. */
+const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+
+/** The paths `git add -A` stages at `root`, `/`-separated. */
+function staged(root) {
+  git(['add', '-A'], root);
+  return git(['diff', '--cached', '--name-only'], root).split('\n').filter(Boolean);
+}
+
+/**
+ * A draft written into a new directory, in a repository whose scratch folder
+ * already holds a `.gitignore` with other lines, is never staged; with the
+ * directory's own ignore file removed it is, so that file is what keeps it out.
+ */
+function assertDraftKeptOut(root, dir, scratchFolder) {
+  const draft = path.join(dir, 'draft.md');
+  fs.writeFileSync(draft, 'a review answer\n');
+  const inDir = below(root, dir);
+  assert.deepEqual(staged(root).filter(file => file.startsWith(`${inDir}/`)), [], 'nothing under the new directory is staged');
+  assert.equal(fs.readFileSync(path.join(scratchFolder, '.gitignore'), 'utf8'), 'keep.txt\n', 'the project\'s own ignore file is kept');
+
+  fs.unlinkSync(path.join(dir, '.gitignore'));
+  assert.ok(staged(root).includes(`${inDir}/draft.md`), 'without its own ignore file the draft is staged');
+}
+
+test('outside a run, a new directory stays out of git when the scratch folder\'s .gitignore holds other lines', t => {
+  const root = scratchTree(t, { '.maister/scratch/.gitignore': 'keep.txt\n' });
+  git(['init', '-q'], root);
+  const dir = made(scratchDir(['--for=review-answer'], root));
+  assertDraftKeptOut(root, dir, path.join(root, '.maister/scratch'));
+});
+
+test('in a run, a new directory stays out of git when the run\'s scratch folder\'s .gitignore holds other lines', t => {
+  const runDir = scratch(t);
+  freeze(runDir);
+  const root = path.resolve(runDir.dir, '..', '..', '..', '..');
+  const scratchFolder = path.join(runDir.dir, 'scratch');
+  fs.mkdirSync(scratchFolder, { recursive: true });
+  fs.writeFileSync(path.join(scratchFolder, '.gitignore'), 'keep.txt\n');
+  git(['init', '-q'], root);
+  const dir = made(scratchDir([`--state=${runDir.state}`, '--for=review-answer'], root));
+  assertDraftKeptOut(root, dir, scratchFolder);
 });
 
 test('a label that is not kebab, or a run that is not there, is refused and nothing is made', t => {

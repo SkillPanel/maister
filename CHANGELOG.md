@@ -171,6 +171,9 @@ in flight.
 - **A driver's answer keeps its own time, person and route.** A gate answer recorded on resume, and
   the revise that follows it, now take who answered, when and how it arrived from the driver's
   answer, instead of the moment the session recorded it.
+- **A scratch file is never staged.** Each directory `scratch-dir` makes holds a `.gitignore` of
+  its own that ignores everything in it, so a draft written there stays out of `git add -A` even
+  when your `.maister/scratch/.gitignore` holds other lines.
 
 ### Breaking changes
 
