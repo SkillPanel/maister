@@ -8,6 +8,16 @@ in flight.
 
 ### What's new
 
+- **A run can require, skip, hand in or configure a workflow's stages.** A workflow definition or
+  an overlay may declare `stages:`, each naming the nodes it covers and the node that decides it,
+  with an optional default, a preset picked by a string input's value, and the stages it excludes.
+  A run sends its choices under `orchestrator.options.stages` (`required`, `skip`, or `provided`
+  with the artifact's path); the freeze refuses a map that does not fit the declarations and
+  records each stage's value and where it came from under `workflow.stages`. A stage's `with:`
+  reaches its sub-run as inputs, and a stage the engine decides is read by a guard as
+  `${stages.<name>.on}`. For drivers: interface 3.6 adds the stage keys under `grammar`, each
+  workflow's `stages` under `workflow_declarations`, `stages` in the workflow block's keys and the
+  `state-freeze-stage*` refusals of `write-state`.
 - **The brief and the explainer name who chose plainly.** Product design's brief and explainer name the person who chose the direction by their recorded name, never as an `@` mention.
 - **Verification records a result for each requirement.** Each requirement and story of the
   specification, and each done-when line of the task, is recorded as met or open, an open one with
