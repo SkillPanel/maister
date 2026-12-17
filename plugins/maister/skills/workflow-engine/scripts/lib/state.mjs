@@ -4185,11 +4185,15 @@ function assertRunFolder(doc, patch, runDir) {
   // migration's runs live under `migrations/`, as `subrun-path` names them.
   const type = name === null ? '<type>' : name === 'migration' ? 'migrations' : name;
   const own = path.basename(runDir);
-  const folder = `.maister/tasks/${type}/${/^\d{4}-\d{2}-\d{2}-/.test(own) ? own : '<YYYY-MM-DD-slug>'}/`;
+  // The dated folder is part of the path: the session names it, today's date
+  // and a slug, and the freeze creates it. A folder already dated keeps its name.
+  const dated = /^\d{4}-\d{2}-\d{2}-/.test(own);
+  const folder = `.maister/tasks/${type}/${dated ? own : `${new Date().toISOString().slice(0, 10)}-<slug>`}/orchestrator-state.yml`;
   throw new Refusal('state-run-folder-misplaced',
     `this run's state file is in ${runDir}, which is not a run folder: a top-level run lives at .maister/tasks/<type>/<YYYY-MM-DD-slug>/ `
     + 'or .maister/umbrella/runs/<id>/ (a chain\'s own run in its runs/<child>/) under the project root. Nothing was written. '
-    + `Freeze it in ${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}; the freeze creates the folder`);
+    + `Freeze it with --state=${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}`
+    + `${dated ? '' : ', <slug> 3 to 5 key words of the description in kebab case'}; the freeze creates the folder`);
 }
 
 /**

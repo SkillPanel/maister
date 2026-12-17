@@ -20,6 +20,9 @@ in flight.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
+- **The freeze shows the exact run path.** A run frozen outside its dated folder is refused with
+  the `--state` path to use, today's date filled in, and the workflow guide spells that path out.
+
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
   the shell no longer runs part of a heading as a command or ends the argument early. Headings
