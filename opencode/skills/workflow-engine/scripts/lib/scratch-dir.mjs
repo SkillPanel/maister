@@ -13,10 +13,12 @@
  * project's `.maister/scratch/`, the project being the working directory (or
  * `CLAUDE_PROJECT_DIR`). `--for` names what the directory holds, a kebab
  * label. Each call makes a new directory, atomically, so two callers never
- * share one. The scratch folder holds a `.gitignore` of `*`, written once and
- * never over a file already there, so nothing in it is committed. Nothing is
- * ever deleted here: the folder is ignored, and a caller may leave its
- * directory where it is.
+ * share one. Each new directory holds a `.gitignore` of `*` of its own, which
+ * ignores itself too, so nothing in it is committed whatever the scratch
+ * folder's own `.gitignore` says: a project may keep one there with other
+ * lines. The scratch folder's `.gitignore` of `*` is written once and never
+ * over a file already there. Nothing is ever deleted here: the directory is
+ * ignored, and a caller may leave it where it is.
  *
  * Returns `{ok, path}` — the absolute path of the new directory — or
  * `{ok: false, errors}` with one refusal: `scratch-dir-bad-label` (`--for` is
@@ -37,7 +39,7 @@ export const SCRATCH_DIR = 'scratch';
 const LABEL = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LABEL_MAX = 40;
 
-/** A new empty directory for `label`, under the run of `state` or the project at `root`. */
+/** A new directory for `label`, holding only its own `.gitignore`, under the run of `state` or the project at `root`. */
 export function scratchDir({ label, state = null, root }) {
   if (typeof label !== 'string' || !LABEL.test(label) || label.length > LABEL_MAX) {
     return refuse('scratch-dir-bad-label',
@@ -56,7 +58,9 @@ export function scratchDir({ label, state = null, root }) {
   }
   try {
     ignoreAll(home);
-    return { ok: true, path: fs.mkdtempSync(path.join(home, `${label}-`)) };
+    const made = fs.mkdtempSync(path.join(home, `${label}-`));
+    ignoreAll(made);
+    return { ok: true, path: made };
   } catch (err) {
     return refuse('scratch-dir-unwritable', `${home} could not hold a new directory: ${err.message}. Nothing was made`);
   }
