@@ -13,6 +13,10 @@ in flight.
   `GATE-PENDING: <node>`, so there is nothing to look up.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
+- **The safety guard on subagents no longer blocks text that only mentions a guarded command.**
+  A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
+  passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
+  pipe into `xargs`, `find -exec` or a command substitution.
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
   the shell no longer runs part of a heading as a command or ends the argument early. Headings
