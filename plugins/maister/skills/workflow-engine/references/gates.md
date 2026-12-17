@@ -838,12 +838,12 @@ order, and the order is the contract:
    with `--node=<gate>`: it builds the request exactly as `gate-brief --request` prints it**; a
    refusal of that brief is handled as above. The one exception is a gate refused
    `gate-brief-no-graph` (above): its request is sent as JSON, by here-string or in the patch file.
-   **There is no second call here**: the run is pending from the moment
-   the request file lands, and while the gate is pending a host may deny the engine's shell calls.
+   **There is no second call here**: the run is pending once the request file lands; from then
+   a host may deny the engine's shell calls.
    **When `gate-request` answers `gate-request-unavailable`, this edition carries no gate
    module and the run cannot suspend:** stop with `RUN-FAILED: gate-request-unavailable` —
    never ask in session and never take a default answer.
-3. `GATE-PENDING: <node>` is printed as the **last** line of the turn.
+3. `GATE-PENDING: <node>`, the line `gate-request` prints last, is the turn's **last** line.
 4. The turn ends. Nothing polls, nothing waits, no session is left idle.
 
 **A running node suspends on a question set the same way** (`references/in-node-questions.md` § *In-node questions*): the node

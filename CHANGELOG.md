@@ -8,6 +8,9 @@ in flight.
 
 ### What's new
 
+- **A driven gate says how to end the turn.** Once a run suspends at a gate, the engine's last two
+  lines are an instruction to end the turn now and the exact line to end it on,
+  `GATE-PENDING: <node>`, so there is nothing to look up.
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
   the shell no longer runs part of a heading as a command or ends the argument early. Headings

@@ -120,6 +120,13 @@ function sameLanding(t, setUp, args, set) {
   assert.equal(one.stdout, two.stdout, 'the same files written, in the same order');
   assert.equal(one.stderr, two.stderr);
   const node = args[0].slice('--node='.length);
+  // The output ends with the turn's end: the instruction, then the exact last line.
+  const lines = one.stdout.trimEnd().split('\n');
+  assert.deepEqual(lines.slice(-2), [
+    'end the turn now: make no other call, and print the next line as the last line of the turn, word for word',
+    `GATE-PENDING: ${node}`,
+  ]);
+  assert.ok(lines.length > 2, 'the files written come first');
   const files = landed(after);
   assert.ok(files[`gates/${node}.request.yml`], 'the request file is written');
   assert.match(files['orchestrator-state.yml'], new RegExp(`gate_pending: \\{node: ${node}, `), 'the marker is set');
