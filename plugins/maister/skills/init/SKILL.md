@@ -219,9 +219,10 @@ subagents:
 # Copilot cells are model ids as /model lists them; Claude cells are haiku, sonnet, opus or fable;
 # Codex cells are model ids; agy cells are flash_lite, flash or pro; opencode cells are
 # provider/model, with an optional #variant, and every rung is inherit there until you set one;
+# omp cells are provider/model-id, with an optional @upstream or :level, inherit until you set one;
 # inherit, in a cell or as an entry's model, is your session's model.
 # effort is low, medium, high, xhigh or max; inherit sends none. An entry's own effort beats its rung's.
-# agy and opencode take no effort: there a call carries the model alone.
+# agy, opencode and omp take no effort: there a call carries the model alone.
 ```
 
 **The size rule.** `LARGE_CODEBASE_FILES = 2000`. Count the project's files: in a git repository, the files `git ls-files` lists outside `.maister/`; outside one, every file under the project root, skipping `node_modules`, `vendor`, `dist`, `build` and every directory whose name starts with a dot. When the count is above `LARGE_CODEBASE_FILES`, write the `Explore` line as

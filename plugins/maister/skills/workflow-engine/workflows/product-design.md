@@ -445,6 +445,10 @@ matches.
 The answer lines above are printed with the question, the reading of typed words
 appended to the `answer typed:` line: follow the one the person's answer matches.
 -->
+<!-- omp
+The answer lines above are printed with the question, the reading of typed words
+appended to the `answer typed:` line: follow the one the person's answer matches.
+-->
 
 Once the gate has spent its revises, it offers the directions and the stop only,
 and says in one line that no drawing rounds are left; remarks are still taken.

@@ -193,7 +193,7 @@ export const SHIPPED = Object.freeze({
 /** The keys of each level. A key outside its level's set warns and is dropped. */
 const BLOCK_KEYS = ['tiers', 'presets', 'default', 'agents', 'workflows'];
 const LAYER_KEYS = ['presets', 'default', 'agents', 'workflows'];
-const CELL_KEYS = ['claude', 'copilot', 'codex', 'agy', 'opencode', 'effort', 'premium'];
+const CELL_KEYS = ['claude', 'copilot', 'codex', 'agy', 'opencode', 'omp', 'effort', 'premium'];
 const ENTRY_KEYS = ['tier', 'preset', 'model', 'effort', 'choose', 'allowed', 'unassessed', 'ceiling', 'budget'];
 const HANDED_IN_KEYS = keysOf(HANDED_IN_LADDER);
 const WORKFLOW_KEYS = ['agents', 'nodes'];
@@ -215,6 +215,16 @@ const MODEL = /^[A-Za-z0-9._:/@[\]-]+$/;
  * no model there.
  */
 const OPENCODE_MODEL = /^[A-Za-z0-9._@-]+\/[A-Za-z0-9._:/@[\]-]+(?:#[A-Za-z0-9._-]+)?$/;
+
+/**
+ * An oh-my-pi model: `provider/model-id`, the form omp names a model in, with
+ * an optional `@upstream` (the provider a model id resolves through) and an
+ * optional `:level` thinking level, as a task result prints one
+ * (`zai/glm-4.5-flash:high`). The model id may hold slashes of its own, as a
+ * routing provider's do (`openrouter/anthropic/claude-sonnet-4.5`). A bare id
+ * names no provider.
+ */
+const OMP_MODEL = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-][A-Za-z0-9._\/-]*(?:@[A-Za-z0-9._-]+)?(?::[A-Za-z0-9._-]+)?$/;
 
 /** Where a project's config lives, relative to its root. */
 const CONFIG = path.join('.maister', 'config.yml');
@@ -367,7 +377,7 @@ function judgeCells(value, where, file, context, { tiers }) {
       continue;
     }
     if (!isMap(cell)) {
-      fault(at, `a ${tiers ? 'tier' : 'preset'} is a mapping of claude, copilot, codex, agy, opencode, effort and premium`);
+      fault(at, `a ${tiers ? 'tier' : 'preset'} is a mapping of claude, copilot, codex, agy, opencode, omp, effort and premium`);
       continue;
     }
     const kept = {};
@@ -379,6 +389,10 @@ function judgeCells(value, where, file, context, { tiers }) {
       }
       if (key === 'opencode' && !isOpencodeModel(item)) {
         fault(field, opencodeRefusal(item));
+        continue;
+      }
+      if (key === 'omp' && !isOmpModel(item)) {
+        fault(field, ompRefusal(item));
         continue;
       }
       if (key === 'claude' || key === 'copilot' || key === 'codex' || key === 'agy') {
@@ -1009,6 +1023,19 @@ function isOpencodeModel(value) {
 function opencodeRefusal(value) {
   const form = 'an opencode cell names a model as provider/model, with an optional #variant, such as openai/gpt-6.2-sol#high, or inherit';
   if (CLAUDE_ALIASES.includes(value)) return `"${value}" is a Claude Code alias, which opencode does not take: ${form}`;
+  if (isModel(value) && !value.includes('/')) return `"${value}" names no provider: ${form}`;
+  return `${describe(value)} is not a model name: ${form}`;
+}
+
+/** A model an oh-my-pi call takes: `provider/model-id`, an optional `@upstream` or `:level`, or `inherit`. */
+function isOmpModel(value) {
+  return value === INHERIT || (typeof value === 'string' && OMP_MODEL.test(value));
+}
+
+/** Why a value is no omp cell, with the form one takes. */
+function ompRefusal(value) {
+  const form = 'an omp cell names a model as provider/model-id, with an optional @upstream or :level suffix, such as zai/glm-4.5-flash:high, openrouter/anthropic/claude-sonnet-4.5 or litellm/opus, or inherit';
+  if (CLAUDE_ALIASES.includes(value)) return `"${value}" is a Claude Code alias, which oh-my-pi does not take: ${form}`;
   if (isModel(value) && !value.includes('/')) return `"${value}" names no provider: ${form}`;
   return `${describe(value)} is not a model name: ${form}`;
 }

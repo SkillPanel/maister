@@ -233,6 +233,44 @@ export function opencodeEngine() {
   return path.join(opencodeRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
 }
 
+/** The oh-my-pi build `ompRoot` returns, once made or found. */
+let ompVariant = null;
+
+/**
+ * The root of an oh-my-pi build of the plugin, the twin of `opencodeRoot`: for
+ * a test that checks what the omp build ships, or reaches omp behaviour through
+ * the engine it carries, whose stamp is omp's.
+ * `MAISTER_TEST_OMP_VARIANT` names one made already (`make test` builds once
+ * for every test file); without it, the build runs once per test process into a
+ * fresh folder under the OS temp directory, removed on exit. The path comes
+ * back resolved, as `opencodeRoot`'s does.
+ */
+export function ompRoot() {
+  if (ompVariant !== null) return ompVariant;
+  const given = process.env.MAISTER_TEST_OMP_VARIANT;
+  if (given) {
+    if (!fs.existsSync(path.join(given, 'package.json'))) {
+      throw new Error(`MAISTER_TEST_OMP_VARIANT=${given} holds no package.json; it names no oh-my-pi build`);
+    }
+    ompVariant = fs.realpathSync(given);
+    return ompVariant;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-omp-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const slash = file => file.split(path.sep).join('/');
+  const out = path.join(dir, 'omp');
+  const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/omp/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`the oh-my-pi build exited ${result.status}: ${result.stderr}`);
+  ompVariant = fs.realpathSync(out);
+  return ompVariant;
+}
+
+/** The engine script of the oh-my-pi build, `ompRoot`'s `workflow.mjs`. */
+export function ompEngine() {
+  return path.join(ompRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+}
+
 /**
  * Run one engine verb. `stdin` is sent as JSON unless it is already a string;
  * `env` is laid over the isolated environment, for a test that supplies its own

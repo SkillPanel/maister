@@ -252,7 +252,7 @@ state, which is why the set is closed. An `id:` written inside a node is refused
 | `options` | gate | The gate's answers and their effects (§ 6). A task node may not carry it |
 | `on` | both | Which endings of the node's needs let it run (§ 7) |
 | `dir` | task | A member repository this node dispatches into, which makes the definition a chain; may interpolate |
-| `provider` | task | The host a dispatched node's worker runs on, `claude`, `copilot`, `codex`, `agy` or `opencode`; only on a node that carries `dir:` |
+| `provider` | task | The host a dispatched node's worker runs on, `claude`, `copilot`, `codex`, `agy`, `opencode` or `omp`; only on a node that carries `dir:` |
 
 **Order.** Execution follows the ready set, not the file. Among nodes ready at once, the frozen
 order breaks the tie by id, and the order `needs` lists its entries in carries no meaning. A cycle
@@ -734,7 +734,7 @@ eject:
 | Tunable | How it merges |
 |---|---|
 | `with` | Key by key, one level deep: a key you name takes your value, `null` deletes the key, a key you leave out keeps its value, and a key whose value is a map is replaced whole |
-| `provider` | Replaces the node's own, `claude`, `copilot`, `codex`, `agy` or `opencode` |
+| `provider` | Replaces the node's own, `claude`, `copilot`, `codex`, `agy`, `opencode` or `omp` |
 
 **`add`** introduces a node under an id the graph does not carry. It must attach through a
 non-empty `needs`. An added node takes every node key, plus one:
@@ -784,9 +784,9 @@ standard, codex: deep, agy: deep}`, no `budget`), except in the built-in fix-loo
 performance's `verification`, migration's `issue-resolution` — where it has `model: inherit`;
 the three verification reviewers and `spec-auditor` on `tier: {claude: deep, copilot: standard, codex: deep, agy: deep}`;
 every other agent inherits. A `ceiling` is a rung or a rung per host, and a host it does not
-name has the top rung. A tier cell takes `codex` beside `claude` and `copilot`: a model id (`light` is `gpt-6-luna`, `standard` `gpt-6.2-sol`, `deep` `gpt-6.2-astra`) or `inherit`, and a project block that names no `codex` keeps the shipped values. A tier cell takes `agy` too, a tier word the Antigravity CLI names its models by (`light` is `flash_lite`, `standard` `flash`, `deep` `pro`) or `inherit`, never a Claude Code alias; a project block that names no `agy` keeps those. A tier cell takes `opencode` too: `provider/model` with an optional `#variant`, the only effort opencode takes, or `inherit`, never a Claude Code alias or a bare model id; the shipped table names no `opencode` cell, so an agent on opencode runs on the session's model until a project sets one. An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
+name has the top rung. A tier cell takes `codex` beside `claude` and `copilot`: a model id (`light` is `gpt-6-luna`, `standard` `gpt-6.2-sol`, `deep` `gpt-6.2-astra`) or `inherit`, and a project block that names no `codex` keeps the shipped values. A tier cell takes `agy` too, a tier word the Antigravity CLI names its models by (`light` is `flash_lite`, `standard` `flash`, `deep` `pro`) or `inherit`, never a Claude Code alias; a project block that names no `agy` keeps those. A tier cell takes `opencode` too: `provider/model` with an optional `#variant`, the only effort opencode takes, or `inherit`, never a Claude Code alias or a bare model id; the shipped table names no `opencode` cell, so an agent on opencode runs on the session's model until a project sets one. A tier cell takes `omp` too: `provider/model-id`, the model id slashes and all, with an optional `@upstream` and `:level`, or `inherit`, never a Claude Code alias or a bare model id; the shipped table names no `omp` cell either, so an agent on oh-my-pi runs on the session's model until a project sets one, and a set one reaches the call only where the session allows per-call models (`task.perCallModel`). An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
 whose per-host `tier` does not name the host is passed over there, as a pinned `model` is on
-Copilot, on Codex, on the Antigravity CLI and on opencode, and the next level answers. `inherit` in a `claude`, `copilot`, `codex`, `agy` or `opencode` cell or an entry's `model` is the
+Copilot, on Codex, on the Antigravity CLI, on opencode and on oh-my-pi, and the next level answers. `inherit` in a `claude`, `copilot`, `codex`, `agy`, `opencode` or `omp` cell or an entry's `model` is the
 session's model: it prints as `omit`, and is never refused as an alias nor counted as premium. A rung's effort applies to whatever runs on it unless the
 entry sets its own, and a project's cell is laid over the shipped one, so it keeps `high` unless
 it sets an effort; `effort: inherit` sends none. `dispatch-model` prints what an agent resolves to (its row: `references/verbs.md` § *The verbs some steps call* § `dispatch-model`). A block with an

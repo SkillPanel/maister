@@ -8,6 +8,8 @@
 # and never ships in the plugin. Its build inputs are plugins/maister,
 # platforms/copilot-cli, platforms/codex, platforms/agy, platforms/opencode,
 # platforms/lib.sh (which the build scripts source) and tools/interface.mjs.
+# The experimental oh-my-pi build is validated beside them, outside the tree,
+# and not published.
 #
 #   usage: publish-dist.sh --source-branch <beta|master> [--source-sha <sha>] [--remote <name>] [--no-push]
 #   --source-branch  the pushed branch: beta publishes dist/beta, master dist/stable
@@ -221,7 +223,7 @@ bash "$ROOT/platforms/copilot-cli/build.sh" --out "$WORK/tree/copilot" --baselin
 bash "$ROOT/platforms/codex/build.sh" --out "$WORK/tree/codex" ${CODEX_BASELINE_ARGS[@]+"${CODEX_BASELINE_ARGS[@]}"}
 bash "$ROOT/platforms/agy/build.sh" --out "$WORK/tree/agy" ${AGY_BASELINE_ARGS[@]+"${AGY_BASELINE_ARGS[@]}"}
 bash "$ROOT/platforms/opencode/build.sh" --out "$WORK/tree/opencode" ${OPENCODE_BASELINE_ARGS[@]+"${OPENCODE_BASELINE_ARGS[@]}"}
-make -C "$ROOT" validate VARIANT="$WORK/tree/copilot" CODEX_VARIANT="$WORK/tree/codex" AGY_VARIANT="$WORK/tree/agy" OPENCODE_VARIANT="$WORK/tree/opencode"
+make -C "$ROOT" validate VARIANT="$WORK/tree/copilot" CODEX_VARIANT="$WORK/tree/codex" AGY_VARIANT="$WORK/tree/agy" OPENCODE_VARIANT="$WORK/tree/opencode" OMP_VARIANT="$WORK/omp"
 
 # The Codex marketplace file at the branch root: the channel's marketplace,
 # listing the codex/ beside it. A Codex user adds the repository at this

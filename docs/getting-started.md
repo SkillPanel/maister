@@ -18,7 +18,10 @@ Codex asks, and type each command as a skill, `$maister:<name>`, so `/maister:in
 `$maister:init` there. On the Antigravity CLI, follow [Maister on the Antigravity CLI](agy.md): the
 commands are typed the same way as on Claude Code, `/maister:<name>`.
 On opencode, follow [Maister on opencode](opencode.md): the commands are typed as on Claude Code,
-and workflows run in the terminal interface.
+and workflows run in the terminal interface. The oh-my-pi build is experimental and built from a
+checkout: follow [Maister on oh-my-pi](omp.md), where a linked tree names commands by file
+(`/work`) and a skill runs as `/skill:maister:<name>`, so `/maister:init` below is
+`/skill:maister:init` there.
 
 ## Set up the project
 
@@ -208,7 +211,7 @@ the session: a card when the run starts, a band above the prompt with the curren
 `phase 5 of 12 · Implementation planning`, and at each checkpoint a short panel above the question.
 The step count leaves out checkpoints, and a skipped step keeps its place, so the total never
 shrinks. Nothing is drawn in the VS Code extension, in `claude -p`, with plugin modules switched off,
-or on Copilot CLI, Codex, the Antigravity CLI or opencode; each checkpoint question carries its context either way.
+or on Copilot CLI, Codex, the Antigravity CLI, opencode or oh-my-pi; each checkpoint question carries its context either way.
 
 ## Closing the session and resuming
 

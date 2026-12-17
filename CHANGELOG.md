@@ -8,6 +8,14 @@ in flight.
 
 ### What's new
 
+- **An experimental build for oh-my-pi.** `make build` now also writes `dist/omp/`, a build for
+  the oh-my-pi CLI (`omp`) from the same source, tested on omp 19.7.0. It is not published yet:
+  build a checkout and link it with `omp plugin link dist/omp`, as
+  [Maister on oh-my-pi](docs/omp.md) describes. Checkpoints are omp's `ask` form, agents are
+  `task` calls by their bare names, the implementation and verification loops run in your
+  session, and the command guard covers a subagent's `bash` calls and refuses its `eval` cells that
+  start a shell. For drivers: interface 3.5 adds `omp` to the host list, its session variable
+  `PI_SESSION_ID`, and the `ask` tool's call under `host.questions.omp`.
 - **Product design: choose a whole direction once, where it is drawn.** Instead of one question
   per decision area, the run draws the open directions whole, each a group of screens with a title
   and one line, and asks once: "Which direction should the brief build on?" The recommended

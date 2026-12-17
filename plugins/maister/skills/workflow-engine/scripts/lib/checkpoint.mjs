@@ -1719,6 +1719,107 @@ export function opencodeNoteCallOf(option, revise) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// oh-my-pi's ask tool
+// ---------------------------------------------------------------------------
+
+/** `text` as the HTML form's element bodies and attributes hold it. */
+function ompEscape(text) {
+  return String(text ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
+
+/**
+ * One question as a fieldset of omp's ask form: the question's lines as
+ * paragraphs, then the options as radios of one name — each the option's id as
+ * its value, its label and description as its words — the recommended one
+ * marked in its label, never checked: omp submits a form's current values when
+ * nobody answers in time, so a checked default would answer a gate with no
+ * person there; with nothing checked a timeout submits no value, which reads
+ * as nobody answered, and a single choice is `required`, so omp itself reads
+ * that timeout as unanswered. A multi-select is a checkbox group of the same name. The
+ * rows arrive mapped: `{id, label, description, recommended}`.
+ */
+export function ompFieldset({ id, question, header = null, rows, multi = false }) {
+  const lines = String(question ?? '').split('\n').map(line => line.trim()).filter(line => line !== '')
+    .map(line => `<p>${ompEscape(line)}</p>`).join('');
+  const kind = multi ? 'checkbox' : 'radio';
+  // A single choice is required, so a timeout that submits it empty is omp's
+  // own "no answer" rather than an empty form handed back as answered.
+  const required = multi ? '' : ' required';
+  const controls = rows.map(row => {
+    const description = row.description ? ` — ${ompEscape(row.description)}` : '';
+    return `<label><input type="${kind}" name="${ompEscape(id)}" value="${ompEscape(row.id)}"${required}> ${ompEscape(markedLabel(row.label, row.recommended === true))}${description}</label>`;
+  }).join('');
+  return `<fieldset>${header ? `<legend>${ompEscape(header)}</legend>` : ''}${lines}${controls}</fieldset>`;
+}
+
+/**
+ * A gate as omp's ask tool takes it, `{call}`: one form, one fieldset, the
+ * gate's decision under `decision` (FORM_PROPERTY), each option a radio of the
+ * option's id as its value — so an answer comes back as the ids the engine
+ * records and no label map goes beside it. A direction picker's rows are the
+ * picker's own, each its row's id.
+ */
+export function ompForm({ question, header, options, directions = null }) {
+  const rows = directions === null
+    ? options.map(option => ({ id: option.id, label: option.label, description: option.description ?? '', recommended: option.recommended === true }))
+    : options.map(option => {
+      if (option.details) return { id: option.id, label: unrecommended(option.label), description: DETAILS_DESCRIPTION, recommended: false };
+      const split = splitRow(option);
+      return { id: split.row.id, label: split.label, description: split.description || split.label, recommended: split.recommended === true };
+    });
+  return { call: { html: `<form>${ompFieldset({ id: FORM_PROPERTY, question, header, rows })}</form>` } };
+}
+
+/**
+ * What each answer to a gate's omp form means, one line an option, as
+ * `answerLines` says them, each keyed by the value its radio submits — the
+ * option's id — so a line matches the answer the session holds; More details
+ * is never recorded. A typed answer arrives through the form's own free-text,
+ * and a direction picker's typed words read as `typedReading` says them.
+ */
+export function ompAnswerLines({ options, directions = null }, { gate, noteCall, detailsAsk = false, typed = true }) {
+  const lines = options.map(option => {
+    const answer = `answer ${JSON.stringify(option.id)}:`;
+    if (option.details) {
+      return detailsAsk
+        ? `${answer} never recorded — ask the question the details: call prints, whole, in place of this one`
+        : `${answer} never recorded — write out what the details: call prints, then ask this again`;
+    }
+    if (option.mark) return `${answer} record its mark through write-state --next: ${markPatch(gate, option.option, option.mark)}`;
+    if (option.revise_note) return `${answer} ${reviseLine(option.option, option.revise_note)}`;
+    if (option.note_question) return `${answer} ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
+    return `${answer} record it through write-state --next: ${answerPatch(gate, option.id)}`;
+  });
+  if (directions === null) return lines;
+  return [...lines, ...namedLines(directions, gate), ...(typed ? [`answer typed: the person's own words — ${typedReading(directions, gate)}`] : [])];
+}
+
+/**
+ * A revise's note question on omp: `{call, lines}` with two or more
+ * suggestions — one checkbox fieldset of them, each its note as its value, so
+ * the answers are the notes — or `noteCallOf`'s text form with fewer, since
+ * the tool lists two options at the least and none are made up.
+ */
+export function ompNoteCallOf(option, revise) {
+  const suggestions = option.suggestions ?? [];
+  if (suggestions.length < PICKER_MIN) return noteCallOf(option, revise);
+  const fieldset = ompFieldset({
+    id: NOTE_PROPERTY,
+    question: unmarked(option.note_question.question),
+    header: option.note_question.header,
+    multi: true,
+    rows: suggestions.map(each => ({ id: each.note, label: unmarked(each.label), description: unmarked(each.description || each.note), recommended: false })),
+  });
+  return {
+    call: { html: `<form>${fieldset}</form>` },
+    lines: [
+      'the note: the notes chosen, joined by "; ", then any text typed; dismissed, or nothing chosen and nothing typed, is no note: ask again',
+      `send it: ${revise}: {"note": "<the note>"}`,
+    ],
+  };
+}
+
 /** An inline code span: a run of backticks, the code, and a run of the same length. */
 const CODE_SPAN = /(?<!`)(`+)([^`\n][^\n]*?)(?<!`)\1(?!`)/g;
 

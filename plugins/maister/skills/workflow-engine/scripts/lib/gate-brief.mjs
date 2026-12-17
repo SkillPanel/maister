@@ -160,7 +160,7 @@ import { questionSets } from './driver.mjs';
 import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE, areasProducer, clickableRow, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
 import { directionsOf, lastRoundOf, markedChoice } from './directions.mjs';
 import { gateTarget } from './ask-record.mjs';
-import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, ompSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
@@ -803,6 +803,13 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   if (form === 'ask' && SHIPPED_HOST === 'opencode') {
     const { call, labels } = opencodeSetForm(checkpoint);
     return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
+  }
+  // On oh-my-pi the set is one form: a fieldset a question, its id the field's
+  // name, each option's id its value — the answers come back as the ids, so no
+  // label map goes beside it.
+  if (form === 'ask' && SHIPPED_HOST === 'omp') {
+    const { call } = ompSetForm(checkpoint);
+    return { ok: true, ask: call, panel: null, errors: [], warnings };
   }
   if (form === 'ask') return { ok: true, ask: setForm(checkpoint), panel: null, errors: [], warnings };
   // The panel a pending set shows: display only, as a gate's is, so one that

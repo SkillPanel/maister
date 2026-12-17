@@ -24,6 +24,7 @@ const COPILOT = 'Copilot sentinel: send the dependent call after the first retur
 const CODEX = 'Codex sentinel: send the dependent call after the first returns.';
 const AGY = 'Agy sentinel: send the dependent call after the first returns.';
 const OPENCODE = 'opencode sentinel: send the dependent call after the first returns.';
+const OMP = 'omp sentinel: send the dependent call after the first returns.';
 const MARKED = [
   '## Calls',
   '',
@@ -43,11 +44,14 @@ const MARKED = [
   '<!-- opencode',
   OPENCODE,
   '-->',
+  '<!-- omp',
+  OMP,
+  '-->',
   'After the pair.',
   '',
 ].join('\n');
 
-test('the reader keeps a claude-code passage\'s text without its markers and drops a copilot, codex, agy or opencode comment whole, in reference too', t => {
+test('the reader keeps a claude-code passage\'s text without its markers and drops a copilot, codex, agy, opencode or omp comment whole, in reference too', t => {
   const kept = readerRows(guideRows(MARKED)).map(row => row.text);
   assert.deepEqual(kept, ['## Calls', '', 'Before the pair.', CLAUDE, 'After the pair.', '']);
 
@@ -60,7 +64,7 @@ test('the reader keeps a claude-code passage\'s text without its markers and dro
   const printed = reference({ ats: ['skills/demo/SKILL.md § Calls'], pluginRoot: root });
   assert.equal(printed.ok, true, JSON.stringify(printed.errors));
   assert.ok(printed.text.includes(CLAUDE), printed.text);
-  assert.doesNotMatch(printed.text, /<!--\s*\/?(?:claude-code|copilot|codex|agy|opencode)|Copilot sentinel|Codex sentinel|Agy sentinel|opencode sentinel/, printed.text);
+  assert.doesNotMatch(printed.text, /<!--\s*\/?(?:claude-code|copilot|codex|agy|opencode|omp)|Copilot sentinel|Codex sentinel|Agy sentinel|opencode sentinel|omp sentinel/, printed.text);
 });
 
 test('reference --at on a source section holding a Codex and an opencode twin prints neither host\'s text', () => {

@@ -627,8 +627,8 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.4, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold', () => {
-  assert.equal(INTERFACE.interface_version, '3.4');
+test('the file is at interface version 3.5, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block and the oh-my-pi question call, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold', () => {
+  assert.equal(INTERFACE.interface_version, '3.5');
   assert.equal(Object.hasOwn(INTERFACE, 'gate_answer'), true, 'a gate answer\'s mark block is declared');
   assert.ok(INTERFACE.gate_answer.keys.mark.keys.direction, 'the mark names its direction');
   assert.ok(INTERFACE.gate_request.keys.directions, 'a request may carry the directions a marking gate draws');
@@ -739,16 +739,23 @@ test('the host block equals the engine\'s declarations, in the source file and i
         line: shapes.QUESTION_LINE.opencode,
         typed: shapes.TYPED_LINE,
       },
+      omp: {
+        tool: 'ask',
+        keys: { html: { type: 'string', required: true } },
+        line: shapes.QUESTION_LINE.omp,
+        typed: shapes.TYPED_LINE,
+      },
     },
   };
   assert.deepEqual(shapes.CODEX_ASK, { tool: 'request_user_input', questions: 3, options: 3, header: 12 });
   assert.deepEqual(shapes.AGY_ASK, { tool: 'ask_question' }, 'the Antigravity CLI question tool takes no limits');
   assert.match(shapes.QUESTION_LINE.agy, /^question: printed below — ask_question's arguments, whole/);
   assert.deepEqual(shapes.OPENCODE_ASK, { tool: 'question', header: 12 }, 'opencode limits no count of questions or options');
+  assert.deepEqual(shapes.OMP_ASK, { tool: 'ask' }, "oh-my-pi's question tool is one HTML form");
   assert.equal(Object.hasOwn(INTERFACE.host.questions.opencode.label_shape.items.keys, 'question'), false, 'the label map has no split arm');
-  assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex', 'agy', 'opencode']);
+  assert.deepEqual(expected.hosts, ['claude', 'copilot', 'codex', 'agy', 'opencode', 'omp']);
   assert.equal(expected.session.variable, 'MAISTER_SESSION_ID');
-  assert.deepEqual(expected.session.own, { claude: 'CLAUDE_CODE_SESSION_ID', copilot: 'COPILOT_AGENT_SESSION_ID', codex: 'CODEX_SESSION_ID', agy: 'ANTIGRAVITY_CONVERSATION_ID', opencode: 'OPENCODE_SESSION_ID' });
+  assert.deepEqual(expected.session.own, { claude: 'CLAUDE_CODE_SESSION_ID', copilot: 'COPILOT_AGENT_SESSION_ID', codex: 'CODEX_SESSION_ID', agy: 'ANTIGRAVITY_CONVERSATION_ID', opencode: 'OPENCODE_SESSION_ID', omp: 'PI_SESSION_ID' });
   assert.deepEqual(INTERFACE.host, expected);
   assert.equal(Object.hasOwn(INTERFACE.host, 'variable'), false, 'no variable declares a session\'s host');
   const variant = JSON.parse(fs.readFileSync(path.join(VARIANT, 'interface.json'), 'utf8'));

@@ -282,7 +282,7 @@ const HOST_PASSAGES = [
 ].join('\n');
 const MARKED_FILES = ['skills/quick-dev/SKILL.md', 'skills/workflow-engine/references/gates.md', 'agents/implementation-runner.md'];
 /** A host marker line, any host, opener or closer. */
-const HOST_MARKER = /^[ \t]*<!--[ \t]*\/?(?:claude-code|copilot|codex|agy|opencode)(?:[ \t]|-->|$)/m;
+const HOST_MARKER = /^[ \t]*<!--[ \t]*\/?(?:claude-code|copilot|codex|agy|opencode|omp)(?:[ \t]|-->|$)/m;
 
 let markedBuild = null;
 /** One build of a scratch root whose MARKED_FILES end in HOST_PASSAGES, shared by the tests below. */

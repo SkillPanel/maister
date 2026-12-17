@@ -118,6 +118,18 @@ const OPENCODE_CALL = 'note: on opencode each agent above is one subagent tool c
   + 'and the model printed, left off when it prints omit; no effort is ever set. End the turn after the call: the reply arrives as a later message';
 
 /**
+ * The note, printed once for `omp`, that says how each agent above is called
+ * on oh-my-pi: one `task` tool call by the agent's bare name, which omp
+ * discovers from a linked plugin's own `agents/`, then `wait` for the reply.
+ * omp needs no definition pointer and no per-agent check here: an agent it
+ * does not hold is one its own unknown-agent diagnostic names.
+ */
+const OMP_CALL = 'note: on oh-my-pi each agent above is one task tool call: agent the agent\'s bare name (Explore: scout), the task text the prompt, '
+  + 'solutionSpace one line on how open the task is (the fix or design given, or what stays open), '
+  + 'and the model printed, left off when it prints omit or the session does not allow per-call models; no effort field is set. '
+  + 'The call starts the agent and returns at once: call wait to collect the reply before the next dispatch';
+
+/**
  * Resolve each of `agents` for `host`, as typed, with or without a state.
  * Returns `{ok, text, errors, warnings}`; `text` ends with a newline.
  */
@@ -166,7 +178,7 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
   const ignored = [];
   for (const agent of agents) {
     const answer = resolveAgent(agent, { block, workflow, node, tier, host, used });
-    lines.push(host === 'opencode'
+    lines.push(host === 'opencode' || host === 'omp'
       ? `${agent}: model ${modelShown(answer.model)} — source: ${answer.source}`
       : `${agent}: model ${modelShown(answer.model)}, effort ${answer.effort} — source: ${answer.source}`);
     if (answer.budget) notes.push(budgetNote(agent, answer.budget));
@@ -188,6 +200,7 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
     }
   }
   if (host === 'agy') notes.push(AGY_CALL());
+  if (host === 'omp') notes.push(OMP_CALL);
   if (host === 'opencode') {
     notes.push(OPENCODE_CALL);
     for (const agent of agents) {

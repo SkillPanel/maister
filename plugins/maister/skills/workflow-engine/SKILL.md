@@ -46,6 +46,9 @@ Calls where one needs the other's result never share a message; calls that only 
 <!-- opencode
 Calls where one needs the other's result never share a message; calls that only read may.
 -->
+<!-- omp
+Calls where one needs the other's result never share a message; calls that only read may.
+-->
 
 - Close a step, record a skip (one you judged, or one a brief's `now false` or `skip it:` line gives), or record a gate's answer with `--next`. What follows the `next:` line is the next step's brief: act on it and never ask for it again.
 - Call `node-brief --state=<state> --node=<id>` only after a run's first write, after a plain `run node-brief for it` line, after `resume-check` (its `step_call`) and after `gate-revise`; read its output whole. At a gate, run an `ask it:` line's call alone, then ask what it prints; never write a gate question by hand.
@@ -62,6 +65,9 @@ Pass a printed `question:` as printed. Run `ask again:` only to ask again (`refe
 Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
 -->
 <!-- opencode
+Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
+-->
+<!-- omp
 Pass a printed `question:` as printed. Run `ask again:` only to ask again (`references/gates.md` § *Terminal mode*), `details:` when the person asks for more.
 -->
 

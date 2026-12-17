@@ -624,6 +624,21 @@ export const OPENCODE_LABELS = {
   items: { type: 'object', keys: { id: text, labels: { type: 'object', required: true, value_type: 'string' } } },
 };
 
+/**
+ * oh-my-pi's question tool as the engine prints its call on an omp build:
+ * `{html}` — one HTML `<form>`. A question is one `<fieldset>` named by the
+ * question's id, each option a radio of the option's id as its value (a
+ * checkbox group for a multi-select), its words the label and the description,
+ * the recommended one marked in its label, none checked. The answers come back as the tool's result
+ * keyed by the ids, so no label map goes beside the record, and the tool
+ * offers a typed answer itself, so no Other is added. The tool limits no count
+ * of questions or options.
+ */
+export const OMP_ASK = { tool: 'ask' };
+
+/** The call of an omp ask: one form, the engine's to print and the session's to pass whole. */
+export const OMP_CALL = { html: text };
+
 /** The question record's label map, and the lines a Codex brief prints above a call and above a typed question. */
 export { ASK_LABELS, QUESTION_LINE, TYPED_LINE } from './ask-record.mjs';
 

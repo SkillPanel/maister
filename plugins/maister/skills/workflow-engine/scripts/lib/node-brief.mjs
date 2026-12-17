@@ -195,7 +195,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines, ompAnswerLines, ompForm, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -286,11 +286,12 @@ const SCHEMES = {
 
 /**
  * How a `skill:` step runs on this build, as its convention row says it: the
- * Skill tool on Claude Code, Copilot's skill tool, and on Codex and the
- * Antigravity CLI, which have no skill tool, its SKILL.md read and followed.
+ * Skill tool on Claude Code, Copilot's skill tool, on Codex and the
+ * Antigravity CLI, which have no skill tool, its SKILL.md read and followed,
+ * and on oh-my-pi, whose skills load by URI, its skill:// URI read and followed.
  */
 function skillHow() {
-  return { copilot: 'skill tool', codex: 'its SKILL.md read and followed', agy: 'its SKILL.md read and followed' }[shippedHost()] ?? SCHEMES.skill.how;
+  return { copilot: 'skill tool', codex: 'its SKILL.md read and followed', agy: 'its SKILL.md read and followed', omp: 'its skill:// URI read and followed' }[shippedHost()] ?? SCHEMES.skill.how;
 }
 
 /** Statuses under which a node's declared values read as false or null. */
@@ -724,21 +725,22 @@ function prepareLine({ state, node, kind, warnings }) {
 }
 
 /** The flags that print each host's question as its tool's arguments. */
-const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask', opencode: '--ask' };
+const ASK_FORM = { claude: '--ask --picker=rich', copilot: '--ask', codex: '--ask', agy: '--ask', opencode: '--ask', omp: '--ask' };
 
 /**
- * The `details:` call each host's brief prints. On Claude Code it prints the
- * gate asked again with the full brief as its question, to ask whole; the
- * other hosts print the brief as text, to write out before asking again.
+ * The `details:` call each host's brief prints. On Claude Code and oh-my-pi it
+ * prints the gate asked again with the full brief as its question, to ask
+ * whole; the other hosts print the brief as text, to write out before asking
+ * again.
  */
-const DETAILS_FORM = { claude: '--ask --picker=rich --details', copilot: '--details', codex: '--details', agy: '--details', opencode: '--details' };
+const DETAILS_FORM = { claude: '--ask --picker=rich --details', copilot: '--details', codex: '--details', agy: '--details', opencode: '--details', omp: '--ask --details' };
 
 /**
  * Whether a due gate's brief prints its question, by the host this plugin
  * ships for. A host set false here prints the `ask it:` line instead, word for
  * word, as before the question was folded into the brief.
  */
-export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true, agy: true, opencode: true };
+export const FOLDED_QUESTION = { claude: true, copilot: true, codex: true, agy: true, opencode: true, omp: true };
 
 /** The `question:` line each host's brief prints above its question, which `--ask` prints too on Copilot. */
 export { QUESTION_LINE };
@@ -788,6 +790,7 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   const codex = host === 'codex';
   const agy = host === 'agy';
   const opencode = host === 'opencode';
+  const omp = host === 'omp';
   // A refusal of the question is never the brief's: it becomes the warning below.
   const { ok, errors, picker, ask, panel, warnings: notes } = gateBrief({ state, node, form: 'json', picker: copilot || codex || agy || opencode ? 'plain' : 'rich', doc });
   if (!ok) {
@@ -826,6 +829,15 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
     const answers = opencodeAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.opencode} --note=${id}`, details: `gate-brief ${target} --details` });
     return { text: recordAsk({ runDir, call: picker.form, labels: picker.labels }), answers };
   }
+  if (omp) {
+    // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
+    if (picker.options.length === 0) return null;
+    // What the verb prints as warnings beside its call: a page to regenerate before asking.
+    warnings.push(...(notes || []).map(note => note.message ?? note));
+    const target = gateTarget(state, node);
+    const answers = ompAnswerLines(picker, { gate: node, noteCall: id => `gate-brief ${target} ${ASK_FORM.omp} --note=${id}`, detailsAsk: true });
+    return { text: askText(ompForm(picker).call), answers };
+  }
   // What the verb prints as warnings beside its call: a page to regenerate before asking.
   warnings.push(...(notes || []).map(note => note.message ?? note));
   const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.claude} --note=${id}`;
@@ -861,8 +873,8 @@ function modelText(agent, node, doc) {
     node,
     host: shippedHost(),
   });
-  // opencode's call carries a model only when the cell names one, and never an effort.
-  if (onOpencode()) return answer.model === 'omit' ? `the session's own model (source: ${answer.source})` : `model ${answer.model} (source: ${answer.source})`;
+  // opencode's and omp's calls carry a model only when the cell names one, and never an effort.
+  if (onOpencode() || onOmp()) return answer.model === 'omit' ? `the session's own model (source: ${answer.source})` : `model ${answer.model} (source: ${answer.source})`;
   return `model ${modelShown(answer.model)}, effort ${answer.effort} (source: ${answer.source})`;
 }
 
@@ -885,7 +897,8 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const known = SCHEMES[scheme] ?? null;
   const dispatched = typeof resolved?.dir === 'string' && resolved.dir !== '';
   const skillId = scheme === 'skill' && uses && onOpencode() ? uses.slice(uses.indexOf(':') + 1) : null;
-  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : scheme === 'skill' ? skillHow() : known?.how ?? 'unknown';
+  const ompSkill = scheme === 'skill' && uses && !dispatched && onOmp() ? ompSkillUri(uses.slice(uses.indexOf(':') + 1)) : null;
+  const how = dispatched ? `dispatched to ${shown(interpolate(resolved.dir, context))}` : skillId ? `the skill tool, id ${skillId}` : ompSkill ? `${ompSkill} read and followed` : scheme === 'skill' ? skillHow() : known?.how ?? 'unknown';
 
   const agent = scheme === 'agent' && uses && !dispatched ? uses.slice(uses.indexOf(':') + 1) : null;
   const codex = onCodex();
@@ -901,6 +914,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   }
   if (agent && agy) {
     lines.splice(1, 1, `runs: ${uses} — invoke_subagent with TypeName ${agyType(agent)}, ${modelText(agent, node, context.doc)}, its Prompt opening ${agyRootLine()}`, AGY_WAIT);
+  }
+  if (agent && onOmp()) {
+    lines.splice(1, 1, `runs: ${uses} — the task tool with agent ${ompDispatchName(agent)}, ${modelText(agent, node, context.doc)}, its solutionSpace one line on how open the task is; the call starts the agent and returns at once: \`wait\` collects its reply`);
   }
   if (resolved && typeof resolved.when === 'string') lines.push(whenLine(resolved.when, context));
   const attempt = attemptOf(entry);
@@ -928,6 +944,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   } else if (delegates.length && agy) {
     lines[1] = `runs: ${uses} — inline, its delegates dispatched through invoke_subagent`;
     lines.push(AGY_DELEGATES(node), ...delegates.map(each => `- ${each} (TypeName ${agyType(each)}): ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
+  } else if (delegates.length && onOmp()) {
+    lines[1] = `runs: ${uses} — inline, its delegates dispatched through the task tool`;
+    lines.push(OMP_DELEGATES(node), ...delegates.map(each => `- ${ompDispatchName(each)}: ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
   } else if (delegates.length) {
     lines[1] = `runs: ${uses} — inline, its delegates dispatched through the Task tool`;
     lines.push(delegatesLine(node), ...delegates.map(each => `- ${dispatchName(each)}: ${modelText(each.slice(each.indexOf(':') + 1), node, context.doc)}`));
@@ -1196,6 +1215,18 @@ function dispatchName(agent) {
   return agent;
 }
 
+/**
+ * An agent as omp's task tool takes it: the bare name — omp registers the
+ * plugin's agents under it and refuses a prefixed one — another plugin's name
+ * kept as written, and `Explore` as omp's built-in `scout`, its read-and-search
+ * type.
+ */
+function ompDispatchName(agent) {
+  const at = agent.indexOf(':');
+  const bare = at < 0 || agent.slice(0, at) !== OWN_PLUGIN ? agent : agent.slice(at + 1);
+  return bare === 'Explore' ? 'scout' : bare;
+}
+
 /** The name this plugin is registered under, the same on every host. */
 const OWN_PLUGIN = 'maister';
 
@@ -1212,6 +1243,27 @@ function onCodex() {
 /** Whether this copy of the plugin is opencode's build: its dispatch lines name the subagent tool. */
 function onOpencode() {
   return shippedHost() === 'opencode';
+}
+
+/**
+ * A skill's URI on oh-my-pi, `skill://<name>`: omp registers a skill under its
+ * frontmatter `name`, which is `maister:<id>` for some skills and the bare id
+ * for others, so the URI comes from the skill's own file; the bare id when the
+ * file names none.
+ */
+function ompSkillUri(id) {
+  let name = id;
+  try {
+    const text = fs.readFileSync(path.join(pluginRoot(), 'skills', id, 'SKILL.md'), 'utf8');
+    const found = /^---\r?\n(?:[^\n]*\r?\n)*?name:[ \t]*["']?([^"'\r\n]+?)["']?[ \t]*\r?\n/.exec(text);
+    if (found) name = found[1];
+  } catch { /* no file of that id: the bare id */ }
+  return `skill://${name}`;
+}
+
+/** Whether this copy of the plugin is oh-my-pi's build: its dispatch lines name the task tool. */
+function onOmp() {
+  return shippedHost() === 'omp';
 }
 
 /**
@@ -1267,6 +1319,7 @@ function agentCall(agent, node, context) {
     const call = opencodeCall(agent, node, context);
     return { text: `${call.name} through the subagent tool, ${call.delegate}`, stop: call.stop };
   }
+  if (onOmp()) return { text: `${ompDispatchName(agent)} through the task tool, ${modelText(agent, node, context.doc)}`, stop: [] };
   if (!onCodex()) return { text: `${dispatchName(agent)}, ${modelText(agent, node, context.doc)}`, stop: [] };
   const call = codexCall(agent, node, context);
   return { text: `${call.name} through spawn_agent, ${call.delegate}`, stop: call.stop };
@@ -1335,6 +1388,12 @@ function opencodeCall(agent, node, context, resolvedAs = agent) {
 const OPENCODE_DELEGATES = node => 'delegates: dispatch each agent below through the subagent tool, pointed at the definition beside it, on the model beside it, '
   + 'whatever the size of the project or the task — never do its work in this session. '
   + `The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=${node} pasted unedited`;
+
+/** A `direct:` step's `delegates:` line on the oh-my-pi build. */
+const OMP_DELEGATES = node => 'delegates: dispatch each agent below through the task tool, by the bare name beside it, on the model beside it, with a solutionSpace line on how open its task is, '
+  + 'whatever the size of the project or the task — never do its work in this session. '
+  + `The closing write lists each in "delegated" and is refused without it — each prompt carries run-context --node=${node} pasted unedited. `
+  + 'The task call starts the agent and returns at once: `wait` collects its reply before the next dispatch.';
 
 /** A `direct:` step's `delegates:` line on the Codex build. */
 const CODEX_DELEGATES = node => 'delegates: dispatch each agent below through spawn_agent, pointed at the definition beside it, on the model and effort beside it, '
@@ -1559,6 +1618,9 @@ function askWithLine(state, runDir, node, host) {
   }
   if (host === 'opencode') {
     return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question tool call it prints whole, as printed — never compose the call yourself`;
+  }
+  if (host === 'omp') {
+    return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the ask tool's call it prints whole, as printed — never compose the form yourself`;
   }
   return `ask with: write each question set to ${patch} as the in-node questions reference shapes it, then run ${call} and pass the question it prints to the question tool whole, its requestedSchema's type and required included — never compose the form yourself`;
 }

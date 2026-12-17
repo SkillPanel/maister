@@ -329,6 +329,8 @@ Browser checks, user guides with screenshots and the mockup looks and pictures u
 
 More in [Maister on GitHub Copilot CLI](docs/copilot.md), [Maister on Codex](docs/codex.md), [Maister on the Antigravity CLI](docs/agy.md) and [Maister on opencode](docs/opencode.md).
 
+An experimental oh-my-pi build is generated from the same source. It is not published yet: you build it from a checkout and link it locally, as [Maister on oh-my-pi](docs/omp.md) describes.
+
 ## Documentation
 
 The [documentation index](docs/README.md) routes you by what you want to do. The pages:
@@ -345,6 +347,7 @@ The [documentation index](docs/README.md) routes you by what you want to do. The
 - [Maister on Codex](docs/codex.md): installing, trusting the hooks, the question picker and the differences
 - [Maister on the Antigravity CLI](docs/agy.md): installing, answering questions, the guard, the models and the differences
 - [Maister on opencode](docs/opencode.md): installing, running in the terminal interface, the question form and the differences
+- [Maister on oh-my-pi](docs/omp.md) (experimental): building and linking it locally, the question form, the guard and the differences
 - [Upgrading from 2.x](docs/upgrading-from-2x.md): what changes and what to do first
 - [Troubleshooting](docs/troubleshooting.md): symptoms and fixes
 - [Changelog](CHANGELOG.md): what changed in each release

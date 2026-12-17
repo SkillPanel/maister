@@ -18,7 +18,7 @@
  *                  --state instead, the definition, overlays and profile
  *                  that run recorded and the kind of each of its gates)
  *   write-state    --state, --patch-file (or the patch as JSON on stdin),
- *                  --host at the freeze (claude, copilot, codex, agy or opencode), optional
+ *                  --host at the freeze (claude, copilot, codex, agy, opencode or omp), optional
  *                  --no-open (the freeze opens the run's dashboard otherwise),
  *                  optional --next
  *                                                             changed paths
@@ -1722,8 +1722,9 @@ async function runGateBrief(flags) {
     throw new UsageError('gate-brief takes --picker only with --json or --ask, never beside --patch-file: it shapes the in-session picker');
   }
   // `--json` renders the profile with descriptions unless told otherwise; a
-  // gate's `--ask` the labels-only call, as it always has.
-  const picker = flags.picker ?? (form === 'ask' && flags['patch-file'] === undefined ? 'plain' : 'rich');
+  // gate's `--ask` the labels-only call, as it always has — on oh-my-pi, whose
+  // tool shows a description under each option, the profile with descriptions.
+  const picker = flags.picker ?? (form === 'ask' && flags['patch-file'] === undefined ? (SHIPPED_HOST === 'omp' ? 'rich' : 'plain') : 'rich');
   if (!PICKERS.includes(picker)) {
     throw new UsageError(`gate-brief --picker takes ${PICKERS.join(' or ')}, not "${picker}"`);
   }
@@ -1770,15 +1771,17 @@ async function runGateBrief(flags) {
     return EXIT.OK;
   }
   if (form === 'ask') {
-    const code = picker === 'rich' && questions === undefined
-      ? await printRichAsk(flags, result)
-      : SHIPPED_HOST === 'codex'
-        ? await printCodexAsk(flags, result)
-        : SHIPPED_HOST === 'agy'
-          ? await printAgyAsk(flags, result)
-          : SHIPPED_HOST === 'opencode'
-            ? await printOpencodeAsk(flags, result)
-            : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
+    const code = SHIPPED_HOST === 'omp'
+      ? await printOmpAsk(flags, result)
+      : picker === 'rich' && questions === undefined
+        ? await printRichAsk(flags, result)
+        : SHIPPED_HOST === 'codex'
+          ? await printCodexAsk(flags, result)
+          : SHIPPED_HOST === 'agy'
+            ? await printAgyAsk(flags, result)
+            : SHIPPED_HOST === 'opencode'
+              ? await printOpencodeAsk(flags, result)
+              : printAsk(flags, result, entryOf(module, 'noteForm', VERBS['gate-brief'].module));
     // The set has become the call: a file left behind would read as a patch
     // not yet applied. A refusal keeps it, for the caller to correct.
     if (code === EXIT.OK && questions !== undefined) consumeFile(patchFileOf(flags));
@@ -1896,6 +1899,75 @@ async function printRichAsk(flags, result) {
   const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
   process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
   return EXIT.OK;
+}
+
+/**
+ * `gate-brief --ask` on an oh-my-pi build: the call of the `ask` tool — one
+ * HTML form, each option a radio of the option's id as its value — above the
+ * `question:` line and what each answer means (`ompAnswerLines`), each line
+ * keyed by the value its radio submits, so it matches the answer the session
+ * holds. No record is kept: the answer comes back as the tool's result on
+ * every host that asks in-session, and a record is for a hook that hands a
+ * call over, which this host's does not. Under `--note`, a chosen revise's
+ * note question (`ompNoteCallOf`): a form of checkbox suggestions whose
+ * answers are the notes, or — with fewer than two suggestions — the question
+ * as words to send; either way a `send it:` line gives the `gate-revise` call.
+ * Under `--details`, the full brief as the form's question
+ * (`printOmpDetails`). A question set prints its call and the typed line after
+ * it, as on Codex, the Antigravity CLI and opencode. A gate with no option left
+ * prints its question as words.
+ */
+async function printOmpAsk(flags, result) {
+  if (!result.ok) return EXIT.REJECTED;
+  // A question set arrives as its call already built (`ompSetForm`): the call
+  // and nothing else, the free-text property a typed line after it, as on
+  // Codex, the Antigravity CLI and opencode.
+  if (result.ask) return printCall(flags, result.ask, { after: [TYPED_LINE.property] });
+  const shapes = await loadModule('checkpoint.mjs');
+  const target = gateTarget(flags.state, flags.node);
+  if (flags.details === true) return printOmpDetails(flags, result, shapes, target);
+  if (flags.note === undefined) {
+    // A gate the changed workflow no longer holds has no option to list: its question as words.
+    if (result.picker.options.length === 0) {
+      process.stdout.write(`${NO_OPTIONS_LINE}\n\n${result.picker.question}\n`);
+      return EXIT.OK;
+    }
+    const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+    const lines = [QUESTION_LINE.omp, ...entryOf(shapes, 'ompAnswerLines', 'checkpoint.mjs')(result.picker, { gate: flags.node, noteCall, detailsAsk: true })];
+    return printLined(lines, entryOf(shapes, 'ompForm', 'checkpoint.mjs')(result.picker).call);
+  }
+  const option = result.picker.options.find(each => each.id === flags.note);
+  if (!option?.note_question) return refuseNote(flags, result);
+  const note = entryOf(shapes, 'ompNoteCallOf', 'checkpoint.mjs')(option, `gate-revise ${target} --option=${option.id}`);
+  if (note.call) return printLined([NOTE_LINE.call, ...note.lines], note.call);
+  const yes = note.yes === null ? '' : `; a reply of "yes" sends: ${note.yes}`;
+  process.stdout.write(`${NOTE_LINE.text}${yes}\n${note.send}\n\n${note.text}\n`);
+  return EXIT.OK;
+}
+
+/**
+ * `gate-brief --ask --details` on an oh-my-pi build: the gate asked again with
+ * the full brief as its question, as a form the session passes whole in place
+ * of the gate's question, printed as `--ask` prints the gate — the `question:`
+ * line, what each answer means, then the call. When the brief does not fit, the
+ * question names the file that holds the whole brief, written here, and a
+ * `left out:` line (`REST_NOTE`) above the call says that line is passed on too.
+ */
+function printOmpDetails(flags, result, shapes, target) {
+  if (result.picker.options.length === 0) {
+    process.stdout.write(result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+    return EXIT.OK;
+  }
+  const brief = entryOf(shapes, 'detailsBriefPath', 'checkpoint.mjs')(flags.state, flags.node);
+  const asked = entryOf(shapes, 'detailsPicker', 'checkpoint.mjs')(result.checkpoint, result.picker, brief.shown);
+  if (asked.dropped.length) {
+    fs.mkdirSync(path.dirname(brief.file), { recursive: true });
+    fs.writeFileSync(brief.file, result.more_details.endsWith('\n') ? result.more_details : `${result.more_details}\n`);
+  }
+  const picker = { ...result.picker, question: asked.question, options: asked.options };
+  const noteCall = id => `gate-brief ${target} --ask --note=${id}`;
+  const lines = [QUESTION_LINE.omp, ...(asked.dropped.length ? [REST_NOTE] : []), ...entryOf(shapes, 'ompAnswerLines', 'checkpoint.mjs')(picker, { gate: flags.node, noteCall, detailsAsk: true })];
+  return printLined(lines, entryOf(shapes, 'ompForm', 'checkpoint.mjs')(picker).call);
 }
 
 /**

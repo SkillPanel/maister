@@ -103,7 +103,7 @@ safe.
 You have three choices for a task in flight.
 
 **Finish it on 2.x.** Do this before you upgrade, or install the 2.x line later (see
-[Staying on 2.x](#staying-on-2x)). There is no 2.x build for Codex, the Antigravity CLI or opencode: finish the
+[Staying on 2.x](#staying-on-2x)). There is no 2.x build for Codex, the Antigravity CLI, opencode or oh-my-pi: finish the
 task under Claude Code or Copilot CLI on their 2.x lines.
 
 **Continue it as a new run on 3.0.** Development, research and product design accept the old task
@@ -222,6 +222,13 @@ task started on 2.x resumes under Claude Code or GitHub Copilot CLI on their 2.x
 [Staying on 2.x](#staying-on-2x)), or starts over on 3.x, on the Antigravity CLI as anywhere else.
 Given a 2.x task directory, the Antigravity CLI build says the same and changes nothing in it. See
 [Maister on the Antigravity CLI](agy.md).
+
+## oh-my-pi
+
+There is no 2.x build for oh-my-pi; its experimental build starts with 3.x. A task started on 2.x
+resumes under Claude Code or GitHub Copilot CLI on their 2.x lines (see
+[Staying on 2.x](#staying-on-2x)), or starts over on 3.x. Given a 2.x task directory, the oh-my-pi
+build says the same and changes nothing in it. See [Maister on oh-my-pi](omp.md).
 
 ## Staying on 2.x
 

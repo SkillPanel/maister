@@ -20,6 +20,10 @@
  * `rootConversationId` are both set and differ. A subagent gets the plugin-root
  * paragraph alone, never the orchestrator rules; the main session gets the
  * whole text. Both go out as one `injectSteps` system message.
+ *
+ * On oh-my-pi (HOOK_SHAPE omp) the script takes its Claude Code branch: the
+ * extension module runs it once for the main session and adds its
+ * `additionalContext` to that session's system prompt.
  */
 
 import fs from 'node:fs';

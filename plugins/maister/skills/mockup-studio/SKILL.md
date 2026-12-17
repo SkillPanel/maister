@@ -278,6 +278,10 @@ does next. A caller's step closes after it, never between the two.
      A dispatch returns at once and its result arrives as a later message: wait for every group's
      result message, and then run `finish`. The turn goes on until `finish`.
      -->
+     <!-- omp
+     Each drawer is one `task` call, which starts the agent and returns at once: call `wait` for
+     every group's result, and only then run `finish`. The turn goes on until `finish`.
+     -->
      No drawer is ever resumed, and the turn waits until every dispatched group has returned. A
      group that failed, or left a screen without its markup, gets one fresh dispatch whose prompt
      says "the files already there are kept; draw the rest", and then the main session draws what

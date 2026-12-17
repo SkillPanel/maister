@@ -69,7 +69,7 @@ const TEXT_CHECKS = [
   [/\$maister:/, 'names `$maister:`, which is how a person types a skill on Codex'],
   [/spawn_agent/, 'names `spawn_agent`, which is Codex\'s dispatch'],
   [/request_user_input/, 'names `request_user_input`, which is Codex\'s question tool'],
-  [/^\s*<!--\s*\/?(?:claude-code|copilot|codex|opencode)(?:\s|-->|$)/, 'carries a host marker the build should have resolved'],
+  [/^\s*<!--\s*\/?(?:claude-code|copilot|codex|opencode|omp)(?:\s|-->|$)/, 'carries a host marker the build should have resolved'],
   [/rich-picker|plain-picker|--picker=rich/, 'carries a picker marker or the rich profile the build should have resolved'],
 ];
 

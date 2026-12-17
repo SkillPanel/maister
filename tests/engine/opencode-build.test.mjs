@@ -322,7 +322,7 @@ test('an opencode passage is kept only in the opencode tree', () => {
   assert.ok(!squash(gates).includes('its `requestedSchema` with `type` and `required` included'), 'nor Copilot\'s');
   assert.ok(squash(read(tree, 'skills/init/SKILL.md')).includes('opencode\'s `question` tool is always on'));
   for (const file of prose(tree)) {
-    assert.doesNotMatch(read(file, ''), /^\s*<!--\s*\/?(?:claude-code|copilot|codex|opencode|rich-picker|plain-picker)(?:\s|-->|$)/m, path.relative(tree, file));
+    assert.doesNotMatch(read(file, ''), /^\s*<!--\s*\/?(?:claude-code|copilot|codex|opencode|omp|rich-picker|plain-picker)(?:\s|-->|$)/m, path.relative(tree, file));
   }
   // The source holds one opencode passage after each Codex one, right after it
   // or after the Antigravity CLI passage that follows it.
@@ -443,8 +443,8 @@ test('the host lists in README.md and CLAUDE.md name opencode', () => {
   const claude = readDoc('CLAUDE.md');
   assert.match(claude, /the opencode variant into the ignored `dist\/opencode\/`/);
   assert.match(claude, /^dist\/opencode\/ /m);
-  assert.match(claude, /Never commit a Copilot, Codex, Antigravity CLI or opencode build/);
-  assert.match(claude, /`make clean` \| Delete all four builds/);
+  assert.match(claude, /Never commit a Copilot, Codex, Antigravity CLI, opencode or oh-my-pi build/);
+  assert.match(claude, /`make clean` \| Delete all five builds/);
   assert.match(claude, /The opencode build rewrites source too/);
 });
 

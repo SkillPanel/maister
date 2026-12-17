@@ -361,7 +361,7 @@ its bare name, and the engine looks for the file behind that name in four places
 
 The project is whatever the host declares as the project directory, or the directory the workflow
 is run from. The Claude Code, Copilot CLI and Codex layouts are searched whatever host is running,
-so a project opened under any of the five hosts finds the names those layouts hold. opencode's own folders are searched only when the workflow runs under opencode, so a
+so a project opened under any of the six hosts finds the names those layouts hold, and oh-my-pi's own folders (`.omp/`) are not searched. opencode's own folders are searched only when the workflow runs under opencode, so a
 name found only there resolves under opencode alone. Codex's home is `$CODEX_HOME` when that is
 set, else `~/.codex`. opencode's configuration folder is `$XDG_CONFIG_HOME/opencode` when that is
 set, else `~/.config/opencode`, and its npm cache is `opencode/npm` under `$XDG_CACHE_HOME` when
@@ -540,7 +540,7 @@ A tool that pins a commit of the plugin — a dashboard, a validator, a script t
 state — can read what that commit offers from one file instead of keeping its own list:
 `interface.json` at the plugin's root (`plugins/maister/interface.json`). The GitHub Copilot,
 Codex, Antigravity CLI and opencode builds carry their own, because their hooks and tool names are that host's:
-`copilot/interface.json`, `codex/interface.json`, `agy/interface.json` and `opencode/interface.json` on the `dist/stable` and `dist/beta` branches. Diff it between two pins to see what changed.
+`copilot/interface.json`, `codex/interface.json`, `agy/interface.json` and `opencode/interface.json` on the `dist/stable` and `dist/beta` branches. The experimental oh-my-pi build writes one too, `dist/omp/interface.json` in a checkout, and is not published. Diff it between two pins to see what changed.
 
 It lists the agents, skills and commands the plugin ships, its hooks, the MCP tool names it calls,
 the built-in workflows, the engine's verbs with their flags and the refusal codes each can raise,

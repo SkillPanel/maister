@@ -68,7 +68,7 @@ const TEXT_CHECKS = [
   [/WebFetch|WebSearch/, 'names a Claude Code web tool; write "a web tool if the session offers one"'],
   [/AskUserQuestion/, 'names AskUserQuestion; this host asks with `ask_question`'],
   [/TypeName[:\s`"]+maister:/, 'gives a `TypeName` a `maister:` prefix; the name is the agent\'s bare name'],
-  [/^\s*<!--\s*\/?(?:claude-code|copilot|codex|agy)(?:\s|-->|$)/, 'carries a host marker the build should have resolved'],
+  [/^\s*<!--\s*\/?(?:claude-code|copilot|codex|agy|omp)(?:\s|-->|$)/, 'carries a host marker the build should have resolved'],
   [/rich-picker|plain-picker|--picker=rich/, 'carries a picker marker or the rich profile the build should have resolved'],
 ];
 const BARE_IMPORT = /@\.maister\/docs\/INDEX\.md/;

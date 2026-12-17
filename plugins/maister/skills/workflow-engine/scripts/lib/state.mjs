@@ -4123,6 +4123,8 @@ function assertRunFolderDated(doc, patch, runDir) {
  *   agy       the Antigravity CLI's own 2; the variable is not read either
  *   opencode  the host's own 1: opencode lets a subagent start no subagent
  *             of its own by default
+ *   omp       the host's own 1: oh-my-pi caps task nesting at
+ *             task.maxRecursionDepth 1 by default
  *
  * The host is the `--host` the freeze names, the one `dispatch-model` takes,
  * else the host this build ships for (its stamp, `SHIPPED_HOST`); a sub-run's
@@ -4139,7 +4141,8 @@ function assertRunFolderDated(doc, patch, runDir) {
  * Copilot build switches to `copilot`.
  * An opencode run is `inline` at its depth of 1, with the reason
  * `OPENCODE_REASON`; a driven one names the opencode release its nesting was
- * checked under (`OPENCODE_CHECKED`).
+ * checked under (`OPENCODE_CHECKED`). An oh-my-pi run is `inline` at its depth
+ * of 1 too, with `OMP_REASON`.
  * No write after the freeze widens it (`narrowDelegation`).
  */
 function seedDelegation(orchestrator, host) {
@@ -4148,10 +4151,11 @@ function seedDelegation(orchestrator, host) {
   const on = host ?? SHIPPED_HOST;
   const { depth, source } = hostDepth(on);
   const nests = depth >= NESTED_DEPTH && on !== 'copilot';
-  const checked = on === 'codex' ? CODEX_CHECKED : on === 'agy' ? AGY_CHECKED : on === 'opencode' ? OPENCODE_CHECKED : SDK_CHECKED;
+  const checked = on === 'codex' ? CODEX_CHECKED : on === 'agy' ? AGY_CHECKED : on === 'opencode' ? OPENCODE_CHECKED : on === 'omp' ? OMP_CHECKED : SDK_CHECKED;
   const delegation = { mode: nests ? 'nested' : 'inline', depth, source: driven ? `${kind} driver: ${checked} (${source})` : source };
   if (on === 'copilot') delegation.reason = COPILOT_REASON;
   if (on === 'opencode') delegation.reason = OPENCODE_REASON;
+  if (on === 'omp') delegation.reason = OMP_REASON;
   const base = isPlainObject(orchestrator) ? orchestrator : {};
   const options = isPlainObject(base.options) ? base.options : {};
   return { ...base, options: { ...options, delegation } };
@@ -4163,6 +4167,7 @@ function hostDepth(host) {
   if (host === 'codex') return { depth: CODEX_DEPTH, source: 'codex default' };
   if (host === 'agy') return { depth: AGY_DEPTH, source: 'agy default' };
   if (host === 'opencode') return { depth: OPENCODE_DEPTH, source: 'opencode default' };
+  if (host === 'omp') return { depth: OMP_DEPTH, source: 'omp default' };
   const raw = process.env[DEPTH_ENV];
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) return { depth: Number(raw.trim()), source: DEPTH_ENV };
   return { depth: CLAUDE_DEPTH, source: 'claude default' };
@@ -4175,12 +4180,16 @@ const COPILOT_DEPTH = 4;
 const CODEX_DEPTH = 2;
 const AGY_DEPTH = 2;
 const OPENCODE_DEPTH = 1;
+const OMP_DEPTH = 1;
 
 /** Why a Copilot run never nests, recorded as its delegation's reason. */
 export const COPILOT_REASON = 'Copilot runs every subagent level under a session of its own, so the runners do not nest on this host';
 
 /** Why an opencode run never nests, recorded as its delegation's reason. */
 export const OPENCODE_REASON = 'opencode lets a subagent start no subagent of its own by default, so the runners do not nest on this host';
+
+/** Why an oh-my-pi run never nests, recorded as its delegation's reason. */
+export const OMP_REASON = 'oh-my-pi caps task nesting at task.maxRecursionDepth 1 by default, so the runners do not nest on this host';
 
 /**
  * Whether a delegation record was frozen on Copilot: its source names
@@ -4215,6 +4224,14 @@ export function frozenOnOpencode(delegation) {
   return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()opencode default\)?$/.test(delegation.source);
 }
 
+/**
+ * Whether a delegation record was frozen on oh-my-pi: its source names omp's
+ * depth, alone or inside a driver's source.
+ */
+export function frozenOnOmp(delegation) {
+  return isPlainObject(delegation) && typeof delegation.source === 'string' && /(^|\()omp default\)?$/.test(delegation.source);
+}
+
 /** The depth at which a subagent can dispatch subagents of its own. */
 const NESTED_DEPTH = 2;
 
@@ -4229,6 +4246,7 @@ const AGY_CHECKED = 'Antigravity CLI nesting checked at 1.5.25';
 
 /** The opencode release a driven opencode session's nesting was checked under. */
 const OPENCODE_CHECKED = 'opencode nesting checked at 2.4.4';
+const OMP_CHECKED = 'omp nesting checked at 19.7.0';
 
 /**
  * A patch's own `options.delegation`. The freeze records it from the host, so
@@ -6590,7 +6608,7 @@ function assertDelegates(doc, before, runDir, graphOf) {
     if (!missing.length) continue;
     throw new Refusal('state-delegates-unrecorded',
       `${id} cannot complete: its brief declares the delegates ${declared.join(', ')}, and node_summaries.${id}.delegated `
-      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${{ codex: 'through spawn_agent', agy: 'through invoke_subagent', opencode: 'through the subagent tool' }[SHIPPED_HOST] ?? 'through the Task tool'} as the `
+      + `does not list ${missing.join(', ')}. Nothing was written. Dispatch each missing agent ${{ codex: 'through spawn_agent', agy: 'through invoke_subagent', opencode: 'through the subagent tool', omp: 'through the task tool' }[SHIPPED_HOST] ?? 'through the Task tool'} as the `
       + `brief's delegates: line says — never do its work in the session — then send the closing write again with every `
       + 'dispatched agent in delegated');
   }
