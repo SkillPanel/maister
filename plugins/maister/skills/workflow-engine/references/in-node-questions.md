@@ -682,7 +682,9 @@ with `finding-brief`:
 ```
 
 `id` is kebab-case, unique, and short enough that `<node>-findings-<id>` keeps the question id rule
-(*When a question suspends*); `severity` one of critical, high, medium, low, warning, info;
+(*When a question suspends*): at most 41 characters in all, so an id has at most 31 less the node id's
+length — 21 at `spec-audit`, 19 at `verification`, 15 at `issue-resolution` — and a longer one
+refuses the list naming the id and its limit; `severity` one of critical, high, medium, low, warning, info;
 `options` one to three, the reviewer's proposed change first, then the alternatives it names;
 `recommended` an option's index, `"accept"`, or null; `reason` required with a recommendation;
 `cites`, optional, the places the finding rests on — each file with the line range it names,

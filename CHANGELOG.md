@@ -17,6 +17,9 @@ in flight.
   A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
   passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
   pipe into `xargs`, `find -exec` or a command substitution.
+- **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
+  id within the characters its question id leaves, and a list with an id too long is refused naming
+  the id, its length and the limit.
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
   the shell no longer runs part of a heading as a command or ends the argument early. Headings

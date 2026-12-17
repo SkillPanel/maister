@@ -275,7 +275,8 @@ answer would change*): a point the specification, a project standard or the pers
 answer already settles is applied as settled and named in the report, never asked again. Then write `findings_file` in the shape
 `finding-brief` takes (`<plugin_root>/skills/workflow-engine/references/in-node-questions.md`
 § *Findings that need a decision*): one finding per issue still needing a person, `id` its
-kebab-case `name`, most severe first, the proposed fix as its first option; issues with one root
+kebab-case `name` of at most 15 characters (`issue-resolution-findings-<id>` must fit the 41 characters
+a question id holds; `verification` leaves 19, but one budget fits both nodes), most severe first, the proposed fix as its first option; issues with one root
 cause are one finding. Its `cites` are what a person opens to judge it, each `{path, lines?:
 {start, end}, section?}`: each issue's `location` as `{path, lines: {start: line, end:
 end_line}}` (`end` equal to `start` for one line, no `lines` when it records none), then the
