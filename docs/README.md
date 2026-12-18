@@ -22,6 +22,7 @@ For everyone who uses Maister: find the page for what you want to do. The [READM
 | [Maister on Codex](codex.md) | Installing, trusting the hooks, the question picker and the differences on Codex |
 | [Maister on the Antigravity CLI](agy.md) | Installing, answering questions, the guard, the models and what the CLI does differently |
 | [Maister on opencode](opencode.md) | Installing, running in the terminal interface, the question form and the differences on opencode |
+| [Maister on oh-my-pi](omp.md) | Experimental: building and linking it locally, the question form, the guard and the differences on oh-my-pi |
 
 ## Upgrading
 

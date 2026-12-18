@@ -119,7 +119,7 @@ import { Refusal, openTemp } from '../../../../lib/canonical.mjs';
 import { parse, isPlainObject } from './state-read.mjs';
 import { answeredIds, changedLastRound, reread } from './gate-brief.mjs';
 import { roundsAsked } from './question-set.mjs';
-import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, opencodeQuestion, unrecommended } from './checkpoint.mjs';
+import { CODEX_DETAILS, FORM_PROPERTY, agyQuestion, codexQuestion, formOf as pickerForm, ompFieldset, opencodeQuestion, unrecommended } from './checkpoint.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import {
   INVESTIGATE_FIRST_ID, QUESTION_PREFIX, WARNING, areaBriefPath, areaDetailsPicker, areasProducer, areaDetails, areaEntry, areaPicker, directionAreaOf, loadAreas, relativePath, ruleAreas, sketchFolder,
@@ -152,6 +152,7 @@ export function formOf(picker) {
   if (SHIPPED_HOST === 'codex') return codexAreaForm(picker).call;
   if (SHIPPED_HOST === 'agy') return agyAreaForm(picker).call;
   if (SHIPPED_HOST === 'opencode') return opencodeAreaForm(picker).call;
+  if (SHIPPED_HOST === 'omp') return ompAreaForm(picker).call;
   return pickerForm(picker);
 }
 
@@ -231,6 +232,26 @@ export function opencodeAreaForm(picker) {
   });
   const check = checkOf(picker);
   return { call: { questions: [asked.question] }, labels: [{ id: FORM_PROPERTY, labels: asked.labels }], check };
+}
+
+/**
+ * An area as omp's ask tool takes it, `{call, check}`: one form, one fieldset,
+ * the choice alone, every option of the plain profile listed — each its id as
+ * the radio's value, the recommended one marked in its label — since the tool limits no
+ * count. No label map goes beside it: the answer is the id. There is no text
+ * field for what to check: `check` is the question asked as typed text when
+ * "Investigate first" is chosen, null when the area does not offer it. Each
+ * option's description is the one `areaBrief` carried over.
+ */
+export function ompAreaForm(picker) {
+  const fieldset = ompFieldset({
+    id: FORM_PROPERTY,
+    question: picker.question,
+    header: picker.header,
+    rows: picker.options.map(each => ({ id: each.id, label: unrecommended(each.label), description: each.description ?? '', recommended: each.recommended === true })),
+  });
+  const check = checkOf(picker);
+  return { call: { html: `<form>${fieldset}</form>` }, check };
 }
 
 /**

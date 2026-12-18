@@ -163,7 +163,7 @@ test('the Codex passages are kept in the Codex build and dropped from the source
   assert.ok(read(codex, 'skills/workflow-engine/references/writing-state.md').includes('Dispatch each one through `spawn_agent` as the brief\'s `delegates:` line says'));
   for (const tree of [codex, variantRoot()]) {
     for (const file of [...markdown(path.join(tree, 'skills')), ...markdown(path.join(tree, 'agents'))]) {
-      assert.doesNotMatch(read(file, ''), /^\s*<!--\s*\/?(?:claude-code|copilot|codex|agy|opencode)(?:\s|-->|$)/m, path.relative(tree, file));
+      assert.doesNotMatch(read(file, ''), /^\s*<!--\s*\/?(?:claude-code|copilot|codex|agy|opencode|omp)(?:\s|-->|$)/m, path.relative(tree, file));
     }
   }
   assert.ok(!read(variantRoot(), 'skills/workflow-engine/references/gates.md').includes('request_user_input'), 'the Copilot build drops the Codex passage');

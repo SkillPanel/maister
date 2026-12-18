@@ -122,6 +122,9 @@ On the Antigravity CLI `run_command` takes the wait as `WaitMsBeforeAsync`, in m
 <!-- opencode
 On opencode the shell tool takes the wait as `timeout`, in milliseconds: set the longest it allows. A suite still running then is not cut off: it moves to the background, and the result names its process id and the file its output goes to. Never start it again. Wait for it with one foreground shell call at a time that returns only when that process has exited (a loop that checks the process and sleeps a few seconds between checks), each at that timeout, and read the file once, when it has.
 -->
+<!-- omp
+On oh-my-pi the `bash` tool takes the wait as `timeout`, in seconds, clamped to 3600 at most: set `timeout: 3600`. A suite that outlives the call is not started again: when the result says it went on as a background job, wait for that job with the `wait` tool, one call at a time, until it has exited, and read its output once, when it has.
+-->
 A suite whose output has not grown for ten minutes of waiting, across as many waits as that takes, is hung: stop it, and report partial results and the timeout.
 
 ---

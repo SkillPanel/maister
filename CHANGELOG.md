@@ -8,6 +8,14 @@ in flight.
 
 ### What's new
 
+- **An experimental build for oh-my-pi.** `make build` now also writes `dist/omp/`, a build for
+  the oh-my-pi CLI (`omp`) from the same source, tested on omp 19.7.0. It is not published yet:
+  build a checkout and link it with `omp plugin link dist/omp`, as
+  [Maister on oh-my-pi](docs/omp.md) describes. Checkpoints are omp's `ask` form, agents are
+  `task` calls by their bare names, the implementation and verification loops run in your
+  session, and the command guard covers a subagent's `bash` calls and refuses its `eval` cells that
+  start a shell. For drivers: interface 3.7 adds `omp` to the host list, its session variable
+  `PI_SESSION_ID`, and the `ask` tool's call under `host.questions.omp`.
 - **A driven gate says how to end the turn.** Once a run suspends at a gate, the engine's last two
   lines are an instruction to end the turn now and the exact line to end it on,
   `GATE-PENDING: <node>`, so there is nothing to look up.

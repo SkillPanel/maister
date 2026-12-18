@@ -23,7 +23,7 @@
  * item and policy helpers.
  */
 
-import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
+import { agyQuestion, codexQuestion, flowLine, markedLabel, ompFieldset, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
 import {
   CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, QUESTION_SUBJECT, QUESTION_SUBJECT_KINDS, SUBJECT_ABOUT_CHARS, SUBJECT_ABOUT_WORDS, canonicalKeys,
 } from './interface-shapes.mjs';
@@ -620,6 +620,30 @@ export function opencodeSetForm(checkpoint) {
     labels.push({ id: question.id, labels: asked.labels });
   }
   return { call: { questions }, labels };
+}
+
+/**
+ * A question set as omp's ask tool takes it, `{call}`: one form, one fieldset
+ * a question in the set's order — its id the field's name, so the answer comes
+ * back keyed by it — the question, its why and the technical note in its text,
+ * and every option a radio of the option's id as its value, a multi-select a
+ * checkbox group of them. No label map goes beside it: the answers are the ids.
+ * Plain text throughout.
+ */
+export function ompSetForm(checkpoint) {
+  const fieldsets = checkpoint.questions.map(question => {
+    const lines = [unmarked(question.question)];
+    if (question.why) lines.push(unmarked(question.why));
+    if (question.addressee === 'technical') lines.push(TECHNICAL_NOTE);
+    return ompFieldset({
+      id: question.id,
+      question: lines.join('\n'),
+      header: question.header,
+      multi: question.multi_select === true,
+      rows: question.options.map(option => ({ id: option.id, label: unmarked(unrecommended(option.label)), description: unmarked(option.description ?? ''), recommended: option.recommended === true })),
+    });
+  });
+  return { call: { html: `<form>${fieldsets.join('')}</form>` } };
 }
 
 /**

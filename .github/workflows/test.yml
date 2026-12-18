@@ -26,9 +26,10 @@ jobs:
         with:
           node-version: 20
 
-      # All four builds: make build and make validate cover the Copilot CLI
-      # tree, the Codex tree, the Antigravity CLI tree and the opencode tree.
-      - name: Build and validate the Copilot CLI, Codex, Antigravity CLI and opencode variants
+      # All five builds: make build and make validate cover the Copilot CLI
+      # tree, the Codex tree, the Antigravity CLI tree, the opencode tree and
+      # the experimental oh-my-pi tree, which is validated but not published.
+      - name: Build and validate the Copilot CLI, Codex, Antigravity CLI, opencode and oh-my-pi variants
         run: make build && make validate
 
       # The build writes plugins/maister/interface.json, which is committed.
@@ -111,10 +112,11 @@ jobs:
           node-version: 20
 
       # The engine tests read a built Copilot CLI variant, a built Codex
-      # variant, a built Antigravity CLI variant and a built opencode variant.
+      # variant, a built Antigravity CLI variant, a built opencode variant and a
+      # built oh-my-pi variant.
       # The mixed `D:/…` form of the path reads the same in Git Bash and in
       # Node.
-      - name: Build the Copilot CLI, Codex, Antigravity CLI and opencode variants for the tests
+      - name: Build the Copilot CLI, Codex, Antigravity CLI, opencode and oh-my-pi variants for the tests
         shell: bash
         run: |
           variants="$(cygpath -m "$RUNNER_TEMP")/variants"
@@ -122,10 +124,12 @@ jobs:
           bash platforms/codex/build.sh --out "$variants/codex"
           bash platforms/agy/build.sh --out "$variants/agy"
           bash platforms/opencode/build.sh --out "$variants/opencode"
+          bash platforms/omp/build.sh --out "$variants/omp"
           echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
           echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
           echo "MAISTER_TEST_AGY_VARIANT=$variants/agy" >> "$GITHUB_ENV"
           echo "MAISTER_TEST_OPENCODE_VARIANT=$variants/opencode" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_OMP_VARIANT=$variants/omp" >> "$GITHUB_ENV"
 
       - name: Test the engine verbs
         shell: bash
@@ -152,7 +156,8 @@ jobs:
         run: node tests/shell-smoke.mjs --shell=bash
 
   # Builds the Copilot CLI, Codex, Antigravity CLI and opencode variants of
-  # this push and commits them, with the Codex marketplace file at the branch
+  # this push (the experimental oh-my-pi one is validated, never published)
+  # and commits them, with the Codex marketplace file at the branch
   # root, to dist/beta (from beta) or dist/stable (from master), the branches
   # the Copilot and Codex marketplace files, the Antigravity CLI's install URL
   # and opencode's plugin specifier point at. Only pushes to those two branches of this

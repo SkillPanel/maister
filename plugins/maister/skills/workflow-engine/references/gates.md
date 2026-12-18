@@ -199,6 +199,13 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   a gate under drift or a question that could not be built keeps an `ask it:` line, whose call
   is run as printed.
 -->
+<!-- omp
+  A due gate asked in session needs no call of its own: the brief the closing write's `--next`
+  or `node-brief` prints already ends with its question, the `--ask` call, below `question:`,
+  `answer`, `ask again:` and `details:` lines (*Terminal mode*). Only a gate not yet due, a
+  driven gate, a gate under drift or a question that could not be built keeps an `ask it:`
+  line, whose call is run as printed.
+-->
 - **`gate-brief-no-summary` or `gate-brief-value-missing`**: send the patch the message names
   through `write-state`, then run the verb again. The value-missing patch carries the node's
   whole `values` map, because a node's values are replaced whole on patch. A missing gate value
@@ -504,6 +511,22 @@ each answer records. `--note=<revise option>` prints that revise's note question
 `--patch-file` prints the set's call, a multi-select one question with `multiple: true`, then
 the `typed:` line for a free-text question the node names beside the set.
 -->
+<!-- omp
+On an oh-my-pi build `--ask` prints the call of omp's `ask` tool, `{html}` — one HTML
+`<form>` holding one `<fieldset>`: its `<legend>` the header, the glance and the ask as
+paragraphs, and every option of the `rich` profile a radio named `decision`, the option's id its
+value, its label and description its words, the recommended one's label ending
+`(Recommended)`, More details last and nothing checked — below the `question:` line and one
+`answer "<id>":` line an option, keyed by the value its radio submits. omp offers a typed answer
+on every question itself, so no option is Other, and the answer comes back as the tool's result,
+so `--ask` writes no label map and no `.ask.json`. `--note=<revise option>` prints that
+revise's note question the same way, a checkbox group `note` of the suggestions, each its note
+as its value; with fewer than two it prints the question as words, as the `rich` profile does.
+`--ask --details` prints the gate asked again, the full brief as its question, as `--ask`
+prints the gate. `--patch-file` prints the set's call, a fieldset a question named by its id
+and a multi-select a checkbox group, then the `typed:` line for a free-text question the node
+names beside the set.
+-->
 With
 `--patch-file` and a running node, the node's question
 set as one call — a property per question, keyed by its id and titled by its header, its
@@ -671,6 +694,34 @@ questions.
    > details last, no Other? Is what you wrote before it one line at most? If you rebuilt,
    > shortened, reworded or added to it, STOP and pass the JSON as given. Then ask.
 -->
+<!-- omp
+   The question tool is omp's `ask` tool, and `gate-brief --ask` prints its call as JSON,
+   below a `question:` line and the `answer` lines: `{html}`, one HTML `<form>` with one
+   `<fieldset>` — its `<legend>` the header, the question whole as its paragraphs (the glance,
+   then the ask), and the gate's options as radios named `decision`, each option's id its value,
+   its label and description its words, the recommended one's label ending `(Recommended)`, More
+   details last and nothing checked. **Pass the JSON as the arguments, unchanged, the form
+   whole**: never rebuild it, check an option, add Other or drop More details. omp offers a typed
+   answer on every question itself. The tool returns the form's values, `decision` the chosen
+   option's id, and the `answer` line for that id says what to record. A typed answer is the
+   person's own words: "details" is More details, an option's name is that option. No hook hands
+   the call over on this host and no note is kept: the answer is the tool's result.
+
+   **When nobody answers.** The `ask` tool needs an interactive session: a print or scripted
+   run has no `ask` at all, so say what you would ask, in plain text, and end the turn. A
+   dismissed question, a timeout that submitted nothing and an empty answer are never an answer.
+   **An empty answer never counts as an answer.** So ask again through the engine first: run the
+   brief's `ask again:` call (an in-node set's or an area's own `--ask` call, which have no
+   `ask again:` line), which prints the question again. Then ask it as plain text in your
+   message, the question and each option on a line of its own, and end the turn: no other tool
+   asks it. The person types the answer in the next turn, and that reply is the answer, taken on
+   your word: record the option it names.
+
+   > **SELF-CHECK before the `ask` tool call** (the gate SELF-CHECK): are the arguments exactly
+   > the JSON `--ask` printed — every option a radio, `(Recommended)` on one, none checked, More
+   > details last, no Other? Is what you wrote before it one line at most? If you rebuilt,
+   > shortened, reworded or added to it, STOP and pass the JSON as given. Then ask.
+-->
 
    Where the picker has no header or no description, leave them out; the labels still carry the
    choice. The recorded answer is the chosen option's `id`, never its label. **The
@@ -735,6 +786,20 @@ questions.
    brief printed an `ask it:` line instead of the question. More details is the `details:`
    call: write its output out as your message, as given, then run `ask again:` and ask what it
    prints, in the same turn. A typed "details" is the same request.
+-->
+<!-- omp
+   **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
+   call, below its `question:`, `answer`, `ask again:` and `details:` lines: pass it to the
+   `ask` tool whole, as printed, never rebuilt. After a brief that printed a question, make no
+   other call that prints one — another brief, `gate-brief --ask` or `--json` — before asking
+   it. Run `ask again:` only to ask again, and an `ask it:` call by hand only when the brief
+   printed an `ask it:` line instead of the question. More details is the `details:` call: it
+   prints this gate asked again, the full brief as its question, with what each answer means above
+   the call. Pass that call to the `ask` tool whole, in place of the gate's, with nothing written
+   before it; never write the brief out yourself, and never shorten or rebuild either form. When
+   the brief did not fit, the question closes on a line naming the file that holds the rest, and a
+   `left out:` line above the call says so: that line is part of the question, passed as printed,
+   and what it names stays in the file. A typed "details" is the same request.
 -->
    When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.
@@ -875,10 +940,9 @@ another is corrected. An option the definition does not give the gate is left as
 request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
 session that suspended on the gate, in that session's own word, taken by one order:
 `MAISTER_SESSION_ID` when whoever launched the session set it, else the variable of the session's
-own host — `CLAUDE_CODE_SESSION_ID` on Claude Code, `COPILOT_AGENT_SESSION_ID` on Copilot, `CODEX_SESSION_ID` on Codex, `ANTIGRAVITY_CONVERSATION_ID` on the Antigravity CLI, `OPENCODE_SESSION_ID` on opencode — and
-never another host's. The session's host is the stamp of the plugin tree it runs (`claude`,
-`copilot`, `codex`, `agy` or `opencode`): each host loads the tree built for it, so nothing declares a host at run
-time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
+own host — `CLAUDE_CODE_SESSION_ID` on Claude Code, `COPILOT_AGENT_SESSION_ID` on Copilot, `CODEX_SESSION_ID` on Codex, `ANTIGRAVITY_CONVERSATION_ID` on the Antigravity CLI, `OPENCODE_SESSION_ID` on opencode, `PI_SESSION_ID` on oh-my-pi — and
+never another host's. The session's host is the stamp of the plugin tree it runs (`SHIPPED_HOST`):
+each host loads the tree built for it, so nothing declares a host at run time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
 tried after it. A reader that names the asking session follows the same order.
 The display files — the run pointer and, on Claude Code only, the conventions marker — are not named by this order: they
 are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
@@ -1204,6 +1268,18 @@ tool call — and the reply is the note, taken on your word; a reply of "yes" se
 suggestion the question names. A dismissed question, an empty answer or one shown as Unanswered
 is no note: run the same call again, then ask the note as typed text. The `send it:` line is the call below, spelled for
 this gate and option.
+-->
+<!-- omp
+`gate-brief --ask --note=<the revise option>` prints that question's call: run it, alone, and
+pass what it prints to the `ask` tool whole and unchanged, as at the gate. With two suggestions
+or more it is one form, a checkbox group `note` of the suggestions, each its note as its value,
+none checked: the note is the chosen suggestions' notes joined by `; `, then any answer typed in
+their place, the person's own words. With fewer it prints the question as words, under a line
+that says so: send them as your message, word for word, and end the turn — no `ask` tool call —
+and the reply is the note, taken on your word; a reply of "yes" sends the one suggestion the
+question names. A dismissed question or an empty answer is no note: run the same call again,
+then ask the note as typed text. The `send it:` line is the call below, spelled for this gate
+and option.
 -->
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
 A send-back with no person's answer to it is refused with the writer's `state-answer-needs-person`

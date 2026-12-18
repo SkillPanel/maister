@@ -110,9 +110,9 @@ function stepOf({ doc, dir, state, gate, revision }) {
 }
 
 /** The hosts with no 2.x build, each by the name a message gives it. */
-const NO_2X = { codex: 'Codex', agy: 'the Antigravity CLI', opencode: 'opencode' };
+const NO_2X = { codex: 'Codex', agy: 'the Antigravity CLI', opencode: 'opencode', omp: 'oh-my-pi' };
 
-/** The 2.x line's install commands, per host; Codex, the Antigravity CLI and opencode have none, since no 2.x build exists for them. */
+/** The 2.x line's install commands, per host; Codex, the Antigravity CLI, opencode and oh-my-pi have none, since no 2.x build exists for them. */
 const INSTALL_2X = {
   claude: '`/plugin marketplace add SkillPanel/maister#release/2.x`, then `/plugin install maister@maister-plugins-2x` '
     + '(uninstall any other maister channel first, for example `/plugin uninstall maister@maister-plugins`). ',
@@ -140,7 +140,7 @@ export const NODE_UNAVAILABLE = 'RUN-FAILED: node-unavailable';
  * an older one; no flag takes it. A version that cannot be read is let through:
  * the check only refuses a release it knows is too old. `host` is the host
  * this copy ships for unless a caller names another; on Codex, the
- * Antigravity CLI and opencode, which have no 2.x line to stay on, the
+ * Antigravity CLI, opencode and oh-my-pi, which have no 2.x line to stay on, the
  * message names no install line.
  */
 export function nodeUnavailable(version = process.versions.node, host = SHIPPED_HOST) {
@@ -168,7 +168,7 @@ export function nodeUnavailable(version = process.versions.node, host = SHIPPED_
 /**
  * What an operator reads when a 2.x directory is offered for resume, with the
  * install line for `host`, the host this copy ships for unless a caller names
- * another. On Codex, the Antigravity CLI and opencode, which have no 2.x
+ * another. On Codex, the Antigravity CLI, opencode and oh-my-pi, which have no 2.x
  * build, it names the two hosts the task can still be resumed under, each
  * with its own 2.x line.
  */

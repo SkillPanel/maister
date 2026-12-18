@@ -686,8 +686,8 @@ test('usage errors exit 2 and print nothing', t => {
   const run = scratch(t);
   freezeRun(run);
   for (const [args, host, message] of [
-    [['--agent=x'], null, /dispatch-model needs --host=claude, --host=copilot, --host=codex, --host=agy or --host=opencode/],
-    [['--agent=x'], 'otherhost', /--host is claude, copilot, codex, agy or opencode, not "otherhost"/],
+    [['--agent=x'], null, /dispatch-model needs --host=claude, --host=copilot, --host=codex, --host=agy, --host=opencode or --host=omp/],
+    [['--agent=x'], 'otherhost', /--host is claude, copilot, codex, agy, opencode or omp, not "otherhost"/],
     [[], 'claude', /dispatch-model needs --agent/],
     [['--agent=x', '--tier=huge'], 'claude', /--tier is light, standard or deep, not "huge"/],
   ]) {
@@ -862,16 +862,16 @@ test('the lookup\'s host: a Claude Code or Copilot record never overrules what i
   }
 });
 
-test('the lookup\'s host: --host is required and names claude, copilot, codex, agy or opencode, each a usage error at exit 2', t => {
+test('the lookup\'s host: --host is required and names claude, copilot, codex, agy, opencode or omp, each a usage error at exit 2', t => {
   const run = scratch(t);
   const bad = dispatchWith(run, ['--host=otherhost', '--agent=project-analyzer'], { state: false });
   assert.equal(bad.code, 2);
   assert.equal(bad.stdout, '');
-  assert.match(bad.stderr, /--host is claude, copilot, codex, agy or opencode, not "otherhost"/);
+  assert.match(bad.stderr, /--host is claude, copilot, codex, agy, opencode or omp, not "otherhost"/);
   const missing = dispatchWith(run, ['--agent=project-analyzer'], { state: false });
   assert.equal(missing.code, 2);
-  assert.match(missing.stderr, /dispatch-model needs --host=claude, --host=copilot, --host=codex, --host=agy or --host=opencode/);
-  assert.match(missing.stderr, /--host=<claude, copilot, codex, agy or opencode>/, 'the usage line lists the five hosts');
+  assert.match(missing.stderr, /dispatch-model needs --host=claude, --host=copilot, --host=codex, --host=agy, --host=opencode or --host=omp/);
+  assert.match(missing.stderr, /--host=<claude, copilot, codex, agy, opencode or omp>/, 'the usage line lists the six hosts');
 });
 
 test('codex: the notes say how each agent is called, once, and where each definition is; an agent with no file warns on stderr and still exits 0', t => {
@@ -920,19 +920,19 @@ test('codex notes: the answer for claude and for copilot is unchanged, with no c
   }
 });
 
-test('the dispatch-model usage line names the five hosts', () => {
+test('the dispatch-model usage line names the six hosts', () => {
   const usage = verb(['dispatch-model', '--bogus'], '', {});
   assert.equal(usage.code, 2, usage.stderr);
   assert.equal(usage.stdout, '');
-  assert.match(usage.stderr, /--host=<claude, copilot, codex, agy or opencode>/);
+  assert.match(usage.stderr, /--host=<claude, copilot, codex, agy, opencode or omp>/);
 });
 
-test('the mockup drawing agent has no entry of its own: it prints omit on every host (opencode sets no effort), from its definition file', t => {
+test('the mockup drawing agent has no entry of its own: it prints omit on every host (opencode and omp set no effort), from its definition file', t => {
   const run = scratch(t);
   for (const host of HOSTS) {
     const result = dispatch(run, ['--agent=maister:mockup-screen-drawer'], { state: false, host });
     assert.equal(result.code, 0, result.stderr);
-    const effort = host === 'opencode' ? '' : ', effort omit';
+    const effort = host === 'opencode' || host === 'omp' ? '' : ', effort omit';
     assert.equal(result.stdout.split('\n')[0], `maister:mockup-screen-drawer: model omit${effort} — source: shipped default`, host);
     assert.doesNotMatch(result.stdout + result.stderr, /dispatch-model-agent-undefined|has no definition file/, `${host} finds the agent's definition`);
   }

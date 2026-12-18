@@ -4,8 +4,9 @@ For people whose Maister run does not behave as expected. Each entry gives the s
 cause and the fix. Problems specific to GitHub Copilot CLI are in
 [Maister on GitHub Copilot CLI](copilot.md#troubleshooting), those specific to Codex in
 [Maister on Codex](codex.md#troubleshooting), those specific to the Antigravity CLI in
-[Maister on the Antigravity CLI](agy.md#troubleshooting) and those specific to opencode in
-[Maister on opencode](opencode.md#troubleshooting).
+[Maister on the Antigravity CLI](agy.md#troubleshooting), those specific to opencode in
+[Maister on opencode](opencode.md#troubleshooting) and those specific to the experimental oh-my-pi
+build in [Maister on oh-my-pi](omp.md#troubleshooting).
 
 ## A workflow stops at once and asks for Node.js
 
@@ -16,11 +17,11 @@ needs Node.js 20 or newer, and the run ends with `RUN-FAILED: node-unavailable`.
 anything, the engine checks the version of Node.js it runs on. When `node` does not run at all, or
 its version is below 20, the workflow stops. The plugin's hooks also run on Node.js.
 
-**Fix.** Install Node.js 20 or newer where you run Claude Code, Copilot CLI, Codex, the Antigravity CLI or opencode. Check it with
+**Fix.** Install Node.js 20 or newer where you run Claude Code, Copilot CLI, Codex, the Antigravity CLI, opencode or oh-my-pi. Check it with
 `node --version` in the same shell you start the session from, then start a new session and run
 the command again. Nothing was created, so there is nothing to clean up. An install that cannot
 run Node.js 20 can stay on the 2.x line: see [Upgrading from 2.x](upgrading-from-2x.md#staying-on-2x).
-There is no 2.x line for Codex, the Antigravity CLI or opencode, so on those hosts the fix is a newer Node.js.
+There is no 2.x line for Codex, the Antigravity CLI, opencode or oh-my-pi, so on those hosts the fix is a newer Node.js.
 
 ## Every step asks for permission
 

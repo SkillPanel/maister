@@ -62,6 +62,7 @@ export const QUESTION_LINE = {
   codex: 'question: printed below — request_user_input\'s arguments, whole: pass them exactly as printed, never rebuilt. Refused, or answered empty or with None of the above and no note, nobody answered: ask again through the engine, then ask as typed text and end the turn',
   agy: "question: printed below — ask_question's arguments, whole: pass them exactly as printed, never rebuilt. Answered User Skipped or with nothing, nobody answered: ask again through the engine",
   opencode: 'question: printed below — the question tool\'s arguments, whole: pass them exactly as printed, never rebuilt. Dismissed, or answered empty or Unanswered, nobody answered: ask again through the engine, then ask as typed text and end the turn',
+  omp: 'question: printed last, below — the `ask` tool\'s arguments, whole: pass them exactly as printed, its form\'s field names and values included, never rebuilt. Dismissed, or answered empty, nobody answered: ask again through the engine, then ask as typed text and end the turn',
 };
 
 /**
@@ -125,6 +126,7 @@ export function printedAsk(text, host = SHIPPED_HOST, lines = []) {
   if (host === 'codex') return `${[QUESTION_LINE.codex, ...lines].join('\n')}\n\n${text}`;
   if (host === 'agy') return `${[QUESTION_LINE.agy, ...lines].join('\n')}\n\n${text}`;
   if (host === 'opencode') return `${[QUESTION_LINE.opencode, ...lines].join('\n')}\n\n${text}`;
+  if (host === 'omp') return `${[QUESTION_LINE.omp, ...lines].join('\n')}\n\n${text}`;
   return host === 'copilot' ? `${QUESTION_LINE.copilot}\n\n${text}` : text;
 }
 

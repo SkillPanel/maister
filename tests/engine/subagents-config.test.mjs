@@ -271,16 +271,34 @@ test('codex cell rule: a model id and inherit are accepted, and the text of the 
 
   config(run, 'subagents:\n  tiers:\n    light: high\n');
   const refused = validate(run).report.warnings.find(each => each.startsWith('subagents-error:'));
-  assert.match(refused, /a tier is a mapping of claude, copilot, codex, agy, opencode, effort and premium/);
+  assert.match(refused, /a tier is a mapping of claude, copilot, codex, agy, opencode, omp, effort and premium/);
 
   config(run, 'subagents:\n  tiers:\n    light: { gemini: x }\n');
   const unknown = validate(run).report.warnings.find(each => each.startsWith('subagents-unknown-key:'));
-  assert.match(unknown, /the accepted keys are claude, copilot, codex, agy, opencode, effort, premium$/);
+  assert.match(unknown, /the accepted keys are claude, copilot, codex, agy, opencode, omp, effort, premium$/);
 });
 
 test('a preset that is no mapping is refused with a text that names codex among the cells', t => {
   const run = scratch(t);
   config(run, 'subagents:\n  presets:\n    scout: high\n');
   const refused = validate(run).report.warnings.find(each => each.startsWith('subagents-error:'));
-  assert.match(refused, /a preset is a mapping of claude, copilot, codex, agy, opencode, effort and premium/);
+  assert.match(refused, /a preset is a mapping of claude, copilot, codex, agy, opencode, omp, effort and premium/);
+});
+
+test('omp cell rule: provider/model-id with a slashed id, an upstream or a level, and inherit, are accepted; an alias or a bare id is refused with the omp text', t => {
+  const run = scratch(t);
+  config(run, 'subagents:\n  tiers:\n    light: { omp: litellm/haiku }\n    standard: { omp: openrouter/anthropic/claude-sonnet-4.5@anthropic }\n    deep: { omp: zai/glm-4.5-flash:high }\n  presets:\n    scout: { omp: inherit }\n');
+  assert.deepEqual(validate(run).report.warnings, []);
+  for (const [value, message] of [
+    ['opus', /^"opus" is a Claude Code alias, which oh-my-pi does not take: an omp cell names a model as provider\/model-id/],
+    ['glm-4.5-flash', /^"glm-4\.5-flash" names no provider: an omp cell names a model as provider\/model-id/],
+    ['litellm/', /is not a model name: an omp cell names a model as provider\/model-id/],
+  ]) {
+    config(run, `subagents:\n  tiers:\n    light: { omp: "${value}" }\n`);
+    const found = validate(run).report.warnings.filter(each => each.startsWith('subagents-error:'));
+    assert.equal(found.length, 1, found.join('\n'));
+    const [head, text] = found[0].split(' — ');
+    assert.equal(head, 'subagents-error:.maister/config.yml:subagents.tiers.light.omp');
+    assert.match(text.split('; the whole')[0], message, value);
+  }
 });

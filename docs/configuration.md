@@ -209,7 +209,7 @@ is ignored, and the run still starts. `/maister:run <workflow> --check` and
 ## Subagent models
 
 Most of a run's work is done by subagents. The `subagents` key says which model and effort each
-one runs on, on Claude Code, on GitHub Copilot CLI, on Codex, on the Antigravity CLI and on opencode. opencode takes a model per call and no effort field, so there the model cell can carry a variant.
+one runs on, on Claude Code, on GitHub Copilot CLI, on Codex, on the Antigravity CLI, on opencode and on the experimental oh-my-pi build. opencode takes a model per call and no effort field, so there the model cell can carry a variant; oh-my-pi takes no effort field either, and a model per call only where the session allows one.
 
 ### The defaults
 
@@ -226,7 +226,7 @@ Copilot bills its deep model at 15 times the standard rate, which is why the rev
 implementers stop at `standard` there. On Codex the tiers are `gpt-6-luna` (`light`),
 `gpt-6.2-sol` (`standard`) and `gpt-6.2-astra` (`deep`). On the Antigravity CLI they are the tier
 words `flash_lite` (`light`), `flash` (`standard`) and `pro` (`deep`), and no agent call carries an
-effort. No tier names an opencode model: every opencode cell is `inherit` until you set one.
+effort. No tier names an opencode model: every opencode cell is `inherit` until you set one. The same holds on oh-my-pi: every `omp` cell is `inherit` until you set one, so every agent there runs on your session's model.
 
 `/maister:init` writes these defaults into `.maister/config.yml` as a `subagents` block you can
 edit. It adds the block to a file that has none and leaves an existing block alone. In a codebase
@@ -268,7 +268,7 @@ This is a shortened copy of what init writes; init's file lists every agent it a
   refused. A rung the block gives no `codex` cell keeps Maister's own Codex model, and on Codex
   the effort travels on each agent call as `reasoning_effort`. An `agy` cell is a tier word,
   `flash_lite`, `flash` or `pro`, or `inherit`; the Antigravity CLI takes no effort, so a rung
-  there carries none, and a Claude Code alias there is refused. An `opencode` cell is `inherit` (the default) or `provider/model` with an optional `#variant`, such as `openrouter/qwen3-coder#high`; the variant is the only effort opencode takes, and a Claude Code alias or a bare model id there is refused. `inherit`, in a cell
+  there carries none, and a Claude Code alias there is refused. An `opencode` cell is `inherit` (the default) or `provider/model` with an optional `#variant`, such as `openrouter/qwen3-coder#high`; the variant is the only effort opencode takes, and a Claude Code alias or a bare model id there is refused. An `omp` cell is `inherit` (the default) or `provider/model-id`, the model id slashes and all, with an optional `@upstream` and `:level`, such as `openrouter/anthropic/claude-sonnet-4.5` or `zai/glm-4.5-flash:high`; a Claude Code alias or a bare model id there is refused, and the model reaches the agent call only when omp's `task.perCallModel` setting allows a model per call. `inherit`, in a cell
   or as an entry's `model`, means your session's model: the agent call carries no model, and the
   agent runs on the session's. On Copilot, a call to one of Copilot's built-in agents, such as
   `explore`, carries the session's own model id instead, because a built-in agent called without
@@ -316,7 +316,7 @@ without that field and the run notes it once.
 
 Whatever starts a session — a script, a CI job, a launcher — can say what the tiers mean for the
 sessions it starts, whichever project they open. It sets the environment variable
-`MAISTER_SUBAGENTS` before it starts Claude Code, Copilot CLI, Codex, the Antigravity CLI or opencode:
+`MAISTER_SUBAGENTS` before it starts Claude Code, Copilot CLI, Codex, the Antigravity CLI, opencode or oh-my-pi:
 
 ```sh
 export MAISTER_SUBAGENTS='{
@@ -370,6 +370,9 @@ call per pass instead of several per step. You are asked exactly the same questi
 - **opencode**: never. The runners run in your session, and each agent is dispatched by path
   through opencode's subagent tool; every reply arrives as a later message, so a wave of agents
   wakes the session once per reply.
+- **oh-my-pi**: never. omp lets a subagent start no subagent of its own by default
+  (`task.maxRecursionDepth` 1), so both loops run in your session; each agent is one `task` call
+  by its bare name, and `wait` collects its reply.
 
 Where the runners cannot be used, or a runner finds it cannot start subagents, the loop runs in
 your session as before. While verification runs, the status shows `nested` or `inline` to say

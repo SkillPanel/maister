@@ -971,7 +971,7 @@ export function readerRows(rows) {
       if (row.text.includes('-->')) plain = false;
       continue;
     }
-    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex|agy|opencode)(?![\w-])/.test(row.text))) {
+    if (!row.fenced && (/^\s*<!--\s*plain-picker\b/.test(row.text) || /^\s*<!--\s*(?:copilot|codex|agy|opencode|omp)(?![\w-])/.test(row.text))) {
       plain = !row.text.includes('-->');
       continue;
     }

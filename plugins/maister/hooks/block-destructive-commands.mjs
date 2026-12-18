@@ -59,6 +59,12 @@
  * a payload carrying `agent_id`, no name is mapped to the whitelist, and
  * test-suite-runner is guarded too. The deny goes out in Claude Code's output
  * shape, which the module reads.
+ *
+ * On oh-my-pi (HOOK_SHAPE omp) the guard takes its Claude Code branch whole:
+ * the extension module starts it for a subagent's `bash` call with the payload
+ * that branch reads, `agent_type` set from the subagent's definition name, so
+ * the whitelist applies as on Claude Code, and reads the deny in Claude Code's
+ * output shape.
  */
 
 import fs from 'node:fs';

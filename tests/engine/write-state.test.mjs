@@ -1861,7 +1861,7 @@ test('host at the freeze: a --host that names no host is a usage error at exit 2
     const run = scratch(t);
     const result = verb(['write-state', `--state=${run.state}`, `--host=${typed}`], freezePatch().patch);
     assert.equal(result.code, 2, `${typed}: ${result.stderr}`);
-    assert.match(result.stderr, new RegExp(`--host is claude, copilot, codex, agy or opencode, not "${typed}"`));
+    assert.match(result.stderr, new RegExp(`--host is claude, copilot, codex, agy, opencode or omp, not "${typed}"`));
     assert.equal(fs.existsSync(run.state), false, typed);
   }
 });
@@ -1911,10 +1911,10 @@ test('host at the freeze (codex build): with no --host the run records Codex, an
   assert.deepEqual(delegationOf(codex), CODEX_RECORD);
 });
 
-test('the write-state usage line and the script\'s header name the five hosts', () => {
+test('the write-state usage line and the script\'s header name the six hosts', () => {
   const usage = verb(['write-state'], '', {});
   assert.equal(usage.code, 2, usage.stderr);
-  assert.match(usage.stderr, /\[--host=<claude, copilot, codex, agy or opencode>, at the freeze\]/);
+  assert.match(usage.stderr, /\[--host=<claude, copilot, codex, agy, opencode or omp>, at the freeze\]/);
   const header = fs.readFileSync(path.join(ENGINE_DIR, 'scripts/workflow.mjs'), 'utf8').split(/\r?\n/);
-  assert.ok(header.some(line => line.includes('--host at the freeze (claude, copilot, codex, agy or opencode), optional')));
+  assert.ok(header.some(line => line.includes('--host at the freeze (claude, copilot, codex, agy, opencode or omp), optional')));
 });
