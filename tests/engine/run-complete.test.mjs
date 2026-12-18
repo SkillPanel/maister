@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, freeze, lastLine, readState, run as runScript, scratch, scratchPlugin, sibling, publishOutbox, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, freeze, git, gitScratch, lastLine, readState, run as runScript, scratch, scratchPlugin, sibling, publishOutbox, verb, delegating, write as writeState } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { published } from '../../plugins/maister/lib/outbox-files.mjs';
 
@@ -141,6 +141,70 @@ test('dispatch: once the close-out is published the run completes', t => {
   const result = complete(run, [`--outbox=${outbox}`, '--dispatch-id=d-1']);
   assert.equal(result.code, 0);
   assert.equal(result.stdout, 'RUN-COMPLETE\n');
+});
+
+// the last commit may not keep an unfinished copy of a finished run
+// ------------------------------------------------------------------
+
+/** A sample run in a repository: frozen, its running state committed when `early`, then closed by `patch`. */
+function closedInRepo(t, patch, { early = true, orchestrator = {} } = {}) {
+  const run = gitScratch(t);
+  freeze(run, { orchestrator });
+  put(run.dir, 'analysis/report.md');
+  if (early) commitState(run);
+  write(run, patch);
+  return run;
+}
+
+/** Commit the run's state file as it stands. */
+function commitState(run) {
+  git(run.root, ['add', '-f', '--', run.state]);
+  git(run.root, ['commit', '-q', '-m', 'state']);
+}
+
+const UNFINISHED = /^warning: the last commit holds an unfinished copy of this run's state \(task\.status [a-z_]+\): commit (.+) again, in a new commit, so no checkout carries this run as unfinished$/m;
+
+test('committed state: every ending warns when HEAD holds the run unfinished, and the marker and exit code stay', t => {
+  const stopped = { analysis: { status: 'completed' }, approval: { status: 'completed' }, implementation: { status: 'stopped' }, research: { status: 'stopped' } };
+  for (const [status, nodes, code, marker] of [
+    ['completed', SAMPLE_DONE, 0, 'RUN-COMPLETE'],
+    ['stopped', stopped, 0, 'RUN-COMPLETE'],
+    ['failed', { analysis: { status: 'failed' } }, 1, 'RUN-FAILED: node analysis failed'],
+  ]) {
+    const run = closedInRepo(t, { task: { status }, nodes });
+    const result = complete(run);
+    assert.equal(result.code, code, status);
+    assert.equal(lastLine(result.stdout), marker);
+    assert.ok(!result.stdout.includes('warning'), 'stdout carries no warning');
+    assert.equal(result.stderr.match(UNFINISHED)?.[1], run.state, result.stderr);
+    // The finished state committed again clears it.
+    commitState(run);
+    assert.doesNotMatch(complete(run).stderr, /unfinished copy/, status);
+  }
+});
+
+test('committed state: nothing is said when HEAD does not hold the file, there is no repository, or git cannot run', t => {
+  const done = { task: { status: 'completed' }, nodes: SAMPLE_DONE };
+  const uncommitted = complete(closedInRepo(t, done, { early: false }));
+  assert.equal(uncommitted.code, 0);
+  assert.equal(uncommitted.stderr, WRAP_UP);
+  assert.equal(complete(ended(t, done)).stderr, WRAP_UP, 'no repository');
+  const run = closedInRepo(t, done);
+  const noGit = verb(['run-complete', `--state=${run.state}`], undefined, { PATH: path.join(run.root, 'no-such-folder') });
+  assert.equal(noGit.code, 0, noGit.stderr);
+  assert.equal(noGit.stderr, WRAP_UP, 'no git');
+});
+
+test('committed state: a dispatched run finished first, committed, then closed out says nothing', t => {
+  const run = closedInRepo(t, { task: { status: 'completed' }, nodes: SAMPLE_DONE }, { early: false, orchestrator: DISPATCH('early') });
+  commitState(run);
+  const outbox = path.join(run.root, 'outbox');
+  const flags = [`--outbox=${outbox}`, '--dispatch-id=d-1'];
+  assert.equal(complete(run, flags).stdout, 'RUN-FAILED: closeout-unpublished\n', 'a finished state alone does not close a dispatch');
+  publishOutbox(outbox, 'd-1', 'closeout', { grade: 'success', summary: 'done' });
+  const result = complete(run, flags);
+  assert.equal(result.stdout, 'RUN-COMPLETE\n');
+  assert.doesNotMatch(result.stderr, /unfinished copy/);
 });
 
 test('dispatch: a failed run is still checked for its close-out before its failure is reported', t => {

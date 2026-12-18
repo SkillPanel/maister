@@ -970,7 +970,10 @@ than retried.
    - **Otherwise** — no pack (`missing`), nothing in `touched`, no page left, or a
      refusal: nothing about the pack goes into the summary, the commit message or
      the close, and no risk is recorded.
-6. **Set the task status to completed**.
+6. **Set the task status to completed**, in this node's closing patch, which
+   goes after step 7's message file is written and before any commit is made or
+   offered: the run's folder goes into the change's commit, and its state has
+   to read finished there.
 7. **Guide the next steps**, which for this workflow are its own four: a commit
    message covering the change; a review of the diff; a pull request; and
    deployment as the project's own process has it. Suggest a fresh session for
@@ -982,8 +985,9 @@ than retried.
    a message that carries any other.
 
 **Close for whoever reads the end** (the engine skill's run-end rule).
-**Next** holds every one of step 7's next steps, a line each: commit first, with
-the message file's path, then the rest of this workflow's own four, then the
+**Next** holds every one of step 7's next steps, a line each: commit first, the
+change together with the run's folder when the project commits its task folders,
+with the message file's path, then the rest of this workflow's own four, then the
 fresh-session suggestion, none dropped or merged. When step 5 recorded its
 "Mockup references out of date" line, **Done** holds that line word for word;
 **Next** gets no step for it.
@@ -1009,7 +1013,10 @@ close-out, and acts on its outcome as the engine's `references/gates.md` § *End
 says.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, drawn from the executive summary above; a dispatched run that
-ends with none is `RUN-FAILED: closeout-unpublished`. Under a terminal driver
-step 7 is what the operator gets.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, drawn from the executive
+summary above; a dispatched run that ends with none is
+`RUN-FAILED: closeout-unpublished`. A commit the task or the seed asks for goes between the
+closing patch and the close-out and never ends the turn: the close-out and
+`run-complete` follow in the same turn, even when the commit's hooks or tests
+take a while. Under a terminal driver step 7 is what the operator gets.

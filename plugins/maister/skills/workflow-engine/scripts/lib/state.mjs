@@ -7689,7 +7689,7 @@ function assertHeldAskable(typed, runDir) {
     `this write records a continue at ${HELD_APPROVAL}, and this run's ${kind} driver asks a checkpoint through its request, `
     + `which ${which}: nobody approved the held choices. Nothing was written. `
     + 'Suspend on the checkpoint with gate-request and fold the answer it brings; where the driver cannot carry it, '
-    + 'publish the close-out graded failed, naming each held choice, and let run-complete refuse');
+    + 'write the closing patch with task.status completed, publish the close-out graded failed, naming each held choice, and let run-complete refuse');
 }
 
 /**

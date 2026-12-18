@@ -149,8 +149,9 @@ evidence:
   built, whether it is safe to merge, and what is left.
 
 The run does not commit. It
-writes the commit message to `commit-message.txt` in the task directory and names the next steps:
-commit, review the diff, open a pull request, deploy. The message carries no attribution line, such
+writes the commit message to `commit-message.txt` in the task directory and, once it is recorded
+finished, names the next steps: commit, review the diff, open a pull request, deploy. Commit then, not
+before, so no checkout carries an unfinished copy of the run. The message carries no attribution line, such
 as `Co-Authored-By`, unless your project's instructions ask for one or your task gives the line
 word for word.
 

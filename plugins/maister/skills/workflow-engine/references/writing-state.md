@@ -411,7 +411,9 @@ number of entries ride in one patch. There are four moments:
   `stopped`. In a patch that ends the run `stopped` or `failed`, the writer records a node sent
   `skipped` that is still on the run's path `stopped`, and keeps the record of one that already
   ended, with a `note:` line. `run-complete` follows it and publishes nothing, so it is not a
-  write and never merges with one.
+  write and never merges with one. This patch is what records the run finished, so no
+  commit is made or offered before it: one made earlier, by the session, a person or a driver,
+  carries an unfinished copy of the run's state into every later checkout.
 
 That leaves two writes around a node, one before the delegation and one after.
 
@@ -462,7 +464,7 @@ Exit `2` carries no code at all and has the table's last rows:
 | `state-node-status-unknown` | A node was sent with a status outside the eight (engine § *Recording an outcome*). The message lists them. Nothing was written. Map the outcome onto one of the eight and send the write again. `in_progress` belongs to the summary vocabulary, and `running` is the node status that means the same. |
 | `state-node-needs-unmet` | The write records a node `completed` while a node it needs, or a node behind that one, has not ended and is still on the path the run takes. A need the same write records `completed` or `skipped` counts as ended. Nothing was written. Run or ask each node the message names, then send the write again. A need off the path (its guard reads false) never refuses: the writer records it `skipped` in the same write and says so in a `note:` line. Never record a node `completed` or `skipped` to get past this. |
 | `state-node-regressed` | The patch sends a node that already ended — completed, failed, skipped or stopped — back to `pending`. Nothing was written. A node's record only moves forward: to run it again, re-drive it (`running`), and to redo a stretch the operator sent back, answer the gate with its revise option through `gate-revise`, which resets the stretch in one write and records why. Never rewind a node by hand to make it ready. |
-| `state-held-approval-not-askable` | The write records a continue at `held-approval` that nobody could have been asked: something besides the running closing node is still owed (and the checkpoint is not raised early before a checkpoint), or the run's `cockpit` or `dispatch` driver carried no request for it answered continue in this round (a request whose gate-index row an earlier answer already closed belongs to an earlier round). Nothing was written, and the held choices stay held. Finish what is owed and ask the checkpoint from its brief; under a driver, suspend on it with `gate-request` and fold the answer it brings. Where the driver cannot carry it, publish the close-out graded `failed`, naming each held choice, and let `run-complete` end the run `run-held-unapproved` (`references/gates.md` § *Ending a dispatched run*). Never record a continue to get past it. |
+| `state-held-approval-not-askable` | The write records a continue at `held-approval` that nobody could have been asked: something besides the running closing node is still owed (and the checkpoint is not raised early before a checkpoint), or the run's `cockpit` or `dispatch` driver carried no request for it answered continue in this round (a request whose gate-index row an earlier answer already closed belongs to an earlier round). Nothing was written, and the held choices stay held. Finish what is owed and ask the checkpoint from its brief; under a driver, suspend on it with `gate-request` and fold the answer it brings. Where the driver cannot carry it, write the closing patch with `task.status: completed`, publish the close-out graded `failed`, naming each held choice, and let `run-complete` end the run `run-held-unapproved` (`references/gates.md` § *Ending a dispatched run*). Never record a continue to get past it. |
 | `state-answer-needs-person` | The write records an answer at a checkpoint, completes a checkpoint, sends the run back, or records a checkpoint `skipped` while it is still on the run's path, but the question tool returned no person's answer to that question — under Copilot's autopilot it reports that nobody is available; a skipped, declined, cancelled or failed question, or one never asked with the tool, is the same — so the pick is the session's own. Nothing was written and the note beside the state stays. Stop the turn and name the checkpoint or question. Under autopilot, tell the person to switch Copilot to interactive mode and resume the run; then ask it again with the question tool from its brief, never in chat. Never send the answer again with a name, a `via` or an actor, never complete the gate node without an answer, and never record a checkpoint the run has to ask as `skipped`. |
 | `state-skip-before-answer` | The write records a checkpoint `skipped` while it is still on the run's path, in the same write as a checkpoint answer that may take it off the path: the path is read on the state before the write, so the skip cannot be judged there. Nothing was written. Record the checkpoint's answer first, then skip what its answer takes off the path: send the answer alone, then each skip in a write of its own after the next node's brief. Nobody needs to be asked again. |
 | `state-subrun-held-open` | The write starts a `workflow:` node while a step it follows holds a question with no choice yet, and once its child has run no revise can re-run that step. Nothing was written. Settle the question first: ask the checkpoint the run has reached whose revise re-runs that step, or `held-approval` when none does (`references/gates.md` § *The closing checkpoint held-approval*), revise the step with the choice in the note, and start the sub-run once nothing it follows holds a question with no choice. |
@@ -598,7 +600,14 @@ its outbox holds no close-out for this dispatch, or that the outbox root and the
 were not given, so nothing could be checked. **The recovery is the step that was missed, not
 a retry**: publish the close-out through the umbrella runtime's outbox verb with the grade
 and the summary the seed's close-out contract asks for, then run `run-complete` again with
-the same `--outbox` root and `--dispatch-id`. Never print `RUN-COMPLETE` by hand.
+the same `--outbox` root and `--dispatch-id`. The closing patch stands: it is not written again.
+Never print `RUN-COMPLETE` by hand.
+
+**`warning: the last commit holds an unfinished copy of this run's state`** is no refusal: the run
+is closed. A commit was made before the closing patch, so a checkout of it shows the run as still
+going. Commit the named file again, in a new commit, never by changing the earlier one: the
+session does it when the commit was its own to make, before it ends its turn; otherwise it goes
+under **Needs you**, and in a driven run's last lines above the marker's echo.
 
 ## Ending the run — the wrap-up
 
@@ -611,12 +620,13 @@ sections, in this order, and nothing else.
   lines `run-complete` prints below its pointer, every one as printed;
 - **Needs you:** each `open` risk still open, one line each — what is open and where to take
   it — or "nothing". Every `missing-artifact:` and `missing-companion:` line goes here too,
-  restated as a file a named phase should have written and did not. Never ask a question
+  restated as a file a named phase should have written and did not, and so does the warning that the
+  last commit holds an unfinished copy of the run's state, with the file to commit again. Never ask a question
   here: the run has ended;
 - **Follow-ups:** each `followup` risk, one line each, or "none";
 - **Next:** every next step, one line each: the workflow's own as the real command with its
   real flags (`/maister:development --research=<task-dir>`), then the rest its closing node
-  names. A command that repeats a person's text — the task, a question, a note — carries it
+  names. A commit is offered only here, once the run is recorded finished. A command that repeats a person's text — the task, a question, a note — carries it
   exactly as they typed it, after the command and its flags: never inside quotes, never
   escaped, a text of several lines on the lines below the command;
 - **Files:** the key files the run wrote, from the project root; anything long goes into a

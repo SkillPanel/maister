@@ -560,11 +560,15 @@ closing patch and before any close-out, as the engine's `references/gates.md` §
 closes as that section's outcomes direct.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, with the inventory above as what it summarizes. The engine
-refuses a dispatched run that reaches its end with no close-out in the outbox
-(`RUN-FAILED: closeout-unpublished`). Under a terminal driver there is no
-outbox, and the executive summary above is what the user gets instead.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, with the inventory above
+as what it summarizes. The engine refuses a dispatched run that reaches its
+end with no close-out in the outbox (`RUN-FAILED: closeout-unpublished`). A
+commit the task or the seed asks for goes between the closing patch and the
+close-out and never ends the turn: the close-out and `run-complete` follow in
+the same turn, even when the commit's hooks or tests take a while. Under a
+terminal driver there is no outbox, and the executive summary above is what
+the user gets instead.
 
 In a terminal run's wrap-up, Done gives the answer and its confidence in a
 sentence, Next the command from step 3, and Files the outputs from the

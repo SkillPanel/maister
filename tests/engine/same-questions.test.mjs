@@ -501,6 +501,23 @@ test('every closing node, and the engine\'s dispatched ending, asks held-approva
   assert.ok(!skillText().includes('### Ending a dispatched run'), 'SKILL.md keeps no stub of its own: the brief\'s close-out line points at gates.md');
 });
 
+test('a dispatched run is recorded finished before its close-out, and the commit between the two never ends the turn', () => {
+  const flat = text => text.replace(/\s+/g, ' ');
+  for (const name of Object.keys(BUILT_INS)) {
+    const paragraph = paragraphsNaming(proseOf(name), PUBLISH).map(flat);
+    assert.equal(paragraph.length, 1, `${name}.md: one publish paragraph`);
+    assert.ok(paragraph[0].includes('verb once the closing patch has recorded the run finished**'), `${name}.md: the close-out follows the closing patch`);
+    assert.ok(paragraph[0].includes('A commit the task or the seed asks for goes between the closing patch and the close-out and never ends the turn: '
+      + "the close-out and `run-complete` follow in the same turn, even when the commit's hooks or tests take a while."), `${name}.md: the commit does not end the turn`);
+  }
+  const ending = flat(sectionOf(skillText('references/gates.md'), '## Ending a dispatched run'));
+  const order = ['1. the closing patch', '2. the commit', '3. the close-out', '4. `run-complete`'].map(step => ending.indexOf(step));
+  assert.ok(order[0] >= 0 && order.every((at, i) => i === 0 || at > order[i - 1]), `the fixed order reads ${order}`);
+  assert.ok(ending.includes("**The commit never ends the turn**: the close-out and `run-complete` come in the same turn as the commit, even when the commit's hooks or tests take a while."));
+  assert.ok(ending.indexOf('write the closing patch recording `task.status: completed`') < ending.indexOf('then publish the close-out graded `failed`'), 'the refused request path keeps the order');
+  assert.ok(skillText().includes('No commit is made or offered before the closing patch.'));
+});
+
 test('the close-out order rule adds no question-set marker, the parser counts stay, and the classing rule is stated once', () => {
   for (const [name, count] of Object.entries(IN_NODE_COUNTS)) {
     const text = proseOf(name);
