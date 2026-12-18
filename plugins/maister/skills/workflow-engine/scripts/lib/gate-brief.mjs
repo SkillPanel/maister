@@ -1186,16 +1186,21 @@ function withDirections(checkpoint, found, gateNode) {
 /** The most redrawn screens a *Done* sentence names before it counts the rest. */
 const REDRAWN_NAMED = 2;
 
+/** The first names of a list as one phrase, the rest counted. */
+function fewNamed(names) {
+  const rest = names.length - REDRAWN_NAMED;
+  return andList(rest > 0 ? [...names.slice(0, REDRAWN_NAMED), `${rest} more`] : names);
+}
+
 /** What the gate's last drawing round produced (`lastRoundOf`), as the *Done* sentence of the question asked again. */
 function roundHeadline({ clickable, added, redrawn }) {
   const said = [];
   if (clickable !== null) said.push(`${clickable.title} is now a page you can click through: open ${clickable.page}`);
-  if (added.length) said.push(`${added.length === 1 ? 'A new direction joins' : `${added.length} new directions join`} the list: ${andList(added)}`);
-  if (redrawn.length) {
-    const named = redrawn.slice(0, REDRAWN_NAMED).map(each => `${each.screen} in ${each.direction}`);
-    const rest = redrawn.length - named.length;
-    said.push(`Drawn again for your comment: ${andList(rest > 0 ? [...named, `${rest} more`] : named)}`);
+  if (clickable !== null && clickable.differs.length) {
+    said.push(`${clickable.differs.length === 1 ? 'Screen that differs' : 'Screens that differ'} from ${clickable.from}: ${fewNamed(clickable.differs)}`);
   }
+  if (added.length) said.push(`${added.length === 1 ? 'A new direction joins' : `${added.length} new directions join`} the list: ${andList(added)}`);
+  if (redrawn.length) said.push(`Drawn again for your comment: ${fewNamed(redrawn.map(each => `${each.screen} in ${each.direction}`))}`);
   return said.map(each => `${each}.`).join(' ');
 }
 

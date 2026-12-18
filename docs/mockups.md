@@ -125,7 +125,8 @@ nothing: no cookie, no local storage and no file.
   "Other screens", and a version with no areas lists its screens under "Screens". A filter narrows
   the list, and the list folds away to give the stage more room.
 - **The start view.** A version opens at a card for each screen, with its picture and its notes
-  line; a screen with no picture yet shows "Not pictured yet".
+  line, or for an option of a decision area, the option's own line; a screen with no picture yet
+  shows "Not pictured yet".
 - **A screen.** The screen's page is framed at 1280 wide for a desktop drawing and 390 for a phone
   drawing, shown fitted to the room or at 100%. A screen with a phone version has a Phone side, so
   a phone version is not a row of its own.

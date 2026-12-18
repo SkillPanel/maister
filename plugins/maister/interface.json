@@ -3602,6 +3602,10 @@
                     "required": true,
                     "type": "string"
                   },
+                  "line": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "screens": {
                     "items": {
                       "type": "string"

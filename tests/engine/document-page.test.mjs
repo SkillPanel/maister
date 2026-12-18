@@ -541,6 +541,17 @@ test('the page is named by its file name, else by its first heading before a col
   for (const [file, name] of Object.entries(names)) assert.equal(pageNameOf(file), name, file);
   assert.equal(pageNameOf('analysis/gap-analysis.md', readMarkdown('# Gap analysis: the threshold\n')), 'Gap analysis');
   assert.equal(pageNameOf('analysis/notes.md', readMarkdown('No heading here.\n')), 'notes.md');
+  assert.equal(pageNameOf('analysis/problem-statement.md', readMarkdown('## TL;DR\n\nShort.\n\n## The problem\n')), 'Problem statement', 'a summary heading names no document');
+});
+
+test('a document that opens on its summary is titled by its name, once, and keeps its TL;DR in the summary card', () => {
+  for (const [file, name] of [['outputs/product-brief.md', 'Product brief'], ['analysis/design-decisions.md', 'Design decisions'], ['analysis/scope.md', 'Scope']]) {
+    const drawn = drawPage({ file, markdown: '## TL;DR\n\nA calm queue.\n\n## Key Decisions\n\n- One entry a book.\n\n## Core\n\nText.\n' });
+    assert.ok(drawn.includes(`<title>${name}</title>`), file);
+    assert.ok(drawn.includes(`<h1 class="t-title">${name}</h1>`), file);
+    assert.doesNotMatch(bodyOf(drawn), /<div class="over">(Product brief|Design decisions|Scope)</, 'the name is not said twice');
+    assert.match(bodyOf(drawn), /TL;DR[\s\S]*A calm queue\.[\s\S]*One entry a book\.[\s\S]*Core/);
+  }
 });
 
 test('links are carried as spans by kind, an in-page anchor stays a link, and a picture is drawn from beside the page', () => {

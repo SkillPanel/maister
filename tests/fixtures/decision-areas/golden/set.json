@@ -9,7 +9,7 @@
         {
           "id": "same-db",
           "label": "Same database",
-          "description": "Reuses the `calendars` schema with no new service",
+          "description": "Pro: No new service · Con: Couples the schemas. Why recommended: Reuses the `calendars` schema with no new service.",
           "recommended": true
         },
         {
@@ -61,7 +61,7 @@
         {
           "id": "inline-toggle",
           "label": "Inline toggle",
-          "description": "One click from the calendar itself.",
+          "description": "Pro: One click · Con: Little room for options. Why recommended: One click from the calendar itself.",
           "recommended": true
         },
         {

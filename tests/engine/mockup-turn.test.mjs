@@ -2375,6 +2375,51 @@ test('a clickable turn keeps its direction\'s phone screens linked and pictured 
   assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }, 'manifest'), []);
 });
 
+test('a clickable turn marks a screen that differs in its styles alone restyled, one whose markup differs changed, and keeps each notes line and each option\'s line', t => {
+  const where = project(t);
+  // The screens the prototype fixture exports, read from a version of their own.
+  const first = prototypeTurn(where, {});
+  assert.equal(first.finished.code, 0, first.finished.stdout + first.finished.stderr);
+  const slugs = first.finished.json.screens;
+  assert.ok(slugs.length > 1, 'the fixture has two scenes or more');
+  const areas = [{ id: 'direction', title: 'Direction', options: [{ id: 'calm', title: 'Calm', line: 'One list, read top to bottom.', screens: slugs }] }];
+  // Made a drawn version of one direction: the first screen with other markup, the rest with other styles, each with a note.
+  const at = path.join(first.started.version_dir, 'manifest.json');
+  const drawn = readJson(at);
+  drawn.areas = areas;
+  for (const screen of drawn.screens) {
+    delete screen.live;
+    screen.notes = `What ${screen.slug} shows.`;
+    const page = path.join(first.started.version_dir, `${screen.slug}.html`);
+    const text = fs.readFileSync(page, 'utf8');
+    const frame = '</style>\n<div id="mockup-content">';
+    assert.ok(text.includes(frame));
+    fs.writeFileSync(page, screen.slug === slugs[0]
+      ? text.replace(frame, `${frame}<p>Drawn by hand.</p>`)
+      : text.replace(frame, `.button { color: #123456; }\n${frame}`));
+  }
+  fs.writeFileSync(at, JSON.stringify(drawn));
+  const { started, finished } = prototypeTurn(where, { against: 'v001', clickable: 'direction/calm' });
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual([finished.json.changed, finished.json.restyled], [[slugs[0]], slugs.slice(1)]);
+  const manifest = readJson(path.join(started.version_dir, 'manifest.json'));
+  assert.deepEqual(manifest.screens.map(screen => [screen.slug, screen.changed, screen.restyled ?? false, screen.notes]),
+    slugs.map((slug, n) => [slug, n === 0, n !== 0, `What ${slug} shows.`]));
+  assert.deepEqual(manifest.areas, areas, 'the option keeps its line');
+  assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }, 'manifest'), []);
+});
+
+test('an option sent with no line takes the one the version built on holds for it', t => {
+  const where = project(t);
+  const screens = [{ slug: 'calm-inbox', title: 'Inbox', html: '<p>calm inbox</p>' }];
+  const option = extra => [{ id: 'direction', title: 'Direction', options: [{ id: 'calm', title: 'Calm', ...extra, screens: ['calm-inbox'] }] }];
+  wholeTurn(where, { areas: option({ line: ' One list,\n read top to bottom. ' }), screens });
+  wholeTurn(where, { against: 'v001', areas: option({}), screens });
+  for (const version of ['v001', 'v002']) {
+    assert.equal(readJson(path.join(where.versions, version, 'manifest.json')).areas[0].options[0].line, 'One list, read top to bottom.', version);
+  }
+});
+
 test('a clickable turn is refused, naming the fix, without prototype fidelity, without against, or naming no option of against', async t => {
   for (const [name, body, wanted] of [
     ['a sketch', { fidelity: 'sketch', against: 'v001', clickable: 'direction/calm', screens: [{ slug: 'calm-inbox', title: 'Inbox', html: '<p>x</p>' }] }, /clickable.*prototype/],

@@ -31,7 +31,7 @@ function constant(name) {
 
 const PURE = ['plural', 'formatLabel', 'latestEntry', 'drawable', 'screensOf', 'phoneScreen', 'buildList', 'navRows', 'findRow',
   'readPlace', 'writePlace', 'openSide', 'filterList', 'changedCount', 'framedAddress', 'fitScale', 'sizeLine', 'stageLine', 'summaryLine', 'stepRow',
-  'startBands', 'pageTitle', 'noMatch', 'compareOffer', 'compareStart', 'compareToggle', 'compareTitle', 'compareStep', 'paneOf',
+  'cardNotes', 'startBands', 'pageTitle', 'noMatch', 'compareOffer', 'compareStart', 'compareToggle', 'compareTitle', 'compareStep', 'paneOf',
   'notesFor', 'sceneOf', 'sceneCrumb', 'pickerRows', 'pickTarget', 'liveAddress', 'liveAnswer', 'liveVerdict', 'readyVersion',
   'readyText', 'arrivedPictures', 'served'];
 
@@ -220,6 +220,19 @@ test('the start view: its summary with singulars, its bands and cards; the next 
   assert.equal(stepRow([], 'x', 1), null);
   assert.equal(pageTitle(null), 'Mockups');
   assert.equal(pageTitle('v003'), 'Mockups v003');
+});
+
+test('an option\'s card shows the option\'s own line; without one, its screen\'s note up to what the drawing assumed', () => {
+  const { buildList, startBands, notesFor } = shell();
+  const entry = grouped();
+  entry.manifest.areas[0].options[1].line = 'One list, read top to bottom.';
+  entry.manifest.screens.find(each => each.slug === 'inbox-two-panes').notes = 'The list on the left. Assumed: `page heading`.';
+  entry.manifest.screens.find(each => each.slug === 'empty-checklist').notes = 'Assumed: `page heading`.';
+  const bands = startBands(entry, buildList(entry));
+  assert.deepEqual(bands[0].cards.map(card => card.notes), ['The list on the left.', 'One list, read top to bottom.']);
+  assert.equal(bands[1].cards[0].notes, '');
+  assert.equal(notesFor(entry, 'inbox-two-panes', false).notes, 'The list on the left. Assumed: `page heading`.', 'the panel keeps the whole note');
+  assert.doesNotMatch(html.match(/\.card \.t \.label \{[^}]*\}/)[0], /nowrap|ellipsis/, 'a card\'s title is never cut');
 });
 
 test('the page reads its data file and, with a run, the run\'s data file, names no storage, no other product and no font to load', () => {

@@ -245,7 +245,7 @@ test('area-brief: the rich picker offers the recommended first, then rank order,
   assert.deepEqual(picker.options.map(option => option.id), ['same-db', 'hosted-api', 'own-service', 'more-details']);
   const [recommended, second] = picker.options;
   assert.equal(recommended.label, 'Same database (Recommended)');
-  assert.equal(recommended.description, 'Reuses the `calendars` schema with no new service');
+  assert.equal(recommended.description, 'Pro: No new service · Con: Couples the schemas. Why recommended: Reuses the `calendars` schema with no new service.');
   assert.equal(recommended.recommended, true);
   assert.equal(second.label, 'Hosted calendar API');
   assert.equal(second.description, 'Pro: Sharing built in · Con: A vendor holds the data');
@@ -264,6 +264,14 @@ test('area-brief: the rich picker offers the recommended first, then rank order,
     'Document store — Pro: One read per calendar · Con: A second database',
     'Also offered, not listed: Document store; name one to choose it.',
   ].join('\n'));
+});
+
+test('area-brief: a recommendation written in lower case reads as a sentence after the pro and the con, in the picker and in the driven entry', () => {
+  const all = areas();
+  all[0].recommendation.reason = 'your order survives and nothing is lost';
+  const wanted = 'Pro: No new service · Con: Couples the schemas. Why recommended: Your order survives and nothing is lost.';
+  assert.equal(areaPicker(all[0], all, 'rich').options[0].description, wanted);
+  assert.equal(areaEntry(all[0], all).options[0].description, wanted);
 });
 
 test('area-brief: the plain picker offers every alternative by label, ends on the recommendation and drops backticks', () => {
@@ -405,7 +413,7 @@ test('area-brief: the write-up is never clipped and is the same text in the pick
     question: 'Sharing screen: Where does an owner share a calendar from?',
     why: 'It sets how many steps sharing takes. Depends on: Storage, Access model.',
     options: [
-      { id: 'inline-toggle', label: 'Inline toggle', description: 'One click from the calendar itself.', recommended: true },
+      { id: 'inline-toggle', label: 'Inline toggle', description: 'Pro: One click · Con: Little room for options. Why recommended: One click from the calendar itself.', recommended: true },
       { id: 'dialog', label: 'Share dialog', description: 'Pro: Room for every option · Con: Two clicks' },
       { id: 'settings-page', label: 'Settings page', description: 'Pro: Nothing new on screen · Con: Hard to find' },
     ],
