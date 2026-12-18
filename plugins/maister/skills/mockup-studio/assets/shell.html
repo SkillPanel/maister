@@ -154,9 +154,9 @@ button { font: inherit; color: inherit; }
 .card .pic img { position: absolute; left: 8px; top: 8px; width: calc(100% - 16px); height: calc(100% - 8px); object-fit: cover; object-position: top; border: 1px solid var(--border); border-bottom: 0; border-radius: 3px 3px 0 0; box-shadow: var(--shadow-raised); opacity: 0; }
 .card .pic.ready img { opacity: 1; }
 .card .pic.ready .pic-none { visibility: hidden; }
-.card .t { display: flex; align-items: center; gap: 6px; padding: 7px 10px 0; font-weight: 600; font-size: 13px; }
+.card .t { display: flex; align-items: baseline; gap: 6px; padding: 7px 10px 0; font-weight: 600; font-size: 13px; }
 .card .t:last-child { padding-bottom: 9px; }
-.card .t .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .t .label { min-width: 0; overflow-wrap: anywhere; }
 .card .n { padding: 1px 10px 9px; color: var(--dim); font-size: 12px; line-height: 16px; }
 .lone { margin: 16px 0 0; color: var(--dim); font-size: 12.5px; line-height: 19px; }
 
@@ -927,7 +927,7 @@ function buildList(entry, data) {
       const slugs = (option.screens || []).filter(slug => bySlug.has(slug) && !paired.has(slug));
       if (!slugs.length) continue;
       slugs.forEach(slug => placed.add(slug));
-      const where = { area: area.title, option: option.title };
+      const where = { area: area.title, option: option.title, line: option.line || '' };
       if (slugs.length === 1) {
         rows.push(row(bySlug.get(slugs[0]), Object.assign({ title: option.title, crumb: [area.title, option.title] }, where, clickableOf(area, option))));
         continue;
@@ -1092,7 +1092,15 @@ function stepRow(rows, current, delta) {
   return rows[Math.max(0, Math.min(rows.length - 1, at + delta))].slug;
 }
 
-/** The start view: a band per group and a card per row, its picture the first file the screen's `captures` names. */
+/** A screen's notes line as a card shows it: up to what the drawing assumed ("Assumed: …"), which the notes panel keeps. */
+function cardNotes(notes) {
+  return String(notes || '').replace(/(^|\s)Assumed:.*$/s, '').trim();
+}
+
+/**
+ * The start view: a band per group and a card per row, its picture the first file the screen's `captures`
+ * names, its words the option's own line, else the screen's notes line.
+ */
 function startBands(entry, groups) {
   const screens = screensOf(entry);
   return groups.map(group => ({
@@ -1100,7 +1108,7 @@ function startBands(entry, groups) {
     cards: group.rows.map(row => {
       const screen = screens.find(each => each.slug === row.slug) || {};
       const first = Array.isArray(screen.captures) && screen.captures[0] && screen.captures[0].file;
-      return { slug: row.slug, title: row.title, changed: row.changed, notes: screen.notes || '', picture: first ? 'versions/' + entry.version + '/' + first : null };
+      return { slug: row.slug, title: row.title, changed: row.changed, notes: row.line || cardNotes(screen.notes), picture: first ? 'versions/' + entry.version + '/' + first : null };
     }),
   }));
 }

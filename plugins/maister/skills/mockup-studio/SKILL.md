@@ -228,7 +228,8 @@ does next. A caller's step closes after it, never between the two.
      every file are in `references/turn-contract.md` § *The input file*.
      - **`areas`** is the list the file's areas make, in the file's order: each area as its `id`
        and its `area` as `title`, and under it each alternative that has at least one screen in
-       this version, as its `id` and `title` with the slugs of the screens that draw it, in order.
+       this version, as its `id` and `title`, its `description` as `line`, word for word,
+       with the slugs of the screens that draw it, in order.
        **One matching rule settles every slug:** match the longest area id, then the longest
        alternative id of that area. A screen whose slug starts with an area's id and matches no
        alternative is an option asked for midway: list it under that area, its option `id` the
@@ -241,8 +242,8 @@ does next. A caller's step closes after it, never between the two.
        screens**: the area that carries `directions: true`, each of its alternatives a direction.
        A direction is drawn whole, a screen for each part the brief names, its slugs
        `<direction id>-<screen>`, so the matching rule above reads a direction's slugs by its
-       direction id alone. Its option takes the alternative's `title`; its one line stays in the
-       file, where the reader of the directions takes it from. A next version's `areas` are made
+       direction id alone. Its option takes the alternative's `title` and its `description`,
+       as any option does: the gallery's card shows that line. A next version's `areas` are made
        from the areas file the turn is handed, the carried directions with the new ones, so a
        version drawn for more directions lists every direction of the file handed in.
      - **A file that is not there** writes no `areas` and no note: a caller may pass the path of
@@ -305,7 +306,8 @@ does next. A caller's step closes after it, never between the two.
      `{version, area, option}` in its manifest and its index entry, and refuses
      `turn-file-malformed` a link with no prototype, no `against` or no such option. The exported
      screens keep their slugs from `against`, and with them their phone screens; a turn that sends
-     no `areas` keeps `against`'s groups. A clickable
+     no `areas` keeps `against`'s groups. A screen the working page restyled without changing its
+     title or its markup is marked restyled, never changed, and each keeps its notes line. A clickable
      version never moves the index's `latest` and refreshes no flat view: the shell shows it only
      beside its option, and the next turn builds on `latest` unless it names another. A
      clickable turn that falls back to a sketch leaves `clickable` out of `.turn.json`, and its

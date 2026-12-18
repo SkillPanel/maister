@@ -691,8 +691,15 @@ function plan(flags, where, subdir, index, version) {
   }
   // A scene names no reference and no phone version, so a screen exported from
   // a prototype keeps the ones it had in the version built on: its phone
-  // screen, carried, stays linked to it and pictured at a phone's width.
-  if (live) for (const screen of sentScreens) keepLinks(screen, before.get(screen.slug), resolved);
+  // screen, carried, stays linked to it and pictured at a phone's width. A
+  // clickable version's screen also keeps its notes line, which a scene has none of.
+  if (live) {
+    for (const screen of sentScreens) {
+      const prior = before.get(screen.slug);
+      keepLinks(screen, prior, resolved);
+      if (clickable && prior?.notes) screen.notes = prior.notes;
+    }
+  }
 
   // 2. Every phone held to a screen the version has.
   phoneScreens(version, sent, slugs, resolved, labels);
@@ -715,13 +722,18 @@ function plan(flags, where, subdir, index, version) {
   }
 
   // 5. Changed: new, or its title, markup or styles differ from the screen it replaces.
+  // In a clickable version, whose working page brings styles of its own, a
+  // screen that differs in its styles alone is restyled: the direction it
+  // makes clickable is the one the person was shown.
   for (const screen of sentScreens) {
     const prior = before.get(screen.slug);
-    screen.changed = format === 'ascii'
+    const redrawn = format === 'ascii'
       || !prior
       || prior.title !== screen.title
-      || prior.html !== (screen.html ?? '')
-      || prior.css !== (screen.css ?? '');
+      || prior.html !== (screen.html ?? '');
+    const restyled = !redrawn && prior.css !== (screen.css ?? '');
+    screen.changed = redrawn || (restyled && !clickable);
+    if (restyled && clickable) screen.restyled = true;
   }
 
   // 6. The references kept, the areas and the warnings.
@@ -729,7 +741,7 @@ function plan(flags, where, subdir, index, version) {
   const kept = baseCopies(pack, where, against, turnInput.file, sent, resolved, labels);
   const grouped = clickable && turnFile.areas === undefined
     ? linkedAreas(previous.manifest, resolved)
-    : areasOf(turnFile, turnInput.file, version, resolved);
+    : areasOf(turnFile, turnInput.file, version, resolved, previous.manifest);
 
   // A screen that changes an existing screen and names no reference was not
   // drawn from the current screen. The version says so whatever the turn
@@ -765,7 +777,7 @@ function plan(flags, where, subdir, index, version) {
       ...(screen.base ? { base: screen.base } : {}),
       ...(screen.phone ? { phone: screen.phone } : {}),
       ...(format === 'html' ? pictured(screen.slug, phones) : {}),
-      ...(!screen.live && foldNotes(screen.notes) ? { notes: foldNotes(screen.notes) } : {}),
+      ...((!screen.live || clickable) && foldNotes(screen.notes) ? { notes: foldNotes(screen.notes) } : {}),
     })),
     grounding_digest: turnFile.grounding.digest,
     grounding_stale: turnFile.grounding.stale,
@@ -891,10 +903,12 @@ function linkedAreas(manifest, resolved) {
  * Any other is refused `turn-file-malformed`. An option with no screen, and an
  * area left with no option, are left out; a list that ends empty, or none
  * sent, writes no key. Areas are never carried from the version built on,
- * but for a clickable version's (`linkedAreas`).
+ * but for a clickable version's (`linkedAreas`). An option sent with no `line`
+ * takes the one `manifest`, the version built on, holds for the same option.
  */
-function areasOf(turnFile, file, version, resolved) {
+function areasOf(turnFile, file, version, resolved, manifest) {
   if (turnFile.areas === undefined) return {};
+  const lines = new Map((manifest?.areas ?? []).flatMap(area => (area.options ?? []).map(option => [`${area.id}/${option.id}`, option.line])));
   const held = resolved.map(screen => screen.slug);
   const phoneOf = new Map(resolved.filter(screen => screen.phone).map(screen => [screen.phone, screen.slug]));
   const notSlug = (where, id) => new MalformedInput(`${file} gives ${where} the id ${JSON.stringify(id)}, which is not a slug (lowercase letters and digits joined by single hyphens)`);
@@ -924,7 +938,8 @@ function areasOf(turnFile, file, version, resolved) {
         if (listed.has(slug)) throw new MalformedInput(`${file} lists the screen "${slug}" twice, at ${listed.get(slug)} and at ${under}`);
         listed.set(slug, under);
       });
-      if (option.screens.length) options.push({ id: option.id, title: option.title, screens: [...option.screens] });
+      const line = foldNotes(option.line) || foldNotes(lines.get(`${area.id}/${option.id}`));
+      if (option.screens.length) options.push({ id: option.id, title: option.title, ...(line ? { line } : {}), screens: [...option.screens] });
     });
     if (options.length) kept.push({ id: area.id, title: area.title, options });
   });

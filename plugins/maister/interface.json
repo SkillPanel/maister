@@ -3182,7 +3182,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.6",
+  "interface_version": "3.7",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3600,6 +3600,10 @@
                 "keys": {
                   "id": {
                     "required": true,
+                    "type": "string"
+                  },
+                  "line": {
+                    "required": false,
                     "type": "string"
                   },
                   "screens": {
