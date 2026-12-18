@@ -29,7 +29,9 @@
  * and the sources that back every screen (`PACK_WIDE_KINDS`: the frame and the
  * look). A changed string catalogue, or a source only other references name,
  * backs none of them. A reference drawn under an older frame than the pack's
- * (`frame_stale`) is stale too, with no source of its own behind it.
+ * (`frame_stale`) is stale too, with no source of its own behind it, and so is
+ * one a narrow build kept while it hashed a source of that page again for
+ * another (`stale_sources`, those sources).
  *
  * A change to a frame source does not by itself redraw every page. The plan
  * draws the frame again first (`frame_check`), and `compareFrame` compares
@@ -298,13 +300,27 @@ export function matchReferences(document, names) {
   return { matched, unmatched };
 }
 
-/** Each recorded reference with whether one of its own sources changed or went, or it was drawn under an older frame. */
+/**
+ * The sources of a reference that are newer than its page: those in `moved`,
+ * and those hashed again since for a page that was drawn while this one was
+ * kept (`stale_sources`), whose recorded hash is no longer this page's.
+ */
+const newerThanPage = (reference, moved) => reference.sources.filter(source => moved.has(source) || reference.stale_sources?.includes(source));
+
+/** Each recorded reference with whether a source of its own is newer than its page, or it was drawn under an older frame. */
 export function referenceStates(document, { changed, gone }) {
   const moved = new Set([...changed, ...gone]);
   return referencesOf(document).map(each => ({
-    slug: each.slug, title: each.title, sources: each.sources, stale: each.frame_stale === true || each.sources.some(source => moved.has(source)),
+    slug: each.slug,
+    title: each.title,
+    sources: each.sources,
+    stale: each.frame_stale === true || newerThanPage(each, moved).length > 0,
+    ...(each.stale_sources === undefined ? {} : { stale_sources: each.stale_sources }),
   }));
 }
+
+/** Whether a narrow build left a page behind sources it hashed again. */
+export const holdsStalePages = document => referencesOf(document).some(each => each.stale_sources?.length > 0);
 
 /** The slugs of the references drawn under an older frame than the pack's. */
 export const frameStaleOf = document => referencesOf(document).filter(each => each.frame_stale === true).map(each => each.slug);
@@ -312,11 +328,14 @@ export const frameStaleOf = document => referencesOf(document).filter(each => ea
 /**
  * Of the sources that changed or went, those that back one of the references
  * `slugs` names: a pack-wide source, or a source one of those references lists.
+ * With them, the sources a narrow build left one of those pages behind.
  */
 export function staleFor(document, { changed, gone }, slugs) {
   const kinds = new Map(document.sources.map(each => [each.path, each.kind]));
-  const own = new Set(referencesOf(document).filter(each => slugs.includes(each.slug)).flatMap(each => each.sources));
-  return [...changed, ...gone].filter(source => PACK_WIDE_KINDS.includes(kinds.get(source)) || own.has(source));
+  const named = referencesOf(document).filter(each => slugs.includes(each.slug));
+  const own = new Set(named.flatMap(each => each.sources));
+  const moved = [...changed, ...gone].filter(source => PACK_WIDE_KINDS.includes(kinds.get(source)) || own.has(source));
+  return [...new Set([...moved, ...named.flatMap(each => each.stale_sources ?? [])])];
 }
 
 /**
@@ -352,8 +371,9 @@ export const PAGES_PER_DRAWER = 3;
  * `refresh` of the references whose own sources changed or went, or that
  * were drawn under an older frame (`stale`, `frame`) — only the named ones
  * when `names` are given, with `all` the named ones whether stale or not
- * (`asked`) — and of every other reference that shares a changed source with
- * one of them, since its source is hashed again; the named screens with no
+ * (`asked`) — and, unless the plan is `narrow`, of every other reference that
+ * shares a changed source with one of them, since its source is hashed again;
+ * the named screens with no
  * reference are added (`missing`); and the strings when an i18n source
  * changed (`strings-changed`), with names only when a page drawn lists one.
  * Nothing to draw is `none`.
@@ -361,7 +381,8 @@ export const PAGES_PER_DRAWER = 3;
  * A pack-wide source that changed or went makes a refresh a `frame_check`:
  * the frame agent goes first, and `ground-frame` widens the plan to the full
  * rebuild `if_frame_differs` names only when the frame's facts differ. A
- * `narrow` plan, a mockup turn's, never widens. With `frameDrawn` the
+ * `narrow` plan, a mockup turn's, never widens: it draws its own pages, and
+ * the seal marks the ones it left behind. With `frameDrawn` the
  * frame is already drawn: the full plan sends no frame agent, and the first
  * pages group draws the strings.
  *
@@ -393,7 +414,7 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
   const full = why.length > 0;
   const frameCheck = !full && frameMoved.length > 0;
   const references = referencesOf(document);
-  const own = reference => reference.sources.filter(source => moved.has(source));
+  const own = reference => newerThanPage(reference, moved);
   const isStale = reference => own(reference).length > 0 || reference.frame_stale === true;
   const { matched, unmatched } = names === null ? { matched: [], unmatched: [] } : matchReferences(document, names);
   const i18n = [...moved].filter(source => kinds.get(source) === 'i18n');
@@ -407,9 +428,10 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
     // A changed source is hashed again for every page that lists it, so every
     // stale page that lists one is redrawn too, until no more join. A page
     // that lists a changed catalogue brings the strings, and with them every
-    // changed catalogue. A page drawn under an older frame brings no other.
-    for (let grew = true; grew;) {
-      const rehashed = new Set(picked.flatMap(own));
+    // changed catalogue. A page drawn under an older frame brings no other. A
+    // narrow plan brings none: the seal marks each page it left behind.
+    for (let grew = !narrow; grew;) {
+      const rehashed = new Set(picked.flatMap(each => each.sources.filter(source => moved.has(source))));
       if (i18n.some(source => rehashed.has(source))) for (const source of i18n) rehashed.add(source);
       const more = references.filter(each => !picked.includes(each) && each.sources.some(source => rehashed.has(source)));
       grew = more.length > 0;
@@ -463,7 +485,7 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
     agents: groups.length + (frameAgent ? 1 : 0),
     asks: (full && !frameDrawn && (document !== null || malformed) && !unfinished) || (frameCheck && !narrow),
     frame_check: frameCheck,
-    narrow: narrow && frameCheck,
+    narrow: narrow && kind === 'refresh',
     if_frame_differs: widened === null ? null : { pages: widened.redraw.length + widened.add.length, agents: widened.agents },
   };
 }

@@ -71,6 +71,9 @@ in flight.
   token values and the app shell are now compared apart, each only when its own files changed, so
   adding an animation to a Tailwind config no longer redraws every page. A pack you already have is
   not redrawn for this: its next check records both, and says so when it had nothing to compare.
+- **A mockup turn redraws the reference pages of the screens it changes, and no others.** Pages that
+  only share a changed component with one of them are marked out of date instead, and drawn when a
+  mockup changes them or when you run `/maister:mockup-studio --ground`.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.

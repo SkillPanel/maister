@@ -199,8 +199,9 @@
  * committed. `ground-status` writes nothing: it prints
  * `{ok, status, pack, digest, schema_version, plugin_schema_version, reasons,
  * changed, gone}` with `status` fresh, stale or missing, `reasons` from
- * source-changed, source-gone, schema-older and schema-newer (the last never
- * stales a pack), `changed` and `gone` the source paths. Images and time never
+ * source-changed, source-gone, schema-older, schema-newer (which never stales a
+ * pack), frame-stale and page-stale (a page a narrow build left behind the
+ * frame, or behind sources of its own), `changed` and `gone` the source paths. Images and time never
  * make a pack stale. With `--state`, a workflow run's `orchestrator-state.yml`,
  * it also prints `base`, the run's recorded `task.base_commit.sha` (null when
  * the run recorded none), and `touched`, the recorded sources the run changed
@@ -342,7 +343,7 @@ import { askText, printedAsk } from '../../workflow-engine/scripts/lib/ask-recor
 import { agyGateForm, callOf, codexGateForm, formOf, markedLabel, opencodeGateForm } from '../../workflow-engine/scripts/lib/checkpoint.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
-  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, compareFrame, digestOf, frameRecord, frameStaleOf, groundPlan, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
+  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, compareFrame, digestOf, frameRecord, frameStaleOf, groundPlan, hashSource, holdsStalePages, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
   referenceStates, referencesOf, staleFor, touchedSince,
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
@@ -2213,7 +2214,9 @@ function sealFull({ pack, root, merged, plan, before, check }) {
  * pages drawn, and the i18n sources when the strings were drawn, are hashed
  * again; a screen source no reference lists any more goes; every other hash
  * stays as it was sealed, so a refresh never makes a page it did not draw
- * read fresh.
+ * read fresh. A narrow refresh draws no page for sharing a source, so it
+ * records on each page it keeps the sources it hashed again under it
+ * (`stale_sources`).
  */
 function sealRefresh({ pack, root, merged, plan, before, check }) {
   if (before === null) {
@@ -2299,12 +2302,14 @@ function sealRefresh({ pack, root, merged, plan, before, check }) {
   });
   // A source that backs more than what was drawn, and changed since the clear,
   // would read fresh for pages still drawn from its old content.
-  const sealedHash = new Map(before.sources.map(each => [each.path, each.hash]));
+  // One lockfile holds a source for each package it names, so a source is its path and its package.
+  const keyOf = each => `${each.path}\n${each.package ?? ''}`;
+  const sealedHash = new Map(before.sources.map(each => [keyOf(each), each.hash]));
   const keptSources = new Set(recorded.filter(each => !planned.has(each.slug)).flatMap(each => each.sources));
   // A frame drawn again has its sources hashed now, which is the point.
-  const since = sources.filter(each => sealedHash.has(each.path) && sealedHash.get(each.path) !== each.hash
-    && !(plan.frame_check && PACK_WIDE_KINDS.includes(each.kind))
-    && (PACK_WIDE_KINDS.includes(each.kind) || keptSources.has(each.path) || (each.kind === 'i18n' && !plan.strings))).map(each => each.path);
+  const rehashed = sources.filter(each => sealedHash.has(keyOf(each)) && sealedHash.get(keyOf(each)) !== each.hash);
+  const since = rehashed.filter(each => !(plan.frame_check && PACK_WIDE_KINDS.includes(each.kind))
+    && (PACK_WIDE_KINDS.includes(each.kind) || (!plan.narrow && keptSources.has(each.path)) || (each.kind === 'i18n' && !plan.strings))).map(each => each.path);
   if (since.length) {
     throw new Refusal('pack-not-rebuilt',
       `${since.join(', ')} changed after this refresh was planned, and back${since.length === 1 ? 's' : ''} more than the pages it draws. Nothing was written and the input file is kept; run ground-clear --plan again, which plans for the change, and draw what it names.`);
@@ -2312,8 +2317,14 @@ function sealRefresh({ pack, root, merged, plan, before, check }) {
   const replaced = new Map(fresh.map(each => [each.slug, each]));
   // Under a changed frame, a page this narrow build keeps was drawn under the old one.
   const underOld = check?.frame === 'changed';
+  // And a page whose source was hashed again for another one is behind that source.
+  const newer = new Set(rehashed.map(each => each.path));
+  const keptPage = each => {
+    const behind = each.sources.filter(source => (plan.narrow && newer.has(source)) || each.stale_sources?.includes(source));
+    return { ...each, ...(underOld ? { frame_stale: true } : {}), ...(behind.length ? { stale_sources: behind } : {}) };
+  };
   const references = [
-    ...recorded.filter(each => !dropped.includes(each.slug)).map(each => replaced.get(each.slug) ?? (underOld ? { ...each, frame_stale: true } : each)),
+    ...recorded.filter(each => !dropped.includes(each.slug)).map(each => replaced.get(each.slug) ?? keptPage(each)),
     ...fresh.filter(each => !recorded.some(reference => reference.slug === each.slug)),
   ];
   const listed = new Set(references.flatMap(each => each.sources));
@@ -2494,6 +2505,7 @@ function groundStatus(flags) {
   if (document.schema_version < GROUNDING_SCHEMA_VERSION) reasons.push('schema-older');
   if (document.schema_version > GROUNDING_SCHEMA_VERSION) reasons.push('schema-newer');
   if (frameStaleOf(document).length) reasons.push('frame-stale');
+  if (holdsStalePages(document)) reasons.push('page-stale');
   const stale = reasons.some(reason => reason !== 'schema-newer');
   return {
     ok: true,

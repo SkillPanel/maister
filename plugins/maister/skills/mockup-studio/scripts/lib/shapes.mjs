@@ -470,8 +470,10 @@ export const FRAME_SHAPE = 'The frame\'s facts are two lists, never maps: '
  * compares its facts with the sealed ones, widening the plan to a full
  * rebuild only when they differ; `if_frame_differs` is what that rebuild
  * would draw (null when no check runs or the plan is `narrow`). A `narrow`
- * plan, a mockup turn's, never widens: the pages it does not draw are kept and
- * marked `frame_stale`.
+ * plan, a mockup turn's, never widens and draws no page for sharing a changed
+ * source with one it draws: the pages it does not draw are kept, and marked
+ * `frame_stale` under a changed frame and with `stale_sources` for a source of
+ * theirs that was hashed again.
  */
 export const GROUND_PLAN = {
   kind: { type: 'string', required: true, values: ['none', 'refresh', 'full'] },
@@ -530,14 +532,16 @@ const FRAME_RECORD = { hash: text, values_hash: optionalText, shell_hash: option
  * has none, which reads as no reference recorded. `last_build` is written by
  * every seal from the one that added it on (`LAST_BUILD`). `frame` is
  * written by a seal whose frame agent recorded its facts; a reference drawn
- * under an older frame than the pack's carries `frame_stale`.
+ * under an older frame than the pack's carries `frame_stale`, and one a narrow
+ * build kept while it hashed some of its sources again for another page
+ * carries those in `stale_sources`. Drawing the page again drops both.
  */
 export const GROUNDING_KEYS = {
   schema_version: { type: 'integer', required: true },
   built: text,
   sources: { type: 'array', required: true, items: { type: 'object', keys: GROUNDING_SOURCE } },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text, hash: text } } },
-  references: { type: 'array', required: false, items: { type: 'object', keys: { ...GROUNDING_REFERENCE, frame_stale: { type: 'boolean', required: false } } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: { ...GROUNDING_REFERENCE, frame_stale: { type: 'boolean', required: false }, stale_sources: strings(false) } } },
   last_build: { type: 'object', required: false, keys: LAST_BUILD },
   frame: { type: 'object', required: false, keys: FRAME_RECORD },
   digest: text,
@@ -796,13 +800,13 @@ export const SCRIPT_VERBS = {
       digest: nullableText,
       schema_version: { type: 'integer|null', required: true },
       plugin_schema_version: count,
-      reasons: { type: 'array', required: true, items: { type: 'string', values: ['source-changed', 'source-gone', 'schema-older', 'schema-newer', 'frame-stale'] } },
+      reasons: { type: 'array', required: true, items: { type: 'string', values: ['source-changed', 'source-gone', 'schema-older', 'schema-newer', 'frame-stale', 'page-stale'] } },
       changed: strings(true),
       gone: strings(true),
       references: {
         type: 'array',
         required: true,
-        items: { type: 'object', keys: { ...GROUNDING_REFERENCE, stale: flag } },
+        items: { type: 'object', keys: { ...GROUNDING_REFERENCE, stale: flag, stale_sources: strings(false) } },
       },
       existing: {
         type: 'object',

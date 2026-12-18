@@ -3420,6 +3420,13 @@
                 "required": true,
                 "type": "array"
               },
+              "stale_sources": {
+                "items": {
+                  "type": "string"
+                },
+                "required": false,
+                "type": "array"
+              },
               "title": {
                 "required": true,
                 "type": "string"
@@ -4543,7 +4550,8 @@
                 "source-gone",
                 "schema-older",
                 "schema-newer",
-                "frame-stale"
+                "frame-stale",
+                "page-stale"
               ]
             },
             "required": true,
@@ -4566,6 +4574,13 @@
                 "stale": {
                   "required": true,
                   "type": "boolean"
+                },
+                "stale_sources": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "required": false,
+                  "type": "array"
                 },
                 "title": {
                   "required": true,

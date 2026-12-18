@@ -677,7 +677,8 @@ test('the file is at interface version 3.8, the gate checkpoint\'s grants remove
   const check = INTERFACE.mockup_studio.verbs.capture.check;
   assert.deepEqual(check.removed, check.not_pictured, 'the pictures check lists each file it removed, in the shape of a screen not pictured');
   assert.ok(INTERFACE.mockup_studio.degraded_reasons.includes('reference-missing'), 'a screen drawn without its current reference is a degraded reason');
-  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['frame_stale', 'slug', 'sources', 'title']);
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.references.items.keys).sort(), ['frame_stale', 'slug', 'sources', 'stale_sources', 'title']);
+  assert.deepEqual(INTERFACE.mockup_studio.grounding.keys.references.items.keys.stale_sources, { type: 'array', required: false, items: { type: 'string' } }, 'a page a narrow build left behind names the sources that are newer');
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.items.keys.frame_stale.required, false, 'a page drawn under an older frame says so, and one sealed before still reads');
   assert.deepEqual(INTERFACE.mockup_studio.grounding.keys.frame, {
     type: 'object', required: false,
@@ -699,6 +700,8 @@ test('the file is at interface version 3.8, the gate checkpoint\'s grants remove
   assert.deepEqual(Object.keys(status.result.plan.keys).sort(), ['add', 'agents', 'asks', 'frame', 'frame_check', 'groups', 'if_frame_differs', 'kept', 'kind', 'narrow', 'redraw', 'strings', 'why'], 'ground-status prints what --ground would draw');
   assert.ok(status.result.plan.keys.redraw.items.keys.why.values.includes('frame'), 'a page drawn under an older frame is redrawn for it');
   assert.ok(status.result.reasons.items.values.includes('frame-stale'), 'a pack with such a page is stale');
+  assert.ok(status.result.reasons.items.values.includes('page-stale'), 'and so is one with a page behind its sources');
+  assert.equal(status.result.references.items.keys.stale_sources.required, false, 'ground-status names those sources too');
   assert.deepEqual(Object.keys(INTERFACE.mockup_studio.verbs['ground-ask'].refusals), ['ground-no-question']);
   const screen = INTERFACE.mockup_studio.manifest.screens.items.keys;
   assert.deepEqual([screen.existing, screen.base], [{ required: false, type: 'string' }, { required: false, type: 'string' }], 'a screen may name the screen it changes and its reference');

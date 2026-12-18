@@ -173,7 +173,8 @@ in `why`. When a frame source changed and nothing else makes the rebuild full, t
 refresh with `frame_check`: the frame is drawn first and compared, and `if_frame_differs` names the
 pages and agents a full rebuild would take if it differs — the count is known before anything is
 drawn. `--existing=<names>` scopes it to those screens; a stale page that shares a changed source
-with one of them comes along, since that source is hashed again. `--all` plans a full rebuild, or
+with one of them comes along, since that source is hashed again, unless the plan is narrow: a narrow
+plan draws those screens alone and marks the page it leaves (*Left behind by a narrow build*). `--all` plans a full rebuild, or
 with names those pages whether stale or not. A fresh page is never in a plan without `--all`, unless
 the whole pack is drawn again. A name in `add` that a recorded page pictures under another name is
 given by that page's slug instead, and the plan taken again.
@@ -208,8 +209,8 @@ every three more, never more than four at once, the pages with the most sources 
    plan does not draw (`sources-file-malformed`), takes again only the hashes of the pages drawn, and
    keeps the rest as sealed. After a frame check it records the frame's sources as the frame agent
    listed them: one the pack recorded as a frame source and the agent no longer lists stays, as a
-   `screen` source with its sealed hash, while a page lists it. A source other pages share that changed after the clear is refused too:
-   clear with `--plan` again. It prints `build`, which `grounding.json` keeps as `last_build`: what was
+   `screen` source with its sealed hash, while a page lists it. A source other pages share that changed after the clear is refused too,
+   unless the build is narrow: clear with `--plan` again. It prints `build`, which `grounding.json` keeps as `last_build`: what was
    drawn again, why and from which changed files, what was added and dropped, and how many pages were kept.
 
 A refresh that stops before its seal leaves the pages it cleared missing; running it again finishes it.
@@ -301,10 +302,13 @@ sources that back a matched screen. A name matches a reference by its slug, by i
 of its source paths. A changed string catalogue alone, or a source only other screens' references
 list, is stale for none of them.
 
-**Drawn under an older frame.** A page a narrow build kept while the frame changed carries
-`frame_stale` in `grounding.json`: `ground-status` reports `frame-stale` among its reasons and the
-page as stale, a turn that changes its screen draws it again, and the next plan redraws it with the
-reason `frame`, with no source of its own behind it.
+**Left behind by a narrow build.** A narrow build draws only its own pages, and the pack says which
+others are now behind. A page it kept while the frame changed carries `frame_stale` in
+`grounding.json` (the reason `frame-stale`), and is redrawn with the reason `frame`, no source of its
+own behind it. A page it kept while a source of that page was hashed again for another one carries
+that source in `stale_sources` (the reason `page-stale`), and is redrawn with the reason `stale`.
+Either way `ground-status` prints the page as stale, a turn that changes its screen draws it again,
+and so does a later `--ground`; drawing it drops the mark.
 
 **What a run changed** is a separate question. With `--state=<run's orchestrator-state.yml>`,
 `ground-status` also prints `base`, the run's current base commit (`task.base_commit`: the commit the run started from, moved by `move-base` after a merge; null when
@@ -373,7 +377,9 @@ The scripts return codes only; the turn writes the sentences into `.turn.json`'s
 - after refreshing a pack stale for the turn's screens: "Refreshed the grounding pack at `<path>` for
   <the screens> (<the changed sources>); commit it so later turns and machines reuse it." When its
   frame check found the frame changed, the note adds "<n> other pages were drawn under the old
-  tokens or shell and are marked stale; run /maister:mockup-studio --ground to redraw them."
+  tokens or shell and are marked stale; run /maister:mockup-studio --ground to redraw them." Other
+  pages that share a changed source stay marked stale with no note: the next mockup that changes one
+  draws it;
 - after adding a reference: "Added the reference `<slug>` to the grounding pack; commit it."
 
 The manifest records the digest and the staleness either way.
