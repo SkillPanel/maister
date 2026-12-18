@@ -6,12 +6,15 @@
  * a project that holds `.maister/tasks`, and says nothing otherwise. The
  * project is the host's CLAUDE_PROJECT_DIR, else the payload's `cwd`.
  *
- * Its one write: in such a project it removes the session's conventions marker,
- * `.maister/display/sessions/<session_id>.conventions`, which `node-brief`
- * keeps (`display-files.mjs` in the workflow engine names it), so the first
- * brief after the compaction prints the node conventions whole again. A
- * payload with no usable session id, or a marker that cannot be removed,
- * changes nothing else: the reminder still prints.
+ * Its one write: in such a project it removes the session's two markers of
+ * what it was printed whole (`display-files.mjs` in the workflow engine names
+ * them): `.maister/display/sessions/<session_id>.conventions`, which
+ * `node-brief` keeps, so the first brief after the compaction prints the node
+ * conventions whole again, and `<session_id>.sections` beside it, which
+ * `resume-check` keeps, so the first check after the compaction prints the
+ * section a waiting gate's resume reads whole again. A payload with no usable
+ * session id, or a marker that cannot be removed, changes nothing else: the
+ * reminder still prints.
  *
  * The reminder names the workflow engine skill by its absolute path, read from
  * where this script sits, as the session-start reminder names the plugin root:
@@ -40,7 +43,7 @@ const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const payload = readPayload();
 const project = projectDir(payload);
 if (project && isDirectory(path.join(project, '.maister', 'tasks'))) {
-  forgetConventions(project, payload.session_id);
+  forgetShown(project, payload.session_id);
   process.stdout.write(`${JSON.stringify({
     systemMessage: SYSTEM_MESSAGE,
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: CONTEXT },
@@ -64,13 +67,15 @@ function projectDir(payload) {
   return typeof payload.cwd === 'string' ? payload.cwd : '';
 }
 
-/** Remove the session's conventions marker; absent, unnamed or unremovable changes nothing. */
-function forgetConventions(project, session) {
+/** Remove the session's conventions and sections markers; absent, unnamed or unremovable changes nothing. */
+function forgetShown(project, session) {
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return;
-  try {
-    fs.rmSync(path.join(project, '.maister', 'display', 'sessions', `${session}.conventions`), { force: true });
-  } catch {
-    // Fail open: the reminder is what this hook is for.
+  for (const suffix of ['.conventions', '.sections']) {
+    try {
+      fs.rmSync(path.join(project, '.maister', 'display', 'sessions', `${session}${suffix}`), { force: true });
+    } catch {
+      // Fail open: the reminder is what this hook is for.
+    }
   }
 }
 
