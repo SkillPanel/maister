@@ -63,6 +63,10 @@ in flight.
 - **A change to logic alone no longer makes a mockup reference page out of date.** A page records
   only the files whose markup, copy or style it shows; a pack you already have picks this up page
   by page, as each is next drawn.
+- **A wrongly written tokens file no longer redraws all your mockup reference pages.** When the tokens
+  and app shell are drawn again to see whether they changed, a record of them that cannot be read
+  is now sent back for correction instead of counting as a change, and a pack that holds no earlier
+  record takes the new one and goes on.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.

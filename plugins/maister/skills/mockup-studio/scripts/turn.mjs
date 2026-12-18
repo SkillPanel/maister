@@ -313,7 +313,8 @@
  *           screens-empty, phone-unknown, scope-empty, scope-marks-invalid,
  *           index-locked, index-malformed, folder-unwritable
  *   ground-clear   not-a-pack, folder-unwritable
- *   ground-frame   frame-not-planned, folder-unwritable
+ *   ground-frame   frame-not-planned, sources-file-missing, sources-file-malformed,
+ *                  folder-unwritable
  *   ground-seal    sources-file-missing, sources-file-malformed, source-missing,
  *                  pack-not-cleared, pack-not-rebuilt, folder-unwritable
  *   ground-add     reference-file-missing, reference-file-malformed, pack-unsealed,
@@ -351,7 +352,7 @@ import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, rep
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
-  CAPTURE, FRAMES_FILE, GROUNDING_SCHEMA_VERSION, GROUP_FILE, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, SOURCES_PART, TURN_FILE, WORKFLOW_NAME,
+  CAPTURE, FRAMES_FILE, FRAME_SHAPE, GROUNDING_SCHEMA_VERSION, GROUP_FILE, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, SOURCES_PART, TURN_FILE, WORKFLOW_NAME,
   departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
@@ -1894,21 +1895,35 @@ function clearForRefresh(pack, plan) {
   return { ok: true, pack, cleared: doomed.filter(rel => rel !== SOURCES_PARTS && rel !== '.sources.json').length, started, plan };
 }
 
-/** The facts the frame agent recorded in `.sources/frame.json`, or null when it recorded none or the file cannot be read. */
-function frameFacts(pack) {
-  try {
-    const document = JSON.parse(fs.readFileSync(path.join(pack, SOURCES_PARTS, 'frame.json'), 'utf8'));
-    if (departures(document, { type: 'object', keys: SOURCES_PART }, 'frame.json').length) return null;
-    return document.frame ?? null;
-  } catch {
-    return null;
+/** The frame agent's input is not what `ground-frame` can compare: a link, not a file, not the declared shape, or with no facts. */
+class MalformedFrame extends Refusal {
+  constructor(message) {
+    super('sources-file-malformed',
+      `${message}. Nothing was decided and the input file is kept; correct it with the same facts, and run ground-frame again.`);
   }
 }
 
 /**
+ * The facts the frame agent recorded in `.sources/frame.json`. A file that is
+ * not there, or that does not hold them in their shape, is refused: it says
+ * nothing about whether the frame changed.
+ */
+function frameFacts(pack) {
+  const file = path.join(pack, SOURCES_PARTS, 'frame.json');
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })) {
+    throw new Refusal('sources-file-missing',
+      `${file} does not exist, so the frame drawn again has no facts to compare. Nothing was decided; have the frame agent write its sources and facts there and run ground-frame again. ${FRAME_SHAPE}.`);
+  }
+  const { document } = readBuildInput({ file, name: `${SOURCES_PARTS}/frame.json`, shape: SOURCES_PART }, MalformedFrame);
+  if (document.frame === undefined) throw new MalformedFrame(`${file} records no "frame", the facts the check compares. ${FRAME_SHAPE}`);
+  return document.frame;
+}
+
+/**
  * Decide a frame check once its frame agent has returned. The facts it
- * recorded are hashed and compared with the hash the seal kept; a pack with
- * none, or a frame that recorded none, counts as changed. The same frame
+ * recorded are hashed and compared with the hash the seal kept; facts that are
+ * missing or malformed are refused and decide nothing, and a pack sealed with
+ * no hash has nothing to differ from, so it counts as the same. The same frame
  * leaves the plan as it was: the refresh goes on. A changed frame widens it
  * to a full rebuild — every page and the strings cleared, the frame just
  * drawn and its input kept, the marker's start kept — unless the plan is
@@ -1932,7 +1947,8 @@ function groundFrame(flags) {
   }
   const before = readGrounding(pack);
   const facts = frameFacts(pack);
-  const frame = facts !== null && before?.frame?.hash === frameHash(facts) ? 'same' : 'changed';
+  const sealed = before?.frame?.hash;
+  const frame = sealed === undefined || sealed === frameHash(facts) ? 'same' : 'changed';
   // The marker's time is the build's start, which the seal holds every file
   // drawn to: the decision is written into it with that time kept.
   const markerFile = path.join(pack, BUILD_MARKER);
@@ -1962,6 +1978,24 @@ function groundFrame(flags) {
   }
   write({ ...marker, plan: widened, frame });
   return { ok: true, pack, frame, plan: widened };
+}
+
+/** One input file of a build, held to the input-file rule and its declared shape; what is wrong with it is thrown as `Usage`. */
+function readBuildInput(input, Usage) {
+  const file = anchoredFile({ given: input.file, expected: input.file, noun: `the input file ${input.name}`, beside: 'in the pack folder', Usage });
+  let document;
+  try {
+    document = JSON.parse(readFileText(file, `the input file ${input.name}`, Usage));
+  } catch (err) {
+    if (err instanceof Refusal) throw err;
+    throw new Usage(`${input.file} is not JSON (${err.message})`);
+  }
+  const found = departures(document, { type: 'object', keys: input.shape }, input.name);
+  if (found.length) {
+    const shape = found.some(each => each.includes(`${input.name}.frame`)) ? `. ${FRAME_SHAPE}` : '';
+    throw new Usage(`${input.file} does not have the declared shape: ${found.slice(0, 5).join('; ')}${shape}`);
+  }
+  return { file, document };
 }
 
 /**
@@ -1995,16 +2029,7 @@ function readSealInput(pack) {
   let frame = null;
   const files = [];
   for (const input of inputs) {
-    const file = anchoredFile({ given: input.file, expected: input.file, noun: `the input file ${input.name}`, beside: 'in the pack folder', Usage: MalformedSources });
-    let document;
-    try {
-      document = JSON.parse(readFileText(file, `the input file ${input.name}`, MalformedSources));
-    } catch (err) {
-      if (err instanceof Refusal) throw err;
-      throw new MalformedSources(`${input.file} is not JSON (${err.message})`);
-    }
-    const found = departures(document, { type: 'object', keys: input.shape }, input.name);
-    if (found.length) throw new MalformedSources(`${input.file} does not have the declared shape: ${found.slice(0, 5).join('; ')}`);
+    const { file, document } = readBuildInput(input, MalformedSources);
     for (const key of Object.keys(merged)) merged[key].push(...(document[key] ?? []).map(each => (typeof each === 'object' ? { ...each, from: input.file } : each)));
     if (document.frame !== undefined) {
       if (frame !== null) throw new MalformedSources(`${input.file} records the frame's facts, and another input file already does: one frame agent draws the frame`);

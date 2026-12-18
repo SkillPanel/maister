@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { ROOT, agyRoot, codexRoot, opencodeRoot, run, variantRoot } from '../helpers.mjs';
 import { MAX_DRAWERS, frameHash, groundPlan } from '../../plugins/maister/skills/mockup-studio/scripts/lib/grounding.mjs';
-import { GROUND_PLAN, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { FRAME_FACTS, FRAME_SHAPE, GROUND_PLAN, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 
 // `--ground` draws only what changed. `ground-status` prints the plan as data,
 // `ground-clear --plan` clears only what the plan draws, each drawing agent
@@ -526,7 +526,7 @@ test('old pack: components recorded as frame sources check the frame, never rebu
   assert.deepEqual([plan.kind, plan.frame_check, plan.redraw.map(each => each.slug)], ['refresh', true, ['a', 'b']], 'a component change is no full rebuild');
 
   const { decided } = await checkFrame(where, ['--narrow'], FACTS);
-  assert.deepEqual([decided.frame, decided.left_stale], ['changed', ['c']], 'a pack sealed with no frame facts cannot match');
+  assert.deepEqual([decided.frame, decided.left_stale], ['same', undefined], 'a pack sealed with no frame facts has nothing to differ from');
   for (const slug of ['a', 'b']) page(where, `reference/${slug}.html`, `<p>${slug} again</p>\n`);
   part(where, 'pages-1', { references: ['a', 'b'].map(slug => ({ slug, title: slug.toUpperCase(), sources: [`src/${slug}.tsx`, 'src/shared.tsx'] })) });
   const sealed = ground(where, 'ground-seal');
@@ -538,7 +538,51 @@ test('old pack: components recorded as frame sources check the frame, never rebu
 
   fs.writeFileSync(path.join(where.root, 'src/shared.tsx'), 'shared changed again\n');
   const next = ground(where, 'ground-status').json.plan;
-  assert.deepEqual([next.frame_check, next.redraw.map(each => [each.slug, each.why])], [false, [['a', 'stale'], ['b', 'stale'], ['c', 'frame']]], 'the next component change refreshes its pages, and the page left under the old frame, with no frame check');
+  assert.deepEqual([next.frame_check, next.redraw.map(each => [each.slug, each.why])], [false, [['a', 'stale'], ['b', 'stale']]], 'the next component change refreshes its pages, with no frame check');
+});
+
+test('frame check: a frame file that is missing or not in its shape is refused with the shape, and decides nothing', async t => {
+  const where = built(t);
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent:  #336; }\n');
+  assert.equal(ground(where, 'ground-clear', ['--plan']).json.plan.frame_check, true);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  page(where, 'tokens.md', '# Tokens, drawn again\n');
+  page(where, 'shell.html', '<main class="again"></main>\n');
+  const marker = fs.readFileSync(path.join(where.pack, '.build-started'), 'utf8');
+  const sources = [{ path: 'src/theme.css', kind: 'theme' }, { path: 'src/layout.tsx', kind: 'shell' }];
+  const asMaps = { values: { '--accent': '#336' }, shell: { regions: ['header'], navigation: ['Home', 'Billing'] } };
+  const shape = /"values": \[\{"name": "--accent", "value": "#336"\}\], "shell": \["region: header", "nav: Home"\]/;
+  const cases = [
+    ['no file', null, 'sources-file-missing', /frame\.json does not exist/],
+    ['maps', JSON.stringify({ sources, frame: asMaps }), 'sources-file-malformed', /frame\.values is a map, not array; .*frame\.shell is a map, not array/],
+    ['entries as strings', JSON.stringify({ sources, frame: { values: ['--accent: #336'], shell: [] } }), 'sources-file-malformed', /frame\.values/],
+    ['no facts', JSON.stringify({ sources }), 'sources-file-malformed', /records no "frame"/],
+    ['not JSON', '{', 'sources-file-malformed', /is not JSON/],
+  ];
+  for (const [name, text, code, why] of cases) {
+    if (text !== null) page(where, '.sources/frame.json', text);
+    const refused = ground(where, 'ground-frame');
+    assert.deepEqual([refused.code, refused.json.code], [1, code], name);
+    assert.match(refused.json.message, why, name);
+    assert.match(refused.json.message, /Nothing was decided/, name);
+    if (name !== 'not JSON') assert.match(refused.json.message, shape, name);
+    assert.equal(fs.readFileSync(path.join(where.pack, '.build-started'), 'utf8'), marker, `${name}: the build stands as it was`);
+    assert.equal(fs.existsSync(path.join(where.pack, 'reference/a.html')), true, `${name}: no page is cleared`);
+  }
+  part(where, 'frame', { sources, frame: asMaps });
+  assert.match(ground(where, 'ground-seal').json.message, shape, 'the seal says the shape too');
+  part(where, 'frame', { sources, frame: FACTS });
+  const decided = ground(where, 'ground-frame');
+  assert.deepEqual([decided.code, decided.json.frame], [0, 'same'], 'the same facts in their shape are compared');
+  assert.equal(ground(where, 'ground-seal').code, 0);
+});
+
+test('frame check: the build rules and the frame agent state the shape the check takes', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, 'plugins/maister', file), 'utf8');
+  const example = '{"values": [{"name": "--accent", "value": "#336"}], "shell": ["region: header", "nav: Home"]}';
+  for (const file of ['skills/mockup-studio/references/grounding-pack.md', 'agents/grounding-pack-builder.md']) assert.ok(read(file).includes(example), file);
+  assert.ok(FRAME_SHAPE.includes(example), 'the refusals show the same example');
+  assert.deepEqual(departures(JSON.parse(example), { type: 'object', keys: FRAME_FACTS }, 'frame'), [], 'and it has the declared shape');
 });
 
 test('ground-frame refuses when no build under way checks the frame, and writes nothing', t => {

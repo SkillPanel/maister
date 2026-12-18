@@ -450,6 +450,10 @@ export const FRAME_FACTS = {
   shell: strings(true),
 };
 
+/** The shape of `FRAME_FACTS` in words, which every refusal of a malformed frame carries: an agent corrects the file from it. */
+export const FRAME_SHAPE = 'The frame\'s facts are two lists, never maps: '
+  + '"frame": {"values": [{"name": "--accent", "value": "#336"}], "shell": ["region: header", "nav: Home"]}';
+
 /**
  * What `--ground` would draw (`groundPlan` in `lib/grounding.mjs`), as
  * `ground-status` and `ground-clear --plan` print it. `kind` is `none`,

@@ -89,10 +89,12 @@ pages that list it. The engine does not judge a file's role, so a component a pa
 frame source costs one frame agent and a comparison, never a full rebuild by itself, and the next
 frame drawn records its sources under this rule.
 
-**The frame's facts** — what the frame holds, recorded beside its sources as `frame`: `values`,
-every token name the theme and token sources declare with the value it resolves to (the default
-theme; a dark value as `<name>@dark`), and `shell`, the shell's regions and global navigation
-labels in the order the screen shows them. They are the frame's content, not its wording: a frame
+**The frame's facts** — what the frame holds, recorded beside its sources as `frame`, two lists and
+never maps: `values`, every token name the theme and token sources declare with the value it
+resolves to (the default theme; a dark value as `<name>@dark`), one `{name, value}` each, and
+`shell`, the shell's regions and global navigation labels in the order the screen shows them, one
+string each: `region: <its name in the code>` or `nav: <the label as the product shows it>`, with
+no description. A keyframe or an animation rule is not a token and is in neither. They are the frame's content, not its wording: a frame
 drawn again from sources whose values did not change records the same facts, however `tokens.md`
 is written, and the seal keeps their hash to compare with.
 
@@ -189,7 +191,8 @@ every three more, never more than four at once, the pages with the most sources 
    **The frame first.** When the plan's `frame_check` is true, the frame agent is given `check`: it
    draws `tokens.md` and `shell.html` and records the frame's sources and facts, nothing else. Once it
    returns, run `turn.mjs ground-frame --pack=<pack> --root=<project root>` and go on with the plan
-   it prints. `same`: the refresh goes on as planned. `changed`, a plan that is not `narrow`: the
+   it prints. It refuses a frame file that is missing or not in its shape and decides nothing: the
+   message gives the shape, so put the same facts in it and run the verb again. `same`: the refresh goes on as planned. `changed`, a plan that is not `narrow`: the
    plan is now a full rebuild — every page and the strings cleared, the frame just drawn kept — and
    before its agents are sent the caller says so in one line: "The tokens or shell changed
    (<the changed frame sources>): redrawing all <pages> reference pages with <agents> drawing
@@ -249,8 +252,9 @@ screen the project no longer has.
 2. Write `<pack>/.sources.json` with the file tool: `{sources, images, references}`. Each source is
    `{path, kind, package?}`, `kind` one of `theme`, `tokens`, `lockfile`, `shell` or `i18n`, the path
    relative to the project root; a `package-lock.json` source names its `package`. `frame` holds
-   the frame's facts (*What to harvest*): without them the seal keeps no frame hash, and the next
-   frame check counts the frame as changed. Each image is
+   the frame's facts (*What to harvest*), in exactly this shape:
+   `{"values": [{"name": "--accent", "value": "#336"}], "shell": ["region: header", "nav: Home"]}`.
+   Without them the seal keeps no frame hash, and the next frame check has nothing to compare with. Each image is
    `{path}`. Each reference is `{slug, title, sources}`: the page `reference/<slug>.html`, the name
    the product shows for the screen, and the paths of the files whose markup, copy or style it shows
    (*What to harvest*), never a module of logic alone. A reference's
