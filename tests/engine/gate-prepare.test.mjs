@@ -5,8 +5,8 @@ import path from 'node:path';
 
 import { ENGINE, agyRoot, codexRoot, freeze, freezePatch, opencodeRoot, run, scratch, scratchPlugin, snapshot, variantRoot, verb, write } from '../helpers.mjs';
 
-// An edition's preparation before a gate (references/gates.md § An edition's
-// preparation before a gate): the brief of an asked gate whose declared kind
+// The preparation of an edition before a gate (references/gates.md § The
+// preparation of an edition before a gate): the brief of an asked gate whose declared kind
 // the edition lists in lib/gate-prepare.json prints a `prepare it:` line before
 // its call, on every driver; the `gate-prepare` verb runs the edition's module,
 // and is refused by name in an edition that ships none.

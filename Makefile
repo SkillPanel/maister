@@ -162,6 +162,8 @@ validate:
 	@node tests/dispatch-command-lint.mjs --variant="$(AGY_VARIANT)"
 	@node tests/dispatch-command-lint.mjs --variant="$(OPENCODE_VARIANT)"
 	@node tests/dispatch-command-lint.mjs --variant="$(OMP_VARIANT)"
+	@echo "Checking every cited section exists and can be asked for in single quotes..."
+	@node tests/section-citation-lint.mjs
 	@echo "Checking every agent and workflow guide names a plugin file under the plugin root..."
 	@node tests/plugin-path-lint.mjs --variant="$(VARIANT)"
 	@node tests/plugin-path-lint.mjs --variant="$(CODEX_VARIANT)"

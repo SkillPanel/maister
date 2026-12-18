@@ -184,6 +184,7 @@ import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
+import { withStageGuards } from './stages.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
@@ -411,7 +412,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     // A gate its guard skips asks nothing, on any driver: the brief names the skip write.
     lines.push(`skip it: its guard ${resolved.when} reads false, so it is not asked — record it skipped through write-state --next: ${skip}`);
   } else if (gate) {
-    // A gate the project's config continues is recorded here and asks nothing;
+    // A gate the project config continues is recorded here and asks nothing;
     // one it would continue but its brief advises against is asked, the reason first.
     // An outcome handed in was attempted already: it is printed, never attempted twice.
     const auto = continueOutcome ?? continueDecision({ state, node, doc, resolved, nodes, context, title, display: current.display });
@@ -884,7 +885,7 @@ function entryOf(recorded, id) {
 
 function inputsOf(doc) {
   const options = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.options) ? doc.orchestrator.options : {};
-  return isPlainObject(options.inputs) ? options.inputs : {};
+  return withStageGuards(isPlainObject(options.inputs) ? options.inputs : {}, doc);
 }
 
 // ---------------------------------------------------------------------------
@@ -1115,7 +1116,7 @@ function closeOutLine(node, { doc, runDir }) {
   if (atClose({ doc, runDir }).owed.at(-1)?.id !== node) return null;
   const held = 'gate-brief --node=held-approval first';
   const rules = heading => `rules: ${quoted(GATES_FILE)} § ${heading}`;
-  if (!dispatched) return `close-out: ${held}, before recording this step's outcome — ${rules('The closing checkpoint `held-approval`')}`;
+  if (!dispatched) return `close-out: ${held}, before recording this step's outcome — ${rules('The closing checkpoint held-approval')}`;
   const publish = "publish through the outbox verb before recording this step's outcome";
   return `close-out: ${classing ? `${held}, then ${publish}` : publish} — ${rules('Ending a dispatched run')}`;
 }
@@ -1522,7 +1523,7 @@ function askLines(origin, resolved, context, node) {
  * in session, else the section for the driver — never the whole file, which is
  * longer than a shell output holds.
  */
-const asksTail = section => ` — before the first, print reference --at="references/in-node-questions.md § ${section}"`;
+const asksTail = section => ` — before the first, print reference --at='references/in-node-questions.md § ${section}'`;
 
 /**
  * One `families (<id>): <name> — <description>; …` line per declared id whose
@@ -1595,7 +1596,7 @@ function technicalLine(node, context) {
   const call = agentCall(QUESTION_READER, node, context);
   return [`technical: a question marked addressee: technical goes to the step's technical person only with the verdict of ${call.text} — `
     + 'dispatch it for each marked question, copy its verdict on as reader, and send none you could not get: the question then goes to the step\'s person '
-    + '(print reference --at="references/in-node-questions.md § A technical choice")', ...call.stop];
+    + "(print reference --at='references/in-node-questions.md § A technical choice')", ...call.stop];
 }
 
 /** The agent whose verdict a proposal below a row's first family needs. */

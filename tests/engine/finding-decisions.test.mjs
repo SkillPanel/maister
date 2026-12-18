@@ -261,7 +261,7 @@ const SHAPES = [
   ['extra', doc => { doc.extra = true; }],
   ['findings', doc => { doc.findings = []; }],
   // The question id `review-findings-<id>` keeps the question id rule whole: 25 characters are left for the finding's.
-  [`findings[0].id: its question id review-findings-${'a'.repeat(26)} would pass the 41 characters a question id holds, so a finding id here has at most 25`, doc => { doc.findings[0].id = 'a'.repeat(26); }],
+  [`findings[0].id: "${'a'.repeat(26)}" has 26 characters, and a finding id here has at most 25: its question id review-findings-<id> must fit the 41 characters a question id holds`, doc => { doc.findings[0].id = 'a'.repeat(26); }],
   ['findings[1].severity', doc => { doc.findings[1].severity = 'severe'; }],
   ['findings[0].id', doc => { doc.findings[0].id = 'Slow listing'; }],
   ['findings[2].id', doc => { doc.findings[2].id = 'empty-upload'; }],
@@ -287,7 +287,7 @@ function misshapen(result, problem) {
   assert.ok(result.stderr.includes(`${FINDINGS} is not a findings list (${problem})`), result.stderr);
   assert.ok(result.stderr.includes('{"findings": [{"id", "severity", "title", "evidence", "cites"?, "options", "recommended", "reason"}]}'), result.stderr);
   assert.ok(result.stderr.includes('each option {"label", "description"}, severity one of critical, high, medium, low, warning, info'), result.stderr);
-  assert.ok(result.stderr.includes('reference --at="references/in-node-questions.md § Findings that need a decision"'), result.stderr);
+  assert.ok(result.stderr.includes("reference --at='references/in-node-questions.md § Findings that need a decision'"), result.stderr);
 }
 
 test('finding-brief: a list that is not JSON or breaks the shape is refused, naming its first problem and the shape', t => {

@@ -35,7 +35,7 @@ const FILES = 'plugin files: print them only with reference, never the file tool
 /** The three lines every brief opens with. */
 const OPENING = [ENGINE_SKILL, COMMANDS, FILES];
 /** The asks line's tail, naming the section a node prints before its first question, by driver. */
-const asksTail = section => ` — before the first, print reference --at="references/in-node-questions.md § ${section}"`;
+const asksTail = section => ` — before the first, print reference --at='references/in-node-questions.md § ${section}'`;
 const ASKS_TAIL = asksTail('In-node questions');
 /** `text` as a regular expression matching it literally. */
 const esc = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1026,13 +1026,13 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   ]);
   assert.deepEqual(closeOut(brief('drafting').stdout), [], 'only the closing node');
   const headings = fs.readFileSync(gates, 'utf8').split(/\r?\n/).filter(line => line.startsWith('## '));
-  for (const heading of ['## Ending a dispatched run', '## The closing checkpoint `held-approval`']) assert.ok(headings.includes(heading), heading);
+  for (const heading of ['## Ending a dispatched run', '## The closing checkpoint held-approval']) assert.ok(headings.includes(heading), heading);
 
   // A classing run asked in session: held-approval first, and no outbox.
   const terminal = heldRun(t, null);
   const finish = run(terminal.engine, ['node-brief', `--state=${terminal.sample.state}`, '--node=finish']);
   assert.deepEqual(closeOut(finish.stdout), [
-    `close-out: gate-brief --node=held-approval first, before recording this step's outcome — rules: ${path.join(terminal.skill, 'references/gates.md')} § The closing checkpoint \`held-approval\``,
+    `close-out: gate-brief --node=held-approval first, before recording this step's outcome — rules: ${path.join(terminal.skill, 'references/gates.md')} § The closing checkpoint held-approval`,
   ]);
 
   // A dispatched run that classes nothing: the outbox alone; a terminal one that classes nothing: no line at all.

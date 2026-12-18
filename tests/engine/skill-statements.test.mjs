@@ -308,7 +308,7 @@ test('Starting a run batches its first calls and skips the checks a hand-over al
   assert.ok(text.includes('`validate --short --definition=<path> [--overlay=<path>…] [--profile=<name>]` and `resolve --short` with the same flags in one message'));
   // The first reads are two literal commands, the summary sections in one and the gate brief's in the other.
   const read = 'node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference';
-  assert.ok(text.includes(`${read} --at="references/node-summaries.md § Who settled a decision" --at="references/node-summaries.md § What a risk is" ${read} --at="references/gates.md § Before every gate — the gate brief"`));
+  assert.ok(text.includes(`${read} --at='references/node-summaries.md § Who settled a decision' --at='references/node-summaries.md § What a risk is' ${read} --at='references/gates.md § Before every gate — the gate brief'`));
   assert.ok(text.includes('A run `/maister:run` hands over with the located definition, overlays, profile and a passed validation gets no second `locate` or `validate`.'));
   // The hand-over carries each of those values.
   const handOver = collapse(fs.readFileSync(path.join(ENGINE_DIR, '..', 'run', 'SKILL.md'), 'utf8'));
@@ -411,7 +411,7 @@ test('on the source More details is the details call, and a typed details too; t
 
 test('the gate-brief forms describe --details standing alone, and node-brief\'s row names question, ask again and details', () => {
   for (const [tree, root] of ENGINE_TREES()) {
-    const forms = printedSection(root, 'references/gates.md § The `gate-brief` forms').text;
+    const forms = printedSection(root, 'references/gates.md § The gate-brief forms').text;
     assert.ok(forms.includes('`--details` stands alone: it prints `more_details` as plain text, writes no `.ask.json` and retires no note'), `${tree}: standalone details`);
     const verbs = collapse(fs.readFileSync(path.join(root, 'references/verbs.md'), 'utf8'));
     assert.ok(verbs.includes('a `question:` line, an `ask again:` call and a `details:` call'), `${tree}: the node-brief row`);
@@ -423,7 +423,7 @@ test('every section the fold changed stays within the print budget in both trees
     'SKILL.md',
     'references/gates.md § Terminal mode',
     'references/gates.md § Before every gate',
-    'references/gates.md § The `gate-brief` forms',
+    'references/gates.md § The gate-brief forms',
     'references/verbs.md § The verbs every run calls',
   ];
   for (const [tree, root] of ENGINE_TREES()) {

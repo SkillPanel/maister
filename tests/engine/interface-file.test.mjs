@@ -245,14 +245,15 @@ test('each tree\'s file carries what a definition may declare and what each buil
       auto_continue: { default: [], items: { type: 'string' }, required: false, type: 'array' },
       changes_code: { default: false, required: false, type: 'boolean' },
       driven_auto_continue: { default: [], items: { type: 'string' }, required: false, type: 'array' },
+      stages: { default: {}, required: false, type: 'object' },
     },
     builtins: {
-      development: { always_ask: [], auto_continue: ['implementation-approval'], changes_code: true, driven_auto_continue: [] },
-      migration: { always_ask: [], auto_continue: [], changes_code: true, driven_auto_continue: [] },
-      'mockup-studio': { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [] },
-      performance: { always_ask: [], auto_continue: [], changes_code: true, driven_auto_continue: [] },
-      'product-design': { always_ask: ['brief-approval'], auto_continue: [], changes_code: false, driven_auto_continue: ['problem-approval'] },
-      research: { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [] },
+      development: { always_ask: [], auto_continue: ['implementation-approval'], changes_code: true, driven_auto_continue: [], stages: {} },
+      migration: { always_ask: [], auto_continue: [], changes_code: true, driven_auto_continue: [], stages: {} },
+      'mockup-studio': { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [], stages: {} },
+      performance: { always_ask: [], auto_continue: [], changes_code: true, driven_auto_continue: [], stages: {} },
+      'product-design': { always_ask: ['brief-approval'], auto_continue: [], changes_code: false, driven_auto_continue: ['problem-approval'], stages: {} },
+      research: { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [], stages: {} },
     },
   };
   for (const root of [SOURCE, VARIANT]) {
@@ -627,8 +628,16 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.6, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block and the oh-my-pi question call, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal', () => {
-  assert.equal(INTERFACE.interface_version, '3.6');
+test('the file is at interface version 3.7, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block and the oh-my-pi question call, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals', () => {
+  assert.equal(INTERFACE.interface_version, '3.7');
+  assert.deepEqual(INTERFACE.grammar.stage_keys, ['nodes', 'decided_by', 'values', 'default', 'provides', 'exclusive', 'preset'], 'a stage declares its nodes, its decider and what a run may send');
+  assert.deepEqual(INTERFACE.grammar.stage_values, ['auto', 'required', 'skip', 'provided']);
+  assert.equal(INTERFACE.grammar.stage_reference, '${stages.<name>.on}', 'a guard reads an engine-decided stage');
+  assert.ok(INTERFACE.state.workflow_keys.includes('stages'), 'the freeze records the resolved stages');
+  assert.deepEqual(INTERFACE.workflow_declarations.builtins.research.stages, {}, 'each workflow lists the stages it declares');
+  for (const code of ['state-freeze-stages-undeclared', 'state-freeze-stage-unknown', 'state-freeze-stage-value', 'state-freeze-stage-conflict', 'state-freeze-stage-option-bound', 'state-freeze-stage-option-unknown']) {
+    assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes(code), `the freeze refuses a stage map with ${code}`);
+  }
   assert.deepEqual(INTERFACE.state.summary_verification.results, ['met', 'open'], 'a requirement is met or open');
   assert.deepEqual(INTERFACE.state.summary_verification.writer_keys, ['requirement_results'], 'only the merge records the results');
   assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.keys.requirement_results.items.keys).sort(), ['finding', 'group', 'id', 'result', 'text']);

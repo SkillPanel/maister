@@ -49,7 +49,7 @@ const REMINDER_COPILOT = [
 // copy of the hook sits, so a model never works the root out by `cd`.
 /** A path as the hooks print it in a command: single-quoted when it holds a space. */
 const quoted = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
-const rootParagraph = root => `⚠️ MAISTER PLUGIN ROOT: The maister plugin is installed at ${root}. Every plugin-root variable and every \`<plugin root>\` a maister skill, command or agent names is that directory: run each of its scripts as \`node ${root}/…\`, an absolute path, from the project root. Print one of its Markdown files, or a section of one, with \`node ${quoted(`${root}/skills/workflow-engine/scripts/workflow.mjs`)} reference --at="<file> § <section>"\`, never the read tool: the plugin sits outside the project, and a host may stop the run to ask before that read. Never \`cd\` into the plugin or a task directory to shorten a path: a relative path is resolved from the project root, and a host may stop the run to ask for access to it.`;
+const rootParagraph = root => `⚠️ MAISTER PLUGIN ROOT: The maister plugin is installed at ${root}. Every plugin-root variable and every \`<plugin root>\` a maister skill, command or agent names is that directory: run each of its scripts as \`node ${root}/…\`, an absolute path, from the project root. Print one of its Markdown files, or a section of one, with \`node ${quoted(`${root}/skills/workflow-engine/scripts/workflow.mjs`)} reference --at='<file> § <section>'\`, never the read tool: the plugin sits outside the project, and a host may stop the run to ask before that read. Never \`cd\` into the plugin or a task directory to shorten a path: a relative path is resolved from the project root, and a host may stop the run to ask for access to it.`;
 const withRoot = (text, dir) => `${text}\n\n${rootParagraph(path.dirname(dir))}`;
 const COMPACT_MESSAGE = 'Maister plugin detected an active workflow; it resumes from its saved progress.';
 // It names the engine skill by its absolute path in the tree the hook runs
@@ -233,6 +233,70 @@ for (const [tree, dir, decisionOf] of [
         assert.equal(result.code, 0, result.stderr);
         assert.equal(result.stdout, '', `${agent} / ${command}`);
       }
+    }
+  });
+
+  // The guard judges a command's own words. Text that only names a guarded
+  // command — a heredoc's body, a search pattern, a message, a test fixture —
+  // runs nothing, while every way a shell line does run one is still caught.
+  test(`guard (${tree}): text that only names a guarded command is let through`, () => {
+    const mentions = [
+      "cat > plan.md <<'EOF'\n## Rollback\nNever run git reset --hard or rm -rf build here.\nEOF",
+      'cat > notes.md <<EOF\ngit stash, git clean -fd and git push --force are blocked\nEOF\nls',
+      'cat <<-EOF > x.md\n\tgit stash\n\tEOF\nwc -l x.md',
+      "cat <<'EOF' > fixture.txt\n$(git stash)\nEOF",
+      "grep -n 'rm -rf' src/cleanup.sh",
+      'rg "git reset --hard" plugins',
+      'git commit -m "Explain why git push --force is never used"',
+      'echo "git clean -fd"',
+      "node --test --test-name-pattern='denies git stash pop' tests",
+      'ls # rm -rf build',
+      'git stash list | head -1',
+    ];
+    for (const command of mentions) {
+      const result = guard(dir, 'maister:task-group-implementer', command);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.stdout, '', command);
+    }
+  });
+
+  test(`guard (${tree}): a guarded command run through a shell, a chain, a wrapper or a substitution is denied`, () => {
+    const runs = [
+      "bash -c 'git reset --hard'",
+      'sh -c "rm -rf build"',
+      "bash -lc 'cd sub && git stash'",
+      'npm test; git stash',
+      'true && git clean -fd',
+      'false || git reset --hard HEAD',
+      'ls | xargs rm -rf',
+      'xargs -I{} rm -rf {} < list.txt',
+      'xargs -n 1 rm -rf',
+      'find . -name dist -exec rm -rf {} +',
+      'find . -name dist -exec rm -rf {} \\;',
+      '(git stash)',
+      'echo "$(git stash)"',
+      'echo `git reset --hard`',
+      'cat <<EOF\n$(git stash)\nEOF',
+      'sudo rm -rf /x',
+      'env CI=1 git clean -n',
+      'timeout 30 git stash',
+      'eval git stash',
+      'rm -r -f build',
+      'rm -fr build',
+      'rm --recursive --force build',
+      'git push origin main --force',
+      'git push --force-with-lease',
+      'git push origin +main',
+      "echo 'git reset --hard' | bash",
+      "bash <<'EOF'\ngit stash\nEOF",
+      'git reset \\\n  --hard',
+      'echo $((1<<2))\ngit stash',
+      "bash -c 'git checkout .'",
+    ];
+    for (const command of runs) {
+      const result = guard(dir, 'maister:task-group-implementer', command);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(decisionOf(result.json), 'deny', `${command}: ${result.stdout}`);
     }
   });
 

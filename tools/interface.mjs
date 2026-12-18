@@ -144,6 +144,7 @@ export async function describe(root) {
   const graph = await load('lib/graph.mjs');
   const items = await load('lib/items.mjs');
   const display = await load('lib/display.mjs');
+  const stages = await load('lib/stages.mjs');
   const { SUBJECT_KINDS } = await load('lib/gate-subject.mjs');
   const studio = await load('../../mockup-studio/scripts/lib/shapes.mjs');
   const standards = await import(pathToFileURL(path.join(root, 'lib/standards-shapes.mjs')).href);
@@ -201,6 +202,12 @@ export async function describe(root) {
       gate_kinds: display.GATE_KINDS,
       gate_kinds_read: shapes.GATE_KINDS_READ,
       part_reference: display.PART_REFERENCE,
+      stage_keys: stages.STAGE_KEYS,
+      stage_values: stages.STAGE_VALUES,
+      stage_preset_keys: stages.PRESET_KEYS,
+      stage_entry_keys: stages.STAGE_ENTRY_KEYS,
+      stage_sources: stages.STAGE_SOURCES,
+      stage_reference: stages.STAGE_REFERENCE,
     },
     engine: {
       verbs: Object.fromEntries(Object.entries(verbs).map(([verb, { flags }]) => [verb, { flags, refusals: refusals[verb] }])),

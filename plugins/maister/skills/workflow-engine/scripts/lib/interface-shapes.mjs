@@ -101,7 +101,7 @@ export const SUBJECT_ABOUT_WORDS = 4;
 export const SUBJECT_ABOUT_CHARS = 40;
 
 /**
- * A question's subject: its kind, and `about`, the words the task's story,
+ * The subject of a question: its kind, and `about`, the words the task's story,
  * spec or prompt uses for it (at most `SUBJECT_ABOUT_WORDS` words and
  * `SUBJECT_ABOUT_CHARS` characters), required for `role`. Never beside an
  * addressee; it adds people to ask and removes none.
@@ -556,16 +556,35 @@ export const STANDARD_NOTES = {
 };
 
 /**
+ * The freeze's refusals of a run's stage map (`orchestrator.options.stages`),
+ * raised by `stages.mjs` before anything is written: a map sent to a workflow
+ * that declares no stages, a stage it does not declare, a value the stage does
+ * not take (or `provided` without `from:`), two required stages that exclude
+ * each other or a value against the one an input's preset fixes, and a stage
+ * `with:` key the sub-run node already binds or the child does not declare.
+ */
+export const STAGE_REFUSAL = {
+  undeclared: 'state-freeze-stages-undeclared',
+  unknown: 'state-freeze-stage-unknown',
+  value: 'state-freeze-stage-value',
+  conflict: 'state-freeze-stage-conflict',
+  optionBound: 'state-freeze-stage-option-bound',
+  optionUnknown: 'state-freeze-stage-option-unknown',
+};
+
+/**
  * What a workflow definition declares about itself that a reader may want:
  * whether it changes code, the gates it continues by itself on a clean end,
  * each recorded `by: workflow` (a project's config may ask them again), those
- * it continues so only under a driver, and those it always asks.
+ * it continues so only under a driver, those it always asks, and the stages
+ * a run may require, skip, hand in or configure (`stages.mjs`), as declared.
  */
 export const WORKFLOW_DECLARATIONS = {
   changes_code: { type: 'boolean', required: false, default: false },
   auto_continue: { type: 'array', required: false, default: [], items: { type: 'string' } },
   driven_auto_continue: { type: 'array', required: false, default: [], items: { type: 'string' } },
   always_ask: { type: 'array', required: false, default: [], items: { type: 'string' } },
+  stages: { type: 'object', required: false, default: {} },
 };
 
 /**

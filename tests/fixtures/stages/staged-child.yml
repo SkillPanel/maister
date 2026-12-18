@@ -1,0 +1,16 @@
+# The child a staged run's design stage starts: one subject and how wide a first look it takes.
+name: staged-child
+version: 1
+description: "Designs one subject at the first-look width it is given; started by a staged parent as a sub-run."
+inputs:
+  subject: {type: string, required: true}
+  first_look: {type: string, required: false, default: decide}
+  embedded: {type: bool, required: false, default: false}
+
+nodes:
+  draw:
+    uses: direct:draw
+    needs: []
+    with:
+      subject: "${inputs.subject}"
+      first_look: "${inputs.first_look}"

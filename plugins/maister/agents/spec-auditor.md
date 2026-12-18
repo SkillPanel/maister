@@ -221,7 +221,7 @@ findings:
     fixable: true | false
     change: "[the concrete change to the spec, or what a person has to decide]"
     # Only on a finding that needs a decision — the caller asks it as one question:
-    name: "export-scope"        # kebab-case, a few words naming the finding
+    name: "export-scope"        # kebab-case, at most 21 characters (spec-audit-findings-<name> fits a 41-character question id), naming the finding
     title: "[the finding in one plain sentence]"
     evidence: "[spec section and file:line, what is wrong]"
     cites:                      # the places it rests on: files with their line range, the spec or report section by its anchor (no #)

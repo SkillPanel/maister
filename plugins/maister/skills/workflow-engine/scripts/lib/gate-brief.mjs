@@ -64,7 +64,8 @@
  * `rework`, all of one kind, and only before the last round. The
  * run's closing checkpoint `held-approval` has one of its own,
  * `gate-brief-nothing-held` (no choice waits for approval, so the run closes
- * as usual), and reuses `gate-brief-not-askable` while another node is owed.
+ * as usual; the plain form prints that as one line instead, exit 0), and
+ * reuses `gate-brief-not-askable` while another node is owed.
  *
  * Three forms, one reading. The plain form is what a user reads in session:
  * the summary, at most three fixes the run applied, three decisions and three
@@ -162,6 +163,7 @@ import { directionsOf, lastRoundOf, markedChoice } from './directions.mjs';
 import { gateTarget } from './ask-record.mjs';
 import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, ompSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
+import { withStageGuards } from './stages.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
@@ -188,6 +190,9 @@ const NO_VALUES = new Set(['skipped', 'stopped', 'failed']);
 
 /** One operand of a `when` guard: an optional `!`, then `${inputs.k}` or `${node.values.k}`. */
 const WHEN = /^(!?)\$\{([a-z][a-z0-9-]*)\.(?:(values)\.)?([a-z_]+)\}$/;
+
+/** One operand reading an engine-decided stage, `${stages.<name>.on}`: the run's inputs carry it as `stages.<name>`. */
+const STAGE_WHEN = /^(!?)\$\{stages\.(?!values\.)([a-z][a-z0-9_]*)\.on\}$/;
 
 /** What every graph-drift warning ends with: the two ways on, with the run's recorded `workflow.source` filled in. */
 export function driftClause(workflow) {
@@ -897,6 +902,10 @@ const HELD_RICH_REVISES = 2;
 /** Its *Done* line when no node since the last checkpoint carries a summary. */
 const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
 
+/** The plain brief of `held-approval` when no choice waits for approval: the run closes as usual. */
+export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as usual: publish the close-out when the run is dispatched, '
+  + 'write the closing patch and run run-complete.';
+
 /**
  * The brief for `HELD_APPROVAL`, the checkpoint a run raises before it closes
  * while choices are held for a person's approval. It is never a node of the
@@ -910,7 +919,9 @@ const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
  * — or, while a held question with no choice yet waits, before the next
  * checkpoint when that one cannot revise its step (`heldApprovalBefore`). Two
  * refusals: `gate-brief-nothing-held`, when no choice waits, and
- * `gate-brief-not-askable`, naming what is still owed.
+ * `gate-brief-not-askable`, naming what is still owed. With no choice waiting
+ * the plain form is no refusal: it prints `NOTHING_HELD` alone, exit 0, since
+ * that is how every closing step finds it; the other forms refuse.
  *
  * While a question with no choice yet waits, continue is not offered: the
  * revise of its step is recommended, its suggestions opening with the note
@@ -924,6 +935,10 @@ const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
  */
 function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask }) {
   if (!outstandingHeld(doc).length) {
+    // The plain form is what every closing step runs, and nothing held is its
+    // usual answer: one line, no refusal. The other forms have nothing to
+    // render or request, and refuse.
+    if (form === 'plain') return { ok: true, text: NOTHING_HELD, more_details: NOTHING_HELD, closes: true, panel: null, errors: [], warnings: [] };
     return refuse('gate-brief-nothing-held',
       'Nothing is held for approval. Nothing was written. Publish the close-out when the run is dispatched, '
       + 'write the closing patch and run run-complete');
@@ -1936,6 +1951,7 @@ export function skippedAgain(id, stretch, guards) {
   if (skipGuardAsks(guards.byId.get(id), nodeKindIn(guards.byId))) return false;
   if (guards.held && guardReadsTask(guards.byId.get(id), nodeKindIn(guards.byId))) return false;
   for (const operand of guardOperands(when)) {
+    if (STAGE_WHEN.test(operand)) continue;
     const match = WHEN.exec(operand);
     if (!match || (match[2] !== 'inputs' && stretch.includes(match[2]))) return false;
   }
@@ -2856,7 +2872,7 @@ function defaultsOf(definition) {
 function inputsOf(doc) {
   const orchestrator = isPlainObject(doc.orchestrator) ? doc.orchestrator : {};
   const options = isPlainObject(orchestrator.options) ? orchestrator.options : {};
-  return isPlainObject(options.inputs) ? options.inputs : {};
+  return withStageGuards(isPlainObject(options.inputs) ? options.inputs : {}, doc);
 }
 
 // ---------------------------------------------------------------------------
@@ -3352,6 +3368,8 @@ function evaluateTerm(term, when, context) {
  * successor is guarded on. `when` is the whole guard, for the message.
  */
 function evaluateReference(operand, when, { byId, recorded, status, inputs, defaults }) {
+  const stage = STAGE_WHEN.exec(operand);
+  if (stage) return { ok: true, value: (inputs[`stages.${stage[2]}`] === true) !== (stage[1] === '!') };
   const match = WHEN.exec(operand);
   if (!match) return { ok: true, value: false };
   const [, bang, owner, , key] = match;

@@ -179,7 +179,7 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
   if (loaded.invalid) {
     return refuse('finding-brief-list-invalid',
       `${loaded.invalid.where} is not a findings list (${loaded.invalid.fault === 'not-json' ? 'not JSON' : `first problem at ${loaded.invalid.fault}`}). Nothing was written. `
-      + `A findings file is ${SHAPE}. Print the section that defines it with workflow.mjs reference --at="${SHAPE_SECTION}", rewrite the file and run the verb again`);
+      + `A findings file is ${SHAPE}. Print the section that defines it with workflow.mjs reference --at='${SHAPE_SECTION}', rewrite the file and run the verb again`);
   }
   const warnings = [];
   const ordered = order(loaded.findings);
@@ -276,7 +276,8 @@ function shapeFault(data, declared) {
     if (unknown !== undefined) return `${at}.${unknown}`;
     if (typeof finding.id !== 'string' || !ID.test(finding.id) || ids.has(finding.id)) return `${at}.id`;
     if (!QUESTION_ID.test(`${declared}-${finding.id}`)) {
-      return `${at}.id: its question id ${declared}-${finding.id} would pass the ${QUESTION_ID_MAX} characters a question id holds, so a finding id here has at most ${Math.max(0, QUESTION_ID_MAX - declared.length - 1)}`;
+      return `${at}.id: "${finding.id}" has ${finding.id.length} characters, and a finding id here has at most `
+        + `${Math.max(0, QUESTION_ID_MAX - declared.length - 1)}: its question id ${declared}-<id> must fit the ${QUESTION_ID_MAX} characters a question id holds`;
     }
     ids.add(finding.id);
     if (!SEVERITIES.includes(finding.severity)) return `${at}.severity`;

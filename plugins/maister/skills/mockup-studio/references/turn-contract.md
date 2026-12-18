@@ -76,7 +76,7 @@ version writes one row, `scope:<version>` of Type `scope`, described by the scop
 
 ---
 
-## The `shell` verb
+## The shell verb
 
 `turn.mjs shell --task-path=<dir> [--subdir=<rel>]` writes `viewer-data.js` and then `index.html`
 into a folder that already holds `versions/index.json`, under the lock, and no other file: a folder
@@ -121,7 +121,7 @@ rewired by this table.
 
 ---
 
-## The input file, `vNNN/.turn.json`
+## The input file, vNNN/.turn.json
 
 Written by the model with its file tool, read by `finish` from that one place — never a link, never
 reached through `..`. An html sketch also writes its stylesheet and its drawing folder, below.

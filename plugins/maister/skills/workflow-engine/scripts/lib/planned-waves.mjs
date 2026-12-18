@@ -1,6 +1,6 @@
 /**
  * The waves still to run, worked out from the plan the way the implementation
- * runner computes them (`agents/implementation-runner.md`, *The waves*).
+ * runner computes them (`agents/implementation-runner.md` § *Phase 2: The waves*).
  *
  * `plannedWaves({groups, ran, sequential})` takes the plan's groups in plan
  * order, each `{id, deps, files}` — `deps` the group ids it waits for, `files`
