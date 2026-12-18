@@ -78,6 +78,10 @@ in flight.
 - **A driver decides whether a run's files are committed.** When a driver tells the run not to commit
   its state file or its task folder, the run leaves them out of every commit; a run in the terminal
   closes as before.
+- **For drivers: a close-out summary may hold quotation marks.** The shared library's new
+  `messageField` writes a message's summary, reason, detail or note with its quotes and brackets and
+  reads it back exactly as written; a driver that publishes through it no longer has to ask for a
+  reworded summary.
 - **`/maister:update-branch` keeps an unfinished run's state out of the merge commit** when it picks
   up a merge already in progress in which that file was staged.
 

@@ -1418,6 +1418,24 @@ test('write-state: a headline holding YAML indicators is written double-quoted a
   }
 });
 
+test('write-state: a closing patch takes a summary, headline and risk holding quotes or brackets, and each reads back as sent', t => {
+  const texts = ['The "Save" button is fixed', 'The \u201cSave\u201d button is fixed', '[UI] "Save" is renamed', '[a, b]'];
+  for (const text of texts) {
+    const run = scratch(t);
+    freeze(run);
+    write(run, {
+      task: { status: 'failed' },
+      nodes: { analysis: { status: 'failed' } },
+      node_summaries: { analysis: { summary: text, headline: text, risks: [{ risk: text, tag: 'open' }] } },
+    });
+    const doc = readState(run);
+    assert.equal(doc.task.status, 'failed', text);
+    assert.equal(doc.node_summaries.analysis.summary, text);
+    assert.equal(doc.node_summaries.analysis.headline, text);
+    assert.equal(doc.node_summaries.analysis.risks[0].risk, text);
+  }
+});
+
 test('write-state: the run\'s own context block sent top-level is written as context, with a note', t => {
   const run = scratch(t);
   freeze(run);

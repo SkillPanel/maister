@@ -5,7 +5,9 @@ import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, freeze, git, gitScratch, lastLine, readState, run as runScript, scratch, scratchPlugin, sibling, publishOutbox, verb, delegating, write as writeState } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
-import { published } from '../../plugins/maister/lib/outbox-files.mjs';
+import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
+import { Refusal } from '../../plugins/maister/lib/canonical.mjs';
+import { messageField, published } from '../../plugins/maister/lib/outbox-files.mjs';
 
 // A built-in step that declares delegates completes only with them listed;
 // every write here sends them as a session that dispatched them would.
@@ -141,6 +143,53 @@ test('dispatch: once the close-out is published the run completes', t => {
   const result = complete(run, [`--outbox=${outbox}`, '--dispatch-id=d-1']);
   assert.equal(result.code, 0);
   assert.equal(result.stdout, 'RUN-COMPLETE\n');
+});
+
+/** Sentences a close-out may hold, each one the strict one-line form refuses or would have to spell with care. */
+const CLOSEOUT_TEXTS = [
+  'The "Save" button is fixed',
+  '"Save" works',
+  'The \u201cSave\u201d button is fixed',
+  '[UI] Save is renamed',
+  '[UI] "Save" is renamed',
+  '[a, b]',
+  '{k: "v"}',
+  'C:\\app holds "it\'s"',
+  'one line # and: another',
+];
+
+test('dispatch: a close-out summary is published as written, whatever quotes or brackets it holds', t => {
+  for (const [i, text] of CLOSEOUT_TEXTS.entries()) {
+    const run = ended(t, { task: { status: 'completed' }, nodes: SAMPLE_DONE }, { orchestrator: DISPATCH(`q${i}`) });
+    const outbox = path.join(run.root, 'outbox');
+    const file = publishOutbox(outbox, 'd-1', 'closeout', {});
+    const field = (key, value) => `${key}: ${messageField(value, key)}\n`;
+    fs.appendFileSync(file, field('grade', 'success') + field('summary', text) + field('commits', ['abc1234']));
+    const { doc, errors } = readDefinition(file);
+    assert.deepEqual(errors, [], text);
+    assert.equal(doc.summary, text);
+    assert.equal(doc.grade, 'success', text);
+    assert.deepEqual([...doc.commits], ['abc1234'], `the field after the summary is kept: ${text}`);
+    assert.equal(complete(run, [`--outbox=${outbox}`, '--dispatch-id=d-1']).stdout, 'RUN-COMPLETE\n', text);
+  }
+});
+
+test('a message spells its text fields quoted where needed and refuses a quote in any other', t => {
+  const run = scratch(t);
+  const file = path.join(run.root, 'entry.yml');
+  for (const text of [...CLOSEOUT_TEXTS, 'two\nlines']) {
+    for (const where of ['summary', 'reason', 'detail', 'note', 'closeout.summary']) {
+      const spelled = messageField(text, where);
+      assert.equal(spelled.includes('\n'), false, `${where}: ${text}`);
+      fs.writeFileSync(file, `closeout:\n  text: ${spelled}\n  at: later\n`);
+      assert.equal(readDefinition(file).doc.closeout.text, text, where);
+    }
+  }
+  assert.equal(messageField('done', 'summary'), 'done', 'plain text keeps its bytes');
+  assert.equal(messageField(null, 'summary'), 'null');
+  const refused = error => error instanceof Refusal && error.code === 'value-not-flow-safe';
+  assert.throws(() => messageField('out/"a".md', 'path'), refused);
+  assert.throws(() => messageField([{ key: 'a', path: 'out/"a".md' }], 'artifacts'), refused);
 });
 
 // the last commit may not keep an unfinished copy of a finished run
