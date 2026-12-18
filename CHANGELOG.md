@@ -74,6 +74,14 @@ in flight.
 - **A mockup turn redraws the reference pages of the screens it changes, and no others.** Pages that
   only share a changed component with one of them are marked out of date instead, and drawn when a
   mockup changes them or when you run `/maister:mockup-studio --ground`.
+- **`/maister:mockup-studio --ground --yes` no longer redraws every page when your tokens or app shell
+  changed.** It draws the pages whose own files changed, marks the others out of date and says how
+  many. Every page is redrawn only when you choose it, or with `--all`.
+- **For drivers: interface 3.8.** The grounding pack's `frame` gains `values_hash` and `shell_hash`,
+  a reference may carry `stale_sources`, and `last_build` may carry `frame_compared`, the parts of
+  the frame that were compared; `frame: same` with that list empty means there was nothing to
+  compare with. `ground-status` adds the reason `page-stale` and prints `stale_sources`. Packs
+  sealed before still read.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.

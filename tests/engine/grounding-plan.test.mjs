@@ -789,6 +789,38 @@ test('refresh: a lockfile recorded for two packages is not read as changed', asy
   assert.equal(ground(where, 'ground-status').json.status, 'fresh');
 });
 
+test('--ground --yes: a changed frame marks the other pages, a second one leaves them, and only a person\'s --ground or --all draws them', async t => {
+  const where = built(t);
+  const all = [['a', 'src/a.tsx', 'src/shared.tsx'], ['b', 'src/b.tsx', 'src/shared.tsx'], ['c', 'src/c.tsx']].map(([slug, ...sources]) => ({ slug, title: slug.toUpperCase(), sources }));
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #933; }\n');
+  fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
+  const differs = { ...FACTS, values: [{ name: '--accent', value: '#933' }, FACTS.values[1]] };
+  const { cleared, decided } = await checkFrame(where, ['--narrow'], differs);
+  assert.deepEqual([cleared.plan.asks, cleared.plan.if_frame_differs, cleared.plan.redraw.map(each => each.slug)], [false, null, ['c']]);
+  assert.deepEqual([decided.frame, decided.plan.kind, decided.left_stale], ['changed', 'refresh', ['a', 'b']], 'no page is added for the frame');
+  const sealed = await drawAndSeal(where, decided.plan, all);
+  assert.deepEqual([sealed.build.left_stale, sealed.stale], [['a', 'b'], ['a', 'b']], 'the close counts the pages left');
+
+  const again = ground(where, 'ground-clear', ['--plan', '--narrow']).json;
+  assert.deepEqual([again.plan.kind, again.cleared, again.started], ['none', 0, null], 'a second --yes draws none of them');
+  fs.writeFileSync(path.join(where.root, 'src/b.tsx'), 'b changed\n');
+  const own = ground(where, 'ground-clear', ['--plan', '--narrow']).json.plan;
+  assert.deepEqual(own.redraw, [{ slug: 'b', why: 'stale', sources: ['src/b.tsx'] }], 'but a page whose own file changed is drawn');
+  assert.deepEqual((await drawAndSeal(where, own, all)).stale, ['a']);
+
+  assert.deepEqual(ground(where, 'ground-status').json.plan.redraw, [{ slug: 'a', why: 'frame', sources: [] }], 'a person\'s --ground draws what is left');
+  assert.deepEqual(ground(where, 'ground-clear', ['--plan', '--narrow', '--all']).json.plan.redraw.length, 3, 'and --all everything');
+});
+
+test('--ground --yes: the rules take the narrow plan, and leave every page to a person\'s answer or --all', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, 'plugins/maister', file), 'utf8').replace(/\s+/g, ' ');
+  const rules = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(rules, /With `--yes`, go straight to the clear, with `--narrow` beside the same flags/);
+  assert.match(rules, /Only "Every page if the frame differs", or `--all`, lets a changed frame redraw every page/);
+  assert.match(rules, /The tokens or shell changed: <n> pages not drawn again are marked stale\./);
+  assert.match(read('skills/mockup-studio/SKILL.md'), /`--yes`, never ask, and draw only the pages whose own files changed/);
+});
+
 test('logic: the build rules and the drawing agent leave a logic module out of a page\'s sources', () => {
   const read = file => fs.readFileSync(path.join(ROOT, 'plugins/maister', file), 'utf8').replace(/\s+/g, ' ');
   const rules = read('skills/mockup-studio/references/grounding-pack.md');

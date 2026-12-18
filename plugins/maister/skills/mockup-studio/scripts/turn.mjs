@@ -234,7 +234,8 @@
  * dropped, refuses a reference the plan does not draw, hashes again only the
  * sources of the pages drawn (and the i18n sources when the strings were),
  * and keeps every other hash as sealed. Every seal records `last_build` in
- * `grounding.json` and prints it as `build`. `ground-ask` prints the question
+ * `grounding.json` and prints it as `build`, with `stale`, the pages still
+ * out of date after it. `ground-ask` prints the question
  * tool's call for the one question `--ground` asks a person, before a full
  * rebuild of a pack that is there, and refuses `ground-no-question` when the
  * plan asks none; it writes nothing.
@@ -2078,7 +2079,10 @@ function groundSeal(flags) {
   } catch (err) {
     throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. The pack is sealed (digest ${digest}), but its build marker is left; delete ${BUILD_MARKER} from the pack folder by hand and never commit it.`);
   }
-  return { ok: true, digest, sources: sealed.grounding.sources.length, images: sealed.grounding.images.length, build: sealed.grounding.last_build };
+  return {
+    ok: true, digest, sources: sealed.grounding.sources.length, images: sealed.grounding.images.length, build: sealed.grounding.last_build,
+    stale: referenceStates(sealed.grounding, compare(root, sealed.grounding)).filter(each => each.stale).map(each => each.slug),
+  };
 }
 
 const sourceMissing = (root, what) => new Refusal('source-missing',

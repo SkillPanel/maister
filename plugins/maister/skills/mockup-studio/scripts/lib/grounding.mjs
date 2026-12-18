@@ -382,7 +382,9 @@ export const PAGES_PER_DRAWER = 3;
  * the frame agent goes first, and `ground-frame` widens the plan to the full
  * rebuild `if_frame_differs` names only when the frame's facts differ. A
  * `narrow` plan, a mockup turn's, never widens: it draws its own pages, and
- * the seal marks the ones it left behind. With `frameDrawn` the
+ * the seal marks the ones it left behind. With no names it leaves the pages
+ * drawn only under an older frame as they are too, so narrow plans run one
+ * after another never add up to a full rebuild nobody asked for. With `frameDrawn` the
  * frame is already drawn: the full plan sends no frame agent, and the first
  * pages group draws the strings.
  *
@@ -421,7 +423,7 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
 
   let picked;
   if (full) picked = references;
-  else if (names === null) picked = references.filter(isStale);
+  else if (names === null) picked = references.filter(narrow ? each => own(each).length > 0 : isStale);
   else {
     const named = new Set(matched.map(each => each.reference));
     picked = references.filter(each => named.has(each.slug) && (all || isStale(each)));

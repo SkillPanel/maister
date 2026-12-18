@@ -8,8 +8,8 @@ and that records what it was built from so a turn can tell when it has gone stal
 **Make sure the pack has current references for the screens you change.** For a screen it has no page
 for, add one (`ground-add`, *Adding one reference*); for pages whose sources changed, refresh it
 (`--ground`, *Refreshing the pack*). Both leave every fresh page alone. The whole pack is drawn again
-only when its tokens or its shell really changed — the frame is drawn again first and compared with
-the sealed one — when its schema is older than the plugin's, or when a person asks for it with
+only when its tokens or its shell really changed and a person chose every page — the frame is drawn
+again first and compared with the sealed one — when its schema is older than the plugin's, or when a person asks for it with
 `--all`. A mockup turn never draws every page for a frame change: it draws the frame and its own
 pages, and leaves the others marked stale.
 
@@ -184,7 +184,7 @@ every three more, never more than four at once, the pages with the most sources 
 
 1. **Clear.** `turn.mjs ground-clear --plan --pack=<pack> --root=<project root>`, with the same
    `--existing` and `--all` the plan was taken with, and `--narrow` for a plan that must not widen
-   (a mockup turn's, or the person's choice of only the stale pages). It works the plan out again, clears only what it
+   (a mockup turn's, `--ground --yes`, or the person's choice of only the stale pages). It works the plan out again, clears only what it
    draws, keeps it in the build marker and prints it. On `none` there is nothing more to do.
 2. **Draw.** Dispatch `grounding-pack-builder` agents, as the skill's `--ground` row says. When the
    plan's `frame` is true, one `frame` agent goes first and is waited for, since every page is drawn
@@ -219,29 +219,44 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
 
 1. Take the plan: `ground-status` with `--existing` from `--screens`, and `--all` when given.
    `none`: close with "The grounding pack is current: <kept> references, nothing redrawn."
+   With `--yes`, go straight to the clear, with `--narrow` beside the same flags, and follow the plan
+   it prints: every page whose own files changed (or, with names, those screens), the changed
+   strings, and no more. On its `none`,
+   close the same way when `ground-status` shows no page stale, and otherwise with "Nothing to
+   redraw: <n> pages stay marked stale from an earlier change to the tokens or shell.", `<n>` the
+   `references` whose `stale` is true. `--all`, or a pack that cannot be used as it is (missing,
+   unreadable, unfinished, an older schema), is still drawn in full.
 2. **Ask once, before a full rebuild only.** When the plan's `asks` is true and the call carries no
    `--yes`, run `turn.mjs ground-ask` with the same flags and ask what it prints with AskUserQuestion,
    its arguments passed exactly as printed. "Redraw everything" goes on; "Only what changed" drops
    `--all` and goes on with that plan; "Leave the pack as it is" closes, with nothing written. A
    frame check counts as a full rebuild here, since it may turn into one: "Every page if the frame
    differs" goes on with the plan; "Only the stale pages" goes on with `--narrow` added to the clear.
-   `--yes` takes the frame check as planned. A refresh never asks, nor does a first build. **Every asking is a fresh `ground-ask`**, a second one
+   Only "Every page if the frame differs", or `--all`, lets a changed frame redraw every page. A
+   refresh never asks, nor does a first build. **Every asking is a fresh `ground-ask`**, a second one
    in the same session too: its reasons and counts are those of the pack as it is now, so never
    repeat the question from an earlier print or from memory. `grounding-malformed` from `ground-status` is a full
    rebuild: go on from here.
 3. Clear, draw and seal, as above.
 4. Close from the seal's `build`, each redrawn page's changed files its `sources`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
    (<the changed sources>), added <pages>; <kept> kept as they were." or "Rebuilt the grounding pack
-   (digest `<first 8>`): <why>.", then the commit note. After a frame check the close adds "The
-   tokens and shell were drawn again and match the sealed ones." when its `frame` is `same`, and
-   "<n> pages were drawn under the old tokens or shell and are marked stale." after a narrow one
-   that found them changed. On a failure, the close names it and says the
-   pack may be partly drawn: run `--ground` again, or restore it from version control.
+   (digest `<first 8>`): <why>.", then the commit note. After a frame check the close adds one line:
+   - `frame` `same`: "The tokens and shell were drawn again and match the sealed ones."
+   - `frame` `same` with `frame_compared` empty: "The tokens and shell were drawn again. The pack held
+     no separate record to compare them with, so no page was redrawn for them; if their look really
+     changed, run /maister:mockup-studio --ground --all."
+   - `frame` `changed` in a narrow build: "The tokens or shell changed: <n> pages not drawn again are
+     marked stale. A mockup that changes one draws it first; /maister:mockup-studio --ground --all
+     redraws everything.", `<n>` the pages in `left_stale`.
+
+   After any other build whose seal prints pages in `stale`, it adds "<n> other pages are still out
+   of date." On a failure, the close names it and says the pack may be partly drawn: run `--ground`
+   again, or restore it from version control.
 
 **The question is this entry's alone.** A person typed the command, so a person answers. A turn, under
 any entry, asks nothing and goes straight to the clear. A workflow step or a driver that runs
-`--ground` has already decided and passes `--yes`: the plan is then recorded, in `last_build`, and
-never asked.
+`--ground` has nobody to ask and passes `--yes`: the plan is then narrow, recorded in `last_build`,
+and never asked.
 
 ---
 
@@ -308,7 +323,9 @@ others are now behind. A page it kept while the frame changed carries `frame_sta
 own behind it. A page it kept while a source of that page was hashed again for another one carries
 that source in `stale_sources` (the reason `page-stale`), and is redrawn with the reason `stale`.
 Either way `ground-status` prints the page as stale, a turn that changes its screen draws it again,
-and so does a later `--ground`; drawing it drops the mark.
+and so does a person's later `--ground`; drawing it drops the mark. `--ground --yes` draws a page with
+`stale_sources` again and leaves one that is only `frame_stale`, so calls nobody answers for never add
+up to a redraw of every page.
 
 **What a run changed** is a separate question. With `--state=<run's orchestrator-state.yml>`,
 `ground-status` also prints `base`, the run's current base commit (`task.base_commit`: the commit the run started from, moved by `move-base` after a merge; null when
