@@ -503,7 +503,8 @@ export const GROUND_PLAN = {
  * slug, whether the strings were drawn, and how many references were kept as
  * they were sealed. `frame` is the frame check's outcome when one ran,
  * `frame_compared` the parts of the frame it compared — empty when the pack
- * held nothing to compare them with, which counts as the same — and `left_stale` the references a narrow build kept under a changed frame.
+ * held nothing to compare them with, which counts as the same — and
+ * `left_stale` the references a narrow build kept under a changed frame.
  */
 const LAST_BUILD = {
   at: text,

@@ -9,8 +9,8 @@ and that records what it was built from so a turn can tell when it has gone stal
 for, add one (`ground-add`, *Adding one reference*); for pages whose sources changed, refresh it
 (`--ground`, *Refreshing the pack*). Both leave every fresh page alone. The whole pack is drawn again
 only when its tokens or its shell really changed and a person chose every page — the frame is drawn
-again first and compared with the sealed one — when its schema is older than the plugin's, or when a person asks for it with
-`--all`. A mockup turn never draws every page for a frame change: it draws the frame and its own
+again first and compared with the sealed one — when its schema is older than the plugin's, or when a
+person asks for it with `--all`. A mockup turn never draws every page for a frame change: it draws the frame and its own
 pages, and leaves the others marked stale.
 
 A turn builds the pack when `ground-status` says `missing`. It refreshes an existing pack in one case
@@ -94,7 +94,8 @@ never maps: `values`, every token name the theme and token sources declare with 
 resolves to (the default theme; a dark value as `<name>@dark`), one `{name, value}` each, and
 `shell`, the shell's regions and global navigation labels in the order the screen shows them, one
 string each: `region: <its name in the code>` or `nav: <the label as the product shows it>`, with
-no description. A keyframe or an animation rule is not a token and is in neither. They are the frame's content, not its wording: a frame
+no description. A keyframe or an animation rule is not a token and is in neither. They are the
+frame's content, not its wording: a frame
 drawn again from sources whose values did not change records the same facts, however `tokens.md`
 is written, and the seal keeps a hash of each list to compare with.
 
@@ -174,7 +175,8 @@ refresh with `frame_check`: the frame is drawn first and compared, and `if_frame
 pages and agents a full rebuild would take if it differs — the count is known before anything is
 drawn. `--existing=<names>` scopes it to those screens; a stale page that shares a changed source
 with one of them comes along, since that source is hashed again, unless the plan is narrow: a narrow
-plan draws those screens alone and marks the page it leaves (*Left behind by a narrow build*). `--all` plans a full rebuild, or
+plan draws those screens alone and marks the pages it leaves (*Left behind by a narrow build*).
+`--all` plans a full rebuild, or
 with names those pages whether stale or not. A fresh page is never in a plan without `--all`, unless
 the whole pack is drawn again. A name in `add` that a recorded page pictures under another name is
 given by that page's slug instead, and the plan taken again.
@@ -196,7 +198,8 @@ every three more, never more than four at once, the pages with the most sources 
    message gives the shape, so put the same facts in it and run the verb again. It compares only the
    part whose sources changed, the token values or the shell, and names it in `compared`. A pack
    sealed before each part had a hash of its own may hold nothing to compare with: `compared` is
-   then empty, the answer is `same`, no page is redrawn for it, and the seal records both hashes. `same`: the refresh goes on as planned. `changed`, a plan that is not `narrow`: the
+   then empty, the answer is `same`, no page is redrawn for it, and the seal records both hashes.
+   `same`: the refresh goes on as planned. `changed`, a plan that is not `narrow`: the
    plan is now a full rebuild — every page and the strings cleared, the frame just drawn kept — and
    before its agents are sent the caller says so in one line: "The tokens or shell changed
    (<the changed frame sources>): redrawing all <pages> reference pages with <agents> drawing
@@ -221,8 +224,7 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
    `none`: close with "The grounding pack is current: <kept> references, nothing redrawn."
    With `--yes`, go straight to the clear, with `--narrow` beside the same flags, and follow the plan
    it prints: every page whose own files changed (or, with names, those screens), the changed
-   strings, and no more. On its `none`,
-   close the same way when `ground-status` shows no page stale, and otherwise with "Nothing to
+   strings, and no more. On its `none`, close the same way when `ground-status` shows no page stale, and otherwise with "Nothing to
    redraw: <n> pages stay marked stale from an earlier change to the tokens or shell.", `<n>` the
    `references` whose `stale` is true. `--all`, or a pack that cannot be used as it is (missing,
    unreadable, unfinished, an older schema), is still drawn in full.
@@ -396,7 +398,9 @@ The scripts return codes only; the turn writes the sentences into `.turn.json`'s
   frame check found the frame changed, the note adds "<n> other pages were drawn under the old
   tokens or shell and are marked stale; run /maister:mockup-studio --ground to redraw them." Other
   pages that share a changed source stay marked stale with no note: the next mockup that changes one
-  draws it;
+  draws it. When the build's `frame_compared` is empty, the note adds "The pack held no separate
+  record of its tokens and shell to compare with, so no other page was marked stale; if their look
+  really changed, run /maister:mockup-studio --ground --all.";
 - after adding a reference: "Added the reference `<slug>` to the grounding pack; commit it."
 
 The manifest records the digest and the staleness either way.

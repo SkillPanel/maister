@@ -305,7 +305,7 @@ test('rebuild: a full build writes every file afresh, never patching the old pac
 test('refresh: --ground draws only what changed, and callers are told to keep references current, never to rebuild the pack', () => {
   const skill = prose('SKILL.md');
   assert.match(skill, /\| `\/maister:mockup-studio --ground` \| Makes sure the grounding pack has current references: it draws again only the pages whose sources changed, adds the ones that are missing, and leaves every fresh page as it was sealed/);
-  assert.match(skill, /It redraws the whole pack only with `--all`, or when the tokens or the shell changed and the frame drawn again differs from the sealed one, and names the pages and agents before it starts/);
+  assert.match(skill, /It redraws the whole pack only with `--all`, or when the tokens or the shell changed, the frame drawn again differs from the sealed one and the person chose every page, and names the pages and agents before it starts/);
   const pack = prose('references/grounding-pack.md');
   assert.match(pack, /\*\*Make sure the pack has current references for the screens you change\.\*\*/);
   assert.match(pack, /`turn\.mjs ground-clear --plan --pack=<pack> --root=<project root>`/);
@@ -321,7 +321,7 @@ test('refresh: the one question is the --ground entry\'s, before a full rebuild 
   assert.match(pack, /\*\*Ask once, before a full rebuild only\.\*\* When the plan's `asks` is true and the call carries no `--yes`, run `turn\.mjs ground-ask`/);
   assert.match(pack, /A refresh never asks, nor does a first build/);
   assert.match(pack, /\*\*Every asking is a fresh `ground-ask`\*\*, a second one in the same session too: .* never repeat the question from an earlier print or from memory\./);
-  assert.match(pack, /A workflow step or a driver that runs `--ground` has already decided and passes `--yes`: the plan is then recorded, in `last_build`, and never asked/);
+  assert.match(pack, /A workflow step or a driver that runs `--ground` has nobody to ask and passes `--yes`: the plan is then narrow, recorded in `last_build`, and never asked/);
 });
 
 test('harvest: shell is only the frame around every screen; a router or entry file gets no kind, whatever the old pack recorded', () => {
