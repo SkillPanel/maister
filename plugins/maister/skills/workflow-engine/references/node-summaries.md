@@ -32,7 +32,7 @@ Empty lists are fine when a step produced none.
 for what a spec audit or the verification reviews settled, `default` for a question a driven run
 did not ask (`references/in-node-questions.md` § *When nobody can be asked*), and `operator` for
 a person's answer — recorded with the question it answered, never credited to anyone else; the
-writer stamps who answered (`answered_by`, `via`). A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
+writer stamps who answered, how and when (`answered_by`, `via`, `at`), and an answer sent again keeps its `at`. An answer a driver brought carries the driver's time or none, never the engine's. A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
 recorded stays there, never restated, but for the one a later step settles (§ *What a risk is*).

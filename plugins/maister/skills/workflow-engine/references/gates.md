@@ -149,7 +149,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   send each answer once: one sent under `id`, `recommendation` or `matched_recommendation` is
   refused (`state-summary-item-invalid`), since it would stand beside the same answer sent again.
   Never write
-  `answered_by` or `via`: the writer stamps both, and fills an absent `as_recommended` from
+  `answered_by`, `via` or `at`: the writer stamps who answered, how and when, and fills an absent `as_recommended` from
   whether `answer` and `recommended` read the same, ignoring case and a trailing
   "(Recommended)" on either. A driver's answers are folded into the same
   shape by the writer; a question nobody could ask is recorded `by: default`

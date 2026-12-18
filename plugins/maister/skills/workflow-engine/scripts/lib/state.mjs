@@ -1799,6 +1799,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     intended.add(block);
     applyContext(doc, block, patch.context, changed);
   }
+  // What each summary this write sends held before it, for the times of its answers.
+  const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
     applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
@@ -1837,6 +1839,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && copyDrivenMarks(doc, typedNow(), closing, runDir, graphOf, changed)) typed = null;
   if (runDir !== null && settleMarks(doc, typedNow(), marksJudged(patch, judged, fresh), runDir, graphOf, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
+  if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, out.before, now, changed)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
@@ -5667,6 +5670,51 @@ function stampAnswers(decisions, runDir, via) {
     if (!isPlaceholderName(judged.answered_by)) return withPersonActor(judged);
     return withPersonActor({ ...judged, answered_by: operatorName(runDir), ...(Object.hasOwn(judged, 'via') ? {} : { via }) });
   });
+}
+
+/**
+ * When each answer this write records was given: the `at` of every answer of a
+ * person, or of the host standing in for one, that came with none, on the
+ * summaries the patch sent, gates and steps alike. Runs after a driver's answer
+ * has been folded, so a driver's own time is already on it. Returns whether it
+ * wrote.
+ *
+ * - An answer already held, sent again, keeps the time it was recorded with;
+ *   one held with no time is left without, since nobody knows when it was
+ *   given. A gate's is the same answer only while the gate was already
+ *   completed: asked again, the same option is a new answer.
+ * - Any other takes the write's own stamp, which is when the session recorded
+ *   what the person had just said.
+ * - An answer a driver brought never takes this clock: the driver knows when
+ *   it was given, and a time of the engine's would pass for the driver's.
+ * - What the run, an audit or a default settled, a held choice's approval and
+ *   the values an answer set are no answers, and gain none.
+ */
+function stampAnswerTimes(doc, typed, sent, held, before, now, changed) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const route = answerVia(typed);
+  const recorded = recordedNodes(doc);
+  let wrote = false;
+  for (const id of Object.keys(sent)) {
+    if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id]) || !Array.isArray(summaries[id].decisions)) continue;
+    const gate = isGateSummary(recorded, id);
+    const prior = Object.hasOwn(held, id) && isPlainObject(held[id]) && Array.isArray(held[id].decisions) ? held[id].decisions.filter(isPlainObject) : [];
+    const sameGiven = (other, item) => (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item)
+      && (gate ? Object.hasOwn(other, 'attempt') === Object.hasOwn(item, 'attempt') && (Object.hasOwn(item, 'attempt') || before[id] === 'completed')
+        : (roundOf(other) ?? 1) === (roundOf(item) ?? 1) && other.question_id === item.question_id && other.question === item.question);
+    const decisions = summaries[id].decisions.map(item => {
+      if (!isPlainObject(item) || (typeof item.at === 'string' && item.at !== '')) return item;
+      if (!(isHostAnswer(item) || decisionOf(item)?.by === 'operator') || isApproval(item) || isSettlement(item, id)) return item;
+      const again = prior.find(other => sameGiven(other, item));
+      if (again !== undefined) return typeof again.at === 'string' && again.at !== '' ? { ...item, at: again.at } : item;
+      return (item.via ?? route) === 'terminal' ? { ...item, at: now } : item;
+    });
+    if (sameValue(decisions, summaries[id].decisions)) continue;
+    doc.set(['node_summaries', id], block(id, { ...summaries[id], decisions }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
 }
 
 /**

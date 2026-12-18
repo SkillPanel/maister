@@ -28,6 +28,9 @@ in flight.
 - **An answer you give inside a step is recorded once.** A run could write the same answer twice,
   the first time under names nothing reads. Such a write is now refused with the names to use, and a
   run that already holds both copies keeps the right one the next time its answers are written.
+- **Every answer you give is recorded with its time.** A checkpoint's final answer and the answers
+  inside a step now carry when they were given, as an answer that sent the run back already did. An
+  answer written again keeps its first time, and an answer a driver brings keeps the driver's.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**
