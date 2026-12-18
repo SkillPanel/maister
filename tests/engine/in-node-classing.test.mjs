@@ -79,7 +79,7 @@ function refused(result, code) {
 }
 
 /** The line the plain held-approval brief prints, exit 0, when nothing waits for approval. */
-const NOTHING_HELD_LINE = 'Nothing is held for approval, so the run closes as usual: publish the close-out when the run is dispatched, write the closing patch and run run-complete.\n';
+const NOTHING_HELD_LINE = 'Nothing is held for approval, so the run closes as usual: write the closing patch, publish the close-out when the run is dispatched, and run run-complete.\n';
 
 /** The plain held-approval brief with nothing held: that one line, nothing else, exit 0. */
 function closesNothingHeld(result) {

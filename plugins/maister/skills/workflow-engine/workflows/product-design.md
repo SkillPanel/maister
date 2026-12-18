@@ -852,6 +852,9 @@ No close-out while a choice is held: when the freeze recorded
 close-out, as the engine's `references/gates.md` § *Ending a dispatched run* says.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, drawn from the wrap-up above; otherwise the run ends
-`RUN-FAILED: closeout-unpublished`.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, drawn from the wrap-up
+above; otherwise the run ends `RUN-FAILED: closeout-unpublished`. A commit the
+task or the seed asks for goes between the closing patch and the close-out and
+never ends the turn: the close-out and `run-complete` follow in the same turn,
+even when the commit's hooks or tests take a while.

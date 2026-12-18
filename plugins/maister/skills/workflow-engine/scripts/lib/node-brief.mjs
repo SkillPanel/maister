@@ -86,7 +86,8 @@
  *   which is re-driven or recorded, never guessed.
  * - `held:` at a gate a held choice asks, with the count still waiting.
  * - `close-out:` at the closing node of a dispatched or classing run: the
- *   `held-approval` brief and the outbox publish its outcome waits on.
+ *   `held-approval` brief its outcome waits on, and the outbox publish that
+ *   follows its closing patch.
  * - `engine skill:` first on every brief, then `commands:`: the skill's
  *   absolute path, to be read whole now unless read in this context — a
  *   compaction can leave none of it in view — and the one-command form every
@@ -1087,8 +1088,9 @@ function missingLines(missing) {
  * The `close-out:` line at the closing node of a dispatched or a classing run,
  * or null: the step nothing else the run still owes follows (`atClose`). A
  * classing run asks `held-approval` from it first; a dispatched one publishes
- * its close-out before the step's outcome is recorded; a run that is both
- * does the two in that order.
+ * its close-out once the closing patch has recorded the run finished, so a
+ * commit made for the close-out, or on it, never holds an unfinished state; a
+ * run that is both does the two in that order.
  */
 function closeOutLine(node, { doc, runDir }) {
   const dispatched = isDispatchedRun(doc);
@@ -1098,7 +1100,7 @@ function closeOutLine(node, { doc, runDir }) {
   const held = 'gate-brief --node=held-approval first';
   const rules = heading => `rules: ${quoted(GATES_FILE)} § ${heading}`;
   if (!dispatched) return `close-out: ${held}, before recording this step's outcome — ${rules('The closing checkpoint held-approval')}`;
-  const publish = "publish through the outbox verb before recording this step's outcome";
+  const publish = 'write the closing patch, then publish through the outbox verb in the same turn, before run-complete';
   return `close-out: ${classing ? `${held}, then ${publish}` : publish} — ${rules('Ending a dispatched run')}`;
 }
 
@@ -1137,12 +1139,12 @@ const NODE_ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
 
 /**
  * Whether the step's closing write also closes the run: every other frozen
- * node has ended, the run owes no close-out (it is not dispatched) and no
- * choice is held for approval.
+ * node has ended and no choice is held for approval. A dispatched run's
+ * close-out follows that write, so it changes nothing here.
  */
 function closesRun(node, doc) {
   const recorded = doc.workflow?.nodes;
-  if (isDispatchedRun(doc) || outstandingHeld(doc).length > 0) return false;
+  if (outstandingHeld(doc).length > 0) return false;
   return frozenIds(recorded).every(id => id === node || NODE_ENDED.has(recorded[id]?.status));
 }
 

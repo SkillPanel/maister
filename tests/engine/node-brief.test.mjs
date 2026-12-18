@@ -733,16 +733,17 @@ test('node-brief: the last step\'s closing patch carries task.status completed o
     assert.equal(result.code, 0, result.stderr);
     return result.stdout.split('\n').find(line => line.startsWith('closing patch'));
   };
-  // Every other node ended, the run owes no close-out and holds no choice: the patch closes the run.
+  // Every other node ended and no choice is held: the patch closes the run.
   const last = sampleRun(t);
   reach(last, { nodes: { 'audit-approval': { status: 'completed' } } });
   assert.ok(patchOf(last, 'wrap-up').endsWith(`]}}${TASK}`), patchOf(last, 'wrap-up'));
-  // A step with a node still to run after it, and a dispatched run, close nothing.
+  // A step with a node still to run after it closes nothing.
   const early = sampleRun(t);
   assert.ok(!patchOf(early, 'scope').includes('"task"'));
   const dispatched = sampleRun(t);
   reach(dispatched, { nodes: { 'audit-approval': { status: 'completed' } }, orchestrator: { driver: { kind: 'dispatch' } } });
-  assert.ok(!patchOf(dispatched, 'wrap-up').includes('"task"'));
+  // A dispatched run is recorded finished by the same patch: its close-out follows it.
+  assert.ok(patchOf(dispatched, 'wrap-up').endsWith(`]}}${TASK}`), patchOf(dispatched, 'wrap-up'));
 });
 
 test('node-brief: a step whose page the engine draws marks the write and names no writer\'s call; with pages off it marks none', t => {
@@ -1022,9 +1023,11 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   const gates = path.join(dispatched.skill, 'references/gates.md');
   const closeOut = text => text.split('\n').filter(line => line.startsWith('close-out: '));
   assert.deepEqual(closeOut(brief('finish').stdout), [
-    `close-out: gate-brief --node=held-approval first, then publish through the outbox verb before recording this step's outcome — rules: ${gates} § Ending a dispatched run`,
+    `close-out: gate-brief --node=held-approval first, then write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${gates} § Ending a dispatched run`,
   ]);
   assert.deepEqual(closeOut(brief('drafting').stdout), [], 'only the closing node');
+  // With a choice still held, the closing patch does not end the run.
+  assert.ok(!brief('finish').stdout.split('\n').find(line => line.startsWith('closing patch')).includes('"task"'));
   const headings = fs.readFileSync(gates, 'utf8').split(/\r?\n/).filter(line => line.startsWith('## '));
   for (const heading of ['## Ending a dispatched run', '## The closing checkpoint held-approval']) assert.ok(headings.includes(heading), heading);
 
@@ -1041,7 +1044,7 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   assert.ok(!nodeBrief(sample.state, 'approval').stdout.includes('\nheld: '), 'nothing held, no held line');
   write(sample, { orchestrator: { driver: { kind: 'dispatch' } } });
   assert.deepEqual(closeOut(nodeBrief(sample.state, 'wrap-up').stdout), [
-    `close-out: publish through the outbox verb before recording this step's outcome — rules: ${path.join(ENGINE_DIR, 'references/gates.md')} § Ending a dispatched run`,
+    `close-out: write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${path.join(ENGINE_DIR, 'references/gates.md')} § Ending a dispatched run`,
   ]);
   assert.deepEqual(closeOut(nodeBrief(sample.state, 'draft').stdout), []);
 });

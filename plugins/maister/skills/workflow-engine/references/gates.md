@@ -252,7 +252,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   node that is asking, or brief the gate without `--patch-file`. For `--node=held-approval` it
   means another node is still owed — the message names it — or a question set was sent with it:
   finish the owed nodes first and ask the closing checkpoint from the closing node, before its
-  close-out, without `--patch-file`. For a gate while a held question has no choice yet, it means
+  closing patch, without `--patch-file`. For a gate while a held question has no choice yet, it means
   the gate offers no revise that re-runs any such question's step: answer the checkpoint the message
   names first — another reached gate whose revise does, else `--node=held-approval` — and revise
   the step there with the choice in your note.
@@ -267,8 +267,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   settled answers are on its summary.
 - **`gate-brief-nothing-held`**: `--node=held-approval` in a form other than the plain one, and
   nothing is held for approval. Nothing was written. The plain brief is no refusal here: it prints
-  one line, exit 0, saying nothing is held and the run closes as usual. Either way, publish the
-  close-out when the run is dispatched, write the closing patch and run `run-complete`.
+  one line, exit 0, saying nothing is held and the run closes as usual. Either way, write the
+  closing patch, publish the close-out when the run is dispatched, and run `run-complete`.
 - **`gate-brief-no-graph`**: the definition cannot be read, so the gate has no options to offer,
   and no node before it carries a summary. No write fixes the brief. Ask the gate with its `ask:` alone and its own
   options — in session the question is the `ask:` word for word; driven, the request's `question` is
@@ -1094,7 +1094,7 @@ When no checkpoint follows a held choice, the run raises one of its own before i
 the held rule (`references/in-node-questions.md` § *When the policy classes a question*). `held-approval` is a reserved id, never a node of the
 frozen graph, so no definition and no `graph_hash` changes. In a run that records
 `classes_questions`, the closing node runs `gate-brief --node=held-approval` before its closing
-patch and, in a dispatched run, before its close-out (*Ending a dispatched run*):
+patch, and so before the close-out of a dispatched run (*Ending a dispatched run*):
 - it prints one line, exit 0, saying nothing is held for approval — nothing waits: close the run as usual;
 - otherwise it is asked like a gate, by the run's driver: in session with the picker, or suspended
   with `gate-request` — the writer accepts its `status` writes for exactly this. The brief
@@ -1121,21 +1121,36 @@ after it.
 ## Ending a dispatched run
 
 **A dispatched run's close-out publishes through the outbox close-out verb** — carrying the
-grade and the summary the seed's close-out contract asks for — **and the closing node records
-its outcome value only after that publish succeeded.** The outbox is the chain's only way to learn a dispatch is over, so `run-complete` refuses a run that never
+grade and the summary the seed's close-out contract asks for — **and only after the closing patch
+has recorded the run finished.** The order is fixed:
+
+1. the closing patch: the closing node's outcome and `task.status`;
+2. the commit, when the task or the seed asks for one, the run's folder in it when the project
+   commits its task folders. One that fails leaves the state as it is, and the close-out's grade
+   and summary say so;
+3. the close-out, naming that commit where the contract asks for it;
+4. `run-complete`.
+
+A commit made for the close-out, or by a driver acting on it, so never carries an unfinished copy
+of the run's state. **The commit never ends the turn**: the close-out and `run-complete` come in
+the same turn as the commit, even when the commit's hooks or tests take a while. Wait for the
+commit in that turn, never in the background. A state that reads finished therefore does not say
+the close-out was sent: only the outbox does.
+
+The outbox is the chain's only way to learn a dispatch is over, so `run-complete` refuses a run that never
 published. If the outbox cannot be written, the outbox verb hands back a `DISPATCH-RESULT:` line
 instead; that line is then the turn's last line and no `RUN-COMPLETE` is owed. A run that is
 not dispatched has no outbox. Omitting `run-complete`'s `--outbox` and `--dispatch-id` is refused like an unpublished close-out.
 
 **No close-out while a choice is held.** In a run that records `classes_questions`, the closing
-node runs `gate-brief --node=held-approval` before it publishes anything, and publishes only
-after one of these:
+node runs `gate-brief --node=held-approval` before its closing patch, and starts the order above
+only after one of these:
 - the brief's one line saying nothing is held for approval: publish as usual;
 - a continue: the approvals are recorded, then publish as usual;
-- a stop: publish the close-out a stopped dispatch owes;
-- the driver's request writer refusing the `held-approval` request: publish the close-out graded
-  `failed`, its summary naming each held choice — node, question, choice — as awaiting approval;
-  then write the closing patch recording `task.status: completed`, never `failed`, and run
+- a stop: the closing patch records the stop, then publish the close-out a stopped dispatch owes;
+- the driver's request writer refusing the `held-approval` request: write the closing patch
+  recording `task.status: completed`, never `failed`; then publish the close-out graded `failed`,
+  its summary naming each held choice — node, question, choice — as awaiting approval, and run
   `run-complete`, which ends the run `RUN-FAILED: run-held-unapproved`. Only a completed run is
   judged for held choices; a failed one would end on a failed-node marker and hide them.
 

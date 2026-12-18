@@ -896,8 +896,8 @@ const HELD_RICH_REVISES = 2;
 const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
 
 /** The plain brief of `held-approval` when no choice waits for approval: the run closes as usual. */
-export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as usual: publish the close-out when the run is dispatched, '
-  + 'write the closing patch and run run-complete.';
+export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as usual: write the closing patch, '
+  + 'publish the close-out when the run is dispatched, and run run-complete.';
 
 /**
  * The brief for `HELD_APPROVAL`, the checkpoint a run raises before it closes
@@ -933,8 +933,8 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     // render or request, and refuse.
     if (form === 'plain') return { ok: true, text: NOTHING_HELD, more_details: NOTHING_HELD, closes: true, panel: null, errors: [], warnings: [] };
     return refuse('gate-brief-nothing-held',
-      'Nothing is held for approval. Nothing was written. Publish the close-out when the run is dispatched, '
-      + 'write the closing patch and run run-complete');
+      'Nothing is held for approval. Nothing was written. Write the closing patch, '
+      + 'publish the close-out when the run is dispatched, and run run-complete');
   }
   const runDir = path.dirname(path.resolve(state));
   const { owed } = atClose({ doc, runDir });
@@ -947,7 +947,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
       `--node=${HELD_APPROVAL} is asked once nothing but the running closing node is left — or, while a held question has no choice yet, `
       + `before a checkpoint that cannot revise its step — and ${andList(blockers)} `
       + `${blockers.length === 1 ? 'is' : 'are'} still owed. Nothing was written. Finish ${blockers.length === 1 ? 'it' : 'them'} first, `
-      + 'then ask it from the closing node, before its close-out');
+      + 'then ask it from the closing node, before its closing patch');
   }
 
   const current = reread(doc, workflow, runDir);

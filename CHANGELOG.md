@@ -22,6 +22,13 @@ in flight.
   the id, its length and the limit.
 - **The freeze shows the exact run path.** A run frozen outside its dated folder is refused with
   the `--state` path to use, today's date filled in, and the workflow guide spells that path out.
+- **A run's commit no longer carries an unfinished copy of the run.** A run is now recorded finished
+  before any commit is made or offered, so a later checkout does not show it as still going. For
+  drivers: in a dispatched run the state reads finished before the close-out is published, and the
+  commit, the close-out and the closing marker come in one turn; a finished state alone does not
+  mean the close-out was sent.
+- **Closing a run warns about a commit made too early.** When the last commit holds the run's state
+  as unfinished, the close names the file to commit again.
 
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
