@@ -29,6 +29,8 @@ in flight.
   mean the close-out was sent.
 - **Closing a run warns about a commit made too early.** When the last commit holds the run's state
   as unfinished, the close names the file to commit again.
+- **`/maister:update-branch` keeps an unfinished run's state out of the merge commit** when it picks
+  up a merge already in progress in which that file was staged.
 
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so

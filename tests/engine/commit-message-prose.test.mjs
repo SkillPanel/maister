@@ -26,6 +26,11 @@ test('development offers its commit only once the run is recorded finished', () 
   assert.ok(wrapUp.includes('A commit is offered only here, once the run is recorded finished.'));
 });
 
+test('update-branch keeps an unfinished run\'s staged state out of the merge commit', () => {
+  const text = flat(fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/update-branch/SKILL.md'), 'utf8'));
+  assert.ok(text.includes('take that file out first (`git restore --staged -- <file>`, which leaves it on disk)'));
+});
+
 test('quick-bugfix proposes a commit message with no attribution trailer', () => {
   const text = flat(fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/quick-bugfix/SKILL.md'), 'utf8'));
   assert.ok(text.includes('Propose a commit message, with no attribution trailer (no `Co-Authored-By`, no "Generated with" line) unless the person or the project\'s own instructions ask for one'));
