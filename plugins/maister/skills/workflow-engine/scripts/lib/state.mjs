@@ -3715,13 +3715,17 @@ function requirementChecksOf(doc, summaries, runDir, writeWarnings) {
  * requirement a later step found unmet. A requirement a step found open turns
  * open and names it as `step`, beside the `finding` it may already have. One
  * it found met loses that step's own `step`, and is met unless a finding or
- * another step still leaves it open. One the step does not name is untouched.
+ * another step still leaves it open: the entry names one step, so the others
+ * are read from their own lists. One the step does not name is untouched.
  */
 function applyRequirementChecks(doc, checked, runDir, changed) {
   const typed = typedOf(doc);
   const node = dashboard.verifierNodeOf(definitionOf(typed, runDir));
   let results = requirementResultsIn(typed, node);
   const before = results;
+  const otherOpen = (id, step) => Object.keys(typed.node_summaries).find(each => each !== step
+    && Array.isArray(typed.node_summaries[each]?.[REQUIREMENTS_CHECKED])
+    && typed.node_summaries[each][REQUIREMENTS_CHECKED].some(check => check?.id === id && check.result === 'open'));
   for (const { node: step, checks } of checked) {
     const resultOf = new Map(checks.map(check => [check.id, check.result]));
     results = results.map(item => {
@@ -3729,6 +3733,8 @@ function applyRequirementChecks(doc, checked, runDir, changed) {
       if (result === 'open') return resultEntry({ ...item, result, step });
       if (result !== 'met' || item.step !== step) return item;
       const { step: _step, ...rest } = item;
+      const other = otherOpen(item.id, step);
+      if (other !== undefined) return resultEntry({ ...rest, step: other });
       return Object.hasOwn(rest, 'finding') ? rest : { ...rest, result };
     });
   }

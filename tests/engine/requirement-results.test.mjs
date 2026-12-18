@@ -184,6 +184,19 @@ test('requirement-results: a passing check never closes a review finding, and a 
   assert.deepEqual(entry(run, 'R3'), { id: 'R3', text: 'Export as CSV', group: 'Exporting', result: 'open', finding: 1 });
 });
 
+test('requirement-results: a requirement two steps found unmet is met only once both pass it', t => {
+  const run = project(t);
+  cycleOne(run);
+  const from = (node, result) => write(run, checkPatch([{ id: 'R1', result }], node));
+  from('e2e-verification', 'open');
+  from('user-docs', 'open');
+  assert.equal(entry(run, 'R1').step, 'user-docs', 'the latest step to find it unmet is named');
+  from('user-docs', 'met');
+  assert.deepEqual([entry(run, 'R1').result, entry(run, 'R1').step], ['open', 'e2e-verification'], 'the other step still leaves it open');
+  from('e2e-verification', 'met');
+  assert.deepEqual([entry(run, 'R1').result, entry(run, 'R1').step], ['met', undefined]);
+});
+
 test('requirement-results: a later review keeps open what a step found unmet, until that step passes it', t => {
   const run = project(t);
   cycleOne(run);
