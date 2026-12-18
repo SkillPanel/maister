@@ -4793,6 +4793,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     if (classing !== null) {
       recorded ??= recordedNodes(doc);
       const isGate = isGateSummary(recorded, key);
+      // On the patch as sent, before an answer fold adds what the node already holds.
+      if (!isGate && Array.isArray(entry.decisions)) assertAnswerKeys(key, entry.decisions);
       for (const own of WRITER_SUMMARY_KEYS) {
         if (!Object.hasOwn(entry, own)) continue;
         delete entry[own];
@@ -5173,6 +5175,30 @@ function assertItems(at, entry) {
       }
     });
   }
+}
+
+/** The key an answer inside a step is recorded under, by the wrong one a session has sent in its place. */
+const ANSWER_KEYS = { id: 'question_id', recommendation: 'recommended', matched_recommendation: 'as_recommended' };
+
+/**
+ * The answers a patch sends on a task step, held to the keys every reader
+ * knows them by. An answer sent under other names landed beside the same
+ * answer sent again correctly, and the state held it twice: nothing said the
+ * two were one. So an item that records a question or an answer under a key of
+ * `ANSWER_KEYS` is refused, naming the right one for each. An `id` beside a
+ * `question_id` is the item's own, and so is one on a decision that answers no
+ * question.
+ */
+function assertAnswerKeys(node, decisions) {
+  decisions.forEach((item, index) => {
+    if (!isPlainObject(item) || (!Object.hasOwn(item, 'question') && !Object.hasOwn(item, 'answer'))) return;
+    const wrong = Object.keys(ANSWER_KEYS).filter(key => Object.hasOwn(item, key) && (key !== 'id' || !Object.hasOwn(item, 'question_id')));
+    if (wrong.length === 0) return;
+    throw new Refusal('state-summary-item-invalid',
+      `node_summaries.${node}.decisions[${index}] records an answer under ${wrong.join(', ')}, which no reader knows. Nothing was written. `
+      + `Send ${wrong.map(key => `${ANSWER_KEYS[key]} in place of ${key}`).join(' and ')}, and send each answer once: `
+      + '{decision, by: operator, question_id, question, answer, recommended, as_recommended}');
+  });
 }
 
 /**
@@ -6090,6 +6116,8 @@ export function operatorName(runDir = null) {
  * as history, while the same answer carried along, or a current one sent
  * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
  * way: it stood in for the user's answer, so a write that leaves it out keeps it.
+ * An answer held under `id` with no `question_id`, as a write could once leave
+ * it, gives way to the same question's answer sent under that `question_id`.
  * A change record (`isChangeRecord`) is matched by its `round` too: every
  * change of an attempt shares its id and question, and a write re-sending one
  * never stands for another.
@@ -6108,7 +6136,10 @@ function earlierAnswers(prior, decisions) {
     return question === '' ? `answer:${read.decision}` : `text:${question}`;
   };
   const sent = new Set(decisions.map(keyOf).filter(Boolean));
-  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)));
+  const questionOf = item => (typeof item.question === 'string' ? oneLine(item.question) : '');
+  const resent = item => !Object.hasOwn(item, 'question_id') && typeof item.id === 'string'
+    && decisions.some(other => isPlainObject(other) && other.question_id === item.id && questionOf(other) === questionOf(item));
+  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)) && !resent(item));
 }
 
 /**

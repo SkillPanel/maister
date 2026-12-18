@@ -25,6 +25,9 @@ in flight.
   requirements it bears on, not those it leaves open, so a note may stand on a requirement that is
   met. Only the requirement's own entry says what leaves it open. For drivers: the interface file
   says so in `refs_note`, beside the requirement results.
+- **An answer you give inside a step is recorded once.** A run could write the same answer twice,
+  the first time under names nothing reads. Such a write is now refused with the names to use, and a
+  run that already holds both copies keeps the right one the next time its answers are written.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**
