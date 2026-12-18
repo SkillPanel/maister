@@ -263,7 +263,7 @@ turn draws from the same values:
 | `tokens.md` | The resolved values: colours with their token names, font families and sizes, spacing, radii, shadows, and what a primary button, a card or an input look like, by the class or component name your code uses; and how your product lays out by width (its breakpoints, and what the shell does on a phone) |
 | `shell.html` | Your app shell as one still page (header, navigation, sidebar, content frame); every screen is drawn inside it |
 | `strings/` | Copy from your i18n strings, so screens show realistic text rather than placeholder |
-| `reference/` | Existing screens drawn as still pages, one per screen, each recorded with the source files that produce it. A mockup that changes one of these screens starts from its page |
+| `reference/` | Existing screens drawn as still pages, one per screen, each recorded with the source files whose markup, copy or style it shows; a file that holds logic alone is not recorded. A mockup that changes one of these screens starts from its page |
 | `grounding.json` | What the pack was built from, and which files back which reference page, so a turn can tell when it has gone stale and for which screens |
 
 Images such as logos and screenshots stay where they are; the pack records them by path. The pack

@@ -112,7 +112,13 @@ every section in the order the screen shows them, the copy from the strings, and
 files render — a fold open or closed as it starts, an error, an empty list. Nothing is left out to
 keep the page short: a section missing here is missing from every mockup that starts from it. A
 build draws two or three screens worth matching and every screen it is asked to cover, and records
-each page with the files it was drawn from (*Sealing*).
+each page with the files it shows (*Sealing*).
+
+**A page's sources are the files whose markup, copy or style it shows**: the screen's own file, the
+components it uses, a module that holds its labels. A module that only computes, stores or fetches
+values — a data store, an API client, a validation or export helper — is read when the page needs it
+and left out of the page's `sources`: a change to it changes nothing the page pictures, and listed
+it would put the page out of date after every change to logic. A file that does both is a source.
 
 **Start from what a run already found.** When the task folder holds an
 `analysis/codebase-analysis.md`, take its design-system findings first and search only for the
@@ -246,7 +252,8 @@ screen the project no longer has.
    the frame's facts (*What to harvest*): without them the seal keeps no frame hash, and the next
    frame check counts the frame as changed. Each image is
    `{path}`. Each reference is `{slug, title, sources}`: the page `reference/<slug>.html`, the name
-   the product shows for the screen, and the paths of the files that produce it. A reference's
+   the product shows for the screen, and the paths of the files whose markup, copy or style it shows
+   (*What to harvest*), never a module of logic alone. A reference's
    source that `sources` does not list is recorded with the kind `screen`, so those files need no
    entry of their own.
 3. Run `turn.mjs ground-seal --pack=<pack> --root=<project root>`. It hashes every source and image,
