@@ -19,6 +19,8 @@ started the run (a sub-run's freeze copies its parent's); the engine only reads 
 `question-sets` in it the driver cannot carry a question set. Decide this once, when the run
 starts, like the gate mode.
 
+## How a question is asked
+
 **A decision a delegate returns is asked.** It is never skipped, never accepted on your behalf
 because the recommendation looks clear or the task simple, and never logged without asking:
 documentation is not consent.
@@ -116,6 +118,8 @@ question, with the same options, in the same turn — at a gate, as its `details
 Under a driver More details is never taken: a question set carries each question's full
 context in its own fields, `why` and the options' descriptions, and the cockpit shows it.
 
+## A fact is what no answer would change
+
 **Ask only what the run does not know.** A question whose answer earlier phases already
 recorded — visual assets or browser checks for a change the analysis found has no user
 interface — is not asked: say the answer in one line where the question would have been
@@ -179,6 +183,8 @@ recommending, read what earlier steps left uncertain: the `open` risks in `prior
 the open questions of any research the run imported. Where one of them says a criterion may be
 read two ways, recommend the reading that keeps every criterion whole, and say so in the
 question. The person may still choose the narrower reading; the run never makes it the default.
+
+## Stories and pages
 
 **One topic is one drafted story.** Requirement gathering never splits one behaviour into single
 facts asked one by one. The questions that belong to one topic are drafted into one user story,
@@ -298,7 +304,7 @@ are; this section says what the mark does.
   question reads it as it would unmarked. A reader's `raise` still lifts the class (*When the
   policy classes a question*).
 
-## A question's subject
+## The subject of a question
 
 A question may say what it is about, for a driver to send it to the person who owns that
 subject as well as to the step's person.
@@ -445,7 +451,9 @@ with `finding-brief`:
 ```
 
 `id` is kebab-case, unique, and short enough that `<node>-findings-<id>` keeps the question id rule
-(*When a question suspends*); `severity` one of critical, high, medium, low, warning, info;
+(*When a question suspends*): at most 41 characters in all, so an id has at most 31 less the node id's
+length — 21 at `spec-audit`, 19 at `verification`, 15 at `issue-resolution` — and a longer one
+refuses the list naming the id and its limit; `severity` one of critical, high, medium, low, warning, info;
 `options` one to three, the reviewer's proposed change first, then the alternatives it names;
 `recommended` an option's index, `"accept"`, or null; `reason` required with a recommendation;
 `cites`, optional, the places the finding rests on — each file with the line range it names,
@@ -504,7 +512,7 @@ minute). A file of the wrong shape is a refusal. Its refusals leave nothing writ
 | `finding-brief-undeclared` | The node's prose declares no `<node>-findings` question id, so no policy could class its findings. Nothing was written. Ask the findings as the node's prose says without the verb, or add the declaration to a workflow you own, then run it again. |
 | `finding-brief-list-invalid` | The findings file is not JSON, or breaks the shape above; the message names the first problem and spells the shape. Nothing was written. Rewrite the file as `{"findings": [ … ]}`, each finding with the keys above, and run the verb again. |
 
-## The specification audit's fix pass
+## The fix pass of the specification audit
 
 The verification fix loop's idea, scaled down, before any code exists. The workflow engine's `spec-audit` node
 prose (development and performance) carries it. The spec auditor grades each finding
@@ -784,7 +792,7 @@ asked takes its default `by: default`, never `by: run`. Under a `cockpit` or `di
 writer credits an operator-shaped item with no name, `via` or `actor` to the run, unless it is an
 answer the writer folded from a recorded answer block or one it already holds, sent again. An answer's
 `actor.kind` names who acted — `person`, or `coordinator` for the cockpit's coordinator answering
-on a person's behalf (`references/gates.md` § *Provenance*). The older string form,
+on a person's behalf (`references/gates.md` § *Gates*, its *Provenance* item). The older string form,
 `defaulted: <id> -> <taken>`, is still read as `by: default`.
 
 **A run started under a driver has its inputs** (`orchestrator.options.inputs`, engine Step 4),
@@ -917,7 +925,7 @@ ask nothing, suspend on nothing, and carry on.
 
 **A relayed answer** to a question set lands as one `by: operator` decision per question. When
 the answer block carries `on_behalf_of`, every one of those decisions carries it too
-(`references/gates.md`, *On whose behalf*).
+(`references/gates.md` § *Gates*, its *On whose behalf* item).
 
 **A question offering an option only a person can take** is never settled: the writer classes
 it as if the ceiling settled nothing (*An option only a person can take*).
@@ -946,7 +954,7 @@ only by inputs or other gates' values is still skipped (`gate-guard-false`). So 
 checkpoint the held rule asks approves it; a person who disagrees
 sends its step back with a revise and a note (`references/gates.md` § *Revising at a gate*,
 *For a held choice*). When no checkpoint follows, the closing node asks `held-approval` before
-it closes (`references/gates.md` § *The closing checkpoint `held-approval`*). Say this when you
+it closes (`references/gates.md` § *The closing checkpoint held-approval*). Say this when you
 present the checkpoint in session: continuing approves what is listed as held. At the fix
 loop's stopping point, with a warning or critical issue open, a held or defaulted answer is not
 gone on with: the loop ends undecided (§ *Findings that need a decision*), and the checkpoint that lists

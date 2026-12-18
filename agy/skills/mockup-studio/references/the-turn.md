@@ -253,7 +253,7 @@ does next. A caller's step closes after it, never between the two.
    no browser:** a tool that is listed, or a `shell_browser`, is tried with one real call (an
    `open` of the first page). A call the session refused outright is recorded as a refusal, not
    as no browser tool: the look is skipped, and the notes say so below. A call that ran and failed
-   is not a refusal (`references/visual-companion.md`, *The studio's browser calls*):
+   is not a refusal (`references/visual-companion.md`, *The browser calls of the studio*):
    - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`.
      A `warnings` entry it prints is settled now. `base-missing`: each screen it names gets its
      `base`, or the turn records `reference-missing` and names the screen in the notes.
@@ -291,9 +291,9 @@ does next. A caller's step closes after it, never between the two.
      frame (its header, navigation and page width); a frame a screen drew twice loses only its
      inner copy;
    - keep the browser tool's own output, and any screenshot taken to look at, in the scratch
-     directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` names for the tool in use, never the system temp
+     directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/orchestrator-framework/references/browser-tools.md § Which tool'` names for the tool in use, never the system temp
      directory; a `shell_browser` takes its folder from `references/visual-companion.md`
-     (*The studio's browser calls*) instead.
+     (*The browser calls of the studio*) instead.
 
    The notes record what was opened, as counts and slugs, and what was fixed: how many of the
    changed pages and which, and the base copies by their slugs, "base copies opened: none" when
@@ -328,7 +328,7 @@ does next. A caller's step closes after it, never between the two.
    version records `reference-missing`; for `existing-missing`, screens named as a reference of
    the pack that record no existing screen. A refusal is
    recovered by its row in `references/turn-contract.md` § *Refusals*, printed with
-   `--at="skills/mockup-studio/references/turn-contract.md § Refusals § <code>"`, and `finish` run again — except a
+   `--at='skills/mockup-studio/references/turn-contract.md § Refusals § <code>'`, and `finish` run again — except a
    `folder-unwritable` that says the version is already published, which is never finished twice.
 
    Publishing an `html` or a written version also opens its page once, as a file in the person's default
@@ -366,7 +366,7 @@ does next. A caller's step closes after it, never between the two.
    - Nothing is fixed here: a published version is never changed. A fault the look finds is said
      in the close, and the next turn fixes it.
 8. **Stop the viewer** if step 5 started one, close the browser step 5 opened through the shell
-   (`browser-tools.md`, *A step closes the browser it opened*), and return. The turn stops the
+   (`<plugin root>/skills/orchestrator-framework/references/browser-tools.md` § *What a step needs*, its *A step closes the browser it opened* rule), and return. The turn stops the
    local server only when the turn's own `start` answered `reused: false`: a server that answered
    `reused: true` is left running, since a person or another turn owns it. A turn that ends before
    this step, on a refusal or a failed step, does both first all the same. A server or a browser

@@ -37,9 +37,9 @@ author by number, and never restate it here or in a file you write — a second 
 - **Never overwrites without asking.** A file that already exists is extended or left alone;
   replacing it is the author's explicit choice.
 
-## Calling the engine's verbs
+## Calling the engine verbs
 
-Use the verbs exactly as `/maister:run` does — its § *Calling the engine's verbs* is the
+Use the verbs exactly as `/maister:run` does — its § *Calling the engine verbs* is the
 contract: the script `skills/workflow-engine/scripts/workflow.mjs` under the plugin root, written
 as its absolute path, one verb per call, from the project root; exit `0` success, `1` a rejection
 whose reasons are in the JSON on stdout, `2` a runtime that did not start (quote stderr and stop).

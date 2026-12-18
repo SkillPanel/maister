@@ -88,7 +88,7 @@ State which roles you selected and why (1 sentence).
 
 Print the template for each selected role before launching — the templates hold the task-type-specific focus lists and the no-write constraint, which prompts written from memory drop.
 
-**3a. Print templates** — Print ONLY the templates for your selected roles, all in one command from the project root: `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference`, the plugin root two levels above this skill's base directory, written as an absolute path, with one `--at="<file> § <section>"` per template below. The section is the task type — Bug, Enhancement or Feature — for a file that has one, and the file's title otherwise. Never open the files with the read tool: they sit outside the project, and a host may stop the run to ask before that read. Never `cd` into the skill either: the session would stay there instead of at the project root.
+**3a. Print templates** — Print ONLY the templates for your selected roles, all in one command from the project root: `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference`, the plugin root two levels above this skill's base directory, written as an absolute path, with one `--at='<file> § <section>'` per template below. The section is the task type — Bug, Enhancement or Feature — for a file that has one, and the file's title otherwise. Never open the files with the read tool: they sit outside the project, and a host may stop the run to ask before that read. Never `cd` into the skill either: the session would stay there instead of at the project root.
 
 | Role | Template, by its `--at` |
 |------|--------------|
@@ -98,7 +98,7 @@ Print the template for each selected role before launching — the templates hol
 | Pattern Mining | `skills/codebase-analyzer/references/pattern-mining.md § Pattern Mining` |
 | Migration Target | `skills/codebase-analyzer/references/migration-target.md § Migration Target` |
 
-If combining roles into one agent, also print the merging guidance: `--at="skills/codebase-analyzer/references/combined.md § Merging Principles"` and `--at="skills/codebase-analyzer/references/combined.md § Example"`.
+If combining roles into one agent, also print the merging guidance: `--at='skills/codebase-analyzer/references/combined.md § Merging Principles'` and `--at='skills/codebase-analyzer/references/combined.md § Example'`.
 
 **3b. Adapt templates** — Put the task description in place of `[description]` word for word, every line, quote and backslash as the person typed it: the template's marker lines keep it apart from the instructions, so it is never escaped and never wrapped in quotes. The section printed is already the task type's.
 

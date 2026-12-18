@@ -68,7 +68,7 @@ sections changed; open
 The page is the turn's `gallery` under its `task_path`, so the path reads from
 the project root. It comes last, as what the reader opens, and the folder is
 never what the headline is about: the engine's `references/node-summaries.md`
-§ *In the reader's words* holds the rule. Each `degraded` reason goes in `risks` as `open`.
+§ *In the words of the reader* holds the rule. Each `degraded` reason goes in `risks` as `open`.
 A `reference-missing` risk names each screen drawn without its current screen.
 The summary's text carries the pictures lines of the skill's closing words
 (taken, copied, not pictured and why, the last look), the check's `summary`

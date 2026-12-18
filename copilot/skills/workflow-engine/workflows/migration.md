@@ -276,7 +276,7 @@ After the verifier returns, run the four migration-specific checks:
 The verifier has already recorded `verification_context.last_status`, `suite_run` and
 `issues_found`. Write each issue a check raised as a finding of
 `verification/migration-checks-findings.json`, in the reviewers' findings
-schema (print `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/implementation-verifier/references/review-findings.md § The findings file"`) with the
+schema (print `node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/implementation-verifier/references/review-findings.md § The findings file'`) with the
 cycle the verifier ran; a data integrity issue takes `category:
 data-integrity` and `fixable: false`. Then run `findings-merge --state=<state>`
 (its row: the engine's `references/verbs.md` § *The verbs some steps call* § `findings-merge`) again, which records `verification_context.issues_found` itself, so the
@@ -317,7 +317,7 @@ on it.
 
 ## `issue-resolution`
 
-**Does.** Runs the fix loop (`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints it) on the
+**Does.** Runs the fix loop (`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass'` prints it) on the
 verifier's issues, after showing the verdict, the counts by severity and the
 report's path from the project root. Once the data integrity question below is
 settled, invoke the verifier's hand-off (Skill tool,
@@ -479,7 +479,7 @@ candidates file, and **always runs**.
    `<plugin root>/skills/docs-manager/references/standard-candidates.md` § *Consolidation* says. When the queue cannot be read, say
    so in the prompt in its place and go on. Write
    what it returns to `standard-candidates.json` in the task directory, in the
-   shape that reference's *The run's candidates file* gives. When the call
+   shape that reference's *The candidates file of a run* gives. When the call
    fails, the work log's lines are written as they stand, marked not
    consolidated. Then run
    `node ${MAISTER_PLUGIN_ROOT}/skills/standards-update/scripts/candidates.mjs file --run=<task path>`

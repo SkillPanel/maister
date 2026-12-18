@@ -76,35 +76,109 @@ const HOOK_SHAPE = 'copilot';
 const WHITELIST = ['test-suite-runner'];
 const OWN_PREFIX = 'maister:';
 
-// `git stash list` and `git stash show` only read the stash, so they pass;
-// any other stash subcommand, a bare `git stash` included, is blocked. A
-// checkout, a restore or a switch is judged by `discardsFiles` below.
-const DESTRUCTIVE = /git\s+stash(?!\s+(?:list|show)\b)|git\s+reset\s+--hard|git\s+clean|git\s+push\s+(-f|--force)|rm\s+-rf/im;
+// Only a command's own words are judged, never text it carries: a heredoc's
+// body, a search pattern or a quoted argument that names a guarded command is
+// let through, while a shell's `-c` text, `eval`, the command `xargs` or
+// `find -exec` runs, a command substitution and a heredoc fed to a shell are
+// judged as commands of their own. The raw text is tested only where words
+// cannot say what runs: text piped into a shell that reads its commands from
+// stdin. A checkout, a restore or a switch is judged by `discardsGit` below.
+const MENTIONS_DESTRUCTIVE = /git\s+stash(?!\s+(?:list|show)\b)|git\s+reset\s+--hard|git\s+clean|git\s+push\s+(-f|--force)|rm\s+-rf/im;
 
 /** What a checkout, restore or switch deny adds to its reason. */
 const DISCARD_HINT = ' (it discards uncommitted changes to files; switch branches with git switch)';
 
+/** How deep a shell's `-c` text, `eval` and substitutions are followed; deeper is denied. */
+const MAX_DEPTH = 8;
+
+/** The shells whose `-c` text, or whose stdin, is a command. */
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'ash']);
+
+/** Words that open a command without being its program. */
+const KEYWORDS = new Set(['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until']);
+
 /**
- * The command's words, split into its simple commands: each item is the list
- * of one command's words, quotes taken off. `;`, `&&`, `||`, `|`, `&` and a
- * line end close a command outside quotes. A word that kept a `$` or a
+ * Commands that run the command after their own options, each with the
+ * options that take a value as the next word, and how many operands of its
+ * own it takes before the command (timeout's duration).
+ */
+const WRAPPERS = {
+  sudo: { valued: ['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-T', '-U'] },
+  env: { valued: ['-u', '-C', '-S', '--unset', '--chdir', '--split-string'] },
+  command: { valued: [] },
+  exec: { valued: ['-a'] },
+  nohup: { valued: [] },
+  time: { valued: ['-f', '-o'] },
+  nice: { valued: ['-n', '--adjustment'] },
+  stdbuf: { valued: ['-i', '-o', '-e'] },
+  timeout: { valued: ['-s', '-k', '--signal', '--kill-after'], operands: 1 },
+  xargs: { valued: ['-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--max-lines', '--max-chars', '--delimiter', '--arg-file', '--eof'] },
+};
+
+/**
+ * The command substitutions in `text`, `$(…)` and backquotes, each as the
+ * text it runs: what a double-quoted word or an unquoted heredoc body runs
+ * while it is expanded.
+ */
+function substitutionsIn(text) {
+  const found = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '$' && text[i + 1] === '(') {
+      let depth = 0;
+      let j = i + 1;
+      for (; j < text.length; j++) {
+        if (text[j] === '\\') { j++; continue; }
+        if (text[j] === '(') depth++;
+        else if (text[j] === ')' && --depth === 0) break;
+      }
+      found.push(text.slice(i + 2, j));
+      i = j;
+    } else if (c === '`') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '`') j += text[j] === '\\' ? 2 : 1;
+      found.push(text.slice(i + 1, j));
+      i = j;
+    }
+  }
+  return found;
+}
+
+/**
+ * The command's words, split into its simple commands, and the texts it runs
+ * inside them. `commands` holds each command as the list of its words, quotes
+ * taken off, the command's heredoc bodies and here-strings on it as `stdin`.
+ * `;`, `&&`, `||`, `|`, `&`, a parenthesis, a backquote and a line end close a
+ * command outside quotes, and `#` at a word's start opens a comment. A heredoc's
+ * body is no command of the line: it is skipped up to its delimiter and
+ * kept as the command's stdin. `nested` holds the command substitutions inside
+ * double quotes and inside the body of a heredoc whose delimiter is not quoted,
+ * which the shell runs while it expands them. A word that kept a `$` or a
  * backquote outside single quotes is marked unreadable, since its value is
  * known only when the shell runs it.
  */
 function commandsOf(text) {
   const commands = [];
-  let words = [];
+  const nested = [];
+  let words = Object.assign([], { stdin: [] });
   let word = null;
   let unreadable = false;
+  let hereString = false;
+  let pending = [];
   const close = () => {
-    if (word !== null) words.push({ text: word, unreadable });
+    if (word !== null) {
+      if (hereString) words.stdin.push(word);
+      else words.push({ text: word, unreadable });
+      hereString = false;
+    }
     word = null;
     unreadable = false;
   };
   const end = () => {
     close();
-    if (words.length) commands.push(words);
-    words = [];
+    if (words.length || words.stdin.length) commands.push(words);
+    words = Object.assign([], { stdin: [] });
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -115,28 +189,231 @@ function commandsOf(text) {
     } else if (c === '"') {
       let j = i + 1;
       let part = '';
+      let raw = '';
       while (j < text.length && text[j] !== '"') {
-        if (text[j] === '\\' && j + 1 < text.length) { part += text[j + 1]; j += 2; continue; }
+        if (text[j] === '\\' && j + 1 < text.length) { part += text[j + 1]; raw += text[j] + text[j + 1]; j += 2; continue; }
         if (text[j] === '$' || text[j] === '`') unreadable = true;
         part += text[j];
+        raw += text[j];
         j++;
       }
+      nested.push(...substitutionsIn(raw));
       word = (word ?? '') + part;
       i = j;
     } else if (c === '\\' && i + 1 < text.length) {
+      // A backslash before a line end joins the lines; before any other character it quotes it.
+      if (text[i + 1] === '\n') { i++; continue; }
+      if (text[i + 1] === '\r' && text[i + 2] === '\n') { i += 2; continue; }
       word = (word ?? '') + text[i + 1];
       i++;
-    } else if (c === ';' || c === '|' || c === '&' || c === '\n' || c === '\r') {
+    } else if (c === '#' && word === null) {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+    } else if (c === '<' && text[i + 1] === '<' && text[i + 2] === '<') {
+      close();
+      hereString = true;
+      i += 2;
+    } else if (c === '<' && text[i + 1] === '<') {
+      close();
+      i += 2;
+      const strip = text[i] === '-';
+      if (strip) i++;
+      while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i++;
+      let delimiter = '';
+      let quoted = false;
+      while (i < text.length && !/[\s;|&<>()]/.test(text[i])) {
+        if (text[i] === "'" || text[i] === '"') {
+          const stop = text.indexOf(text[i], i + 1);
+          delimiter += text.slice(i + 1, stop < 0 ? text.length : stop);
+          quoted = true;
+          i = stop < 0 ? text.length : stop + 1;
+        } else if (text[i] === '\\') {
+          delimiter += text[i + 1] ?? '';
+          quoted = true;
+          i += 2;
+        } else {
+          delimiter += text[i];
+          i++;
+        }
+      }
+      i--;
+      if (delimiter !== '') pending.push({ delimiter, strip, quoted, command: words });
+    } else if (c === '\n' && pending.length) {
+      end();
+      // Each heredoc of the line takes the lines after it, up to its delimiter.
+      // A delimiter never found skips nothing: the lines are judged as
+      // commands, which can only deny more.
+      const bodies = heredocBodies(text, i + 1, pending);
+      if (bodies !== null) {
+        for (const [index, doc] of pending.entries()) {
+          doc.command.stdin.push(bodies.texts[index]);
+          if (!doc.quoted) nested.push(...substitutionsIn(bodies.texts[index]));
+        }
+        i = bodies.end - 1;
+      }
+      pending = [];
+    } else if (c === ';' || c === '|' || c === '&' || c === '\n' || c === '\r' || c === '(' || c === ')' || c === '`') {
       end();
     } else if (/\s/.test(c)) {
       close();
     } else {
-      if (c === '$' || c === '`') unreadable = true;
+      if (c === '$') unreadable = true;
       word = (word ?? '') + c;
     }
   }
   end();
-  return commands;
+  return { commands, nested };
+}
+
+/**
+ * The bodies of a line's heredocs, read from `at`, the first line after it:
+ * `{texts, end}`, `end` the offset just past the last delimiter line, or null
+ * when a delimiter is never found.
+ */
+function heredocBodies(text, at, docs) {
+  const texts = [];
+  for (const doc of docs) {
+    const body = [];
+    let closed = false;
+    while (at < text.length) {
+      let stop = text.indexOf('\n', at);
+      if (stop < 0) stop = text.length;
+      const line = text.slice(at, stop).replace(/\r$/, '');
+      at = stop + 1;
+      if ((doc.strip ? line.replace(/^\t+/, '') : line) === doc.delimiter) { closed = true; break; }
+      body.push(line);
+    }
+    if (!closed) return null;
+    texts.push(body.join('\n'));
+  }
+  return { texts, end: at };
+}
+
+/** A program word's own name, without its folder or `.exe`. */
+const programName = word => word.text.split(/[\\/]/).pop().replace(/\.exe$/i, '');
+
+/** The worse of two findings: a destructive command over a discard, either over none. */
+const worse = (a, b) => (a === 'destructive' || b === 'destructive' ? 'destructive' : a ?? b);
+
+/**
+ * What `text` does: `destructive` when it runs a command that throws work
+ * away, `discard` when its worst is a git call discarding files' uncommitted
+ * changes, null otherwise. `dir` is the folder it runs in.
+ */
+function judge(text, dir, depth = 0) {
+  if (depth > MAX_DEPTH) return 'destructive';
+  const { commands, nested } = commandsOf(text);
+  let found = null;
+  for (const words of commands) {
+    found = worse(found, judgeCommand(words, dir, depth, text));
+    if (found === 'destructive') return found;
+  }
+  for (const inner of nested) {
+    found = worse(found, judge(inner, dir, depth + 1));
+    if (found === 'destructive') return found;
+  }
+  return found;
+}
+
+/** The index of the first word after a wrapper's own options and operands, from `i`. */
+function afterWrapper(spec, words, i) {
+  while (i < words.length && words[i].text.startsWith('-')) {
+    const flag = words[i].text;
+    i++;
+    if (flag === '--') break;
+    if (spec.valued.includes(flag)) i++;
+  }
+  return i + (spec.operands ?? 0);
+}
+
+/** One simple command's finding, as `judge` gives it; `text` is the whole text it came from. */
+function judgeCommand(words, dir, depth, text) {
+  let i = 0;
+  for (;;) {
+    while (i < words.length && (KEYWORDS.has(words[i].text) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i].text))) i++;
+    if (i >= words.length) return null;
+    const spec = Object.hasOwn(WRAPPERS, programName(words[i])) ? WRAPPERS[programName(words[i])] : null;
+    if (spec === null) break;
+    i = afterWrapper(spec, words, i + 1);
+  }
+  const program = programName(words[i]);
+  const rest = words.slice(i + 1);
+  if (program === 'git') {
+    const call = gitCall(rest, dir);
+    const args = call.rest.map(word => word.text);
+    if (call.sub === 'stash' && args[0] !== 'list' && args[0] !== 'show') return 'destructive';
+    if (call.sub === 'reset' && args.includes('--hard')) return 'destructive';
+    if (call.sub === 'clean') return 'destructive';
+    if (call.sub === 'push' && args.some(arg => arg.startsWith('--force') || /^-[A-Za-z]*f[A-Za-z]*$/.test(arg) || /^\+[^+]/.test(arg))) return 'destructive';
+    return discardsGit(rest, dir) ? 'discard' : null;
+  }
+  if (program === 'rm') {
+    const flags = [];
+    for (const word of rest) {
+      if (word.text === '--') break;
+      if (word.text.startsWith('-')) flags.push(word.text);
+    }
+    const short = flags.filter(flag => !flag.startsWith('--'));
+    const recursive = flags.includes('--recursive') || short.some(flag => /[rR]/.test(flag));
+    const force = flags.includes('--force') || short.some(flag => flag.includes('f'));
+    return recursive && force ? 'destructive' : null;
+  }
+  if (program === 'eval') return judge(rest.map(word => word.text).join(' '), dir, depth + 1);
+  if (program === 'find') {
+    let found = null;
+    for (let j = 0; j < rest.length; j++) {
+      if (!['-exec', '-execdir', '-ok', '-okdir'].includes(rest[j].text)) continue;
+      const inner = [];
+      for (j++; j < rest.length && rest[j].text !== ';' && rest[j].text !== '+'; j++) inner.push(rest[j]);
+      found = worse(found, depth >= MAX_DEPTH ? 'destructive' : judgeCommand(Object.assign(inner, { stdin: [] }), dir, depth + 1, text));
+    }
+    return found;
+  }
+  if (SHELLS.has(program)) {
+    let runsText = false;
+    let readsStdin = false;
+    for (let j = 0; j < rest.length; j++) {
+      const flag = rest[j].text;
+      if (flag === '-o' || flag === '+o') { j++; continue; }
+      if (flag === '--') { readsStdin = j + 1 >= rest.length; break; }
+      if (/^[-+][A-Za-z]+$/.test(flag)) {
+        if (flag[0] === '-' && flag.includes('c')) runsText = true;
+        if (flag[0] === '-' && flag.includes('s')) readsStdin = true;
+        continue;
+      }
+      if (flag.startsWith('--')) continue;
+      // The first operand is the text `-c` runs, else a script the shell reads.
+      if (runsText) return judge(flag, dir, depth + 1);
+      if (!readsStdin) return null;
+      break;
+    }
+    if (runsText) return null;
+    // It reads its commands from stdin: a heredoc or a here-string is judged,
+    // and text piped in from another command is known only by the raw line.
+    if (words.stdin.length) {
+      let found = null;
+      for (const body of words.stdin) found = worse(found, judge(body, dir, depth + 1));
+      return found;
+    }
+    return MENTIONS_DESTRUCTIVE.test(text) ? 'destructive' : null;
+  }
+  return null;
+}
+
+/** A git call's subcommand and its words, past git's own options; `dir` moved by `-C`. */
+function gitCall(words, dir) {
+  let i = 0;
+  while (i < words.length && words[i].text.startsWith('-')) {
+    const flag = words[i].text;
+    if (flag === '-C' && i + 1 < words.length) {
+      dir = path.resolve(dir, words[i + 1].text);
+      i += 2;
+    } else if ((flag === '-c' || flag === '--git-dir' || flag === '--work-tree' || flag === '--namespace') && i + 1 < words.length) {
+      i += 2;
+    } else {
+      i++;
+    }
+  }
+  return { sub: words[i]?.text, rest: words.slice(i + 1), dir };
 }
 
 /** Whether a word names a path by its shape alone: `.`, a relative or absolute path, a folder, a glob, a file extension. */
@@ -170,20 +447,9 @@ function onDisk(name, dir) {
  * substitution) is denied.
  */
 function discardsGit(words, dir) {
-  let i = 0;
-  while (i < words.length && words[i].text.startsWith('-')) {
-    const flag = words[i].text;
-    if (flag === '-C' && i + 1 < words.length) {
-      dir = path.resolve(dir, words[i + 1].text);
-      i += 2;
-    } else if ((flag === '-c' || flag === '--git-dir' || flag === '--work-tree' || flag === '--namespace') && i + 1 < words.length) {
-      i += 2;
-    } else {
-      i++;
-    }
-  }
-  const sub = words[i]?.text;
-  const rest = words.slice(i + 1);
+  const call = gitCall(words, dir);
+  const { sub, rest } = call;
+  dir = call.dir;
   if (sub === 'restore') {
     const flags = rest.filter(word => word.text.startsWith('-')).map(word => word.text);
     const staged = flags.some(flag => flag === '--staged' || /^-[A-Za-z]*S/.test(flag));
@@ -214,17 +480,6 @@ function discardsGit(words, dir) {
   const [name] = names;
   if (name.unreadable) return true;
   return pathShaped(name.text) || onDisk(name.text, dir);
-}
-
-/** Whether any git call of the command throws away uncommitted changes to files. */
-function discardsFiles(text, dir) {
-  for (const words of commandsOf(text)) {
-    let i = 0;
-    while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i].text)) i++;
-    const program = words[i]?.text.split(/[\\/]/).pop();
-    if ((program === 'git' || program === 'git.exe') && discardsGit(words.slice(i + 1), dir)) return true;
-  }
-  return false;
 }
 
 /** One deny payload, in the host's shape. */
@@ -292,10 +547,10 @@ function verdict(input) {
   const who = codex || agy ? `subagent '${agentId}'` : `agent '${agentType}'`;
   const command = agy ? agyCommand(input) : typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
   if (command === null) return `maister guard: the hook input names no command to judge for ${who}`;
-  const destructive = DESTRUCTIVE.test(command);
-  if (!destructive && !discardsFiles(command, callDir(input))) return null;
+  const found = judge(command, callDir(input));
+  if (found === null) return null;
   const shown = Array.from(command).slice(0, 80).join('');
-  return `Destructive command blocked for ${who}: ${shown}${destructive ? '' : DISCARD_HINT}`;
+  return `Destructive command blocked for ${who}: ${shown}${found === 'destructive' ? '' : DISCARD_HINT}`;
 }
 
 let input;

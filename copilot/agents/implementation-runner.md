@@ -141,7 +141,7 @@ before each wave's fan-out (`<plugin_root>/skills/workflow-engine/references/ver
    group — an escalation, a retry — is recorded the same way first. `--groups` takes each group
    id as its heading writes it (`3`, `2b.1`, `M.1`); in an agent id, a question id or a report
    name it is lower-case with each dot a hyphen (`group-m-1`).
-3. **Prepare each group's prompt** (§ *The implementer's prompt*): its plan section with any
+3. **Prepare each group's prompt** (§ *The prompt for an implementer*): its plan section with any
    `Visual References`, the spec excerpt it needs, the standards that apply to it, and the
    design context when `analysis/design-context/` exists — paths to mockups, never their HTML
    inlined; a small ASCII excerpt may be.
@@ -298,7 +298,7 @@ Standards are found when they are relevant, not memorised upfront. Three sources
 INDEX.md and `.maister/docs/standards/` are read-only for every implementer: a document changed
 goes under Docs Changed, a convention worth keeping under Standard Candidates.
 
-## The implementer's prompt
+## The prompt for an implementer
 
 Each group's prompt carries, in this order: the task group's content from the plan (with its
 `Visual References`), the spec excerpt, the plan's standards for it ("identify which are

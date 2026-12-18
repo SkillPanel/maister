@@ -81,7 +81,7 @@ A prototype is HTML: `fidelity: prototype` with the `ascii` format runs as `sket
 say so. A prototype also needs Node, which the export runs on.
 
 **No browser tool is not degradation.** HTML is still written. The notes then carry the no-browser
-line that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § When there is none"` prints, with the step named as "the mockup look pass", and the hint that the turn opens
+line that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/orchestrator-framework/references/browser-tools.md § When there is none'` prints, with the step named as "the mockup look pass", and the hint that the turn opens
 `versions/vNNN/index.html` in the default browser for a person at the terminal, and otherwise to
 open it by hand or to run again with `--format ascii`.
 
@@ -339,7 +339,7 @@ does next. A caller's step closes after it, never between the two.
    no browser:** a tool that is listed, or a `shell_browser`, is tried with one real call (an
    `open` of the first page). A call the session refused outright is recorded as a refusal, not
    as no browser tool: the look is skipped, and the notes say so below. A call that ran and failed
-   is not a refusal (`references/visual-companion.md`, *The studio's browser calls*):
+   is not a refusal (`references/visual-companion.md`, *The browser calls of the studio*):
    - run `turn.mjs finish --preview` with the same flags as step 6, minus `--index` and `--record`.
      A `warnings` entry it prints is settled now. `base-missing`: each screen it names gets its
      `base`, or the turn records `reference-missing` and names the screen in the notes.
@@ -377,9 +377,9 @@ does next. A caller's step closes after it, never between the two.
      frame (its header, navigation and page width); a frame a screen drew twice loses only its
      inner copy;
    - keep the browser tool's own output, and any screenshot taken to look at, in the scratch
-     directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` names for the tool in use, never the system temp
+     directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/orchestrator-framework/references/browser-tools.md § Which tool'` names for the tool in use, never the system temp
      directory; a `shell_browser` takes its folder from `references/visual-companion.md`
-     (*The studio's browser calls*) instead.
+     (*The browser calls of the studio*) instead.
 
    The notes record what was opened, as counts and slugs, and what was fixed: how many of the
    changed pages and which, and the base copies by their slugs, "base copies opened: none" when
@@ -414,7 +414,7 @@ does next. A caller's step closes after it, never between the two.
    version records `reference-missing`; for `existing-missing`, screens named as a reference of
    the pack that record no existing screen. A refusal is
    recovered by its row in `references/turn-contract.md` § *Refusals*, printed with
-   `--at="skills/mockup-studio/references/turn-contract.md § Refusals § <code>"`, and `finish` run again — except a
+   `--at='skills/mockup-studio/references/turn-contract.md § Refusals § <code>'`, and `finish` run again — except a
    `folder-unwritable` that says the version is already published, which is never finished twice.
 
    Publishing an `html` or a written version also opens its page once, as a file in the person's default
@@ -452,7 +452,7 @@ does next. A caller's step closes after it, never between the two.
    - Nothing is fixed here: a published version is never changed. A fault the look finds is said
      in the close, and the next turn fixes it.
 8. **Stop the viewer** if step 5 started one, close the browser step 5 opened through the shell
-   (`browser-tools.md`, *A step closes the browser it opened*), and return. The turn stops the
+   (`<plugin root>/skills/orchestrator-framework/references/browser-tools.md` § *What a step needs*, its *A step closes the browser it opened* rule), and return. The turn stops the
    local server only when the turn's own `start` answered `reused: false`: a server that answered
    `reused: true` is left running, since a person or another turn owns it. A turn that ends before
    this step, on a refusal or a failed step, does both first all the same. A server or a browser
@@ -564,7 +564,7 @@ screens, and which changed, by their titles (the changed sections, for a written
 the notes, and only then the page to open, by its path from the project root:
 `versions/vNNN/index.html` under the folder (for ASCII, `ascii-mockups.md`; for a written scope made
 without Node, `scope.md`). The folder is never what the message opens with: the workflow engine's
-`references/node-summaries.md` § *In the reader's words* holds the rule. It ends with the exact next
+`references/node-summaries.md` § *In the words of the reader* holds the rule. It ends with the exact next
 command, `$maister:mockup-studio --turn "<note>" --task=<folder>`, with `<folder>` the task folder
 relative to the project root and `--subdir=<output_subdir>` added when it is not
 `analysis/mockups` — because a bare second `--turn` from the project root starts a new run at
@@ -630,7 +630,7 @@ return codes only: every sentence a person reads in the notes is written by this
 
 ## Local references
 
-Print a section of these with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/mockup-studio/references/<file> § <section>"` from the project root, one `--at` per section, several in one call; never open them with the read tool, since they sit outside the project and a host may stop the run to ask before that read. Only the no-Node path, which has no such command, reads them by path.
+Print a section of these with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/mockup-studio/references/<file> § <section>'` from the project root, one `--at` per section, several in one call; never open them with the read tool, since they sit outside the project and a host may stop the run to ask before that read. Only the no-Node path, which has no such command, reads them by path.
 
 | File | When to print | The sections | Purpose |
 |---|---|---|---|

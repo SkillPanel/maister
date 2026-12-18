@@ -84,7 +84,7 @@ what it was written from: "The delivery scope lists the two repositories this ch
 `api` before `web`, written from what the design agreed; `mobile` is left out." To the reader a
 member is a repository, and a scope with one member is "this repository alone". The file's path
 and the word "member" stay out of that sentence (the workflow engine's
-`references/node-summaries.md` § *In the reader's words*); the file is among the step's
+`references/node-summaries.md` § *In the words of the reader*); the file is among the step's
 `artifacts`.
 
 ## Approval

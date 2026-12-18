@@ -4,14 +4,14 @@ What is left of the shared orchestrator rules, kept because something still name
 
 **Where the other sections went**. Paths are the engine's, under `skills/workflow-engine/`, unless they name another.
 
-- **§ 1 Delegation Rules** → engine `SKILL.md` § *Delegation by scheme*. The model and effort every agent call carries → `references/verbs.md` § *Model and effort on every agent call*.
-- **§ 3 Context Passing & Decisions** → engine `SKILL.md` § *Before anything else* (the run context every delegate prompt carries). A decision a delegate returns is asked as `references/in-node-questions.md` § *In-node questions* says.
+- **§ 1 Delegation Rules** → `<plugin root>/skills/workflow-engine/SKILL.md` § *Delegation by scheme*. The model and effort every agent call carries → `references/verbs.md` § *Model and effort on every agent call*.
+- **§ 3 Context Passing & Decisions** → `<plugin root>/skills/workflow-engine/SKILL.md` § *Before anything else* (the run context every delegate prompt carries). A decision a delegate returns is asked as `references/in-node-questions.md` § *How a question is asked* says.
 - **§ 4 State Schema** → `references/node-summaries.md` (the `node_summaries` entry, each decision's `by`, each risk's tag), and `references/writing-state.md` § *Project configuration*, § *The common fields* and § *The verification block*.
-- **§ 5 Initialization & Resume** → engine `SKILL.md` § *Starting a run* (the run directory and the task-name rule are Step 4), and § *Resume*.
-- **§ 6 Issue Resolution** → `agents/verification-runner.md` § *The fix pass* (the fix loop and the documents a fix may touch), `references/in-node-questions.md` § *Findings that need a decision* and § *The specification audit's fix pass*, and the `implementation-verifier` skill (the stopping question).
-- **§ 8 Operator Dashboard** → engine `SKILL.md` § *Operator visibility*. Copying decisions and risks verbatim → `references/node-summaries.md` § *Lifting an artifact's summary block*.
+- **§ 5 Initialization & Resume** → `<plugin root>/skills/workflow-engine/SKILL.md` § *Starting a run* (the run directory and the task-name rule are Step 4), and § *Resume*.
+- **§ 6 Issue Resolution** → `agents/verification-runner.md` § *The fix pass* (the fix loop and the documents a fix may touch), `references/in-node-questions.md` § *Findings that need a decision* and § *The fix pass of the specification audit*, and the `implementation-verifier` skill (the stopping question).
+- **§ 8 Operator Dashboard** → `<plugin root>/skills/workflow-engine/SKILL.md` § *Operator visibility*. Copying decisions and risks verbatim → `references/node-summaries.md` § *Lifting the summary block of an artifact*.
 - **§ 9 HTML Companion Reports** → `references/grammar.md` § 3.2 (which artifacts owe a page) and `references/writing-state.md` § *A missing page* (the draw, the recovery and the registration).
-- **§ 10 Finalization: Artifact Reconciliation** → engine `SKILL.md` § *Recording an outcome* (a path a summary lists is checked too), and `references/writing-state.md` § *Ending the run — the wrap-up* (missing files go under **Needs you**).
+- **§ 10 Finalization: Artifact Reconciliation** → `<plugin root>/skills/workflow-engine/SKILL.md` § *Recording an outcome* (a path a summary lists is checked too), and `references/writing-state.md` § *Ending the run — the wrap-up* (missing files go under **Needs you**).
 
 ---
 
@@ -48,7 +48,7 @@ Workflow artifacts accumulate deep detail for subagent context — but the human
 - TL;DR is hard-capped at 5 lines. It states conclusions, not process ("Auth via middleware on 3 routes; no schema changes" — not "This document analyzes..."), in the user's words rather than state keys or internal flags.
 - List Key Decisions and Open Questions / Risks most important first, each led by a short sentence that stands on its own: a gate question shows only the first three of each, by that sentence alone.
 - These lines reach the user at a gate, so they follow the workflow engine's *Speaking to the user*.
-- A risk's lead sentence says what could go wrong and for whom, and its technical detail comes after: the workflow engine's `references/node-summaries.md` § *In the reader's words* holds the rule.
+- A risk's lead sentence says what could go wrong and for whom, and its technical detail comes after: the workflow engine's `references/node-summaries.md` § *In the words of the reader* holds the rule.
 - A risk or open question that waits on a choice is written to the person reading the gate — "you have not yet chosen between…", "confirm at this checkpoint" — and never names a role (owner, lead, operator, reviewer) as the one who decides: who is asked is decided outside the run, so a named role can send the reader to someone else.
 - Write a risk the user could act on as `<risk> → <what would change>`: it is lifted as an `open` risk whose `change` is the part after the arrow, and a revise at the gate offers that change. A trade-off already accepted or a follow-up outside this run says so in its text, so it is lifted with that tag instead. So does a point a later step of the same run settles: after the arrow, say which step and what it does (`→ the specification validates the limit`), and it is lifted as handled later, asking nothing of the reader now.
 - Omit `Key Decisions` / `Open Questions / Risks` sections entirely when empty — never write "None".

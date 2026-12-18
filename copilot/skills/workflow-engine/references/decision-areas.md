@@ -44,7 +44,7 @@ alternatives in the same order and the same recommendations, so the two never di
 | `areas[].visual` | Optional bool: the area's alternatives differ in what a person sees; a product-design convergence names their sketches |
 | `areas[].screen` | Optional, one line, on a `visual` area: the screen its alternatives change, by the name the product shows for it, or `new` when they draw a screen the product does not have yet. A sketch of an alternative then starts from that screen as it is. It is data for the step that draws the sketches, and no question shows it |
 | `areas[].addressee` | Optional, `technical` and nothing else: every alternative is a way to build the same product and no project standard or existing code already decides between them, so the area is for the step's technical person (`references/in-node-questions.md` § *A technical choice*). Left out, the area is for the step's own person |
-| `areas[].subject` | Optional, never beside `addressee`: what the area is about, `{kind: product-scope}` or `{kind: role, about: <the task's words for the role>}`, written only when the task's own text names it (`references/in-node-questions.md` § *A question's subject*). Carried onto the driven question; no question shows it |
+| `areas[].subject` | Optional, never beside `addressee`: what the area is about, `{kind: product-scope}` or `{kind: role, about: <the task's words for the role>}`, written only when the task's own text names it (`references/in-node-questions.md` § *The subject of a question*). Carried onto the driven question; no question shows it |
 | `areas[].directions` | Optional bool, on the first area only and on at most one: the area's alternatives are whole directions, each what a person sees across the screens. A gate whose continue marks a direction asks this area (`references/grammar.md` § 6); no rule card asks it. Left out, every area is a rule card, as before the key existed |
 | `areas[].alternatives` | At least 2, in the brainstormer's rank order, strongest first; one to ten on the direction area |
 | `alternatives[].id` | A slug, unique in its area; `other`, `more-details` and `investigate-first` are reserved |
@@ -65,8 +65,8 @@ from "forgot". An area left open is asked with no option marked and no default.
 `rich` profile keeps it, the plain profile drops the backticks — but no bold and no list markers:
 the verb adds its own emphasis and its own lists, and a string that carries either renders twice
 over. No string names a file, a command or a way to answer either: each one is read as a
-question, its why or an option (`references/in-node-questions.md`, *A question says what is
-decided*). This is guidance, not checked.
+question, its why or an option (`references/in-node-questions.md` § *How a question is asked*, its *A question says
+what is decided* rule). This is guidance, not checked.
 
 ## Who writes it
 
@@ -205,7 +205,7 @@ clipped, and it is the same text in the terminal and in a cockpit request.
 **Sketches and Investigate first** — only when the convergence node's `with:` names `sketches`, a
 mockup folder relative to the task directory. Nothing here joins the question's own lines above,
 its `why` or an alternative's label: a path is data and material, never question text
-(`references/in-node-questions.md`, *A question says what is decided*).
+(`references/in-node-questions.md` § *How a question is asked*, its *A question says what is decided* rule).
 
 The choice `Investigate first` (id `investigate-first`) is offered on every area, with this
 description:

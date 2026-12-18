@@ -100,7 +100,7 @@ The sketches reach the person through the decision step's options, each naming i
 files are written in the task directory before the turn. First `decision.md` as far as it can be
 written: its **Context** and **Options considered** (step 6). Then `decision-areas.json`, in the
 shape `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference
---at="skills/workflow-engine/references/decision-areas.md § The shape"` prints, holding the areas
+--at='skills/workflow-engine/references/decision-areas.md § The shape'` prints, holding the areas
 and options of `decision.md` in its order:
 
 - **`source`** is `decision.md` and the SHA-256 of its bytes as written, computed with Node and

@@ -52,7 +52,7 @@ project's workflows beside the built-in ones.
 When nothing is listed, say where a workflow lives (`.maister/workflows/<name>.yml`, with its
 prose in `<name>.md`) and stop.
 
-## Calling the engine's verbs
+## Calling the engine verbs
 
 Every lookup and check below is one of the workflow engine's verbs, run exactly as that skill's
 § *The invocation contract* prescribes: the script

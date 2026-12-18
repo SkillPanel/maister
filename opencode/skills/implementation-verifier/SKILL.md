@@ -113,7 +113,7 @@ or `inline`:
   "<the reason, one line>"}}}}`. Then `runner-step` says `inline`.
 - **`inline`** — the run keeps its loop in the main session (its delegation is `inline`, with
   the reason printed). Print the runner's file, by its own headings, in the two calls one print
-  each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § Verification Runner" --at="agents/verification-runner.md § Inputs" --at="agents/verification-runner.md § Where to start" --at="agents/verification-runner.md § A verification cycle"`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass" --at="agents/verification-runner.md § Ending a dispatch" --at="agents/verification-runner.md § In the main session"` — never with the file-read tool and never into a scratch copy: the
+  each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Verification Runner' --at='agents/verification-runner.md § Inputs' --at='agents/verification-runner.md § Where to start' --at='agents/verification-runner.md § A verification cycle'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass' --at='agents/verification-runner.md § Ending a dispatch' --at='agents/verification-runner.md § In the main session'` — never with the file-read tool and never into a scratch copy: the
   plugin sits outside the project. Follow its procedure here, from § *Where to start* with `resume`
   as the files say, asking where the runner would hand back a decision — today's loop, one step
   at a time. **Every review, the test suite and every fix is still a subagent call**: what moves
@@ -133,12 +133,12 @@ the `running` node, this skill runs `runner-step`, and the files say where the l
 | Artifact | Condition |
 |----------|-----------|
 | `verification/implementation-verification.md` | Always; rewritten every cycle |
-| `verification/<review>-report.md` and `<review>-findings.json` | Each review that ran (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/implementation-verifier/references/review-findings.md § The findings file"`) |
+| `verification/<review>-report.md` and `<review>-findings.json` | Each review that ran (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/implementation-verifier/references/review-findings.md § The findings file'`) |
 | `verification/review-brief-<N>.json`, `findings.json`, `findings-<N>.json` | Each cycle, by the engine's `review-brief` and `findings-merge` |
 | `verification/runner-result.json`, `decisions-<N>.json` | When the runner runs the loop: its last result, and each decision's answers |
 | `verification/in-flight.json`, `verification/fix-reports/fix-<cycle>-<n>.md` | In a run: the agents sent and not yet reported, and each fix batch's report |
 
-## The runner's result
+## The result of the runner
 
 What `runner-result` writes and the runner returns, with the node, the attempt and the cycle
 stamped on:

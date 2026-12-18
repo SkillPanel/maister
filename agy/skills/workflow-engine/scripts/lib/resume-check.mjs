@@ -70,8 +70,8 @@ const ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
 export const RUN_ENDED = new Set(['completed', 'failed', 'stopped']);
 
 /** The two sections a driven resume prints in one call. */
-export const DRIVEN_SECTION_CALL = 'reference --at="references/gates.md § Driver-suspended mode — the write order" '
-  + '--at="references/gates.md § Driver-suspended mode — resume"';
+export const DRIVEN_SECTION_CALL = "reference --at='references/gates.md § Driver-suspended mode — the write order' "
+  + "--at='references/gates.md § Driver-suspended mode — resume'";
 
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
 function quoted(file) {

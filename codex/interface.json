@@ -1525,6 +1525,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -1679,6 +1685,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -1754,6 +1766,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -1864,6 +1882,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -1931,6 +1955,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -2143,6 +2173,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -2275,6 +2311,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -2347,6 +2389,12 @@
           "state-freeze-input-missing",
           "state-freeze-name-mismatch",
           "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
           "state-freeze-unproven",
           "state-gate-answer-invalid",
           "state-gate-config-continued",
@@ -2931,7 +2979,39 @@
       "||",
       "&&"
     ],
-    "part_reference": "${inputs.part}"
+    "part_reference": "${inputs.part}",
+    "stage_entry_keys": [
+      "value",
+      "from",
+      "with"
+    ],
+    "stage_keys": [
+      "nodes",
+      "decided_by",
+      "values",
+      "default",
+      "provides",
+      "exclusive",
+      "preset"
+    ],
+    "stage_preset_keys": [
+      "input",
+      "default",
+      "fixed"
+    ],
+    "stage_reference": "${stages.<name>.on}",
+    "stage_sources": [
+      "definition",
+      "overlay",
+      "preset",
+      "input"
+    ],
+    "stage_values": [
+      "auto",
+      "required",
+      "skip",
+      "provided"
+    ]
   },
   "hooks": {
     "events": {
@@ -3097,7 +3177,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.5",
+  "interface_version": "2.6",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5068,7 +5148,8 @@
       "profile",
       "graph_hash",
       "grammar_version",
-      "name"
+      "name",
+      "stages"
     ],
     "writer_fields": [
       "attempt",
@@ -5391,25 +5472,29 @@
           "implementation-approval"
         ],
         "changes_code": true,
-        "driven_auto_continue": []
+        "driven_auto_continue": [],
+        "stages": {}
       },
       "migration": {
         "always_ask": [],
         "auto_continue": [],
         "changes_code": true,
-        "driven_auto_continue": []
+        "driven_auto_continue": [],
+        "stages": {}
       },
       "mockup-studio": {
         "always_ask": [],
         "auto_continue": [],
         "changes_code": false,
-        "driven_auto_continue": []
+        "driven_auto_continue": [],
+        "stages": {}
       },
       "performance": {
         "always_ask": [],
         "auto_continue": [],
         "changes_code": true,
-        "driven_auto_continue": []
+        "driven_auto_continue": [],
+        "stages": {}
       },
       "product-design": {
         "always_ask": [
@@ -5419,13 +5504,15 @@
         "changes_code": false,
         "driven_auto_continue": [
           "problem-approval"
-        ]
+        ],
+        "stages": {}
       },
       "research": {
         "always_ask": [],
         "auto_continue": [],
         "changes_code": false,
-        "driven_auto_continue": []
+        "driven_auto_continue": [],
+        "stages": {}
       }
     },
     "keys": {
@@ -5457,6 +5544,11 @@
         },
         "required": false,
         "type": "array"
+      },
+      "stages": {
+        "default": {},
+        "required": false,
+        "type": "object"
       }
     }
   },

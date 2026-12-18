@@ -62,6 +62,7 @@ import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definit
 import { isArtifactKey, isMarkdown } from './companions.mjs';
 import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isResultRef, isTitle, resultRefParts } from './display.mjs';
 import { HOSTS } from './interface-shapes.mjs';
+import { ENGINE_DECIDER, checkStageBlock, checkStageGraph, foldStages, stageLayers } from './stages.mjs';
 import { hostsText } from '../../../../lib/host.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
@@ -89,7 +90,10 @@ const OPTION_ID = /^[a-z][a-z0-9-]*$/;
  * operands joined by `&&` — true when every one is. `&&` binds tighter than
  * `||`; there are no parentheses and no comparison.
  */
-const WHEN_REF = /^!?\$\{(inputs|[a-z][a-z0-9-]*)\.(values\.)?[a-z_]+\}$/;
+const WHEN_REF = /^!?\$\{(?:(inputs|[a-z][a-z0-9-]*)\.(values\.)?[a-z_]+|stages\.[a-z][a-z0-9_]*\.on)\}$/;
+
+/** The guard reference to an engine-decided stage, `${stages.<name>.on}`, with its name captured. */
+const STAGE_REF = /^!?\$\{stages\.(?!values\.)([a-z][a-z0-9_]*)\.on\}$/;
 
 /** The operators a guard joins its references with, in the order they bind: loosest first. */
 export const GUARD_OPERATORS = ['||', '&&'];
@@ -208,8 +212,8 @@ const TUNABLE = ['with', 'provider'];
  * key, so an `id:` written inside a node is refused like any other key outside
  * the set.
  */
-const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask'];
-const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
+const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask', 'stages'];
+const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code', 'stages'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
 export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result'];
 
@@ -1733,6 +1737,10 @@ function buildGraph({ definition, overlays, profile, errors }) {
     const selected = selectedProfile(overlay, profile);
     if (selected !== null) briefs.push({ file: overlay.file, prefix: `profiles.${profile}.`, block: selected.brief });
   }
+  // `stages:` too: a stage names nodes and who decides them, and changes no
+  // node, so a run whose only change is a stage's default is the same graph.
+  // Profiles do not speak to it.
+  const stages = stageLayers(definition, overlays);
   return {
     file,
     inputs: isMap(doc.inputs) ? doc.inputs : {},
@@ -1740,6 +1748,7 @@ function buildGraph({ definition, overlays, profile, errors }) {
     displays,
     companions,
     briefs,
+    stages,
     nodes,
     origins,
     removed,
@@ -3007,6 +3016,10 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
   for (const block of companions) checkCompanionNodes(block, nodes, removed, warnings);
   checkBriefValues(briefs[0].block, file, '', errors, { layered: false });
   for (const block of briefs) checkBriefNodes(block, nodes, removed, warnings);
+  const stageFail = (at, dotted, message) => fail(errors, at, dotted, message, null);
+  for (const layer of graph.stages) checkStageBlock(layer, stageFail);
+  const stages = foldStages(graph.stages);
+  checkStageGraph(stages, { nodes, removed, inputs }, stageFail);
 
   for (const id of nodes.keys()) {
     if (!NODE_ID.test(id)) fail(errors, file, 'nodes',
@@ -3037,7 +3050,7 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
   const closures = closuresOf(nodes);
   for (const [id, node] of nodes) {
     const origin = origins.get(id) ?? file;
-    checkWhen(node, id, `nodes.${id}`, origin, errors, { inputs, nodes, closure: closures.get(id) });
+    checkWhen(node, id, `nodes.${id}`, origin, errors, { inputs, nodes, stages, closure: closures.get(id) });
     checkInterpolations(node, id, `nodes.${id}`, origin, errors, { inputs, nodes, closure: closures.get(id) });
     if (!reread) checkAskReference(node, id, `nodes.${id}`, origin, errors);
     checkRevise(node, id, `nodes.${id}`, origin, errors, { nodes, closures });
@@ -3420,7 +3433,7 @@ export function skipGuardAsks(node, kindOf) {
 export function guardReadsTask(node, kindOf) {
   if (node?.type !== 'gate' || typeof node.when !== 'string') return false;
   return guardOperands(node.when).some((operand) => {
-    if (!WHEN_REF.test(operand)) return false;
+    if (!WHEN_REF.test(operand) || STAGE_REF.test(operand)) return false;
     const [owner, values] = operand.replace(/^!/, '').slice(2, -1).split('.');
     if (owner === 'inputs' || values !== 'values') return false;
     const kind = kindOf(owner);
@@ -3814,6 +3827,15 @@ function checkWhenReference(operand, id, dotted, file, errors, scope) {
   const inner = operand.replace(/^!/, '').slice(2, -1);
   const parts = inner.split('.');
 
+  const stage = STAGE_REF.exec(operand);
+  if (stage) {
+    const declared = scope.stages.get(stage[1]);
+    if (!declared) fail(errors, file, dotted, `when names the stage "${stage[1]}", which is not declared`, id);
+    else if (declared.spec.decided_by !== ENGINE_DECIDER) {
+      fail(errors, file, dotted, `when reads the stage "${stage[1]}", which ${declared.spec.decided_by} decides; read the value that node records`, id);
+    }
+    return;
+  }
   if (parts[0] === 'inputs') {
     const input = scope.inputs[parts[1]];
     if (!isMap(input)) fail(errors, file, dotted, `when names the input "${parts[1]}", which is not declared`, id);

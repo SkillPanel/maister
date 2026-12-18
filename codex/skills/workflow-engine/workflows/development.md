@@ -388,7 +388,7 @@ analysis found them: which existing components and patterns the change reuses,
 and whether visual assets exist that were not ingested; and, only when the run
 drafted no story, how users reach the feature and which personas it serves.
 Only the assumptions that are choices make the tab, asked as engine
-`references/in-node-questions.md` § *In-node questions* asks assumptions —
+`references/in-node-questions.md` § *Stories and pages* asks assumptions —
 reuse when two existing components could serve, visual assets when the design
 source is ambiguous. With none open, the tab is not asked. When the gap
 analysis recorded the task as not UI-heavy and intake found no design source,
@@ -470,7 +470,7 @@ exist, write that text to the path verbatim, once; never append to, edit or
 annotate it. Record the verdict in state.
 
 **The fix pass is the specification audit's** (the engine's
-`references/in-node-questions.md` § *The specification audit's fix pass*), step by step; the amend passes go to the
+`references/in-node-questions.md` § *The fix pass of the specification audit*), step by step; the amend passes go to the
 `maister:specification-creator` agent through `spawn_agent`, each with the model
 and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:specification-creator
 --host=codex --state=<task path>/orchestrator-state.yml --node=spec-audit` prints.
@@ -656,7 +656,7 @@ reason ("The change adds public API, so a usage guide helps"). Its answer is thi
 `user_docs_enabled` output.
 
 Before asking, check whether the session can drive a
-browser (print `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"`). When it cannot, the question
+browser (print `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/orchestrator-framework/references/browser-tools.md § Which tool'`). When it cannot, the question
 carries that reference's no-browser warning, recommends off whatever the seed
 says, and gives on its consequence: the guide is written without screenshots.
 The browser-checks line says the same will be recommended at the verification
@@ -690,7 +690,7 @@ the same rule, recorded as `user_docs_enabled`.
 the engine from its markdown.
 
 **The loop runs in the verifier's hand-off**: with `work_log: true`, it hands
-the cycles and the fix passes (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="agents/verification-runner.md § The fix pass"` prints them) to the
+the cycles and the fix passes (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass'` prints them) to the
 verification runner when the run records `nested` delegation, and runs them
 here otherwise. Either way this node asks only the decisions the loop hands
 back, as below. What this node adds: **each fix is also logged in the work
@@ -758,7 +758,7 @@ the browser-checks recommendation below goes into that reason instead ("Two
 done-when lines are not confirmed; the browser checks would drive the new page").
 
 Otherwise, recommend whether the browser checks run. When the session has no browser
-tool (print `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § When there is none"`), recommend `continue-past-verification`
+tool (print `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/orchestrator-framework/references/browser-tools.md § When there is none'`), recommend `continue-past-verification`
 whatever the input or seed says, its reason that reference's no-browser warning,
 which the brief carries before the choice; picking the browser checks anyway
 still runs them, and they report that they could not. Otherwise: a set
@@ -937,7 +937,7 @@ than retried.
    `<plugin root>/skills/docs-manager/references/standard-candidates.md` § *Consolidation* says. When the queue cannot be read, say
    so in the prompt in its place and go on. Write
    what it returns to `standard-candidates.json` in the task directory, in the
-   shape that reference's *The run's candidates file* gives. When the call
+   shape that reference's *The candidates file of a run* gives. When the call
    fails, the work log's lines are written as they stand, marked not
    consolidated. Then run
    `node <plugin root>/skills/standards-update/scripts/candidates.mjs file --run=<task path>`

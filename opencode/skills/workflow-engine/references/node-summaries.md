@@ -100,7 +100,7 @@ resolved}`; an older string entry is prefixed `resolved:` instead), and the dash
 strikes it. Plain strings written by older runs still read — a decision as `by: run`, a risk as
 `open`.
 
-## Lifting an artifact's summary block
+## Lifting the summary block of an artifact
 
 A step whose delegate wrote a markdown artifact lifts the artifact's summary block into its
 entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
@@ -129,7 +129,7 @@ made yet becomes an `open` risk.
 ## The standards a step applied
 
 A run's state says which standards its work applied, in the two spellings the candidate store's
-applied record uses (docs-manager's `references/standard-candidates.md` § *Closing a candidate*),
+applied record uses (`<plugin root>/skills/docs-manager/references/standard-candidates.md` § *Closing a candidate*),
 so a reader can join the two: a lesson applied into file F, rule R, and the runs that applied F,
 R. One standard is `{file, rule}`: `file` the standards file, relative to the root of the
 repository the run runs in, with forward slashes, inside `.maister/docs/`; `rule` the `###`
@@ -181,7 +181,7 @@ refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record
 implementation plan's task groups and the steps that name a file: verification's fix passes and
 work done outside a run record nothing.
 
-## In the reader's words
+## In the words of the reader
 
 `summary`, `decisions` and `risks` are read by the operator, at a gate and on the dashboard, so
 write them in the operator's words: what was found and what it means, never a state key, a value

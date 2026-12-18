@@ -219,7 +219,7 @@ import { GROUP_ID_PATTERN, groupSlug } from './group-id.mjs';
 export const RUNNERS = ['verification', 'implementation'];
 const IMPLEMENTATION = 'implementation';
 
-/** The runner's result file, in its loop's folder of the run. */
+/** The file holding the runner's result, in its loop's folder of the run. */
 export const RESULT_FILE = 'runner-result.json';
 
 /** A decision's answers file for a cycle. */

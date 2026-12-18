@@ -62,7 +62,7 @@ This skill bundles the following resources within the plugin:
 - **Group table**: `docs/standards-groups.json`, one entry per group with its folder, files, the profile conditions that select it and its discovery file filter. `scripts/standards.mjs groups` applies it; prose never restates it
 - **Rename and removal map**: `docs/standards-map.json`, beside the group table: each built-in rule an earlier version shipped, with the text it shipped, what became of it and where its rule lives now, and the rules added since. `scripts/standards.mjs built-in candidates` applies it; prose never restates it
 - **INDEX.md Template**: Master template for documentation index
-- **Standard candidates**: `references/standard-candidates.md` § *What a candidate is*, *How one is written* and *Where one belongs* (writing one), § *Consolidation* (finalization), and § *The run's candidates file*, *The candidate store*, *The open queue* and *Closing a candidate* (filing and closing) — the one description of a standard candidate, printed by the section a step needs
+- **Standard candidates**: `references/standard-candidates.md` § *What a candidate is*, *How one is written* and *Where one belongs* (writing one), § *Consolidation* (finalization), and § *The candidates file of a run*, *The candidate store*, *The open queue* and *Closing a candidate* (filing and closing) — the one description of a standard candidate, printed by the section a step needs
 - **Index check**: `scripts/docs-check.mjs` — reports whether INDEX.md still maps the documents (see Refresh INDEX.md)
 - **Group resolver**: `scripts/standards.mjs`, beside the index check, answers which groups fit a project (`groups`) and which built-in rules changed since a project's copy was made (`built-in candidates`), makes the project's copy of the selected groups (`copy`), and applies exact edits to rules from an edits file a caller hands in, each one written word for word and refused when its rule no longer reads as the text the edit was made from (`edits`; the file, the report and every refusal are in the script's header)
 
@@ -223,7 +223,7 @@ Use this to ensure the project's AGENTS.md properly integrates with the document
 2. If it doesn't exist, create it — the integration is mandatory — and name it in the result
 3. Look for a documentation reference section in AGENTS.md
 4. If the section doesn't exist or is incomplete:
-   - Print the template from the project root with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/docs-manager/references/claude-md-template.md"`, the plugin root two levels above this skill's base directory, as an absolute path — never the read tool, since the plugin sits outside the project
+   - Print the template from the project root with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/docs-manager/references/claude-md-template.md'`, the plugin root two levels above this skill's base directory, as an absolute path — never the read tool, since the plugin sits outside the project
    - Add the template section to AGENTS.md
 5. Ensure the documentation section is placed prominently in AGENTS.md (near the top)
 6. Verify that the INDEX.md path is correct and the file exists, reading the path from the folder the instructions file sits in

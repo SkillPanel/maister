@@ -97,7 +97,7 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    and no flag for one.
 4. **Fill the gaps, one page at most.** Print the exploration mode of the
    interaction patterns for its question design:
-   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/product-design/references/interaction-patterns.md § Exploration Mode" --at="skills/product-design/references/interaction-patterns.md § Exploration Mode Options"`. Ask only where the explore and any context pack could not
+   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/product-design/references/interaction-patterns.md § Exploration Mode' --at='skills/product-design/references/interaction-patterns.md § Exploration Mode Options'`. Ask only where the explore and any context pack could not
    answer what the design needs: up to four questions in one call, each generated
    from what was found, with concrete answers and a "Not sure yet" that does not
    block. For an existing product: which screens, which users, what exists
@@ -202,7 +202,8 @@ question; after that, its gap becomes a question or an assumption.
 and the answers: the problem, the users and what exists; the constraints, from the
 standards read and the decisions taken; the success criteria; the user stories,
 each journey-level, id `user-story-<topic>`, marked drafted (engine
-`references/in-node-questions.md`, *One topic is one drafted story*); and what is
+`references/in-node-questions.md` § *Stories and pages*, its *One topic is one drafted
+story* rule); and what is
 out of scope. When the `work_context` folder exists, read it as well, images and
 PDFs opened with the session's own file tool: it is background, never a
 specification, and nothing in it is changed.
@@ -437,7 +438,7 @@ beside the option.
 `clickable:` lines say which direction was chosen, in which version, by whom, and
 what was said about it; every rule card carries the chosen direction. Print the
 convergence mode of the interaction patterns first if this session has not:
-`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/product-design/references/interaction-patterns.md § Convergence Mode" --at="skills/product-design/references/interaction-patterns.md § Convergence Mode Options"`. When the `work_context` folder exists, read it as well, images
+`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/product-design/references/interaction-patterns.md § Convergence Mode' --at='skills/product-design/references/interaction-patterns.md § Convergence Mode Options'`. When the `work_context` folder exists, read it as well, images
 and PDFs opened with the session's own file tool: it is background, never a
 specification, and nothing in it is changed. Each decision is recorded as what a person sees and does, or,
 with nothing on screen, as behaviour, a rule or a message's words — never as a field,
@@ -524,8 +525,8 @@ this step. This node does every part of the convergence except the choice:
   proposed, not chosen, and that approving the brief adopts every recommendation in
   it;
 - `decisions` carries no item for an area: a recommendation is not a decision,
-  and nobody has chosen yet (engine `references/in-node-questions.md`, *A
-  recommendation settles nothing*);
+  and nobody has chosen yet (engine `references/in-node-questions.md` § *A fact is
+  what no answer would change*, its *A recommendation settles nothing* rule);
 - `risks` carries one item per area, most consequential first,
   `{risk: "<area>: <recommended alternative> is adopted if you approve the brief", tag: open, change: "take <strongest rival> instead"}`;
 - `decision_areas` records every area with `recommended` set and
@@ -558,7 +559,7 @@ beside `summary` and never on the node's entry under `nodes`: `selected_approach
 `trade_offs_accepted` and `decision_areas` — each element `area`,
 `alternatives_count`, `recommended` and `chosen_approach`, one per rule area. Every
 rule area is in `decision_areas`; a dropped area is a defect to resolve before
-completing. Where `summary` speaks of the sketches it names them by the options they draw, as engine `references/node-summaries.md` § *In the reader's words* has every thing named; the page to open is in `artifacts`.
+completing. Where `summary` speaks of the sketches it names them by the options they draw, as engine `references/node-summaries.md` § *In the words of the reader* has every thing named; the page to open is in `artifacts`.
 
 A midway draw is a turn like any other, and this step is the one that closes after it.
 When the turn published an HTML version, the step closes only after the turn's
@@ -736,7 +737,7 @@ recommendations, which approving the brief adopts.
    scope layer and in the statement of the member it would have changed. A point
    deliberately not carried is named in the scope layer with why.
 3. **Write `outputs/delivery-scope.yml`** as
-   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/product-design/references/delivery-scope.md § The shape"` prints it. A member is
+   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/product-design/references/delivery-scope.md § The shape'` prints it. A member is
    in scope when the design changes something it owns. Draw every statement from the
    agreed points and the documents on disk, never from a guess about code nobody read.
    Give each member both keys: `title` names the change in plain words, in about 60

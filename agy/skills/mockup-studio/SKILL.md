@@ -91,7 +91,7 @@ A prototype is HTML: `fidelity: prototype` with the `ascii` format runs as `sket
 say so. A prototype also needs Node, which the export runs on.
 
 **No browser tool is not degradation.** HTML is still written. The notes then carry the no-browser
-line that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § When there is none"` prints, with the step named as "the mockup look pass", and the hint that the turn opens
+line that `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/orchestrator-framework/references/browser-tools.md § When there is none'` prints, with the step named as "the mockup look pass", and the hint that the turn opens
 `versions/vNNN/index.html` in the default browser for a person at the terminal, and otherwise to
 open it by hand or to run again with `--format ascii`.
 
@@ -122,7 +122,7 @@ return codes only: every sentence a person reads in the notes is written by this
 
 ## Local references
 
-Print a section of these with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/mockup-studio/references/<file> § <section>"` from the project root, one `--at` per section, several in one call; never open them with the read tool, since they sit outside the project and a host may stop the run to ask before that read. Only the no-Node path, which has no such command, reads them by path.
+Print a section of these with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/mockup-studio/references/<file> § <section>'` from the project root, one `--at` per section, several in one call; never open them with the read tool, since they sit outside the project and a host may stop the run to ask before that read. Only the no-Node path, which has no such command, reads them by path.
 
 | File | When to print | The sections | Purpose |
 |---|---|---|---|

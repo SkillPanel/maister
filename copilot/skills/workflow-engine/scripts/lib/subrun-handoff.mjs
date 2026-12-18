@@ -51,6 +51,7 @@ import { filledWith } from './node-brief.mjs';
 import { runHost } from './brief.mjs';
 import { isNewerVersion, readDefinition } from './definition.mjs';
 import { locate } from './locate.mjs';
+import { stageOptionsFor } from './stages.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -256,7 +257,10 @@ function start(run, node, doc, { begun }) {
     return refused(SUBRUN_REFUSAL.inputMissing, `${node}'s with: reads \${${owner}.values.${key}}, which nothing recorded. Record it, or correct the definition, then run the verb again.`, run);
   }
   const childInputs = isPlainObject(definition.doc.inputs) ? definition.doc.inputs : {};
-  const inputs = { ...filled.values };
+  // A stage's options, recorded at the freeze, laid over the node's own
+  // binding; the freeze refused one that repeats a bound key, and the checks
+  // below hold them to the child as it reads now.
+  const inputs = { ...filled.values, ...stageOptionsFor(doc, node) };
   if (Object.hasOwn(childInputs, 'embedded')) inputs.embedded = true;
   const unknown = Object.keys(inputs).find(key => !Object.hasOwn(childInputs, key));
   if (unknown !== undefined) return refused(SUBRUN_REFUSAL.inputUnknown, `${node}'s with: names ${unknown}, an input ${name} does not declare.`, run);

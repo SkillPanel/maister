@@ -29,8 +29,11 @@
  * one of them. Picker passages print as the build's reader sees them
  * (`readerRows`). Each part opens with `== <file> § <heading>`.
  *
- * Refusals, nothing printed: `reference-outside-plugin`, `reference-missing`,
- * `reference-unknown-section` (the file's headings listed) and
+ * Refusals, nothing printed: `reference-outside-plugin`, `reference-missing`
+ * (the plugin's files with the same base name suggested, and, when a heading
+ * was given, those that hold it), `reference-unknown-section` (the file's
+ * headings listed with their sections' sizes, and the plugin's other files
+ * that hold the heading named) and
  * `reference-too-long` (the print would pass `PRINT_MAX`; the headings of each
  * file named are listed with their sections' sizes, so the caller can ask for
  * one). Reads only. `node:` builtins and engine libs only, Node >= 20.
@@ -59,7 +62,7 @@ export function reference({ ats, pluginRoot }) {
   const files = [];
   for (const at of ats) {
     const { file: given, heading, row } = split(at);
-    const file = locate(given, { root, engineDir });
+    const file = locate(given, { root, engineDir, heading });
     if (file.error) return file.error;
     const shown = path.relative(root, file.path).split(path.sep).join('/');
     const rows = guideRows(fs.readFileSync(file.path, 'utf8'));
@@ -69,12 +72,12 @@ export function reference({ ats, pluginRoot }) {
       continue;
     }
     const sections = sectionsOf(rows);
-    const wanted = fold(heading);
-    let found = sections.filter(each => each.key === wanted);
-    if (found.length === 0) found = sections.filter(each => each.key.startsWith(wanted));
+    const found = matchSections(sections, heading);
     if (found.length === 0) {
+      const elsewhere = holding(root, heading).filter(each => each !== shown);
       return refuse('reference-unknown-section',
-        `${shown} has no heading "${heading}". Nothing was printed. Its headings:\n${sections.map(each => `${'#'.repeat(each.level)} ${each.title}`).join('\n')}`);
+        `${shown} has no heading "${heading}". Nothing was printed. Its headings:\n${sections.map(each => `${'#'.repeat(each.level)} ${each.title} (${each.size} characters)`).join('\n')}`
+        + (elsewhere.length ? `\nOther files of the plugin with that heading: ${elsewhere.join(', ')}` : ''));
     }
     if (row !== null) {
       const picked = rowOf(rows, found[0], row);
@@ -91,7 +94,7 @@ export function reference({ ats, pluginRoot }) {
       .map(each => `  ${'#'.repeat(each.level)} ${each.title} (${each.size} characters)`).join('\n')}`).join('\n');
     return refuse('reference-too-long',
       `the print would be ${text.length} characters, past the ${PRINT_MAX} a shell output holds whole. Nothing was printed. `
-      + `Name a section with --at="<file> § <heading>", one whose size fits, or one row of a section's table with --at="<file> § <heading> § <its first cell>":\n${listing}`);
+      + `Name a section with --at='<file> § <heading>', one whose size fits, or one row of a section's table with --at='<file> § <heading> § <its first cell>':\n${listing}`);
   }
   return { ok: true, text };
 }
@@ -113,6 +116,21 @@ export function rowSuffix(file, heading, code) {
     // an unreadable file keeps the bare pointer
   }
   return '';
+}
+
+/**
+ * The sections of the Markdown `text`, as the verb reads them: `{title, key,
+ * level, at, end, size}` per heading outside a fence.
+ */
+export function headingsOf(text) {
+  return sectionsOf(guideRows(text));
+}
+
+/** The sections of `sections` that `heading` names: an exact match first, else every one it starts. */
+export function matchSections(sections, heading) {
+  const wanted = fold(heading);
+  const exact = sections.filter(each => each.key === wanted);
+  return exact.length ? exact : sections.filter(each => each.key.startsWith(wanted));
 }
 
 /** `<file> § <heading> § <row>` split at its `§`s; a part left out is null. */
@@ -156,18 +174,69 @@ function rowOf(rows, section, row) {
 }
 
 /** The plugin file `given` names, or the refusal for it. */
-function locate(given, { root, engineDir }) {
+function locate(given, { root, engineDir, heading }) {
   const bare = given.replace(ROOT_PREFIX, '');
   const candidates = path.isAbsolute(bare) ? [bare] : [path.join(engineDir, bare), path.join(root, bare)];
   const existing = candidates.find(each => isFile(each));
   if (!existing) {
     const inside = candidates.some(each => within(root, path.resolve(each)));
     if (!inside) return { error: outside(given) };
-    return { error: refuse('reference-missing', `${given} names no file of the plugin. Nothing was printed. Name it from the plugin root (skills/…, agents/…) or from the workflow engine's folder (references/…)`) };
+    const named = path.basename(bare).toLowerCase();
+    const guesses = [...new Set([
+      ...markdownOf(root).filter(each => path.posix.basename(each).toLowerCase() === named),
+      ...(heading === null ? [] : holding(root, heading)),
+    ])].slice(0, SUGGEST_MAX);
+    return { error: refuse('reference-missing', `${given} names no file of the plugin. Nothing was printed. Name it from the plugin root (skills/…, agents/…) or from the workflow engine's folder (references/…)`
+      + (guesses.length ? `. Did you mean: ${guesses.join(', ')}` : '')) };
   }
   const real = fs.realpathSync(existing);
   if (!within(root, real) || path.extname(real).toLowerCase() !== '.md') return { error: outside(given) };
   return { path: real };
+}
+
+/** The most files a refusal suggests. */
+const SUGGEST_MAX = 10;
+
+/** Every Markdown file of the plugin at `root`, as a sorted path from the root with `/` separators. */
+function markdownOf(root) {
+  const found = [];
+  const walk = dir => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const at = path.join(dir, entry.name);
+      if (entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.')) walk(at);
+      else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) found.push(path.relative(root, at).split(path.sep).join('/'));
+    }
+  };
+  walk(root);
+  return found.sort();
+}
+
+/**
+ * The plugin's Markdown files holding a heading `heading` names, as paths from
+ * the root: those with an exact match first, else those with a heading it
+ * starts; at most `SUGGEST_MAX`.
+ */
+function holding(root, heading) {
+  const wanted = fold(heading);
+  const exact = [];
+  const prefix = [];
+  for (const file of markdownOf(root)) {
+    let keys;
+    try {
+      keys = sectionsOf(guideRows(fs.readFileSync(path.join(root, file), 'utf8'))).map(each => each.key);
+    } catch {
+      continue;
+    }
+    if (keys.includes(wanted)) exact.push(file);
+    else if (keys.some(key => key.startsWith(wanted))) prefix.push(file);
+  }
+  return (exact.length ? exact : prefix).slice(0, SUGGEST_MAX);
 }
 
 function outside(given) {

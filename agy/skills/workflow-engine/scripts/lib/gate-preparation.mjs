@@ -1,7 +1,7 @@
 /**
- * An edition's preparation before a gate, as the engine sees it: which kinds
+ * The preparation of an edition before a gate, as the engine sees it: which kinds
  * of gate the edition prepares, and whether a `gate-prepare` call names one of
- * them (`references/gates.md` § *An edition's preparation before a gate*).
+ * them (`references/gates.md` § *The preparation of an edition before a gate*).
  *
  * Why this module exists. An edition that prepares ships two files beside the
  * engine's modules: `gate-prepare.json`, the kinds it lists, and

@@ -86,7 +86,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
     all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is
     given: list(null) returns all"}`. How a risk and its change read is
-    `references/node-summaries.md` § *In the reader's words*, and how an `open` one names the
+    `references/node-summaries.md` § *In the words of the reader*, and how an `open` one names the
     option that settles it and the note to send is its § *What a risk is*.
   - **`artifacts`** name each `path` and `html` relative to the task directory, the way the
     dashboard beside them links it: `outputs/research-report.md`. The `writes:` line prints a declared
@@ -196,7 +196,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`gate-brief-page-oversized`** (a Codex build only): the page holds more questions than one
   call of Codex's question tool takes — three at most, a multi-select counted as one yes-or-no
   question per option — or a multi-select beside another question. Nothing is written and the
-  patch file is kept. Page the set (`references/in-node-questions.md` § *In-node questions*):
+  patch file is kept. Page the set (`references/in-node-questions.md` § *Stories and pages*):
   at most three questions a page, a multi-select alone on its page with at most three of its
   options and its id unchanged, one `--ask` each.
 - **`gate-brief-rounds-spent`**: the node has had three question sets answered in this attempt —
@@ -230,9 +230,10 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`gate-brief-nothing-to-ask`**: the writer settled every question in the set (`references/in-node-questions.md` § *When the policy
   classes a question*). Nothing was written and nothing is asked. Carry on with the node: the
   settled answers are on its summary.
-- **`gate-brief-nothing-held`**: `--node=held-approval`, and nothing is held for approval. Nothing
-  was written. Publish the close-out when the run is dispatched, write the closing patch and run
-  `run-complete`.
+- **`gate-brief-nothing-held`**: `--node=held-approval` in a form other than the plain one, and
+  nothing is held for approval. Nothing was written. The plain brief is no refusal here: it prints
+  one line, exit 0, saying nothing is held and the run closes as usual. Either way, publish the
+  close-out when the run is dispatched, write the closing patch and run `run-complete`.
 - **`gate-brief-no-graph`**: the definition cannot be read, so the gate has no options to offer,
   and no node before it carries a summary. No write fixes the brief. Ask the gate with its `ask:` alone and its own
   options — in session the question is the `ask:` word for word; driven, the request's `question` is
@@ -289,7 +290,7 @@ what each option does, More details, and the held choices, which lead every surf
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
 stand; never re-select, re-order or re-word them.
 
-## An edition's preparation before a gate
+## The preparation of an edition before a gate
 
 An edition may prepare some kinds of gate before they are asked, for example by having the
 session write material the person reads beside the question. It ships two files beside the
@@ -327,7 +328,7 @@ them prepares no gate, and nothing below happens.
 - **`node-brief-gate-prepare-unreadable`** is a warning: the edition's list could not be read, or
   it lists kinds with no `gate-prepare.mjs` beside it, and the gate is asked with no preparation.
 
-## The `gate-brief` forms
+## The gate-brief forms
 
 `gate-brief --state=<state> --node=<gate>` takes at most one form flag; with `--node` naming a
 running node and `--patch-file`, it briefs that node's question set instead.
@@ -549,7 +550,7 @@ the driver names may give it, and that is the driver's own answer at the gate, f
 At the revise ceiling the request's roles hold the mark alone and the picker closes on the
 ceiling line: a direction or the stop is all that is left.
 
-## A gate the project's config continues
+## A gate the project config continues
 
 A project lists gates under `workflows.<name>.auto_continue` in `.maister/config.yml`; the
 freeze records them in `orchestrator.options.workflow_config`. A gate with one plain continue
@@ -605,12 +606,12 @@ order, and the order is the contract:
    with `--node=<gate>`: it builds the request exactly as `gate-brief --request` prints it**; a
    refusal of that brief is handled as above. The one exception is a gate refused
    `gate-brief-no-graph` (above): its request is sent as JSON, by here-string or in the patch file.
-   **There is no second call here**: the run is pending from the moment
-   the request file lands, and while the gate is pending a host may deny the engine's shell calls.
+   **There is no second call here**: the run is pending once the request file lands; from then
+   a host may deny the engine's shell calls.
    **When `gate-request` answers `gate-request-unavailable`, this edition carries no gate
    module and the run cannot suspend:** stop with `RUN-FAILED: gate-request-unavailable` —
    never ask in session and never take a default answer.
-3. `GATE-PENDING: <node>` is printed as the **last** line of the turn.
+3. `GATE-PENDING: <node>`, the line `gate-request` prints last, is the turn's **last** line.
 4. The turn ends. Nothing polls, nothing waits, no session is left idle.
 
 **A running node suspends on a question set the same way** (`references/in-node-questions.md` § *In-node questions*): the node
@@ -692,7 +693,7 @@ the node's recorded `values.run_id`; a token with no colon is its own last segme
 
 A malformed line, a `run=` or `node=` that is not this run's, or a `child=` that is not the
 recorded one, all print `SUB-RUN-INVALID: <reason>` and write nothing — the reason names the field
-at fault in that field's own spelling (`references/sub-runs.md` § *The `SUB-RUN-INVALID` reason vocabulary*); a `node=` that is no longer
+at fault in that field's own spelling (`references/sub-runs.md` § *The SUB-RUN-INVALID reason vocabulary*); a `node=` that is no longer
 `waiting` prints `SUB-RUN-ALREADY-DONE` and writes nothing. A missing `at=` falls to the rule
 above.
 
@@ -854,14 +855,14 @@ never re-ask a gate the operator has already answered — a gate a revise reset 
 asked again, because the operator asked for exactly that, and a driven revise that came without
 its note is asked again for it (*Revising at a gate*).
 
-## The closing checkpoint `held-approval`
+## The closing checkpoint held-approval
 
 When no checkpoint follows a held choice, the run raises one of its own before it closes, under
 the held rule (`references/in-node-questions.md` § *When the policy classes a question*). `held-approval` is a reserved id, never a node of the
 frozen graph, so no definition and no `graph_hash` changes. In a run that records
 `classes_questions`, the closing node runs `gate-brief --node=held-approval` before its closing
 patch and, in a dispatched run, before its close-out (*Ending a dispatched run*):
-- `gate-brief-nothing-held` — nothing waits: close the run as usual;
+- it prints one line, exit 0, saying nothing is held for approval — nothing waits: close the run as usual;
 - otherwise it is asked like a gate, by the run's driver: in session with the picker, or suspended
   with `gate-request` — the writer accepts its `status` writes for exactly this. The brief
   composes its options: continue ("Approve and finish"), one `revise-<node>` per node holding a
@@ -896,7 +897,7 @@ not dispatched has no outbox. Omitting `run-complete`'s `--outbox` and `--dispat
 **No close-out while a choice is held.** In a run that records `classes_questions`, the closing
 node runs `gate-brief --node=held-approval` before it publishes anything, and publishes only
 after one of these:
-- `gate-brief-nothing-held`: publish as usual;
+- the brief's one line saying nothing is held for approval: publish as usual;
 - a continue: the approvals are recorded, then publish as usual;
 - a stop: publish the close-out a stopped dispatch owes;
 - the driver's request writer refusing the `held-approval` request: publish the close-out graded
@@ -993,7 +994,7 @@ leads with the flat write that records it; for a revise option `gate-revise` fol
 **For a held choice.** While choices are held for approval, a frozen gate offers, beside its own
 options, one `revise-<node>` for each node holding a choice that sits behind it (in its needs
 closure) and that none of its own revises already re-runs — its note required, never
-recommended except under the no-choice rule (*The closing checkpoint `held-approval`*). Its
+recommended except under the no-choice rule (*The closing checkpoint held-approval*). Its
 stretch, count and ceiling are the gate's own; it is not offered at the ceiling, when its id is one of the gate's
 own options, or when its stretch holds a sub-run that has started. `gate-revise
 --node=<gate> --option=revise-<node>` applies it like any revise. It approves nothing; the other

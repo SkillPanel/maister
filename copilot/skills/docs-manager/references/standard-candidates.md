@@ -94,7 +94,7 @@ candidates over. It never writes a document.
    lesson as a queued candidate — the same failure mode, whatever the feature or module it was
    met in — is that candidate seen again. It is not offered again: it becomes an attachment
    naming the queued candidate by the id its queue line opens with, with this run's evidence and
-   wording (`attached` in *The run's candidates file*). With no queue passed, every line goes on
+   wording (`attached` in *The candidates file of a run*). With no queue passed, every line goes on
    to the next step. Then match the queue's candidates against each other the same way: two or
    more that teach one lesson, as runs on separate branches leave, are a merge pair, the oldest
    (first in the queue) its target.
@@ -125,7 +125,7 @@ candidates over. It never writes a document.
 
 The person still chooses: consolidation orders and places, it never decides what is kept.
 
-## The run's candidates file
+## The candidates file of a run
 
 A workflow run never writes a standard and asks nothing about its candidates. Finalization writes
 what consolidation returned to `standard-candidates.json` in the task directory, then files it in

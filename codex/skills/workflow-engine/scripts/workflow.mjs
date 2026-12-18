@@ -550,7 +550,7 @@ const RULES = {
   findingBrief: ['references/in-node-questions.md', 'Findings that need a decision'],
   writeRefused: ['references/writing-state.md', 'When a write is refused'],
   moveBaseRefused: ['references/verbs.md', 'Refusals'],
-  completeRefused: ['references/writing-state.md', 'When `run-complete` refuses'],
+  completeRefused: ['references/writing-state.md', 'When run-complete refuses'],
   nodeBrief: ['references/node-conventions.md', 'Node conventions'],
   companion: ['references/writing-state.md', 'A missing page'],
 };
@@ -794,6 +794,9 @@ function moduleAvailable(name) {
 
 /** The one message a driven run reads when it cannot suspend at a gate. */
 const GATE_REQUEST_UNAVAILABLE = 'gate-request-unavailable: this edition of the plugin carries no gate module, so a driven run cannot suspend at a gate. Stop with RUN-FAILED: gate-request-unavailable; never ask in session and never take a default answer.';
+/** What `gate-request` prints once the run is suspended: the instruction, then the last line of the turn. */
+const GATE_REQUEST_END = 'end the turn now: make no other call, and print the next line as the last line of the turn, word for word';
+const GATE_PENDING = 'GATE-PENDING: ';
 
 /** What a failed preparation tells the session to do: the gate is still asked, as with no edition. */
 const GATE_PREPARE_FAILED_NEXT = 'nothing can be taken as prepared, so ask or request the gate as its brief says, with no preparation';
@@ -1313,7 +1316,10 @@ function reportWrite(result, input, rules) {
  * that has learned one of these two verbs has learned both. It reports the
  * state file among them: the pending marker is written inside this verb, not by
  * a second call, because the run is pending from the moment the request file
- * lands and a second shell call against a pending run is denied.
+ * lands and a second shell call against a pending run is denied. After the
+ * files it prints the turn's end: one instruction line, then the exact line
+ * the turn ends on, `GATE-PENDING: <node>`, so the session copies it rather
+ * than looking for it.
  */
 async function runGateRequest(flags) {
   if (!flags.state) throw new UsageError('gate-request needs --state');
@@ -1357,6 +1363,7 @@ async function runGateRequest(flags) {
   for (const written of result.changed || []) process.stdout.write(`${written}\n`);
   if (result.ok) {
     consume(input);
+    process.stdout.write(`${GATE_REQUEST_END}\n${GATE_PENDING}${input.document.node}\n`);
     return EXIT.OK;
   }
   for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
@@ -1800,7 +1807,8 @@ async function runGateBrief(flags) {
   else if (form === 'oneline') process.stdout.write(result.text);
   else {
     process.stdout.write(result.text.endsWith('\n') ? result.text : `${result.text}\n`);
-    printRules('gateBrief');
+    // A brief that closes the run asks nothing, so it carries no asking rules.
+    if (!result.closes) printRules('gateBrief');
   }
   return EXIT.OK;
 }
@@ -2359,9 +2367,9 @@ async function printResumeSection(module) {
     }
     const first = (printed.errors || [])[0];
     const code = first?.code ?? 'reference-unreadable';
-    process.stderr.write(`warning: ${code}: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at="${at}"\n`);
+    process.stderr.write(`warning: ${code}: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at='${at}'\n`);
   } catch (err) {
-    process.stderr.write(`warning: reference-unreadable: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at="${at}" (${err.message})\n`);
+    process.stderr.write(`warning: reference-unreadable: the resuming section could not be printed; print it with node ${shellPath(fileURLToPath(import.meta.url))} reference --at='${at}' (${err.message})\n`);
   }
 }
 

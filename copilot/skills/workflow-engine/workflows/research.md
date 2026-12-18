@@ -521,7 +521,7 @@ answer is the operator's. In `risks`, a decision the designer could not settle
 without an answer `open`, with the `change` that answer would make; a
 consequence the design accepts on purpose `tradeoff`; a point a later step of
 this run settles `later`, naming that step; work it names for after the run
-`followup` (the engine's `references/node-summaries.md` § *Lifting an artifact's summary block*).
+`followup` (the engine's `references/node-summaries.md` § *Lifting the summary block of an artifact*).
 
 **Re-run.** Keep the Part A answer unless the note changes a constraint, and do
 not ask it again. In Part B, hand the designer the note and both existing

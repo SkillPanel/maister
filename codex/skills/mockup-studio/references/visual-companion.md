@@ -14,7 +14,7 @@ the server.
 In step 5 or step 7 of the turn, and only when all of these hold:
 
 - the format is `html`;
-- the session has a browser tool (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/orchestrator-framework/references/browser-tools.md § Which tool"` says how to tell);
+- the session has a browser tool (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/orchestrator-framework/references/browser-tools.md § Which tool'` says how to tell);
 - that tool cannot open the pages by `file://` path.
 
 Otherwise the turn opens the pages by path, or, with no browser tool, skips the look pass with its
@@ -73,7 +73,7 @@ cannot read the folder through the browser.
 
 ---
 
-## The studio's browser calls
+## The browser calls of the studio
 
 A turn that uses a `shell_browser` makes each call as its own plain command: one command per call,
 with no `&&`, no pipe and no environment variable in it, so the session's permissions read it as

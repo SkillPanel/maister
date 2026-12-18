@@ -151,7 +151,7 @@ Use this to ensure the project's AGENTS.md properly integrates with the document
 2. If it doesn't exist, create it — the integration is mandatory — and name it in the result
 3. Look for a documentation reference section in AGENTS.md
 4. If the section doesn't exist or is incomplete:
-   - Print the template from the project root with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at="skills/docs-manager/references/claude-md-template.md"`, the plugin root two levels above this skill's base directory, as an absolute path — never the read tool, since the plugin sits outside the project
+   - Print the template from the project root with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/docs-manager/references/claude-md-template.md'`, the plugin root two levels above this skill's base directory, as an absolute path — never the read tool, since the plugin sits outside the project
    - Add the template section to AGENTS.md
 5. Ensure the documentation section is placed prominently in AGENTS.md (near the top)
 6. Verify that the INDEX.md path is correct and the file exists, reading the path from the folder the instructions file sits in

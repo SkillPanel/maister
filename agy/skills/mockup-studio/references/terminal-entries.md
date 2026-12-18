@@ -24,7 +24,7 @@ screens, and which changed, by their titles (the changed sections, for a written
 the notes, and only then the page to open, by its path from the project root:
 `versions/vNNN/index.html` under the folder (for ASCII, `ascii-mockups.md`; for a written scope made
 without Node, `scope.md`). The folder is never what the message opens with: the workflow engine's
-`references/node-summaries.md` § *In the reader's words* holds the rule. It ends with the exact next
+`references/node-summaries.md` § *In the words of the reader* holds the rule. It ends with the exact next
 command, `/maister:mockup-studio --turn "<note>" --task=<folder>`, with `<folder>` the task folder
 relative to the project root and `--subdir=<output_subdir>` added when it is not
 `analysis/mockups` — because a bare second `--turn` from the project root starts a new run at
