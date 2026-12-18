@@ -78,12 +78,23 @@
  *
  * A file or a finding it cannot use is a warning and is skipped; a severity
  * outside `critical|warning|info` is mapped (`high` → warning, `blocker` →
- * critical …) with a warning. The one refusal is `findings-merge-no-cycle`:
- * no brief and no findings file names a cycle, so there is nothing to merge;
+ * critical …) with a warning. The refusals: `findings-merge-no-cycle`, no
+ * brief and no findings file names a cycle, so there is nothing to merge;
+ * `findings-merge-requirements-invalid`, the spec conformance reviewer's
+ * `requirements` list breaks its shape (`requirementsOf`);
  * `findings-merge-state-unreadable` and `findings-merge-task-unreadable` say
  * the run is not where the caller thinks. Nothing is written on a refusal.
  *
- * Returns `{ok, file, cycle, mode, counts, failures, issues_found, errors, warnings}`
+ * requirements  the spec conformance reviewer's full review lists one
+ *                 verdict per requirement and done-when line; the merge maps
+ *                 each open one's finding label to the run's issue number,
+ *                 writes the list as `requirement_results` beside the
+ *                 findings and records it on the verification step's summary
+ *                 through the state writer. A cycle without that list carries
+ *                 the previous one forward, an open entry turning met once its
+ *                 finding is resolved.
+ *
+ * Returns `{ok, file, cycle, mode, counts, failures, issues_found, requirement_results, errors, warnings}`
  * and leaves printing to `workflow.mjs`. `node:` builtins and engine libs
  * only, Node >= 20.
  */
@@ -92,7 +103,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { isPlainObject, parse } from './state-read.mjs';
-import { isSuiteRule, projectRootOf, writeState } from './state.mjs';
+import { assertRequirementResults, isSuiteRule, projectRootOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
 
@@ -138,6 +149,9 @@ const NOT_REVIEWERS = new Set(['verification', 'spec-audit', 'issue-resolution']
 const NEAR_LINES = 10;
 
 const TEST_SUITE = 'test-suite';
+
+/** The spec conformance reviewer's stem, whose file carries the requirement verdicts. */
+const SPEC = 'spec';
 
 /** The reason a finding the base fails the same way is set aside under. */
 const ON_BASE = 'fails on the base too';
@@ -279,9 +293,12 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   }
 
   const findings = prior.sort(rank);
+  const requirements = requirementsOf(thisCycle, findings, previous, number);
+  if (!requirements.ok) return requirements;
   const counts = countsOf(findings, outOfScope);
   const split = failures === null ? null : { introduced: failures.introduced, on_base: failures.on_base };
-  const document = { cycle: number, mode, findings, out_of_scope: outOfScope, counts, failures: split };
+  const document = { cycle: number, mode, findings, out_of_scope: outOfScope, counts, failures: split,
+    ...(requirements.list === null ? {} : { requirement_results: requirements.list }) };
   fs.mkdirSync(dir, { recursive: true });
   writeJson(path.join(dir, MERGED_FILE(number)), document);
   const file = path.join(dir, 'findings.json');
@@ -290,8 +307,52 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const tests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
   const suiteRun = suiteRunOf(tests);
   const suiteRule = suiteRun === 'scoped_by_rule' ? suiteRuleOf(tests) : null;
-  if (state !== null) recordIssues(state, issuesFound, suiteRun, suiteRule, number, warnings);
-  return { ok: true, file, cycle: number, mode, counts, failures: split, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule, errors: [], warnings };
+  if (state !== null) recordIssues(state, issuesFound, suiteRun, suiteRule, requirements, number, warnings);
+  return { ok: true, file, cycle: number, mode, counts, failures: split, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule,
+    requirement_results: requirements.list, errors: [], warnings };
+}
+
+/**
+ * The cycle's requirement results, `{ok, list, findingIds, hadFindings}`, or
+ * the `findings-merge-requirements-invalid` refusal. A full review by the spec
+ * conformance reviewer that carries `requirements` gives the list afresh: each
+ * open entry's `finding`, the reviewer's own label, becomes the run's issue
+ * number, the finding of this cycle whose sources name that label, and the
+ * list is held to its shape (`assertRequirementResults`) before anything is
+ * written. Any other cycle — a re-check, a cycle the reviewer did not run —
+ * carries the previous cycle's list forward, and an open entry whose finding
+ * is now resolved becomes met, so a requirement keeps its id from open to
+ * met. With neither, the list is null and nothing is recorded.
+ */
+function requirementsOf(thisCycle, findings, previous, number) {
+  const findingIds = findings.map(finding => finding.id);
+  const spec = thisCycle.find(file => file.stem === SPEC && file.doc.mode !== 'recheck' && Array.isArray(file.doc.requirements));
+  if (spec !== undefined) {
+    const issueOf = label => findings.find(finding => finding.last_cycle === number
+      && listOf(finding.sources).some(source => source?.reviewer === SPEC && source.id === label))?.id;
+    const labels = new Map();
+    const list = spec.doc.requirements.map(item => {
+      if (!isPlainObject(item) || item.finding === null || item.finding === undefined) return item;
+      labels.set(item.id, item.finding);
+      return { ...item, finding: issueOf(item.finding) ?? item.finding };
+    });
+    const hadFindings = listOf(spec.doc.findings).length > 0;
+    try {
+      assertRequirementResults(list, { findingIds, hadFindings, subject: `${SPEC}-findings.json requirements`, label: item => labels.get(item.id) ?? item.finding });
+    } catch (err) {
+      return refuse('findings-merge-requirements-invalid', `${err.message.replace(/^state-patch-invalid: /, '').replace(/ Correct the list and send it again$/, '')} Have the spec conformance reviewer correct its findings file, then merge again`);
+    }
+    return { ok: true, list, findingIds, hadFindings };
+  }
+  const held = isPlainObject(previous) && Array.isArray(previous.requirement_results) ? previous.requirement_results.filter(isPlainObject) : null;
+  if (held === null) return { ok: true, list: null, findingIds, hadFindings: false };
+  const resolved = new Set(findings.filter(finding => finding.status === 'resolved').map(finding => finding.id));
+  const list = held.map(item => {
+    if (item.result !== 'open' || !resolved.has(item.finding)) return clone(item);
+    const { finding: _finding, ...rest } = item;
+    return { ...rest, result: 'met' };
+  });
+  return { ok: true, list, findingIds, hadFindings: false };
 }
 
 /**
@@ -328,10 +389,11 @@ export function suiteRuleOf(tests) {
  * `last_status`, `reviews`, `fixes_applied` — are left as they are. A refusal
  * is a warning, never the merge's failure.
  */
-function recordIssues(state, issuesFound, suiteRun, suiteRule, number, warnings) {
+function recordIssues(state, issuesFound, suiteRun, suiteRule, requirements, number, warnings) {
   let result;
+  const requirementResults = requirements.list === null ? null : requirements;
   try {
-    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule } } });
+    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule } }, requirementResults });
   } catch (err) {
     result = { ok: false, errors: [{ code: 'state-unwritable', message: err.message }] };
   }

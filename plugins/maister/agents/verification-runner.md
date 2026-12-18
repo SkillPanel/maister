@@ -182,7 +182,12 @@ reviewers' shared contract is
    `suite_rule` names the rule's file and text) or `not_run`, a narrower run no written rule
    stands behind included — in `verification_context`; a `warning:
    findings-merge-state-unwritten` line says it could not, and step 12 then carries all three
-   exactly as the merge printed them. Read the counts, every
+   exactly as the merge printed them. The merge also records the spec review's
+   `requirement_results` on the verification step's summary, which no patch sets. On
+   `findings-merge-requirements-invalid`, dispatch the spec conformance review once more with
+   the refusal quoted, to correct its findings file, then merge again; refused a second time,
+   take the `requirements` list out of that file, say so in the report and merge again, which
+   keeps the last recorded list. Read the counts, every
    issue and `failures` from `verification/findings.json`, never from the replies. `not_reported`
    stays open; `out_of_scope` is listed, never counted.
 10. **The verdict.** It reads `failures`: `introduced`, the failing tests and checks that are the

@@ -510,6 +510,35 @@ export const SUMMARY_STANDARDS_KEYS = {
 /** Those of them a patch never sets: one it sends is dropped with a note. */
 export const SUMMARY_STANDARDS_WRITER_KEYS = ['standards_applied', 'standards_kept', 'task_groups'];
 
+/** What verification found of one requirement: built as its text says, or left open by a finding. */
+export const REQUIREMENT_RESULTS = ['met', 'open'];
+
+/**
+ * One requirement's result, on the summary of the step that runs the
+ * verification: the specification's own id (a done-when line of the task is
+ * `done-when-<n>`, in the task's order), its text as the specification states
+ * it, the story or section heading it sits under when there is one, the
+ * result, and on an open one the run's issue number that leaves it open.
+ */
+export const REQUIREMENT_RESULT = {
+  id: text,
+  text,
+  group: optionalText,
+  result: { type: 'string', required: true, values: REQUIREMENT_RESULTS },
+  finding: { type: 'integer', required: false },
+};
+
+/**
+ * The keys of the verification step's summary only `findings-merge` records,
+ * from the spec conformance reviewer's findings file, each cycle.
+ */
+export const SUMMARY_VERIFICATION_KEYS = {
+  requirement_results: { type: 'array', required: false, items: { type: 'object', keys: REQUIREMENT_RESULT } },
+};
+
+/** Those a patch never sets: one it sends is dropped with a note. */
+export const SUMMARY_VERIFICATION_WRITER_KEYS = ['requirement_results'];
+
 /**
  * What the reader of a table says about what it could not record as reported,
  * each a warning and never a refusal. `<subject>` is `Group <id>` or

@@ -192,7 +192,7 @@ import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './drive
 import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine, personShown } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, ompAnswerLines, ompForm, opencodeAnswerLines } from './checkpoint.mjs';
@@ -1053,7 +1053,7 @@ function markLines(node, { doc, runDir, byId }) {
     if (mark === null) continue;
     const found = directionsOf({ doc, runDir, gate: id, graph: [...byId.values()], version: mark.version });
     const title = found.ok ? directionTitle(found.areas, mark.direction) : mark.direction;
-    const who = [mark.provenance.answered_by, mark.provenance.by].find(each => typeof each === 'string' && each !== '') ?? 'unknown';
+    const who = [mark.provenance.answered_by, mark.provenance.by].map(personShown).find(each => each !== '') ?? 'unknown';
     lines.push(`mark: ${oneLine(title)} (${oneLine(mark.direction)}) — ${mark.version ?? 'written as text'}, marked by ${oneLine(who)}`);
     for (const pin of mark.pins) {
       const spot = oneLine(pin.spot);

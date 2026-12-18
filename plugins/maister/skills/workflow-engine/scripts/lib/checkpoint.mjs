@@ -1970,6 +1970,8 @@ export function directionPicker(checkpoint, profile, texts) {
     ...(roles.comment ? [texts.comment_line] : []),
     ...(texts.spent ? [texts.ceiling_line] : []),
   ];
+  // The person's remarks kept on the open gate: the question asked again says so.
+  const remarked = remarkLine(texts.remarks ?? []);
   const screens = list.filter(direction => direction.screens).map(direction => ({ id: direction.id, slugs: direction.screens.map(each => each.slug) }));
   const data = { roles, version: block.version, screens, clickable_note: texts.clickable_note({ id: '<direction id>', title: '<direction title>' }), named: [] };
 
@@ -1983,7 +1985,7 @@ export function directionPicker(checkpoint, profile, texts) {
       detailsRow,
       ...moreRow,
     ];
-    const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), shown.ask, ...lines].join('\n');
+    const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), ...(remarked ? [remarked] : []), shown.ask, ...lines].join('\n');
     return { question, options: rows, details: 'option', directions: data };
   }
 
@@ -2010,13 +2012,33 @@ export function directionPicker(checkpoint, profile, texts) {
     ...unlistedOwn.map(option => ({ label: option.label, option: option.id, effect: option.effect })),
   ];
   const named = data.named.length ? `${NAMED_OPEN} ${data.named.map(each => each.label).join(', ')}${NAMED_CLOSE}` : '';
-  const closing = [shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ');
+  const closing = [remarked, shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ');
   const question = [...fittedQuestion(shown, QUESTION_MAX - closing.length - 1), closing].join('\n');
   return { question, options: rows, details: details ? 'option' : 'typed', directions: data };
 }
 
 /** The label of the row that asks for the full brief. */
 const DETAILS_LABEL = 'More details';
+
+/** The longest remark a kept line quotes. */
+const REMARK_QUOTED_MAX = 80;
+
+/**
+ * The line a direction question opens its ask with while the gate holds the
+ * person's remarks, so a question asked again after one shows it was kept:
+ * the latest quoted when it is one short line, and where the remarks go.
+ * Nothing is said about what they will change. Empty with no remark.
+ */
+export function remarkLine(remarks) {
+  const words = remarks.filter(each => typeof each === 'string' && each.trim() !== '').map(each => each.trim());
+  if (words.length === 0) return '';
+  const latest = words.at(-1);
+  const quoted = latest.length <= REMARK_QUOTED_MAX && !/[\r\n]/.test(latest) ? `“${latest.replace(/"/g, "'")}”` : null;
+  if (words.length === 1) {
+    return `Your remark is kept${quoted ? `: ${quoted}` : ''}. It goes into the brief with the direction you choose.`;
+  }
+  return `Your ${words.length} remarks are kept${quoted ? `, the latest ${quoted}` : ''}. They go into the brief with the direction you choose.`;
+}
 
 /**
  * Each direction's title as its rows show it, by id: its own, unless another
@@ -2204,7 +2226,7 @@ function typedReading(directions, gate) {
   if (roles.clickable) parts.push(`the word clickable with a direction's name is the clickable round for it: gate-revise --option=${roles.clickable} with the note ${directions.clickable_note}, no note asked`);
   if (directions.version !== null && ids) parts.push(`a direction's name with words naming one of its screens is its mark with one pin under mark.pins, the screen's slug as screen and the person's words as words (the screens by direction — ${ids})`);
   if (roles.comment) parts.push(`words naming a screen alone are the comment round: gate-revise --option=${roles.comment} with the person's words as the note`);
-  parts.push(`anything else is a remark: one decision item on ${gate} through write-state, the person's words as its decision and remark: true, no status written, then ask this again`);
+  parts.push(`anything else is a remark: one decision item on ${gate} through write-state, the person's words as its decision and remark: true, no status written, then ask again from the ask again: line, whose question says the remark is kept`);
   return parts.join('; ');
 }
 

@@ -14,8 +14,13 @@ in flight.
   [Maister on oh-my-pi](docs/omp.md) describes. Checkpoints are omp's `ask` form, agents are
   `task` calls by their bare names, the implementation and verification loops run in your
   session, and the command guard covers a subagent's `bash` calls and refuses its `eval` cells that
-  start a shell. For drivers: interface 3.5 adds `omp` to the host list, its session variable
+  start a shell. For drivers: interface 3.6 adds `omp` to the host list, its session variable
   `PI_SESSION_ID`, and the `ask` tool's call under `host.questions.omp`.
+- **The brief and the explainer name who chose plainly.** Product design's brief and explainer name the person who chose the direction by their recorded name, never as an `@` mention.
+- **Verification records a result for each requirement.** Each requirement and story of the
+  specification, and each done-when line of the task, is recorded as met or open, an open one with
+  the finding that leaves it open, and moves to met under the same id once that finding is fixed.
+  For drivers: interface 3.5 adds `requirement_results` on the verification step's summary.
 - **Product design: choose a whole direction once, where it is drawn.** Instead of one question
   per decision area, the run draws the open directions whole, each a group of screens with a title
   and one line, and asks once: "Which direction should the brief build on?" The recommended
@@ -31,6 +36,8 @@ in flight.
   "show me other options", clickable and comment lines. For drivers: interface 3.4 adds the
   request's `directions` block, the answer's `mark` block (version, direction, pins and
   remarks) and the mockup studio's `clickable` input.
+- **A remark at the direction question is seen to be kept.** Words that name no direction or
+  screen are kept as a remark, and the question asked again now says so, quoting a short remark.
 - **A checkpoint is headed by what it decides.** The question and the panel above it now carry the
   checkpoint's own title, such as "Approve specification", where they named the step before it.
 - **"Investigate first" asks what to check only when you choose it.** On Copilot, the question for a
@@ -169,6 +176,12 @@ in flight.
   gate's answer is refused (`state-gate-answer-invalid`), naming the flat form. On resume, a run
   whose gate holds such an answer unrecorded is reported (`unfolded_answer`), with the write that
   records it, before it moves on.
+- **A driver's answer keeps its own time, person and route.** A gate answer recorded on resume, and
+  the revise that follows it, now take who answered, when and how it arrived from the driver's
+  answer, instead of the moment the session recorded it.
+- **A scratch file is never staged.** Each directory `scratch-dir` makes holds a `.gitignore` of
+  its own that ignores everything in it, so a draft written there stays out of `git add -A` even
+  when your `.maister/scratch/.gitignore` holds other lines.
 
 ### Breaking changes
 

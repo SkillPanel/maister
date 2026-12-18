@@ -443,3 +443,96 @@ test('an answer to a set question whose id is <node>-rework is an ordinary answe
   assert.equal(decisions.filter(isChangeRecord).length, 1);
   assert.equal(isChangeRecord({ by: 'run', rework: true, question_id: 'x', decision: 'x' }), false, 'only an operator decision is a change');
 });
+
+// The driver's time, person and route. Step 4 writes the gate's summary flat
+// with the option alone, so who answered, when and by which route stay in the
+// request's answer block; the re-validation and the revise that follows read
+// them from there (or from the answer file), never from the engine's clock.
+
+const STAMP = '2026-01-05T09:05:00Z';
+
+/** The fold as step 4 spells it: the option alone, flat on the gate's summary. */
+function bareFold(run, option) {
+  sessionFold(run, option, []);
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^ {4}decisions:\n/m, `    answer: "${option}"\n`));
+}
+
+/** `gate-revise` at the gate with a patch of `input` alone. */
+function reviseWith(run, input) {
+  return verb(['gate-revise', `--state=${run.state}`, `--node=${GATE}`, '--option=revise-specification'], input);
+}
+
+test('a flat answer of the option alone takes who answered, when and by which route from the request on the re-validation', t => {
+  const run = atGate(t);
+  bareFold(run, 'continue-to-audit');
+  write(run, {});
+  assert.deepEqual(decisionsOf(run), [{
+    option: 'continue-to-audit', answered_by: 'dana', at: STAMP, via: 'cockpit', decision: ASKED_LABEL, by: 'operator',
+  }]);
+});
+
+test('a revise folded with the option alone and sent a note-only patch keeps the driver\'s stamp, person and route', t => {
+  const run = atGate(t);
+  bareFold(run, 'revise-specification');
+  write(run, {});
+  const revised = reviseWith(run, { note: 'Tighten the scope.' });
+  assert.equal(revised.code, 0, revised.stderr);
+  const [decision, ...rest] = decisionsOf(run);
+  assert.deepEqual(rest, []);
+  assert.equal(decision.at, STAMP);
+  assert.equal(decision.answered_by, 'dana');
+  assert.equal(decision.via, 'cockpit');
+  assert.equal(decision.attempt, 1);
+});
+
+test('a revise whose folded decision carries no stamp still takes it from the request\'s answer block', t => {
+  const run = atGate(t);
+  sessionFold(run, 'revise-specification', ['{option: revise-specification}']);
+  const revised = reviseWith(run, { note: 'Tighten the scope.' });
+  assert.equal(revised.code, 0, revised.stderr);
+  const [decision] = decisionsOf(run);
+  assert.deepEqual([decision.answered_by, decision.at, decision.via], ['dana', STAMP, 'cockpit']);
+});
+
+test('with no answer block in the request, the one answer file beside it gives the stamp, person and route', t => {
+  const run = atGate(t);
+  sessionFold(run, 'revise-specification', ['{option: revise-specification}']);
+  const request = path.join(run.dir, 'gates', `${GATE}.request.yml`);
+  fs.writeFileSync(request, fs.readFileSync(request, 'utf8').replace(/\nanswer:\n[\s\S]*$/, '\nanswer: null\n'));
+  fs.writeFileSync(path.join(run.dir, 'gates', `${GATE}.answer.ana.yml`),
+    'answer:\n  option: revise-specification\n  note: Tighten the scope.\n  answered_by: ana\n  at: "2026-01-05T09:07:00Z"\n  via: dispatch\n');
+  const revised = reviseWith(run, { note: 'Tighten the scope.' });
+  assert.equal(revised.code, 0, revised.stderr);
+  const [decision] = decisionsOf(run);
+  assert.deepEqual([decision.answered_by, decision.at, decision.via], ['ana', '2026-01-05T09:07:00Z', 'dispatch']);
+});
+
+test('a patch whose stamp differs from the driver\'s answer is set aside with a warning; the answer\'s own is recorded', t => {
+  const run = atGate(t);
+  bareFold(run, 'revise-specification');
+  write(run, {});
+  const revised = reviseWith(run, { note: 'Tighten the scope.', at: '2026-01-05T09:41:32Z', answered_by: 'dana' });
+  assert.equal(revised.code, 0, revised.stderr);
+  assert.match(revised.stderr, /^warning: revise-answer-differs:at: /m);
+  assert.doesNotMatch(revised.stderr, /revise-answer-differs:answered_by/);
+  assert.equal(decisionsOf(run)[0].at, STAMP);
+});
+
+test('a leftover answer file from an applied revise does not stamp a later revise given in session', t => {
+  const run = atGate(t);
+  bareFold(run, 'revise-specification');
+  write(run, {});
+  assert.equal(reviseWith(run, { note: 'Tighten the scope.' }).code, 0);
+  // The request is asked again in a later round and answered in session; the
+  // earlier round's request block and an answer file stay on disk.
+  fs.writeFileSync(path.join(run.dir, 'gates', `${GATE}.answer.dana.yml`),
+    `answer:\n  option: revise-specification\n  answered_by: dana\n  at: "${STAMP}"\n  via: cockpit\n`);
+  write(run, { orchestrator: { driver: { kind: 'terminal' } } });
+  write(run, { nodes: { specification: { status: 'completed' } }, node_summaries: { specification: { summary: 'Rewrote it.' } } });
+  const again = reviseWith(run, { note: 'Once more.' });
+  assert.equal(again.code, 0, again.stderr);
+  const latest = decisionsOf(run).at(-1);
+  assert.equal(latest.attempt, 2);
+  assert.notEqual(latest.at, STAMP, 'the spent answer is not this one');
+  assert.notEqual(latest.via, 'cockpit');
+});

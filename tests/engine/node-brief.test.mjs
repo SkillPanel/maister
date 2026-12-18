@@ -1940,3 +1940,9 @@ test('node-brief: a mark written as text says so, and a step ahead of the gate o
   const bare = markRun(t);
   assert.deepEqual(markLines(nodeBrief(bare.state, 'convergence').stdout), []);
 });
+
+test('node-brief: a mark recorded with an @ before the name prints the name without it, and the record keeps it', t => {
+  const run = markRun(t, { drawn: false, answer: { answered_by: '@Ola', mark: { version: null, direction: 'bold' } } });
+  assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text, marked by Ola']);
+  assert.match(fs.readFileSync(run.state, 'utf8'), /answered_by: "?@Ola"?/, 'state keeps the name as recorded');
+});

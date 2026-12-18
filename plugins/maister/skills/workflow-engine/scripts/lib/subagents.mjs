@@ -224,7 +224,7 @@ const OPENCODE_MODEL = /^[A-Za-z0-9._@-]+\/[A-Za-z0-9._:/@[\]-]+(?:#[A-Za-z0-9._
  * routing provider's do (`openrouter/anthropic/claude-sonnet-4.5`). A bare id
  * names no provider.
  */
-const OMP_MODEL = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-][A-Za-z0-9._\/-]*(?:@[A-Za-z0-9._-]+)?(?::[A-Za-z0-9._-]+)?$/;
+const OMP_MODEL = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-][A-Za-z0-9._\/-]*(?:[@][A-Za-z0-9._-]+)?(?::[A-Za-z0-9._-]+)?$/;
 
 /** Where a project's config lives, relative to its root. */
 const CONFIG = path.join('.maister', 'config.yml');

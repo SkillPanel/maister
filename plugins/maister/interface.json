@@ -1513,6 +1513,7 @@
         "refusals": [
           "delivery-scope-invalid",
           "findings-merge-no-cycle",
+          "findings-merge-requirements-invalid",
           "findings-merge-state-unreadable",
           "findings-merge-task-unreadable",
           "gate-brief-value-missing",
@@ -3117,7 +3118,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.5",
+  "interface_version": "3.6",
   "mcp": {
     "servers": [],
     "tools": [
@@ -4990,6 +4991,50 @@
         "standards_applied",
         "standards_kept",
         "task_groups"
+      ]
+    },
+    "summary_verification": {
+      "keys": {
+        "requirement_results": {
+          "items": {
+            "keys": {
+              "finding": {
+                "required": false,
+                "type": "integer"
+              },
+              "group": {
+                "required": false,
+                "type": "string"
+              },
+              "id": {
+                "required": true,
+                "type": "string"
+              },
+              "result": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "met",
+                  "open"
+                ]
+              },
+              "text": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        }
+      },
+      "results": [
+        "met",
+        "open"
+      ],
+      "writer_keys": [
+        "requirement_results"
       ]
     },
     "summary_writer_keys": {
