@@ -21,6 +21,10 @@ in flight.
 - **Every recorded requirement says which part of the specification it belongs to.** A requirement
   or story the reviewer lists without its heading now takes it from the specification, so the
   results can always be shown grouped.
+- **What an open note on a met requirement means is written down.** A finding names the
+  requirements it bears on, not those it leaves open, so a note may stand on a requirement that is
+  met. Only the requirement's own entry says what leaves it open. For drivers: the interface file
+  says so in `refs_note`, beside the requirement results.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**

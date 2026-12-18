@@ -531,6 +531,10 @@ export const REQUIREMENT_RESULT = {
   step: optionalText,
 };
 
+/** How a finding's `refs` and a requirement's result are read together. */
+export const REQUIREMENT_REFS_NOTE = 'A finding\'s refs name the requirements it bears on, not those it leaves open: an open finding may name one that is met. '
+  + 'Only a requirement\'s own finding or step says what leaves it open.';
+
 /** One requirement a step after the verification checked itself, by the specification's id. */
 export const REQUIREMENT_CHECK = {
   id: text,

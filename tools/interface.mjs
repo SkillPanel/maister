@@ -191,6 +191,7 @@ export async function describe(root) {
         results: shapes.REQUIREMENT_RESULTS,
         keys: declared(shapes.SUMMARY_VERIFICATION_KEYS),
         writer_keys: shapes.SUMMARY_VERIFICATION_WRITER_KEYS,
+        refs_note: shapes.REQUIREMENT_REFS_NOTE,
         check_keys: declared(shapes.SUMMARY_CHECK_KEYS),
       },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },

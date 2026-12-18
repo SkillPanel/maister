@@ -154,7 +154,8 @@ found nothing, with `cycle` and `mode` copied from the brief:
   wrong constant. It is `false` for a decision a person must make. **`risky`** is `true` when the
   fix would reach beyond the item into behaviour the change did not set out to alter.
 - **`refs`** names the requirement and story ids, as the spec spells them, that the finding bears
-  on.
+  on. It does not say the requirement is unmet: an `info` note on how a story is built names that
+  story, and the story stays `met`. Only a requirement's own `finding` (below) leaves it open.
 - **`outside_change`** is `true` for a defect in code the change did not touch, which the change
   exposes (§ The brief). Leave it out otherwise.
 - **One finding per defect**, the same ones your report lists as issues. Strengths, scores and

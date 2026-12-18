@@ -293,3 +293,13 @@ test('requirement-results: the group the reviewer gives stands, and a list carri
   assert.equal(code, 0, stderr);
   assert.deepEqual(recorded(run).map(each => each.group), ['Browsing', 'Core Requirements']);
 });
+
+test('requirement-results: an open info finding may name a requirement that is met, and leaves it met', t => {
+  const run = project(t);
+  const note = { ...delivery('sc-1', 'The download address is released at once', 44), severity: 'info', refs: ['R1'] };
+  const { code, stderr } = cycleOne(run, [{ id: 'R1', text: 'List the reports', group: 'Browsing', result: 'met' }], [note]);
+  assert.equal(code, 0, stderr);
+  assert.deepEqual(entry(run, 'R1'), { id: 'R1', text: 'List the reports', group: 'Browsing', result: 'met' });
+  const [finding] = merged(run).findings;
+  assert.deepEqual([finding.status, finding.refs], ['open', ['R1']]);
+});
