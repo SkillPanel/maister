@@ -505,5 +505,7 @@ summary above. The engine refuses a dispatched run that reaches its end with
 no close-out in the outbox (`RUN-FAILED: closeout-unpublished`). A commit the
 task or the seed asks for goes between the closing patch and the close-out and
 never ends the turn: the close-out and `run-complete` follow in the same turn,
-even when the commit's hooks or tests take a while. Under a terminal driver
-there is no outbox, and step 6 is what the operator gets instead.
+even when the commit's hooks or tests take a while. The driver's rule on
+committing the run's files wins (`references/gates.md` § *Ending a dispatched run*).
+Under a terminal driver there is no outbox, and step 6 is what the operator gets
+instead.

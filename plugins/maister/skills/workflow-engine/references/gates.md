@@ -1138,6 +1138,10 @@ the same turn as the commit, even when the commit's hooks or tests take a while.
 commit in that turn, never in the background. A state that reads finished therefore does not say
 the close-out was sent: only the outbox does.
 
+**The driver's rule on committing the run's files wins**: when its brief says not to commit the
+state file, or the task folder, leave it out of every commit; whatever is committed must read
+finished.
+
 The outbox is the chain's only way to learn a dispatch is over, so `run-complete` refuses a run that never
 published. If the outbox cannot be written, the outbox verb hands back a `DISPATCH-RESULT:` line
 instead; that line is then the turn's last line and no `RUN-COMPLETE` is owed. A run that is

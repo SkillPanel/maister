@@ -413,7 +413,9 @@ number of entries ride in one patch. There are four moments:
   ended, with a `note:` line. `run-complete` follows it and publishes nothing, so it is not a
   write and never merges with one. This patch is what records the run finished, so no
   commit is made or offered before it: one made earlier, by the session, a person or a driver,
-  carries an unfinished copy of the run's state into every later checkout.
+  carries an unfinished copy of the run's state into every later checkout. In a driven run the
+  driver's rule on committing the run's files wins
+  (`references/gates.md` § *Ending a dispatched run*).
 
 That leaves two writes around a node, one before the delegation and one after.
 
@@ -606,7 +608,8 @@ Never print `RUN-COMPLETE` by hand.
 **`warning: the last commit holds an unfinished copy of this run's state`** is no refusal: the run
 is closed. A commit was made before the closing patch, so a checkout of it shows the run as still
 going. Commit the named file again, in a new commit, never by changing the earlier one: the
-session does it when the commit was its own to make, before it ends its turn; otherwise it goes
+session does it when the commit was its own to make and no driver's rule forbids committing that
+file (`references/gates.md` § *Ending a dispatched run*), before it ends its turn; otherwise it goes
 under **Needs you**, and in a driven run's last lines above the marker's echo.
 
 ## Ending the run — the wrap-up

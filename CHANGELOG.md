@@ -75,6 +75,9 @@ in flight.
   mean the close-out was sent.
 - **Closing a run warns about a commit made too early.** When the last commit holds the run's state
   as unfinished, the close names the file to commit again.
+- **A driver decides whether a run's files are committed.** When a driver tells the run not to commit
+  its state file or its task folder, the run leaves them out of every commit; a run in the terminal
+  closes as before.
 - **`/maister:update-branch` keeps an unfinished run's state out of the merge commit** when it picks
   up a merge already in progress in which that file was staged.
 

@@ -172,7 +172,7 @@ Every verb's flags, output and refusals are a row each in `references/verbs.md` 
 
 ## Operator visibility
 
-**How a run ends depends on who reads its end.** No commit is made or offered before the closing patch.
+**How a run ends depends on who reads its end.** No commit is made or offered before the closing patch. A driver may bar run files from it.
 
 - **Under an absent or `terminal` driver a person reads it.** Write the closing patch, call
   `run-complete` and settle any refusal (`references/writing-state.md` § *When `run-complete`

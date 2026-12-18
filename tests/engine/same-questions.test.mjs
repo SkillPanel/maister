@@ -518,6 +518,27 @@ test('a dispatched run is recorded finished before its close-out, and the commit
   assert.ok(skillText().includes('No commit is made or offered before the closing patch.'));
 });
 
+test('a driver\'s rule on committing the run\'s files wins: stated once, and pointed at wherever the commit is named', () => {
+  const flat = text => text.replace(/\s+/g, ' ');
+  const RULE = "**The driver's rule on committing the run's files wins**: when its brief says not to commit the state file, or the task folder, leave it out of every commit; whatever is committed must read finished.";
+  const POINTER = /driver's rule on committing the run's files wins \(`references\/gates\.md` § \*Ending a dispatched run\*\)/g;
+  assert.ok(flat(sectionOf(skillText('references/gates.md'), '## Ending a dispatched run')).includes(RULE), 'gates.md states the rule');
+  const others = { 'writing-state.md': skillText('references/writing-state.md') };
+  for (const name of Object.keys(BUILT_INS)) others[`${name}.md`] = proseOf(name);
+  for (const [file, text] of Object.entries(others)) {
+    assert.ok(!flat(text).includes('when its brief says not to commit'), `${file} restates the rule`);
+    assert.equal((flat(text).match(POINTER) ?? []).length, file === 'development.md' ? 2 : 1, `${file} points at the rule`);
+  }
+  for (const name of Object.keys(BUILT_INS)) {
+    assert.match(flat(paragraphsNaming(proseOf(name), PUBLISH)[0]), new RegExp(POINTER.source), `${name}.md: in its publish paragraph`);
+  }
+  // The engine skill is close to its print budget, so it carries a short clause and cites the section once, higher up.
+  assert.ok(skillText().includes("No commit is made or offered before the closing patch. A driver may bar run files from it."));
+  assert.ok(flat(skillText()).includes('(`references/gates.md` § *Ending a dispatched run*)'));
+  // The warning about an early commit asks for a new one, which the rule may forbid.
+  assert.ok(flat(others['writing-state.md']).includes("no driver's rule forbids committing that file (`references/gates.md` § *Ending a dispatched run*)"));
+});
+
 test('the close-out order rule adds no question-set marker, the parser counts stay, and the classing rule is stated once', () => {
   for (const [name, count] of Object.entries(IN_NODE_COUNTS)) {
     const text = proseOf(name);
