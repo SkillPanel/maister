@@ -827,6 +827,10 @@ of reason: the delegate returns `status: failed` with the no-browser warning,
 and the node completes with that warning as one `followup` risk, the headline
 saying the browser checks did not run and why — never a defect of the change.
 Its `absent` then names `e2e` and `screenshots`, neither of which was written.
+Send the result's `requirements` as `requirements_checked`, in the same write and
+on a re-run too: the writer brings the verification's `requirement_results` up to
+date from it, so a requirement the browser found unmet no longer reads as met
+(the engine's `references/node-summaries.md` § *The requirements a step checked*).
 
 **Re-run.** Hand the delegate the note word for word as its `note`: it runs
 the scenarios the note names or adds first, then the whole set again, and

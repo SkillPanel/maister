@@ -181,6 +181,30 @@ refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record
 implementation plan's task groups and the steps that name a file: verification's fix passes and
 work done outside a run record nothing.
 
+## The requirements a step checked
+
+`requirement_results`, on the verification step's summary, is the one list that says where each
+requirement stands now, and only the writer records it. `findings-merge` writes it from the spec
+conformance review. A step after the verification that checks requirements itself, as the browser
+checks do, sends what it checked on its own summary:
+
+```yaml
+node_summaries:
+  e2e-verification:
+    requirements_checked: [{id: R5, result: open}, {id: R6, result: met}]
+```
+
+The list stays there as that step's record, and the same write brings `requirement_results` up to
+date. An `open` one turns open and names the step as `step`, beside the `finding` it may already
+have. A `met` one drops that step's `step`, and is met unless a finding or another step still
+leaves it open: a passing check never closes a review's finding. A requirement the step does not
+name is left as it is, and a later review never closes what the step found; the step's own next
+check does. Send only ids the verification recorded. A run with none recorded keeps the step's list
+and warns `requirement-results-absent:<node>`.
+
+**Reading it.** The list can change after the verification has closed. An open entry names its
+`finding`, its `step`, or both; a met one names neither.
+
 ## In the words of the reader
 
 `summary`, `decisions` and `risks` are read by the operator, at a gate and on the dashboard, so

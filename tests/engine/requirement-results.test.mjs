@@ -105,7 +105,7 @@ test('requirement-results: a patch that sends requirement_results has it ignored
   const run = project(t);
   cycleOne(run);
   const result = write(run, { node_summaries: { verification: { summary: 'checked', requirement_results: [{ id: 'R9', text: 'Made up', result: 'met' }] } } });
-  assert.match(`${result.stdout}${result.stderr}`, /ignored the supplied node_summaries\.verification\.requirement_results; the writer records it from the spec conformance reviewer's findings file, through findings-merge/);
+  assert.match(`${result.stdout}${result.stderr}`, /ignored the supplied node_summaries\.verification\.requirement_results; the writer records it from the spec conformance reviewer's findings file, through findings-merge, and from a later step's requirements_checked/);
   assert.equal(recorded(run).length, 3, 'the merge\'s list stands');
   assert.equal(readState(run).node_summaries.verification.summary, 'checked');
 });
@@ -148,4 +148,90 @@ test('requirement-results: a cycle with no list and none before records nothing'
   assert.equal(report.requirement_results, null);
   assert.equal(recorded(run), undefined);
   assert.ok(!Object.hasOwn(merged(run), 'requirement_results'));
+});
+
+// A step after the verification checks requirements itself and sends what it
+// found as `requirements_checked`; the writer brings the one list up to date.
+
+const checkPatch = (checks, node = 'e2e-verification') => ({ node_summaries: { [node]: { summary: 'Checked in a browser.', requirements_checked: checks } } });
+const check = (run, checks) => write(run, checkPatch(checks));
+const entry = (run, id) => recorded(run).find(each => each.id === id);
+
+test('requirement-results: a requirement a later step finds unmet turns open by that step, and met once it passes', t => {
+  const run = project(t);
+  cycleOne(run);
+  const others = recorded(run).filter(each => each.id !== 'R1');
+  const first = check(run, [{ id: 'R1', result: 'open' }, { id: 'done-when-1', result: 'met' }]);
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stdout, /node_summaries\.verification/, 'the write says it moved the verification summary');
+  assert.deepEqual(entry(run, 'R1'), { id: 'R1', text: 'List the reports', group: 'Browsing', result: 'open', step: 'e2e-verification' });
+  assert.deepEqual(recorded(run).filter(each => each.id !== 'R1'), others, 'every other requirement is as it was');
+  assert.deepEqual(readState(run).node_summaries['e2e-verification'].requirements_checked, [{ id: 'R1', result: 'open' }, { id: 'done-when-1', result: 'met' }], 'the step keeps its own record');
+  check(run, [{ id: 'done-when-1', result: 'met' }]);
+  assert.equal(entry(run, 'R1').result, 'open', 'a check that does not name it leaves it open');
+  check(run, [{ id: 'R1', result: 'met' }]);
+  assert.deepEqual(entry(run, 'R1'), { id: 'R1', text: 'List the reports', group: 'Browsing', result: 'met' });
+});
+
+test('requirement-results: a passing check never closes a review finding, and a failing one stands beside it', t => {
+  const run = project(t);
+  cycleOne(run);
+  check(run, [{ id: 'R3', result: 'met' }]);
+  assert.deepEqual(entry(run, 'R3'), { id: 'R3', text: 'Export as CSV', group: 'Exporting', result: 'open', finding: 1 });
+  check(run, [{ id: 'R3', result: 'open' }]);
+  assert.deepEqual(entry(run, 'R3'), { id: 'R3', text: 'Export as CSV', group: 'Exporting', result: 'open', finding: 1, step: 'e2e-verification' });
+  check(run, [{ id: 'R3', result: 'met' }]);
+  assert.deepEqual(entry(run, 'R3'), { id: 'R3', text: 'Export as CSV', group: 'Exporting', result: 'open', finding: 1 });
+});
+
+test('requirement-results: a later review keeps open what a step found unmet, until that step passes it', t => {
+  const run = project(t);
+  cycleOne(run);
+  check(run, [{ id: 'R1', result: 'open' }, { id: 'R3', result: 'open' }]);
+  put(run, 'review-brief-2.json', { cycle: 2, mode: 'full', fix: null, recheck: null });
+  put(run, 'spec-findings.json', { reviewer: 'spec', cycle: 2, mode: 'full', findings: [], requirements: REQUIREMENTS.map(({ finding: _finding, ...each }) => ({ ...each, result: 'met' })) });
+  const { code, stderr } = merge(run);
+  assert.equal(code, 0, stderr);
+  assert.deepEqual(recorded(run).map(each => [each.id, each.result, each.finding, each.step]), [
+    ['R1', 'open', undefined, 'e2e-verification'], ['R3', 'open', undefined, 'e2e-verification'], ['done-when-1', 'met', undefined, undefined],
+  ]);
+  check(run, [{ id: 'R1', result: 'met' }, { id: 'R3', result: 'met' }]);
+  assert.ok(recorded(run).every(each => each.result === 'met' && !Object.hasOwn(each, 'step')));
+});
+
+for (const [name, checks, pattern, node] of [
+  ['an id the verification did not record', [{ id: 'R9', result: 'open' }], /\[0\] names the requirement "R9", which the verification did not record; it recorded R1, R3, done-when-1/],
+  ['an id twice', [{ id: 'R1', result: 'open' }, { id: 'R1', result: 'met' }], /\[1\] repeats the id "R1"/],
+  ['an unknown result', [{ id: 'R1', result: 'failed' }], /\[0\] is .*which is not \{id, result\}.*a result of met or open/],
+  ['a key of its own', [{ id: 'R1', result: 'open', note: 'x' }], /which is not \{id, result\}/],
+  ['no list', 'R1', /is "R1", which is not a list of \{id, result\}/],
+  ['a checkpoint as its step', [{ id: 'R1', result: 'open' }], /is sent on a checkpoint/, 'e2e-approval'],
+  ['the verification step as its step', [{ id: 'R1', result: 'open' }], /is sent on the verification step/, 'verification'],
+]) {
+  test(`requirement-results: a check with ${name} is refused, and nothing is written`, t => {
+    const run = project(t);
+    cycleOne(run);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const { code, stderr } = verb(['write-state', `--state=${run.state}`], checkPatch(checks, node));
+    assert.notEqual(code, 0);
+    assert.match(stderr, /state-summary-item-invalid: node_summaries\./);
+    assert.match(stderr, pattern);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+  });
+}
+
+test('requirement-results: a check in a run with no recorded results stays on its step, with a warning', t => {
+  const run = project(t);
+  const { code, stdout, stderr } = check(run, [{ id: 'R1', result: 'open' }]);
+  assert.equal(code, 0, stderr);
+  assert.match(`${stdout}${stderr}`, /requirement-results-absent:e2e-verification/);
+  assert.deepEqual(readState(run).node_summaries['e2e-verification'].requirements_checked, [{ id: 'R1', result: 'open' }]);
+  assert.equal(recorded(run), undefined);
+});
+
+test('requirement-results: a reviewer that names a step is refused', t => {
+  const run = project(t);
+  const { code, stderr, stdout } = cycleOne(run, [{ id: 'R1', text: 'List the reports', result: 'open', step: 'e2e-verification' }], []);
+  assert.notEqual(code, 0);
+  assert.match(`${stdout}${stderr}`, /\[0\] carries step, which is not one of id, text, group, result, finding/);
 });

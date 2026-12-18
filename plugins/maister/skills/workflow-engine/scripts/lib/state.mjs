@@ -109,7 +109,7 @@ import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { GATE_MARK, MARK_PIN, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -1800,7 +1800,9 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     applyContext(doc, block, patch.context, changed);
   }
   if (patch.node_summaries) {
+    const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
     applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
   // After the patch's own summaries, so a group return lands on the entry as
@@ -3519,7 +3521,7 @@ const STANDARDS_SOURCE = {
   standards_applied: `the file ${STANDARDS_FROM} names`,
   standards_kept: `the file ${STANDARDS_FROM} names`,
   task_groups: 'each group return',
-  requirement_results: "the spec conformance reviewer's findings file, through findings-merge",
+  requirement_results: "the spec conformance reviewer's findings file, through findings-merge, and from a later step's requirements_checked",
 };
 
 /**
@@ -3595,7 +3597,8 @@ export function assertRequirementResults(list, { findingIds = [], hadFindings = 
   if (!Array.isArray(list)) refuse(`is ${oneLine(JSON.stringify(list ?? null))}, which is not a list`);
   const known = new Set(findingIds);
   const seen = new Set();
-  const allowed = keysOf(REQUIREMENT_RESULT);
+  // `step` is the writer's, from a later step's own check; no reviewer names one.
+  const allowed = keysOf(REQUIREMENT_RESULT).filter(key => key !== 'step');
   list.forEach((item, index) => {
     const at = `[${index}]`;
     if (!isPlainObject(item)) refuse(`${at} is not an object`);
@@ -3621,7 +3624,9 @@ export function assertRequirementResults(list, { findingIds = [], hadFindings = 
  * `requirementResults` is `{list, findingIds, hadFindings}`, held to its shape
  * (`assertRequirementResults`) before anything is recorded. Each entry is
  * written in the shape's key order, `group` and `finding` only when present.
- * A run with no such step records nothing, with a warning.
+ * An entry the held list says a later step left open stays open by that step:
+ * only its own next check says the requirement is met, never a review that
+ * reads the code. A run with no such step records nothing, with a warning.
  */
 function requirementResultsOf(doc, requirementResults, runDir, writeWarnings) {
   const { list, findingIds = [], hadFindings = false } = requirementResults;
@@ -3632,10 +3637,101 @@ function requirementResultsOf(doc, requirementResults, runDir, writeWarnings) {
     writeWarnings.push('requirement-results-unrecorded: the run names no step that runs the verification, so its requirement results are not recorded');
     return null;
   }
-  const entries = list.map(item => Object.fromEntries(keysOf(REQUIREMENT_RESULT)
-    .filter(key => Object.hasOwn(item, key) && item[key] !== null && item[key] !== undefined)
-    .map(key => [key, item[key]])));
+  const openBy = new Map((requirementResultsIn(typed, node) ?? []).filter(item => typeof item.step === 'string').map(item => [item.id, item.step]));
+  const entries = list.map(item => resultEntry(openBy.has(item.id) ? { ...item, result: 'open', step: openBy.get(item.id) } : item));
   return { [node]: { requirement_results: entries } };
+}
+
+/** One requirement result in the shape's key order, its optional keys only when they hold something. */
+function resultEntry(item) {
+  return Object.fromEntries(keysOf(REQUIREMENT_RESULT)
+    .filter(key => Object.hasOwn(item, key) && item[key] !== null && item[key] !== undefined)
+    .map(key => [key, item[key]]));
+}
+
+/** The `requirement_results` a state holds on `node`'s summary, or null. */
+function requirementResultsIn(typed, node) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const held = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node].requirement_results : null;
+  return Array.isArray(held) ? held.filter(isPlainObject) : null;
+}
+
+/** The key a step after the verification sends the requirements it checked under. */
+const REQUIREMENTS_CHECKED = keysOf(SUMMARY_CHECK_KEYS)[0];
+
+/**
+ * The requirement checks a patch's summaries send, as `[{node, checks}]`, each
+ * held to its shape before anything is applied: a list of `{id, result}`, the
+ * result one of `REQUIREMENT_RESULTS`, no id twice, every id one the recorded
+ * `requirement_results` hold. Null withdraws a step's list and updates nothing.
+ * A gate checks nothing and the verification step's results come from its
+ * reviews, so either is refused. With no recorded results the step keeps its
+ * own list, and a warning says nothing was brought up to date.
+ */
+function requirementChecksOf(doc, summaries, runDir, writeWarnings) {
+  if (!isPlainObject(summaries)) return [];
+  const sent = Object.entries(summaries).filter(([, value]) => isPlainObject(value) && Object.hasOwn(value, REQUIREMENTS_CHECKED) && value[REQUIREMENTS_CHECKED] !== null);
+  if (sent.length === 0) return [];
+  const typed = typedOf(doc);
+  const recorded = recordedNodes(doc);
+  const verifier = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  const held = verifier === null ? null : requirementResultsIn(typed, verifier);
+  const found = [];
+  for (const [node, value] of sent) {
+    const refuse = why => {
+      throw new Refusal('state-summary-item-invalid', `node_summaries.${node}.${REQUIREMENTS_CHECKED}${why}. Nothing was written. `
+        + 'Correct that value and send the write again; every other field may stay as it was');
+    };
+    if (isGateSummary(recorded, node)) refuse(` is sent on a checkpoint, which checks no requirement: send it on the step that ran the check`);
+    if (node === verifier) refuse(' is sent on the verification step, whose results come from its reviews through findings-merge: leave it out');
+    const checks = value[REQUIREMENTS_CHECKED];
+    if (!Array.isArray(checks)) refuse(` is ${oneLine(JSON.stringify(checks))}, which is not a list of {id, result}`);
+    const seen = new Set();
+    checks.forEach((check, index) => {
+      const allowed = keysOf(REQUIREMENT_CHECK);
+      if (!isPlainObject(check) || Object.keys(check).some(key => !allowed.includes(key)) || typeof check.id !== 'string' || check.id.trim() === ''
+        || !REQUIREMENT_RESULTS.includes(check.result)) {
+        refuse(`[${index}] is ${oneLine(JSON.stringify(check))}, which is not {id, result} with the specification's id as text and a result of ${REQUIREMENT_RESULTS.join(' or ')}`);
+      }
+      if (seen.has(check.id)) refuse(`[${index}] repeats the id ${JSON.stringify(check.id)}`);
+      seen.add(check.id);
+      if (held !== null && !held.some(item => item.id === check.id)) {
+        refuse(`[${index}] names the requirement ${JSON.stringify(check.id)}, which the verification did not record; it recorded ${held.map(item => item.id).join(', ')}`);
+      }
+    });
+    if (held === null) {
+      writeWarnings.push(`requirement-results-absent:${node} — the run has no recorded requirement results, so what ${node} checked stays on its own summary and brings nothing up to date`);
+    } else found.push({ node, checks });
+  }
+  return found;
+}
+
+/**
+ * The verification step's `requirement_results` brought up to date from what
+ * later steps checked, so a reader of that one list never sees `met` for a
+ * requirement a later step found unmet. A requirement a step found open turns
+ * open and names it as `step`, beside the `finding` it may already have. One
+ * it found met loses that step's own `step`, and is met unless a finding or
+ * another step still leaves it open. One the step does not name is untouched.
+ */
+function applyRequirementChecks(doc, checked, runDir, changed) {
+  const typed = typedOf(doc);
+  const node = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  let results = requirementResultsIn(typed, node);
+  const before = results;
+  for (const { node: step, checks } of checked) {
+    const resultOf = new Map(checks.map(check => [check.id, check.result]));
+    results = results.map(item => {
+      const result = resultOf.get(item.id);
+      if (result === 'open') return resultEntry({ ...item, result, step });
+      if (result !== 'met' || item.step !== step) return item;
+      const { step: _step, ...rest } = item;
+      return Object.hasOwn(rest, 'finding') ? rest : { ...rest, result };
+    });
+  }
+  if (sameValue(results, before)) return;
+  doc.set(['node_summaries', node], block(node, { ...typed.node_summaries[node], requirement_results: results }, 2));
+  if (!changed.includes(`node_summaries.${node}`)) changed.push(`node_summaries.${node}`);
 }
 
 /**

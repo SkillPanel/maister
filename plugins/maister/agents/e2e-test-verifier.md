@@ -448,8 +448,11 @@ verdict: "GO" | "GO WITH CAVEATS" | "NO-GO" | null   # null only when status is 
 report_path: "verification/e2e-verification-report.md"
 fidelity_path: "verification/visual-fidelity.md"   # null without design context
 counts: {scenarios: N, passed: N, failed: N}
+requirements: [{id: "R5", result: "met" | "open"}]   # the spec's own ids, as text; only those a scenario exercised
 warnings: ["non-blocking observations"]
 ```
+
+**`requirements`** says what the browser showed of each requirement and story of the spec: `open` when any scenario that exercised it failed on it, `met` when every one passed. Leave out one that no scenario reached, or that was blocked: it was not checked, and the run then keeps what it already holds. Spell each id as the spec does (`R5`, `user-story-export`). Empty when the verification could not run.
 
 ---
 
