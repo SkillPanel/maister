@@ -518,8 +518,9 @@ puts these facts in its own summary.
 
 **For an HTML version the turn also returns the pictures line: the `summary` that
 `capture --check` printed**, the pictures as the check counted them and its reasons for any that
-are missing. A caller's summary carries that line as printed and gives no other reason for a missing
-picture; a turn handed back without it has not ended. In node mode with `record` set, the `values` block goes to the
+are missing. It is the caller's to read, not a person's: a caller's summary leaves the counts out, says in plain
+words how many screens have no picture and the check's reason, and gives no other reason for a missing
+picture; a turn handed back without the line has not ended. In node mode with `record` set, the `values` block goes to the
 node unchanged for its completing write.
 
 ### Degradation
